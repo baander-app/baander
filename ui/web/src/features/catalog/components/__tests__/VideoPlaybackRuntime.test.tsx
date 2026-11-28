@@ -15,11 +15,18 @@ const {
   playerOptions,
   session,
   request,
-  presentationCommands
+  presentationCommands,
+  introState,
+  playerState
 } = vi.hoisted(() => ({
+  introState: {
+    segments: undefined as Array<{ episodePublicId: string; type: 'intro'; start: number; end: number }> | undefined,
+    enabled: false
+  },
+  playerState: { duration: 0, currentTime: 0, pendingSeekPosition: null, state: null as string | null, error: null },
   reports: { tick: vi.fn(), action: vi.fn(), flush: vi.fn(async () => {}) },
   adapters: [] as PlaybackExecutionAdapter[],
-  playerOptions: [] as Array<{ onCompleted?: () => void }>,
+  playerOptions: [] as Array<{ onCompleted?: () => void; onViewingTick?: (position: number, playing: boolean, videoId: string) => void }>,
   request: vi.fn(),
   presentationCommands: {
     setQuality: vi.fn(),
@@ -49,6 +56,13 @@ const {
     observe: vi.fn()
   }
 }))
+vi.mock('../../hooks/use-video-intro-segments', async importOriginal => ({
+  ...await importOriginal<typeof import('../../hooks/use-video-intro-segments')>(),
+  useVideoIntroSegments: () => ({ data: introState.segments })
+}))
+vi.mock('@/features/settings/hooks/use-user-settings', () => ({
+  useUserSetting: () => ({ data: { value: introState.enabled } })
+}))
 vi.mock('../../hooks/use-video-viewing-reporter', () => ({
   useVideoViewingReporter: () => reports
 }))
@@ -58,11 +72,7 @@ vi.mock('../../hooks/useBaanderPlayer', () => ({
     return {
       execution,
       presentationCommands,
-      duration: 0,
-      currentTime: 0,
-      pendingSeekPosition: null,
-      state: null,
-      error: null
+      ...playerState
     }
   }
 }))
@@ -107,6 +117,9 @@ function command(
 
 describe('VideoPlaybackRuntime', () => {
   beforeEach(() => {
+    introState.segments = undefined
+    introState.enabled = false
+    Object.assign(playerState, { duration: 0, currentTime: 0, state: null })
     useVideoPresentation.getState().select('')
     playerOptions.length = 0
     reports.flush.mockReset().mockResolvedValue(undefined)
@@ -152,6 +165,31 @@ describe('VideoPlaybackRuntime', () => {
     })
     return observation
   }
+
+  it('waits for a ready playing observation before automatic skipping', async () => {
+    introState.enabled = true
+    introState.segments = [{ episodePublicId: 'episode', type: 'intro', start: 10, end: 40 }]
+    Object.assign(playerState, { duration: 100, currentTime: 20, state: 'playing' })
+    await run('start', 20, 'playing')
+    expect(request).not.toHaveBeenCalled()
+    await act(async () => {
+      playerOptions.at(-1)?.onViewingTick?.(20, true, 'video-1')
+    })
+    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 40 })
+    expect(reports.tick).toHaveBeenCalledWith(20, true, 'video-1')
+  })
+
+  it('does not automatically seek when another destination owns playback', async () => {
+    introState.enabled = true
+    introState.segments = [{ episodePublicId: 'episode', type: 'intro', start: 10, end: 40 }]
+    Object.assign(playerState, { duration: 100, currentTime: 20, state: 'playing' })
+    await run('start', 20, 'playing')
+    session.snapshot!.activeIncarnationId = 'remote'
+    await act(async () => {
+      playerOptions.at(-1)?.onViewingTick?.(20, true, 'video-1')
+    })
+    expect(request).not.toHaveBeenCalled()
+  })
 
   it('restores the opened title from the handoff command with its exact file cursor', async () => {
     const supplied = command('start', 83, 'playing')

@@ -8354,6 +8354,92 @@
                 }
             }
         },
+        "/api/tv/episodes/{episodeId}/videos/{videoId}/intro-segments": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Get intro intervals on the selected episode file",
+                "operationId": "getEpisodeIntroSegments",
+                "parameters": [
+                    {
+                        "name": "episodeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "videoId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Intervals in source-file seconds",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "segments": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "episodePublicId": {
+                                                                "type": "string"
+                                                            },
+                                                            "type": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "intro"
+                                                                ]
+                                                            },
+                                                            "start": {
+                                                                "type": "number"
+                                                            },
+                                                            "end": {
+                                                                "type": "number"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "episodePublicId",
+                                                            "type",
+                                                            "start",
+                                                            "end"
+                                                        ]
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "segments"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode file unavailable"
+                    }
+                }
+            }
+        },
         "/api/albums/covers/extract": {
             "post": {
                 "tags": [
@@ -8912,6 +8998,451 @@
                     },
                     "404": {
                         "description": "Genre or album not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/library/{libraryId}/intro-analysis": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Read intro analysis settings and seasons",
+                "operationId": "get_admin_intro_settings",
+                "parameters": [
+                    {
+                        "name": "libraryId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Intro administration result",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IntroSettingsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library, season or edition not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Disabled analysis or changed edition",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid intro input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Update intro analysis settings",
+                "operationId": "put_admin_intro_update",
+                "parameters": [
+                    {
+                        "name": "libraryId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/IntroSettingsRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Intro administration result",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IntroSettingsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library, season or edition not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Disabled analysis or changed edition",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid intro input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/library/{libraryId}/season/{seasonId}/intro": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Inspect intro decisions for a season",
+                "operationId": "get_admin_intro_inspect",
+                "parameters": [
+                    {
+                        "name": "libraryId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seasonId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Intro administration result",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IntroSeasonResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library, season or edition not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Disabled analysis or changed edition",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid intro input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/library/{libraryId}/season/{seasonId}/intro/analyze": {
+            "post": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Queue fresh intro analysis for a season",
+                "operationId": "post_admin_intro_analyze",
+                "parameters": [
+                    {
+                        "name": "libraryId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seasonId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Intro administration result",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IntroQueuedResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library, season or edition not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Disabled analysis or changed edition",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid intro input",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/library/{libraryId}/season/{seasonId}/intro/{placementEpisodeId}": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Correct an intro for one episode edition",
+                "operationId": "put_admin_intro_correct",
+                "parameters": [
+                    {
+                        "name": "libraryId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seasonId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "placementEpisodeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/IntroCorrectionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Intro administration result",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/IntroDecisionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator access required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Library, season or edition not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Disabled analysis or changed edition",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid intro input",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -28867,6 +29398,38 @@
                     "albumId"
                 ]
             },
+            "IntroSettingsRequest": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "enabled"
+                ]
+            },
+            "IntroCorrectionRequest": {
+                "type": "object",
+                "properties": {
+                    "noIntro": {
+                        "type": "boolean"
+                    },
+                    "startSeconds": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "endSeconds": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "noIntro"
+                ]
+            },
             "UpdateMovieRequest": {
                 "type": "object",
                 "properties": {
@@ -32814,6 +33377,123 @@
                     "publicId",
                     "name",
                     "slug"
+                ]
+            },
+            "IntroSettingsResource": {
+                "type": "object",
+                "properties": {
+                    "enabled": {
+                        "type": "boolean"
+                    },
+                    "seasons": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "seasonId": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "seasonNumber": {
+                                    "type": "integer"
+                                },
+                                "seriesTitle": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "seasonId",
+                                "seasonNumber",
+                                "seriesTitle"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "enabled",
+                    "seasons"
+                ]
+            },
+            "IntroSeasonResource": {
+                "type": "object",
+                "properties": {
+                    "episodes": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/IntroDecisionResource"
+                        }
+                    }
+                },
+                "required": [
+                    "episodes"
+                ]
+            },
+            "IntroQueuedResource": {
+                "type": "object",
+                "properties": {
+                    "queued": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "queued"
+                ]
+            },
+            "IntroDecisionResource": {
+                "type": "object",
+                "properties": {
+                    "placementEpisodeId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "episodeId": {
+                        "type": "string"
+                    },
+                    "episodeNumber": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "episodeTitle": {
+                        "type": "string"
+                    },
+                    "videoFileId": {
+                        "type": "string"
+                    },
+                    "filePath": {
+                        "type": "string"
+                    },
+                    "startSeconds": {
+                        "type": "number",
+                        "nullable": true
+                    },
+                    "endSeconds": {
+                        "type": "number",
+                        "nullable": true
+                    },
+                    "source": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "manual",
+                            "chapter",
+                            "fingerprint"
+                        ]
+                    },
+                    "noIntro": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "placementEpisodeId",
+                    "episodeId",
+                    "episodeNumber",
+                    "episodeTitle",
+                    "videoFileId",
+                    "filePath",
+                    "startSeconds",
+                    "endSeconds",
+                    "source",
+                    "noIntro"
                 ]
             },
             "MatchCandidatesResource": {

@@ -6,6 +6,9 @@ namespace App\Tests\Integration;
 
 use App\Catalog\Application\Model\IntroDecision;
 use App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore;
+use App\Library\Infrastructure\LibraryFileAvailability;
+use App\Library\Application\Port\LibraryFileAvailabilityInterface;
+use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
@@ -27,6 +30,7 @@ final class IntroDecisionStoreTest extends TestCase
 {
     private Connection $connection;
     private IntroDecisionStore $store;
+    private EntityManager $manager;
     private string $schema;
     private string $library;
     private string $placement;
@@ -52,7 +56,7 @@ final class IntroDecisionStoreTest extends TestCase
         $this->connection->executeStatement('CREATE TABLE tv_series (id UUID PRIMARY KEY, name TEXT)');
         $this->connection->executeStatement('CREATE TABLE tv_seasons (id UUID PRIMARY KEY, series_id UUID, season_number INTEGER)');
         $this->connection->executeStatement('CREATE TABLE tv_episodes (id UUID PRIMARY KEY, public_id TEXT, season_id UUID, episode_number INTEGER, name TEXT)');
-        $this->connection->executeStatement('CREATE TABLE video_placement_episode (id UUID PRIMARY KEY, placement_id UUID, episode_id UUID)');
+        $this->connection->executeStatement('CREATE TABLE video_placement_episode (id UUID PRIMARY KEY, placement_id UUID, episode_id UUID, sort_order INTEGER DEFAULT 0)');
         $this->connection->executeStatement('CREATE TABLE library_file_index (id UUID PRIMARY KEY, library_id UUID, path TEXT, hash TEXT, available BOOLEAN)');
         $this->library = Uuid::v7()->toString();
         $this->connection->insert('libraries', ['id' => $this->library, 'path' => '/media/tv', 'type' => 'tv_show']);
@@ -65,7 +69,8 @@ final class IntroDecisionStoreTest extends TestCase
         $configuration = ORMSetup::createAttributeMetadataConfiguration([dirname(__DIR__, 2) . '/src'], true);
         $configuration->setNamingStrategy(new UnderscoreNamingStrategy());
         $configuration->enableNativeLazyObjects(true);
-        $this->store = new IntroDecisionStore(new EntityManager($this->connection, $configuration));
+        $this->manager = new EntityManager($this->connection, $configuration);
+        $this->store = new IntroDecisionStore($this->manager, new LibraryFileAvailability(new LibraryFileIndexRepository($this->manager)));
         $this->placement = Uuid::v7()->toString();
         $this->video = Uuid::v7()->toString();
         $this->link = Uuid::v7()->toString();
@@ -108,6 +113,35 @@ final class IntroDecisionStoreTest extends TestCase
         self::assertSame('/media/tv/file.mkv', $placement->path);
         self::assertSame(3600125, $placement->durationMs);
         self::assertNull($this->store->findPlacement(new PublicId($this->episodePublic), new PublicId($this->videoPublic), LibraryReadScope::none()));
+    }
+
+    public function testPlaybackReadKeepsOneSnapshotAcrossAssignmentRemoval(): void
+    {
+        self::assertTrue($this->store->saveManual($this->decision('manual')));
+        $other = DriverManager::getConnection($this->connection->getParams());
+        $other->executeStatement('SET search_path TO ' . $this->schema . ', public');
+        $actualFiles = new LibraryFileAvailability(new LibraryFileIndexRepository($this->manager));
+        $files = $this->createStub(LibraryFileAvailabilityInterface::class);
+        $deleted = false;
+        $files->method('findAvailableHashesByPaths')->willReturnCallback(function (Uuid $libraryId, array $paths) use ($other, $actualFiles, &$deleted): array {
+            if (!$deleted) {
+                $other->delete('video_placement_episode', ['id' => $this->link]);
+                $deleted = true;
+            }
+
+            return $actualFiles->findAvailableHashesByPaths($libraryId, $paths);
+        });
+        $store = new IntroDecisionStore($this->manager, $files);
+        try {
+            $result = $store->forPlayback(new PublicId($this->episodePublic), new PublicId($this->videoPublic), LibraryReadScope::unrestricted());
+            self::assertNotNull($result);
+            self::assertSame($this->link, $result['placement']->linkId->toString());
+            self::assertCount(1, $result['intervals']);
+            self::assertFalse($this->connection->isTransactionActive());
+            self::assertNull($store->forPlayback(new PublicId($this->episodePublic), new PublicId($this->videoPublic), LibraryReadScope::unrestricted()));
+        } finally {
+            $other->close();
+        }
     }
 
     public function testChangedOrUnavailablePhysicalFileInvalidatesReadAndWrite(): void
@@ -206,9 +240,20 @@ final class IntroDecisionStoreTest extends TestCase
         $this->connection->insert('tv_series', ['id' => $series, 'name' => 'Example series']);
         $this->connection->insert('tv_seasons', ['id' => $season->toString(), 'series_id' => $series, 'season_number' => 1]);
         $this->connection->update('tv_episodes', ['season_id' => $season->toString()], ['id' => $this->episode]);
-        self::assertCount(1, $this->store->seasonPlacements(Uuid::fromString($this->library), $season));
+        $secondSeason = Uuid::v7()->toString();
+        $secondEpisode = Uuid::v7()->toString();
+        $this->connection->insert('tv_seasons', ['id' => $secondSeason, 'series_id' => $series, 'season_number' => 2]);
+        $this->connection->insert('tv_episodes', ['id' => $secondEpisode, 'public_id' => (new PublicId())->toString(), 'season_id' => $secondSeason, 'episode_number' => 1, 'name' => 'Next season']);
+        $this->connection->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'placement_id' => $this->placement, 'episode_id' => $secondEpisode]);
+        $placements = $this->store->seasonPlacements(Uuid::fromString($this->library), $season);
+        self::assertCount(1, $placements);
+        self::assertCount(2, $placements[0]->fileEpisodes);
+        self::assertContains(['episodeId' => $secondEpisode, 'seasonNumber' => 2, 'episodeNumber' => 1], $placements[0]->fileEpisodes);
         self::assertSame([], $this->store->seasonPlacements(Uuid::v7(), $season));
-        self::assertSame([['seasonId' => $season->toString(), 'seasonNumber' => 1, 'seriesTitle' => 'Example series']], $this->store->seasons(Uuid::fromString($this->library)));
+        self::assertSame([
+            ['seasonId' => $season->toString(), 'seasonNumber' => 1, 'seriesTitle' => 'Example series'],
+            ['seasonId' => $secondSeason, 'seasonNumber' => 2, 'seriesTitle' => 'Example series'],
+        ], $this->store->seasons(Uuid::fromString($this->library)));
     }
 
     public function testDurationAndDatabaseNullBoundaryConstraints(): void
@@ -237,7 +282,9 @@ final class IntroDecisionStoreTest extends TestCase
             $configuration = \Doctrine\ORM\ORMSetup::createAttributeMetadataConfiguration([$argv[1] . '/src'], true);
             $configuration->setNamingStrategy(new \Doctrine\ORM\Mapping\UnderscoreNamingStrategy());
             $configuration->enableNativeLazyObjects(true);
-            $store = new \App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore(new \Doctrine\ORM\EntityManager($connection, $configuration));
+            $manager = new \Doctrine\ORM\EntityManager($connection, $configuration);
+            $files = new \App\Library\Infrastructure\LibraryFileAvailability(new \App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository($manager));
+            $store = new \App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore($manager, $files);
             echo "ready\n";
             $saved = $store->saveAutomatic(new \App\Catalog\Application\Model\IntroDecision(\App\Shared\Domain\Model\Uuid::fromString($argv[3]), 'original', 'worker-v1', 'chapter', 'interval', 10000, 60000));
             echo $saved ? 'saved' : 'guarded';

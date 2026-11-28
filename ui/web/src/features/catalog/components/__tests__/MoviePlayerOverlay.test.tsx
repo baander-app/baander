@@ -4,7 +4,8 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 
-const { playback, session, request } = vi.hoisted(() => ({
+const { playback, session, request, intros } = vi.hoisted(() => ({
+  intros: { data: undefined as Array<{ episodePublicId: string; type: "intro"; start: number; end: number }> | undefined },
   request: vi.fn(),
   session: {
     snapshot: {
@@ -48,6 +49,10 @@ vi.mock('@/features/session/hooks/use-playback-session', () => ({
 vi.mock('@/features/session/components/PlaybackDestinationSelector', () => ({
   PlaybackDestinationSelector: () => <span>Destinations</span>
 }))
+vi.mock('@/features/catalog/hooks/use-video-intro-segments', async importOriginal => ({
+  ...await importOriginal<typeof import('../../hooks/use-video-intro-segments')>(),
+  useVideoIntroSegments: () => intros
+}))
 vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
   useVideoPlaybackInformation: () => ({
     data: undefined,
@@ -66,11 +71,15 @@ afterEach(() => {
   Reflect.deleteProperty(document.documentElement, 'requestFullscreen')
 })
 beforeEach(() => {
+  intros.data = undefined
+  playback.currentTime = 3
+  session.snapshot.position = 3
   request.mockReset()
   request.mockResolvedValue(undefined)
   playback.reportError.mockReset()
   session.snapshot.media.publicId = 'video'
   session.snapshot.activeIncarnationId = 'local'
+  session.snapshot.observedState = 'playing'
   session.endpoint = { incarnationId: 'local' }
   playback.videoId = 'video'
   playback.host = null
@@ -272,5 +281,49 @@ describe('video resume choice', () => {
     await user.click(screen.getByRole('button', { name: 'Start Over' }))
     expect(screen.getByRole('button', { name: 'Start Over' })).toBeInTheDocument()
     expect(playback.reportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Seek refused' }))
+  })
+})
+
+
+describe('Skip Intro control', () => {
+  it('seeks to the exact end with a keyboard-operable button while paused', async () => {
+    session.snapshot.observedState = 'paused'
+    intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 490, end: 580 }]
+    playback.currentTime = 500
+    playback.duration = 1800
+    renderOverlay()
+    const button = screen.getByRole('button', { name: 'Skip Intro' })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 580 })
+    expect(request).not.toHaveBeenCalledWith({ action: 'play' })
+  })
+
+  it('allows a manual skip on the selected remote destination', async () => {
+    intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 490, end: 580 }]
+    session.snapshot.activeIncarnationId = 'remote'
+    session.snapshot.position = 500
+    render(
+      <MoviePlayerOverlay
+        title="Remote episode"
+        videoId="video"
+        sourceDuration={1800}
+        onClose={vi.fn()}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Skip Intro' }))
+    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 580 })
+  })
+
+  it('hides at the exclusive end and disables during a pending local seek', () => {
+    intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 1, end: 10 }]
+    playback.currentTime = 10
+    renderOverlay()
+    expect(screen.queryByRole('button', { name: 'Skip Intro' })).not.toBeInTheDocument()
+    cleanup()
+    playback.currentTime = 3
+    playback.pendingSeekPosition = 10
+    renderOverlay()
+    expect(screen.getByRole('button', { name: 'Skip Intro' })).toBeDisabled()
   })
 })

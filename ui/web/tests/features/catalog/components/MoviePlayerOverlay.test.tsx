@@ -54,6 +54,10 @@ vi.mock('@/features/session/hooks/use-playback-session', () => ({
 vi.mock('@/features/session/components/PlaybackDestinationSelector', () => ({
   PlaybackDestinationSelector: () => <span>Destinations</span>
 }))
+vi.mock('@/features/catalog/hooks/use-video-intro-segments', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/catalog/hooks/use-video-intro-segments')>(),
+  useVideoIntroSegments: () => ({ data: undefined })
+}))
 vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
   useVideoPlaybackInformation: () => ({
     data: undefined,

@@ -25,6 +25,9 @@ interface IntroDecisionStoreInterface
 
     public function deleteAutomatic(Uuid $linkId, string $expectedHash): bool;
 
+    /** @return array{placement: IntroPlacement, intervals: list<array{episodePublicId: string, startMs: int, endMs: int}>}|null */
+    public function forPlayback(PublicId $episodeId, PublicId $videoId, LibraryReadScope $scope): ?array;
+
     public function findPlacement(PublicId $episodeId, PublicId $videoId, LibraryReadScope $scope): ?IntroPlacement;
 
     /** @return list<array{seasonId: string, seasonNumber: int, seriesTitle: string}> */

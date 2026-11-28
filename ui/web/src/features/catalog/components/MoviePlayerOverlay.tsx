@@ -25,6 +25,7 @@ import { usePlaybackSession } from '@/features/session/hooks/use-playback-sessio
 import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { useVideoPresentationError } from '../hooks/use-video-presentation-error'
+import { activeIntroSegment, useVideoIntroSegments } from '../hooks/use-video-intro-segments'
 import { useVideoPlaybackInformation } from '../hooks/use-video-playback-information'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -218,6 +219,7 @@ export function MoviePlayerOverlay({
   const [dismissedResume, setDismissedResume] = useState<string | null>(null)
   const resumeScope = `${videoId}:${startSeconds}:${title}`
   const [panel, setPanel] = useState<'settings' | 'chapters' | null>(null)
+  const [skippingIntro, setSkippingIntro] = useState(false)
   const [idle, setIdle] = useState(false)
   const [fullscreenActive, setFullscreenActive] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -243,8 +245,13 @@ export function MoviePlayerOverlay({
       : selected
         ? snapshot.position
         : 0
+  const episodeId = selected && snapshot?.media?.viewing?.titleKind === 'episode'
+    ? snapshot.media.viewing.titleId
+    : undefined
+  const intros = useVideoIntroSegments(videoId, episodeId)
   const duration =
     local && localVideoId === videoId ? localDuration : sourceDuration
+  const intro = activeIntroSegment(intros.data, currentTime, duration)
   const displayedTime = (local ? pendingSeekPosition : null) ?? currentTime
   const chapter = information.data?.chapters.find(
     (item) => currentTime >= item.start && currentTime < item.end
@@ -462,6 +469,23 @@ export function MoviePlayerOverlay({
           ) : null}
         </VideoContainer>
         <Console data-cinema-chrome>
+          {intro ? (
+            <Button
+              disabled={disabled || skippingIntro || (local && pendingSeekPosition !== null)}
+              onClick={async () => {
+                setSkippingIntro(true)
+                try {
+                  await requestPlayback({ action: 'seek', position: intro.end })
+                } catch (reason) {
+                  useVideoPresentation.getState().reportError(reason)
+                } finally {
+                  setSkippingIntro(false)
+                }
+              }}
+            >
+              Skip Intro
+            </Button>
+          ) : null}
           {panel ? (
             <Panel
               data-cinema-panel

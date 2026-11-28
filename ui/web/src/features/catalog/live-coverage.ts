@@ -193,6 +193,38 @@ export const catalogLiveCoverage = [
     }
   },
   {
+    id: 'catalog.video-intro-segments',
+    family: 'catalog',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 5000,
+      reason: 'Intro analysis and manual corrections update the intervals of an open player.'
+    },
+    audiences: ['library'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: [
+      '/api/tv/episodes/{episodeId}/videos/{videoId}/intro-segments',
+      'catalog_intro_decisions',
+      'video_placement_episode',
+      'video_placements',
+      'videos',
+      'library_file_index'
+    ],
+    keyVariants: ["['catalog','video-intro-segments',episodeId,videoId]"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      "src/features/catalog/hooks/use-video-intro-segments.ts#useQuery:['catalog','video-intro-segments',episodeId,videoId]",
+      'src/features/catalog/hooks/use-video-intro-segments.ts#AXIOS_INSTANCE.get:`/api/tv/episodes/${encodeURIComponent(episodeId!)}/videos/${encodeURIComponent(videoId)}/intro-segments`'
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: ['tests/live-updates/video-intro-segments.test.tsx']
+    }
+  },
+  {
     id: 'catalog.video-playback-information',
     family: 'catalog',
     policy: {

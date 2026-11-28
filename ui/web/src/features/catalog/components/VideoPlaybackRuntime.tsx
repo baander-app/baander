@@ -7,6 +7,10 @@ import {
   type PlaybackObservation
 } from '@/features/session/services/playback-execution'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
+import { useUserSetting } from '@/features/settings/hooks/use-user-settings'
+import { AUTO_SKIP_INTRO_KEY } from '@/features/settings/auto-skip-intro'
+import { useVideoIntroSegments } from '../hooks/use-video-intro-segments'
+import { useAutoSkipIntro } from '../hooks/use-auto-skip-intro'
 import { useBaanderPlayer } from '../hooks/useBaanderPlayer'
 import { useVideoViewingReporter } from '../hooks/use-video-viewing-reporter'
 import { initialVideoSettings } from '../hooks/video-presentation'
@@ -15,6 +19,7 @@ import { useVideoPresentation } from '../stores/video-presentation-store'
 export function VideoPlaybackRuntime() {
   const videoId = useVideoPresentation((state) => state.videoId)
   const viewing = useVideoPresentation((state) => state.viewing)
+  const [playingVideo, setPlayingVideo] = useState<string | null>(null)
   const [host] = useState(() => document.createElement('div'))
   const containerRef = useRef(host)
   const parkingRef = useRef<HTMLDivElement>(null)
@@ -67,16 +72,41 @@ export function VideoPlaybackRuntime() {
   }, [videoId])
   const reports = useVideoViewingReporter(videoId, viewing ?? undefined, canRecordViewing)
   const flushViewing = reports.flush
+  const tickViewing = reports.tick
+  const reportViewingTick = useCallback((position: number, playing: boolean, sourceVideoId: string) => {
+    tickViewing(position, playing, sourceVideoId)
+    setPlayingVideo(playing ? sourceVideoId : null)
+  }, [tickViewing])
   const player = useBaanderPlayer({
     videoId,
     containerRef,
     coordinated: true,
     onCompleted: pauseSessionAtEnd,
-    onViewingTick: reports.tick,
+    onViewingTick: reportViewingTick,
     onViewingAction: reports.action,
     canControlPresentation
   })
   const { execution, presentationCommands } = player
+  const episodeId = viewing?.titleKind === 'episode' ? viewing.titleId : undefined
+  const intros = useVideoIntroSegments(videoId, episodeId)
+  const autoSkip = useUserSetting(AUTO_SKIP_INTRO_KEY)
+  useAutoSkipIntro({
+    source: `${videoId}:${episodeId ?? ''}`,
+    segments: intros.data,
+    position: player.currentTime,
+    duration: player.duration,
+    pendingSeekPosition: player.pendingSeekPosition,
+    enabled: !autoSkip.isError && !autoSkip.isPending && autoSkip.data?.value === true,
+    playing: player.state === 'playing' && playingVideo === videoId,
+    ownsPresentation: Boolean(
+      snapshot &&
+      endpoint &&
+      !snapshot.transfer &&
+      snapshot.activeIncarnationId === endpoint.incarnationId &&
+      snapshot.media?.kind === 'video' &&
+      snapshot.media.publicId === videoId
+    )
+  })
 
   useEffect(() => {
     mountedVideo.current = videoId

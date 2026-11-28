@@ -686,6 +686,24 @@ export interface GenreAlbumRequest {
   albumId: string;
 }
 
+export interface IntroSettingsRequest {
+  enabled: boolean;
+}
+
+export interface IntroCorrectionRequest {
+  noIntro: boolean;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  startSeconds?: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  endSeconds?: number | null;
+}
+
 export interface UpdateMovieRequest {
   /** @nullable */
   title?: string | null;
@@ -3250,6 +3268,54 @@ export interface GenreResource {
      * @nullable
      */
   mbid?: string | null;
+}
+
+export type IntroSettingsResourceSeasonsItem = {
+  seasonId: string;
+  seasonNumber: number;
+  seriesTitle: string;
+};
+
+export interface IntroSettingsResource {
+  enabled: boolean;
+  seasons: IntroSettingsResourceSeasonsItem[];
+}
+
+/**
+ * @nullable
+ */
+export type IntroDecisionResourceSource = typeof IntroDecisionResourceSource[keyof typeof IntroDecisionResourceSource] | null;
+
+
+export const IntroDecisionResourceSource = {
+  manual: 'manual',
+  chapter: 'chapter',
+  fingerprint: 'fingerprint',
+} as const;
+
+export interface IntroDecisionResource {
+  placementEpisodeId: string;
+  episodeId: string;
+  /** @nullable */
+  episodeNumber: number | null;
+  episodeTitle: string;
+  videoFileId: string;
+  filePath: string;
+  /** @nullable */
+  startSeconds: number | null;
+  /** @nullable */
+  endSeconds: number | null;
+  /** @nullable */
+  source: IntroDecisionResourceSource;
+  noIntro: boolean;
+}
+
+export interface IntroSeasonResource {
+  episodes: IntroDecisionResource[];
+}
+
+export interface IntroQueuedResource {
+  queued: boolean;
 }
 
 /**
@@ -7192,6 +7258,28 @@ export type PostArtistCoverUpload200 = {
   height?: number;
 };
 
+export type GetEpisodeIntroSegments200DataSegmentsItemType = typeof GetEpisodeIntroSegments200DataSegmentsItemType[keyof typeof GetEpisodeIntroSegments200DataSegmentsItemType];
+
+
+export const GetEpisodeIntroSegments200DataSegmentsItemType = {
+  intro: 'intro',
+} as const;
+
+export type GetEpisodeIntroSegments200DataSegmentsItem = {
+  episodePublicId: string;
+  type: GetEpisodeIntroSegments200DataSegmentsItemType;
+  start: number;
+  end: number;
+};
+
+export type GetEpisodeIntroSegments200Data = {
+  segments: GetEpisodeIntroSegments200DataSegmentsItem[];
+};
+
+export type GetEpisodeIntroSegments200 = {
+  data: GetEpisodeIntroSegments200Data;
+};
+
 export type PostAlbumCoversExtract202 = {
   albums?: number;
 };
@@ -7285,6 +7373,26 @@ export type PostGenreAddAlbumBody = {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   albumId?: string;
+};
+
+export type GetAdminIntroSettings200 = {
+  data: IntroSettingsResource;
+};
+
+export type PutAdminIntroUpdate200 = {
+  data: IntroSettingsResource;
+};
+
+export type GetAdminIntroInspect200 = {
+  data: IntroSeasonResource;
+};
+
+export type PostAdminIntroAnalyze202 = {
+  data: IntroQueuedResource;
+};
+
+export type PutAdminIntroCorrect200 = {
+  data: IntroDecisionResource;
 };
 
 export type GetMovieIndexParams = {
@@ -20398,6 +20506,115 @@ export const useDeleteArtistCoverDelete = <TError = ErrorType<ApiError>,
       return useMutation(getDeleteArtistCoverDeleteMutationOptions(options), queryClient);
     }
 
+export const getGetEpisodeIntroSegmentsUrl = (episodeId: string,
+    videoId: string,) => {
+
+
+
+
+  return `/api/tv/episodes/${encodeURIComponent(String(episodeId))}/videos/${encodeURIComponent(String(videoId))}/intro-segments`
+}
+
+/**
+ * @summary Get intro intervals on the selected episode file
+ */
+export const getEpisodeIntroSegments = async (episodeId: string,
+    videoId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetEpisodeIntroSegments200> => {
+
+  return customInstance<GetEpisodeIntroSegments200>(getGetEpisodeIntroSegmentsUrl(episodeId,videoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEpisodeIntroSegmentsQueryKey = (episodeId: string,
+    videoId: string,) => {
+    return [
+    `/api/tv/episodes/${episodeId}/videos/${videoId}/intro-segments`
+    ] as const;
+    }
+
+
+export const getGetEpisodeIntroSegmentsQueryOptions = <TData = Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError = ErrorType<void>>(episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEpisodeIntroSegmentsQueryKey(episodeId,videoId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEpisodeIntroSegments>>> = ({ signal }) => getEpisodeIntroSegments(episodeId,videoId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: episodeId !== null && episodeId !== undefined && videoId !== null && videoId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetEpisodeIntroSegmentsQueryResult = NonNullable<Awaited<ReturnType<typeof getEpisodeIntroSegments>>>
+export type GetEpisodeIntroSegmentsQueryError = ErrorType<void>
+
+
+/** @summary Get intro intervals on the selected episode file */
+export function useGetEpisodeIntroSegments<TData = Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEpisodeIntroSegments>>,
+          TError,
+          Awaited<ReturnType<typeof getEpisodeIntroSegments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get intro intervals on the selected episode file */
+export function useGetEpisodeIntroSegments<TData = Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEpisodeIntroSegments>>,
+          TError,
+          Awaited<ReturnType<typeof getEpisodeIntroSegments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get intro intervals on the selected episode file */
+export function useGetEpisodeIntroSegments<TData = Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get intro intervals on the selected episode file */
+export function useGetEpisodeIntroSegments<TData = Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeIntroSegments>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetEpisodeIntroSegmentsQueryOptions(episodeId,videoId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getPostAlbumCoversExtractUrl = () => {
 
 
@@ -21192,6 +21409,440 @@ export const useDeleteGenreRemoveAlbum = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getDeleteGenreRemoveAlbumMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminIntroSettingsUrl = (libraryId: string,) => {
+
+
+
+
+  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/intro-analysis`
+}
+
+/**
+ * @summary Read intro analysis settings and seasons
+ */
+export const getAdminIntroSettings = async (libraryId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetAdminIntroSettings200> => {
+
+  return customInstance<GetAdminIntroSettings200>(getGetAdminIntroSettingsUrl(libraryId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminIntroSettingsQueryKey = (libraryId: string,) => {
+    return [
+    `/api/admin/library/${libraryId}/intro-analysis`
+    ] as const;
+    }
+
+
+export const getGetAdminIntroSettingsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminIntroSettings>>, TError = ErrorType<ApiError>>(libraryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroSettings>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminIntroSettingsQueryKey(libraryId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminIntroSettings>>> = ({ signal }) => getAdminIntroSettings(libraryId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: libraryId !== null && libraryId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroSettings>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminIntroSettingsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminIntroSettings>>>
+export type GetAdminIntroSettingsQueryError = ErrorType<ApiError>
+
+
+/** @summary Read intro analysis settings and seasons */
+export function useGetAdminIntroSettings<TData = Awaited<ReturnType<typeof getAdminIntroSettings>>, TError = ErrorType<ApiError>>(
+ libraryId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroSettings>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminIntroSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminIntroSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read intro analysis settings and seasons */
+export function useGetAdminIntroSettings<TData = Awaited<ReturnType<typeof getAdminIntroSettings>>, TError = ErrorType<ApiError>>(
+ libraryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroSettings>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminIntroSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminIntroSettings>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read intro analysis settings and seasons */
+export function useGetAdminIntroSettings<TData = Awaited<ReturnType<typeof getAdminIntroSettings>>, TError = ErrorType<ApiError>>(
+ libraryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroSettings>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read intro analysis settings and seasons */
+export function useGetAdminIntroSettings<TData = Awaited<ReturnType<typeof getAdminIntroSettings>>, TError = ErrorType<ApiError>>(
+ libraryId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroSettings>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminIntroSettingsQueryOptions(libraryId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutAdminIntroUpdateUrl = (libraryId: string,) => {
+
+
+
+
+  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/intro-analysis`
+}
+
+/**
+ * @summary Update intro analysis settings
+ */
+export const putAdminIntroUpdate = async (libraryId: string,
+    introSettingsRequest: IntroSettingsRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutAdminIntroUpdate200> => {
+
+  return customInstance<PutAdminIntroUpdate200>(getPutAdminIntroUpdateUrl(libraryId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(introSettingsRequest)
+  }
+);}
+
+
+
+
+
+export const getPutAdminIntroUpdateMutationKey = () => ['putAdminIntroUpdate'] as const;
+
+export const getPutAdminIntroUpdateMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAdminIntroUpdate>>, TError,PutAdminIntroUpdateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putAdminIntroUpdate>>, TError,PutAdminIntroUpdateMutationVariables, TContext> => {
+
+const mutationKey = getPutAdminIntroUpdateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putAdminIntroUpdate>>, PutAdminIntroUpdateMutationVariables> = (props) => {
+          const {libraryId,data} = props ?? {};
+
+          return  putAdminIntroUpdate(libraryId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutAdminIntroUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof putAdminIntroUpdate>>>
+    export type PutAdminIntroUpdateMutationBody = BodyType<IntroSettingsRequest>
+    export type PutAdminIntroUpdateMutationError = ErrorType<ApiError>
+    export type PutAdminIntroUpdateMutationVariables = {libraryId: string;data: BodyType<IntroSettingsRequest>}
+
+    /** @summary Update intro analysis settings */
+export const usePutAdminIntroUpdate = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAdminIntroUpdate>>, TError,PutAdminIntroUpdateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putAdminIntroUpdate>>,
+        TError,
+        PutAdminIntroUpdateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutAdminIntroUpdateMutationOptions(options), queryClient);
+    }
+
+export const getGetAdminIntroInspectUrl = (libraryId: string,
+    seasonId: string,) => {
+
+
+
+
+  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/season/${encodeURIComponent(String(seasonId))}/intro`
+}
+
+/**
+ * @summary Inspect intro decisions for a season
+ */
+export const getAdminIntroInspect = async (libraryId: string,
+    seasonId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetAdminIntroInspect200> => {
+
+  return customInstance<GetAdminIntroInspect200>(getGetAdminIntroInspectUrl(libraryId,seasonId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminIntroInspectQueryKey = (libraryId: string,
+    seasonId: string,) => {
+    return [
+    `/api/admin/library/${libraryId}/season/${seasonId}/intro`
+    ] as const;
+    }
+
+
+export const getGetAdminIntroInspectQueryOptions = <TData = Awaited<ReturnType<typeof getAdminIntroInspect>>, TError = ErrorType<ApiError>>(libraryId: string,
+    seasonId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroInspect>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminIntroInspectQueryKey(libraryId,seasonId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminIntroInspect>>> = ({ signal }) => getAdminIntroInspect(libraryId,seasonId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: libraryId !== null && libraryId !== undefined && seasonId !== null && seasonId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroInspect>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAdminIntroInspectQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminIntroInspect>>>
+export type GetAdminIntroInspectQueryError = ErrorType<ApiError>
+
+
+/** @summary Inspect intro decisions for a season */
+export function useGetAdminIntroInspect<TData = Awaited<ReturnType<typeof getAdminIntroInspect>>, TError = ErrorType<ApiError>>(
+ libraryId: string,
+    seasonId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroInspect>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminIntroInspect>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminIntroInspect>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Inspect intro decisions for a season */
+export function useGetAdminIntroInspect<TData = Awaited<ReturnType<typeof getAdminIntroInspect>>, TError = ErrorType<ApiError>>(
+ libraryId: string,
+    seasonId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroInspect>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAdminIntroInspect>>,
+          TError,
+          Awaited<ReturnType<typeof getAdminIntroInspect>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Inspect intro decisions for a season */
+export function useGetAdminIntroInspect<TData = Awaited<ReturnType<typeof getAdminIntroInspect>>, TError = ErrorType<ApiError>>(
+ libraryId: string,
+    seasonId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroInspect>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Inspect intro decisions for a season */
+export function useGetAdminIntroInspect<TData = Awaited<ReturnType<typeof getAdminIntroInspect>>, TError = ErrorType<ApiError>>(
+ libraryId: string,
+    seasonId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAdminIntroInspect>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAdminIntroInspectQueryOptions(libraryId,seasonId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostAdminIntroAnalyzeUrl = (libraryId: string,
+    seasonId: string,) => {
+
+
+
+
+  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/season/${encodeURIComponent(String(seasonId))}/intro/analyze`
+}
+
+/**
+ * @summary Queue fresh intro analysis for a season
+ */
+export const postAdminIntroAnalyze = async (libraryId: string,
+    seasonId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostAdminIntroAnalyze202> => {
+
+  return customInstance<PostAdminIntroAnalyze202>(getPostAdminIntroAnalyzeUrl(libraryId,seasonId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostAdminIntroAnalyzeMutationKey = () => ['postAdminIntroAnalyze'] as const;
+
+export const getPostAdminIntroAnalyzeMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminIntroAnalyze>>, TError,PostAdminIntroAnalyzeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postAdminIntroAnalyze>>, TError,PostAdminIntroAnalyzeMutationVariables, TContext> => {
+
+const mutationKey = getPostAdminIntroAnalyzeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postAdminIntroAnalyze>>, PostAdminIntroAnalyzeMutationVariables> = (props) => {
+          const {libraryId,seasonId} = props ?? {};
+
+          return  postAdminIntroAnalyze(libraryId,seasonId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostAdminIntroAnalyzeMutationResult = NonNullable<Awaited<ReturnType<typeof postAdminIntroAnalyze>>>
+
+    export type PostAdminIntroAnalyzeMutationError = ErrorType<ApiError>
+    export type PostAdminIntroAnalyzeMutationVariables = {libraryId: string;seasonId: string}
+
+    /** @summary Queue fresh intro analysis for a season */
+export const usePostAdminIntroAnalyze = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postAdminIntroAnalyze>>, TError,PostAdminIntroAnalyzeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postAdminIntroAnalyze>>,
+        TError,
+        PostAdminIntroAnalyzeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostAdminIntroAnalyzeMutationOptions(options), queryClient);
+    }
+
+export const getPutAdminIntroCorrectUrl = (libraryId: string,
+    seasonId: string,
+    placementEpisodeId: string,) => {
+
+
+
+
+  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/season/${encodeURIComponent(String(seasonId))}/intro/${encodeURIComponent(String(placementEpisodeId))}`
+}
+
+/**
+ * @summary Correct an intro for one episode edition
+ */
+export const putAdminIntroCorrect = async (libraryId: string,
+    seasonId: string,
+    placementEpisodeId: string,
+    introCorrectionRequest: IntroCorrectionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutAdminIntroCorrect200> => {
+
+  return customInstance<PutAdminIntroCorrect200>(getPutAdminIntroCorrectUrl(libraryId,seasonId,placementEpisodeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(introCorrectionRequest)
+  }
+);}
+
+
+
+
+
+export const getPutAdminIntroCorrectMutationKey = () => ['putAdminIntroCorrect'] as const;
+
+export const getPutAdminIntroCorrectMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAdminIntroCorrect>>, TError,PutAdminIntroCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putAdminIntroCorrect>>, TError,PutAdminIntroCorrectMutationVariables, TContext> => {
+
+const mutationKey = getPutAdminIntroCorrectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putAdminIntroCorrect>>, PutAdminIntroCorrectMutationVariables> = (props) => {
+          const {libraryId,seasonId,placementEpisodeId,data} = props ?? {};
+
+          return  putAdminIntroCorrect(libraryId,seasonId,placementEpisodeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutAdminIntroCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof putAdminIntroCorrect>>>
+    export type PutAdminIntroCorrectMutationBody = BodyType<IntroCorrectionRequest>
+    export type PutAdminIntroCorrectMutationError = ErrorType<ApiError>
+    export type PutAdminIntroCorrectMutationVariables = {libraryId: string;seasonId: string;placementEpisodeId: string;data: BodyType<IntroCorrectionRequest>}
+
+    /** @summary Correct an intro for one episode edition */
+export const usePutAdminIntroCorrect = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putAdminIntroCorrect>>, TError,PutAdminIntroCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putAdminIntroCorrect>>,
+        TError,
+        PutAdminIntroCorrectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutAdminIntroCorrectMutationOptions(options), queryClient);
     }
 
 export const getGetMovieIndexUrl = (params?: GetMovieIndexParams,) => {

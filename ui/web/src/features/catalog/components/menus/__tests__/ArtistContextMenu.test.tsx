@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import type { GetSongIndexParams } from '@/shared/api-client/gen/endpoints'
@@ -85,9 +85,12 @@ describe('ArtistContextMenu', () => {
     vi.clearAllMocks()
   })
 
-  afterEach(() => {
-    // Sonner keeps active toasts in a module-wide store and replays them to the next Toaster.
+  afterEach(async () => {
+    // Sonner's uncancelled 200ms exit timer must settle before jsdom releases window.
     toast.dismiss()
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 250))
+    })
   })
 
   const artist = {

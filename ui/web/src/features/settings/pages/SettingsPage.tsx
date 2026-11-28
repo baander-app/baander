@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { PasskeyManagement } from '../components/PasskeyManagement';
 import { AccountManagement } from '../components/AccountManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
+import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
 import { DeviceManagement } from '@/features/session/components/DeviceManagement';
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check';
@@ -144,6 +145,11 @@ export function SettingsPage() {
                 </Link>
               </CardRow>
             </Card>
+          </Section>
+
+          <Section>
+            <SectionTitle>Video</SectionTitle>
+            <AutoSkipIntroSetting />
           </Section>
 
           {/* Appearance Section */}

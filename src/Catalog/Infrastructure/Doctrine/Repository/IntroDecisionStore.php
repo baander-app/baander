@@ -16,12 +16,12 @@ use Doctrine\ORM\EntityManagerInterface;
 use App\Catalog\Infrastructure\Doctrine\Entity\IntroDecisionEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEpisodeEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\TvSeasonEntity;
-use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
+use App\Library\Application\Port\LibraryFileAvailabilityInterface;
 use InvalidArgumentException;
 
 final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 {
-    private const string PLACEMENTS = <<<'SQL'
+    private const string LOCKED_PLACEMENT_SOURCE_SQL = <<<'SQL'
         SELECT pe.id AS link_id, p.id AS placement_id, p.library_id, e.id AS episode_id, v.id AS video_id,
                e.public_id AS episode_public_id, v.public_id AS video_public_id, v.hash AS file_hash,
                fi.path, v.probe, e.episode_number, e.name AS episode_title, s.season_number
@@ -38,21 +38,21 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 
     private Connection $connection;
 
-    public function __construct(private EntityManagerInterface $entityManager)
-    {
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private LibraryFileAvailabilityInterface $files,
+    ) {
         $this->connection = $entityManager->getConnection();
     }
 
     private function placementDql(): string
     {
-        return 'SELECT pe.id AS link_id, p.id AS placement_id, l.id AS library_id, e.id AS episode_id, v.id AS video_id,
+        return "SELECT pe.id AS link_id, p.id AS placement_id, l.id AS library_id, e.id AS episode_id, v.id AS video_id,
             e.publicId AS episode_public_id, v.publicId AS video_public_id, v.hash AS file_hash,
-            fi.path AS path, v.probe AS probe, e.episodeNumber AS episode_number, e.name AS episode_title, s.seasonNumber AS season_number
-            FROM ' . VideoPlacementEpisodeEntity::class . ' pe
-            JOIN pe.placement p JOIN pe.episode e LEFT JOIN e.season s JOIN p.video v JOIN p.library l
-            JOIN ' . LibraryFileIndexEntity::class . " fi WITH fi.libraryId = l.id
-                AND fi.path = CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath)
-                AND fi.hash = v.hash AND fi.available = true ";
+            CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath) AS path,
+            v.probe AS probe, e.episodeNumber AS episode_number, e.name AS episode_title, s.seasonNumber AS season_number
+            FROM " . VideoPlacementEpisodeEntity::class . ' pe
+            JOIN pe.placement p JOIN pe.episode e LEFT JOIN e.season s JOIN p.video v JOIN p.library l ';
     }
 
     public function find(Uuid $linkId): ?IntroDecision
@@ -67,17 +67,15 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
         $chunks = $ids |> array_unique(...) |> array_values(...) |> (static fn (array $values): array => array_chunk($values, 500));
         foreach ($chunks as $chunk) {
             $rows = $this->entityManager->createQuery(
-                'SELECT d.linkId AS link_id, d.fileHash AS file_hash, d.evidenceVersion AS evidence_version, d.source AS source,
+                "SELECT d.linkId AS link_id, d.fileHash AS file_hash, d.evidenceVersion AS evidence_version, d.source AS source,
+                    l.id AS library_id, CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath) AS path,
                     d.outcome AS outcome, d.startMs AS start_ms, d.endMs AS end_ms
-                 FROM ' . IntroDecisionEntity::class . ' d
+                 FROM " . IntroDecisionEntity::class . ' d
                  JOIN ' . VideoPlacementEpisodeEntity::class . ' pe WITH pe.id = d.linkId
                  JOIN pe.placement p JOIN p.video v JOIN p.library l
-                 JOIN ' . LibraryFileIndexEntity::class . " fi WITH fi.libraryId = l.id
-                    AND fi.path = CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath)
-                    AND fi.hash = v.hash AND fi.available = true
-                 WHERE d.linkId IN (:links) AND d.segmentType = 'intro' AND d.fileHash = v.hash",
+                 WHERE d.linkId IN (:links) AND d.segmentType = \'intro\' AND d.fileHash = v.hash',
             )->setParameter('links', $chunk)->getArrayResult();
-            foreach ($rows as $row) {
+            foreach ($this->currentRows($rows) as $row) {
                 $linkId = (string) $row['link_id'];
                 $decisions[$linkId] = new IntroDecision(
                     Uuid::fromString($linkId),
@@ -187,21 +185,22 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 
     private function lockPlacement(Uuid $linkId, string $fileHash, bool $automatic): ?IntroPlacement
     {
+        // DQL cannot express these per-relation locks across the source-index boundary.
         // Lock in library, file, placement order; analysis publication takes the same order
         // before its run lock. A separate final statement observes committed replacements.
         $params = ['link' => $linkId->toString(), 'hash' => $fileHash, 'automatic' => $automatic];
         $types = ['automatic' => ParameterType::BOOLEAN];
-        $this->connection->executeQuery(self::PLACEMENTS . "\n" . <<<'SQL'
+        $this->connection->executeQuery(self::LOCKED_PLACEMENT_SOURCE_SQL . "\n" . <<<'SQL'
             WHERE pe.id = :link AND v.hash = :hash AND l.type = 'tv_show'
               AND (NOT :automatic OR l.intro_analysis_enabled)
             FOR SHARE OF l
             SQL, $params, $types)->free();
-        $this->connection->executeQuery(self::PLACEMENTS . "\n" . <<<'SQL'
+        $this->connection->executeQuery(self::LOCKED_PLACEMENT_SOURCE_SQL . "\n" . <<<'SQL'
             WHERE pe.id = :link AND v.hash = :hash AND l.type = 'tv_show'
               AND (NOT :automatic OR l.intro_analysis_enabled)
             FOR SHARE OF fi
             SQL, $params, $types)->free();
-        $row = $this->connection->fetchAssociative(self::PLACEMENTS . "\n" . <<<'SQL'
+        $row = $this->connection->fetchAssociative(self::LOCKED_PLACEMENT_SOURCE_SQL . "\n" . <<<'SQL'
             WHERE pe.id = :link AND v.hash = :hash AND l.type = 'tv_show'
               AND (NOT :automatic OR l.intro_analysis_enabled)
             FOR UPDATE OF p FOR SHARE OF v, pe
@@ -210,19 +209,35 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
         return $row === false ? null : $this->placement($row);
     }
 
+    public function forPlayback(PublicId $episodeId, PublicId $videoId, LibraryReadScope $scope): ?array
+    {
+        $read = function () use ($episodeId, $videoId, $scope): ?array {
+            $placement = $this->findPlacement($episodeId, $videoId, $scope);
+            if ($placement === null) {
+                return null;
+            }
+
+            return ['placement' => $placement, 'intervals' => $this->introSegmentsForPlacement($placement->placementId)];
+        };
+        if ($this->connection->isTransactionActive()) {
+            return $read();
+        }
+
+        return $this->connection->transactional(function (Connection $connection) use ($read): ?array {
+            // The Library port uses this connection, so its observations share the placement snapshot.
+            $connection->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+
+            return $read();
+        });
+    }
+
     public function findPlacement(PublicId $episodeId, PublicId $videoId, LibraryReadScope $scope): ?IntroPlacement
     {
         $rows = $this->entityManager->createQuery(
             $this->placementDql() . ' WHERE e.publicId = :episode AND v.publicId = :video ORDER BY p.id',
         )->setParameters(['episode' => $episodeId->toString(), 'video' => $videoId->toString()])->getArrayResult();
-        foreach ($rows as $row) {
-            $placement = $this->placement($row);
-            if ($scope->allows($placement->libraryId)) {
-                return $placement;
-            }
-        }
-
-        return null;
+        $allowed = array_filter($rows, static fn (array $row): bool => $scope->allows(Uuid::fromString((string) $row['library_id']))) |> array_values(...);
+        return $this->placements($this->currentRows($allowed))[0] ?? null;
     }
 
     public function seasonPlacements(Uuid $libraryId, Uuid $seasonId): array
@@ -231,7 +246,7 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
             $this->placementDql() . ' WHERE l.id = :library AND IDENTITY(e.season) = :season ORDER BY e.episodeNumber, e.id, v.id',
         )->setParameters(['library' => $libraryId->toString(), 'season' => $seasonId->toString()])->getArrayResult();
 
-        return array_map($this->placement(...), $rows);
+        return $this->placements($this->currentRows($rows));
     }
 
     public function seasons(Uuid $libraryId): array
@@ -248,13 +263,12 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
     public function introSegmentsForPlacement(Uuid $placementId): array
     {
         $rows = $this->entityManager->createQuery(
-            'SELECT e.publicId AS episodePublicId, d.startMs AS startMs, d.endMs AS endMs
-             FROM ' . IntroDecisionEntity::class . ' d
-             JOIN ' . VideoPlacementEpisodeEntity::class . ' pe WITH pe.id = d.linkId
+            "SELECT e.publicId AS episodePublicId, d.startMs AS startMs, d.endMs AS endMs,
+                l.id AS library_id, v.hash AS file_hash,
+                CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath) AS path
+             FROM " . IntroDecisionEntity::class . ' d
+             JOIN ' . VideoPlacementEpisodeEntity::class . " pe WITH pe.id = d.linkId
              JOIN pe.episode e JOIN pe.placement p JOIN p.video v JOIN p.library l
-             JOIN ' . LibraryFileIndexEntity::class . " fi WITH fi.libraryId = l.id
-                AND fi.path = CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath)
-                AND fi.hash = v.hash AND fi.available = true
              WHERE p.id = :placement AND d.segmentType = 'intro' AND d.outcome = 'interval' AND d.fileHash = v.hash
              ORDER BY d.startMs, e.id",
         )->setParameter('placement', $placementId->toString())->getArrayResult();
@@ -263,11 +277,61 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
             'episodePublicId' => (string) $row['episodePublicId'],
             'startMs' => (int) $row['startMs'],
             'endMs' => (int) $row['endMs'],
-        ], $rows);
+        ], $this->currentRows($rows));
     }
 
-    /** @param array<string, mixed> $row */
-    private function placement(array $row): IntroPlacement
+    /** @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function currentRows(array $rows): array
+    {
+        $paths = [];
+        foreach ($rows as $row) {
+            $paths[(string) $row['library_id']][] = (string) $row['path'];
+        }
+        $hashes = [];
+        foreach ($paths as $library => $libraryPaths) {
+            $hashes[$library] = $this->files->findAvailableHashesByPaths(Uuid::fromString($library), $libraryPaths);
+        }
+
+        return array_filter($rows, static fn (array $row): bool =>
+            ($hashes[(string) $row['library_id']][(string) $row['path']] ?? null) === $row['file_hash']) |> array_values(...);
+    }
+
+    /** @param list<array<string, mixed>> $rows
+     * @return list<IntroPlacement>
+     */
+    private function placements(array $rows): array
+    {
+        $ids = array_map(static fn (array $row): string => (string) $row['placement_id'], $rows);
+        $ids = array_unique($ids) |> array_values(...);
+        $memberships = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $links = $this->entityManager->createQuery(
+                'SELECT IDENTITY(link.placement) AS placement_id, episode.id AS episode_id,
+                    season.seasonNumber AS season_number, episode.episodeNumber AS episode_number
+                 FROM ' . VideoPlacementEpisodeEntity::class . ' link
+                 JOIN link.episode episode LEFT JOIN episode.season season
+                 WHERE IDENTITY(link.placement) IN (:placements)
+                 ORDER BY link.sortOrder, episode.id',
+            )->setParameter('placements', $chunk)->getArrayResult();
+            foreach ($links as $link) {
+                $memberships[(string) $link['placement_id']][] = [
+                    'episodeId' => (string) $link['episode_id'],
+                    'seasonNumber' => $link['season_number'] === null ? null : (int) $link['season_number'],
+                    'episodeNumber' => $link['episode_number'] === null ? null : (int) $link['episode_number'],
+                ];
+            }
+        }
+
+        return array_map(fn (array $row): IntroPlacement =>
+            $this->placement($row, $memberships[(string) $row['placement_id']] ?? []), $rows);
+    }
+
+    /** @param array<string, mixed> $row
+     * @param list<array{episodeId: string, seasonNumber: ?int, episodeNumber: ?int}> $fileEpisodes
+     */
+    private function placement(array $row, array $fileEpisodes = []): IntroPlacement
     {
         $probe = is_string($row['probe']) ? json_decode($row['probe'], true, flags: JSON_THROW_ON_ERROR) : $row['probe'];
         $duration = $probe['duration'] ?? null;
@@ -287,6 +351,7 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
             episodeNumber: $row['episode_number'] === null ? null : (int) $row['episode_number'],
             episodeTitle: (string) $row['episode_title'],
             seasonNumber: $row['season_number'] === null ? null : (int) $row['season_number'],
+            fileEpisodes: $fileEpisodes,
         );
     }
 }

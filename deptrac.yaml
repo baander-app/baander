@@ -38,7 +38,7 @@ deptrac:
         Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
-        Library: ['Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
+        Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
         Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
@@ -46,7 +46,7 @@ deptrac:
         Party: ['Party Watch Membership Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
-        Transcode: ['Transcode Quality Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
+        Transcode: ['Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
         Favorites: ['Favorites Artist Merge Contract', 'Favorites Album Merge Contract', 'Favorites Domain', 'Favorites Application', 'Favorites Infrastructure', 'Favorites Resources', 'Favorites Interface']
@@ -492,6 +492,11 @@ deptrac:
         - type: classLike
           value: '^App\\Library\\Application\\Port\\LibraryAudienceReader$'
 
+    - name: 'Library Intro Settings Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Library\\Application\\Port\\LibraryIntroSettingsInterface$'
+
     - name: 'Library Type Lookup Contract'
       collectors:
         - type: classLike
@@ -504,6 +509,8 @@ deptrac:
             - type: classLike
               value: '^App\\Library\\Application\\'
           must_not:
+            - type: classLike
+              value: '^App\\Library\\Application\\Port\\LibraryIntroSettingsInterface$'
             - type: classLike
               value: '^App\\Library\\Application\\Port\\LibraryFileAvailabilityInterface$'
             - type: classLike
@@ -879,6 +886,11 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\(Port\\(MediaExecutionPolicyInterface|CompletedVideoArtifactPort|CompletedVideoDeliveryPort|CopyPresentationPortInterface|StreamAuthPortInterface)|DTO\\(MediaOperation|MediaTrack|CompletedVideoArtifact|CopyPresentation|CopyPresentationInput)|Exception\\MediaEncodingProhibitedException)$'
 
+    - name: 'Transcode Fingerprint Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Transcode\\Application\\Port\\Intro\\(RawAudioFingerprintPort|RawAudioFingerprint|AudioFingerprintExtractionException)$'
+
     - name: 'Transcode Probe Contract'
       collectors:
         - type: classLike
@@ -901,6 +913,8 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\'
           must_not:
+            - type: classLike
+              value: '^App\\Transcode\\Application\\Port\\Intro\\(RawAudioFingerprintPort|RawAudioFingerprint|AudioFingerprintExtractionException)$'
             - type: classLike
               value: '^App\\Transcode\\Application\\DTO\\RequestedQuality$'
             - type: classLike
@@ -1490,6 +1504,7 @@ deptrac:
     'Catalog Video Refresh Contract':
       - 'Shared Domain'
     'Catalog Application':
+      - 'Library Intro Settings Contract'
       - 'Catalog Video Refresh Contract'
       - 'Metadata Video Provider Contract'
       - 'Metadata Video Provider Data'
@@ -1544,6 +1559,7 @@ deptrac:
       - 'Library Read Scope Contract'
       - 'Shared Domain'
     'Catalog Infrastructure':
+      - 'Transcode Fingerprint Contract'
       - 'Activity Viewing State Contract'
       - 'Catalog Persistence Associations'
       - 'Catalog Person Contract'
@@ -1622,6 +1638,8 @@ deptrac:
     'Library File Availability Contract':
       - Core
       - 'Shared Domain'
+    'Library Intro Settings Contract':
+      - 'Shared Domain'
     'Library Type Lookup Contract':
       - Core
       - 'Shared Domain'
@@ -1650,6 +1668,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Library Application':
+      - 'Library Intro Settings Contract'
       - Core
       - 'Library Type Contract'
       - 'Auth User Identifier Contract'
@@ -2023,6 +2042,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Transcode Infrastructure':
+      - 'Transcode Fingerprint Contract'
       - 'Transcode Quality Contract'
       - 'Media Video Quality Contract'
       - Core

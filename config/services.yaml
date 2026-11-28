@@ -1849,6 +1849,28 @@ services:
     App\Catalog\Application\Port\VideoPlaybackInformationPort:
         alias: App\Catalog\Infrastructure\VideoPlaybackInformationService
 
+    App\Library\Application\Port\LibraryIntroSettingsInterface:
+        alias: App\Library\Application\Service\LibraryIntroSettings
+
+    App\Catalog\Application\Port\IntroDecisionStoreInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore
+
+    App\Catalog\Application\Intro\IntroAudioExtractorInterface:
+        alias: App\Catalog\Infrastructure\Intro\TranscodeIntroAudioExtractor
+
+    App\Transcode\Application\Port\Intro\RawAudioFingerprintPort:
+        alias: App\Transcode\Infrastructure\FFmpeg\RawAudioFingerprintAdapter
+
+    App\Transcode\Infrastructure\FFmpeg\RawAudioFingerprintAdapter:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
+
+    App\Catalog\Application\Port\IntroAnalysisRequestPort:
+        alias: App\Catalog\Infrastructure\Doctrine\DbalIntroAnalysisRuns
+
+    App\Catalog\Application\Port\IntroAnalysisRunStoreInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\DbalIntroAnalysisRuns
+
     App\Transcode\Application\Port\VideoTimelinePreviewPort:
         alias: App\Transcode\Infrastructure\Preview\VideoTimelinePreview
 

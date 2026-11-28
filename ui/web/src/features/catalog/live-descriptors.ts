@@ -33,7 +33,8 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
     family: 'catalog',
     refreshPolicy: 'sampled',
     sampleIntervalMs: 5000,
-    matches: (key) => keyStartsWith(key, 'catalog', 'video-playback-information')
+    matches: (key) => keyStartsWith(key, 'catalog', 'video-playback-information') ||
+      keyStartsWith(key, 'catalog', 'video-intro-segments')
   },
   {
     family: 'lyrics',

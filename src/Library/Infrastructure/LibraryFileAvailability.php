@@ -14,6 +14,11 @@ final readonly class LibraryFileAvailability implements LibraryFileAvailabilityI
     {
     }
 
+    public function findAvailableHashesByPaths(Uuid $libraryId, array $paths): array
+    {
+        return $this->fileIndex->findAvailableHashesByPaths($libraryId, $paths);
+    }
+
     public function findAvailabilityByPaths(Uuid $libraryId, array $paths): array
     {
         return $this->fileIndex->findAvailabilityByPaths($libraryId, $paths);
