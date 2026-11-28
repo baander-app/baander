@@ -116,6 +116,22 @@ final class CommittedCaptureTest extends TestCase
         self::assertSame('timestamp with time zone', $this->observer->fetchOne("SELECT data_type FROM information_schema.columns WHERE table_schema = :schema AND table_name = 'query_change_inbox' AND column_name = 'created_at'", ['schema' => $this->schema]));
     }
 
+    public function testScheduledJobInsertIsCapturedAfterMigrationSeeds(): void
+    {
+        self::assertSame(0, $this->pendingCount());
+        $this->writer->executeStatement(<<<'SQL'
+            INSERT INTO scheduled_jobs (
+                id, public_id, revision, name, expression, job_type, command, status,
+                description, parameters, created_at, updated_at, next_run_at, recovery_after, run_count
+            )
+            SELECT gen_random_uuid(), :public_id, gen_random_uuid(), 'Added after installation',
+                expression, job_type, command, status, description, parameters,
+                created_at, updated_at, next_run_at, recovery_after, run_count
+            FROM scheduled_jobs WHERE id = '01a2221e-ed3d-7870-a5e4-1944229e8870'
+            SQL, ['public_id' => (new PublicId())->toString()]);
+        self::assertSame([['family' => 'admin-jobs', 'scope_kind' => 'admin', 'scope_id' => '*']], $this->scopes());
+    }
+
     public function testCaptureIsInvisibleBeforeCommitAndDisappearsOnRollback(): void
     {
         $user = $this->user();

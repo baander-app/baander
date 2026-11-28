@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(62, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(64, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -289,24 +289,23 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261031120000'));
         self::assertSame($afterHistory, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(0, $this->migrate($this->factory()));
-        self::assertSame(self::withLaterUserColumns($before), $snapshot(), 'Subsequent migrations preserve captured data and pending scopes.');
+        self::assertSame(self::withLaterColumns($before), $snapshot(), 'Subsequent migrations preserve captured data and pending scopes.');
     }
 
     /**
-     * The snapshot with the later `users` columns: the plaintext TOTP secret replaced by its
-     * ciphertext and spent step, plus the pending address and credential epoch, all empty or
-     * at their defaults.
+     * Extend the saved rows with subsequently added column defaults.
      *
      * @param array<string, list<array<string, mixed>>> $snapshot
      * @return array<string, list<array<string, mixed>>>
      */
-    private static function withLaterUserColumns(array $snapshot): array
+    private static function withLaterColumns(array $snapshot): array
     {
         $snapshot['users'] = array_map(static function (array $row): array {
             unset($row['totp_secret']);
 
             return [...$row, 'totp_secret_ciphertext' => null, 'totp_last_used_step' => null, 'pending_email' => null, 'credential_epoch' => 0];
         }, $snapshot['users']);
+        $snapshot['libraries'] = array_map(static fn(array $row): array => [...$row, 'intro_analysis_enabled' => false], $snapshot['libraries']);
 
         return $snapshot;
     }

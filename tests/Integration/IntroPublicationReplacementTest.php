@@ -53,6 +53,15 @@ final class IntroPublicationReplacementTest extends TestCase
         ] as $table => $columns) {
             $this->connection->executeStatement('CREATE TABLE ' . $table . ' (' . $columns . ')');
         }
+        $this->connection->executeStatement('CREATE TABLE captured_job_inserts (id uuid)');
+        $this->connection->executeStatement(<<<'SQL'
+            CREATE FUNCTION capture_job_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                INSERT INTO captured_job_inserts (id) VALUES (NEW.id);
+                RETURN NULL;
+            END $$
+            SQL);
+        $this->connection->executeStatement('CREATE TRIGGER query_capture_insert AFTER INSERT ON scheduled_jobs FOR EACH ROW EXECUTE FUNCTION capture_job_insert()');
         require_once dirname(__DIR__, 2) . '/migrations/Version20261128170000.php';
         require_once dirname(__DIR__, 2) . '/migrations/Version20261128220000.php';
         foreach ([Version20261128170000::class, Version20261128220000::class] as $class) {
@@ -62,6 +71,8 @@ final class IntroPublicationReplacementTest extends TestCase
                 $this->connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
             }
         }
+        self::assertSame(0, (int) $this->connection->fetchOne('SELECT count(*) FROM captured_job_inserts'));
+        self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
         $this->library = Uuid::v7();
         $this->season = Uuid::v7();
         $series = Uuid::v7()->toString();

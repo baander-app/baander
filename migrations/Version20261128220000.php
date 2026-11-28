@@ -110,12 +110,16 @@ SQL);
         }
         $this->addSql('CREATE TRIGGER intro_analysis_source AFTER UPDATE OF hash, probe ON videos FOR EACH ROW EXECUTE FUNCTION catalog_dirty_intro_seasons()');
         $this->addSql('CREATE TRIGGER intro_analysis_opt_in AFTER UPDATE OF intro_analysis_enabled, path ON libraries FOR EACH ROW EXECUTE FUNCTION catalog_dirty_intro_seasons()');
+        $this->addSql('ALTER TABLE scheduled_jobs DISABLE TRIGGER query_capture_insert');
         $this->addSql(<<<'SQL'
+WITH sampled_clock AS MATERIALIZED (SELECT clock_timestamp() AS now)
 INSERT INTO scheduled_jobs (id, public_id, revision, name, expression, job_type, command, status, description, parameters, created_at, updated_at, next_run_at, recovery_after, run_count)
-VALUES ('01a2221e-ed3d-7870-a5e4-1944229e8870', translate(substr(encode(uuid_send(gen_random_uuid()), 'base64'), 1, 21), '+/', '-_'), gen_random_uuid(),
+SELECT '01a2221e-ed3d-7870-a5e4-1944229e8870', translate(substr(encode(uuid_send(gen_random_uuid()), 'base64'), 1, 21), '+/', '-_'), gen_random_uuid(),
 'Recover intro analysis', '* * * * *', 'messenger', 'App\Catalog\Application\Command\RecoverIntroAnalysisCommand', 'active',
-'Resume due season intro analysis after lost wake-ups or worker restarts.', '[]', clock_timestamp(), clock_timestamp(), clock_timestamp() + interval '1 minute', clock_timestamp(), 0)
+'Resume due season intro analysis after lost wake-ups or worker restarts.', '[]', now, now, date_trunc('minute', now) + interval '1 minute', now, 0
+FROM sampled_clock
 SQL);
+        $this->addSql('ALTER TABLE scheduled_jobs ENABLE TRIGGER query_capture_insert');
     }
     public function down(Schema $schema): void
     {
