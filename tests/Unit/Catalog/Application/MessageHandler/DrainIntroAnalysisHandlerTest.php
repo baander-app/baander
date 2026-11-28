@@ -31,17 +31,18 @@ final class DrainIntroAnalysisHandlerTest extends TestCase
         [$handler, $runs, $state] = $this->handler($placements);
         $counts = [];
         $completion = [];
-        $runs->expects(self::exactly(2))->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use (&$counts, &$completion, $state): bool {
+        $runs->expects(self::exactly(4))->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use (&$counts, &$completion, $state): bool {
             $counts[] = count($results);
             $completion[] = $complete;
             $state->value = $progress;
             return true;
         });
 
-        self::assertTrue($handler->runTurn());
-        self::assertTrue($handler->runTurn());
-        self::assertSame([25, 5], $counts);
-        self::assertSame([false, true], $completion);
+        for ($turn = 0; $turn < 4; ++$turn) {
+            self::assertTrue($handler->runTurn());
+        }
+        self::assertSame([25, 5, 25, 5], $counts);
+        self::assertSame([false, false, false, true], $completion);
     }
 
     public function testChapterHeadingsAttributeTheOnlyOpeningToTheSecondEpisode(): void
@@ -61,10 +62,10 @@ final class DrainIntroAnalysisHandlerTest extends TestCase
         $published = [];
         $runs->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use (&$published, $state): bool {
             $state->value = $progress;
-            $published += $results;
+            $published = array_replace($published, $results);
             return true;
         });
-        for ($turn = 0; $turn < 3; ++$turn) {
+        for ($turn = 0; $turn < 4; ++$turn) {
             $handler->runTurn();
         }
 
@@ -83,7 +84,7 @@ final class DrainIntroAnalysisHandlerTest extends TestCase
         $published = [];
         $runs->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use (&$published, $state): bool {
             $state->value = $progress;
-            $published += $results;
+            $published = array_replace($published, $results);
             return true;
         });
         $handler->runTurn();
@@ -98,13 +99,16 @@ final class DrainIntroAnalysisHandlerTest extends TestCase
         $episodes = [['episodeId' => $current->toString(), 'seasonNumber' => 1, 'episodeNumber' => 1], ['episodeId' => $other->toString(), 'seasonNumber' => 2, 'episodeNumber' => 1]];
         $chapters = [['start' => 0.0, 'end' => 150.0, 'title' => 'S01E01'], ['start' => 150.0, 'end' => 300.0, 'title' => 'S02E01'], ['start' => 20.0, 'end' => 40.0, 'title' => 'Opening'], ['start' => 170.0, 'end' => 190.0, 'title' => 'Opening']];
         $placement = self::placement(Uuid::v7(), 1, $chapters, $current, $episodes);
-        [$handler, $runs] = $this->handler([$placement]);
-        $runs->expects(self::once())->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use ($placement): bool {
-            self::assertTrue($complete);
-            self::assertSame(['source' => 'chapter', 'startMs' => 20_000, 'endMs' => 40_000], $results[$placement->linkId->toString()]);
+        [$handler, $runs, $state] = $this->handler([$placement]);
+        $writes = [];
+        $runs->expects(self::exactly(2))->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use ($placement, $state, &$writes): bool {
+            $state->value = $progress;
+            $writes[] = $results[$placement->linkId->toString()];
             return true;
         });
         self::assertTrue($handler->runTurn());
+        self::assertTrue($handler->runTurn());
+        self::assertSame([null, ['source' => 'chapter', 'startMs' => 20_000, 'endMs' => 40_000]], $writes);
     }
 
     public function testCorruptSourceDoesNotWithholdHealthyDecisionsOrReextractHealthyAudio(): void
@@ -132,7 +136,7 @@ final class DrainIntroAnalysisHandlerTest extends TestCase
         $published = [];
         $runs->method('finish')->willReturnCallback(static function (array $claim, array $progress, bool $complete, array $results) use (&$published, $state): bool {
             $state->value = $progress;
-            $published += $results;
+            $published = array_replace($published, $results);
             return true;
         });
         for ($turn = 0; $turn < 9; ++$turn) {

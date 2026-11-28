@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Application\MessageHandler;
 
 use App\Catalog\Application\Intro\IntroDetector;
+use App\Catalog\Application\Intro\IntroPublicationBatch;
 use App\Catalog\Application\Intro\IntroAnalysisCapacityExceeded;
 use App\Catalog\Application\Intro\IntroAnalysisScratchMissing;
 use App\Catalog\Application\Intro\EpisodeChapterOwnership;
@@ -85,8 +86,8 @@ final readonly class DrainIntroAnalysisHandler
                 $this->cancellation->check();
                 return microtime(true) < $deadline && $this->runs->current($claim);
             };
-            $result = isset($state['publicationResults'])
-                ? ['state' => $state, 'complete' => true, 'results' => $state['publicationResults']]
+            $result = ($state['publicationActive'] ?? false)
+                ? ['state' => $state, 'complete' => true, 'results' => []]
                 : $this->detector->advance($sources, $state, $continue, fn (array $window): array => $this->runs->loadWindow($claim, $window['key']));
             $result['state']['hashes'] = $hashes;
             foreach ($result['state']['publishedLinks'] ?? [] as $link => $_) {
@@ -108,18 +109,7 @@ final readonly class DrainIntroAnalysisHandler
                 unset($result['state']['retryPending']);
             }
             if ($result['complete']) {
-                $remaining = $result['results'];
-                $result['results'] = array_slice($remaining, 0, 25, true);
-                $remaining = array_slice($remaining, 25, null, true);
-                if ($remaining !== []) {
-                    $result['state']['publicationResults'] = $remaining;
-                    $result['complete'] = false;
-                } elseif (isset($result['state']['afterPublication'])) {
-                    $result['state'] = $result['state']['afterPublication'];
-                    $result['complete'] = false;
-                } else {
-                    unset($result['state']['publicationResults']);
-                }
+                $result = IntroPublicationBatch::next($result['state'], $result['results']);
             }
             $this->cancellation->check();
             if (!$this->runs->finish($claim, $result['state'], $result['complete'], $result['results'])) {
