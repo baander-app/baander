@@ -27,6 +27,25 @@ final class LibraryTest extends TestCase
         return new LibraryPath('/media/music');
     }
 
+    public function testIntroAnalysisRequiresTvLibraryOptIn(): void
+    {
+        $library = Library::create('TV', $this->validSlug(), $this->validPath(), LibraryType::TvShow, FilesystemType::Local);
+        self::assertFalse($library->isIntroAnalysisEnabled());
+        $library->setIntroAnalysisEnabled(true);
+        self::assertTrue($library->isIntroAnalysisEnabled());
+        $library = Library::reconstitute($library->getState());
+        self::assertTrue($library->isIntroAnalysisEnabled());
+        $library->setIntroAnalysisEnabled(false);
+        self::assertFalse($library->isIntroAnalysisEnabled());
+    }
+
+    public function testMusicCannotEnableIntroAnalysis(): void
+    {
+        $library = Library::create('Music', $this->validSlug(), $this->validPath(), LibraryType::Music, FilesystemType::Local);
+        $this->expectException(InvalidArgumentException::class);
+        $library->setIntroAnalysisEnabled(true);
+    }
+
     public function testCreateInitializesWithDefaults(): void
     {
         $before = new \DateTimeImmutable();

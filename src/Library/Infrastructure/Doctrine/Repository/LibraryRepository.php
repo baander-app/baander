@@ -433,6 +433,7 @@ final class LibraryRepository implements LibraryRepositoryInterface
             discoveryStatus: $this->discoveryStatus($entity),
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
+            introAnalysisEnabled: $entity->isIntroAnalysisEnabled(),
         ));
     }
 
@@ -455,6 +456,7 @@ final class LibraryRepository implements LibraryRepositoryInterface
         $state = $library->getState();
         $entity->setName($state->name);
         $entity->setSortOrder($state->sortOrder);
+        $entity->setIntroAnalysisEnabled($state->introAnalysisEnabled);
         // The scan status and time belong to the claim statements; a flush never writes them.
     }
 }

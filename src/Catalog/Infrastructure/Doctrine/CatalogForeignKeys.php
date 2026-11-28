@@ -11,6 +11,7 @@ final class CatalogForeignKeys implements ForeignKeyDeclarationProviderInterface
 {
     public function foreignKeys(): iterable
     {
+        yield new ForeignKeyDeclaration('fk_catalog_intro_decisions_link_id', 'catalog_intro_decisions', 'link_id', 'video_placement_episode', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_library_provider_orders_library_id', 'library_provider_orders', 'library_id', 'libraries', 'id', 'CASCADE');
     }
 }

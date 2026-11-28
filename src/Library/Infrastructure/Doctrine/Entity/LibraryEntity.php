@@ -41,6 +41,9 @@ class LibraryEntity
     #[ORM\Column(type: 'integer', options: ['default' => 0])]
     private int $sortOrder = 0;
 
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $introAnalysisEnabled = false;
+
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $lastScan = null;
 
@@ -88,6 +91,16 @@ class LibraryEntity
         $this->sortOrder = $sortOrder;
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTimeImmutable();
+    }
+
+    public function isIntroAnalysisEnabled(): bool
+    {
+        return $this->introAnalysisEnabled;
+    }
+
+    public function setIntroAnalysisEnabled(bool $enabled): void
+    {
+        $this->introAnalysisEnabled = $enabled;
     }
 
     public function getPublicId(): PublicId { return new PublicId($this->publicId); }

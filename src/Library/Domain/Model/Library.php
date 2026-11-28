@@ -72,6 +72,20 @@ final class Library
         $this->state->updatedAt = new DateTimeImmutable();
     }
 
+    public function setIntroAnalysisEnabled(bool $enabled): void
+    {
+        if ($enabled && $this->state->type !== LibraryType::TvShow) {
+            throw new InvalidArgumentException('Intro analysis is only available for TV libraries.');
+        }
+        $this->state->introAnalysisEnabled = $enabled;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    public function isIntroAnalysisEnabled(): bool
+    {
+        return $this->state->introAnalysisEnabled;
+    }
+
     // --- Getters ---
 
     public function getPublicId(): PublicId { return $this->state->publicId; }
