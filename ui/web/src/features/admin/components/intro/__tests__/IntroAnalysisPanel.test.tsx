@@ -180,4 +180,64 @@ describe('TV intro administration', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the analysis setting')
     expect(toggle).not.toBeChecked()
   })
+
+  it('reloads a concurrent correction after a rejected save and retries with its persisted values', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Edit intro for episode 1, /tv/Series/Pilot.mkv' }))
+    const end = screen.getByRole('spinbutton', { name: 'End in file seconds' })
+    await user.clear(end)
+    await user.type(end, '40')
+    put.mockImplementationOnce(async () => {
+      episodes[0] = { ...episodes[0], startSeconds: 12, endSeconds: 32, source: 'manual' }
+      throw new Error('Concurrent write failed')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Save intro' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the intro')
+    expect(screen.getByRole('spinbutton', { name: 'Start in file seconds' })).toHaveValue(12)
+    expect(end).toHaveValue(32)
+    expect(within(screen.getByRole('dialog')).getByText('12–32 seconds · Manual correction')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save intro' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(put).toHaveBeenLastCalledWith(`${prefix}/season/season-1/intro/placement-1`, {
+      noIntro: false,
+      startSeconds: 12,
+      endSeconds: 32,
+    })
+  })
+
+  it('blocks editing when reloading persisted values fails and offers a retry', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Edit intro for episode 1, /tv/Series/Pilot.mkv' }))
+    failSave = true
+    get.mockRejectedValueOnce(new Error('Unavailable'))
+
+    await user.click(screen.getByRole('button', { name: 'Save intro' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reload the saved intro')
+    expect(screen.getByRole('button', { name: 'Save intro' })).toBeDisabled()
+    expect(screen.getByRole('spinbutton', { name: 'End in file seconds' })).toBeDisabled()
+
+    episodes[0] = { ...episodes[0], noIntro: true, startSeconds: null, endSeconds: null, source: 'manual' }
+    await user.click(screen.getByRole('button', { name: 'Retry saved intro' }))
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'No intro in this edition' })).toBeChecked())
+    expect(screen.getByRole('button', { name: 'Save intro' })).toBeEnabled()
+  })
+
+  it('blocks resubmission when the selected edition was removed before a failed save', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(await screen.findByRole('button', { name: 'Edit intro for episode 1, /tv/Series/Pilot.mkv' }))
+    put.mockImplementationOnce(async () => {
+      episodes = episodes.filter(item => item.placementEpisodeId !== 'placement-1')
+      throw new Error('Edition removed')
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Save intro' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This episode is no longer linked to that file edition')
+    expect(screen.getByRole('button', { name: 'Save intro' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  })
 })

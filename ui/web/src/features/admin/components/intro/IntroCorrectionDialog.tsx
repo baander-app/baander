@@ -22,7 +22,12 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
   const [start, setStart] = useState(placement.startSeconds?.toString() ?? '')
   const [end, setEnd] = useState(placement.endSeconds?.toString() ?? '')
   const [noIntro, setNoIntro] = useState(placement.noIntro)
-  const { correct } = useIntroSeason(library, season)
+  const [savedPlacement, setSavedPlacement] = useState(placement)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreError, setRestoreError] = useState<'unavailable' | 'removed' | null>(null)
+  const { correct, placements } = useIntroSeason(library, season)
+  const busy = correct.isPending || restoring
+  const editingDisabled = busy || restoreError !== null
   const startSeconds = Number(start)
   const endSeconds = Number(end)
   const valid = noIntro || (
@@ -31,23 +36,42 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
     && startSeconds >= 0 && endSeconds > startSeconds
   )
 
+  async function restorePersisted() {
+    setRestoring(true)
+    setRestoreError(null)
+    try {
+      const refreshed = await placements.refetch({ throwOnError: true })
+      const current = refreshed.data?.episodes.find(item =>
+        item.placementEpisodeId === placement.placementEpisodeId,
+      )
+      if (!current) {
+        setRestoreError('removed')
+        return
+      }
+      setSavedPlacement(current)
+      setStart(current.startSeconds?.toString() ?? '')
+      setEnd(current.endSeconds?.toString() ?? '')
+      setNoIntro(current.noIntro)
+    } catch {
+      setRestoreError('unavailable')
+    } finally {
+      setRestoring(false)
+    }
+  }
+
   function save() {
     correct.mutate({
       placement: placement.placementEpisodeId,
       correction: noIntro ? { noIntro: true } : { noIntro: false, startSeconds, endSeconds },
     }, {
       onSuccess: onClose,
-      onError: () => {
-        setStart(placement.startSeconds?.toString() ?? '')
-        setEnd(placement.endSeconds?.toString() ?? '')
-        setNoIntro(placement.noIntro)
-      },
+      onError: restorePersisted,
     })
   }
 
   return (
     <Dialog open onOpenChange={open => {
-      if (!open && !correct.isPending) {
+      if (!open && !busy) {
         onClose()
       }
     }}>
@@ -59,11 +83,11 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
         <IntroStack>
           <ContentText textRole="body" text={placement.episodeTitle} />
           <IntroHint>{placement.filePath}</IntroHint>
-          <IntroHint>{introStatus(placement)}</IntroHint>
+          <IntroHint>{introStatus(savedPlacement)}</IntroHint>
           <IntroLabel>
             <Checkbox
               checked={noIntro}
-              disabled={correct.isPending}
+              disabled={editingDisabled}
               onCheckedChange={value => setNoIntro(value === true)}
             />
             No intro in this edition
@@ -75,7 +99,7 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
             min="0"
             step="any"
             value={start}
-            disabled={noIntro || correct.isPending}
+            disabled={noIntro || editingDisabled}
             onChange={event => setStart(event.target.value)}
           />
           <IntroLabel htmlFor={`${id}-end`}>End in file seconds</IntroLabel>
@@ -85,14 +109,26 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
             min="0"
             step="any"
             value={end}
-            disabled={noIntro || correct.isPending}
+            disabled={noIntro || editingDisabled}
             onChange={event => setEnd(event.target.value)}
           />
           {!valid && <IntroHint>Enter an end after the start, or mark this edition as having no intro.</IntroHint>}
-          {correct.isError && <IntroError role="alert">{parseApiError(correct.error, 'Could not save the intro. The saved values are shown; try again.').message}</IntroError>}
+          {restoring && <IntroHint role="status">Reloading the saved intro…</IntroHint>}
+          {restoreError === 'removed' && (
+            <IntroError role="alert">This episode is no longer linked to that file edition. Close the editor and refresh the season.</IntroError>
+          )}
+          {restoreError === 'unavailable' && (
+            <>
+              <IntroError role="alert">Could not reload the saved intro. Retry before editing.</IntroError>
+              <Button variant="ghost" onClick={restorePersisted}>Retry saved intro</Button>
+            </>
+          )}
+          {correct.isError && !restoring && restoreError === null && (
+            <IntroError role="alert">{parseApiError(correct.error, 'Could not save the intro. The saved values were reloaded; try again.').message}</IntroError>
+          )}
           <IntroRow>
-            <Button variant="outline" disabled={correct.isPending} onClick={onClose}>Cancel</Button>
-            <Button disabled={!valid || correct.isPending} onClick={save}>{correct.isPending ? 'Saving…' : 'Save intro'}</Button>
+            <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button disabled={!valid || editingDisabled} onClick={save}>{correct.isPending ? 'Saving…' : 'Save intro'}</Button>
           </IntroRow>
         </IntroStack>
       </DialogContent>
