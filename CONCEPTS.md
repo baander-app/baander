@@ -507,6 +507,13 @@ boundaries use the timeline of the file being played. A cold open can precede
 the interval. Each intro in a [multi-episode file](#multi-episode-file) has its
 own boundaries.
 
+### Episode outro
+
+The first end credits for an episode on the timeline of the file being played.
+A mid-credits or post-credits scene can follow. The planned player countdown
+starts at this boundary when it is known.
+[Episodic viewing plan](docs/plans/2026-11-28-2235-feat-episodic-viewing-plan.md)
+
 ### Extra
 
 A trailer, featurette or other companion video recognized by its folder or
@@ -533,6 +540,19 @@ A member's mark on an episode or movie. Playback past 90% sets the mark, and a
 partial rewatch keeps it. Members can mark or unmark a movie, an episode, a
 season or a series by hand. Either action clears the affected resume positions.
 Season and series actions cover episodes with available files at the time.
+
+### Continue Watching
+
+The planned member row for playable movies and episodes with a saved
+[resume position](#resume-position), including partial rewatches.
+
+### Up Next
+
+The planned member row for the next playable unwatched episode of each
+recently watched series. It follows the member forward in the selected
+[episode ordering](#episode-ordering). A series with an episode in progress
+appears in Continue Watching until the member finishes it.
+[Episodic viewing plan](docs/plans/2026-11-28-2235-feat-episodic-viewing-plan.md)
 
 A replacement file starts with its own position and keeps the title's mark.
 Reassigning a file copies the marks from its old episodes to the episodes it

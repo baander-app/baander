@@ -15,6 +15,14 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 [historical checkpoint](#completed-work-and-evidence) contains the full delivery
 records and suite counts.
 
+## Episodic viewing
+
+The [implementation plan](docs/plans/2026-11-28-2235-feat-episodic-viewing-plan.md)
+passed document review on 2026-11-28. Its seven units cover all 13 requirements
+and seven acceptance examples. The review removed a proposed library opt-in
+so playable TV seasons qualify for first-credit analysis. Implementation,
+cross-device browser checks and held-out detector measurements are open.
+
 ## Skip Intro for TV episodes
 
 The [implementation plan](docs/plans/2026-11-28-2026-feat-skip-intro-plan.md)
