@@ -92,6 +92,12 @@ export function VideoPlaybackRuntime() {
   const autoSkip = useUserSetting(AUTO_SKIP_INTRO_KEY)
   useAutoSkipIntro({
     source: `${videoId}:${episodeId ?? ''}`,
+    target: snapshot ? {
+      videoId,
+      viewing,
+      destinationId: snapshot.activeDestinationId,
+      incarnationId: snapshot.activeIncarnationId
+    } : null,
     segments: intros.data,
     position: player.currentTime,
     duration: player.duration,

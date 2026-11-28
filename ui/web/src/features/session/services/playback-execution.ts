@@ -1,4 +1,4 @@
-import type { PlaybackCommandResource, PlaybackMediaResource } from '@/shared/api-client/gen/endpoints'
+import type { PlaybackCommandResource, PlaybackMediaResource, PlaybackViewingContextResource } from '@/shared/api-client/gen/endpoints'
 
 export interface PlaybackObservation {
   observedState: 'playing' | 'paused' | 'stopped' | 'unknown'
@@ -20,6 +20,13 @@ export interface PlaybackExecutionAdapter {
   observe(): PlaybackObservation
 }
 
+export interface VideoIntroSeekTarget {
+  videoId: string
+  viewing: PlaybackViewingContextResource | null
+  destinationId: string | null
+  incarnationId: string | null
+}
+
 export type PlaybackIntent =
   | { action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped' }
   | { action: 'play' | 'pause' | 'stop' }
@@ -28,6 +35,7 @@ export type PlaybackIntent =
   | { action: 'queue'; queue: string[]; currentTrackIndex: number }
   | { action: 'queue'; operation: PlaybackQueueOperation }
   | { action: 'seek'; position: number }
+  | { action: 'seek-intro'; position: number; expected: VideoIntroSeekTarget }
   | { action: 'volume'; volume: number }
 
 export type PlaybackQueueOperation =

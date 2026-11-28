@@ -746,6 +746,25 @@ export class PlaybackSessionCoordinator {
     }
     if (!this.current() || !this.ready || !this.snapshot || !this.endpoint) throw new Error('Playback connection is unavailable.')
     try {
+      if (intent.action === 'seek-intro') {
+        const expected = intent.expected
+        const media = this.snapshot.media
+        if (
+          this.snapshot.transfer ||
+          !expected.destinationId ||
+          !expected.incarnationId ||
+          media?.kind !== 'video' ||
+          media.publicId !== expected.videoId ||
+          (media.viewing?.titleKind ?? null) !== (expected.viewing?.titleKind ?? null) ||
+          (media.viewing?.titleId ?? null) !== (expected.viewing?.titleId ?? null) ||
+          this.snapshot.activeDestinationId !== expected.destinationId ||
+          this.snapshot.activeIncarnationId !== expected.incarnationId
+        ) {
+          performance.mark('baander:intent-refused', { detail: { action: intent.action, reason: 'intro source or destination changed' } })
+          return
+        }
+        intent = { action: 'seek', position: intent.position }
+      }
       if (intent.action === 'stop-local-video') {
         // A local video close only stops a session this endpoint actively plays. Another
         // runner, another video or a live handoff owns stopping, so the close resolves

@@ -19,6 +19,12 @@ const segments = [
 ]
 const initial = {
   source: 'file:first',
+  target: {
+    videoId: 'file',
+    viewing: { titleKind: 'episode' as const, titleId: 'first' },
+    destinationId: 'destination',
+    incarnationId: 'local'
+  },
   segments,
   position: 490,
   duration: 1800,
@@ -49,7 +55,7 @@ describe('automatic intro skip', () => {
   it('skips a resume inside the intro once and allows deliberate reentry', async () => {
     const hook = renderHook(useAutoSkipIntro, { initialProps: initial })
     await act(async () => {})
-    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 580 })
+    expect(request).toHaveBeenCalledWith({ action: 'seek-intro', position: 580, expected: initial.target })
     hook.rerender({ ...initial, position: 510 })
     expect(request).toHaveBeenCalledTimes(1)
     hook.rerender({ ...initial, position: 580 })
@@ -104,6 +110,6 @@ describe('automatic intro skip', () => {
     await act(async () => {})
     hook.rerender({ ...initial, segments: [{ ...segments[0], end: 590 }] })
     expect(request).toHaveBeenCalledTimes(4)
-    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 590 })
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek-intro', position: 590, expected: initial.target })
   })
 })

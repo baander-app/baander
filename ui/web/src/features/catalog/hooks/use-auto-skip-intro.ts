@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { requestPlayback } from '@/features/session/services/playback-execution'
+import { requestPlayback, type VideoIntroSeekTarget } from '@/features/session/services/playback-execution'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { activeIntroSegment, type VideoIntroSegment } from './use-video-intro-segments'
 
 interface AutoSkipIntroOptions {
   source: string
+  target: VideoIntroSeekTarget | null
   segments: VideoIntroSegment[] | undefined
   position: number
   duration: number
@@ -17,6 +18,7 @@ interface AutoSkipIntroOptions {
 export function useAutoSkipIntro(options: AutoSkipIntroOptions) {
   const {
     source,
+    target,
     segments,
     position,
     duration,
@@ -37,6 +39,7 @@ export function useAutoSkipIntro(options: AutoSkipIntroOptions) {
     if (
       !entry ||
       !segment ||
+      !target ||
       !enabled ||
       !playing ||
       !ownsPresentation ||
@@ -46,10 +49,10 @@ export function useAutoSkipIntro(options: AutoSkipIntroOptions) {
     ) return
     attempted.current = entry
     inFlight.current = true
-    requestPlayback({ action: 'seek', position: segment.end })
+    requestPlayback({ action: 'seek-intro', position: segment.end, expected: target })
       .catch(useVideoPresentation.getState().reportError)
       .finally(() => {
         inFlight.current = false
       })
-  }, [entry, enabled, playing, ownsPresentation, pendingSeekPosition, segment])
+  }, [entry, enabled, playing, ownsPresentation, pendingSeekPosition, segment, target])
 }

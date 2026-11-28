@@ -128,9 +128,9 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup.forEach(stop => stop()); cleanup = []; vi.useRealTimers() })
 
-function controlledServer() {
+function controlledServer(initial: Partial<PlaybackSnapshotResource> = {}) {
   let state = snapshot({ endpoint, activeIncarnationId: endpoint.incarnationId, activeDestinationId: endpoint.destinationId,
-    media: { kind: 'song', publicId: 'first' }, queue: ['first'], desiredState: 'playing', observedState: 'playing' })
+    media: { kind: 'song', publicId: 'first' }, queue: ['first'], desiredState: 'playing', observedState: 'playing', ...initial })
   const requests: { payload: Record<string, unknown>; commandId: string; outcome: string | null; rejectionReason?: string }[] = []
   vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, value) => {
     if (path !== '/api/session/control') return { data: { data: state } }
@@ -142,6 +142,7 @@ function controlledServer() {
       state = { ...state, revision: state.revision + 1,
         ...(Array.isArray(payload.queue) ? { queue: payload.queue as string[], currentTrackIndex: payload.currentTrackIndex as number } : {}),
         ...(payload.action === 'stop' ? { desiredState: 'stopped' as const } : {}),
+        ...(payload.action === 'load' ? { media: payload.media as PlaybackSnapshotResource['media'] } : {}),
       }
     }
     return { data: { data: { ...state, requestResult: { requestId: entry.payload.requestId, commandId: entry.commandId, outcome: entry.outcome, rejectionReason: entry.rejectionReason } } } }
@@ -150,6 +151,10 @@ function controlledServer() {
   cleanup.push(h.stop)
   h.receive(state)
   return { ...h, requests,
+    replace: (changes: Partial<PlaybackSnapshotResource>) => {
+      state = { ...state, ...changes, revision: state.revision + 1 }
+      h.receive(state)
+    },
     publish: () => { state = { ...state, revision: state.revision + 1 }; h.receive(state) },
     settle: (index: number, outcome = 'applied', rejectionReason?: string) => {
       requests[index].outcome = outcome
@@ -406,6 +411,78 @@ describe('browser playback coordination', () => {
     if (scenario === 'failed probe') await expect(requestPlayback({ action: 'play' })).rejects.toThrow('Presence failed')
     await requestPlayback({ action: 'play' })
     expect(probes).toBe(scenario === 'failed probe' ? 2 : 1)
+  })
+
+  it.each(['video', 'viewing'] as const)('does not apply an intro seek after a queued load changes its %s', async change => {
+    const viewing = { titleKind: 'episode' as const, titleId: 'a'.repeat(21) }
+    const media = { kind: 'video' as const, publicId: 'old-video', viewing }
+    const h = controlledServer({ media })
+    const next = change === 'video'
+      ? { ...media, publicId: 'next-video' }
+      : { ...media, viewing: { ...viewing, titleId: 'b'.repeat(21) } }
+    const load = requestPlayback({ action: 'load', media: next })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    const skip = requestPlayback({
+      action: 'seek-intro',
+      position: 580,
+      expected: {
+        videoId: media.publicId,
+        viewing,
+        destinationId: endpoint.destinationId,
+        incarnationId: endpoint.incarnationId
+      }
+    })
+    h.settle(0)
+    h.publish()
+    await load
+    await settled()
+    expect(h.requests).toHaveLength(1)
+    await skip
+  })
+
+  it('does not apply an intro seek after its active destination changes while queued', async () => {
+    const media = { kind: 'video' as const, publicId: 'old-video' }
+    const h = controlledServer({ media })
+    const pause = requestPlayback({ action: 'pause' })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    const skip = requestPlayback({
+      action: 'seek-intro',
+      position: 580,
+      expected: {
+        videoId: media.publicId,
+        viewing: null,
+        destinationId: endpoint.destinationId,
+        incarnationId: endpoint.incarnationId
+      }
+    })
+    h.replace({ activeDestinationId: 'remote-device', activeIncarnationId: 'remote' })
+    h.settle(0)
+    h.publish()
+    await pause
+    await settled()
+    expect(h.requests).toHaveLength(1)
+    await skip
+  })
+
+  it('sends a matching intro seek as an ordinary server seek without client guard fields', async () => {
+    const media = { kind: 'video' as const, publicId: 'old-video' }
+    const h = controlledServer({ media })
+    const skip = requestPlayback({
+      action: 'seek-intro',
+      position: 580,
+      expected: {
+        videoId: media.publicId,
+        viewing: null,
+        destinationId: endpoint.destinationId,
+        incarnationId: endpoint.incarnationId
+      }
+    })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toMatchObject({ action: 'seek', position: 580 })
+    expect(h.requests[0].payload).not.toHaveProperty('expected')
+    h.settle(0)
+    h.publish()
+    await skip
   })
 
   it('collapses seeks committed while an earlier intent executes into the latest position', async () => {

@@ -475,7 +475,16 @@ export function MoviePlayerOverlay({
               onClick={async () => {
                 setSkippingIntro(true)
                 try {
-                  await requestPlayback({ action: 'seek', position: intro.end })
+                  await requestPlayback({
+                    action: 'seek-intro',
+                    position: intro.end,
+                    expected: {
+                      videoId,
+                      viewing: snapshot?.media?.viewing ?? null,
+                      destinationId: snapshot?.activeDestinationId ?? null,
+                      incarnationId: snapshot?.activeIncarnationId ?? null
+                    }
+                  })
                 } catch (reason) {
                   useVideoPresentation.getState().reportError(reason)
                 } finally {

@@ -295,7 +295,16 @@ describe('Skip Intro control', () => {
     const button = screen.getByRole('button', { name: 'Skip Intro' })
     button.focus()
     await userEvent.keyboard('{Enter}')
-    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 580 })
+    expect(request).toHaveBeenCalledWith({
+      action: 'seek-intro',
+      position: 580,
+      expected: {
+        videoId: 'video',
+        viewing: null,
+        destinationId: 'destination',
+        incarnationId: session.snapshot.activeIncarnationId
+      }
+    })
     expect(request).not.toHaveBeenCalledWith({ action: 'play' })
   })
 
@@ -312,7 +321,16 @@ describe('Skip Intro control', () => {
       />
     )
     await userEvent.click(screen.getByRole('button', { name: 'Skip Intro' }))
-    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 580 })
+    expect(request).toHaveBeenCalledWith({
+      action: 'seek-intro',
+      position: 580,
+      expected: {
+        videoId: 'video',
+        viewing: null,
+        destinationId: 'destination',
+        incarnationId: session.snapshot.activeIncarnationId
+      }
+    })
   })
 
   it('hides at the exclusive end and disables during a pending local seek', () => {

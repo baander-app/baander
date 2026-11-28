@@ -37,6 +37,7 @@ const {
   session: {
     snapshot: {
       activeIncarnationId: 'local',
+      activeDestinationId: 'destination',
       transfer: null,
       media: { kind: 'video', publicId: 'video-1' },
       desiredState: 'playing'
@@ -126,6 +127,7 @@ describe('VideoPlaybackRuntime', () => {
     request.mockReset().mockResolvedValue(undefined)
     session.snapshot = {
       activeIncarnationId: 'local',
+      activeDestinationId: 'destination',
       transfer: null,
       media: { kind: 'video', publicId: 'video-1' },
       desiredState: 'playing'
@@ -175,7 +177,7 @@ describe('VideoPlaybackRuntime', () => {
     await act(async () => {
       playerOptions.at(-1)?.onViewingTick?.(20, true, 'video-1')
     })
-    expect(request).toHaveBeenCalledWith({ action: 'seek', position: 40 })
+    expect(request).toHaveBeenCalledWith({ action: 'seek-intro', position: 40, expected: { videoId: 'video-1', viewing: null, destinationId: 'destination', incarnationId: 'local' } })
     expect(reports.tick).toHaveBeenCalledWith(20, true, 'video-1')
   })
 
