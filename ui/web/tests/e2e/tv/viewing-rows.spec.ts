@@ -1,6 +1,11 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { spaNavigate } from '../fixtures'
 import { withVideoFixture } from './fixtures'
+
+function viewingRow(page: Page, title: string) {
+  return page.getByRole('heading', { name: title, exact: true })
+    .locator('xpath=ancestor::section[1]')
+}
 
 test('a second device receives and opens an episode resume on TV Home', { tag: '@firefox' }, async ({ browser, baseURL }) => {
   test.setTimeout(240_000)
@@ -45,5 +50,58 @@ test('a second device receives and opens an episode resume on TV Home', { tag: '
     await spaNavigate(receiver)('/movies')
     await expect(receiver.getByRole('heading', { name: 'Continue Watching', exact: true })).toBeVisible()
     await expect(receiver.getByRole('button', { name: resumeName, exact: true })).toHaveCount(0)
+  })
+})
+
+test('completion and a manual clear update both rows on another device', { tag: '@firefox' }, async ({ browser, baseURL }) => {
+  test.setTimeout(240_000)
+  if (!baseURL) throw new Error('An isolated E2E_BASE_URL is required.')
+
+  await withVideoFixture(browser, baseURL, { delivery: 'original' }, async scope => {
+    const { member, secondMember, manifest } = scope
+    const receiver = await scope.openMemberDevice()
+    await spaNavigate(receiver)('/tv')
+    await spaNavigate(secondMember)('/tv')
+    const continued = viewingRow(receiver, 'Continue Watching')
+    const next = viewingRow(receiver, 'Up Next')
+
+    await spaNavigate(member)('/settings')
+    const autoplay = member.getByRole('switch', { name: 'Autoplay next episode', exact: true })
+    await expect(autoplay).toBeChecked()
+    await autoplay.click()
+    await expect(autoplay).not.toBeChecked()
+    await spaNavigate(member)(`/tv/series/${manifest.series.publicId}`)
+    await member.getByRole('button', { name: `Play ${manifest.episodes.first.name}`, exact: true }).click()
+    const player = member.getByRole('dialog', { name: manifest.episodes.first.name, exact: true })
+    await expect(player.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+    await player.getByRole('button', { name: 'Forward 10 seconds (→)', exact: true }).click()
+    await expect.poll(async () => (await scope.inspect()).member.watchedEpisodePublicIds.sort(), {
+      timeout: 40_000,
+    }).toEqual([manifest.episodes.first.publicId, manifest.episodes.second.publicId].sort())
+    await player.getByRole('button', { name: 'Back', exact: true }).click()
+    await expect(member.locator('video')).toHaveCount(0)
+
+    const forwardName = `Play ${manifest.series.name}: ${manifest.episodes.absolute.name}`
+    await expect(next.getByRole('button', { name: forwardName, exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(continued.getByRole('button', { name: /^Resume / })).toHaveCount(0)
+    await expect(viewingRow(secondMember, 'Up Next').getByRole('button')).toHaveCount(0)
+
+    await spaNavigate(member)(`/tv/episodes/${manifest.episodes.second.publicId}`)
+    await member.getByRole('button', { name: `Options for ${manifest.episodes.second.name}`, exact: true }).click()
+    const [cleared] = await Promise.all([
+      member.waitForResponse(response => response.request().method() === 'PUT'
+        && new URL(response.url()).pathname === `/api/activity/watched/episode/${manifest.episodes.second.publicId}`),
+      member.getByRole('menuitem', { name: 'Mark as unwatched', exact: true }).click(),
+    ])
+    expect(cleared.status()).toBe(200)
+    await expect.poll(async () => (await scope.inspect()).member.watchedEpisodePublicIds)
+      .toEqual([manifest.episodes.first.publicId])
+
+    const clearedName = `Play ${manifest.series.name}: ${manifest.episodes.second.name}`
+    await expect(next.getByRole('button', { name: clearedName, exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(next.getByRole('button', { name: forwardName, exact: true })).toHaveCount(0)
+    await expect(continued.getByRole('button', { name: /^Resume / })).toHaveCount(0)
+    await expect(viewingRow(secondMember, 'Continue Watching').getByRole('button')).toHaveCount(0)
+    await expect(viewingRow(secondMember, 'Up Next').getByRole('button')).toHaveCount(0)
   })
 })

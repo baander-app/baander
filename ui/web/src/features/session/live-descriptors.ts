@@ -2,6 +2,11 @@ import { keyStartsWith, type LiveQueryDescriptor } from '@/shared/live/descripto
 
 export const sessionLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {
+    family: 'sessions',
+    refreshPolicy: 'demand',
+    matches: key => keyStartsWith(key, '/api/party/sessions/'),
+  },
+  {
     family: 'devices',
     matches: key => keyStartsWith(key, '/api/devices'),
   },

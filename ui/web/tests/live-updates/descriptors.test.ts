@@ -148,6 +148,7 @@ describe('feature query descriptors', () => {
     expect(matches(['/api/admin/settings'])[0].family).toBe('admin-settings')
     for (const key of [
       ['oauth-authorize'],
+      generated.getGetPartySessionIndexQueryKey(),
       ['/api/lyrics/search'],
       ['admin-media-missing-check'],
       generated.getGetAdminMetadataMatchCandidatesQueryKey('album', 'album-a', {

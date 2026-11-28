@@ -923,7 +923,7 @@ deptrac:
     - name: 'Transcode Credit Frames Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort)$'
+          value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort|CreditFrameExtractionException)$'
 
     - name: 'Transcode Application'
       collectors:
@@ -933,7 +933,7 @@ deptrac:
               value: '^App\\Transcode\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort)$'
+              value: '^App\\Transcode\\Application\\Port\\Outro\\(RawCreditFrame|RawCreditFramesPort|CreditFrameExtractionException)$'
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\Intro\\(RawAudioFingerprintPort|RawAudioFingerprint|AudioFingerprintExtractionException)$'
             - type: classLike
