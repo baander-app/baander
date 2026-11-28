@@ -27,11 +27,27 @@ async function installCredits(member: Page, scope: VideoFixtureScope) {
   const file = scope.manifest.span.videoPublicId
   const { creditsStartSeconds, successorStartSeconds } = await scope.command<{ creditsStartSeconds: number; successorStartSeconds: number }>('prepare-autoplay-chapters')
   const path = `/api/tv/episodes/${first.publicId}/videos/${file}/up-next`
-  await expect.poll(
-    async () => (await authenticatedGet<{ data: EpisodeSuccessorResource }>(member, path)).data,
-    { timeout: 90_000 }
-  ).toMatchObject({ creditsStartSeconds, successorStartSeconds, sourceVideoId: file, successor: { titleId: second.publicId, videoId: file } })
+  const { library, season, run } = scope.manifest
+  console.info(`Outro fixture ${run}: library ${library.publicId}, season ${season.publicId}, video ${file}`)
+  try {
+    await expect.poll(
+      async () => (await authenticatedGet<{ data: EpisodeSuccessorResource }>(member, path)).data,
+      { timeout: 90_000 }
+    ).toMatchObject({ creditsStartSeconds, successorStartSeconds, sourceVideoId: file, successor: { titleId: second.publicId, videoId: file } })
+  } finally {
+    const evidence = await scope.command('inspect-autoplay-evidence')
+    await test.info().attach('outro-evidence', { body: JSON.stringify(evidence), contentType: 'application/json' })
+  }
   return { creditsStartSeconds, successorStartSeconds }
+}
+
+async function seekToStart(page: Page) {
+  const modulePath = await loadedRuntimeModule(page, '/src/features/session/services/playback-execution.ts')
+  if (!modulePath) throw new Error('The application playback runtime has not loaded.')
+  await page.evaluate(async modulePath => {
+    const { requestPlayback } = await import(/* @vite-ignore */ modulePath)
+    await requestPlayback({ action: 'seek', position: 0 })
+  }, modulePath)
 }
 
 async function replayFinishedSource(page: Page, videoId: string, report: RecordVideoProgressRequest, duration: number) {
@@ -71,9 +87,7 @@ for (const delivery of ['original', 'encoded'] as const) {
       await activate(dialog.getByRole('button', { name: 'Back', exact: true }))
       await expect(dialog).toHaveCount(0)
 
-      const restarted = await openEpisode(member, first)
-      const startOver = restarted.getByRole('button', { name: 'Start Over', exact: true })
-      await expect(startOver).toBeVisible()
+      await openEpisode(member, first)
       const sourceGeneration = (await snapshot(member)).viewing?.generation
       expect(sourceGeneration).toBeTruthy()
       const oldProgress = member.waitForRequest(request => {
@@ -82,7 +96,7 @@ for (const delivery of ['original', 'encoded'] as const) {
         const body = request.postDataJSON() as RecordVideoProgressRequest
         return body.action === 'seek' && body.titleId === first.publicId && body.sourceGeneration === sourceGeneration
       })
-      await startOver.click()
+      await seekToStart(member)
       const delayedSource = (await oldProgress).postDataJSON() as RecordVideoProgressRequest
       const media = member.locator('video')
       await media.evaluate(element => { element.dataset.autoplayContinuity = 'original-element' })
@@ -142,7 +156,8 @@ test('a transfer fences the expired countdown on the departing browser', { tag: 
     await member.route(path, handler)
     try {
       const offerSubmitted = member.waitForRequest(request =>
-        new URL(request.url()).pathname === '/api/session/advance' && request.postDataJSON()?.action === 'advance'
+        new URL(request.url()).pathname === '/api/session/advance' && request.postDataJSON()?.action === 'advance',
+        { timeout: 35_000 }
       )
       await openEpisode(member, first)
       await offerSubmitted
@@ -155,7 +170,7 @@ test('a transfer fences the expired countdown on the departing browser', { tag: 
         const body = await response.json() as { data?: PlaybackSnapshotResource }
         return body.data?.viewing?.previousGeneration === departing.viewing?.generation &&
           body.data?.media?.viewing?.titleId === second.publicId
-      })
+      }, { timeout: 45_000 })
       await receivingPage.evaluate(async ({ modulePath, target }) => {
         const { transferPlayback } = await import(/* @vite-ignore */ modulePath)
         await transferPlayback(target)

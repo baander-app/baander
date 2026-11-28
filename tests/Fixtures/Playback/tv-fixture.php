@@ -55,6 +55,7 @@ final class TvBrowserFixture
         return match ($command['op'] ?? '') {
             'inspect' => $this->inspect(),
             'prepare-autoplay-chapters' => $this->prepareAutoplayChapters(),
+            'inspect-autoplay-evidence' => $this->inspectAutoplayEvidence(),
             'prepare-intro-drill' => $this->prepareIntroDrill(),
             'inspect-intro-drill' => $this->inspectIntroDrill(),
             'quiesce' => $this->quiesce(),
@@ -355,6 +356,35 @@ final class TvBrowserFixture
         );
 
         return ['videoPublicId' => $video['videoPublicId'], 'creditsStartSeconds' => 2, 'successorStartSeconds' => 16];
+    }
+
+    /** @return array{runs: list<array<string, mixed>>, decisions: list<array<string, mixed>>} */
+    private function inspectAutoplayEvidence(): array
+    {
+        $placement = $this->state['videos'][0];
+        $runs = $this->connection->fetchAllAssociative(<<<'SQL'
+            SELECT DISTINCT library.public_id AS "libraryPublicId", season.public_id AS "seasonPublicId",
+                run.requested_generation AS requested, run.active_generation AS active, run.completed_generation AS completed,
+                run.progress->>'version' AS version, run.progress->'failures' AS failures
+            FROM video_placement_episode link
+            JOIN video_placements placement ON placement.id = link.placement_id
+            JOIN libraries library ON library.id = placement.library_id
+            JOIN tv_episodes episode ON episode.id = link.episode_id
+            JOIN tv_seasons season ON season.id = episode.season_id
+            LEFT JOIN catalog_outro_runs run ON run.library_id = placement.library_id AND run.season_id = episode.season_id
+            WHERE link.placement_id = ?
+            SQL, [$placement['id']]);
+        $decisions = $this->connection->fetchAllAssociative(<<<'SQL'
+            SELECT episode.public_id AS "episodePublicId", decision.generation, decision.source,
+                decision.start_ms AS "startMs", decision.evidence_version AS version
+            FROM catalog_outro_decisions decision
+            JOIN video_placement_episode link ON link.id = decision.link_id
+            JOIN tv_episodes episode ON episode.id = link.episode_id
+            WHERE link.placement_id = ?
+            ORDER BY link.sort_order
+            SQL, [$placement['id']]);
+
+        return ['runs' => $runs, 'decisions' => $decisions];
     }
 
     /** @return array<string, mixed> */
