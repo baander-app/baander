@@ -17,11 +17,68 @@ records and suite counts.
 
 ## Episodic viewing
 
-The [implementation plan](docs/plans/2026-11-28-2235-feat-episodic-viewing-plan.md)
-passed document review on 2026-11-28. Its seven units cover all 13 requirements
-and seven acceptance examples. The review removed a proposed library opt-in
-so playable TV seasons qualify for first-credit analysis. Implementation,
-cross-device browser checks and held-out detector measurements are open.
+TV Home shows resumable episodes and one Up Next entry per active series. Movies
+Home shows resumable movies beside Recently Watched. The member API can return
+both kinds of resume and rechecks library access and file availability on each
+read. An unfinished episode keeps its series in Continue Watching. After completion,
+Up Next follows the series order across seasons, skipping specials and unavailable
+episodes. Clearing an earlier watched mark keeps the member's place. Operators
+can change the 30-day inactivity window with `activity.up_next_expiry_days`.
+[Implementation plan](docs/plans/2026-11-28-2235-feat-episodic-viewing-plan.md) ·
+[Member API](src/Catalog/Interface/Controller/MemberViewingController.php)
+
+The active destination offers a ten-second countdown at the first known credits.
+When the start is unknown, it waits for playback to end. Each member can turn
+off **Autoplay next episode** in Settings. Cancel keeps the current viewing open
+for a closing scene. On an acknowledged advance, the server records completion
+of the departing episode. Two episodes sharing a file switch on the same timeline
+only when the player has a verified episode boundary.
+[Playback command](src/Session/Application/Service/EpisodeAdvance.php) ·
+[Episode countdown](ui/web/src/features/catalog/services/episode-countdown.ts)
+
+### Verification
+
+The migration and viewing-history checks passed 7 PostgreSQL tests with 82
+assertions. These cover preservation of existing resumes, unique playable
+attribution and Doctrine schema parity. The row reader passed 9 PostgreSQL
+tests with 42 assertions. A member with no episode resumes needed one query
+to check suppression with either 5 or 1,005 episodes in the catalog.
+[Migration tests](tests/Integration/ViewingProgressPersistenceTest.php) ·
+[Query measurements](docs/verification/episodic-viewing-query-plans.md)
+
+The destination acknowledgement tests passed 14 database cases with 229
+assertions, including rollback after writing watch history, replay, cancellation
+during transfer and a late progress report. The isolated preview passed Doctrine
+mapping and schema synchronization checks. All 4,102 web tests passed, along
+with TypeScript, generated-client verification and lint (11 warnings, zero errors).
+[Database acknowledgement tests](tests/Integration/PlaybackAdvanceTransactionTest.php)
+
+The first-credit detector completed 46 placements without an execution failure.
+Its held-out generated season scored 9/11 with no false starts on five negatives.
+It found 6/8 starts in reused local television episodes. It abstained on all three
+independently labeled *Caminandes* shorts and all three independently labeled
+*Pioneer One* episodes. Named credit chapters can start a countdown. Chapterless
+first-credit detection remains open for independent real-media qualification.
+The playback API returns an unknown boundary for these unqualified markers.
+[Detector measurements](docs/verification/outro-accuracy.md)
+
+Chromium and Firefox each passed four autoplay scenarios on the worktree preview.
+Both played through a cancelled countdown and advanced across a shared file on
+original and transcoded delivery. During a transfer, the former destination's
+expired command was rejected and the receiver advanced once. Both browsers
+applied a preference changed on the other device and offered the unknown-boundary
+countdown only at physical end.
+[Browser scenarios](ui/web/tests/e2e/tv/episode-autoplay.spec.ts)
+
+TV and Movies Home open resumed video in the receiving browser once the former
+runner has stopped. Playback keeps its existing destination when that runner is
+active. If access to the stopped video was revoked, the server transfers an empty
+player before loading the newly authorized title. The Session and Media checks for
+this handoff passed 230 tests with 1,323 assertions, including the two-device
+revocation case. The updated row components passed five focused suites with
+102 tests. Cross-device row and full backend verification continue.
+[Stopped-media transfer test](tests/Integration/PlaybackStoppedMediaTransferTest.php) ·
+[Row component cases](ui/web/src/features/catalog/components/__tests__/ViewingRows.test.tsx)
 
 ## Skip Intro for TV episodes
 
