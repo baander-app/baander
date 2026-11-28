@@ -64,6 +64,7 @@ export interface VideoFixtureScope {
   secondMember: Page
   admin: Page
   inspect(): Promise<VideoFixtureInspection>
+  command<T>(op: string): Promise<T>
 }
 
 interface CreatedFixture {
@@ -128,6 +129,7 @@ export async function withVideoFixture<T>(
       secondMember: pages.secondMember!,
       admin,
       inspect: async () => (await fixture.request<VideoFixtureInspection>({ op: 'inspect', run: runId })).receipt,
+      command: async <T>(op: string) => (await fixture.request<T>({ op, run: runId })).receipt,
     })
   } catch (error) {
     failures.push(error)

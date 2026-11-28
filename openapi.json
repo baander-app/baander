@@ -8434,6 +8434,9 @@
                             }
                         }
                     },
+                    "401": {
+                        "description": "Authentication required"
+                    },
                     "404": {
                         "description": "Episode file unavailable"
                     }

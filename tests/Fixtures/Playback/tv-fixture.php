@@ -6,6 +6,7 @@ use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Preview\VideoTimelinePreview;
 use App\Catalog\Domain\Service\VideoName\EpisodeNameParser;
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
@@ -52,6 +53,8 @@ final class TvBrowserFixture
 
         return match ($command['op'] ?? '') {
             'inspect' => $this->inspect(),
+            'prepare-intro-drill' => $this->prepareIntroDrill(),
+            'inspect-intro-drill' => $this->inspectIntroDrill(),
             'quiesce' => $this->quiesce(),
             'cleanup' => $this->cleanup(),
             default => throw new InvalidArgumentException('Unknown television fixture operation.'),
@@ -335,11 +338,101 @@ final class TvBrowserFixture
         ];
     }
 
+    /** @return array<string, mixed> */
+    private function prepareIntroDrill(): array
+    {
+        $profile = DeploymentProfile::fromEnvironment();
+        if ($profile->ordinaryConsumerLimit !== 1) {
+            throw new RuntimeException('The intro concurrency drill requires ordinaryConsumerLimit=1.');
+        }
+        if (isset($this->state['introDrill'])) {
+            throw new RuntimeException('The intro concurrency drill was already prepared.');
+        }
+        $series = $this->state['series'][0];
+        $season = $this->connection->fetchAssociative('SELECT id, public_id AS "publicId" FROM tv_seasons WHERE series_id = ? AND season_number = 1', [$series['id']]);
+        if ($season === false) {
+            throw new RuntimeException('Missing owned drill season.');
+        }
+        // Each source requires a bounded extraction turn and every pair a comparison turn.
+        for ($number = 101; $number <= 132; ++$number) {
+            $episode = $this->episode($series, $season, $number, 'Concurrency episode ' . $number);
+            $this->file('Series/Season 1/Show.S01E' . $number . '.mp4', $series, [$episode]);
+        }
+        $scanLibrary = $this->identity() + [
+            'slug' => 'scan-' . $this->state['run'], 'name' => 'Concurrent scan ' . $this->state['run'],
+            'path' => $this->state['base']['library']['path'] . '/independent-scan',
+        ];
+        $path = $scanLibrary['path'] . '/Concurrent (2026).mp4';
+        $this->state['introDrill'] = ['scanLibrary' => $scanLibrary, 'scanPath' => $path, 'seasonId' => $season['id']];
+        $this->state['files'][] = $path;
+        $this->save();
+        (new Filesystem())->mkdir($scanLibrary['path'], 0755);
+        $this->connection->insert('libraries', [
+            'id' => $scanLibrary['id'], 'public_id' => $scanLibrary['publicId'], 'name' => $scanLibrary['name'],
+            'slug' => $scanLibrary['slug'], 'path' => $scanLibrary['path'], 'type' => 'movie', 'filesystem_type' => 'local',
+            'created_at' => $this->now(), 'updated_at' => $this->now(),
+        ]);
+        foreach ([$this->state['base']['users'][0], $this->state['base']['observer']] as $user) {
+            $this->connection->insert('user_library_access', ['user_id' => $user['id'], 'library_id' => $scanLibrary['id']]);
+        }
+        (new Process([
+            '/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', $this->state['base']['video']['path'],
+            '-map', '0', '-c', 'copy', '-metadata', 'title=Concurrent scan ' . $this->state['run'],
+            '-movflags', '+faststart', $path,
+        ], timeout: 30))->mustRun();
+        chmod($path, 0644);
+        return [
+            'ordinaryConsumerLimit' => $profile->ordinaryConsumerLimit,
+            'seasonId' => $season['id'], 'scanLibraryId' => $scanLibrary['publicId'],
+            'sources' => 34, 'scanPath' => $path,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function inspectIntroDrill(): array
+    {
+        $drill = $this->state['introDrill'] ?? throw new RuntimeException('The intro drill is not prepared.');
+        $run = $this->connection->fetchAssociative(
+            'SELECT requested_generation, active_generation, completed_generation, lease_token, progress FROM catalog_intro_runs WHERE library_id = ? AND season_id = ?',
+            [$this->state['library']['id'], $drill['seasonId']],
+        );
+        if ($run !== false) {
+            foreach (['requested_generation', 'active_generation', 'completed_generation'] as $key) {
+                $run[$key] = (int) $run[$key];
+            }
+            $run['progress'] = json_decode($run['progress'], true, flags: JSON_THROW_ON_ERROR);
+        }
+        $scan = $this->connection->fetchAssociative(
+            'SELECT file.hash, file.available, video.public_id AS "videoPublicId", file.discovered_at AS "discoveredAt" FROM library_file_index file JOIN videos video ON video.hash = file.hash JOIN video_placements placement ON placement.video_id = video.id AND placement.library_id = file.library_id WHERE file.library_id = ? AND file.path = ?',
+            [$drill['scanLibrary']['id'], $drill['scanPath']],
+        );
+        return ['observedAt' => $this->now(), 'run' => $run === false ? null : $run, 'scan' => $scan === false ? null : $scan];
+    }
+
+    private function quiesceIntroDrill(): void
+    {
+        if (!isset($this->state['introDrill'])) {
+            return;
+        }
+        $this->connection->update('libraries', ['intro_analysis_enabled' => false], ['id' => $this->state['library']['id']]);
+        $deadline = microtime(true) + 95;
+        do {
+            $leased = $this->connection->fetchOne('SELECT 1 FROM catalog_intro_runs WHERE library_id = ? AND lease_until > clock_timestamp()', [$this->state['library']['id']]);
+            $scanning = $this->connection->fetchOne("SELECT 1 FROM libraries WHERE id = ? AND scan_status = 'scanning'", [$this->state['introDrill']['scanLibrary']['id']]);
+            if ($leased === false && $scanning === false) {
+                return;
+            }
+            usleep(100_000);
+        } while (microtime(true) < $deadline);
+        throw new RuntimeException('Owned intro/scan work did not quiesce; ownership retained.');
+    }
+
     /**
      * @return array{complete:bool}
      */
     private function quiesce(): array
     {
+        $this->quiesceIntroDrill();
         $seriesIds = array_column($this->state['series'], 'id');
         $deadline = microtime(true) + 45;
         do {
@@ -382,7 +475,20 @@ final class TvBrowserFixture
     private function cleanup(): array
     {
         $this->quiesce();
+        if (isset($this->state['introDrill'])) {
+            $scanLibrary = $this->state['introDrill']['scanLibrary'];
+            $newVideos = $this->connection->fetchAllAssociative('SELECT placement.id, placement.video_id AS "videoId" FROM video_placements placement WHERE placement.library_id = ?', [$scanLibrary['id']]);
+            foreach ($newVideos as $video) {
+                if (!in_array($video['videoId'], array_column($this->state['videos'], 'videoId'), true)) {
+                    $this->state['videos'][] = $video;
+                }
+            }
+            $this->save();
+        }
         $this->connection->transactional(function (): void {
+            if (isset($this->state['introDrill'])) {
+                $this->connection->delete('libraries', ['id' => $this->state['introDrill']['scanLibrary']['id']]);
+            }
             $this->connection->delete('libraries', ['id' => $this->state['library']['id']]);
             foreach ($this->state['videos'] as $video) {
                 $this->connection->delete('video_placements', ['id' => $video['id']]);
