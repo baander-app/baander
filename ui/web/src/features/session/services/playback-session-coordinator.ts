@@ -11,7 +11,7 @@ import { authenticatedTransport, type SharedLiveTransport } from '@/shared/live/
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { parsePlaybackSnapshot } from './playback-protocol'
-import { matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
+import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
 import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
@@ -61,6 +61,11 @@ const REGISTRATION_RETRY_MS = 1_000
 const OVERRIDE_PATH = '/api/session/override'
 /** How long a refused request still says what the listener wants once the hold on the session is overridden. */
 const REFUSED_REQUEST_LIFETIME_MS = 120_000
+
+function isStaleControl(error: unknown): boolean {
+  const response = (error as { response?: { status: number; data?: ApiError } } | null)?.response
+  return response?.status === 409 && response.data?.error?.details?.reason === 'playback_control_stale_revision'
+}
 
 /** A request this tab was refused for unconfirmed playback, which an override may start again. */
 class RefusedRequest {
@@ -808,6 +813,16 @@ export class PlaybackSessionCoordinator {
         return
       }
       if (intent.action === 'next' || intent.action === 'previous') intent = this.navigate(intent)
+      let rowVideoLoad = false
+      if (intent.action === 'load') {
+        const { preferLocalWhenStopped, ...load } = intent
+        rowVideoLoad = load.media.kind === 'video' && preferLocalWhenStopped === true
+        intent = load
+      }
+      if (rowVideoLoad && isStoppedRemoteForVideoResume(this.snapshot, this.endpoint.incarnationId) &&
+        !(await this.prepareVideoResumeDestination(this.snapshot.activeIncarnationId))) {
+        throw new Error('The playback destination changed before the video could resume.')
+      }
       if ((intent.action === 'load' || intent.action === 'play')
         && (!this.snapshot.activeIncarnationId || this.snapshot.activeIncarnationId === this.endpoint.incarnationId)) {
         await this.ensureLocalEndpoint()
@@ -831,7 +846,7 @@ export class PlaybackSessionCoordinator {
         intent = { ...intent, queue, currentTrackIndex: index }
       }
       const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, ...intent }
-      await this.sendControl(payload)
+      await this.sendControl(payload, '/api/session/control', rowVideoLoad)
       if ((intent.action === 'load' || intent.action === 'play') && !this.snapshot.activeIncarnationId && !this.snapshot.transfer) {
         await this.performTransfer(this.endpoint.incarnationId)
       }
@@ -880,6 +895,44 @@ export class PlaybackSessionCoordinator {
     }, '/api/session/advance')
   }
 
+  private async prepareVideoResumeDestination(previousIncarnationId: string | null): Promise<boolean> {
+    const eligible = () => {
+      const current = this.snapshot
+      const local = this.endpoint?.incarnationId
+      return Boolean(this.current() && this.ready && current && local && !current.transfer && !hasUnconfirmedPlayback(current) &&
+        (current.activeIncarnationId === null || current.activeIncarnationId === local ||
+          (current.activeIncarnationId === previousIncarnationId && isStoppedRemoteForVideoResume(current, local))))
+    }
+    if (!eligible()) return false
+    const endpoint = await this.ensureLocalEndpoint()
+    if (!eligible()) return false
+    const active = this.snapshot!.activeIncarnationId
+    if (active !== null && active !== endpoint.incarnationId) await this.performTransfer(endpoint.incarnationId)
+    return eligible() && (this.snapshot!.activeIncarnationId === null || this.snapshot!.activeIncarnationId === endpoint.incarnationId)
+  }
+
+  private async postVideoResume(request: PendingRequest): Promise<ControlSnapshot> {
+    const previousIncarnationId = this.snapshot?.activeIncarnationId ?? null
+    try {
+      return await this.postControl(request.path, request.payload)
+    } catch (error) {
+      if (!isStaleControl(error)) throw error
+      // The server checks for a recorded request before refusing a stale revision. A timeout
+      // supplies no such proof and remains subject to ordinary request reconciliation.
+      try {
+        const response = await this.withRequest(signal => AXIOS_INSTANCE.get('/api/session/snapshot', { signal }))
+        this.dispatchCommands(this.apply(response.data?.data ?? response.data))
+        if (!this.snapshot || this.snapshot.revision <= request.lastRevision ||
+          !(await this.prepareVideoResumeDestination(previousIncarnationId)) || !this.snapshot) throw error
+        request.payload = { ...request.payload, expectedRevision: this.snapshot.revision }
+      } catch (failure) {
+        this.pendingRequests.delete(String(request.payload.requestId))
+        throw failure
+      }
+      return this.postControl(request.path, request.payload)
+    }
+  }
+
   private async postControl(path: ControlPath, payload: Record<string, unknown>): Promise<ControlSnapshot> {
     const endpoint = this.endpoint
     const response = await this.post(path, {
@@ -890,11 +943,12 @@ export class PlaybackSessionCoordinator {
     return response
   }
 
-  private sendControl(payload: Record<string, unknown>, path: ControlPath = '/api/session/control'): Promise<void> {
+  private sendControl(payload: Record<string, unknown>, path: ControlPath = '/api/session/control', rowVideoLoad = false): Promise<void> {
     return new Promise((resolve, reject) => {
       const request: PendingRequest = { path, payload, resolve, reject, lastRevision: this.snapshot!.revision, reading: true, commandId: null }
       this.pendingRequests.set(String(payload.requestId), request)
-      this.postControl(path, payload).then(response => {
+      const sending = rowVideoLoad ? this.postVideoResume(request) : this.postControl(path, payload)
+      sending.then(response => {
         request.lastRevision = response.revision
         this.completeRequest(request, response.requestResult)
       }).catch(error => {
@@ -959,12 +1013,7 @@ export class PlaybackSessionCoordinator {
       this.postControl(request.path, request.payload).then(response => {
         this.completeRequest(request, response.requestResult)
       }).catch(error => {
-        const response = (error as { response?: { status: number; data?: ApiError } } | null)?.response
-        if (
-          request.commandId === null &&
-          response?.status === 409 &&
-          response.data?.error?.details?.reason === 'playback_control_stale_revision'
-        ) {
+        if (request.commandId === null && isStaleControl(error)) {
           this.pendingRequests.delete(String(request.payload.requestId))
         }
         this.rejectControlRequest(request, error)

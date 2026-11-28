@@ -1057,6 +1057,82 @@ describe('browser playback coordination', () => {
     await vi.waitFor(() => expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toHaveProperty('revision', 4))
   })
 
+  it.each(['current', 'stale', 'different runner', 'unconfirmed', 'refresh failed', 'ordinary load'] as const)('recovers a local video resume only after proven stopped playback (%s)', async scenario => {
+    const departing = 'departing-incarnation'
+    const useCurrent = scenario === 'current' || scenario === 'ordinary load'
+    const initial = snapshot({
+      endpoint, revision: useCurrent ? 10 : 9, activeIncarnationId: departing, activeDestinationId: 'departing-device',
+      selectedDestinationId: 'departing-device', media: movie, desiredState: useCurrent ? 'stopped' : 'playing',
+      observedState: useCurrent ? 'stopped' : 'playing'
+    })
+    const stopped = snapshot({
+      ...initial, endpoint: undefined, revision: 10, desiredState: 'stopped', observedState: 'stopped',
+      activeIncarnationId: scenario === 'different runner' ? 'new-remote-incarnation' : departing
+    })
+    const media = { kind: 'video' as const, publicId: 'episode-file', viewing: { titleKind: 'episode' as const, titleId: 'a'.repeat(21) } }
+    const stale = Object.assign(new Error('Conflict'), { response: {
+      status: 409, data: { error: { message: 'Playback revision conflict.', details: { reason: 'playback_control_stale_revision' } } }
+    } })
+    let controls = 0
+    let state = stopped
+    const h = harness()
+    cleanup.push(h.stop)
+    vi.mocked(AXIOS_INSTANCE.get).mockResolvedValue({ data: { data: stopped } })
+    if (scenario === 'refresh failed') vi.mocked(AXIOS_INSTANCE.get).mockRejectedValue(new Error('Snapshot unavailable'))
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, input) => {
+      const body = input as { requestId: string }
+      if (path === '/api/session/control') {
+        controls++
+        if (!useCurrent && controls === 1) throw scenario === 'unconfirmed' ? new Error('Connection interrupted') : stale
+        state = { ...state, revision: 12, media, position: 24, desiredState: 'playing', observedState: 'playing' }
+        return { data: { data: { ...state, requestResult: { requestId: body.requestId, commandId: body.requestId, outcome: 'applied' } } } }
+      }
+      if (path === '/api/session/transfer') {
+        state = { ...state, revision: 11, activeIncarnationId: endpoint.incarnationId, activeDestinationId: endpoint.destinationId }
+        return { data: { data: { ...state, transferResult: { requestId: body.requestId, attemptId: 'transfer', state: 'committed' } } } }
+      }
+      return { data: { data: state } }
+    })
+    h.receive(initial)
+    const requested = requestPlayback({
+      action: 'load', media, position: 24, desiredState: 'playing',
+      ...(scenario === 'ordinary load' ? {} : { preferLocalWhenStopped: true })
+    })
+    if (scenario === 'ordinary load') {
+      await requested
+      expect(posts('/api/session/control')).toHaveLength(1)
+      expect(posts('/api/session/transfer')).toHaveLength(0)
+      expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toMatchObject({ activeIncarnationId: departing, media })
+      return
+    }
+    if (scenario === 'refresh failed') {
+      await expect(requested).rejects.toThrow('Snapshot unavailable')
+      expect(posts('/api/session/control')).toHaveLength(1)
+      await requestPlayback({ action: 'pause' })
+      expect(posts('/api/session/control')[1][1]).toMatchObject({ action: 'pause' })
+      return
+    }
+    if (scenario === 'different runner' || scenario === 'unconfirmed') {
+      await expect(requested).rejects.toThrow(scenario === 'unconfirmed' ? 'Connection interrupted' : 'Playback revision conflict.')
+      expect(posts('/api/session/control')).toHaveLength(1)
+      expect(posts('/api/session/transfer')).toHaveLength(0)
+      expect(vi.mocked(AXIOS_INSTANCE.get)).toHaveBeenCalledTimes(scenario === 'unconfirmed' ? 0 : 1)
+      return
+    }
+
+    await requested
+    const controlCalls = posts('/api/session/control')
+    expect(controlCalls).toHaveLength(useCurrent ? 1 : 2)
+    const transferCalls = posts('/api/session/transfer')
+    expect(transferCalls).toHaveLength(1)
+    expect(transferCalls[0][1]).toMatchObject({ targetIncarnationId: endpoint.incarnationId, expectedRevision: 10 })
+    const accepted = controlCalls.at(-1)?.[1]
+    expect(accepted).toMatchObject({ media, position: 24, desiredState: 'playing', expectedRevision: 11 })
+    expect(accepted).not.toHaveProperty('preferLocalWhenStopped')
+    if (!useCurrent) expect(accepted).toMatchObject({ requestId: (controlCalls[0][1] as { requestId: string }).requestId })
+    expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toMatchObject({ activeIncarnationId: endpoint.incarnationId, media, position: 24 })
+  })
+
   it('unblocks the next control after the server confirms the lost request is stale', async () => {
     const h = controlledServer()
     failControlAttempts(

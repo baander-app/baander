@@ -63,6 +63,7 @@ export const sessionLiveCoverage = [
     consumers: [
       'src/features/session/hooks/use-playback-session.ts#useQuery:PLAYBACK_SESSION_KEY',
       'src/features/session/hooks/use-playback-session.ts#useQuery:PLAYBACK_CONNECTION_KEY',
+      "src/features/session/services/playback-session-coordinator.ts#AXIOS_INSTANCE.get:'/api/session/snapshot'",
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: { unitProofs: ['src/features/session/__tests__/playback-session-coordinator.test.ts', 'src/features/session/__tests__/playback-destination-selector.test.tsx'] },

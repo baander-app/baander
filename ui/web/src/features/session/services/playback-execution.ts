@@ -59,7 +59,7 @@ export interface VideoEndPauseIntent {
 export type PlaybackIntent =
   | EpisodeAdvanceIntent
   | EpisodeCancellationIntent
-  | { action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped' }
+  | { action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped'; preferLocalWhenStopped?: true }
   | { action: 'play' | 'pause' | 'stop' }
   | { action: 'stop-local-video'; incarnationId: string; videoId: string }
   | VideoEndPauseIntent

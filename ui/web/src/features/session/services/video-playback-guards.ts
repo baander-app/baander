@@ -46,3 +46,10 @@ export function matchesEpisodeAdvance(
     generation: intent.sourceGeneration
   })
 }
+
+export function isStoppedRemoteForVideoResume(snapshot: PlaybackSnapshotResource, localIncarnationId: string): boolean {
+  const remote = snapshot.activeIncarnationId
+  return remote !== null && remote !== localIncarnationId && !snapshot.transfer &&
+    snapshot.desiredState === 'stopped' && snapshot.observedState === 'stopped' &&
+    (snapshot.selectedDestinationId === null || snapshot.selectedDestinationId === snapshot.activeDestinationId)
+}
