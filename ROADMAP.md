@@ -49,8 +49,9 @@ to check suppression with either 5 or 1,005 episodes in the catalog.
 The destination acknowledgement tests passed 14 database cases with 229
 assertions, including rollback after writing watch history, replay, cancellation
 during transfer and a late progress report. The isolated preview passed Doctrine
-mapping and schema synchronization checks. All 4,102 web tests passed, along
-with TypeScript, generated-client verification and lint (11 warnings, zero errors).
+mapping and schema synchronization checks. The web suite passed 4,103 tests
+across 349 files. TypeScript and generated-client verification passed. ESLint
+reported 11 warnings and zero errors.
 [Database acknowledgement tests](tests/Integration/PlaybackAdvanceTransactionTest.php)
 
 The first-credit detector completed 46 placements without an execution failure.
@@ -76,9 +77,40 @@ active. If access to the stopped video was revoked, the server transfers an empt
 player before loading the newly authorized title. The Session and Media checks for
 this handoff passed 230 tests with 1,323 assertions, including the two-device
 revocation case. The updated row components passed five focused suites with
-102 tests. Cross-device row and full backend verification continue.
+102 tests. In Chromium and Firefox, a second device resumed the episode at
+its saved position. A movie resume opened from Movies Home with the keyboard.
+Finishing an episode updated Up Next on the other device. Clearing the latest
+watched mark put that episode back in Up Next.
+[Cross-device row cases](ui/web/tests/e2e/tv/viewing-rows.spec.ts) ·
 [Stopped-media transfer test](tests/Integration/PlaybackStoppedMediaTransferTest.php) ·
 [Row component cases](ui/web/src/features/catalog/components/__tests__/ViewingRows.test.tsx)
+
+Across the preview runs, 36 browser cases passed, 18 in each engine. These
+included original and encoded playback, Skip Intro, movie departure, preview
+seeking and transfer between destinations. After reload, fresh playback took
+ownership only when the member pressed Play.
+[Delivery cases](ui/web/tests/e2e/playback-destinations/video-delivery.spec.ts) ·
+[Transfer case](ui/web/tests/e2e/playback-destinations/video-transfer.spec.ts)
+
+The fresh-install test applied all 67 migrations, checked all four new tables and
+verified that a refused rollback preserved the database. It passed 151 assertions.
+The historical repair fixture passed four tests with 227 assertions. The resume
+fixture passed 16 tests with 118 assertions, including concurrent writes, manual
+clears and protection against late reports.
+[Fresh-install test](tests/Integration/InitialSchemaMigrationTest.php) ·
+[Historical repair test](tests/Integration/MemberInputBoundRepairMigrationTest.php) ·
+[Resume tests](tests/Integration/VideoProgressUpsertTest.php)
+
+The full `make ci` run executed 16,236 backend tests in 1,485 files. Seventeen
+cases failed in that run. Fifteen passed after updating the three schema fixtures
+above. The two password-change races passed 51 assertions after each child
+process waited 25 seconds before connecting. The lock check starts its own
+timeout when the child registers its database session. All 11 cases that share
+the lock check passed 265 assertions. Application and tooling PHPStan, Deptrac,
+import checks, Composer validation and normalization, and tooling architecture
+and formatting passed.
+[Backend test runner](docs-book/part-2-developer-guide/testing/backend-runners.md) ·
+[Password-change race tests](tests/Integration/PasswordChangeSessionRevocationTest.php)
 
 ## Skip Intro for TV episodes
 
