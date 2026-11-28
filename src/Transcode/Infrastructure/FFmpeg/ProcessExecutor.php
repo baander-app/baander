@@ -56,7 +56,7 @@ final class ProcessExecutor
         if (self::$nativeRequired) {
             throw new RuntimeException('The worker native execution client is unavailable.');
         }
-        return self::execWithProcOpen($command, $timeoutSeconds);
+        return self::execWithProcOpen($command, $timeoutSeconds, $continue);
     }
 
     /**
@@ -117,7 +117,7 @@ final class ProcessExecutor
      * @param string|list<string> $command
      * @return array{code: int, output: string, error: string}
      */
-    private static function execWithProcOpen(string|array $command, int $timeoutSeconds): array
+    private static function execWithProcOpen(string|array $command, int $timeoutSeconds, ?callable $continue): array
     {
         $descriptors = [
             0 => ['pipe', 'r'],
@@ -138,53 +138,71 @@ final class ProcessExecutor
         $stdout = '';
         $stderr = new OutputTail(self::ERROR_TAIL_BYTES);
         $exitCode = null;
-        $startTime = time();
+        $startTime = hrtime(true);
+        $cancelled = false;
 
-        while (true) {
-            $status = proc_get_status($process);
+        try {
+            while (true) {
+                $status = proc_get_status($process);
 
-            if (!$status['running']) {
-                $stdout .= stream_get_contents($pipes[1]);
-                $stderr->append((string) stream_get_contents($pipes[2]));
-                $exitCode = $status['exitcode'];
-                break;
-            }
+                if (!$status['running']) {
+                    $stdout .= stream_get_contents($pipes[1]);
+                    $stderr->append((string) stream_get_contents($pipes[2]));
+                    $exitCode = $status['exitcode'];
+                    break;
+                }
 
-            if ((time() - $startTime) >= $timeoutSeconds) {
-                proc_terminate($process, 9);
-                fclose($pipes[1]);
-                fclose($pipes[2]);
-                proc_close($process);
+                if ($continue !== null && !$continue()) {
+                    proc_terminate($process, 9);
+                    $cancelled = true;
+                    break;
+                }
 
-                throw new RuntimeException(sprintf('Media process timed out after %d seconds.', $timeoutSeconds));
-            }
+                if ((hrtime(true) - $startTime) >= $timeoutSeconds * 1_000_000_000) {
+                    proc_terminate($process, 9);
 
-            $read = [$pipes[1], $pipes[2]];
-            $write = null;
-            $except = null;
-            $changed = stream_select($read, $write, $except, 1);
+                    throw new RuntimeException(sprintf('Media process timed out after %d seconds.', $timeoutSeconds));
+                }
 
-            if ($changed > 0) {
-                foreach ($read as $stream) {
-                    $data = fread($stream, 65536);
-                    if ($data !== false && $data !== '') {
-                        if ($stream === $pipes[1]) {
-                            $stdout .= $data;
-                        } else {
-                            $stderr->append($data);
+                $read = [$pipes[1], $pipes[2]];
+                $write = null;
+                $except = null;
+                $changed = stream_select($read, $write, $except, 0, 50_000);
+
+                if ($changed > 0) {
+                    foreach ($read as $stream) {
+                        $data = fread($stream, 65536);
+                        if ($data !== false && $data !== '') {
+                            if ($stream === $pipes[1]) {
+                                $stdout .= $data;
+                            } else {
+                                $stderr->append($data);
+                            }
                         }
                     }
                 }
+                if (strlen($stdout) > self::OUTPUT_BYTES) {
+                    proc_terminate($process, 9);
+                    break;
+                }
             }
-            if (strlen($stdout) > self::OUTPUT_BYTES) {
+
+        } finally {
+            $status = proc_get_status($process);
+            if ($status['running']) {
                 proc_terminate($process, 9);
-                break;
             }
+            foreach ([$pipes[1], $pipes[2]] as $pipe) {
+                if (is_resource($pipe)) {
+                    fclose($pipe);
+                }
+            }
+            proc_close($process);
         }
 
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        proc_close($process);
+        if ($cancelled) {
+            return ['code' => -1, 'output' => '', 'error' => 'Media execution stopped.'];
+        }
 
         // The read after the command exited can pass the bound as well.
         if (strlen($stdout) > self::OUTPUT_BYTES) {

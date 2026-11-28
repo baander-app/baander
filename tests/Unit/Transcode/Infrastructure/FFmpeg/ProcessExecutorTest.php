@@ -55,7 +55,7 @@ final class ProcessExecutorTest extends TestCase
         $client->expects(self::once())->method('inspect')->willReturn(['state' => 'exited']);
         $client->expects(self::once())->method('release')->with($handle)->willReturn(true);
         ProcessExecutor::configureNativeExecution($client);
-        self::assertSame(-1, ProcessExecutor::exec(['ffmpeg'], 60, static fn (): bool => false)['code']);
+        self::assertSame(-1, ProcessExecutor::exec(['ffmpeg'], 60, static fn(): bool => false)['code']);
     }
 
     public function testUnknownRemoteStatePropagatesUncertainty(): void
@@ -78,6 +78,54 @@ final class ProcessExecutorTest extends TestCase
         ProcessExecutor::configureNativeExecution($client);
         $this->expectException(\RuntimeException::class);
         ProcessExecutor::exec('ffmpeg -version');
+    }
+
+    public function testLocalContinuationCancellationTerminatesTheChild(): void
+    {
+        $pidFile = tempnam(sys_get_temp_dir(), 'baander-process-');
+        self::assertNotFalse($pidFile);
+        $polls = 0;
+        try {
+            $result = ProcessExecutor::exec(
+                [PHP_BINARY, '-r', 'file_put_contents($argv[1], getmypid()); usleep(10_000_000);', $pidFile],
+                30,
+                static function () use (&$polls, $pidFile): bool {
+                    ++$polls;
+                    clearstatcache(true, $pidFile);
+                    return filesize($pidFile) === 0 && $polls < 100;
+                },
+            );
+            self::assertSame(-1, $result['code']);
+            self::assertSame('', $result['output']);
+            self::assertSame('Media execution stopped.', $result['error']);
+            $pid = (int) file_get_contents($pidFile);
+            self::assertGreaterThan(0, $pid);
+            self::assertDirectoryDoesNotExist('/proc/' . $pid);
+        } finally {
+            unlink($pidFile);
+        }
+    }
+
+    public function testLocalContinuationExceptionStillTerminatesTheChild(): void
+    {
+        $polls = 0;
+        $started = hrtime(true);
+        try {
+            ProcessExecutor::exec(
+                [PHP_BINARY, '-r', 'usleep(10_000_000);'],
+                30,
+                static function () use (&$polls): bool {
+                    if (++$polls === 3) {
+                        throw new \RuntimeException('Lease inspection failed.');
+                    }
+                    return true;
+                },
+            );
+            self::fail('Continuation exception was swallowed.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Lease inspection failed.', $error->getMessage());
+            self::assertLessThan(2_000_000_000, hrtime(true) - $started);
+        }
     }
 
     public function testNativeProcessReportsSuccessfulOutput(): void
