@@ -501,8 +501,8 @@ mark for that member.
 
 ### Intro segment
 
-In the [Skip Intro plan](docs/plans/2026-11-28-2026-feat-skip-intro-plan.md), the interval from the start of an
-episode's title sequence to the point where playback resumes after it. Its
+The interval from the start of an episode's title sequence to the point where
+the episode resumes. Its
 boundaries use the timeline of the file being played. A cold open can precede
 the interval. Each intro in a [multi-episode file](#multi-episode-file) has its
 own boundaries.
