@@ -205,6 +205,11 @@ final class MemberInputBoundRepairMigrationTest extends TestCase
         $queue = array_map(static fn (int $index): string => sprintf('q%020d', $index), range(0, 11_999));
         $this->listeningSession($owner, $queue, 11_999);
         $this->migrateTheBounds();
+        // Metadata-only columns let the current mapper read the historical row without rewriting its over-bound queue.
+        $this->connection->executeStatement(
+            'ALTER TABLE listening_sessions ADD viewing_generation UUID DEFAULT NULL,'
+            . ' ADD previous_viewing_generation UUID DEFAULT NULL, ADD autoplay_cancelled BOOLEAN DEFAULT FALSE NOT NULL',
+        );
         $manager = PlaybackPersistenceFixture::manager($this->connection);
         $store = new PlaybackStore($manager);
         $merge = new AlbumPlaylistMerge($manager);
