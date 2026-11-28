@@ -20,6 +20,12 @@ use App\Catalog\Application\Intro\IntroAnalysisScratchMissing;
 use App\Catalog\Application\Intro\AudioFingerprint;
 use App\Catalog\Application\Intro\IntroAudioExtractorInterface;
 use App\Catalog\Application\Intro\IntroDetector;
+use App\Catalog\Infrastructure\Doctrine\Repository\IntroDecisionStore;
+use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
+use App\Library\Infrastructure\LibraryFileAvailability;
+use App\Shared\Domain\Model\PublicId;
+use Symfony\Component\Process\Process;
+use DoctrineMigrations\Version20261128170000;
 
 final class IntroAnalysisRunsTest extends TestCase
 {
@@ -356,6 +362,106 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
         self::assertSame(2, $loads);
         self::assertSame('fingerprint', $result['results'][$sources[0]['linkId']]['source']);
         self::assertSame('fingerprint', $result['results'][$sources[1]['linkId']]['source']);
+    }
+
+    #[DataProvider('publicationChanges')]
+    public function testPublicationWaitsForPlacementWriterAndRejectsStaleGeneration(string $change): void
+    {
+        $this->connection->executeStatement("ALTER TABLE libraries ADD type text DEFAULT 'tv_show'");
+        $this->connection->executeStatement('ALTER TABLE tv_seasons ADD season_number integer DEFAULT 1');
+        $this->connection->executeStatement('ALTER TABLE tv_episodes ADD public_id text, ADD episode_number integer, ADD name text');
+        $this->connection->executeStatement('ALTER TABLE videos ADD public_id text');
+        require_once dirname(__DIR__, 2) . '/migrations/Version20261128170000.php';
+        $migration = new Version20261128170000($this->connection, new NullLogger());
+        $migration->up(new Schema());
+        foreach ($migration->getSql() as $query) {
+            if (str_starts_with(ltrim($query->getStatement()), 'CREATE TABLE')) {
+                $this->connection->executeStatement($query->getStatement());
+            }
+        }
+        $series = $this->connection->fetchOne('SELECT id FROM tv_series');
+        $episode = Uuid::v7()->toString();
+        $video = Uuid::v7()->toString();
+        $placement = Uuid::v7()->toString();
+        $link = Uuid::v7()->toString();
+        $file = Uuid::v7()->toString();
+        $this->connection->insert('tv_episodes', ['id' => $episode, 'season_id' => $this->season->toString(), 'series_id' => $series, 'public_id' => (new PublicId())->toString(), 'episode_number' => 1, 'name' => 'Pilot']);
+        $this->connection->insert('videos', ['id' => $video, 'public_id' => (new PublicId())->toString(), 'hash' => 'original', 'probe' => '{"duration":120}']);
+        $this->connection->insert('video_placements', ['id' => $placement, 'library_id' => $this->library->toString(), 'series_id' => $series, 'video_id' => $video, 'relative_path' => 'pilot.mkv']);
+        $this->connection->insert('video_placement_episode', ['id' => $link, 'episode_id' => $episode, 'placement_id' => $placement]);
+        $this->connection->insert('library_file_index', ['id' => $file, 'library_id' => $this->library->toString(), 'path' => '/media/tv/pilot.mkv', 'hash' => 'original', 'available' => true]);
+        $manager = ArtistImportIdentityRace::entityManager($this->connection);
+        $decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
+        $runs = new DbalIntroAnalysisRuns($this->connection, $decisions);
+        $baseline = $runs->claim();
+        self::assertNotNull($baseline);
+        self::assertTrue($runs->finish($baseline, ['version' => 'baseline', 'hashes' => [$link => 'original']], true, [
+            $link => ['source' => 'chapter', 'startMs' => 1000, 'endMs' => 2000],
+        ]));
+        self::assertSame(2000, (int) $this->connection->fetchOne('SELECT end_ms FROM catalog_intro_decisions WHERE link_id = ?', [$link]));
+        $runs->requestSeason($this->library, $this->season);
+        $claim = $runs->claim();
+        self::assertNotNull($claim);
+        $writerPid = (int) $this->connection->fetchOne('SELECT pg_backend_pid()');
+        $this->connection->beginTransaction();
+        if ($change === 'move') {
+            $this->connection->fetchOne('SELECT id FROM tv_series WHERE id = ? FOR UPDATE', [$series]);
+        } else {
+            $this->connection->fetchOne('SELECT id FROM library_file_index WHERE id = ? FOR UPDATE', [$file]);
+        }
+        $process = new Process([PHP_BINARY, dirname(__DIR__) . '/Fixtures/Catalog/intro-publication-race.php', $this->schema, json_encode($claim, JSON_THROW_ON_ERROR), $link]);
+        $process->setTimeout(10);
+        $waiting = false;
+        try {
+            $process->start();
+            $process->waitUntil(static fn(string $type, string $output): bool => str_contains($output, 'ready'));
+            $deadline = microtime(true) + 1;
+            do {
+                $this->connection->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
+                $waiting = (bool) $this->connection->fetchOne(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = :name AND wait_event_type = 'Lock' AND CAST(:writer AS integer) = ANY(pg_blocking_pids(pid)))",
+                    ['name' => $this->schema . '_publication', 'writer' => $writerPid],
+                );
+                if ($waiting || !$process->isRunning()) {
+                    break;
+                }
+                usleep(10000);
+            } while (microtime(true) < $deadline);
+            self::assertTrue($waiting, 'Publication must wait for this uncommitted placement writer.');
+            if ($change === 'move') {
+                $nextSeason = Uuid::v7()->toString();
+                $this->connection->insert('tv_seasons', ['id' => $nextSeason, 'series_id' => $series, 'season_number' => 2]);
+                $nextEpisode = Uuid::v7()->toString();
+                $this->connection->insert('tv_episodes', ['id' => $nextEpisode, 'season_id' => $nextSeason, 'series_id' => $series, 'public_id' => (new PublicId())->toString(), 'episode_number' => 1, 'name' => 'Replacement placement']);
+                $this->connection->update('video_placement_episode', ['episode_id' => $nextEpisode], ['id' => $link]);
+            } else {
+                $this->connection->update('library_file_index', ['hash' => 'replacement'], ['id' => $file]);
+                $this->connection->update('videos', ['hash' => 'replacement'], ['id' => $video]);
+            }
+            $this->connection->commit();
+            $process->wait();
+            self::assertTrue($process->isSuccessful(), $process->getErrorOutput());
+            self::assertStringContainsString('"finished":false', $process->getOutput());
+        } finally {
+            if ($this->connection->isTransactionActive()) {
+                $this->connection->rollBack();
+            }
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+        }
+        self::assertSame(2000, (int) $this->observer->fetchOne('SELECT end_ms FROM catalog_intro_decisions WHERE link_id = ?', [$link]));
+        $status = $this->observer->fetchAssociative('SELECT requested_generation, completed_generation FROM catalog_intro_runs WHERE library_id = ? AND season_id = ?', [$this->library->toString(), $this->season->toString()]);
+        self::assertGreaterThan($claim['generation'], (int) $status['requested_generation']);
+        self::assertLessThan((int) $status['requested_generation'], (int) $status['completed_generation']);
+        self::assertTrue($runs->status($this->library->toString(), $this->season->toString())['pending']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function publicationChanges(): iterable
+    {
+        yield 'placement moves to another season episode' => ['move'];
+        yield 'file hash is replaced' => ['replacement'];
     }
 
     /** @return iterable<string, array{int}> */
