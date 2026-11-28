@@ -333,6 +333,24 @@ describe('Skip Intro control', () => {
     })
   })
 
+  it('keeps a newly entered intro reachable after the playback controls became idle', () => {
+    vi.useFakeTimers()
+    intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 14, end: 23 }]
+    const overlay = (
+      <MoviePlayerOverlay title="Episode" videoId="video" onClose={vi.fn()} />
+    )
+    const view = render(overlay)
+    act(() => vi.advanceTimersByTime(3001))
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-idle', 'true')
+    playback.currentTime = 14
+    view.rerender(<MoviePlayerOverlay title="Episode" videoId="video" onClose={vi.fn()} />)
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-idle', 'false')
+    expect(screen.getByRole('button', { name: 'Skip Intro' })).toBeEnabled()
+    playback.currentTime = 23
+    view.rerender(<MoviePlayerOverlay title="Episode" videoId="video" onClose={vi.fn()} />)
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-idle', 'true')
+  })
+
   it('hides at the exclusive end and disables during a pending local seek', () => {
     intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 1, end: 10 }]
     playback.currentTime = 10

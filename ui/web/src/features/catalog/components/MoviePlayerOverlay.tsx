@@ -347,7 +347,7 @@ export function MoviePlayerOverlay({
       .then(() => setDismissedResume(resumeScope))
       .catch(useVideoPresentation.getState().reportError)
   }
-  const hidden = idle && playing && !focused && !panel && !error && connected
+  const hidden = idle && playing && !intro && !focused && !panel && !error && connected
   return (
     <Dialog open>
       <Overlay

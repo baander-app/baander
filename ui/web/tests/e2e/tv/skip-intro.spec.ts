@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Response } from '@playwright/test'
 import { authenticatedGet } from '../live-updates/capacity-fixtures'
 import { spaNavigate } from '../fixtures'
 import { withVideoFixture, type VideoFixtureScope } from './fixtures'
@@ -28,7 +28,7 @@ async function correct(scope: VideoFixtureScope): Promise<void> {
   const result = await authenticatedGet<{ data: { episodes: IntroRow[] } }>(admin, path)
   for (const [episode, startSeconds, endSeconds] of [
     [manifest.episodes.first.publicId, 0, 10],
-    [manifest.episodes.second.publicId, 14, 23],
+    [manifest.episodes.second.publicId, 14, 18],
   ] as const) {
     const row = result.data.episodes.find(value =>
       value.episodeId === episode && value.videoFileId === manifest.span.videoPublicId
@@ -42,9 +42,31 @@ async function correct(scope: VideoFixtureScope): Promise<void> {
   }
 }
 
-function seekRecorded(page: Page, video: string) {
-  return page.waitForResponse(response => new URL(response.url()).pathname === `/api/activity/videos/${video}/progress`
-    && response.request().method() === 'POST' && response.request().postDataJSON()?.action === 'seek')
+interface ProgressReport {
+  action: string
+  positionSeconds: number
+  status: number
+}
+
+function observeProgress(page: Page, video: string) {
+  const reports: ProgressReport[] = []
+  const receive = (response: Response) => {
+    const request = response.request()
+    if (new URL(response.url()).pathname !== `/api/activity/videos/${video}/progress` || request.method() !== 'POST') return
+    const body = request.postDataJSON()
+    reports.push({ action: body.action, positionSeconds: body.positionSeconds, status: response.status() })
+  }
+  page.on('response', receive)
+  return {
+    reports,
+    wait: async (action: string, position?: number, after = 0) => {
+      await expect.poll(() => reports.slice(after).find(report => report.action === action && report.status === 200 &&
+        (position === undefined || Math.abs(report.positionSeconds - position) < 1)
+      ), { timeout: 30_000, message: `${action} report at source position ${position ?? 'any'}` })
+        .toMatchObject({ status: 200 })
+    },
+    dispose: () => page.off('response', receive)
+  }
 }
 
 async function progression(page: Page, dialog: Locator, position: number): Promise<void> {
@@ -70,83 +92,107 @@ for (const delivery of ['original', 'encoded'] as const) {
       if (!baseURL) throw new Error('An isolated E2E_BASE_URL is required.')
       await withVideoFixture(browser, baseURL, { delivery }, async scope => {
         const { member, manifest } = scope
-        await correct(scope)
-        const intervals = await authenticatedGet(member,
-          `/api/tv/episodes/${manifest.episodes.first.publicId}/videos/${manifest.span.videoPublicId}/intro-segments`)
-        expect(intervals).toEqual({ data: { segments: [
-          { episodePublicId: manifest.episodes.first.publicId, type: 'intro', start: 0, end: 10 },
-          { episodePublicId: manifest.episodes.second.publicId, type: 'intro', start: 14, end: 23 },
-        ] } })
-        if (automatic) {
-          await spaNavigate(member)('/settings')
-          const toggle = member.getByRole('switch', { name: 'Automatically skip intros', exact: true })
-          await expect(toggle).not.toBeChecked()
-          await toggle.click()
-          await expect(toggle).toBeChecked()
-          await member.reload()
-          await expect(toggle).toBeChecked()
-          const secondSettings = await authenticatedGet<{ data: Array<{ key: string; value: unknown }> }>(scope.secondMember, '/api/user/settings')
-          expect(secondSettings.data.find(value => value.key === 'video.auto_skip_intro')?.value).toBe(false)
-        }
-        await spaNavigate(member)(`/tv/shows?library=${manifest.library.publicId}`)
-        await member.getByRole('link', { name: manifest.series.name, exact: true }).click()
-        const row = member.getByRole('tabpanel').getByRole('listitem').filter({
-          has: member.getByRole('link', { name: manifest.episodes.first.name, exact: true }),
-        })
-        const accepted = seekRecorded(member, manifest.span.videoPublicId)
-        const negotiated = member.waitForResponse(response => new URL(response.url()).pathname === '/api/stream/delivery'
-          && response.request().method() === 'POST' && response.request().postDataJSON()?.id === manifest.span.videoPublicId)
-        await row.getByRole('button', { name: `Play ${manifest.episodes.first.name}`, exact: true }).click()
-        const deliveryResponse = await negotiated
-        expect((await deliveryResponse.json()).kind).toBe(delivery)
-        const dialog = member.getByRole('dialog', { name: manifest.episodes.first.name, exact: true })
-        await expect(dialog).toBeVisible()
-        if (!automatic) {
-          const skip = dialog.getByRole('button', { name: 'Skip Intro', exact: true })
-          await expect(skip).toBeVisible()
-          await skip.focus()
-          await member.keyboard.press('Enter')
-        }
-        expect((await accepted).status()).toBe(200)
-        await progression(member, dialog, 10)
-        await expect(dialog.getByRole('button', { name: 'Skip Intro', exact: true })).toHaveCount(0)
-        const secondSeek = seekRecorded(member, manifest.span.videoPublicId)
-        if (!automatic) {
-          await expect(dialog.getByRole('button', { name: 'Skip Intro', exact: true })).toBeVisible({ timeout: 15_000 })
-          await dialog.getByRole('button', { name: 'Skip Intro', exact: true }).click()
-        }
-        expect((await secondSeek).status()).toBe(200)
-        await progression(member, dialog, 23)
-        const paused = member.waitForResponse(response => new URL(response.url()).pathname === `/api/activity/videos/${manifest.span.videoPublicId}/progress`
-          && response.request().method() === 'POST' && response.request().postDataJSON()?.action === 'pause')
-        await dialog.getByRole('button', { name: 'Pause', exact: true }).click()
-        expect((await paused).status()).toBe(200)
-        const state = await scope.inspect()
-        const saved = state.member.resumes.find(value => value.videoPublicId === manifest.span.videoPublicId)?.positionSeconds
-        expect(saved).toBeGreaterThan(24)
-        expect(saved).toBeLessThan(30)
-        expect(state.secondMember.resumes).toEqual([])
-        await testInfo.attach('intro-playback-evidence', {
-          body: JSON.stringify({
-            delivery,
-            automatic,
-            videoPublicId: manifest.span.videoPublicId,
-            episodePublicIds: [manifest.episodes.first.publicId, manifest.episodes.second.publicId],
-            intervals: [[0, 10], [14, 23]],
-            savedPositionSeconds: saved,
-            secondMemberResumes: state.secondMember.resumes,
-          }, null, 2),
-          contentType: 'application/json',
-        })
-        await dialog.getByRole('button', { name: 'Back', exact: true }).click()
-        if (automatic) {
-          await spaNavigate(member)('/settings')
-          const toggle = member.getByRole('switch', { name: 'Automatically skip intros', exact: true })
-          await toggle.locator('xpath=ancestor::*[@data-slot="card-content"][1]')
-            .getByRole('button', { name: 'Reset to default', exact: true }).click()
-          await expect(toggle).not.toBeChecked()
-          await member.reload()
-          await expect(toggle).not.toBeChecked()
+        const progress = observeProgress(member, manifest.span.videoPublicId)
+        try {
+          await correct(scope)
+          const intervals = await authenticatedGet(member,
+            `/api/tv/episodes/${manifest.episodes.first.publicId}/videos/${manifest.span.videoPublicId}/intro-segments`)
+          expect(intervals).toEqual({ data: { segments: [
+            { episodePublicId: manifest.episodes.first.publicId, type: 'intro', start: 0, end: 10 },
+            { episodePublicId: manifest.episodes.second.publicId, type: 'intro', start: 14, end: 18 },
+          ] } })
+          if (automatic) {
+            await spaNavigate(member)('/settings')
+            const toggle = member.getByRole('switch', { name: 'Automatically skip intros', exact: true })
+            await expect(toggle).not.toBeChecked()
+            await toggle.click()
+            await expect(toggle).toBeChecked()
+            await member.reload()
+            await expect(toggle).toBeChecked()
+            const secondSettings = await authenticatedGet<{ data: Array<{ key: string; value: unknown }> }>(scope.secondMember, '/api/user/settings')
+            expect(secondSettings.data.find(value => value.key === 'video.auto_skip_intro')?.value).toBe(false)
+          }
+          await spaNavigate(member)(`/tv/shows?library=${manifest.library.publicId}`)
+          await member.getByRole('link', { name: manifest.series.name, exact: true }).click()
+          const row = member.getByRole('tabpanel').getByRole('listitem').filter({
+            has: member.getByRole('link', { name: manifest.episodes.first.name, exact: true }),
+          })
+          const negotiated = member.waitForResponse(response => new URL(response.url()).pathname === '/api/stream/delivery'
+            && response.request().method() === 'POST' && response.request().postDataJSON()?.id === manifest.span.videoPublicId)
+          await row.getByRole('button', { name: `Play ${manifest.episodes.first.name}`, exact: true }).click()
+          const deliveryResponse = await negotiated
+          expect((await deliveryResponse.json()).kind).toBe(delivery)
+          const dialog = member.getByRole('dialog', { name: manifest.episodes.first.name, exact: true })
+          await expect(dialog).toBeVisible()
+          if (!automatic) {
+            const skip = dialog.getByRole('button', { name: 'Skip Intro', exact: true })
+            await expect(skip).toBeVisible()
+            await skip.focus()
+            await member.keyboard.press('Enter')
+          }
+          await progress.wait('seek', 10)
+          await progression(member, dialog, 10)
+          await expect(dialog.getByRole('button', { name: 'Skip Intro', exact: true })).toHaveCount(0)
+          if (!automatic) {
+            await expect(dialog.getByRole('button', { name: 'Skip Intro', exact: true })).toBeVisible({ timeout: 15_000 })
+            await dialog.getByRole('button', { name: 'Skip Intro', exact: true }).click()
+          }
+          await progress.wait('seek', 18)
+          await progression(member, dialog, 18)
+          await dialog.hover()
+          await expect(dialog).toHaveAttribute('data-idle', 'false')
+          const reportsBeforePause = progress.reports.length
+          await dialog.getByRole('button', { name: 'Pause', exact: true }).click()
+          await progress.wait('pause', undefined, reportsBeforePause)
+          const state = await scope.inspect()
+          const saved = state.member.resumes.find(value => value.videoPublicId === manifest.span.videoPublicId)?.positionSeconds
+          expect(saved).toBeGreaterThan(19)
+          expect(saved).toBeLessThan(manifest.durationSeconds * 0.9)
+          expect(state.secondMember.resumes).toEqual([])
+          await testInfo.attach('intro-playback-evidence', {
+            body: JSON.stringify({
+              delivery,
+              automatic,
+              videoPublicId: manifest.span.videoPublicId,
+              episodePublicIds: [manifest.episodes.first.publicId, manifest.episodes.second.publicId],
+              intervals: [[0, 10], [14, 18]],
+              savedPositionSeconds: saved,
+              secondMemberResumes: state.secondMember.resumes,
+            }, null, 2),
+            contentType: 'application/json',
+          })
+          await dialog.getByRole('button', { name: 'Back', exact: true }).click()
+          if (automatic) {
+            await spaNavigate(member)('/settings')
+            const toggle = member.getByRole('switch', { name: 'Automatically skip intros', exact: true })
+            await toggle.locator('xpath=ancestor::*[@data-slot="card-content"][1]')
+              .getByRole('button', { name: 'Reset to default', exact: true }).click()
+            await expect(toggle).not.toBeChecked()
+            await member.reload()
+            await expect(toggle).not.toBeChecked()
+          }
+        } finally {
+          progress.dispose()
+          await testInfo.attach('intro-progress-reports', {
+            body: JSON.stringify(progress.reports, null, 2),
+            contentType: 'application/json'
+          })
+          await testInfo.attach('intro-player-state', {
+            body: JSON.stringify(await member.evaluate(() => ({
+              events: performance.getEntriesByType('mark').filter(entry => entry.name.startsWith('baander:intent')).map(entry => ({
+                name: entry.name,
+                detail: (entry as PerformanceMark).detail
+              })),
+              videos: Array.from(document.querySelectorAll('video')).map(video => ({
+                position: video.currentTime,
+                paused: video.paused,
+                seeking: video.seeking,
+                readyState: video.readyState
+              })),
+              alerts: Array.from(document.querySelectorAll('[role="alert"]')).map(element => element.textContent)
+            })), null, 2),
+            contentType: 'application/json'
+          })
         }
       })
     })

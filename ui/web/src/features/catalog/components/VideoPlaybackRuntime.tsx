@@ -103,7 +103,7 @@ export function VideoPlaybackRuntime() {
     duration: player.duration,
     pendingSeekPosition: player.pendingSeekPosition,
     enabled: !autoSkip.isError && !autoSkip.isPending && autoSkip.data?.value === true,
-    playing: player.state === 'playing' && playingVideo === videoId,
+    playing: playingVideo === videoId,
     ownsPresentation: Boolean(
       snapshot &&
       endpoint &&

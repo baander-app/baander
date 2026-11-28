@@ -181,6 +181,21 @@ describe('VideoPlaybackRuntime', () => {
     expect(reports.tick).toHaveBeenCalledWith(20, true, 'video-1')
   })
 
+  it('uses a qualified playing observation when an attachment still has loaded display state', async () => {
+    introState.enabled = true
+    introState.segments = [{ episodePublicId: 'episode', type: 'intro', start: 14, end: 18 }]
+    Object.assign(playerState, { duration: 30, currentTime: 14, state: 'loaded' })
+    await run('start', 14, 'playing')
+    await act(async () => {
+      playerOptions.at(-1)?.onViewingTick?.(14, true, 'video-1')
+    })
+    expect(request).toHaveBeenCalledWith({
+      action: 'seek-intro',
+      position: 18,
+      expected: { videoId: 'video-1', viewing: null, destinationId: 'destination', incarnationId: 'local' }
+    })
+  })
+
   it('does not automatically seek when another destination owns playback', async () => {
     introState.enabled = true
     introState.segments = [{ episodePublicId: 'episode', type: 'intro', start: 10, end: 40 }]
