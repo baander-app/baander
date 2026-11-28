@@ -56,6 +56,18 @@ assertions. Route inventories and delegated-scope contracts passed 33 tests and
 101 assertions. Application and tooling PHPStan passed, both dependency checks
 reported zero violations, and import and tooling formatting passed.
 
+Chromium and Firefox passed all eight browser cases with zero retries. Each
+browser exercised manual and automatic skipping on original and encoded
+delivery. Each case verified both seeks in a shared file, continued playback and
+the saved resume position.
+
+The one-consumer drill analyzed 34 episode placements. On 2026-11-28 UTC,
+generation 1 was active at 20:32:47.266. A scan in another library committed by
+20:32:50.199, and playback advanced more than two seconds by 20:32:56.579 while
+the generation was still active. Analysis completed by 20:33:33.792. All 42
+process samples observed one ordinary consumer. The drill took 85.6 seconds
+including setup and cleanup.
+
 ## TV series libraries, checkpoint 2026-11-28
 
 TV and movie libraries scan shared media files, match titles through TMDB,

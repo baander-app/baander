@@ -12,6 +12,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Symfony\Component\Dotenv\Dotenv;
@@ -414,7 +415,12 @@ final class TvBrowserFixture
         if (!isset($this->state['introDrill'])) {
             return;
         }
-        $this->connection->update('libraries', ['intro_analysis_enabled' => false], ['id' => $this->state['library']['id']]);
+        $this->connection->update(
+            'libraries',
+            ['intro_analysis_enabled' => false],
+            ['id' => $this->state['library']['id']],
+            ['intro_analysis_enabled' => ParameterType::BOOLEAN],
+        );
         $deadline = microtime(true) + 95;
         do {
             $leased = $this->connection->fetchOne('SELECT 1 FROM catalog_intro_runs WHERE library_id = ? AND lease_until > clock_timestamp()', [$this->state['library']['id']]);
@@ -514,7 +520,27 @@ final class TvBrowserFixture
             $filesystem->remove($path);
         }
         $filesystem->remove($this->state['library']['path']);
-        return $this->movies->execute(['op' => 'cleanup', 'run' => $this->state['run']]);
+        if (isset($this->state['introDrill'])) {
+            $scanPath = $this->state['introDrill']['scanLibrary']['path'];
+            if (is_dir($scanPath) && !rmdir($scanPath)) {
+                throw new RuntimeException('Owned independent scan directory is not empty; ownership retained.');
+            }
+        }
+        $statePath = $this->root . '/' . $this->state['run'] . '/tv.json';
+        if (!unlink($statePath)) {
+            throw new RuntimeException('Cannot remove the television ownership manifest.');
+        }
+        try {
+            $result = $this->movies->execute(['op' => 'cleanup', 'run' => $this->state['run']]);
+        } catch (Throwable $error) {
+            $this->save();
+            throw $error;
+        }
+        if (($result['complete'] ?? false) !== true) {
+            $this->save();
+        }
+
+        return $result;
     }
 
     /**

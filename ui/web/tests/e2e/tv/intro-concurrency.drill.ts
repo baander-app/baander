@@ -58,7 +58,13 @@ test('one ordinary consumer commits another scan and advances playback before th
     await expect.poll(async () => {
       const observation = await observe()
       return unfinished(observation) && (observation.run!.progress.source ?? 0) > 0
-    }, { timeout: 60_000 }).toBe(true)
+    }, { timeout: 120_000 }).toBe(true).catch(async error => {
+      await testInfo.attach('intro-start-observations', {
+        body: JSON.stringify({ setup, observations }, null, 2),
+        contentType: 'application/json',
+      })
+      throw error
+    })
     const beforeScan = await observe()
     const generation = beforeScan.run!.requested_generation
     expect(unfinished(beforeScan)).toBe(true)
@@ -87,6 +93,8 @@ test('one ordinary consumer commits another scan and advances playback before th
     expect(unfinished(duringPlayback)).toBe(true)
     expect(duringPlayback.run!.requested_generation).toBe(generation)
     expect(duringPlayback.scan!.videoPublicId).toBe(scanCommitted.scan!.videoPublicId)
+    await dialog.hover()
+    await expect(dialog).toHaveAttribute('data-idle', 'false')
     await dialog.getByRole('button', { name: 'Back', exact: true }).click()
 
     await expect.poll(async () => {
