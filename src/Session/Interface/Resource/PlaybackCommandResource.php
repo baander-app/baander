@@ -20,7 +20,7 @@ use OpenApi\Spec as OA;
         'epoch' => new OA\Schema(type: 'integer', minimum: 1),
         'type' => new OA\Schema(
             type: 'string',
-            enum: ['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue'],
+            enum: ['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance'],
         ),
         'payload' => new OA\Schema(
             type: 'object',
@@ -36,6 +36,8 @@ use OpenApi\Spec as OA;
                     type: 'string',
                     enum: ['playing', 'paused', 'stopped'],
                 ),
+                'sameFile' => new OA\Schema(type: 'boolean'),
+                'sourceGeneration' => new OA\Schema(type: 'string', format: 'uuid'),
                 'volume' => new OA\Schema(
                     type: 'number',
                     nullable: true,
@@ -72,6 +74,8 @@ final class PlaybackCommandResource extends AbstractResource
                 'position' => $payload['position'],
                 'desiredState' => $payload['desiredState'],
                 ...(isset($payload['volume']) ? ['volume' => $payload['volume']] : []),
+                ...(isset($payload['sameFile']) ? ['sameFile' => $payload['sameFile']] : []),
+                ...(isset($payload['sourceGeneration']) ? ['sourceGeneration' => $payload['sourceGeneration']] : []),
             ],
             'expiresAt' => $source['expiresAt'],
         ];

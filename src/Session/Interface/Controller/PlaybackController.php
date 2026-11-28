@@ -8,6 +8,7 @@ use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Session\Application\Port\PlaybackCoordinationInterface;
 use App\Session\Application\Port\PlaybackOperation;
 use App\Session\Interface\Request\AcknowledgePlaybackRequest;
+use App\Session\Interface\Request\AdvancePlaybackRequest;
 use App\Session\Interface\Request\ClosePlaybackEndpointRequest;
 use App\Session\Interface\Request\ControlPlaybackRequest;
 use App\Session\Interface\Request\ObservePlaybackRequest;
@@ -318,6 +319,40 @@ final readonly class PlaybackController
     public function control(#[MapRequestPayload] ControlPlaybackRequest $input, Request $request): JsonResponse
     {
         return $this->respond(PlaybackOperation::Control, $input->toArray(), $request);
+    }
+
+    #[OA\Operation\Post(
+        path: '/api/session/advance',
+        summary: 'Advance or cancel autoplay on the active episode viewing',
+        parameters: [new OA\Parameter(
+            name: 'X-Baander-Playback-Endpoint',
+            in: 'header',
+            required: true,
+            schema: new OA\Schema(type: 'string'),
+        )],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(schema: new OA\Schema(ref: AdvancePlaybackRequest::class)),
+        ),
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'Complete playback snapshot',
+                content: new OA\MediaType\Json(schema: new OA\Schema(
+                    type: 'object',
+                    properties: ['data' => new OA\Schema(ref: PlaybackSnapshotResource::class)],
+                    required: ['data'],
+                )),
+            ),
+            new OA\Response(response: '401', description: 'Authentication required'),
+            new OA\Response(response: '409', description: 'Playback authority, viewing or revision conflict'),
+            new OA\Response(response: '422', description: 'Invalid advance request'),
+        ],
+    )]
+    #[Route('/advance', name: 'advance', methods: ['POST'])]
+    public function advance(#[MapRequestPayload] AdvancePlaybackRequest $input, Request $request): JsonResponse
+    {
+        return $this->respond(PlaybackOperation::Advance, $input->toArray(), $request);
     }
 
     #[OA\Operation\Post(

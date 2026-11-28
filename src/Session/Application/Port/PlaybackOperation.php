@@ -11,6 +11,7 @@ enum PlaybackOperation: string
     case Acknowledge = 'ack';
     case Observe = 'observe';
     case Control = 'control';
+    case Advance = 'advance';
     case Reconcile = 'reconcile';
     case Snapshot = 'snapshot';
     case RecoverLocal = 'recover-local';

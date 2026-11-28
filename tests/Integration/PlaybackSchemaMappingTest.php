@@ -159,7 +159,7 @@ final class PlaybackSchemaMappingTest extends TestCase
             return [(string) $index['table_name'], (bool) $index['is_unique'], (string) $index['predicate']];
         }, $indexes));
         self::assertSame([
-            'idx_playback_commands_pending_controls' => ['playback_commands', false, "((acknowledged_at IS NULL) AND (type = ANY (ARRAY['play'::text, 'pause'::text, 'seek'::text, 'load'::text, 'stop'::text, 'volume'::text, 'queue'::text])))"],
+            'idx_playback_commands_pending_controls' => ['playback_commands', false, "((acknowledged_at IS NULL) AND (type = ANY (ARRAY['play'::text, 'pause'::text, 'seek'::text, 'load'::text, 'stop'::text, 'volume'::text, 'queue'::text, 'advance'::text])))"],
             'idx_playback_commands_replay' => ['playback_commands', false, '(acknowledged_at IS NULL)'],
             'uniq_playback_transfers_current' => ['playback_transfers', true, "(state <> ALL (ARRAY['committed'::text, 'failed'::text]))"],
         ], $partialIndexes);

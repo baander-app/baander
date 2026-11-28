@@ -322,6 +322,29 @@ final class ListeningSession
     {
         return $this->state->revision;
     }
+
+    public function beginViewing(bool $advanced = false): void
+    {
+        $this->state->previousViewingGeneration = $advanced ? $this->state->viewingGeneration : null;
+        $this->state->viewingGeneration = new Uuid();
+        $this->state->autoplayCancelled = false;
+    }
+
+    public function cancelAutoplay(): void
+    {
+        $this->state->autoplayCancelled = true;
+    }
+
+    /** @return array{generation:?string,cancelled:bool,previousGeneration:?string} */
+    public function viewing(): array
+    {
+        return [
+            'generation' => $this->state->viewingGeneration?->toString(),
+            'cancelled' => $this->state->autoplayCancelled,
+            'previousGeneration' => $this->state->previousViewingGeneration?->toString(),
+        ];
+    }
+
     public function media(): ?PlaybackMedia
     {
         return $this->state->media;

@@ -13,7 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_playback_commands_request_replay', columns: ['session_id', 'request_id', 'type', 'incarnation_id', 'revision'])]
 // The partial predicates are written as PostgreSQL reports them.
 #[ORM\Index(name: 'idx_playback_commands_replay', columns: ['incarnation_id', 'created_at'], options: ['where' => '(acknowledged_at IS NULL)'])]
-#[ORM\Index(name: 'idx_playback_commands_pending_controls', columns: ['session_id', 'created_at'], options: ['where' => "((acknowledged_at IS NULL) AND (type = ANY (ARRAY['play'::text, 'pause'::text, 'seek'::text, 'load'::text, 'stop'::text, 'volume'::text, 'queue'::text])))"])]
+#[ORM\Index(name: 'idx_playback_commands_pending_controls', columns: ['session_id', 'created_at'], options: ['where' => "((acknowledged_at IS NULL) AND (type = ANY (ARRAY['play'::text, 'pause'::text, 'seek'::text, 'load'::text, 'stop'::text, 'volume'::text, 'queue'::text, 'advance'::text])))"])]
 #[ORM\Index(name: 'idx_playback_commands_session_id_user_id', columns: ['session_id', 'user_id'])]
 #[ORM\Index(name: 'idx_playback_commands_incarnation_id_user_id', columns: ['incarnation_id', 'user_id'])]
 final class PlaybackCommandEntity

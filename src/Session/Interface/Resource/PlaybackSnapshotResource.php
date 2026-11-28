@@ -16,6 +16,15 @@ use OpenApi\Spec as OA;
         ),
         'publicId' => new OA\Schema(type: 'string'),
         'revision' => new OA\Schema(type: 'integer', minimum: 0),
+        'viewing' => new OA\Schema(
+            type: 'object',
+            properties: [
+                'generation' => new OA\Schema(type: 'string', format: 'uuid', nullable: true),
+                'previousGeneration' => new OA\Schema(type: 'string', format: 'uuid', nullable: true),
+                'cancelled' => new OA\Schema(type: 'boolean'),
+            ],
+            required: ['generation', 'previousGeneration', 'cancelled'],
+        ),
         'media' => new OA\Schema(ref: PlaybackMediaResource::class, nullable: true),
         'queue' => new OA\Schema(
             type: 'array',
@@ -144,6 +153,13 @@ final class PlaybackSnapshotResource extends AbstractResource
             'destinations' => PlaybackDestinationResource::collection($source['destinations']),
             'commands' => PlaybackCommandResource::collection($source['commands']),
         ];
+        if (isset($source['viewing'])) {
+            $result['viewing'] = [
+                'generation' => $source['viewing']['generation'],
+                'previousGeneration' => $source['viewing']['previousGeneration'],
+                'cancelled' => $source['viewing']['cancelled'],
+            ];
+        }
         if (isset($source['endpoint'])) {
             $result['endpoint'] = PlaybackEndpointResource::from($source['endpoint']);
         }

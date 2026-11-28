@@ -90,6 +90,9 @@ final class ListeningSessionDoctrineRepository implements ListeningSessionReposi
             observedState: ObservedPlaybackState::from($entity->getObservedState()),
             selectedDestinationId: $entity->getSelectedDestinationId(),
             activeIncarnationId: $entity->getActiveIncarnationId(),
+            viewingGeneration: $entity->getViewingGeneration(),
+            autoplayCancelled: $entity->isAutoplayCancelled(),
+            previousViewingGeneration: $entity->getPreviousViewingGeneration(),
         ));
     }
 
@@ -109,5 +112,8 @@ final class ListeningSessionDoctrineRepository implements ListeningSessionReposi
         $entity->setObservedState($state->observedState->value);
         $entity->setSelectedDestinationId($state->selectedDestinationId);
         $entity->setActiveIncarnationId($state->activeIncarnationId);
+        $entity->setViewingGeneration($state->viewingGeneration);
+        $entity->setAutoplayCancelled($state->autoplayCancelled);
+        $entity->setPreviousViewingGeneration($state->previousViewingGeneration);
     }
 }

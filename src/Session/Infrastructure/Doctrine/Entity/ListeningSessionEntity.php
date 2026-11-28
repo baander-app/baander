@@ -62,6 +62,15 @@ class ListeningSessionEntity
     #[ORM\Column(type: 'json', nullable: true, options: ['jsonb' => true])]
     private ?array $media = null;
 
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $viewingGeneration = null;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $previousViewingGeneration = null;
+
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $autoplayCancelled = false;
+
     #[ORM\Column(type: 'text', options: ['default' => 'stopped'])]
     private string $desiredState = 'stopped';
 
@@ -253,4 +262,33 @@ class ListeningSessionEntity
         $this->activeIncarnationId = $value;
     }
 
+    public function getPreviousViewingGeneration(): ?Uuid
+    {
+        return $this->previousViewingGeneration;
+    }
+
+    public function setPreviousViewingGeneration(?Uuid $generation): void
+    {
+        $this->previousViewingGeneration = $generation;
+    }
+
+    public function getViewingGeneration(): ?Uuid
+    {
+        return $this->viewingGeneration;
+    }
+
+    public function setViewingGeneration(?Uuid $generation): void
+    {
+        $this->viewingGeneration = $generation;
+    }
+
+    public function isAutoplayCancelled(): bool
+    {
+        return $this->autoplayCancelled;
+    }
+
+    public function setAutoplayCancelled(bool $cancelled): void
+    {
+        $this->autoplayCancelled = $cancelled;
+    }
 }

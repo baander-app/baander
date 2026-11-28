@@ -22,6 +22,17 @@ final readonly class PlaybackMedia
         }
     }
 
+    public static function fromInput(mixed $media): ?self
+    {
+        if ($media === null) {
+            return null;
+        }
+        if (!is_array($media) || !in_array($media['kind'] ?? null, ['song', 'video'], true) || !is_string($media['publicId'] ?? null)) {
+            throw new InvalidArgumentException('Media requires a song or video public identity.');
+        }
+        return self::fromArray($media);
+    }
+
     /** @param array<string, mixed> $media */
     public static function fromArray(array $media): self
     {

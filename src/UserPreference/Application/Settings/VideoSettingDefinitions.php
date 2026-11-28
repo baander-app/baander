@@ -11,8 +11,20 @@ use App\Shared\Domain\Model\Setting\SettingValueType;
 
 final class VideoSettingDefinitions implements SettingDefinitionProviderInterface
 {
+    public const string AUTOPLAY = 'video.autoplay_next_episode';
+
     public function definitions(): iterable
     {
+        yield new SettingDefinition(
+            key: self::AUTOPLAY,
+            type: SettingValueType::Boolean,
+            scope: SettingScope::User,
+            label: 'Autoplay next episode',
+            description: 'Continue to the next episode after the credits countdown.',
+            group: 'Video playback',
+            default: true,
+            editRole: SettingDefinition::ROLE_USER,
+        );
         yield new SettingDefinition(
             key: 'video.auto_skip_intro',
             type: SettingValueType::Boolean,

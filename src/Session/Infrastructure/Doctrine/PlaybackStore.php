@@ -44,7 +44,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
 {
     /** True while the incarnation's registration holds: neither lapsed nor retired. */
     private const string AVAILABLE = 'CASE WHEN i.expiresAt > CURRENT_TIMESTAMP() AND i.retiredAt IS NULL THEN true ELSE false END';
-    private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue'";
+    private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'advance'";
     /** Seconds a command or a transfer step waits for its answer. */
     private const int COMMAND_LIFETIME = 20;
     /** Seconds a registration holds after the runner last reported. */
@@ -87,10 +87,12 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             'UPDATE ' . ListeningSessionEntity::class . ' s SET s.revision = :revision, s.media = :media, s.queue = :queue,'
             . ' s.currentTrackIndex = :index, s.position = :position, s.playbackState = :desired, s.desiredState = :desired,'
             . ' s.observedState = :observed, s.selectedDestinationId = :destination, s.activeIncarnationId = :incarnation,'
+            . ' s.viewingGeneration = :generation, s.autoplayCancelled = :cancelled, s.previousViewingGeneration = :previousGeneration,'
             . ' s.updatedAt = CURRENT_TIMESTAMP(), s.lastUsedAt = CURRENT_TIMESTAMP() WHERE s.id = :id',
             ['revision' => $session['revision'], 'media' => $session['media'], 'queue' => $session['queue'], 'index' => $session['current_track_index'],
                 'position' => $session['position'], 'desired' => $session['desired_state'], 'observed' => $session['observed_state'],
-                'destination' => $session['selected_destination_id'], 'incarnation' => $session['active_incarnation_id'], 'id' => $session['id']],
+                'destination' => $session['selected_destination_id'], 'incarnation' => $session['active_incarnation_id'], 'id' => $session['id'],
+                'generation' => $session['viewing_generation'], 'cancelled' => $session['autoplay_cancelled'], 'previousGeneration' => $session['previous_viewing_generation']],
             ['media' => Types::JSON, 'queue' => Types::JSON],
         );
     }
@@ -638,6 +640,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             'position' => (float) $session['position'], 'playbackState' => $session['desired_state'], 'desiredState' => $session['desired_state'],
             'observedState' => $session['observed_state'], 'selectedDestinationId' => $selected, 'activeDestinationId' => $active,
             'activeIncarnationId' => $session['active_incarnation_id'],
+            'viewing' => $aggregate->viewing(),
             'transfer' => $transfer === null ? null : ['attemptId' => $transfer['id'], 'state' => $transfer['state'],
                 'sourceIncarnationId' => $transfer['source_incarnation_id'], 'targetIncarnationId' => $transfer['target_incarnation_id'],
                 'position' => (float) $transfer['position'], 'desiredState' => $transfer['desired_state']],
@@ -791,16 +794,23 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             observedState: ObservedPlaybackState::from($row['observedState']),
             selectedDestinationId: $row['selectedDestinationId'],
             activeIncarnationId: $row['activeIncarnationId'],
+            viewingGeneration: $row['viewingGeneration'],
+            autoplayCancelled: $row['autoplayCancelled'],
+            previousViewingGeneration: $row['previousViewingGeneration'],
         ));
     }
 
     /** @return array<string,mixed> */
     private function sessionRow(ListeningSession $session): array
     {
+        $viewing = $session->viewing();
+
         return ['id' => $session->getId()->toString(), 'public_id' => $session->getPublicId()->toString(), 'user_id' => $session->getUserId()->toString(),
             'revision' => $session->revision(), 'media' => $session->media()?->toArray(), 'queue' => $session->getQueue(),
             'current_track_index' => $session->getCurrentTrackIndex(), 'position' => $session->getPosition(), 'desired_state' => $session->desiredState()->value,
             'observed_state' => $session->observedState()->value, 'selected_destination_id' => $session->selectedDestinationId()?->toString(),
-            'active_incarnation_id' => $session->activeIncarnationId()?->toString()];
+            'active_incarnation_id' => $session->activeIncarnationId()?->toString(),
+            'viewing_generation' => $viewing['generation'], 'autoplay_cancelled' => $viewing['cancelled'],
+            'previous_viewing_generation' => $viewing['previousGeneration']];
     }
 }

@@ -40,5 +40,8 @@ final class ListeningSessionState
         public ObservedPlaybackState $observedState = ObservedPlaybackState::Unknown,
         public ?Uuid $selectedDestinationId = null,
         public ?Uuid $activeIncarnationId = null,
+        public ?Uuid $viewingGeneration = null,
+        public bool $autoplayCancelled = false,
+        public ?Uuid $previousViewingGeneration = null,
     ) {}
 }

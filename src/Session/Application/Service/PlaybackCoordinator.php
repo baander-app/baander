@@ -25,12 +25,13 @@ use InvalidArgumentException;
 final readonly class PlaybackCoordinator implements PlaybackCoordinationInterface
 {
     /** Controls that can start playback on the runner that executes them. */
-    private const array STARTING_CONTROLS = ['play', 'load', 'seek'];
+    private const array STARTING_CONTROLS = ['play', 'load', 'seek', 'advance'];
 
     public function __construct(
         private PlaybackStoreInterface $store,
         private TransactionPortInterface $transactions,
         private PlaybackMediaAccessInterface $mediaAccess,
+        private ?EpisodeAdvance $episodeAdvance = null,
     ) {}
 
     public function execute(Uuid $userId, PlaybackOperation $operation, #[\SensitiveParameter] array $input, ?string $endpointCapability = null): array
@@ -52,7 +53,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         $owner = $userId->toString();
         $incarnationId = isset($input['incarnationId']) ? $this->uuid($input, 'incarnationId') : null;
         $endpoint = null;
-        if (in_array($operation, [PlaybackOperation::Acknowledge, PlaybackOperation::Observe, PlaybackOperation::Close, PlaybackOperation::Override], true)
+        if (in_array($operation, [PlaybackOperation::Acknowledge, PlaybackOperation::Observe, PlaybackOperation::Close, PlaybackOperation::Override, PlaybackOperation::Advance], true)
             || (in_array($operation, [PlaybackOperation::Snapshot, PlaybackOperation::Control], true) && $incarnationId !== null)) {
             if ($incarnationId === null || $endpointCapability === null || $endpointCapability === '') {
                 throw new ConflictException('An endpoint capability is required.');
@@ -110,7 +111,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         }
                     }
                     $transfer = ['id' => (new Uuid())->toString(), 'session_id' => $session->getId()->toString(), 'user_id' => $owner,
-                        'request_id' => $requestId, 'request_digest' => $this->requestDigest($operation, $input), 'source_incarnation_id' => $sourceId,
+                        'request_id' => $requestId, 'request_digest' => PlaybackRequestIdentity::digest($operation, $input), 'source_incarnation_id' => $sourceId,
                         'target_incarnation_id' => $target['id'], 'desired_state' => $session->desiredState()->value];
                     if ($session->activeIncarnationId()?->toString() === $target['id']) {
                         $transfer += ['state' => 'committed', 'position' => $session->getPosition(), 'revision' => $session->revision()];
@@ -183,13 +184,16 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     $previousQueue = $session->getQueue();
                     $session->control(
                         $action,
-                        isset($input['media']) ? $this->media($input['media']) : null,
+                        isset($input['media']) ? PlaybackMedia::fromInput($input['media']) : null,
                         $input['queue'] ?? null,
                         $input['currentTrackIndex'] ?? null,
                         array_key_exists('position', $input) ? $this->position($input) : null,
                         isset($input['desiredState']) ? (PlaybackState::tryFrom($input['desiredState']) ?? throw new InvalidArgumentException('Invalid desired state.')) : null,
                         array_key_exists('volume', $input) ? $this->volume($input) : null,
                     );
+                    if ($action === 'load') {
+                        $session->beginViewing();
+                    }
                     if (in_array($action, ['play', 'load', 'seek'], true) || isset($input['media']) || isset($input['queue'])) {
                         if ($session->media() !== null) {
                             $this->assertPlayable($userId, $session->media());
@@ -214,7 +218,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                             $requestId,
                             $runner['id'],
                             $action,
-                            $this->requestDigest($operation, $input),
+                            PlaybackRequestIdentity::digest($operation, $input),
                             $requestId,
                             $action === 'volume' ? ['volume' => $this->volume($input)] : [],
                         );
@@ -222,8 +226,19 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         if ($action === 'volume') {
                             throw new ConflictException('No active destination supports volume control.');
                         }
-                        $this->enqueue($session, $requestId, $requestId, null, $action, $this->requestDigest($operation, $input), $requestId);
+                        $this->enqueue($session, $requestId, $requestId, null, $action, PlaybackRequestIdentity::digest($operation, $input), $requestId);
                     }
+                    break;
+                case PlaybackOperation::Advance:
+                    $advance = $this->episodeAdvance ?? throw new ConflictException('Episode advance is unavailable.');
+                    $advance->dispatch(
+                        $session,
+                        $input,
+                        $endpoint,
+                        $transfer !== null,
+                        $this->uuid($input, 'requestId'),
+                        PlaybackRequestIdentity::digest($operation, $input),
+                    );
                     break;
                 case PlaybackOperation::Reconcile:
                     $this->expectRevision($session, $input);
@@ -251,7 +266,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             }
             // An endpoint that reported its close is shown no commands: none is left for it.
             $snapshot = $this->store->snapshot($session, $operation === PlaybackOperation::Close ? null : $incarnationId);
-            if (in_array($operation, [PlaybackOperation::Control, PlaybackOperation::Override], true)) {
+            if (in_array($operation, [PlaybackOperation::Control, PlaybackOperation::Override, PlaybackOperation::Advance], true)) {
                 $command = $this->store->requestedCommand($session->getId()->toString(), $this->uuid($input, 'requestId'));
                 if ($command !== null) {
                     $snapshot['requestResult'] = [
@@ -438,7 +453,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             throw new ConflictException('Connect this browser before playing here.');
         }
         $overridden = $this->override($session, $transfer);
-        $this->enqueue($session, $requestId, $requestId, $overridden, 'stop', $this->requestDigest(PlaybackOperation::Override, $input), $requestId);
+        $this->enqueue($session, $requestId, $requestId, $overridden, 'stop', PlaybackRequestIdentity::digest(PlaybackOperation::Override, $input), $requestId);
         $this->store->acknowledgeCommand($requestId, 'overridden');
     }
 
@@ -809,6 +824,19 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             $this->persistTransfer($session, $transfer, $model);
             return;
         }
+        if ($command['type'] === 'advance') {
+            $advance = $this->episodeAdvance ?? throw new ConflictException('Episode advance is unavailable.');
+            $advance->acknowledge(
+                $session,
+                $command,
+                $outcome,
+                $outcome === 'applied' ? $this->position($input) : null,
+                $endpoint['id'],
+                $transfer !== null,
+                $rejectionReason,
+            );
+            return;
+        }
         $expected = match ($command['type']) {
             'play' => 'playing','pause' => 'paused','stop' => 'stopped','seek','load','volume','queue' => 'applied', default => null,
         };
@@ -898,19 +926,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     /** @param array<string,mixed> $input */
     private function replayRequest(ListeningSession $session, string $requestId, PlaybackOperation $operation, array $input): bool
     {
-        return $this->store->rememberRequest($session->getId()->toString(), $requestId, $this->requestDigest($operation, $input));
-    }
-
-    /** @param array<string,mixed> $input */
-    private function requestDigest(PlaybackOperation $operation, array $input): string
-    {
-        unset($input['expectedRevision'],$input['type']);
-        // The asking endpoint is no part of what is asked: a request repeated after its tab registered again is the same request.
-        if (in_array($operation, [PlaybackOperation::Control, PlaybackOperation::Override], true)) {
-            unset($input['incarnationId']);
-        }
-        ksort($input);
-        return hash('sha256', json_encode(['operation' => $operation->value, 'input' => $input], JSON_THROW_ON_ERROR));
+        return $this->store->rememberRequest($session->getId()->toString(), $requestId, PlaybackRequestIdentity::digest($operation, $input));
     }
 
     /**
@@ -944,7 +960,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             || !is_int($checkpoint['currentTrackIndex']) || $checkpoint['currentTrackIndex'] < 0) {
             throw new InvalidArgumentException($refusal);
         }
-        return ['media' => $checkpoint['media'] === null ? null : $this->media($checkpoint['media']),
+        return ['media' => $checkpoint['media'] === null ? null : PlaybackMedia::fromInput($checkpoint['media']),
             'currentTrackIndex' => $checkpoint['currentTrackIndex'], 'revision' => $checkpoint['revision'], 'position' => $this->position($checkpoint)];
     }
 
@@ -977,14 +993,5 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         return (float) $volume;
     }
 
-    private function media(mixed $media): ?PlaybackMedia
-    {
-        if ($media === null) {
-            return null;
-        }
-        if (!is_array($media) || !in_array($media['kind'] ?? null, ['song', 'video'], true) || !is_string($media['publicId'] ?? null)) {
-            throw new InvalidArgumentException('Media requires a song or video public identity.');
-        }
-        return PlaybackMedia::fromArray($media);
-    }
+
 }
