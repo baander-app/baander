@@ -2,6 +2,82 @@ import type { LiveCoverageDescriptor } from '@/shared/live/coverage-types'
 
 export const catalogLiveCoverage = [
   {
+    id: 'catalog.viewing-rows',
+    family: 'activity',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 5000,
+      reason: 'Personal resumes and series progress refresh after activity, catalog and library hints. Visible rows sample uncaptured television ordering and placement changes, and also refresh at their expiry boundary.'
+    },
+    audiences: ['user', 'library'],
+    sourceTables: [
+      'resume_positions',
+      'watched_marks',
+      'series_viewing_progress',
+      'user_library_access',
+      'videos',
+      'video_placements',
+      'movies'
+    ],
+    deploymentTables: [],
+    sources: [
+      '/api/user/continue-watching',
+      '/api/user/up-next',
+      'tv_series',
+      'tv_episodes',
+      'tv_seasons',
+      'video_placement_episode'
+    ],
+    keyVariants: ["[path,{kind:upNext?undefined:kind,limit:20},member]"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      "src/features/catalog/components/ViewingRows.tsx#useInfiniteQuery:[path,{kind:upNext?undefined:kind,limit:20},member]",
+      'src/features/catalog/components/ViewingRows.tsx#getContinueWatching:generated',
+      'src/features/catalog/components/ViewingRows.tsx#getUpNext:generated'
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'tests/live-updates/viewing-rows.test.tsx',
+        'src/features/catalog/components/__tests__/ViewingRows.test.tsx'
+      ]
+    }
+  },
+  {
+    id: 'catalog.episode-successor',
+    family: 'activity',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 5000,
+      reason: 'The active player needs current episode order, watched eligibility, playable grants and revision-fenced credit evidence. Sampling covers analysis publication while catalog and library hints also invalidate its candidate.'
+    },
+    audiences: ['user', 'library'],
+    sourceTables: ['watched_marks', 'user_library_access', 'videos', 'video_placements'],
+    deploymentTables: [],
+    sources: [
+      '/api/tv/episodes/{episodeId}/videos/{videoId}/up-next',
+      'tv_series',
+      'tv_episodes',
+      'tv_seasons',
+      'video_placement_episode',
+      'catalog_outro_decisions'
+    ],
+    keyVariants: ["['catalog','episode-successor',episodeId,videoId]"],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      "src/features/catalog/hooks/use-episode-successor.ts#useQuery:['catalog','episode-successor',episodeId,videoId]",
+      'src/features/catalog/hooks/use-episode-successor.ts#getEpisodeSuccessor:generated'
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: ['tests/live-updates/viewing-rows.test.tsx']
+    }
+  },
+  {
     id: 'catalog.catalog',
     family: 'catalog',
     policy: {
@@ -146,7 +222,8 @@ export const catalogLiveCoverage = [
       'src/features/tv/pages/TVSeriesPage.tsx#useTvSeriesIndex:generated',
       'src/features/tv/pages/TVDetailPage.tsx#useTvSeriesShow:generated',
       'src/features/tv/pages/TVDetailPage.tsx#useTvSeriesEpisodes:generated',
-      'src/features/tv/pages/TVDetailPage.tsx#useTvEpisodeShow:generated'
+      'src/features/tv/pages/TVDetailPage.tsx#useTvEpisodeShow:generated',
+      'src/features/catalog/components/MoviePlayerOverlay.tsx#useTvEpisodeShow:generated'
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {

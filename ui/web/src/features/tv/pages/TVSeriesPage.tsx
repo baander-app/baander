@@ -7,6 +7,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import { retryPersonRead } from '@/features/catalog/api/people-api'
 import { PaginatedGrid } from '@/features/catalog/components/PaginatedGrid'
 import { VideoArtwork } from '@/features/catalog/components/VideoArtwork'
+import { ViewingRows } from '@/features/catalog/components/ViewingRows'
 import {
   DirectorBrowseEmpty,
   DirectorBrowseError,
@@ -65,6 +66,7 @@ export function TVSeriesPage() {
       searchLabel="Search TV shows"
       onSearch={value => change('q', value)}
     >
+      <ViewingRows kind="episode" />
       {series.isError ? (
         <DirectorBrowseError retry={series.refetch} />
       ) : series.isPending ? (

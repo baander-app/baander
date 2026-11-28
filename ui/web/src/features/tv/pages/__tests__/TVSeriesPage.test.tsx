@@ -9,6 +9,9 @@ import { TVSeriesPage } from '../TVSeriesPage'
 const { querySeries } = vi.hoisted(() => ({ querySeries: vi.fn() }))
 
 vi.mock('@/shared/api-client/gen/endpoints', () => ({ useTvSeriesIndex: querySeries }))
+vi.mock('@/features/catalog/components/ViewingRows', () => ({
+  ViewingRows: ({ kind }: { kind: string }) => <div>Viewing rows: {kind}</div>,
+}))
 
 describe('TV library grid', () => {
   it('keeps the scope when paging the available series', async () => {
@@ -32,6 +35,7 @@ describe('TV library grid', () => {
     )
 
     expect(screen.getByRole('link', { name: 'Unmatched show' })).toHaveAttribute('href', '/tv/series/show')
+    expect(screen.getByText('Viewing rows: episode')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(querySeries).toHaveBeenLastCalledWith(
       { library: 'scope', page: 2, limit: 50, q: '' },

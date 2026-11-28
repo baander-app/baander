@@ -56,6 +56,14 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
   },
   {
     family: 'activity',
+    refreshPolicy: 'sampled',
+    sampleIntervalMs: 5000,
+    matches: (key) => keyStartsWith(key, 'catalog', 'episode-successor') ||
+      keyStartsWith(key, '/api/user/continue-watching') ||
+      keyStartsWith(key, '/api/user/up-next')
+  },
+  {
+    family: 'activity',
     matches: (key) =>
       keyStartsWith(key, '/api/activity/history') ||
       keyStartsWith(key, '/api/user/recent')

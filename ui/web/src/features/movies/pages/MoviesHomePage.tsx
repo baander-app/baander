@@ -1,5 +1,6 @@
 import styled from 'styled-components'
 import { MediaTypeHomePage } from '@/shared/components/media-type-home-page'
+import { ViewingRows } from '@/features/catalog/components/ViewingRows'
 import { Film } from 'lucide-react'
 
 const DimIcon = styled.span`
@@ -18,6 +19,7 @@ export function MoviesHomePage() {
       mediaType="movies"
       recentLabel="Recently Watched"
       emptyText="No movies watched yet"
+      beforeRecent={<ViewingRows kind="movie" />}
       icon={
         <DimIcon>
           <Film size={48} strokeWidth={1} />

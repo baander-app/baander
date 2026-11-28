@@ -17,6 +17,7 @@ export const sessionLiveCoverage = [
     mirrors: [],
     responseCaches: ['authoritative-read'],
     consumers: [
+      'src/features/catalog/components/VideoPlaybackRuntime.tsx#useGetPartySessionIndex:generated',
       'src/features/catalog/hooks/use-video-viewing-reporter.ts#getPartySessionIndex:generated',
       'src/features/catalog/hooks/use-video-viewing-reporter.ts#fetchQuery:{queryKey:getGetPartySessionIndexQueryKey(),queryFn:({signal:querySignal})=>getPartySessionIndex({signal:AbortSignal.any([signal,querySignal])}),staleTime:0,retry:false}',
     ],

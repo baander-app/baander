@@ -14,6 +14,7 @@ interface MediaTypeHomePageProps {
   recentLabel: string
   emptyText: string
   icon: React.ReactNode
+  beforeRecent?: React.ReactNode
 }
 
 const pulse = keyframes`
@@ -203,7 +204,7 @@ function SectionSkeleton() {
   )
 }
 
-export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emptyText, icon }: MediaTypeHomePageProps) {
+export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emptyText, icon, beforeRecent }: MediaTypeHomePageProps) {
   const { items, isLoading } = useRecentItems({ mediaType, limit: 10 })
 
   return (
@@ -214,6 +215,7 @@ export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emp
       </PageHeader>
 
       <PageBody>
+        {beforeRecent}
         {isLoading ? (
           <ContentStack>
             <SectionSkeleton />
