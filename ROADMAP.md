@@ -17,12 +17,44 @@ records and suite counts.
 
 ## Skip Intro for TV episodes
 
-The [Skip Intro implementation plan](docs/plans/2026-11-28-2026-feat-skip-intro-plan.md)
-passed document review on 2026-11-28. Its six units cover storage, detection,
-worker scheduling, administration, playback and accuracy measurement. Analysis
-starts disabled for every TV library. The review clarified how a named chapter
-in a shared file is attributed to an episode. Implementation, measured rates
-on labeled seasons and the one-consumer scan and playback drill remain open.
+The [implementation plan](docs/plans/2026-11-28-2026-feat-skip-intro-plan.md)
+passed document review on 2026-11-28. Analysis starts disabled in every TV
+library. Once enabled, queued season jobs use a named Intro or Opening chapter
+first and compare audio fingerprints across distinct episodes for the fallback.
+The player seeks on the active episode file and viewing destination. Each member
+can enable auto-skip. Admins can rerun a season, correct the boundaries or mark
+an episode as having no intro. A rerun preserves a manual decision on the same
+file revision.
+
+### Detection checkpoint
+
+A hit requires both boundaries within two seconds of the labels. The v3 detector
+found 14 of 16 generated intros, with zero false skips on two no-intro pilots.
+The named-chapter path scored 2/2 and fingerprint fallback 12/14. The two misses
+had unique audio. A separate FFmpeg regression found 3/3 thirty-second themes
+beginning at 2:00, 2:50 and 5:00, including an intro that crossed a window
+boundary. The maximum boundary error was 1.08 seconds.
+
+Two local Danish TV seasons supplied eight chapterless episodes. Their standalone
+titles ranged from 1.85 to 5.5 seconds. The detector returned no segment on all
+eight, for **0/8 hits**, zero incorrect intervals and zero extraction failures.
+Every episode had a title. The matcher requires 15 seconds of recurring audio,
+and the six-episode season contained a stronger recurring cue outside its title.
+Accuracy on independently labeled longer television themes remains open.
+[Accuracy report and reproduction](docs/verification/skip-intro-accuracy.md)
+
+### Integration checkpoint
+
+The web suite passed 4,058 tests across 346 files. TypeScript passed for the app
+and worker, and ESLint reported zero errors and 11 warnings. The API acceptance
+suite passed 7 tests and 60 assertions for edition selection, library grants,
+admin corrections and shared-file playback. Two PostgreSQL races verified that a
+placement move or file replacement fences an older generation (22 assertions).
+Database mapping and schema synchronization passed in the isolated preview.
+The mutation and OAuth authorization matrices passed 160 tests and 4,156
+assertions. Route inventories and delegated-scope contracts passed 33 tests and
+101 assertions. Application and tooling PHPStan passed, both dependency checks
+reported zero violations, and import and tooling formatting passed.
 
 ## TV series libraries, checkpoint 2026-11-28
 
