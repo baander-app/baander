@@ -94,15 +94,15 @@ final class CaptureCoverageTest extends TestCase
     {
         $actual = [];
         foreach (glob($this->root() . '/migrations/*.php') as $file) {
-            preg_match_all('/ALTER TABLE (?:ONLY )?(\w+)\s+ADD CONSTRAINT \w+ FOREIGN KEY\s*\((\w+)\) REFERENCES (\w+)\s*\(\w+\) ON DELETE (CASCADE|SET NULL)/i', file_get_contents($file), $matches, PREG_SET_ORDER);
+            preg_match_all('/ALTER TABLE (?:ONLY )?(\w+)\s+ADD CONSTRAINT \w+ FOREIGN KEY\s*\((\w+(?:,\s*\w+)*)\) REFERENCES (\w+)\s*\(\w+(?:,\s*\w+)*\) ON DELETE (CASCADE|SET NULL)/i', file_get_contents($file), $matches, PREG_SET_ORDER);
             foreach ($matches as $match) {
-                $actual[] = $match[3] . ':' . $match[1] . ':' . $match[2] . ':' . $match[4];
+                $actual[] = $match[3] . ':' . $match[1] . ':' . str_replace(' ', '', $match[2]) . ':' . $match[4];
             }
-            preg_match_all('/CREATE TABLE (\w+)\s*\((.*?)\n\s*\)/is', file_get_contents($file), $tables, PREG_SET_ORDER);
+            preg_match_all('/CREATE TABLE (\w+)\s*\((.*?)\n\s*\)(?!\s*,)/is', file_get_contents($file), $tables, PREG_SET_ORDER);
             foreach ($tables as $table) {
-                preg_match_all('/FOREIGN KEY\s*\((\w+)\) REFERENCES (\w+)\s*\(\w+\) ON DELETE (CASCADE|SET NULL)/i', $table[2], $foreignKeys, PREG_SET_ORDER);
+                preg_match_all('/FOREIGN KEY\s*\((\w+(?:,\s*\w+)*)\) REFERENCES (\w+)\s*\(\w+(?:,\s*\w+)*\) ON DELETE (CASCADE|SET NULL)/i', $table[2], $foreignKeys, PREG_SET_ORDER);
                 foreach ($foreignKeys as $foreignKey) {
-                    $actual[] = $foreignKey[2] . ':' . $table[1] . ':' . $foreignKey[1] . ':' . $foreignKey[3];
+                    $actual[] = $foreignKey[2] . ':' . $table[1] . ':' . str_replace(' ', '', $foreignKey[1]) . ':' . $foreignKey[3];
                 }
             }
         }
@@ -127,7 +127,7 @@ final class CaptureCoverageTest extends TestCase
                 continue;
             }
             $migration = file_get_contents($this->root() . '/' . $source['mapping']);
-            self::assertSame(1, preg_match('/CREATE TABLE ' . preg_quote($source['table'], '/') . '\s*\((.*?)\n\s*\)/is', $migration, $table));
+            self::assertSame(1, preg_match('/CREATE TABLE ' . preg_quote($source['table'], '/') . '\s*\((.*?)\n\s*\)(?!\s*,)/is', $migration, $table));
             preg_match_all('/^\s*"?(\w+)"?\s+(?:uuid|text|bigint|integer|int|boolean|timestamp|timestamptz|jsonb|double|smallint)\b/im', $table[1], $columns);
             $declared = array_merge($source['relevant_columns'], $source['excluded_columns']);
             sort($declared);

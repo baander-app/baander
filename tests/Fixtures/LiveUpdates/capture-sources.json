@@ -153,6 +153,48 @@
   ],
   "parent_cascades": [
     {
+      "parent": "listening_sessions",
+      "child": "playback_commands",
+      "foreign_key": "session_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "listening_sessions",
+      "child": "playback_transfers",
+      "foreign_key": "session_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "catalog_intro_runs",
+      "child": "catalog_intro_windows",
+      "foreign_key": "library_id,season_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "video_placement_episode",
+      "child": "catalog_intro_decisions",
+      "foreign_key": "link_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "libraries",
+      "child": "catalog_intro_runs",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_seasons",
+      "child": "catalog_intro_runs",
+      "foreign_key": "season_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "albums",
       "child": "album_match_states",
       "foreign_key": "album_id",
@@ -1065,6 +1107,24 @@
   ],
   "sources": [
     {
+      "table": "catalog_intro_windows",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/IntroAnalysisWindowEntity.php",
+      "classification": "excluded",
+      "reason": "Workers compare these intermediate fingerprints within one season generation. No member or admin query reads them."
+    },
+    {
+      "table": "catalog_intro_decisions",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/IntroDecisionEntity.php",
+      "classification": "excluded",
+      "reason": "Intro decisions are read from current episode/file placements through authorized playback and administration queries. Visible consumers sample these authoritative reads every five seconds; writes do not produce committed capture hints."
+    },
+    {
+      "table": "catalog_intro_runs",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/IntroAnalysisRunEntity.php",
+      "classification": "excluded",
+      "reason": "Internal season generations, extraction progress, due times and worker leases. Browser consumers read published intro decisions rather than run coordination state."
+    },
+    {
       "table": "query_change_inbox",
       "mapping": "migrations/Version20261030210000.php",
       "classification": "excluded",
@@ -1334,7 +1394,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "name", "slug", "path", "type", "filesystem_type", "sort_order", "last_scan", "created_at", "scan_status"],
-      "excluded_columns": ["claim_id", "claim_kind", "claim_expires_at", "updated_at"],
+      "excluded_columns": ["claim_id", "claim_kind", "claim_expires_at", "updated_at", "intro_analysis_enabled"],
       "families": ["libraries", "catalog", "activity", "playlists", "recommendations", "admin-metadata"],
       "scope_routes": ["library-self", "admin"],
       "readers": ["src/Library/Infrastructure/Doctrine/Repository/LibraryRepository.php"],
@@ -2214,6 +2274,18 @@
     }
   ],
   "sampled_sources": [
+    {
+      "families": ["catalog"],
+      "source_tables": ["catalog_intro_decisions", "libraries", "video_placement_episode", "video_placements", "videos", "library_file_index"],
+      "reader": "src/Catalog/Interface/Controller/IntroAdministrationController.php",
+      "policy": "Visible administration queries sample library enablement and season decisions every five seconds. Successful local writes invalidate their reads; disabled analysis retains manual editing."
+    },
+    {
+      "families": ["catalog"],
+      "source_tables": ["catalog_intro_decisions", "video_placement_episode", "video_placements", "videos", "library_file_index"],
+      "reader": "src/Catalog/Infrastructure/Doctrine/Repository/IntroDecisionStore.php",
+      "policy": "Visible playback queries sample effective intro intervals every five seconds using the authorized episode and chosen file. Current placement ownership and file hashes filter stale decisions on each read."
+    },
     {
       "families": ["admin-runtime", "admin-alerts"],
       "reader": "src/Shared/Interface/Controller/ServerStatsControllerWithCoroutines.php",

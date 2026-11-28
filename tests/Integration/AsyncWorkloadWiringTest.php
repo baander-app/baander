@@ -14,6 +14,7 @@ use App\Tests\Fixtures\Messaging\FailureTransportProbe;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Stamp\TransportNamesStamp;
+use App\Catalog\Application\Message\DrainIntroAnalysisMessage;
 
 final class AsyncWorkloadWiringTest extends KernelTestCase
 {
@@ -22,11 +23,12 @@ final class AsyncWorkloadWiringTest extends KernelTestCase
         self::bootKernel();
         $container = self::getContainer();
         $catalog = $container->get(AsyncWorkloadCatalog::class);
-        self::assertCount(26, $catalog->workloads());
-        self::assertCount(24, array_filter($catalog->workloads(), static fn (array $workload): bool => $workload['default']));
+        self::assertCount(28, $catalog->workloads());
+        self::assertCount(26, array_filter($catalog->workloads(), static fn (array $workload): bool => $workload['default']));
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => true], $catalog->workloads()[DrainAlbumMatchesMessage::class]);
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => true], $catalog->workloads()[DrainVideoMatchesMessage::class]);
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => true], $catalog->workloads()[RefreshVideoMatchMessage::class]);
+        self::assertSame(['transport' => 'async', 'resource_class' => 'cpu', 'default' => true], $catalog->workloads()[DrainIntroAnalysisMessage::class]);
         self::assertSame(['async', 'scheduler'], $catalog->receivers());
         self::assertFalse($catalog->workloads()[FetchLyricsCommand::class]['default']);
         self::assertSame('async', $catalog->workloads()[FailureTransportProbe::class]['transport']);

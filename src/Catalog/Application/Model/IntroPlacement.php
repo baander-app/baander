@@ -9,7 +9,9 @@ use App\Shared\Domain\Model\Uuid;
 
 final readonly class IntroPlacement
 {
-    /** @param array<string, mixed> $probe */
+    /** @param array<string, mixed> $probe
+     * @param list<array{episodeId: string, seasonNumber: ?int, episodeNumber: ?int}> $fileEpisodes
+     */
     public function __construct(
         public Uuid $linkId,
         public Uuid $libraryId,
@@ -25,6 +27,7 @@ final readonly class IntroPlacement
         public ?int $episodeNumber = null,
         public string $episodeTitle = '',
         public ?int $seasonNumber = null,
+        public array $fileEpisodes = [],
     ) {
     }
 }

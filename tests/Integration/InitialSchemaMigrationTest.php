@@ -179,8 +179,10 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261128124500',
             'DoctrineMigrations\\Version20261128140000',
             'DoctrineMigrations\\Version20261128160000',
+            'DoctrineMigrations\\Version20261128170000',
+            'DoctrineMigrations\\Version20261128220000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(116, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(119, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach (['video_placements', 'video_placement_episode', 'library_provider_orders'] as $table) {
             self::assertSame($table, $this->connection->fetchOne('SELECT to_regclass(?)::text', [$table]));
         }
@@ -196,13 +198,13 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
 
         $failure = $this->refused($this->factory(), '0');
-        self::assertStringContainsString('Removing progress protection would discard observation boundaries.', $failure);
+        self::assertStringContainsString('Removing intro run state would discard pending analysis.', $failure);
         self::assertSame($catalog, $this->catalog('public'));
         self::assertSame($seeds, $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'));
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
 
         self::assertSame(0, $this->migrate($this->factory(true)));
-        self::assertSame(63, (int) $this->connection->fetchOne('SELECT count(*) FROM doctrine_migration_versions'));
+        self::assertSame(65, (int) $this->connection->fetchOne('SELECT count(*) FROM doctrine_migration_versions'));
         self::assertSame('future_migration_probe', $this->connection->fetchOne("SELECT to_regclass('future_migration_probe')::text"));
     }
 
@@ -665,6 +667,7 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             ['0199bf3c-8a00-7000-8000-0a07c0de9e04', '*/10 * * * *', 'App\\Catalog\\Application\\Command\\RecoverAlbumMatchQueueCommand', [], null, false],
             ['0199bf3c-8a00-7000-8000-0a07c0de9e06', '45 3 * * *', 'App\\Auth\\Application\\Command\\OAuth\\PurgeRevokedPersonalAccessClientsCommand', [], '03:45:00', false],
             ['01a2221e-ed3d-7870-a5e4-1944229e886f', '* * * * *', 'App\\Catalog\\Application\\Command\\RecoverVideoMatchQueueCommand', [], null, false],
+            ['01a2221e-ed3d-7870-a5e4-1944229e8870', '* * * * *', 'App\\Catalog\\Application\\Command\\RecoverIntroAnalysisCommand', [], null, false],
             ['01a22224-553b-7708-87b8-d410a61bab19', '15 4 * * *', 'App\\Catalog\\Application\\Command\\RefreshVideoMatchesCommand', [], '04:15:00', false],
         ];
         self::assertCount(count($expected), $jobs);

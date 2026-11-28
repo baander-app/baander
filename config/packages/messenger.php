@@ -34,6 +34,8 @@ use App\Shared\Infrastructure\Messenger\ResultStampMiddleware;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use App\Catalog\Application\Message\DrainIntroAnalysisMessage;
+use App\Catalog\Application\Command\RunIntroAnalysisInlineCommand;
 
 return static function (ContainerConfigurator $container): void {
     $parameters = $container->parameters();
@@ -42,6 +44,11 @@ return static function (ContainerConfigurator $container): void {
 
     // Resource classes describe the work; capacity reservations remain worker policy.
     $workloads = [
+        RunIntroAnalysisInlineCommand::class => [
+            'transport' => 'async',
+            'resource_class' => 'cpu',
+            'default' => true,
+        ],
         BatchExtractCoversCommand::class => [
             'transport' => 'async',
             'resource_class' => 'coordination',
@@ -50,6 +57,11 @@ return static function (ContainerConfigurator $container): void {
         DrainAlbumMatchesMessage::class => [
             'transport' => 'async',
             'resource_class' => 'io',
+            'default' => true,
+        ],
+        DrainIntroAnalysisMessage::class => [
+            'transport' => 'async',
+            'resource_class' => 'cpu',
             'default' => true,
         ],
         DrainVideoMatchesMessage::class => [
