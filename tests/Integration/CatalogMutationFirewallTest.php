@@ -18,6 +18,12 @@ use App\Catalog\Infrastructure\Doctrine\Entity\GenreEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\GenreSongEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\TvSeasonEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEpisodeEntity;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
+use App\Tests\Fixtures\Catalog\TvPlaybackPlacement;
 use App\Library\Application\Command\ScanLibraryCommand;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryClaimKind;
@@ -36,6 +42,7 @@ use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\CatalogMutationOAuthKernel;
 use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -104,6 +111,9 @@ final class CatalogMutationFirewallTest extends TestCase
         'library_scan',
         'library_scan_all',
         'library_validate_path',
+        'admin_intro_update',
+        'admin_intro_analyze',
+        'admin_intro_correct',
     ];
 
     /** The role voter's refusal, as the attribute listener records it on an administrator route. */
@@ -153,6 +163,9 @@ final class CatalogMutationFirewallTest extends TestCase
     private MovieEntity $movie;
     private GenreEntity $genre;
     private ArtistEntity $artist;
+    private ?LibraryEntity $introLibrary = null;
+    private ?TvSeasonEntity $introSeason = null;
+    private ?VideoPlacementEpisodeEntity $introLink = null;
 
     public static function setUpBeforeClass(): void
     {
@@ -265,6 +278,9 @@ final class CatalogMutationFirewallTest extends TestCase
         $jwt = $actor === 'anonymous' ? null : $this->actorToken($actor);
         if ($actor === 'member') {
             $this->grant($this->lastUserId(), $this->library);
+            if ($this->introLibrary !== null) {
+                $this->grant($this->lastUserId(), $this->introLibrary);
+            }
         }
         if ($actor === 'admin') {
             $this->expectStorage($route);
@@ -613,6 +629,11 @@ final class CatalogMutationFirewallTest extends TestCase
     private function prepare(string $route): void
     {
         switch ($route) {
+            case 'admin_intro_update':
+            case 'admin_intro_analyze':
+            case 'admin_intro_correct':
+                $this->prepareIntro($route === 'admin_intro_analyze');
+                break;
             case 'genre_remove_song':
                 $link = new GenreSongEntity($this->genre, $this->song);
                 $this->manager->persist($link);
@@ -655,7 +676,13 @@ final class CatalogMutationFirewallTest extends TestCase
         $genre = '/api/genres/' . $this->genre->getSlug();
         $library = '/api/libraries/' . $this->library->getPublicId()->toString();
 
+        $intro = $this->introLibrary === null ? '' : '/api/admin/library/' . $this->introLibrary->getPublicId();
+        $season = $intro . '/season/' . ($this->introSeason->id ?? '') . '/intro';
+
         return match ($route) {
+            'admin_intro_update' => $this->row('PUT', $intro . '/intro-analysis', ['enabled' => true], 200),
+            'admin_intro_analyze' => $this->row('POST', $season . '/analyze', [], 202),
+            'admin_intro_correct' => $this->row('PUT', $season . '/' . $this->introLink?->id, ['noIntro' => false, 'startSeconds' => 10, 'endSeconds' => 40], 200),
             'album_update' => $this->row('PATCH', '/api/albums/' . $album, ['title' => 'Modified album'], 200),
             'album_merge' => $this->row('POST', '/api/albums/merge', ['targetPublicId' => $album, 'sourcePublicId' => $this->otherAlbum->getPublicId()->toString()], 200),
             'album_destroy' => $this->row('DELETE', '/api/albums/' . $album, [], 200),
@@ -738,6 +765,24 @@ final class CatalogMutationFirewallTest extends TestCase
         $libraryId = $this->library->getId()->toString();
 
         switch ($route) {
+            case 'admin_intro_update':
+                self::assertTrue($data['enabled'] ?? null);
+                self::assertTrue($after['intro']['enabled']);
+                self::assertGreaterThan($before['intro']['generation'], $after['intro']['generation']);
+                $this->assertNothingQueued();
+                break;
+            case 'admin_intro_analyze':
+                self::assertSame(['queued' => true], $data);
+                self::assertGreaterThan($before['intro']['generation'], $after['intro']['generation']);
+                $this->assertNothingQueued();
+                break;
+            case 'admin_intro_correct':
+                self::assertSame('manual', $data['source'] ?? null);
+                self::assertSame(10, $data['startSeconds'] ?? null);
+                self::assertSame(40, $data['endSeconds'] ?? null);
+                self::assertSame([['source' => 'manual', 'outcome' => 'interval', 'start_ms' => 10000, 'end_ms' => 40000]], $after['intro']['decisions']);
+                $this->assertNothingQueued();
+                break;
             case 'album_update':
                 self::assertSame('Modified album', $after['albums'][$albumId]['title'] ?? null);
                 self::assertSame('Modified album', $data['title'] ?? null);
@@ -1070,6 +1115,71 @@ final class CatalogMutationFirewallTest extends TestCase
             ),
             'files' => $files,
             'discogsEnabled' => $this->providerSettings?->find(self::DISCOGS_SETTING),
+            'intro' => $this->introState(),
+        ];
+    }
+
+    private function prepareIntro(bool $enabled): void
+    {
+        $root = $this->createDirectory();
+        $this->roots[] = $root;
+        $this->introLibrary = new LibraryEntity(
+            'Intro matrix',
+            self::SEED_SLUG_PREFIX . 'intro-' . $this->suffix,
+            $root,
+            'tv_show',
+            'local',
+        );
+        self::assertSame(13, file_put_contents($root . '/episode.mkv', 'fixture-media'));
+        $video = new VideoEntity(new PublicId(), $root . '/episode.mkv', hash('sha256', $this->suffix));
+        $video->setProbe(['duration' => 1800]);
+        $this->manager->persist($this->introLibrary);
+        $this->manager->persist($video);
+        $this->rows[] = [LibraryEntity::class, $this->introLibrary->getId()];
+        $this->rows[] = [VideoEntity::class, $video->getId()];
+        foreach (TvPlaybackPlacement::entities($this->introLibrary, $video, 'episode', 'episode.mkv') as $entity) {
+            $this->manager->persist($entity);
+            $id = $this->manager->getClassMetadata($entity::class)->getIdentifierValues($entity)['id'];
+            self::assertInstanceOf(Uuid::class, $id);
+            $this->rows[] = [$entity::class, $id];
+            if ($entity instanceof TvSeasonEntity) {
+                $this->introSeason = $entity;
+            } elseif ($entity instanceof VideoPlacementEntity) {
+                $this->introLink = $entity->episodes->first() ?: null;
+            }
+        }
+        $index = new LibraryFileIndexEntity(
+            Uuid::v7(),
+            $this->introLibrary->getId(),
+            $video->getPath(),
+            $video->getHash(),
+            13,
+            'mkv',
+            1,
+            new DateTimeImmutable(),
+        );
+        $this->manager->persist($index);
+        $this->rows[] = [LibraryFileIndexEntity::class, $index->getId()];
+        $this->manager->flush();
+        if ($enabled) {
+            $this->manager->getConnection()->executeStatement('UPDATE libraries SET intro_analysis_enabled = true WHERE id = ?', [$this->introLibrary->getId()->toString()]);
+        }
+    }
+
+    /** @return array<string, mixed>|null */
+    private function introState(): ?array
+    {
+        if ($this->introLibrary === null) {
+            return null;
+        }
+        $connection = $this->manager->getConnection();
+        $id = $this->introLibrary->getId()->toString();
+
+        return [
+            'enabled' => (bool) $connection->fetchOne('SELECT intro_analysis_enabled FROM libraries WHERE id = ?', [$id]),
+            'generation' => (int) $connection->fetchOne('SELECT COALESCE(sum(requested_generation), 0) FROM catalog_intro_runs WHERE library_id = ?', [$id]),
+            'runs' => $connection->fetchAllAssociative('SELECT * FROM catalog_intro_runs WHERE library_id = ? ORDER BY season_id', [$id]),
+            'decisions' => $connection->fetchAllAssociative('SELECT source, outcome, start_ms, end_ms FROM catalog_intro_decisions WHERE link_id = ?', [$this->introLink?->id->toString()]),
         ];
     }
 

@@ -15,6 +15,9 @@ use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieVideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\TvEpisodeEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\TvSeasonEntity;
+use App\Tests\Fixtures\Catalog\TvPlaybackPlacement;
 use App\Catalog\Domain\Model\VideoPlacement;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
@@ -194,6 +197,71 @@ final class OAuthScopeEnforcementTest extends TestCase
         }
     }
 
+    public function testIntroReadsRequireDelegatedLibraryScopeAndARealLibraryGrant(): void
+    {
+        $member = $this->user(['ROLE_USER']);
+        $fixture = $this->introEpisode();
+        $this->manager->persist(new UserLibraryAccessEntity($member->getId(), $fixture['library'], new \DateTimeImmutable()));
+        $this->manager->flush();
+        $client = $this->deviceClient();
+        $libraryToken = $this->token($client, SignInGrant::DeviceCode, $member, ['library']);
+        $profileToken = $this->token($client, SignInGrant::DeviceCode, $member, ['profile']);
+        $ungrantedAdminToken = $this->token($client, SignInGrant::DeviceCode, $this->admin, ['library']);
+        $path = '/api/tv/episodes/' . $fixture['episode']->publicId . '/videos/' . $fixture['video']->getPublicId() . '/intro-segments';
+
+        self::assertSame(200, $this->send($libraryToken, 'GET', $path)->getStatusCode());
+        $this->assertInsufficientScope($this->send($profileToken, 'GET', $path));
+        self::assertSame(404, $this->send($ungrantedAdminToken, 'GET', $path)->getStatusCode());
+    }
+
+    public function testIntroAdministrationIsFirstPartyOnlyEvenWithEveryDelegatedScope(): void
+    {
+        $fixture = $this->introEpisode();
+        $token = $this->token($this->thirdPartyClient(), SignInGrant::AuthorizationCode, $this->admin, ['profile', 'email', 'library', 'playlist']);
+        $base = '/api/admin/library/' . $fixture['library']->getPublicId();
+        $season = $base . '/season/' . $fixture['season']->id . '/intro';
+        foreach ([
+            ['GET', $base . '/intro-analysis', []],
+            ['PUT', $base . '/intro-analysis', ['enabled' => true]],
+            ['GET', $season, []],
+            ['POST', $season . '/analyze', []],
+            ['PUT', $season . '/' . $fixture['placement']->episodes->first()->id, ['noIntro' => true]],
+        ] as [$method, $path, $body]) {
+            $this->assertInsufficientScope($this->send($token, $method, $path, $body));
+        }
+        $firstParty = $this->token(FirstPartyOAuthClient::entity($this->kernel->getContainer(), $this->manager), SignInGrant::Password, $this->admin, []);
+        self::assertSame(200, $this->send($firstParty, 'GET', $base . '/intro-analysis')->getStatusCode());
+    }
+
+    /** @return array{library: LibraryEntity, episode: TvEpisodeEntity, season: TvSeasonEntity, video: VideoEntity, placement: VideoPlacementEntity} */
+    private function introEpisode(): array
+    {
+        $slug = 'intro-scope-' . bin2hex(random_bytes(8));
+        $library = $this->persist(new LibraryEntity('Intro scope', $slug, '/media/' . $slug, 'tv_show', 'local'));
+        $video = new VideoEntity(new PublicId(), '/media/' . $slug . '/episode.mkv', hash('sha256', $slug));
+        $video->setProbe(['duration' => 1800]);
+        $this->persist($video);
+        $episode = null;
+        $season = null;
+        $placement = null;
+        foreach (TvPlaybackPlacement::entities($library, $video, 'episode', 'episode.mkv') as $entity) {
+            $this->persist($entity);
+            if ($entity instanceof TvEpisodeEntity) {
+                $episode = $entity;
+            } elseif ($entity instanceof TvSeasonEntity) {
+                $season = $entity;
+            } elseif ($entity instanceof VideoPlacementEntity) {
+                $placement = $entity;
+            }
+        }
+        self::assertInstanceOf(TvEpisodeEntity::class, $episode);
+        self::assertInstanceOf(TvSeasonEntity::class, $season);
+        self::assertInstanceOf(VideoPlacementEntity::class, $placement);
+        $this->persist(new LibraryFileIndexEntity(Uuid::v7(), $library->getId(), $video->getPath(), $video->getHash(), 13, 'mkv', 1, new \DateTimeImmutable()));
+
+        return compact('library', 'episode', 'season', 'video', 'placement');
+    }
+
     public function testAdminLogsRemainFirstPartyEvenForADelegatedSuperAdministratorWithEveryScope(): void
     {
         $superAdmin = $this->user(['ROLE_USER', 'ROLE_SUPER_ADMIN']);
@@ -281,8 +349,14 @@ final class OAuthScopeEnforcementTest extends TestCase
         $placed->movie = $movie;
         $this->persist($placed);
         $this->persist(new LibraryFileIndexEntity(
-            Uuid::v7(), $library->getId(), $path, $video->getHash(), strlen($contents),
-            'mkv', (int) filemtime($path), new \DateTimeImmutable(),
+            Uuid::v7(),
+            $library->getId(),
+            $path,
+            $video->getHash(),
+            strlen($contents),
+            'mkv',
+            (int) filemtime($path),
+            new \DateTimeImmutable(),
         ));
         if ($grantee !== null) {
             $this->manager->persist(new UserLibraryAccessEntity($grantee->getId(), $library, new \DateTimeImmutable()));
