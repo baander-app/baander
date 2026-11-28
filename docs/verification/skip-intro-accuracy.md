@@ -68,7 +68,7 @@ episode's labels, detections, boundary errors, source hashes and extraction erro
 ## Generated results on 2026-11-28
 
 The [complete result](skip-intro-synthetic-v2.json) records detector
-`intro-chromaprint-v2`, fingerprint `chromaprint-algorithm-1-v1` and FFmpeg 8.1
+`intro-chromaprint-v3`, fingerprint `chromaprint-algorithm-1-v1` and FFmpeg 8.1
 from the worker image below. The JSON pins the manifest and detector source hashes.
 Development evidence identified repeated closing themes as ambiguous; the final
 held-out run followed the detector freeze. No coefficients were changed from
@@ -89,9 +89,19 @@ held-out results.
 All 18 placements completed without extraction or execution failure. Both misses
 are the labeled unique intros, which have no matching peer and return no segment.
 Their boundary error is unmeasured because neither boundary was detected. For the
-12 fingerprint hits, the largest absolute start error was 1,229 milliseconds and
-the largest absolute end error was 1,600 milliseconds. Named-chapter errors were
+12 fingerprint hits, the largest absolute start error was 981 milliseconds and
+the largest absolute end error was 781 milliseconds. Named-chapter errors were
 zero. The two no-intro pilots returned no segment.
+
+A separate cold-open regression placed the same 30-second theme at 2:00, 2:50
+and 5:00 in three ten-minute episodes. The 2:50 title crossed a fingerprint
+window boundary. The worker found all three intros, with start errors up to
+438 milliseconds and end errors up to 1,076 milliseconds. Generate this cohort
+with `python3 tests/Fixtures/Intro/generate.py --delayed-titles OUTPUT` and run
+the same benchmark on its manifest. An additional stress case used independent
+stationary noise on either side of the same three titles. Local fingerprint
+contrast kept the noise out of all three matches, with maximum boundary error
+of 1,419 milliseconds.
 
 The checked-in [manifest](../../tests/Fixtures/Intro/manifest.json) retains labels,
 selected edition identities, file hashes and relative filenames. The generator used host

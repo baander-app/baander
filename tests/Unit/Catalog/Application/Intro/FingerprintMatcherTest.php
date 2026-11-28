@@ -32,6 +32,36 @@ final class FingerprintMatcherTest extends TestCase
         self::assertSame([], $matcher->match(self::words(400, 1), self::words(400, 2), 123.8));
     }
 
+    public function testIndependentLowInformationNoiseDoesNotSupplyAnAlignment(): void
+    {
+        $left = self::noise(500, 10);
+        $right = self::noise(500, 20);
+
+        self::assertSame([], new FingerprintMatcher()->match($left, $right, 123.8095238));
+    }
+
+    public function testNoiseAroundSharedMusicDoesNotExtendItsBoundaries(): void
+    {
+        $theme = self::words(200, 30);
+        $matches = new FingerprintMatcher()->match(
+            [...self::noise(400, 40), ...$theme, ...self::noise(400, 50)],
+            [...self::noise(450, 60), ...$theme, ...self::noise(350, 70)],
+            123.8095238,
+        );
+
+        self::assertNotEmpty($matches);
+        self::assertEqualsWithDelta(400, $matches[0]['left'], 8);
+        self::assertEqualsWithDelta(450, $matches[0]['right'], 8);
+        self::assertEqualsWithDelta(600, $matches[0]['left'] + $matches[0]['length'], 8);
+        self::assertEqualsWithDelta(650, $matches[0]['right'] + $matches[0]['length'], 8);
+    }
+
+    /** @return list<int> */
+    private static function noise(int $count, int $seed): array
+    {
+        return array_map(static fn(int $word): int => 0x7fff0000 | ($word & 0xff), self::words($count, $seed));
+    }
+
     /** @return list<int> */
     public static function words(int $count, int $seed): array
     {

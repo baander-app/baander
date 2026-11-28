@@ -75,7 +75,7 @@ foreach ($seasons as $season => $rows) {
                 break;
             }
         }
-        if (!($progress['complete'] ?? false)) {
+        if (!$progress['complete']) {
             throw new RuntimeException('Detector exceeded the benchmark turn bound.');
         }
     } catch (Throwable $error) {

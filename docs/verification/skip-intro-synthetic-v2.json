@@ -3,13 +3,13 @@
     "kind": "synthetic",
     "manifestSha256": "1cc7b11ff34df2f321264634524ea39e7961f9a47c4be76f1964df8e8cf93b82",
     "toleranceMs": 2000,
-    "detectorVersion": "intro-chromaprint-v2",
+    "detectorVersion": "intro-chromaprint-v3",
     "fingerprintVersion": "chromaprint-algorithm-1-v1",
     "detectorSourceSha256": {
-        "src/Catalog/Application/Intro/IntroDetector.php": "852714f984c5f7796a8a60fee7848a1e25c011b0dd46c51a00adc5680872c3d3",
+        "src/Catalog/Application/Intro/IntroDetector.php": "1a4bbf744ad444f86ddaac8911e71a496e5afd6bbc914e4d6995f71b04afc0b0",
         "src/Catalog/Application/Intro/EpisodeChapterOwnership.php": "f914a72e24b6d96bcb580e91df1e657cb3add5d06050923fcd9e17107c2aacca",
         "src/Catalog/Application/Intro/AudioFingerprint.php": "99e1b13c53f168c349a140b18d8a94b8346ef2f612768cc3bfc1d2c651622a10",
-        "src/Catalog/Application/Intro/FingerprintMatcher.php": "38411b5d7bb9a0e7f82b642749961ed822ec9a92beae0db0e73404aba1b355f4",
+        "src/Catalog/Application/Intro/FingerprintMatcher.php": "141d712858c173f9b742d79337bc6cddeb809ff33baacd171722725ccf84d5ba",
         "src/Catalog/Infrastructure/Intro/TranscodeIntroAudioExtractor.php": "9e4ad5df42b431dde126595ebbfa05df8022f274b423b8a81910ad76545fb40d",
         "src/Transcode/Infrastructure/FFmpeg/RawAudioFingerprintAdapter.php": "baa752139fde37c8c636585d863bab631be0ec5325d5b785ad22cc7531fda8c4"
     },
@@ -143,12 +143,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 10771,
-                "endMs": 42467
+                "startMs": 11019,
+                "endMs": 42095
             },
             "boundaryErrorMs": {
-                "startMs": -1229,
-                "endMs": 467
+                "startMs": -981,
+                "endMs": 95
             },
             "hit": true,
             "falseSegment": false,
@@ -168,12 +168,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 46552,
-                "endMs": 77381
+                "startMs": 47171,
+                "endMs": 77010
             },
             "boundaryErrorMs": {
-                "startMs": -448,
-                "endMs": 381
+                "startMs": 171,
+                "endMs": 10
             },
             "hit": true,
             "falseSegment": false,
@@ -193,12 +193,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 22410,
-                "endMs": 53733
+                "startMs": 22781,
+                "endMs": 53486
             },
             "boundaryErrorMs": {
-                "startMs": -590,
-                "endMs": 733
+                "startMs": -219,
+                "endMs": 486
             },
             "hit": true,
             "falseSegment": false,
@@ -251,12 +251,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 68838,
-                "endMs": 100533
+                "startMs": 69086,
+                "endMs": 100162
             },
             "boundaryErrorMs": {
-                "startMs": -1162,
-                "endMs": 533
+                "startMs": -914,
+                "endMs": 162
             },
             "hit": true,
             "falseSegment": false,
@@ -287,11 +287,11 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 14981,
+                "startMs": 15352,
                 "endMs": 45562
             },
             "boundaryErrorMs": {
-                "startMs": -19,
+                "startMs": 352,
                 "endMs": 562
             },
             "hit": true,
@@ -323,11 +323,11 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 104248,
+                "startMs": 104867,
                 "endMs": 135571
             },
             "boundaryErrorMs": {
-                "startMs": -752,
+                "startMs": -133,
                 "endMs": 571
             },
             "hit": true,
@@ -373,12 +373,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 11267,
-                "endMs": 42591
+                "startMs": 11762,
+                "endMs": 42467
             },
             "boundaryErrorMs": {
-                "startMs": -733,
-                "endMs": 591
+                "startMs": -238,
+                "endMs": 467
             },
             "hit": true,
             "falseSegment": false,
@@ -398,12 +398,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 46924,
-                "endMs": 77876
+                "startMs": 47171,
+                "endMs": 77752
             },
             "boundaryErrorMs": {
-                "startMs": -76,
-                "endMs": 876
+                "startMs": 171,
+                "endMs": 752
             },
             "hit": true,
             "falseSegment": false,
@@ -423,12 +423,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 22781,
-                "endMs": 54600
+                "startMs": 23029,
+                "endMs": 53486
             },
             "boundaryErrorMs": {
-                "startMs": -219,
-                "endMs": 1600
+                "startMs": 29,
+                "endMs": 486
             },
             "hit": true,
             "falseSegment": false,
@@ -481,12 +481,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 69333,
-                "endMs": 101524
+                "startMs": 69457,
+                "endMs": 100781
             },
             "boundaryErrorMs": {
-                "startMs": -667,
-                "endMs": 1524
+                "startMs": -543,
+                "endMs": 781
             },
             "hit": true,
             "falseSegment": false,
@@ -517,12 +517,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 15229,
-                "endMs": 45686
+                "startMs": 15600,
+                "endMs": 45314
             },
             "boundaryErrorMs": {
-                "startMs": 229,
-                "endMs": 686
+                "startMs": 600,
+                "endMs": 314
             },
             "hit": true,
             "falseSegment": false,
@@ -553,12 +553,12 @@
             },
             "detected": {
                 "source": "fingerprint",
-                "startMs": 104124,
-                "endMs": 135943
+                "startMs": 104743,
+                "endMs": 135571
             },
             "boundaryErrorMs": {
-                "startMs": -876,
-                "endMs": 943
+                "startMs": -257,
+                "endMs": 571
             },
             "hit": true,
             "falseSegment": false,

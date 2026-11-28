@@ -6,7 +6,7 @@ namespace App\Catalog\Application\Intro;
 
 final readonly class IntroDetector
 {
-    public const string VERSION = 'intro-chromaprint-v2';
+    public const string VERSION = 'intro-chromaprint-v3';
     public const int WINDOW_MS = 180_000;
     public const int WINDOW_STEP_MS = 60_000;
 

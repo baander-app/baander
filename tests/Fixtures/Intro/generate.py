@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Write deterministic PCM inputs and labels; no downloaded or personal media."""
 import argparse
+import array
 import hashlib
 import json
 import math
@@ -27,11 +28,45 @@ def music(seed, seconds):
     return samples
 
 
+def generate_delayed(output):
+    """Put the same 30-second title after three different cold opens."""
+    rows = []
+    theme = array.array("h", music(104729, 30))
+    for number, start in enumerate((120, 170, 300), start=1):
+        identity = f"delayed-{number}"
+        background = array.array("h", music(234571 + (number - 1) * 17, 32))
+        track = (background * 19)[:start * RATE] + theme
+        track.extend((background * 19)[:(600 - start - 30) * RATE])
+        wav = output / f"{identity}.wav"
+        with wave.open(str(wav), "wb") as stream:
+            stream.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+            stream.writeframes(track.tobytes())
+        container = wav.with_suffix(".mkv")
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(wav),
+                        "-c:a", "pcm_s16le", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                        str(container)], check=True)
+        rows.append({
+            "split": "development", "season": "delayed-titles", "episode": identity,
+            "seasonNumber": 1, "episodeNumber": number, "edition": "selected-default",
+            "path": "fingerprint", "expected": {"startMs": start * 1000, "endMs": (start + 30) * 1000},
+            "source": {"linkId": identity, "episodeId": identity, "fileId": identity,
+                       "fileHash": hashlib.sha256(container.read_bytes()).hexdigest(), "path": container.name,
+                       "durationMs": 600000, "audioStreamIndex": 0, "sourceTimestampOrigin": 0, "chapters": []},
+        })
+    manifest = {"version": "delayed-titles-v1", "kind": "synthetic", "episodes": rows}
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(output / "manifest.json")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--delayed-titles", action="store_true", help="generate the two-to-five-minute cold-open cohort")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.delayed_titles:
+        generate_delayed(args.output)
+        return
     rows = []
     for split, seed in (("development", 104729), ("held-out", 7919)):
         theme = music(seed, 30)
