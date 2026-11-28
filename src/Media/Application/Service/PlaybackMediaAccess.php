@@ -8,7 +8,7 @@ use App\Catalog\Application\Port\VideoPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\StreamPortInterface;
-use App\Shared\Application\Exception\ConflictException;
+use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
@@ -25,7 +25,7 @@ final readonly class PlaybackMediaAccess implements PlaybackMediaAccessInterface
         $scope = $this->scopes->forUser($owner);
         $library = $this->streams->getLibraryIdForTrack($track);
         if ($library === null || !$scope->getLibraries()->allows($library)) {
-            throw new ConflictException('Playback media is unavailable.');
+            throw new PlaybackMediaUnavailable();
         }
     }
 
@@ -33,7 +33,7 @@ final readonly class PlaybackMediaAccess implements PlaybackMediaAccessInterface
     {
         $scope = $this->scopes->forUser($owner);
         if (!$this->videos->isVisibleByPublicId($video, $scope->getLibraries())) {
-            throw new ConflictException('Playback media is unavailable.');
+            throw new PlaybackMediaUnavailable();
         }
     }
 }

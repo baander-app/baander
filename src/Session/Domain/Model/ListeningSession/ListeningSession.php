@@ -323,6 +323,18 @@ final class ListeningSession
         return $this->state->revision;
     }
 
+    public function clearStoppedVideo(): void
+    {
+        if ($this->state->media?->kind !== 'video' || $this->state->desiredState !== PlaybackState::Stopped
+            || $this->state->observedState !== ObservedPlaybackState::Stopped) {
+            throw new \DomainException('Only a confirmed stopped video may discard its transient selection.');
+        }
+        $this->state->media = null;
+        $this->state->viewingGeneration = null;
+        $this->state->previousViewingGeneration = null;
+        $this->state->autoplayCancelled = false;
+    }
+
     public function beginViewing(bool $advanced = false): void
     {
         $this->state->previousViewingGeneration = $advanced ? $this->state->viewingGeneration : null;

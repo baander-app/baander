@@ -596,7 +596,7 @@ deptrac:
     - name: 'Media Playback Access Contract'
       collectors:
         - type: classLike
-          value: '^App\\Media\\Application\\Port\\PlaybackMediaAccessInterface$'
+          value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable)$'
 
     - name: 'Media Video Quality Contract'
       collectors:
@@ -613,7 +613,7 @@ deptrac:
             - type: classLike
               value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
             - type: classLike
-              value: '^App\\Media\\Application\\Port\\PlaybackMediaAccessInterface$'
+              value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable)$'
             - type: classLike
               value: '^App\\Media\\(Application\\(Port\\(ImagePortInterface|StoragePortInterface|VideoArtworkImportInterface)|DTO\\PreparedVideoArtwork)|Domain\\Model\\(Image|ImageState|StoredFile)|Domain\\ReadModel\\ImageReadView)$'
 
@@ -1779,6 +1779,7 @@ deptrac:
     'Media Playback Access Contract':
       - Core
       - 'Shared Domain'
+      - 'Shared Application'
     'Media Image Contract':
       - Core
       - 'Shared Domain'

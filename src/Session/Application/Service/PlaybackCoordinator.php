@@ -96,13 +96,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     if (!$target['available']) {
                         throw new ConflictException('The destination is unavailable.');
                     }
-                    $media = $session->media();
-                    if ($media !== null) {
-                        if (!in_array($media->kind, $target['capabilities'], true)) {
-                            throw new ConflictException('The destination cannot play this media kind.');
-                        }
-                        $this->assertPlayable($userId, $media);
-                    }
+                    PlaybackTransferMedia::authorize($session, $target['capabilities'], $this->mediaAccess);
 
                     $sourceId = $session->activeIncarnationId()?->toString();
                     if ($sourceId !== null) {
