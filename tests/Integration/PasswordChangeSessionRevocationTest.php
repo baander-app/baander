@@ -55,6 +55,8 @@ final class PasswordChangeSessionRevocationTest extends TestCase
     private const string ORIGIN = 'https://baander.app';
     private const string PASSWORD = 'session-test-password';
     private const string TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
+    private const int CHILD_STARTUP_SECONDS = 60;
+    private const int LOCK_WAIT_SECONDS = 20;
 
     private static string $sharedDirectory;
     private PasswordChangeOAuthKernel $kernel;
@@ -884,20 +886,36 @@ final class PasswordChangeSessionRevocationTest extends TestCase
     private function awaitWaitOnThisSession(array $child): void
     {
         $holder = (int) $this->connection->fetchOne('SELECT pg_backend_pid()');
-        $deadline = microtime(true) + 20;
+        $startupDeadline = microtime(true) + self::CHILD_STARTUP_SECONDS;
+        $lockDeadline = null;
         while (true) {
             $this->observer()->executeQuery('SELECT pg_stat_clear_snapshot()')->free();
-            $waiting = $this->observer()->fetchOne(
-                'SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-                  WHERE a.application_name = ? AND NOT l.granted AND ? = ANY (pg_blocking_pids(a.pid))',
-                [$child['application'], $holder],
+            $state = $this->observer()->fetchOne(
+                "SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM pg_locks l
+                    WHERE l.pid = a.pid AND NOT l.granted AND ? = ANY (pg_blocking_pids(a.pid))
+                 ) THEN 'blocked' ELSE 'started' END
+                 FROM pg_stat_activity a WHERE a.application_name = ?",
+                [$holder, $child['application']],
             );
-            if ($waiting !== false) {
+            if ($state === 'blocked') {
                 return;
             }
-            if (microtime(true) > $deadline || !proc_get_status($child['process'])['running']) {
+            // The child names its session after booting its production kernel; cold compilation is not lock-wait time.
+            if ($state !== false && $lockDeadline === null) {
+                $lockDeadline = microtime(true) + self::LOCK_WAIT_SECONDS;
+            }
+            $running = proc_get_status($child['process'])['running'];
+            if (microtime(true) > ($lockDeadline ?? $startupDeadline) || !$running) {
                 rewind($child['output']);
-                self::fail('The child must wait on the lock the password change holds: ' . stream_get_contents($child['output']));
+                $output = stream_get_contents($child['output']);
+                if ($running) {
+                    proc_terminate($child['process'], 9);
+                }
+                proc_close($child['process']);
+                fclose($child['output']);
+                $phase = $lockDeadline === null ? 'before registering its database session' : 'after registering its database session';
+                self::fail('The child must wait on the lock the password change holds (' . $phase . '): ' . $output);
             }
             usleep(5000);
         }
