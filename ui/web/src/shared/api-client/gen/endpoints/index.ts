@@ -105,6 +105,11 @@ export interface RecordVideoProgressRequest {
   /** @minimum 0 */
   positionSeconds: number;
   action: RecordVideoProgressRequestAction;
+  /**
+     * Viewing generation from the active playback snapshot. Obsolete generations cannot update progress.
+     * @nullable
+     */
+  sourceGeneration?: string | null;
   /** Time the player observed the event, with a timezone and at most six fractional digits. Future reports use server receipt time. By default, observations must be newer than the saved time. The server can allow an older observation within its configured clock tolerance. Reports at or before a manual clear or completion cannot restore the position. */
   reportedAt: string;
 }
@@ -1621,6 +1626,34 @@ export interface ControlPlaybackRequest {
   volume?: number | null;
   /** @nullable */
   incarnationId?: string | null;
+}
+
+export type AdvancePlaybackRequestAction = typeof AdvancePlaybackRequestAction[keyof typeof AdvancePlaybackRequestAction];
+
+
+export const AdvancePlaybackRequestAction = {
+  advance: 'advance',
+  cancel: 'cancel',
+} as const;
+
+export interface AdvancePlaybackRequest {
+  requestId: string;
+  /** @minimum 0 */
+  expectedRevision: number;
+  incarnationId: string;
+  sourceGeneration: string;
+  action: AdvancePlaybackRequestAction;
+  /**
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  targetEpisodeId?: string | null;
+  /**
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  targetVideoId?: string | null;
+  naturalEnd?: boolean;
 }
 
 export interface ReconcilePlaybackRequest {
@@ -3336,6 +3369,75 @@ export interface IntroSeasonResource {
 
 export interface IntroQueuedResource {
   queued: boolean;
+}
+
+export type ViewingRowResourceTitleKind = typeof ViewingRowResourceTitleKind[keyof typeof ViewingRowResourceTitleKind];
+
+
+export const ViewingRowResourceTitleKind = {
+  movie: 'movie',
+  episode: 'episode',
+} as const;
+
+export interface ViewingRowResource {
+  titleKind: ViewingRowResourceTitleKind;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  titleId: string;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  videoId: string;
+  title: string;
+  /** @nullable */
+  posterUrl: string | null;
+  /** @nullable */
+  seriesTitle: string | null;
+  /** @nullable */
+  seasonNumber: number | null;
+  /** @nullable */
+  episodeNumber: number | null;
+  /** @minimum 0 */
+  positionSeconds: number;
+  /** @nullable */
+  lastPlayedAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+}
+
+export interface ViewingPageResource {
+  items: ViewingRowResource[];
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  nextOffset: number | null;
+  /** @nullable */
+  expiresAt: string | null;
+}
+
+export interface EpisodeSuccessorResource {
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  sourceDurationSeconds: number | null;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  fileEndSourceEpisodeId: string;
+  fileEndSuccessor: ViewingRowResource | null;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  sourceEpisodeId: string;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  sourceVideoId: string;
+  fileHash: string;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  creditsStartSeconds: number | null;
+  successor: ViewingRowResource | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  successorStartSeconds: number | null;
 }
 
 /**
@@ -5084,6 +5186,14 @@ export const PlaybackSnapshotResourceSchemaVersion = {
   NUMBER_1: 1,
 } as const;
 
+export type PlaybackSnapshotResourceViewing = {
+  /** @nullable */
+  generation: string | null;
+  /** @nullable */
+  previousGeneration: string | null;
+  cancelled: boolean;
+};
+
 export type PlaybackSnapshotResourcePlaybackState = typeof PlaybackSnapshotResourcePlaybackState[keyof typeof PlaybackSnapshotResourcePlaybackState];
 
 
@@ -5279,6 +5389,7 @@ export const PlaybackCommandResourceType = {
   observe: 'observe',
   volume: 'volume',
   queue: 'queue',
+  advance: 'advance',
 } as const;
 
 export type PlaybackCommandResourcePayloadDesiredState = typeof PlaybackCommandResourcePayloadDesiredState[keyof typeof PlaybackCommandResourcePayloadDesiredState];
@@ -5298,6 +5409,8 @@ export type PlaybackCommandResourcePayload = {
   /** @minimum 0 */
   position: number;
   desiredState: PlaybackCommandResourcePayloadDesiredState;
+  sameFile?: boolean;
+  sourceGeneration?: string;
   /**
      * @minimum 0
      * @maximum 1
@@ -5352,6 +5465,7 @@ export interface PlaybackSnapshotResource {
   publicId: string;
   /** @minimum 0 */
   revision: number;
+  viewing?: PlaybackSnapshotResourceViewing;
   media: PlaybackMediaResource | null;
   queue: string[];
   /** @minimum 0 */
@@ -7413,6 +7527,47 @@ export type PostAdminIntroAnalyze202 = {
 
 export type PutAdminIntroCorrect200 = {
   data: IntroDecisionResource;
+};
+
+export type GetContinueWatchingParams = {
+  kind?: GetContinueWatchingKind;
+  /** @minimum 0 */
+  offset?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetContinueWatchingKind = typeof GetContinueWatchingKind[keyof typeof GetContinueWatchingKind];
+
+
+export const GetContinueWatchingKind = {
+  movie: 'movie',
+  episode: 'episode',
+} as const;
+
+export type GetContinueWatching200 = {
+  data: ViewingPageResource;
+};
+
+export type GetUpNextParams = {
+  /** @minimum 0 */
+  offset?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetUpNext200 = {
+  data: ViewingPageResource;
+};
+
+export type GetEpisodeSuccessor200 = {
+  data: EpisodeSuccessorResource;
 };
 
 export type GetMovieIndexParams = {
@@ -9810,6 +9965,10 @@ export type PostPlaybackObserve200 = {
 };
 
 export type PostPlaybackControl200 = {
+  data: PlaybackSnapshotResource;
+};
+
+export type PostPlaybackAdvance200 = {
   data: PlaybackSnapshotResource;
 };
 
@@ -21866,6 +22025,331 @@ export const usePutAdminIntroCorrect = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getPutAdminIntroCorrectMutationOptions(options), queryClient);
     }
+
+export const getGetContinueWatchingUrl = (params?: GetContinueWatchingParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/continue-watching?${stringifiedParams}` : `/api/user/continue-watching`
+}
+
+/**
+ * @summary Resume unfinished movies and episodes
+ */
+export const getContinueWatching = async (params?: GetContinueWatchingParams, options?: Parameters<typeof customInstance>[1]): Promise<GetContinueWatching200> => {
+
+  return customInstance<GetContinueWatching200>(getGetContinueWatchingUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetContinueWatchingQueryKey = (params?: GetContinueWatchingParams,) => {
+    return [
+    `/api/user/continue-watching`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetContinueWatchingQueryOptions = <TData = Awaited<ReturnType<typeof getContinueWatching>>, TError = ErrorType<void>>(params?: GetContinueWatchingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueWatching>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetContinueWatchingQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getContinueWatching>>> = ({ signal }) => getContinueWatching(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getContinueWatching>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetContinueWatchingQueryResult = NonNullable<Awaited<ReturnType<typeof getContinueWatching>>>
+export type GetContinueWatchingQueryError = ErrorType<void>
+
+
+/** @summary Resume unfinished movies and episodes */
+export function useGetContinueWatching<TData = Awaited<ReturnType<typeof getContinueWatching>>, TError = ErrorType<void>>(
+ params: undefined |  GetContinueWatchingParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueWatching>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueWatching>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueWatching>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resume unfinished movies and episodes */
+export function useGetContinueWatching<TData = Awaited<ReturnType<typeof getContinueWatching>>, TError = ErrorType<void>>(
+ params?: GetContinueWatchingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueWatching>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueWatching>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueWatching>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resume unfinished movies and episodes */
+export function useGetContinueWatching<TData = Awaited<ReturnType<typeof getContinueWatching>>, TError = ErrorType<void>>(
+ params?: GetContinueWatchingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueWatching>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resume unfinished movies and episodes */
+export function useGetContinueWatching<TData = Awaited<ReturnType<typeof getContinueWatching>>, TError = ErrorType<void>>(
+ params?: GetContinueWatchingParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueWatching>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetContinueWatchingQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetUpNextUrl = (params?: GetUpNextParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/up-next?${stringifiedParams}` : `/api/user/up-next`
+}
+
+/**
+ * @summary Get the next unwatched episode in active series
+ */
+export const getUpNext = async (params?: GetUpNextParams, options?: Parameters<typeof customInstance>[1]): Promise<GetUpNext200> => {
+
+  return customInstance<GetUpNext200>(getGetUpNextUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetUpNextQueryKey = (params?: GetUpNextParams,) => {
+    return [
+    `/api/user/up-next`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetUpNextQueryOptions = <TData = Awaited<ReturnType<typeof getUpNext>>, TError = ErrorType<void>>(params?: GetUpNextParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUpNext>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetUpNextQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getUpNext>>> = ({ signal }) => getUpNext(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getUpNext>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetUpNextQueryResult = NonNullable<Awaited<ReturnType<typeof getUpNext>>>
+export type GetUpNextQueryError = ErrorType<void>
+
+
+/** @summary Get the next unwatched episode in active series */
+export function useGetUpNext<TData = Awaited<ReturnType<typeof getUpNext>>, TError = ErrorType<void>>(
+ params: undefined |  GetUpNextParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUpNext>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUpNext>>,
+          TError,
+          Awaited<ReturnType<typeof getUpNext>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the next unwatched episode in active series */
+export function useGetUpNext<TData = Awaited<ReturnType<typeof getUpNext>>, TError = ErrorType<void>>(
+ params?: GetUpNextParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUpNext>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getUpNext>>,
+          TError,
+          Awaited<ReturnType<typeof getUpNext>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the next unwatched episode in active series */
+export function useGetUpNext<TData = Awaited<ReturnType<typeof getUpNext>>, TError = ErrorType<void>>(
+ params?: GetUpNextParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUpNext>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the next unwatched episode in active series */
+export function useGetUpNext<TData = Awaited<ReturnType<typeof getUpNext>>, TError = ErrorType<void>>(
+ params?: GetUpNextParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getUpNext>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetUpNextQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetEpisodeSuccessorUrl = (episodeId: string,
+    videoId: string,) => {
+
+
+
+
+  return `/api/tv/episodes/${encodeURIComponent(String(episodeId))}/videos/${encodeURIComponent(String(videoId))}/up-next`
+}
+
+/**
+ * @summary Get the successor and first credits for an available episode file
+ */
+export const getEpisodeSuccessor = async (episodeId: string,
+    videoId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetEpisodeSuccessor200> => {
+
+  return customInstance<GetEpisodeSuccessor200>(getGetEpisodeSuccessorUrl(episodeId,videoId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEpisodeSuccessorQueryKey = (episodeId: string,
+    videoId: string,) => {
+    return [
+    `/api/tv/episodes/${episodeId}/videos/${videoId}/up-next`
+    ] as const;
+    }
+
+
+export const getGetEpisodeSuccessorQueryOptions = <TData = Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError = ErrorType<void>>(episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEpisodeSuccessorQueryKey(episodeId,videoId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEpisodeSuccessor>>> = ({ signal }) => getEpisodeSuccessor(episodeId,videoId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: episodeId !== null && episodeId !== undefined && videoId !== null && videoId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetEpisodeSuccessorQueryResult = NonNullable<Awaited<ReturnType<typeof getEpisodeSuccessor>>>
+export type GetEpisodeSuccessorQueryError = ErrorType<void>
+
+
+/** @summary Get the successor and first credits for an available episode file */
+export function useGetEpisodeSuccessor<TData = Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEpisodeSuccessor>>,
+          TError,
+          Awaited<ReturnType<typeof getEpisodeSuccessor>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the successor and first credits for an available episode file */
+export function useGetEpisodeSuccessor<TData = Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEpisodeSuccessor>>,
+          TError,
+          Awaited<ReturnType<typeof getEpisodeSuccessor>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the successor and first credits for an available episode file */
+export function useGetEpisodeSuccessor<TData = Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get the successor and first credits for an available episode file */
+export function useGetEpisodeSuccessor<TData = Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError = ErrorType<void>>(
+ episodeId: string,
+    videoId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEpisodeSuccessor>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetEpisodeSuccessorQueryOptions(episodeId,videoId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetMovieIndexUrl = (params?: GetMovieIndexParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -37346,6 +37830,78 @@ export const usePostPlaybackControl = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPostPlaybackControlMutationOptions(options), queryClient);
+    }
+
+export const getPostPlaybackAdvanceUrl = () => {
+
+
+
+
+  return `/api/session/advance`
+}
+
+/**
+ * @summary Advance or cancel autoplay on the active episode viewing
+ */
+export const postPlaybackAdvance = async (advancePlaybackRequest: AdvancePlaybackRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPlaybackAdvance200> => {
+
+  return customInstance<PostPlaybackAdvance200>(getPostPlaybackAdvanceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(advancePlaybackRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPlaybackAdvanceMutationKey = () => ['postPlaybackAdvance'] as const;
+
+export const getPostPlaybackAdvanceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPlaybackAdvance>>, TError,PostPlaybackAdvanceMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPlaybackAdvance>>, TError,PostPlaybackAdvanceMutationVariables, TContext> => {
+
+const mutationKey = getPostPlaybackAdvanceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPlaybackAdvance>>, PostPlaybackAdvanceMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postPlaybackAdvance(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPlaybackAdvanceMutationResult = NonNullable<Awaited<ReturnType<typeof postPlaybackAdvance>>>
+    export type PostPlaybackAdvanceMutationBody = BodyType<AdvancePlaybackRequest>
+    export type PostPlaybackAdvanceMutationError = ErrorType<void>
+    export type PostPlaybackAdvanceMutationVariables = {data: BodyType<AdvancePlaybackRequest>}
+
+    /** @summary Advance or cancel autoplay on the active episode viewing */
+export const usePostPlaybackAdvance = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPlaybackAdvance>>, TError,PostPlaybackAdvanceMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPlaybackAdvance>>,
+        TError,
+        PostPlaybackAdvanceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPlaybackAdvanceMutationOptions(options), queryClient);
     }
 
 export const getPostPlaybackReconcileUrl = () => {

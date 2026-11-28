@@ -9480,6 +9480,184 @@
                 }
             }
         },
+        "/api/user/continue-watching": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Resume unfinished movies and episodes",
+                "operationId": "getContinueWatching",
+                "parameters": [
+                    {
+                        "name": "kind",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "movie",
+                                "episode"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 20
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Personal resume positions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ViewingPageResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameter"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/user/up-next": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Get the next unwatched episode in active series",
+                "operationId": "getUpNext",
+                "parameters": [
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 20
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Personal next episodes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ViewingPageResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameter"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/tv/episodes/{episodeId}/videos/{videoId}/up-next": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Get the successor and first credits for an available episode file",
+                "operationId": "getEpisodeSuccessor",
+                "parameters": [
+                    {
+                        "name": "episodeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "videoId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Episode transition information",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/EpisodeSuccessorResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Episode file unavailable"
+                    }
+                }
+            }
+        },
         "/api/movies/": {
             "get": {
                 "tags": [
@@ -22610,6 +22788,64 @@
                 }
             }
         },
+        "/api/session/advance": {
+            "post": {
+                "tags": [
+                    "Session"
+                ],
+                "summary": "Advance or cancel autoplay on the active episode viewing",
+                "operationId": "post_playback_advance",
+                "parameters": [
+                    {
+                        "name": "X-Baander-Playback-Endpoint",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AdvancePlaybackRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Complete playback snapshot",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PlaybackSnapshotResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "409": {
+                        "description": "Playback authority, viewing or revision conflict"
+                    },
+                    "422": {
+                        "description": "Invalid advance request"
+                    }
+                }
+            }
+        },
         "/api/session/reconcile": {
             "post": {
                 "tags": [
@@ -28444,6 +28680,12 @@
                             "end"
                         ]
                     },
+                    "sourceGeneration": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Viewing generation from the active playback snapshot. Obsolete generations cannot update progress.",
+                        "nullable": true
+                    },
                     "reportedAt": {
                         "type": "string",
                         "format": "date-time",
@@ -30975,6 +31217,57 @@
                 "required": [
                     "requestId",
                     "expectedRevision",
+                    "action"
+                ]
+            },
+            "AdvancePlaybackRequest": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "expectedRevision": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "incarnationId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "sourceGeneration": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "advance",
+                            "cancel"
+                        ]
+                    },
+                    "targetEpisodeId": {
+                        "type": "string",
+                        "nullable": true,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$",
+                        "default": null
+                    },
+                    "targetVideoId": {
+                        "type": "string",
+                        "nullable": true,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$",
+                        "default": null
+                    },
+                    "naturalEnd": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "expectedRevision",
+                    "incarnationId",
+                    "sourceGeneration",
                     "action"
                 ]
             },
@@ -33532,6 +33825,106 @@
                     "noIntro"
                 ]
             },
+            "ViewingPageResource": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ViewingRowResource"
+                        }
+                    },
+                    "nextOffset": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "items",
+                    "nextOffset",
+                    "expiresAt"
+                ]
+            },
+            "EpisodeSuccessorResource": {
+                "type": "object",
+                "properties": {
+                    "sourceDurationSeconds": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "fileEndSourceEpisodeId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "fileEndSuccessor": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ViewingRowResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "sourceEpisodeId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "sourceVideoId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "fileHash": {
+                        "type": "string"
+                    },
+                    "creditsStartSeconds": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "successor": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ViewingRowResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "successorStartSeconds": {
+                        "type": "number",
+                        "nullable": true,
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "sourceDurationSeconds",
+                    "fileEndSourceEpisodeId",
+                    "fileEndSuccessor",
+                    "sourceEpisodeId",
+                    "sourceVideoId",
+                    "fileHash",
+                    "creditsStartSeconds",
+                    "successor",
+                    "successorStartSeconds"
+                ]
+            },
             "MatchCandidatesResource": {
                 "type": "object",
                 "properties": {
@@ -35709,6 +36102,29 @@
                         "type": "integer",
                         "minimum": 0
                     },
+                    "viewing": {
+                        "type": "object",
+                        "properties": {
+                            "generation": {
+                                "type": "string",
+                                "format": "uuid",
+                                "nullable": true
+                            },
+                            "previousGeneration": {
+                                "type": "string",
+                                "format": "uuid",
+                                "nullable": true
+                            },
+                            "cancelled": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "generation",
+                            "previousGeneration",
+                            "cancelled"
+                        ]
+                    },
                     "media": {
                         "oneOf": [
                             {
@@ -37055,6 +37471,72 @@
                     "files"
                 ]
             },
+            "ViewingRowResource": {
+                "type": "object",
+                "properties": {
+                    "titleKind": {
+                        "type": "string",
+                        "enum": [
+                            "movie",
+                            "episode"
+                        ]
+                    },
+                    "titleId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "videoId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "posterUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "seriesTitle": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "seasonNumber": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "episodeNumber": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "positionSeconds": {
+                        "type": "number",
+                        "minimum": 0
+                    },
+                    "lastPlayedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "titleKind",
+                    "titleId",
+                    "videoId",
+                    "title",
+                    "posterUrl",
+                    "seriesTitle",
+                    "seasonNumber",
+                    "episodeNumber",
+                    "positionSeconds",
+                    "lastPlayedAt",
+                    "expiresAt"
+                ]
+            },
             "MatchReleaseCandidateResource": {
                 "type": "object",
                 "description": "A MusicBrainz release (one edition of an album) an album may match",
@@ -37925,7 +38407,8 @@
                             "load",
                             "observe",
                             "volume",
-                            "queue"
+                            "queue",
+                            "advance"
                         ]
                     },
                     "payload": {
@@ -37966,6 +38449,13 @@
                                     "paused",
                                     "stopped"
                                 ]
+                            },
+                            "sameFile": {
+                                "type": "boolean"
+                            },
+                            "sourceGeneration": {
+                                "type": "string",
+                                "format": "uuid"
                             },
                             "volume": {
                                 "type": "number",

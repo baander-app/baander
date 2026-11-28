@@ -153,6 +153,83 @@
   ],
   "parent_cascades": [
     {
+      "parent": "video_placement_episode",
+      "child": "catalog_outro_decisions",
+      "foreign_key": "link_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "catalog_outro_runs",
+      "child": "catalog_outro_decisions",
+      "foreign_key": "library_id,season_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "libraries",
+      "child": "catalog_outro_runs",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_seasons",
+      "child": "catalog_outro_runs",
+      "foreign_key": "season_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "catalog_outro_runs",
+      "child": "catalog_outro_windows",
+      "foreign_key": "library_id,season_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "series_viewing_progress",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_series",
+      "child": "series_viewing_progress",
+      "foreign_key": "series_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_episodes",
+      "child": "series_viewing_progress",
+      "foreign_key": "completed_episode_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "video_placements",
+      "child": "resume_positions",
+      "foreign_key": "origin_placement_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_episodes",
+      "child": "resume_positions",
+      "foreign_key": "origin_episode_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "movies",
+      "child": "resume_positions",
+      "foreign_key": "origin_movie_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "listening_sessions",
       "child": "playback_commands",
       "foreign_key": "session_id,user_id",
@@ -1107,16 +1184,34 @@
   ],
   "sources": [
     {
+      "table": "catalog_outro_windows",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/OutroAnalysisWindowEntity.php",
+      "classification": "excluded",
+      "reason": "Workers retain intermediate audio windows for the current generation. Playback reads published markers."
+    },
+    {
       "table": "catalog_intro_windows",
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/IntroAnalysisWindowEntity.php",
       "classification": "excluded",
       "reason": "Workers compare these intermediate fingerprints within one season generation. No member or admin query reads them."
     },
     {
+      "table": "catalog_outro_decisions",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/OutroDecisionEntity.php",
+      "classification": "excluded",
+      "reason": "The active player samples edition-specific first-credit evidence through the scoped successor read."
+    },
+    {
       "table": "catalog_intro_decisions",
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/IntroDecisionEntity.php",
       "classification": "excluded",
       "reason": "Intro decisions are read from current episode/file placements through authorized playback and administration queries. Visible consumers sample these authoritative reads every five seconds; writes do not produce committed capture hints."
+    },
+    {
+      "table": "catalog_outro_runs",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/OutroAnalysisRunEntity.php",
+      "classification": "excluded",
+      "reason": "Generation state and worker leases govern background analysis. Member reads use published decisions."
     },
     {
       "table": "catalog_intro_runs",
@@ -1429,7 +1524,7 @@
       "mapping": "src/Session/Infrastructure/Doctrine/Entity/ListeningSessionEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "user_id", "active_device_id", "queue", "current_track_index", "playback_state", "created_at", "revision", "media", "desired_state", "observed_state", "selected_destination_id", "active_incarnation_id"],
+      "relevant_columns": ["id", "public_id", "user_id", "active_device_id", "queue", "current_track_index", "playback_state", "created_at", "revision", "media", "desired_state", "observed_state", "selected_destination_id", "active_incarnation_id", "viewing_generation", "previous_viewing_generation", "autoplay_cancelled"],
       "excluded_columns": ["position", "last_used_at", "updated_at"],
       "families": ["sessions"],
       "scope_routes": ["user"],
@@ -2061,11 +2156,22 @@
       "response_cache": "authoritative-read"
     },
     {
+      "table": "series_viewing_progress",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/SeriesViewingProgressEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "user_id", "series_id", "last_played_at", "completed_episode_id", "completed_at"],
+      "families": ["activity", "catalog"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/Query/ViewingHistoryReadQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
       "table": "resume_positions",
       "mapping": "src/Activity/Infrastructure/Doctrine/Entity/ResumePositionEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "video_id", "position_seconds", "reported_at", "last_played_at"],
+      "relevant_columns": ["id", "user_id", "video_id", "position_seconds", "reported_at", "last_played_at", "origin_placement_id", "origin_episode_id", "origin_movie_id"],
       "excluded_columns": ["protected_through_at"],
       "families": ["activity", "catalog"],
       "scope_routes": ["user"],
@@ -2274,6 +2380,12 @@
     }
   ],
   "sampled_sources": [
+    {
+      "families": ["catalog"],
+      "source_tables": ["catalog_outro_decisions", "video_placement_episode", "video_placements", "videos", "library_file_index"],
+      "reader": "src/Catalog/Application/Outro/EpisodeTimelineRead.php",
+      "policy": "The active destination samples attributable credits and verifies its episode, placement and file revision before advancing."
+    },
     {
       "families": ["catalog"],
       "source_tables": ["catalog_intro_decisions", "libraries", "video_placement_episode", "video_placements", "videos", "library_file_index"],

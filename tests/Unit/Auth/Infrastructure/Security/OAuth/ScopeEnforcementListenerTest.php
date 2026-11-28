@@ -24,6 +24,10 @@ final class ScopeEnforcementListenerTest extends TestCase
         yield 'first-party token on an admin route' => ['admin_users_list', null, true];
         yield 'first-party token on a route no list names' => ['unclassified_route', null, true];
         yield 'delegated token on a public route' => ['auth_refresh', [], true];
+        foreach (['member_continue_watching', 'member_up_next', 'episode_up_next', 'playback_advance'] as $route) {
+            yield "$route with library scope" => [$route, ['library'], true];
+            yield "$route with profile scope" => [$route, ['profile'], false];
+        }
         yield 'delegated library token on intro segments' => ['tv_episode_intro_segments', ['library'], true];
         yield 'delegated profile token on intro segments' => ['tv_episode_intro_segments', ['profile'], false];
         yield 'delegated library token cannot mutate intros' => ['admin_intro_correct', ['library'], false];

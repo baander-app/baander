@@ -749,6 +749,21 @@ services:
         alias: App\Catalog\Infrastructure\Doctrine\Repository\ArtistRepository
     App\Catalog\Domain\Repository\GenreRepositoryInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Repository\GenreRepository
+    App\Catalog\Application\Outro\OutroVisualEvidenceInterface:
+        alias: App\Catalog\Infrastructure\Outro\TranscodeOutroVisualEvidence
+    App\Transcode\Application\Port\Outro\RawCreditFramesPort:
+        alias: App\Transcode\Infrastructure\FFmpeg\RawCreditFramesAdapter
+    App\Transcode\Infrastructure\FFmpeg\RawCreditFramesAdapter:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
+    App\Catalog\Application\Port\EpisodeTimelineReadInterface:
+        alias: App\Catalog\Application\Outro\EpisodeTimelineRead
+    App\Catalog\Application\Port\MemberViewingReadInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Query\MemberViewingReadQuery
+    App\Catalog\Application\Port\OutroDecisionStoreInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Repository\OutroDecisionStore
+    App\Catalog\Application\Port\OutroAnalysisRunStoreInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\DbalOutroAnalysisRuns
     App\Catalog\Application\Port\MemberVideoCatalogReadInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Query\MemberVideoCatalogReadQuery
     App\Catalog\Application\Port\WatchableTitlePortInterface:
@@ -985,6 +1000,12 @@ services:
 
     App\Activity\Application\Port\AlbumActivityMergePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\AlbumActivityMerge
+    App\Activity\Application\Port\SeriesViewingProgressPortInterface:
+        alias: App\Activity\Infrastructure\Doctrine\SeriesViewingProgress
+    App\Activity\Application\Port\EpisodeAdvanceProgressPortInterface:
+        alias: App\Activity\Infrastructure\Doctrine\EpisodeAdvanceProgress
+    App\Activity\Application\Port\ViewingHistoryReadInterface:
+        alias: App\Activity\Infrastructure\Doctrine\Query\ViewingHistoryReadQuery
     App\Activity\Application\Port\ViewingStatePortInterface:
         alias: App\Activity\Infrastructure\Doctrine\ViewingState
     App\Activity\Domain\Repository\ResumePositionRepositoryInterface:
@@ -1100,6 +1121,8 @@ services:
     App\Session\Application\Port\DevicePortInterface:
         alias: App\Session\Infrastructure\DeviceAdapter
 
+    App\Session\Application\Port\PlaybackViewingAuthorityInterface:
+        alias: App\Session\Infrastructure\Doctrine\PlaybackViewingStore
     App\Session\Application\Port\PlaybackCoordinationInterface:
         alias: App\Session\Application\Service\PlaybackCoordinator
 

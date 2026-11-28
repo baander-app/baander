@@ -69,7 +69,7 @@ final class MutationRouteInventoryTest extends TestCase
             'oauth_device_authorize', 'oauth_device_approve',
         ],
         'playback sessions and devices' => [
-            'playback_endpoint', 'playback_transfer', 'playback_ack', 'playback_observe', 'playback_control',
+            'playback_endpoint', 'playback_transfer', 'playback_ack', 'playback_observe', 'playback_control', 'playback_advance',
             'playback_reconcile', 'playback_recover_local', 'playback_close', 'playback_override', 'device_register', 'device_rename', 'device_forget',
         ],
         'radio' => [
