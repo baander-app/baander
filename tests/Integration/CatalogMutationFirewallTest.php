@@ -677,12 +677,12 @@ final class CatalogMutationFirewallTest extends TestCase
         $library = '/api/libraries/' . $this->library->getPublicId()->toString();
 
         $intro = $this->introLibrary === null ? '' : '/api/admin/library/' . $this->introLibrary->getPublicId();
-        $season = $intro . '/season/' . ($this->introSeason->id ?? '') . '/intro';
+        $season = $intro . '/season/' . ($this->introSeason->publicId ?? '') . '/intro';
 
         return match ($route) {
             'admin_intro_update' => $this->row('PUT', $intro . '/intro-analysis', ['enabled' => true], 200),
             'admin_intro_analyze' => $this->row('POST', $season . '/analyze', [], 202),
-            'admin_intro_correct' => $this->row('PUT', $season . '/' . $this->introLink?->id, ['noIntro' => false, 'startSeconds' => 10, 'endSeconds' => 40], 200),
+            'admin_intro_correct' => $this->row('PUT', $season . '/' . $this->introLink?->episode->publicId . '/placements/' . $this->introLink?->placement->publicId, ['noIntro' => false, 'startSeconds' => 10, 'endSeconds' => 40], 200),
             'album_update' => $this->row('PATCH', '/api/albums/' . $album, ['title' => 'Modified album'], 200),
             'album_merge' => $this->row('POST', '/api/albums/merge', ['targetPublicId' => $album, 'sourcePublicId' => $this->otherAlbum->getPublicId()->toString()], 200),
             'album_destroy' => $this->row('DELETE', '/api/albums/' . $album, [], 200),

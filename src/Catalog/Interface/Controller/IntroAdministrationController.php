@@ -20,6 +20,7 @@ use App\Catalog\Interface\Resource\IntroSettingsResource;
 use App\Catalog\Interface\Resource\IntroSeasonResource;
 use App\Catalog\Interface\Resource\IntroQueuedResource;
 use App\Shared\Interface\DTO\ApiError;
+use App\Shared\Domain\Model\PublicId;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
@@ -149,7 +150,7 @@ final readonly class IntroAdministrationController
         summary: 'Inspect intro decisions for a season',
         parameters: [
             new OA\Parameter(name: 'libraryId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
-            new OA\Parameter(name: 'seasonId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'seasonId', in: 'path', required: true, schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN)),
         ],
         responses: [
             new OA\Response(
@@ -202,7 +203,7 @@ final readonly class IntroAdministrationController
         summary: 'Queue fresh intro analysis for a season',
         parameters: [
             new OA\Parameter(name: 'libraryId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
-            new OA\Parameter(name: 'seasonId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'seasonId', in: 'path', required: true, schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN)),
         ],
         responses: [
             new OA\Response(
@@ -251,12 +252,13 @@ final readonly class IntroAdministrationController
     }
 
     #[OA\Operation\Put(
-        path: '/api/admin/library/{libraryId}/season/{seasonId}/intro/{placementEpisodeId}',
+        path: '/api/admin/library/{libraryId}/season/{seasonId}/intro/{episodeId}/placements/{placementId}',
         summary: 'Correct an intro for one episode edition',
         parameters: [
             new OA\Parameter(name: 'libraryId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
-            new OA\Parameter(name: 'seasonId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
-            new OA\Parameter(name: 'placementEpisodeId', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'seasonId', in: 'path', required: true, schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN)),
+            new OA\Parameter(name: 'episodeId', in: 'path', required: true, schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN)),
+            new OA\Parameter(name: 'placementId', in: 'path', required: true, schema: new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN)),
         ],
         requestBody: new OA\RequestBody(
             required: true,
@@ -294,18 +296,20 @@ final readonly class IntroAdministrationController
             ),
         ],
     )]
-    #[Route('/season/{seasonId}/intro/{placementEpisodeId}', name: 'correct', methods: ['PUT'])]
+    #[Route('/season/{seasonId}/intro/{episodeId}/placements/{placementId}', name: 'correct', methods: ['PUT'])]
     #[CliCounterpart('app:episode:intro:set')]
     public function correct(
         string $libraryId,
         string $seasonId,
-        string $placementEpisodeId,
+        string $episodeId,
+        string $placementId,
         #[MapRequestPayload] IntroCorrectionRequest $request,
     ): JsonResponse {
         $message = new SetEpisodeIntroCommand(
             $libraryId,
             $seasonId,
-            $placementEpisodeId,
+            $episodeId,
+            $placementId,
             $request->noIntro,
             $request->startSeconds,
             $request->endSeconds,

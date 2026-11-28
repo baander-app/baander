@@ -62,28 +62,28 @@ final class EpisodeIntroAccessTest extends TestCase
         $admin = $this->createAdminUser();
         $member = $this->createTestUser();
         $base = '/api/admin/library/' . $fixture['library']->getPublicId();
-        $seasonPath = $base . '/season/' . $fixture['season']->id . '/intro';
+        $seasonPath = $base . '/season/' . $fixture['season']->publicId . '/intro';
         foreach ([
             ['GET', $base . '/intro-analysis', []],
             ['PUT', $base . '/intro-analysis', ['enabled' => true]],
             ['GET', $seasonPath, []],
             ['POST', $seasonPath . '/analyze', []],
-            ['PUT', $seasonPath . '/' . $fixture['link']->id, ['noIntro' => true]],
+            ['PUT', $seasonPath . '/' . $fixture['episode']->publicId . '/placements/' . $fixture['placement']->publicId, ['noIntro' => true]],
         ] as [$method, $path, $body]) {
             self::assertSame(401, $this->anonymousRequest($method, $path, $body)->getStatusCode());
             self::assertSame(403, $this->authenticatedRequest($method, $path, $member, $body)->getStatusCode());
         }
         $settings = $this->assertJsonResponse($this->authenticatedRequest('GET', $base . '/intro-analysis', $admin), 200)['data'];
         self::assertFalse($settings['enabled']);
-        self::assertSame((string) $fixture['season']->id, $settings['seasons'][0]['seasonId']);
+        self::assertSame((string) $fixture['season']->publicId, $settings['seasons'][0]['seasonId']);
         $row = $this->assertJsonResponse($this->authenticatedRequest('GET', $seasonPath, $admin), 200)['data']['episodes'][0];
         self::assertSame((string) $fixture['episode']->publicId, $row['episodeId']);
         self::assertSame((string) $fixture['video']->getPublicId(), $row['videoFileId']);
-        self::assertSame((string) $fixture['link']->id, $row['placementEpisodeId']);
+        self::assertSame((string) $fixture['placement']->publicId, $row['placementId']);
         $this->assertJsonResponse($this->authenticatedRequest('POST', $seasonPath . '/analyze', $admin), 409);
-        $saved = $this->assertJsonResponse($this->authenticatedRequest('PUT', $seasonPath . '/' . $fixture['link']->id, $admin, ['noIntro' => true]), 200)['data'];
+        $saved = $this->assertJsonResponse($this->authenticatedRequest('PUT', $seasonPath . '/' . $fixture['episode']->publicId . '/placements/' . $fixture['placement']->publicId, $admin, ['noIntro' => true]), 200)['data'];
         self::assertTrue($saved['noIntro']);
-        $this->assertJsonResponse($this->authenticatedRequest('PUT', $seasonPath . '/' . $fixture['link']->id, $admin, [
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', $seasonPath . '/' . $fixture['episode']->publicId . '/placements/' . $fixture['placement']->publicId, $admin, [
             'noIntro' => false,
             'startSeconds' => 80,
             'endSeconds' => 20,
@@ -105,7 +105,16 @@ final class EpisodeIntroAccessTest extends TestCase
         $this->entityManager->persist($secondLink);
         $alternate = $this->edition($fixture, 'alternate.mkv');
         $this->entityManager->flush();
-        $this->save($fixture['link'], $fixture['video'], 190000, 270000);
+        $admin = $this->createAdminUser();
+        $base = '/api/admin/library/' . $fixture['library']->getPublicId() . '/season/' . $fixture['season']->publicId . '/intro/';
+        $saved = $this->assertJsonResponse($this->authenticatedRequest('PUT', $base . $first->publicId . '/placements/' . $fixture['placement']->publicId, $admin, [
+            'noIntro' => false,
+            'startSeconds' => 190,
+            'endSeconds' => 270,
+        ]), 200)['data'];
+        self::assertSame((string) $fixture['placement']->publicId, $saved['placementId']);
+        self::assertSame((string) $first->publicId, $saved['episodeId']);
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', $base . $second->publicId . '/placements/' . $alternate['link']->placement->publicId, $admin, ['noIntro' => true]), 404);
         $this->save($secondLink, $fixture['video'], 1640000, 1720000);
         $this->save($alternate['link'], $alternate['video'], 10000, 40000);
         $member = $this->createTestUser();

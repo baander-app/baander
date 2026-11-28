@@ -25,7 +25,7 @@ final class SeasonIntroShowCommand extends Command
     protected function configure(): void
     {
         $this->addArgument('library', InputArgument::REQUIRED, 'Library public ID or slug')
-            ->addArgument('season', InputArgument::REQUIRED, 'Season ID from app:library:intro');
+            ->addArgument('season', InputArgument::REQUIRED, 'Season public ID from app:library:intro');
         AdminCommandSupport::addJsonOption($this);
     }
 

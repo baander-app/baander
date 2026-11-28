@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Interface\Console;
 
 use App\Catalog\Application\Command\Intro\RequestSeasonIntroCommand;
+use App\Catalog\Application\Command\Intro\SetEpisodeIntroCommand;
 use App\Catalog\Application\Query\Intro\ReadIntroSettingsQuery;
 use App\Catalog\Interface\Console\EpisodeIntroSetCommand;
 use App\Catalog\Interface\Console\LibraryIntroCommand;
@@ -41,12 +42,38 @@ final class IntroCommandsTest extends TestCase
         self::assertSame('', $tester->getDisplay());
     }
 
+    public function testCorrectionDispatchesTheEpisodeAndPlacementPublicIdsTogether(): void
+    {
+        $episode = str_repeat('e', 21);
+        $placement = str_repeat('p', 21);
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
+            SetEpisodeIntroCommand::class => [static function (SetEpisodeIntroCommand $command) use ($episode, $placement): array {
+                self::assertSame($episode, $command->episodeId);
+                self::assertSame($placement, $command->placementId);
+                self::assertTrue($command->noIntro);
+
+                return ['episodeId' => $episode, 'placementId' => $placement, 'noIntro' => true];
+            }],
+        ]))]);
+        $tester = new CommandTester(new EpisodeIntroSetCommand(new AdminCommandSupport($bus)));
+        self::assertSame(Command::SUCCESS, $tester->execute([
+            'library' => 'television',
+            'season' => str_repeat('s', 21),
+            'episode' => $episode,
+            'placement' => $placement,
+            '--no-intro' => true,
+            '--json' => true,
+        ]));
+        self::assertSame(['episodeId' => $episode, 'placementId' => $placement, 'noIntro' => true], json_decode($tester->getDisplay(), true));
+    }
+
     public function testInvalidSecondsFailWithoutDispatch(): void
     {
         $tester = new CommandTester(new EpisodeIntroSetCommand(new AdminCommandSupport(new MessageBus())));
         self::assertSame(Command::INVALID, $tester->execute([
             'library' => 'television',
             'season' => 'season',
+            'episode' => 'episode',
             'placement' => 'placement',
             '--start' => 'NaN',
             '--end' => '50',

@@ -27,8 +27,9 @@ final class EpisodeIntroSetCommand extends Command
     protected function configure(): void
     {
         $this->addArgument('library', InputArgument::REQUIRED, 'Library public ID or slug')
-            ->addArgument('season', InputArgument::REQUIRED, 'Season ID')
-            ->addArgument('placement', InputArgument::REQUIRED, 'Episode placement ID from app:season:intro:show')
+            ->addArgument('season', InputArgument::REQUIRED, 'Season public ID')
+            ->addArgument('episode', InputArgument::REQUIRED, 'Episode public ID from app:season:intro:show')
+            ->addArgument('placement', InputArgument::REQUIRED, 'File placement public ID from app:season:intro:show')
             ->addOption('no-intro', null, InputOption::VALUE_NONE, 'Record that this edition has no intro')
             ->addOption('start', null, InputOption::VALUE_REQUIRED, 'Start in seconds on the file timeline')
             ->addOption('end', null, InputOption::VALUE_REQUIRED, 'End in seconds on the file timeline');
@@ -42,6 +43,7 @@ final class EpisodeIntroSetCommand extends Command
             $message = new SetEpisodeIntroCommand(
                 (string) $input->getArgument('library'),
                 (string) $input->getArgument('season'),
+                (string) $input->getArgument('episode'),
                 (string) $input->getArgument('placement'),
                 (bool) $input->getOption('no-intro'),
                 self::seconds($input, 'start'),

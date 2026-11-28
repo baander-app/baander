@@ -189,6 +189,6 @@ final class DrainIntroAnalysisHandlerTest extends TestCase
     {
         $episodeId ??= Uuid::v7();
         $fileEpisodes = $fileEpisodes === [] ? [['episodeId' => $episodeId->toString(), 'seasonNumber' => 1, 'episodeNumber' => $episodeNumber]] : $fileEpisodes;
-        return new IntroPlacement(Uuid::v7(), Uuid::v7(), $episodeId, $file, new PublicId(), new PublicId(), $file->toString(), $path, ['chapters' => $chapters, 'audioStreams' => $audio ? [['streamIndex' => 1, 'isDefault' => true]] : []], $durationMs, Uuid::v7(), $episodeNumber, 'Episode', 1, $fileEpisodes);
+        return new IntroPlacement(Uuid::v7(), Uuid::v7(), $episodeId, $file, new PublicId(), new PublicId(), $file->toString(), $path, ['chapters' => $chapters, 'audioStreams' => $audio ? [['streamIndex' => 1, 'isDefault' => true]] : []], $durationMs, Uuid::v7(), new PublicId(), $episodeNumber, 'Episode', 1, $fileEpisodes);
     }
 }

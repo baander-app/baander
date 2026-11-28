@@ -23,7 +23,7 @@ use PDO;
 final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 {
     private const string LOCKED_PLACEMENT_SOURCE_SQL = <<<'SQL'
-        SELECT pe.id AS link_id, p.id AS placement_id, p.library_id, e.id AS episode_id, v.id AS video_id,
+        SELECT pe.id AS link_id, p.id AS placement_id, p.public_id AS placement_public_id, p.library_id, e.id AS episode_id, v.id AS video_id,
                e.public_id AS episode_public_id, v.public_id AS video_public_id, v.hash AS file_hash,
                fi.path, v.probe, e.episode_number, e.name AS episode_title, s.season_number
         FROM video_placement_episode pe
@@ -48,7 +48,7 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 
     private function placementDql(): string
     {
-        return "SELECT pe.id AS link_id, p.id AS placement_id, l.id AS library_id, e.id AS episode_id, v.id AS video_id,
+        return "SELECT pe.id AS link_id, p.id AS placement_id, p.publicId AS placement_public_id, l.id AS library_id, e.id AS episode_id, v.id AS video_id,
             e.publicId AS episode_public_id, v.publicId AS video_public_id, v.hash AS file_hash,
             CONCAT(CONCAT(TRIM(TRAILING '/' FROM l.path), '/'), p.relativePath) AS path,
             v.probe AS probe, e.episodeNumber AS episode_number, e.name AS episode_title, s.seasonNumber AS season_number
@@ -255,12 +255,24 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
     public function seasons(Uuid $libraryId): array
     {
         return $this->entityManager->createQuery(
-            'SELECT DISTINCT s.id AS seasonId, s.seasonNumber AS seasonNumber, series.name AS seriesTitle
+            'SELECT DISTINCT s.publicId AS seasonId, s.seasonNumber AS seasonNumber, series.name AS seriesTitle
              FROM ' . TvSeasonEntity::class . ' s JOIN s.series series
              JOIN App\\Catalog\\Infrastructure\\Doctrine\\Entity\\TvEpisodeEntity e WITH IDENTITY(e.season) = s.id
              JOIN ' . VideoPlacementEpisodeEntity::class . ' pe WITH IDENTITY(pe.episode) = e.id JOIN pe.placement p
              WHERE IDENTITY(p.library) = :library ORDER BY seriesTitle, seasonNumber, seasonId',
         )->setParameter('library', $libraryId->toString())->getScalarResult();
+    }
+
+    public function resolveSeason(Uuid $libraryId, PublicId $seasonId): ?Uuid
+    {
+        $row = $this->entityManager->createQuery(
+            'SELECT DISTINCT s.id AS id FROM ' . TvSeasonEntity::class . ' s
+             JOIN App\\Catalog\\Infrastructure\\Doctrine\\Entity\\TvEpisodeEntity e WITH IDENTITY(e.season) = s.id
+             JOIN ' . VideoPlacementEpisodeEntity::class . ' pe WITH IDENTITY(pe.episode) = e.id JOIN pe.placement p
+             WHERE s.publicId = :season AND IDENTITY(p.library) = :library',
+        )->setParameters(['season' => $seasonId->toString(), 'library' => $libraryId->toString()])->setMaxResults(1)->getOneOrNullResult();
+
+        return $row === null ? null : Uuid::fromString((string) $row['id']);
     }
 
     public function introSegmentsForPlacement(Uuid $placementId): array
@@ -351,6 +363,7 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
             probe: $probe,
             durationMs: is_numeric($duration) && (float) $duration > 0 ? (int) floor((float) $duration * 1000) : null,
             placementId: Uuid::fromString((string) $row['placement_id']),
+            placementPublicId: new PublicId((string) $row['placement_public_id']),
             episodeNumber: $row['episode_number'] === null ? null : (int) $row['episode_number'],
             episodeTitle: (string) $row['episode_title'],
             seasonNumber: $row['season_number'] === null ? null : (int) $row['season_number'],

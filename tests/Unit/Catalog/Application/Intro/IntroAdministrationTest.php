@@ -59,6 +59,7 @@ final class IntroAdministrationTest extends TestCase
         $saved = null;
         $store->method('seasonPlacements')->willReturn([$placement]);
         $store->method('seasons')->willReturn($this->seasons());
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
         $store->expects(self::once())->method('saveManual')->willReturnCallback(static function (IntroDecision $decision) use (&$saved, $placement): bool {
             self::assertSame($placement->fileHash, $decision->fileHash);
             self::assertSame(490000, $decision->startMs);
@@ -69,7 +70,7 @@ final class IntroAdministrationTest extends TestCase
         $store->method('find')->willReturnCallback(static function () use (&$saved): ?IntroDecision {
             return $saved;
         });
-        $result = $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->linkId, false, 490, 580));
+        $result = $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->episodePublicId, (string) $placement->placementPublicId, false, 490, 580));
         self::assertSame('manual', $result['source']);
         self::assertEquals(580, $result['endSeconds']);
     }
@@ -80,19 +81,20 @@ final class IntroAdministrationTest extends TestCase
         $placement = $this->placement($library);
         $store = $this->createMock(IntroDecisionStoreInterface::class);
         $store->method('seasons')->willReturn($this->seasons());
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
         $store->method('seasonPlacements')->willReturn([$placement]);
         $store->expects(self::once())->method('saveManual')->willReturnCallback(static function (IntroDecision $decision): bool {
             self::assertSame('no_intro', $decision->outcome);
             self::assertNull($decision->startMs);
             return true;
         });
-        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->linkId, true));
+        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->episodePublicId, (string) $placement->placementPublicId, true));
     }
 
     public function testForeignEditionIsRejected(): void
     {
         $this->expectException(NotFoundException::class);
-        $this->service($this->library())->correct(new SetEpisodeIntroCommand('television', self::season(), (string) Uuid::v7(), true));
+        $this->service($this->library())->correct(new SetEpisodeIntroCommand('television', self::season(), (string) new PublicId(), (string) new PublicId(), true));
     }
 
     public function testVetoCannotCarryOffsets(): void
@@ -101,9 +103,10 @@ final class IntroAdministrationTest extends TestCase
         $store = $this->createStub(IntroDecisionStoreInterface::class);
         $placement = $this->placement($library);
         $store->method('seasons')->willReturn($this->seasons());
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
         $store->method('seasonPlacements')->willReturn([$placement]);
         $this->expectException(InvalidInputException::class);
-        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->linkId, true, 5, 10));
+        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->episodePublicId, (string) $placement->placementPublicId, true, 5, 10));
     }
 
     public function testReversedBoundariesAreRejectedBeforeSaving(): void
@@ -112,10 +115,11 @@ final class IntroAdministrationTest extends TestCase
         $placement = $this->placement($library);
         $store = $this->createMock(IntroDecisionStoreInterface::class);
         $store->method('seasons')->willReturn($this->seasons());
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
         $store->method('seasonPlacements')->willReturn([$placement]);
         $store->expects(self::never())->method('saveManual');
         $this->expectException(InvalidInputException::class);
-        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->linkId, false, 580, 490));
+        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->episodePublicId, (string) $placement->placementPublicId, false, 580, 490));
     }
 
     public function testNonFiniteBoundaryIsRejectedBeforeSaving(): void
@@ -124,10 +128,11 @@ final class IntroAdministrationTest extends TestCase
         $placement = $this->placement($library);
         $store = $this->createMock(IntroDecisionStoreInterface::class);
         $store->method('seasons')->willReturn($this->seasons());
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
         $store->method('seasonPlacements')->willReturn([$placement]);
         $store->expects(self::never())->method('saveManual');
         $this->expectException(InvalidInputException::class);
-        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->linkId, false, NAN, 580));
+        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->episodePublicId, (string) $placement->placementPublicId, false, NAN, 580));
     }
 
     public function testChangedFileDuringSaveIsAConflict(): void
@@ -136,10 +141,31 @@ final class IntroAdministrationTest extends TestCase
         $placement = $this->placement($library);
         $store = $this->createMock(IntroDecisionStoreInterface::class);
         $store->method('seasons')->willReturn($this->seasons());
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
         $store->method('seasonPlacements')->willReturn([$placement]);
         $store->expects(self::once())->method('saveManual')->willReturn(false);
         $this->expectException(ConflictException::class);
-        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->linkId, false, 490, 580));
+        $this->service($library, $store)->correct(new SetEpisodeIntroCommand('television', self::season(), (string) $placement->episodePublicId, (string) $placement->placementPublicId, false, 490, 580));
+    }
+
+    public function testEpisodeAndPlacementMustIdentifyTheSameLink(): void
+    {
+        $library = $this->library();
+        $first = $this->placement($library);
+        $second = $this->placement($library);
+        $store = $this->createMock(IntroDecisionStoreInterface::class);
+        $store->method('resolveSeason')->willReturn(Uuid::v7());
+        $store->method('seasonPlacements')->willReturn([$first, $second]);
+        $store->expects(self::never())->method('saveManual');
+        $this->expectException(NotFoundException::class);
+
+        $this->service($library, $store)->correct(new SetEpisodeIntroCommand(
+            'television',
+            self::season(),
+            (string) $first->episodePublicId,
+            (string) $second->placementPublicId,
+            true,
+        ));
     }
 
     private function service(
@@ -155,6 +181,7 @@ final class IntroAdministrationTest extends TestCase
         if ($store === null) {
             $store = $this->createStub(IntroDecisionStoreInterface::class);
             $store->method('seasons')->willReturn($this->seasons());
+            $store->method('resolveSeason')->willReturn(Uuid::v7());
             $store->method('seasonPlacements')->willReturn([]);
         }
         $requests ??= $this->createStub(IntroAnalysisRequestPort::class);
@@ -173,7 +200,7 @@ final class IntroAdministrationTest extends TestCase
 
     private static function season(): string
     {
-        return '019c0000-0000-7000-8000-000000000001';
+        return 'abcdefghijklmnopqrstu';
     }
 
     /** @return list<array{seasonId: string, seasonNumber: int, seriesTitle: string}> */
@@ -184,6 +211,6 @@ final class IntroAdministrationTest extends TestCase
 
     private function placement(Library $library): IntroPlacement
     {
-        return new IntroPlacement(Uuid::v7(), $library->getId(), Uuid::v7(), Uuid::v7(), new PublicId(), new PublicId(), 'hash', '/media/tv/episode.mkv', [], 1800000, Uuid::v7());
+        return new IntroPlacement(Uuid::v7(), $library->getId(), Uuid::v7(), Uuid::v7(), new PublicId(), new PublicId(), 'hash', '/media/tv/episode.mkv', [], 1800000, Uuid::v7(), new PublicId());
     }
 }

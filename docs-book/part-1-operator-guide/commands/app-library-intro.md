@@ -23,7 +23,7 @@ make exec cmd="php bin/console app:library:intro television --enabled=true --jso
 
 ## Details
 
-Enabling marks existing seasons due for analysis. Disabling stops new analysis; stored decisions remain available for playback and correction. The response contains `enabled` and `seasons`, whose IDs are accepted by the season commands.
+Enabling marks existing seasons due for analysis. Disabling stops new analysis; stored decisions remain available for playback and correction. The response contains `enabled` and `seasons`, whose public IDs are accepted by the season commands.
 
 The [command](../../../src/Catalog/Interface/Console/LibraryIntroCommand.php) and [admin controller](../../../src/Catalog/Interface/Controller/IntroAdministrationController.php) dispatch the same [application use cases](../../../src/Catalog/Application/Service/Intro/IntroAdministration.php). The HTTP routes require an administrator; the console command runs with full authority. Output is JSON with or without `--json`.
 

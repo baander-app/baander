@@ -3271,6 +3271,11 @@ export interface GenreResource {
 }
 
 export type IntroSettingsResourceSeasonsItem = {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
   seasonId: string;
   seasonNumber: number;
   seriesTitle: string;
@@ -3294,11 +3299,26 @@ export const IntroDecisionResourceSource = {
 } as const;
 
 export interface IntroDecisionResource {
-  placementEpisodeId: string;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  placementId: string;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
   episodeId: string;
   /** @nullable */
   episodeNumber: number | null;
   episodeTitle: string;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
   videoFileId: string;
   filePath: string;
   /** @nullable */
@@ -21770,12 +21790,13 @@ export const usePostAdminIntroAnalyze = <TError = ErrorType<ApiError>,
 
 export const getPutAdminIntroCorrectUrl = (libraryId: string,
     seasonId: string,
-    placementEpisodeId: string,) => {
+    episodeId: string,
+    placementId: string,) => {
 
 
 
 
-  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/season/${encodeURIComponent(String(seasonId))}/intro/${encodeURIComponent(String(placementEpisodeId))}`
+  return `/api/admin/library/${encodeURIComponent(String(libraryId))}/season/${encodeURIComponent(String(seasonId))}/intro/${encodeURIComponent(String(episodeId))}/placements/${encodeURIComponent(String(placementId))}`
 }
 
 /**
@@ -21783,10 +21804,11 @@ export const getPutAdminIntroCorrectUrl = (libraryId: string,
  */
 export const putAdminIntroCorrect = async (libraryId: string,
     seasonId: string,
-    placementEpisodeId: string,
+    episodeId: string,
+    placementId: string,
     introCorrectionRequest: IntroCorrectionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutAdminIntroCorrect200> => {
 
-  return customInstance<PutAdminIntroCorrect200>(getPutAdminIntroCorrectUrl(libraryId,seasonId,placementEpisodeId),
+  return customInstance<PutAdminIntroCorrect200>(getPutAdminIntroCorrectUrl(libraryId,seasonId,episodeId,placementId),
   {
     ...options,
     method: 'PUT',
@@ -21816,9 +21838,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof putAdminIntroCorrect>>, PutAdminIntroCorrectMutationVariables> = (props) => {
-          const {libraryId,seasonId,placementEpisodeId,data} = props ?? {};
+          const {libraryId,seasonId,episodeId,placementId,data} = props ?? {};
 
-          return  putAdminIntroCorrect(libraryId,seasonId,placementEpisodeId,data,requestOptions)
+          return  putAdminIntroCorrect(libraryId,seasonId,episodeId,placementId,data,requestOptions)
         }
 
 
@@ -21831,7 +21853,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutAdminIntroCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof putAdminIntroCorrect>>>
     export type PutAdminIntroCorrectMutationBody = BodyType<IntroCorrectionRequest>
     export type PutAdminIntroCorrectMutationError = ErrorType<ApiError>
-    export type PutAdminIntroCorrectMutationVariables = {libraryId: string;seasonId: string;placementEpisodeId: string;data: BodyType<IntroCorrectionRequest>}
+    export type PutAdminIntroCorrectMutationVariables = {libraryId: string;seasonId: string;episodeId: string;placementId: string;data: BodyType<IntroCorrectionRequest>}
 
     /** @summary Correct an intro for one episode edition */
 export const usePutAdminIntroCorrect = <TError = ErrorType<ApiError>,

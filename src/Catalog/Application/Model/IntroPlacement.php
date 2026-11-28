@@ -24,6 +24,7 @@ final readonly class IntroPlacement
         public array $probe,
         public ?int $durationMs,
         public Uuid $placementId,
+        public PublicId $placementPublicId,
         public ?int $episodeNumber = null,
         public string $episodeTitle = '',
         public ?int $seasonNumber = null,

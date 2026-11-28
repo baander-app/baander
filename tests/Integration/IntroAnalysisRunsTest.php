@@ -48,10 +48,10 @@ final class IntroAnalysisRunsTest extends TestCase
         foreach ([
             'libraries' => 'id uuid PRIMARY KEY, path text, intro_analysis_enabled boolean NOT NULL DEFAULT false',
             'tv_series' => 'id uuid PRIMARY KEY, library_id uuid',
-            'tv_seasons' => 'id uuid PRIMARY KEY, series_id uuid',
+            'tv_seasons' => 'id uuid PRIMARY KEY, public_id text DEFAULT substr(md5(random()::text), 1, 21), series_id uuid',
             'tv_episodes' => 'id uuid PRIMARY KEY, season_id uuid, series_id uuid',
             'videos' => 'id uuid PRIMARY KEY, hash text, probe jsonb',
-            'video_placements' => 'id uuid PRIMARY KEY, library_id uuid, series_id uuid, video_id uuid, relative_path text',
+            'video_placements' => 'id uuid PRIMARY KEY, public_id text DEFAULT substr(md5(random()::text), 1, 21), library_id uuid, series_id uuid, video_id uuid, relative_path text',
             'video_placement_episode' => 'id uuid PRIMARY KEY, episode_id uuid, placement_id uuid',
             'library_file_index' => 'id uuid PRIMARY KEY, library_id uuid, path text, hash text, available boolean',
             'scheduled_jobs' => 'id uuid, public_id text, revision uuid, name text, expression text, job_type text, command text, status text, description text, parameters jsonb, created_at timestamptz, updated_at timestamptz, next_run_at timestamptz, recovery_after timestamptz, run_count int',

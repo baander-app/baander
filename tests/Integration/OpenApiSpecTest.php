@@ -331,6 +331,24 @@ final class OpenApiSpecTest extends KernelTestCase
         $this->assertPublicIdentifierSchema($inlineReorder['properties']['songIds']['items']);
     }
 
+    public function test_intro_administration_uses_public_season_episode_and_placement_identifiers(): void
+    {
+        $spec = $this->getSpec();
+        $decision = $spec['components']['schemas']['IntroDecisionResource']['properties'];
+        foreach (['placementId', 'episodeId', 'videoFileId'] as $field) {
+            $this->assertPublicIdentifierSchema($decision[$field]);
+        }
+        self::assertArrayNotHasKey('placementEpisodeId', $decision);
+        $season = $spec['components']['schemas']['IntroSettingsResource']['properties']['seasons']['items']['properties']['seasonId'];
+        $this->assertPublicIdentifierSchema($season);
+        $path = '/api/admin/library/{libraryId}/season/{seasonId}/intro/{episodeId}/placements/{placementId}';
+        $parameters = array_column($spec['paths'][$path]['put']['parameters'], null, 'name');
+        foreach (['seasonId', 'episodeId', 'placementId'] as $field) {
+            self::assertTrue($parameters[$field]['required']);
+            $this->assertPublicIdentifierSchema($parameters[$field]['schema']);
+        }
+    }
+
     public function test_playlist_reorder_requires_the_displayed_revision_and_documents_conflicts(): void
     {
         $spec = $this->getSpec();

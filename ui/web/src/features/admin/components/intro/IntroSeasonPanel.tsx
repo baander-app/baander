@@ -82,7 +82,7 @@ export function IntroSeasonPanel({ library, season, enabled }: Props) {
       <Scroll ref={scroll}>
         <div style={episodes.length > 50 ? { height: virtualizer.getTotalSize(), position: 'relative' } : undefined}>
           {visible.map(({ placement, offset }) => (
-            <PlacementRow key={placement.placementEpisodeId} style={offset === undefined ? undefined : {
+            <PlacementRow key={`${placement.episodeId}:${placement.placementId}`} style={offset === undefined ? undefined : {
               position: 'absolute',
               width: '100%',
               top: 0,

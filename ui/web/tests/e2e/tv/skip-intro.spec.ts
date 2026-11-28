@@ -4,7 +4,7 @@ import { spaNavigate } from '../fixtures'
 import { withVideoFixture, type VideoFixtureScope } from './fixtures'
 
 interface IntroRow {
-  placementEpisodeId: string
+  placementId: string
   episodeId: string
   videoFileId: string
 }
@@ -38,7 +38,7 @@ async function correct(scope: VideoFixtureScope): Promise<void> {
       const modulePath = '/src/shared/api-client/axios-instance.ts'
       const { AXIOS_INSTANCE } = await import(/* @vite-ignore */ modulePath)
       await AXIOS_INSTANCE.put(path, body)
-    }, { path: `${path}/${row!.placementEpisodeId}`, body: { noIntro: false, startSeconds, endSeconds } })
+    }, { path: `${path}/${row!.episodeId}/placements/${row!.placementId}`, body: { noIntro: false, startSeconds, endSeconds } })
   }
 }
 

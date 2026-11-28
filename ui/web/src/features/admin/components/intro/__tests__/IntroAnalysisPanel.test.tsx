@@ -19,7 +19,7 @@ const get = vi.mocked(AXIOS_INSTANCE.get)
 const put = vi.mocked(AXIOS_INSTANCE.put)
 const post = vi.mocked(AXIOS_INSTANCE.post)
 const prefix = '/api/admin/library/library-1'
-const settings = { enabled: false, seasons: [{ seasonId: 'season-1', seasonNumber: 1, seriesTitle: 'Series' }] }
+const settings = { enabled: false, seasons: [{ seasonId: 'ssssssssssssssssssss1', seasonNumber: 1, seriesTitle: 'Series' }] }
 let episodes: IntroPlacement[]
 let failSave: boolean
 
@@ -39,22 +39,22 @@ beforeEach(() => {
   settings.enabled = false
   failSave = false
   episodes = [{
-    placementEpisodeId: 'placement-1',
-    episodeId: 'episode-1',
+    placementId: 'pppppppppppppppppppp1',
+    episodeId: 'eeeeeeeeeeeeeeeeeeee1',
     episodeNumber: 1,
     episodeTitle: 'Pilot',
-    videoFileId: 'file-1',
+    videoFileId: 'vvvvvvvvvvvvvvvvvvvv1',
     filePath: '/tv/Series/Pilot.mkv',
     startSeconds: 10,
     endSeconds: 50,
     source: 'chapter',
     noIntro: false,
   }, {
-    placementEpisodeId: 'placement-2',
-    episodeId: 'episode-1',
+    placementId: 'pppppppppppppppppppp2',
+    episodeId: 'eeeeeeeeeeeeeeeeeeee1',
     episodeNumber: 1,
     episodeTitle: 'Pilot',
-    videoFileId: 'file-2',
+    videoFileId: 'vvvvvvvvvvvvvvvvvvvv2',
     filePath: '/tv/Series/Pilot-alternate.mkv',
     startSeconds: null,
     endSeconds: null,
@@ -63,7 +63,7 @@ beforeEach(() => {
   }]
   get.mockImplementation(async url => {
     if (url === `${prefix}/intro-analysis`) return { data: { data: { ...settings } } }
-    if (url === `${prefix}/season/season-1/intro`) return { data: { data: { episodes: [...episodes] } } }
+    if (url === `${prefix}/season/ssssssssssssssssssss1/intro`) return { data: { data: { episodes: [...episodes] } } }
     throw new Error(`Unexpected GET ${url}`)
   })
   put.mockImplementation(async (url, body) => {
@@ -72,7 +72,7 @@ beforeEach(() => {
       settings.enabled = (body as { enabled: boolean }).enabled
       return { data: { data: { ...settings } } }
     }
-    const index = episodes.findIndex(item => url === `${prefix}/season/season-1/intro/${item.placementEpisodeId}`)
+    const index = episodes.findIndex(item => url === `${prefix}/season/ssssssssssssssssssss1/intro/${item.episodeId}/placements/${item.placementId}`)
     if (index < 0) throw new Error(`Unexpected PUT ${url}`)
     const correction = body as { noIntro: boolean; startSeconds?: number; endSeconds?: number }
     episodes[index] = {
@@ -115,7 +115,7 @@ describe('TV intro administration', () => {
     await user.click(screen.getByRole('button', { name: 'Analyze this season again' }))
     expect(await screen.findByText('Season analysis queued.')).toBeInTheDocument()
     expect(put).toHaveBeenCalledWith(`${prefix}/intro-analysis`, { enabled: true })
-    expect(post).toHaveBeenCalledWith(`${prefix}/season/season-1/intro/analyze`)
+    expect(post).toHaveBeenCalledWith(`${prefix}/season/ssssssssssssssssssss1/intro/analyze`)
   })
 
   it('edits only the selected edition and distinguishes a veto from an unverified result', async () => {
@@ -129,7 +129,7 @@ describe('TV intro administration', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save intro' }))
     expect(await screen.findByText('No intro — manual decision')).toBeInTheDocument()
     expect(screen.getAllByText('10–50 seconds · Chapter').length).toBeGreaterThan(0)
-    expect(put).toHaveBeenCalledWith(`${prefix}/season/season-1/intro/placement-2`, { noIntro: true })
+    expect(put).toHaveBeenCalledWith(`${prefix}/season/ssssssssssssssssssss1/intro/eeeeeeeeeeeeeeeeeeee1/placements/pppppppppppppppppppp2`, { noIntro: true })
   })
 
   it('saves a shortened interval without changing the alternate edition', async () => {
@@ -142,7 +142,7 @@ describe('TV intro administration', () => {
     await user.click(screen.getByRole('button', { name: 'Save intro' }))
     expect(await screen.findByText('10–35.5 seconds · Manual correction')).toBeInTheDocument()
     expect(screen.getByText('No verified intro yet')).toBeInTheDocument()
-    expect(put).toHaveBeenCalledWith(`${prefix}/season/season-1/intro/placement-1`, {
+    expect(put).toHaveBeenCalledWith(`${prefix}/season/ssssssssssssssssssss1/intro/eeeeeeeeeeeeeeeeeeee1/placements/pppppppppppppppppppp1`, {
       noIntro: false,
       startSeconds: 10,
       endSeconds: 35.5,
@@ -201,7 +201,7 @@ describe('TV intro administration', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save intro' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(put).toHaveBeenLastCalledWith(`${prefix}/season/season-1/intro/placement-1`, {
+    expect(put).toHaveBeenLastCalledWith(`${prefix}/season/ssssssssssssssssssss1/intro/eeeeeeeeeeeeeeeeeeee1/placements/pppppppppppppppppppp1`, {
       noIntro: false,
       startSeconds: 12,
       endSeconds: 32,
@@ -231,7 +231,7 @@ describe('TV intro administration', () => {
     mount()
     await user.click(await screen.findByRole('button', { name: 'Edit intro for episode 1, /tv/Series/Pilot.mkv' }))
     put.mockImplementationOnce(async () => {
-      episodes = episodes.filter(item => item.placementEpisodeId !== 'placement-1')
+      episodes = episodes.filter(item => item.placementId !== 'pppppppppppppppppppp1')
       throw new Error('Edition removed')
     })
 

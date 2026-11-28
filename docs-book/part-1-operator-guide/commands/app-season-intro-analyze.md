@@ -13,7 +13,7 @@ make exec cmd="php bin/console app:season:intro:analyze television SEASON_ID --q
 | Argument | Description |
 |----------|-------------|
 | `library` | TV library public ID or slug |
-| `season` | Season ID from `app:library:intro` |
+| `season` | Season public ID from `app:library:intro` |
 
 ## Options
 

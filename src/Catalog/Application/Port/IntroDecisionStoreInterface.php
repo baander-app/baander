@@ -33,6 +33,8 @@ interface IntroDecisionStoreInterface
     /** @return list<array{seasonId: string, seasonNumber: int, seriesTitle: string}> */
     public function seasons(Uuid $libraryId): array;
 
+    public function resolveSeason(Uuid $libraryId, PublicId $seasonId): ?Uuid;
+
     /** @return list<array{episodePublicId: string, startMs: int, endMs: int}> */
     public function introSegmentsForPlacement(Uuid $placementId): array;
 

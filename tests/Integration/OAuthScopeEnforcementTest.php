@@ -219,13 +219,13 @@ final class OAuthScopeEnforcementTest extends TestCase
         $fixture = $this->introEpisode();
         $token = $this->token($this->thirdPartyClient(), SignInGrant::AuthorizationCode, $this->admin, ['profile', 'email', 'library', 'playlist']);
         $base = '/api/admin/library/' . $fixture['library']->getPublicId();
-        $season = $base . '/season/' . $fixture['season']->id . '/intro';
+        $season = $base . '/season/' . $fixture['season']->publicId . '/intro';
         foreach ([
             ['GET', $base . '/intro-analysis', []],
             ['PUT', $base . '/intro-analysis', ['enabled' => true]],
             ['GET', $season, []],
             ['POST', $season . '/analyze', []],
-            ['PUT', $season . '/' . $fixture['placement']->episodes->first()->id, ['noIntro' => true]],
+            ['PUT', $season . '/' . $fixture['episode']->publicId . '/placements/' . $fixture['placement']->publicId, ['noIntro' => true]],
         ] as [$method, $path, $body]) {
             $this->assertInsufficientScope($this->send($token, $method, $path, $body));
         }

@@ -32,8 +32,8 @@ export function useIntroSeason(library: string, season: string) {
     onSuccess: () => invalidate(key),
   })
   const correct = useMutation({
-    mutationFn: ({ placement, correction }: { placement: string; correction: IntroCorrection }) =>
-      run(() => introAdminApi.correct(library, season, placement, correction)),
+    mutationFn: ({ episode, placement, correction }: { episode: string; placement: string; correction: IntroCorrection }) =>
+      run(() => introAdminApi.correct(library, season, episode, placement, correction)),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: key })
       await invalidate(['catalog'])

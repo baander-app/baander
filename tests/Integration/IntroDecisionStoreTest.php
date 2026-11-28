@@ -53,9 +53,9 @@ final class IntroDecisionStoreTest extends TestCase
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         $this->connection->executeStatement('CREATE TABLE libraries (id UUID PRIMARY KEY, path TEXT NOT NULL, type TEXT NOT NULL)');
         $this->connection->executeStatement('CREATE TABLE videos (id UUID PRIMARY KEY, public_id TEXT, hash TEXT, path TEXT, probe JSONB)');
-        $this->connection->executeStatement('CREATE TABLE video_placements (id UUID PRIMARY KEY, library_id UUID, video_id UUID, relative_path TEXT)');
+        $this->connection->executeStatement('CREATE TABLE video_placements (id UUID PRIMARY KEY, public_id TEXT DEFAULT substr(md5(random()::text), 1, 21), library_id UUID, video_id UUID, relative_path TEXT)');
         $this->connection->executeStatement('CREATE TABLE tv_series (id UUID PRIMARY KEY, name TEXT)');
-        $this->connection->executeStatement('CREATE TABLE tv_seasons (id UUID PRIMARY KEY, series_id UUID, season_number INTEGER)');
+        $this->connection->executeStatement('CREATE TABLE tv_seasons (id UUID PRIMARY KEY, public_id TEXT DEFAULT substr(md5(random()::text), 1, 21), series_id UUID, season_number INTEGER)');
         $this->connection->executeStatement('CREATE TABLE tv_episodes (id UUID PRIMARY KEY, public_id TEXT, season_id UUID, episode_number INTEGER, name TEXT)');
         $this->connection->executeStatement('CREATE TABLE video_placement_episode (id UUID PRIMARY KEY, placement_id UUID, episode_id UUID, sort_order INTEGER DEFAULT 0)');
         $this->connection->executeStatement('CREATE TABLE library_file_index (id UUID PRIMARY KEY, library_id UUID, path TEXT, hash TEXT, available BOOLEAN)');
@@ -255,22 +255,28 @@ final class IntroDecisionStoreTest extends TestCase
     {
         $series = Uuid::v7()->toString();
         $season = Uuid::v7();
+        $seasonPublic = new PublicId();
         $this->connection->insert('tv_series', ['id' => $series, 'name' => 'Example series']);
-        $this->connection->insert('tv_seasons', ['id' => $season->toString(), 'series_id' => $series, 'season_number' => 1]);
+        $this->connection->insert('tv_seasons', ['id' => $season->toString(), 'public_id' => $seasonPublic->toString(), 'series_id' => $series, 'season_number' => 1]);
         $this->connection->update('tv_episodes', ['season_id' => $season->toString()], ['id' => $this->episode]);
         $secondSeason = Uuid::v7()->toString();
+        $secondSeasonPublic = new PublicId();
         $secondEpisode = Uuid::v7()->toString();
-        $this->connection->insert('tv_seasons', ['id' => $secondSeason, 'series_id' => $series, 'season_number' => 2]);
+        $this->connection->insert('tv_seasons', ['id' => $secondSeason, 'public_id' => $secondSeasonPublic->toString(), 'series_id' => $series, 'season_number' => 2]);
         $this->connection->insert('tv_episodes', ['id' => $secondEpisode, 'public_id' => (new PublicId())->toString(), 'season_id' => $secondSeason, 'episode_number' => 1, 'name' => 'Next season']);
         $this->connection->insert('video_placement_episode', ['id' => Uuid::v7()->toString(), 'placement_id' => $this->placement, 'episode_id' => $secondEpisode]);
         $placements = $this->store->seasonPlacements(Uuid::fromString($this->library), $season);
         self::assertCount(1, $placements);
+        self::assertSame($this->connection->fetchOne('SELECT public_id FROM video_placements WHERE id = ?', [$this->placement]), $placements[0]->placementPublicId->toString());
+        self::assertEquals($season, $this->store->resolveSeason(Uuid::fromString($this->library), $seasonPublic));
+        self::assertNull($this->store->resolveSeason(Uuid::v7(), $seasonPublic));
+        self::assertNull($this->store->resolveSeason(Uuid::fromString($this->library), new PublicId()));
         self::assertCount(2, $placements[0]->fileEpisodes);
         self::assertContains(['episodeId' => $secondEpisode, 'seasonNumber' => 2, 'episodeNumber' => 1], $placements[0]->fileEpisodes);
         self::assertSame([], $this->store->seasonPlacements(Uuid::v7(), $season));
         self::assertSame([
-            ['seasonId' => $season->toString(), 'seasonNumber' => 1, 'seriesTitle' => 'Example series'],
-            ['seasonId' => $secondSeason, 'seasonNumber' => 2, 'seriesTitle' => 'Example series'],
+            ['seasonId' => $seasonPublic->toString(), 'seasonNumber' => 1, 'seriesTitle' => 'Example series'],
+            ['seasonId' => $secondSeasonPublic->toString(), 'seasonNumber' => 2, 'seriesTitle' => 'Example series'],
         ], $this->store->seasons(Uuid::fromString($this->library)));
     }
 

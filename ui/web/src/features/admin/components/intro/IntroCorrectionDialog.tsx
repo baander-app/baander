@@ -42,7 +42,7 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
     try {
       const refreshed = await placements.refetch({ throwOnError: true })
       const current = refreshed.data?.episodes.find(item =>
-        item.placementEpisodeId === placement.placementEpisodeId,
+        item.placementId === placement.placementId && item.episodeId === placement.episodeId,
       )
       if (!current) {
         setRestoreError('removed')
@@ -61,7 +61,8 @@ export function IntroCorrectionDialog({ library, season, placement, onClose }: P
 
   function save() {
     correct.mutate({
-      placement: placement.placementEpisodeId,
+      episode: placement.episodeId,
+      placement: placement.placementId,
       correction: noIntro ? { noIntro: true } : { noIntro: false, startSeconds, endSeconds },
     }, {
       onSuccess: onClose,

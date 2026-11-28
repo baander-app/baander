@@ -5,23 +5,24 @@ declare(strict_types=1);
 namespace App\Catalog\Interface\Resource;
 
 use App\Shared\Interface\Resource\AbstractResource;
+use App\Shared\Domain\Model\PublicId;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
     type: 'object',
     properties: [
-        'placementEpisodeId' => new OA\Schema(type: 'string', format: 'uuid'),
-        'episodeId' => new OA\Schema(type: 'string'),
+        'placementId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
+        'episodeId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'episodeNumber' => new OA\Schema(type: 'integer', nullable: true),
         'episodeTitle' => new OA\Schema(type: 'string'),
-        'videoFileId' => new OA\Schema(type: 'string'),
+        'videoFileId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'filePath' => new OA\Schema(type: 'string'),
         'startSeconds' => new OA\Schema(type: 'number', nullable: true),
         'endSeconds' => new OA\Schema(type: 'number', nullable: true),
         'source' => new OA\Schema(type: 'string', nullable: true, enum: ['manual', 'chapter', 'fingerprint']),
         'noIntro' => new OA\Schema(type: 'boolean'),
     ],
-    required: ['placementEpisodeId', 'episodeId', 'episodeNumber', 'episodeTitle', 'videoFileId', 'filePath', 'startSeconds', 'endSeconds', 'source', 'noIntro'],
+    required: ['placementId', 'episodeId', 'episodeNumber', 'episodeTitle', 'videoFileId', 'filePath', 'startSeconds', 'endSeconds', 'source', 'noIntro'],
     component: 'IntroDecisionResource',
 )]
 final class IntroDecisionResource extends AbstractResource
@@ -32,7 +33,7 @@ final class IntroDecisionResource extends AbstractResource
         assert(is_array($source));
 
         return [
-            'placementEpisodeId' => $source['placementEpisodeId'],
+            'placementId' => $source['placementId'],
             'episodeId' => $source['episodeId'],
             'episodeNumber' => $source['episodeNumber'],
             'episodeTitle' => $source['episodeTitle'],

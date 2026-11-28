@@ -9199,7 +9199,10 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -9286,7 +9289,10 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -9352,7 +9358,7 @@
                 }
             }
         },
-        "/api/admin/library/{libraryId}/season/{seasonId}/intro/{placementEpisodeId}": {
+        "/api/admin/library/{libraryId}/season/{seasonId}/intro/{episodeId}/placements/{placementId}": {
             "put": {
                 "tags": [
                     "Catalog"
@@ -9373,15 +9379,32 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     },
                     {
-                        "name": "placementEpisodeId",
+                        "name": "episodeId",
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "placementId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
                         }
                     }
                 ],
@@ -33395,7 +33418,9 @@
                             "properties": {
                                 "seasonId": {
                                     "type": "string",
-                                    "format": "uuid"
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
                                 },
                                 "seasonNumber": {
                                     "type": "integer"
@@ -33445,12 +33470,17 @@
             "IntroDecisionResource": {
                 "type": "object",
                 "properties": {
-                    "placementEpisodeId": {
+                    "placementId": {
                         "type": "string",
-                        "format": "uuid"
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
                     "episodeId": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
                     "episodeNumber": {
                         "type": "integer",
@@ -33460,7 +33490,10 @@
                         "type": "string"
                     },
                     "videoFileId": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
                     "filePath": {
                         "type": "string"
@@ -33487,7 +33520,7 @@
                     }
                 },
                 "required": [
-                    "placementEpisodeId",
+                    "placementId",
                     "episodeId",
                     "episodeNumber",
                     "episodeTitle",

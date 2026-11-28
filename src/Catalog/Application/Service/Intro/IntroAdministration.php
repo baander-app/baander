@@ -18,6 +18,7 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Model\PublicId;
 use App\Library\Application\Port\LibraryIntroSettingsInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use InvalidArgumentException;
@@ -92,9 +93,10 @@ final readonly class IntroAdministration
     {
         $library = $this->libraries->read($command->library);
         $season = $this->season($library, $command->seasonId);
-        $link = $this->uuid($command->placementEpisodeId);
+        $episodeId = $this->publicId($command->episodeId);
+        $placementId = $this->publicId($command->placementId);
         foreach ($this->decisions->seasonPlacements($library['libraryId'], $season) as $placement) {
-            if (!$placement->linkId->equals($link)) {
+            if (!$placement->episodePublicId->equals($episodeId) || !$placement->placementPublicId->equals($placementId)) {
                 continue;
             }
             if ($command->noIntro && ($command->startSeconds !== null || $command->endSeconds !== null)) {
@@ -102,7 +104,7 @@ final readonly class IntroAdministration
             }
             try {
                 $decision = new IntroDecision(
-                    linkId: $link,
+                    linkId: $placement->linkId,
                     fileHash: $placement->fileHash,
                     evidenceVersion: 'manual-v1',
                     source: 'manual',
@@ -126,19 +128,14 @@ final readonly class IntroAdministration
     /** @param array{libraryId: Uuid, enabled: bool} $library */
     private function season(array $library, string $identifier): Uuid
     {
-        foreach ($this->decisions->seasons($library['libraryId']) as $season) {
-            if ($season['seasonId'] === $identifier) {
-                return $this->uuid($identifier);
-            }
-        }
-
-        throw new NotFoundException('Season not found in this library.');
+        return $this->decisions->resolveSeason($library['libraryId'], $this->publicId($identifier))
+            ?? throw new NotFoundException('Season not found in this library.');
     }
 
-    private function uuid(string $value): Uuid
+    private function publicId(string $value): PublicId
     {
         try {
-            return Uuid::fromString($value);
+            return PublicId::fromString($value);
         } catch (InvalidArgumentException $error) {
             throw new InvalidInputException($error->getMessage(), previous: $error);
         }
@@ -164,7 +161,7 @@ final readonly class IntroAdministration
         }
 
         return [
-            'placementEpisodeId' => (string) $placement->linkId,
+            'placementId' => (string) $placement->placementPublicId,
             'episodeId' => (string) $placement->episodePublicId,
             'episodeNumber' => $placement->episodeNumber,
             'episodeTitle' => $placement->episodeTitle,

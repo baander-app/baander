@@ -13,7 +13,7 @@ export interface IntroAnalysisSettings {
 }
 
 export interface IntroPlacement {
-  placementEpisodeId: string
+  placementId: string
   episodeId: string
   episodeNumber: number | null
   episodeTitle: string
@@ -59,9 +59,9 @@ export const introAdminApi = {
     AXIOS_INSTANCE.post<{ data: { queued: boolean } }>(
       apiPath`/api/admin/library/${library}/season/${season}/intro/analyze`,
     ).then(response => response.data.data),
-  correct: (library: string, season: string, placement: string, correction: IntroCorrection) =>
+  correct: (library: string, season: string, episode: string, placement: string, correction: IntroCorrection) =>
     AXIOS_INSTANCE.put<{ data: IntroPlacement }>(
-      apiPath`/api/admin/library/${library}/season/${season}/intro/${placement}`,
+      apiPath`/api/admin/library/${library}/season/${season}/intro/${episode}/placements/${placement}`,
       correction,
     ).then(response => response.data.data),
 }
