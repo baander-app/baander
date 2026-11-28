@@ -54,6 +54,7 @@ final class VideoProgressUpsertTest extends TestCase
         foreach ([Version20261128122300::class, Version20261128140000::class, Version20261128160000::class] as $class) {
             $this->migrate($this->connection, $class);
         }
+        $this->addOriginColumns($this->connection);
         $this->observer = ArtistImportIdentityRace::connect($this->schema);
         $this->positions = new ResumePositionRepository($this->connection);
         $manager = ArtistImportIdentityRace::entityManager($this->connection);
@@ -356,6 +357,7 @@ final class VideoProgressUpsertTest extends TestCase
             foreach ($legacy->fetchFirstColumn('SELECT protected_through_at FROM resume_positions') as $boundary) {
                 self::assertEquals($this->instant(20), new DateTimeImmutable($boundary));
             }
+            $this->addOriginColumns($legacy);
             $store = new ResumePositionRepository($legacy);
             foreach ([$played, $cleared, $unplayed] as $video) {
                 self::assertFalse($legacy->transactional(fn (): bool => $store->record($user, $video, 50, $this->instant(19), true, PHP_INT_MAX)));
@@ -413,6 +415,15 @@ final class VideoProgressUpsertTest extends TestCase
                 $this->connection->rollBack();
             }
         }
+    }
+
+    private function addOriginColumns(Connection $connection): void
+    {
+        // Current upserts include nullable attribution; these columns leave the historical cursor and time fences untouched.
+        $connection->executeStatement(
+            'ALTER TABLE resume_positions ADD origin_placement_id UUID DEFAULT NULL,'
+            . ' ADD origin_episode_id UUID DEFAULT NULL, ADD origin_movie_id UUID DEFAULT NULL',
+        );
     }
 
     private function record(Uuid $user, Uuid $video, ?float $position, int $second, bool $force = false, int $clockSkewSeconds = 0): bool
