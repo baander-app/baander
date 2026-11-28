@@ -100,6 +100,41 @@ final class IntroDetectorTest extends TestCase
         self::assertNull($results['pilot']);
     }
 
+    public function testFingerprintFindsTheSameThemeTwoToFiveMinutesIntoDifferentEpisodes(): void
+    {
+        $starts = ['two-minutes' => 120_000, 'crosses-window' => 170_000, 'five-minutes' => 300_000];
+        $stepMs = 125;
+        $durationMs = 600_000;
+        $theme = FingerprintMatcherTest::words(240, 73);
+        $audio = [];
+        $sources = [];
+        foreach ($starts as $id => $startMs) {
+            $source = self::source($id);
+            $source['audioStreamIndex'] = 0;
+            $source['durationMs'] = $durationMs;
+            $sources[] = $source;
+            $words = FingerprintMatcherTest::words(intdiv($durationMs, $stepMs), $startMs);
+            array_splice($words, intdiv($startMs, $stepMs), count($theme), $theme);
+            $audio[$id] = $words;
+        }
+
+        $extractor = $this->createStub(IntroAudioExtractorInterface::class);
+        $extractor->method('extract')->willReturnCallback(
+            static fn (string $path, int $stream, int $offsetMs, int $lengthMs): AudioFingerprint => new AudioFingerprint(
+                array_slice($audio[$path], intdiv($offsetMs, $stepMs), intdiv($lengthMs, $stepMs)),
+                $stepMs,
+                0,
+                'test',
+            ),
+        );
+        $results = $this->detect($sources, $extractor);
+        foreach ($starts as $id => $startMs) {
+            self::assertSame('fingerprint', $results[$id]['source']);
+            self::assertEqualsWithDelta($startMs, $results[$id]['startMs'], 2000);
+            self::assertEqualsWithDelta($startMs + 30_000, $results[$id]['endMs'], 2000);
+        }
+    }
+
     public function testSameThemeInOpeningAndCreditsUsesUniqueEarlierOccurrence(): void
     {
         $theme = FingerprintMatcherTest::words(150, 1);
