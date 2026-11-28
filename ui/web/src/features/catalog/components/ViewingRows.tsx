@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import { getContinueWatching, getUpNext } from '@/shared/api-client/gen/endpoints'
+import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
+import { PLAYBACK_SESSION_KEY } from '@/features/session/services/playback-session-coordinator'
+import { getContinueWatching, getUpNext, type PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
 import { DashboardSection } from '@/shared/components/dashboard-section'
 import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { Button } from '@/shared/components/ui/button'
@@ -12,9 +14,15 @@ import { textRole } from '@/shared/theme'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { requestVideoPlayback } from '../services/video-playback'
 import { VideoArtwork } from './VideoArtwork'
+import { MoviePlayerOverlay } from './MoviePlayerOverlay'
 
 type ViewingItem = Awaited<ReturnType<typeof getContinueWatching>>['data']['items'][number]
 type ViewingKind = 'movie' | 'episode'
+
+interface ActiveViewing {
+  item: ViewingItem
+  generation: string | null
+}
 
 const Rows = styled.div`
   display: flex;
@@ -106,7 +114,13 @@ function useViewingQuery(kind: ViewingKind, upNext: boolean) {
   return query
 }
 
-function ViewingCard({ item, resume }: { item: ViewingItem; resume: boolean }) {
+interface ViewingCardProps {
+  item: ViewingItem
+  resume: boolean
+  onOpened: (item: ViewingItem) => void
+}
+
+function ViewingCard({ item, resume, onOpened }: ViewingCardProps) {
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
   const episode = item.seasonNumber !== null && item.episodeNumber !== null
@@ -121,7 +135,8 @@ function ViewingCard({ item, resume }: { item: ViewingItem; resume: boolean }) {
         titleId: item.titleId,
         videoId: item.videoId,
         startSeconds: item.positionSeconds,
-      })
+      }, { preferLocalWhenStopped: true })
+      onOpened(item)
     } catch {
       setFailed(true)
     } finally {
@@ -149,7 +164,13 @@ function ViewingCard({ item, resume }: { item: ViewingItem; resume: boolean }) {
   )
 }
 
-function ViewingRow({ kind, upNext = false }: { kind: ViewingKind; upNext?: boolean }) {
+interface ViewingRowProps {
+  kind: ViewingKind
+  upNext?: boolean
+  onOpened: (item: ViewingItem) => void
+}
+
+function ViewingRow({ kind, upNext = false, onOpened }: ViewingRowProps) {
   const query = useViewingQuery(kind, upNext)
   const title = upNext ? 'Up Next' : 'Continue Watching'
   const items = query.data?.pages.flatMap(page => page.data.items) ?? []
@@ -172,7 +193,9 @@ function ViewingRow({ kind, upNext = false }: { kind: ViewingKind; upNext?: bool
       ) : (
         <>
           <HorizontalScrollRow>
-            {items.map(item => <ViewingCard key={item.titleId} item={item} resume={!upNext} />)}
+            {items.map(item => (
+              <ViewingCard key={item.titleId} item={item} resume={!upNext} onOpened={onOpened} />
+            ))}
           </HorizontalScrollRow>
           {query.isError && <Message role="alert">Unable to refresh {title}. Try again.</Message>}
           {query.hasNextPage && (
@@ -191,10 +214,44 @@ function ViewingRow({ kind, upNext = false }: { kind: ViewingKind; upNext?: bool
 }
 
 export function ViewingRows({ kind }: { kind: ViewingKind }) {
+  const [active, setActive] = useState<ActiveViewing | null>(null)
+  const queryClient = useQueryClient()
+  const { snapshot, endpoint, connected } = usePlaybackSession()
+  const ownsPresentation = Boolean(connected && endpoint && !snapshot?.transfer
+    && snapshot?.activeIncarnationId === endpoint.incarnationId && snapshot.media?.kind === 'video')
+  const media = snapshot?.media
+  const generation = snapshot?.viewing?.generation ?? null
+  const changedViewing = active && generation !== active.generation
+  const follows = active?.generation && snapshot?.viewing?.previousGeneration === active.generation
+  const replaced = active && media && !snapshot?.viewing?.previousGeneration && (
+    media.kind !== 'video' || media.publicId !== active.item.videoId
+    || media.viewing?.titleKind !== active.item.titleKind || media.viewing.titleId !== active.item.titleId
+  )
+  if (active && (!ownsPresentation || replaced || (changedViewing && !follows))) {
+    setActive(null)
+  } else if (active && changedViewing && follows) {
+    setActive({ ...active, generation })
+  }
+  const opened = (item: ViewingItem) => {
+    const acknowledged = queryClient.getQueryData<PlaybackSnapshotResource>(PLAYBACK_SESSION_KEY) ?? snapshot
+    setActive({ item, generation: acknowledged?.viewing?.generation ?? null })
+  }
+
   return (
-    <Rows>
-      <ViewingRow kind={kind} />
-      {kind === 'episode' && <ViewingRow kind={kind} upNext />}
-    </Rows>
+    <>
+      <Rows>
+        <ViewingRow kind={kind} onOpened={opened} />
+        {kind === 'episode' && <ViewingRow kind={kind} upNext onOpened={opened} />}
+      </Rows>
+      {active && ownsPresentation && (
+        <MoviePlayerOverlay
+          key={`${active.item.titleKind}:${active.item.titleId}:${active.item.videoId}`}
+          title={active.item.title}
+          videoId={active.item.videoId}
+          startSeconds={active.item.positionSeconds}
+          onClose={() => setActive(null)}
+        />
+      )}
+    </>
   )
 }
