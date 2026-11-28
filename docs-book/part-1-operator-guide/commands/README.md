@@ -20,6 +20,15 @@ before changing targets. A plain `php bin/console …` example assumes a shell i
 the application container, in its application directory. Paths a console command
 takes are container paths.
 
+## Intro analysis
+
+| Command | Description |
+|---------|-------------|
+| [app:episode:intro:set](app-episode-intro-set.md) | Correct an episode edition or mark it as having no intro |
+| [app:library:intro](app-library-intro.md) | Read or change a TV library's analysis switch |
+| [app:season:intro:analyze](app-season-intro-analyze.md) | Analyze a season inline or queue it |
+| [app:season:intro:show](app-season-intro-show.md) | Inspect episode editions and their intro decisions |
+
 ## Worker deployment
 
 Application console commands run inside `web`. The control and execution worker pair is provisioned and operated from the host, through `bin/worker-deployment.php` or `scripts/deploy-preset.php`. [Worker Deployment](../workers/worker-deployment.md) explains how the pair works, the version 9 manifest and credentials format, and the host lifecycle commands; [Background Work](../workers/background-work.md) covers queue flow, observation and recovery.

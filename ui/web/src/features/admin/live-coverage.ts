@@ -4,6 +4,33 @@ const videoMatchKeySource = "videoMatchKeys={all:['admin-video-matches']asconst,
 
 export const adminLiveCoverage = [
   {
+    id: 'admin.tv-intros',
+    family: 'catalog',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 5000,
+      reason: 'Visible intro settings and season decisions sample worker results and administrator changes.',
+    },
+    audiences: ['admin'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: ['TV library intro settings and season decisions'],
+    keyVariants: ['introAdminKeys.settings(library)', 'introAdminKeys.season(library,season)'],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      'src/features/admin/api/intro-admin-api.ts#AXIOS_INSTANCE.get:apiPath`/api/admin/library/${library}/intro-analysis`',
+      'src/features/admin/api/intro-admin-api.ts#AXIOS_INSTANCE.get:apiPath`/api/admin/library/${library}/season/${season}/intro`',
+      'src/features/admin/hooks/use-intro-admin.ts#useQuery:introAdminKeys.settings(library)',
+      'src/features/admin/hooks/use-intro-admin.ts#useQuery:key=introAdminKeys.season(library,season)',
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: ['src/features/admin/components/intro/__tests__/IntroAnalysisPanel.test.tsx'],
+    },
+  },
+  {
     id: 'admin.logs',
     family: 'admin-runtime',
     policy: { kind: 'sampled', intervalMs: 5000, reason: 'Visible log tails and source inventory sample while following; historical reads participate in recovery until their first snapshot, while detail and SQL are demand reads.' },

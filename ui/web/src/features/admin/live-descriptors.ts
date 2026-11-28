@@ -2,6 +2,11 @@ import { firstKeyMatches, keyStartsWith, type LiveQueryDescriptor } from '@/shar
 
 export const adminLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {
+    family: 'catalog',
+    sampleIntervalMs: 5000,
+    matches: key => keyStartsWith(key, 'admin-intro'),
+  },
+  {
     family: 'admin-runtime',
     sampleIntervalMs: 5000,
     matches: key => keyStartsWith(key, 'admin', 'logs') && ['tail', 'sources-live'].includes(String(key[2])),

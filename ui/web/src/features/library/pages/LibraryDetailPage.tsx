@@ -6,6 +6,7 @@ import { useLibrary } from '../hooks/use-library'
 import { useLibraryStats } from '../hooks/use-library-stats'
 import { useScanLibrary, useDeleteLibrary } from '../hooks/use-library-mutations'
 import { LibraryStatsPanel } from '../components/LibraryStatsPanel'
+import { IntroAnalysisPanel } from '@/features/admin/components/intro/IntroAnalysisPanel'
 import { VideoLibrarySettingsPanel } from '../components/VideoLibrarySettingsPanel'
 import { DeleteLibraryDialog, ScanLibraryDialog } from '../components/LibraryDialogs'
 import { useState } from 'react'
@@ -324,6 +325,7 @@ export function LibraryDetailPage() {
             </DetailGrid>
           </section>
           <VideoLibrarySettingsPanel libraryId={library.publicId} libraryType={library.type} />
+          <IntroAnalysisPanel libraryId={library.publicId} libraryType={library.type} />
         </ContentInner>
       </ContentArea>
 
