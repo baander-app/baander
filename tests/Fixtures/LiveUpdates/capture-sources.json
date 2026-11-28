@@ -2161,6 +2161,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "user_id", "series_id", "last_played_at", "completed_episode_id", "completed_at"],
+      "excluded_columns": [],
       "families": ["activity", "catalog"],
       "scope_routes": ["user"],
       "readers": ["src/Activity/Infrastructure/Doctrine/Query/ViewingHistoryReadQuery.php"],

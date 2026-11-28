@@ -154,6 +154,25 @@ final class MemberViewingReadTest extends TestCase
         self::assertSame(1, (int) $this->connection->fetchOne('SELECT COUNT(*) FROM series_viewing_progress'));
     }
 
+    public function testExpiryPreservesTheFractionalCutoffInUtc(): void
+    {
+        [$library, $series, $episodes] = $this->series();
+        $member = Uuid::v7();
+        $this->progress($member, $series, $episodes[0]);
+        $this->connection->update('series_viewing_progress', [
+            'last_played_at' => '2026-10-29 13:00:00.000001+01:00',
+            'completed_at' => '2026-10-29 13:00:00.000001+01:00',
+        ], ['user_id' => $member->toString()]);
+        $scope = LibraryReadScope::restricted([$library->getId()]);
+        $page = $this->query->upNext($member, $scope);
+        self::assertCount(1, $page['items']);
+        self::assertSame('2026-10-29T12:00:00.000001Z', $page['items'][0]['lastPlayedAt']);
+        self::assertSame('2026-11-28T12:00:00.000001Z', $page['expiresAt']);
+        self::assertSame($page['expiresAt'], $page['items'][0]['expiresAt']);
+        $this->clock->sleep(0.000001);
+        self::assertSame([], $this->query->upNext($member, $scope)['items']);
+    }
+
     public function testPositivePartialRewatchSuppressesSeriesUntilTheResumeIsCleared(): void
     {
         [$library, $series, $episodes, $videos] = $this->series();

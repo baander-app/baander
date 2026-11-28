@@ -22,11 +22,11 @@ final class Version20261128230000 extends AbstractMigration
                 ADD origin_placement_id UUID DEFAULT NULL,
                 ADD origin_episode_id UUID DEFAULT NULL,
                 ADD origin_movie_id UUID DEFAULT NULL,
-                ADD CONSTRAINT chk_resume_positions_origin_target CHECK (origin_episode_id IS NULL OR origin_movie_id IS NULL),
-                ADD CONSTRAINT fk_resume_positions_origin_placement_id FOREIGN KEY (origin_placement_id) REFERENCES video_placements (id) ON DELETE SET NULL,
-                ADD CONSTRAINT fk_resume_positions_origin_episode_id FOREIGN KEY (origin_episode_id) REFERENCES tv_episodes (id) ON DELETE SET NULL,
-                ADD CONSTRAINT fk_resume_positions_origin_movie_id FOREIGN KEY (origin_movie_id) REFERENCES movies (id) ON DELETE SET NULL
+                ADD CONSTRAINT chk_resume_positions_origin_target CHECK (origin_episode_id IS NULL OR origin_movie_id IS NULL)
             SQL);
+        $this->addSql('ALTER TABLE resume_positions ADD CONSTRAINT fk_resume_positions_origin_placement_id FOREIGN KEY (origin_placement_id) REFERENCES video_placements (id) ON DELETE SET NULL');
+        $this->addSql('ALTER TABLE resume_positions ADD CONSTRAINT fk_resume_positions_origin_episode_id FOREIGN KEY (origin_episode_id) REFERENCES tv_episodes (id) ON DELETE SET NULL');
+        $this->addSql('ALTER TABLE resume_positions ADD CONSTRAINT fk_resume_positions_origin_movie_id FOREIGN KEY (origin_movie_id) REFERENCES movies (id) ON DELETE SET NULL');
         foreach (['origin_placement_id', 'origin_episode_id', 'origin_movie_id'] as $column) {
             $this->addSql('CREATE INDEX idx_resume_positions_' . $column . ' ON resume_positions (' . $column . ')');
         }

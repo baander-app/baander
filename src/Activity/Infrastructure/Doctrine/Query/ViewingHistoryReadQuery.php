@@ -7,6 +7,7 @@ namespace App\Activity\Infrastructure\Doctrine\Query;
 use App\Activity\Application\Port\ViewingHistoryReadInterface;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Types\Types;
 
 final readonly class ViewingHistoryReadQuery implements ViewingHistoryReadInterface
 {
@@ -56,7 +57,7 @@ final readonly class ViewingHistoryReadQuery implements ViewingHistoryReadInterf
             ->orderBy('last_played_at', 'DESC')->addOrderBy('series_id')
             ->setFirstResult($offset)->setMaxResults($limit);
         if ($activeSince !== null) {
-            $query->andWhere('last_played_at > :cutoff')->setParameter('cutoff', $activeSince->format('Y-m-d H:i:s.uP'));
+            $query->andWhere('last_played_at > :cutoff')->setParameter('cutoff', $activeSince, Types::DATETIME_IMMUTABLE);
         }
         $rows = $query->executeQuery()->fetchAllAssociative();
 

@@ -6,6 +6,7 @@ namespace App\Catalog\Infrastructure\Doctrine\Query;
 
 use App\Activity\Application\Port\ViewingHistoryReadInterface;
 use App\Activity\Application\Port\ViewingStatePortInterface;
+use App\Catalog\Application\Dto\ViewingTimestamp;
 use App\Catalog\Application\Port\EpisodeTimelineReadInterface;
 use App\Catalog\Application\Port\MemberViewingReadInterface;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
@@ -74,9 +75,9 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
                         continue;
                     }
                     $row = $next['row'];
-                    $row['lastPlayedAt'] = self::instant($progress['lastPlayedAt']);
+                    $row['lastPlayedAt'] = ViewingTimestamp::format($progress['lastPlayedAt']);
                     $expires = new \DateTimeImmutable($progress['lastPlayedAt'])->modify(sprintf('+%d days', $days));
-                    $row['expiresAt'] = self::instant($expires->format(\DateTimeInterface::ATOM));
+                    $row['expiresAt'] = ViewingTimestamp::format($expires);
                     yield $row;
                 }
                 if (count($batch) < $batchSize) {
@@ -259,7 +260,7 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
                 continue;
             }
             $row = self::row($title, $titleKind, $title['video_public_id'], $resume['positionSeconds']);
-            $row['lastPlayedAt'] = self::instant($resume['lastPlayedAt']);
+            $row['lastPlayedAt'] = ViewingTimestamp::format($resume['lastPlayedAt']);
             yield ['row' => $row, 'seriesId' => $title['series_id']];
         }
     }
@@ -449,11 +450,6 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
             'lastPlayedAt' => null,
             'expiresAt' => null,
         ];
-    }
-
-    private static function instant(string $value): string
-    {
-        return new \DateTimeImmutable($value)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s.u\\Z');
     }
 
     /** @param list<ViewingRow> $rows */
