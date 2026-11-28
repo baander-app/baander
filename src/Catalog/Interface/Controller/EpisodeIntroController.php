@@ -12,7 +12,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[OA\Tag(name: 'Catalog')]
+#[OA\Tag(name: 'Catalog', description: 'Album, artist, song, movie, and genre management endpoints')]
 final readonly class EpisodeIntroController
 {
     public function __construct(
