@@ -1,0 +1,150 @@
+{
+  "testSetVersion": "local-outro-visual-v1",
+  "kind": "independently-labeled-television",
+  "manifestSha256": "c6d500cebb1373e3fd63a9128cf7c0c968a65c0a825dcdc823c21d7449ba2992",
+  "toleranceMs": 2000,
+  "detectorVersion": "outro-chapter-reference-v1",
+  "fingerprintQualified": false,
+  "detectorSourceSha256": {
+    "src/Catalog/Application/Outro/OutroDetector.php": "70b4831b4ecdf8599509415d6074ffd758821102961258e7de9c7c5ea487af85",
+    "src/Catalog/Application/Intro/EpisodeChapterOwnership.php": "f914a72e24b6d96bcb580e91df1e657cb3add5d06050923fcd9e17107c2aacca",
+    "src/Catalog/Application/Intro/FingerprintMatcher.php": "b409a6f747a71a0b836704c43950bbc4252438552e034f3f3c9c41392a782852",
+    "src/Transcode/Infrastructure/FFmpeg/RawAudioFingerprintAdapter.php": "baa752139fde37c8c636585d863bab631be0ec5325d5b785ad22cc7531fda8c4"
+  },
+  "ffmpegVersion": "ffmpeg version 8.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "counts": {
+    "all": {
+      "all": {
+        "labeledCredits": 8,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 8,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 8,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 8,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    },
+    "development": {
+      "all": {
+        "labeledCredits": 6,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 6,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 6,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 6,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    },
+    "held-out": {
+      "all": {
+        "labeledCredits": 2,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 2,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 2,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 2,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    }
+  },
+  "labelMethod": "Visual samples every 500 ms; midpoint between last absent and first present cast/crew credit, excluding series title logos."
+}

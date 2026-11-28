@@ -1,0 +1,917 @@
+{
+  "version": "synthetic-outro-visual-v2",
+  "kind": "synthetic",
+  "labelProvenance": "Original generated picture and audio. First-credit labels are fixed insertion times, independent of detector output. No external media.",
+  "episodes": [
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-reference-a",
+      "edition": "selected-default",
+      "case": "reference-a",
+      "seasonNumber": 1,
+      "episodeNumber": 1,
+      "path": "chapter",
+      "expectedStartMs": 70000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          70000,
+          100000
+        ]
+      ],
+      "source": {
+        "linkId": "development-reference-a",
+        "episodeId": "development-reference-a",
+        "fileId": "development-reference-a",
+        "fileHash": "f156d83c68473118121a5437da58eb36fe317a12ba17ab63c0f77bb129a0d523",
+        "path": "development-reference-a.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-reference-b",
+      "edition": "selected-default",
+      "case": "reference-b",
+      "seasonNumber": 1,
+      "episodeNumber": 2,
+      "path": "chapter",
+      "expectedStartMs": 72000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          72000,
+          102000
+        ]
+      ],
+      "source": {
+        "linkId": "development-reference-b",
+        "episodeId": "development-reference-b",
+        "fileId": "development-reference-b",
+        "fileHash": "90a35132e68ad50b75e9f65e40b0e871a7342e239f203fc53c3b60568bcc838f",
+        "path": "development-reference-b.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-chapterless",
+      "edition": "selected-default",
+      "case": "chapterless",
+      "seasonNumber": 1,
+      "episodeNumber": 3,
+      "path": "fingerprint",
+      "expectedStartMs": 90000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          90000,
+          120000
+        ]
+      ],
+      "source": {
+        "linkId": "development-chapterless",
+        "episodeId": "development-chapterless",
+        "fileId": "development-chapterless",
+        "fileHash": "33a4987a58cbaccc4f3450a9538561da3ea16b32ab47c90e4949ca7fd296f06b",
+        "path": "development-chapterless.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-opening-theme",
+      "edition": "selected-default",
+      "case": "opening-theme",
+      "seasonNumber": 1,
+      "episodeNumber": 4,
+      "path": "fingerprint",
+      "expectedStartMs": 87000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          87000,
+          117000
+        ]
+      ],
+      "source": {
+        "linkId": "development-opening-theme",
+        "episodeId": "development-opening-theme",
+        "fileId": "development-opening-theme",
+        "fileHash": "d5ac49de977db071a7722bfb38c33e7b8af547c23c23b3f7e9a5c94e96d02bca",
+        "path": "development-opening-theme.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-music-over-dialogue",
+      "edition": "selected-default",
+      "case": "music-over-dialogue",
+      "seasonNumber": 1,
+      "episodeNumber": 5,
+      "path": "fingerprint",
+      "expectedStartMs": 112000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          112000,
+          142000
+        ]
+      ],
+      "source": {
+        "linkId": "development-music-over-dialogue",
+        "episodeId": "development-music-over-dialogue",
+        "fileId": "development-music-over-dialogue",
+        "fileHash": "4bc5d0f7c57d4a4d7b04434b1b5befdd726d9d51fc39e131496a483eb55da0c0",
+        "path": "development-music-over-dialogue.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-no-credits",
+      "edition": "selected-default",
+      "case": "no-credits",
+      "seasonNumber": 1,
+      "episodeNumber": 6,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "development-no-credits",
+        "episodeId": "development-no-credits",
+        "fileId": "development-no-credits",
+        "fileHash": "124b23f4b5a24df7ff4975a873646fd65aa062f9bf4e7277b7a22dac453ee2c0",
+        "path": "development-no-credits.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-post-credits-scene",
+      "edition": "selected-default",
+      "case": "post-credits-scene",
+      "seasonNumber": 1,
+      "episodeNumber": 7,
+      "path": "fingerprint",
+      "expectedStartMs": 54000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          54000,
+          74000
+        ]
+      ],
+      "source": {
+        "linkId": "development-post-credits-scene",
+        "episodeId": "development-post-credits-scene",
+        "fileId": "development-post-credits-scene",
+        "fileHash": "b5d1984421c2cd0c1b91fdd3ed0737013b0670612e6a2101684228fcb8043685",
+        "path": "development-post-credits-scene.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-alternate-edition",
+      "edition": "selected-alternate",
+      "case": "alternate-edition",
+      "seasonNumber": 1,
+      "episodeNumber": 8,
+      "path": "fingerprint",
+      "expectedStartMs": 89000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          89000,
+          119000
+        ]
+      ],
+      "source": {
+        "linkId": "development-alternate-edition",
+        "episodeId": "development-alternate-edition",
+        "fileId": "development-alternate-edition",
+        "fileHash": "c08b45e4c415045beae8ec90b890b5a26344c69c2dfc495002068d0094d685a7",
+        "path": "development-alternate-edition.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-shared-owned-1",
+      "edition": "selected-default",
+      "case": "shared-owned",
+      "seasonNumber": 1,
+      "episodeNumber": 9,
+      "path": "chapter",
+      "expectedStartMs": 67000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          67000,
+          97000
+        ],
+        [
+          167000,
+          197000
+        ]
+      ],
+      "source": {
+        "linkId": "development-shared-owned-1",
+        "episodeId": "development-shared-owned-1",
+        "fileId": "development-shared-owned",
+        "fileHash": "18dc96b73f792163bec46ad060acd43e51f1a730576ba38c11d29072034c7a55",
+        "path": "development-shared-owned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-shared-owned-2",
+      "edition": "selected-default",
+      "case": "shared-owned",
+      "seasonNumber": 1,
+      "episodeNumber": 10,
+      "path": "chapter",
+      "expectedStartMs": 167000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          67000,
+          97000
+        ],
+        [
+          167000,
+          197000
+        ]
+      ],
+      "source": {
+        "linkId": "development-shared-owned-2",
+        "episodeId": "development-shared-owned-2",
+        "fileId": "development-shared-owned",
+        "fileHash": "18dc96b73f792163bec46ad060acd43e51f1a730576ba38c11d29072034c7a55",
+        "path": "development-shared-owned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-shared-unowned-1",
+      "edition": "selected-default",
+      "case": "shared-unowned",
+      "seasonNumber": 1,
+      "episodeNumber": 9,
+      "path": "fingerprint",
+      "expectedStartMs": 70000,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [
+        [
+          70000,
+          100000
+        ],
+        [
+          170000,
+          200000
+        ]
+      ],
+      "source": {
+        "linkId": "development-shared-unowned-1",
+        "episodeId": "development-shared-unowned-1",
+        "fileId": "development-shared-unowned",
+        "fileHash": "30bdf1b455fd91ee6b5c054ff42c0b75344906c89fb632b1d7588033787dcf6d",
+        "path": "development-shared-unowned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-shared-unowned-2",
+      "edition": "selected-default",
+      "case": "shared-unowned",
+      "seasonNumber": 1,
+      "episodeNumber": 10,
+      "path": "fingerprint",
+      "expectedStartMs": 170000,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [
+        [
+          70000,
+          100000
+        ],
+        [
+          170000,
+          200000
+        ]
+      ],
+      "source": {
+        "linkId": "development-shared-unowned-2",
+        "episodeId": "development-shared-unowned-2",
+        "fileId": "development-shared-unowned",
+        "fileHash": "30bdf1b455fd91ee6b5c054ff42c0b75344906c89fb632b1d7588033787dcf6d",
+        "path": "development-shared-unowned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-generic-title-card",
+      "edition": "selected-default",
+      "case": "generic-title-card",
+      "seasonNumber": 1,
+      "episodeNumber": 11,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "development-generic-title-card",
+        "episodeId": "development-generic-title-card",
+        "fileId": "development-generic-title-card",
+        "fileHash": "7f84392d0ed98c38fe2d70aa8019487ad4505c50f4c61c879c815c8c5a64d21e",
+        "path": "development-generic-title-card.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-upper-left-card",
+      "edition": "selected-default",
+      "case": "upper-left-card",
+      "seasonNumber": 1,
+      "episodeNumber": 12,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "development-upper-left-card",
+        "episodeId": "development-upper-left-card",
+        "fileId": "development-upper-left-card",
+        "fileHash": "1ffb1448f07efe0a21eb0ca0464efe6c98f62e35e9921c0a746d9f40b7c515be",
+        "path": "development-upper-left-card.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-subtitle-scene",
+      "edition": "selected-default",
+      "case": "subtitle-scene",
+      "seasonNumber": 1,
+      "episodeNumber": 13,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "development-subtitle-scene",
+        "episodeId": "development-subtitle-scene",
+        "fileId": "development-subtitle-scene",
+        "fileHash": "a6641cb03adbae6c01859ab23f5e4f6f2d46ae3bf45f512e1fa228d4fdf5e835",
+        "path": "development-subtitle-scene.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "development",
+      "season": "synthetic-outro-visual-v2-development",
+      "episode": "development-bright-object",
+      "edition": "selected-default",
+      "case": "bright-object",
+      "seasonNumber": 1,
+      "episodeNumber": 14,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "development-bright-object",
+        "episodeId": "development-bright-object",
+        "fileId": "development-bright-object",
+        "fileHash": "464b701ce298cf12ae43eae7c02916adbe1c47304b55c8ad55ff0f8540250c69",
+        "path": "development-bright-object.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-reference-a",
+      "edition": "selected-default",
+      "case": "reference-a",
+      "seasonNumber": 1,
+      "episodeNumber": 1,
+      "path": "chapter",
+      "expectedStartMs": 73000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          73000,
+          103000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-reference-a",
+        "episodeId": "held-out-reference-a",
+        "fileId": "held-out-reference-a",
+        "fileHash": "8f842820362c69cb85d58cc9f91222b02f4c2851710e9ee6e80355959c6b1877",
+        "path": "held-out-reference-a.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-reference-b",
+      "edition": "selected-default",
+      "case": "reference-b",
+      "seasonNumber": 1,
+      "episodeNumber": 2,
+      "path": "chapter",
+      "expectedStartMs": 82000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          82000,
+          112000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-reference-b",
+        "episodeId": "held-out-reference-b",
+        "fileId": "held-out-reference-b",
+        "fileHash": "9ad881d4ef8bb821d9139115d3c0edf1dc7eab13ff44af0b45e17c1b0d93d537",
+        "path": "held-out-reference-b.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-chapterless",
+      "edition": "selected-default",
+      "case": "chapterless",
+      "seasonNumber": 1,
+      "episodeNumber": 3,
+      "path": "fingerprint",
+      "expectedStartMs": 85000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          85000,
+          115000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-chapterless",
+        "episodeId": "held-out-chapterless",
+        "fileId": "held-out-chapterless",
+        "fileHash": "ffd6ed2aef8840a8182dd70e4237018ffac978cd2e76befcdd03f7a5bad5424b",
+        "path": "held-out-chapterless.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-opening-theme",
+      "edition": "selected-default",
+      "case": "opening-theme",
+      "seasonNumber": 1,
+      "episodeNumber": 4,
+      "path": "fingerprint",
+      "expectedStartMs": 97000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          97000,
+          127000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-opening-theme",
+        "episodeId": "held-out-opening-theme",
+        "fileId": "held-out-opening-theme",
+        "fileHash": "dc1677fe2f2a2e289b465a6fc8acbaacba0331cf9470edc8c3d56a106e794996",
+        "path": "held-out-opening-theme.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-music-over-dialogue",
+      "edition": "selected-default",
+      "case": "music-over-dialogue",
+      "seasonNumber": 1,
+      "episodeNumber": 5,
+      "path": "fingerprint",
+      "expectedStartMs": 112000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          112000,
+          142000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-music-over-dialogue",
+        "episodeId": "held-out-music-over-dialogue",
+        "fileId": "held-out-music-over-dialogue",
+        "fileHash": "e03bd274cd97e7cacc18e5bcd84da233b43fddaea850ed3292a07fa0640a3652",
+        "path": "held-out-music-over-dialogue.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-no-credits",
+      "edition": "selected-default",
+      "case": "no-credits",
+      "seasonNumber": 1,
+      "episodeNumber": 6,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "held-out-no-credits",
+        "episodeId": "held-out-no-credits",
+        "fileId": "held-out-no-credits",
+        "fileHash": "ba27b41b0aea2b53fc1c97bacccef74da5e17e4055a59c28f333f6c7662c4286",
+        "path": "held-out-no-credits.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-post-credits-scene",
+      "edition": "selected-default",
+      "case": "post-credits-scene",
+      "seasonNumber": 1,
+      "episodeNumber": 7,
+      "path": "fingerprint",
+      "expectedStartMs": 52000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          52000,
+          72000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-post-credits-scene",
+        "episodeId": "held-out-post-credits-scene",
+        "fileId": "held-out-post-credits-scene",
+        "fileHash": "4f9e61e6172ebe624c14579290899bd9f12b0d266ddc37d1e0e12395c65d5a9b",
+        "path": "held-out-post-credits-scene.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-alternate-edition",
+      "edition": "selected-alternate",
+      "case": "alternate-edition",
+      "seasonNumber": 1,
+      "episodeNumber": 8,
+      "path": "fingerprint",
+      "expectedStartMs": 81000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          81000,
+          111000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-alternate-edition",
+        "episodeId": "held-out-alternate-edition",
+        "fileId": "held-out-alternate-edition",
+        "fileHash": "1e4bd895bfc24b823e5f82b05d880730630f8a601cca388eb709d0ae1ed6c2f7",
+        "path": "held-out-alternate-edition.mkv",
+        "durationMs": 140000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-shared-owned-1",
+      "edition": "selected-default",
+      "case": "shared-owned",
+      "seasonNumber": 1,
+      "episodeNumber": 9,
+      "path": "chapter",
+      "expectedStartMs": 70000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          70000,
+          100000
+        ],
+        [
+          170000,
+          200000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-shared-owned-1",
+        "episodeId": "held-out-shared-owned-1",
+        "fileId": "held-out-shared-owned",
+        "fileHash": "1fe01fb8c572864788df0515a857149e62903527a437036442de1c790923ceaf",
+        "path": "held-out-shared-owned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-shared-owned-2",
+      "edition": "selected-default",
+      "case": "shared-owned",
+      "seasonNumber": 1,
+      "episodeNumber": 10,
+      "path": "chapter",
+      "expectedStartMs": 170000,
+      "expectedAbstention": false,
+      "visualCreditIntervalsMs": [
+        [
+          70000,
+          100000
+        ],
+        [
+          170000,
+          200000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-shared-owned-2",
+        "episodeId": "held-out-shared-owned-2",
+        "fileId": "held-out-shared-owned",
+        "fileHash": "1fe01fb8c572864788df0515a857149e62903527a437036442de1c790923ceaf",
+        "path": "held-out-shared-owned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-shared-unowned-1",
+      "edition": "selected-default",
+      "case": "shared-unowned",
+      "seasonNumber": 1,
+      "episodeNumber": 9,
+      "path": "fingerprint",
+      "expectedStartMs": 71000,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [
+        [
+          71000,
+          101000
+        ],
+        [
+          171000,
+          201000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-shared-unowned-1",
+        "episodeId": "held-out-shared-unowned-1",
+        "fileId": "held-out-shared-unowned",
+        "fileHash": "95e595a4da766ed9807e60c5b1920bff9b32a31df1ddf39da812cbb675f41140",
+        "path": "held-out-shared-unowned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-shared-unowned-2",
+      "edition": "selected-default",
+      "case": "shared-unowned",
+      "seasonNumber": 1,
+      "episodeNumber": 10,
+      "path": "fingerprint",
+      "expectedStartMs": 171000,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [
+        [
+          71000,
+          101000
+        ],
+        [
+          171000,
+          201000
+        ]
+      ],
+      "source": {
+        "linkId": "held-out-shared-unowned-2",
+        "episodeId": "held-out-shared-unowned-2",
+        "fileId": "held-out-shared-unowned",
+        "fileHash": "95e595a4da766ed9807e60c5b1920bff9b32a31df1ddf39da812cbb675f41140",
+        "path": "held-out-shared-unowned.mkv",
+        "durationMs": 215000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-generic-title-card",
+      "edition": "selected-default",
+      "case": "generic-title-card",
+      "seasonNumber": 1,
+      "episodeNumber": 11,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "held-out-generic-title-card",
+        "episodeId": "held-out-generic-title-card",
+        "fileId": "held-out-generic-title-card",
+        "fileHash": "5584ddeac922e4a640b6c79ea1825e66c84f626411cd5fe38e05537b3ba4d253",
+        "path": "held-out-generic-title-card.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-upper-left-card",
+      "edition": "selected-default",
+      "case": "upper-left-card",
+      "seasonNumber": 1,
+      "episodeNumber": 12,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "held-out-upper-left-card",
+        "episodeId": "held-out-upper-left-card",
+        "fileId": "held-out-upper-left-card",
+        "fileHash": "2df8a21002d55ec4a0490edba505bfe90376661fa701ffa212158da8128612b8",
+        "path": "held-out-upper-left-card.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-subtitle-scene",
+      "edition": "selected-default",
+      "case": "subtitle-scene",
+      "seasonNumber": 1,
+      "episodeNumber": 13,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "held-out-subtitle-scene",
+        "episodeId": "held-out-subtitle-scene",
+        "fileId": "held-out-subtitle-scene",
+        "fileHash": "d3d881d535eeb267b5255e83932518de3fe38d16d862bda30bd996140e018e1b",
+        "path": "held-out-subtitle-scene.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    },
+    {
+      "split": "held-out",
+      "season": "synthetic-outro-visual-v2-held-out",
+      "episode": "held-out-bright-object",
+      "edition": "selected-default",
+      "case": "bright-object",
+      "seasonNumber": 1,
+      "episodeNumber": 14,
+      "path": "fingerprint",
+      "expectedStartMs": null,
+      "expectedAbstention": true,
+      "visualCreditIntervalsMs": [],
+      "source": {
+        "linkId": "held-out-bright-object",
+        "episodeId": "held-out-bright-object",
+        "fileId": "held-out-bright-object",
+        "fileHash": "78e66aeab8a531fce6baf9dc7ddf635c26ffb1f2f1378a9a28f831461b8be74f",
+        "path": "held-out-bright-object.mkv",
+        "durationMs": 150000,
+        "audioStreamIndex": 1,
+        "sourceTimestampOrigin": 0.0,
+        "chapters": []
+      }
+    }
+  ]
+}

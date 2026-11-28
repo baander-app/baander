@@ -1,0 +1,657 @@
+{
+    "testSetVersion": "synthetic-outro-v1",
+    "kind": "synthetic",
+    "manifestSha256": "09c51444daaa5b9ea585d8e11489d7037b08db9ef23de8febbe396d3a6385c90",
+    "toleranceMs": 2000,
+    "detectorVersion": "outro-chapter-reference-v1",
+    "fingerprintQualified": false,
+    "detectorSourceSha256": {
+        "src/Catalog/Application/Outro/OutroDetector.php": "70b4831b4ecdf8599509415d6074ffd758821102961258e7de9c7c5ea487af85",
+        "src/Catalog/Application/Intro/EpisodeChapterOwnership.php": "f914a72e24b6d96bcb580e91df1e657cb3add5d06050923fcd9e17107c2aacca",
+        "src/Catalog/Application/Intro/FingerprintMatcher.php": "b409a6f747a71a0b836704c43950bbc4252438552e034f3f3c9c41392a782852",
+        "src/Transcode/Infrastructure/FFmpeg/RawAudioFingerprintAdapter.php": "baa752139fde37c8c636585d863bab631be0ec5325d5b785ad22cc7531fda8c4"
+    },
+    "ffmpegVersion": "ffmpeg version 8.1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "counts": {
+        "all": {
+            "all": {
+                "labeledCredits": 22,
+                "hitsWithinTolerance": 14,
+                "hitRate": 0.6363636363636364,
+                "misses": 6,
+                "prematureStarts": 2,
+                "otherWrongStarts": 0,
+                "falseTriggers": 4,
+                "noCreditLabels": 2,
+                "falseTriggersOnNoCreditLabels": 2,
+                "servedHits": 8,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            },
+            "chapter": {
+                "labeledCredits": 8,
+                "hitsWithinTolerance": 8,
+                "hitRate": 1,
+                "misses": 0,
+                "prematureStarts": 0,
+                "otherWrongStarts": 0,
+                "falseTriggers": 0,
+                "noCreditLabels": 0,
+                "falseTriggersOnNoCreditLabels": 0,
+                "servedHits": 8,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            },
+            "fingerprint": {
+                "labeledCredits": 14,
+                "hitsWithinTolerance": 6,
+                "hitRate": 0.42857142857142855,
+                "misses": 6,
+                "prematureStarts": 2,
+                "otherWrongStarts": 0,
+                "falseTriggers": 4,
+                "noCreditLabels": 2,
+                "falseTriggersOnNoCreditLabels": 2,
+                "servedHits": 0,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            }
+        },
+        "development": {
+            "all": {
+                "labeledCredits": 11,
+                "hitsWithinTolerance": 7,
+                "hitRate": 0.6363636363636364,
+                "misses": 3,
+                "prematureStarts": 1,
+                "otherWrongStarts": 0,
+                "falseTriggers": 2,
+                "noCreditLabels": 1,
+                "falseTriggersOnNoCreditLabels": 1,
+                "servedHits": 4,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            },
+            "chapter": {
+                "labeledCredits": 4,
+                "hitsWithinTolerance": 4,
+                "hitRate": 1,
+                "misses": 0,
+                "prematureStarts": 0,
+                "otherWrongStarts": 0,
+                "falseTriggers": 0,
+                "noCreditLabels": 0,
+                "falseTriggersOnNoCreditLabels": 0,
+                "servedHits": 4,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            },
+            "fingerprint": {
+                "labeledCredits": 7,
+                "hitsWithinTolerance": 3,
+                "hitRate": 0.42857142857142855,
+                "misses": 3,
+                "prematureStarts": 1,
+                "otherWrongStarts": 0,
+                "falseTriggers": 2,
+                "noCreditLabels": 1,
+                "falseTriggersOnNoCreditLabels": 1,
+                "servedHits": 0,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            }
+        },
+        "held-out": {
+            "all": {
+                "labeledCredits": 11,
+                "hitsWithinTolerance": 7,
+                "hitRate": 0.6363636363636364,
+                "misses": 3,
+                "prematureStarts": 1,
+                "otherWrongStarts": 0,
+                "falseTriggers": 2,
+                "noCreditLabels": 1,
+                "falseTriggersOnNoCreditLabels": 1,
+                "servedHits": 4,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            },
+            "chapter": {
+                "labeledCredits": 4,
+                "hitsWithinTolerance": 4,
+                "hitRate": 1,
+                "misses": 0,
+                "prematureStarts": 0,
+                "otherWrongStarts": 0,
+                "falseTriggers": 0,
+                "noCreditLabels": 0,
+                "falseTriggersOnNoCreditLabels": 0,
+                "servedHits": 4,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            },
+            "fingerprint": {
+                "labeledCredits": 7,
+                "hitsWithinTolerance": 3,
+                "hitRate": 0.42857142857142855,
+                "misses": 3,
+                "prematureStarts": 1,
+                "otherWrongStarts": 0,
+                "falseTriggers": 2,
+                "noCreditLabels": 1,
+                "falseTriggersOnNoCreditLabels": 1,
+                "servedHits": 0,
+                "servedFalseTriggers": 0,
+                "failedEpisodes": 0
+            }
+        }
+    },
+    "episodes": [
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-reference-a",
+            "edition": "selected-default",
+            "case": "reference-a",
+            "fileHash": "2715b0ff64906d56d5ecc6cbd2fc629d9ece6c175a616c4b3f3c4987e31332e0",
+            "path": "chapter",
+            "ownershipRanges": [],
+            "expectedStartMs": 70000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 70000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-reference-b",
+            "edition": "selected-default",
+            "case": "reference-b",
+            "fileHash": "39bdeb419d5fd3a5baac0339273a741b169ceaa3dcf29ab56cac6b4b592be7f1",
+            "path": "chapter",
+            "ownershipRanges": [],
+            "expectedStartMs": 80000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 80000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-chapterless",
+            "edition": "selected-default",
+            "case": "chapterless",
+            "fileHash": "a2768d457ff1f4990e486e65f89af78677ed9b620fdc33299fda83cfb5eb5196",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 90000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 90029
+            },
+            "signedStartErrorMs": 29,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-opening-theme",
+            "edition": "selected-default",
+            "case": "opening-theme",
+            "fileHash": "be04b5d236454f7fe34bf60add8c8ca8265f16c6fa6a51271430d9b138d356b9",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 95000,
+            "detected": null,
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-music-over-dialogue",
+            "edition": "selected-default",
+            "case": "music-over-dialogue",
+            "fileHash": "5a798806580c790c50c3efbfcf1f9b1e9db29634cd2a365fb467a3d769fdca1c",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 105000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 90057
+            },
+            "signedStartErrorMs": -14943,
+            "hit": false,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-no-credits",
+            "edition": "selected-default",
+            "case": "no-credits",
+            "fileHash": "88a2a7e94c0b30ff31a6f382dca2069455c765edc7ca6b9e01df525ed4ce0703",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": null,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 90057
+            },
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": true,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-post-credits-scene",
+            "edition": "selected-default",
+            "case": "post-credits-scene",
+            "fileHash": "24363db58657214a670f21b26e37755697391d247433985bb8014637cf29d469",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 60000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 59971
+            },
+            "signedStartErrorMs": -29,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-alternate-edition",
+            "edition": "selected-alternate",
+            "case": "alternate-edition",
+            "fileHash": "a1fcda148ac49bc427677c732d8afb29d31224b3027f567fd4408a0be3236b5c",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 85000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 84981
+            },
+            "signedStartErrorMs": -19,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-shared-owned-1",
+            "edition": "selected-default",
+            "case": "shared-owned",
+            "fileHash": "01907c4aac6804f6e63da0789b5f151f33eaaa0cd9580c0db20916addb765c7a",
+            "path": "chapter",
+            "ownershipRanges": [
+                {
+                    "episodeId": "development-shared-owned-1",
+                    "startMs": 0,
+                    "endMs": 100000
+                },
+                {
+                    "episodeId": "development-shared-owned-2",
+                    "startMs": 100000,
+                    "endMs": 200000
+                }
+            ],
+            "expectedStartMs": 70000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 70000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-shared-owned-2",
+            "edition": "selected-default",
+            "case": "shared-owned",
+            "fileHash": "01907c4aac6804f6e63da0789b5f151f33eaaa0cd9580c0db20916addb765c7a",
+            "path": "chapter",
+            "ownershipRanges": [
+                {
+                    "episodeId": "development-shared-owned-1",
+                    "startMs": 0,
+                    "endMs": 100000
+                },
+                {
+                    "episodeId": "development-shared-owned-2",
+                    "startMs": 100000,
+                    "endMs": 200000
+                }
+            ],
+            "expectedStartMs": 170000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 170000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-shared-unowned-1",
+            "edition": "selected-default",
+            "case": "shared-unowned",
+            "fileHash": "58c3063c41b1ba5f41459fb3ff1c57d894057f78ef6c6c2d1ba3c4a97f4e46fa",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 70000,
+            "detected": null,
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": true,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-development",
+            "split": "development",
+            "episode": "development-shared-unowned-2",
+            "edition": "selected-default",
+            "case": "shared-unowned",
+            "fileHash": "58c3063c41b1ba5f41459fb3ff1c57d894057f78ef6c6c2d1ba3c4a97f4e46fa",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 170000,
+            "detected": null,
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": true,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-reference-a",
+            "edition": "selected-default",
+            "case": "reference-a",
+            "fileHash": "170d32ea42e2803a775c94eeecd64efbad45bfb784a00fdd4739f836be2df0d4",
+            "path": "chapter",
+            "ownershipRanges": [],
+            "expectedStartMs": 70000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 70000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-reference-b",
+            "edition": "selected-default",
+            "case": "reference-b",
+            "fileHash": "1988832d1f8351129f76bd8b06fc218445a7b460ed7f80a17919d79ba5419cd9",
+            "path": "chapter",
+            "ownershipRanges": [],
+            "expectedStartMs": 80000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 80000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-chapterless",
+            "edition": "selected-default",
+            "case": "chapterless",
+            "fileHash": "fffca6a4782c702e80c14e381d6c032a9020c0a93837416829186387d3f95863",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 90000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 90029
+            },
+            "signedStartErrorMs": 29,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-opening-theme",
+            "edition": "selected-default",
+            "case": "opening-theme",
+            "fileHash": "9c3cb01c54ba54ec105dec7d421741f31990c8d4b1f9be938ea71e3f4949c2e6",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 95000,
+            "detected": null,
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-music-over-dialogue",
+            "edition": "selected-default",
+            "case": "music-over-dialogue",
+            "fileHash": "d9d6f13ecb1c7673ae364a93cfe018684ae23bcc8a997d992916dfd7d023b213",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 105000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 90029
+            },
+            "signedStartErrorMs": -14971,
+            "hit": false,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-no-credits",
+            "edition": "selected-default",
+            "case": "no-credits",
+            "fileHash": "14ffa6e71b19e65daaf3144a5c86184855493bf270a2c062ecebb8554cc12b14",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": null,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 90029
+            },
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": true,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-post-credits-scene",
+            "edition": "selected-default",
+            "case": "post-credits-scene",
+            "fileHash": "8e1df0437d68752f842e4dada24e5c74e8bfb1eab8d1e78b69b5dbcbf8bac059",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 60000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 59971
+            },
+            "signedStartErrorMs": -29,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-alternate-edition",
+            "edition": "selected-alternate",
+            "case": "alternate-edition",
+            "fileHash": "a8a831bffe5a4568ce1497acfb81bb067ceae38d97cc4e5246a1f50c276a6aad",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 85000,
+            "detected": {
+                "source": "fingerprint",
+                "startMs": 84981
+            },
+            "signedStartErrorMs": -19,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-shared-owned-1",
+            "edition": "selected-default",
+            "case": "shared-owned",
+            "fileHash": "3fcb755d6d91b3a22cf13c31ede5c24e0cbffd50a6544425db89f3654822ddfb",
+            "path": "chapter",
+            "ownershipRanges": [
+                {
+                    "episodeId": "held-out-shared-owned-1",
+                    "startMs": 0,
+                    "endMs": 100000
+                },
+                {
+                    "episodeId": "held-out-shared-owned-2",
+                    "startMs": 100000,
+                    "endMs": 200000
+                }
+            ],
+            "expectedStartMs": 70000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 70000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-shared-owned-2",
+            "edition": "selected-default",
+            "case": "shared-owned",
+            "fileHash": "3fcb755d6d91b3a22cf13c31ede5c24e0cbffd50a6544425db89f3654822ddfb",
+            "path": "chapter",
+            "ownershipRanges": [
+                {
+                    "episodeId": "held-out-shared-owned-1",
+                    "startMs": 0,
+                    "endMs": 100000
+                },
+                {
+                    "episodeId": "held-out-shared-owned-2",
+                    "startMs": 100000,
+                    "endMs": 200000
+                }
+            ],
+            "expectedStartMs": 170000,
+            "detected": {
+                "source": "chapter",
+                "startMs": 170000
+            },
+            "signedStartErrorMs": 0,
+            "hit": true,
+            "expectedAbstention": false,
+            "servable": true,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-shared-unowned-1",
+            "edition": "selected-default",
+            "case": "shared-unowned",
+            "fileHash": "dcec129558df90ee70791e1d9b22fc2243d34e1e9b3da843230124dc74fe0eb0",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 70000,
+            "detected": null,
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": true,
+            "servable": false,
+            "failure": null
+        },
+        {
+            "season": "synthetic-outro-v1-held-out",
+            "split": "held-out",
+            "episode": "held-out-shared-unowned-2",
+            "edition": "selected-default",
+            "case": "shared-unowned",
+            "fileHash": "dcec129558df90ee70791e1d9b22fc2243d34e1e9b3da843230124dc74fe0eb0",
+            "path": "fingerprint",
+            "ownershipRanges": [],
+            "expectedStartMs": 170000,
+            "detected": null,
+            "signedStartErrorMs": null,
+            "hit": false,
+            "expectedAbstention": true,
+            "servable": false,
+            "failure": null
+        }
+    ]
+}

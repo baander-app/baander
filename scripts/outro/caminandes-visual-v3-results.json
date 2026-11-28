@@ -1,0 +1,164 @@
+{
+  "testSetVersion": "caminandes-official-first-credits-held-out-v1",
+  "kind": "independently-labeled-open-licensed-episodic-shorts",
+  "manifestSha256": "934af1f2cec34c382920b8f54ed8f08b14d2269594aced94cc8087aac8f10ed8",
+  "toleranceMs": 2000,
+  "detectorVersion": "outro-audio-visual-v3",
+  "fingerprintQualified": false,
+  "detectorSourceSha256": {
+    "src/Catalog/Application/Outro/OutroDetector.php": "91b192575237f6be524ec94f1b463bc5e3388ad750c089635b86353f07de5684",
+    "src/Catalog/Application/Outro/CreditCardOnset.php": "9f23e364ad5b68d97de15060fddb14aeff6c604c3b6262a277fccafbe7a2c812",
+    "src/Catalog/Application/Outro/EpisodeTimelineRead.php": "140ce157e124eaed7364547e471682eb08c173460f31068332c1bd6d6ae17f8d",
+    "src/Catalog/Application/Intro/EpisodeChapterOwnership.php": "f914a72e24b6d96bcb580e91df1e657cb3add5d06050923fcd9e17107c2aacca",
+    "src/Catalog/Application/Intro/FingerprintMatcher.php": "b409a6f747a71a0b836704c43950bbc4252438552e034f3f3c9c41392a782852",
+    "src/Catalog/Infrastructure/Outro/TranscodeOutroVisualEvidence.php": "1d3cc0f93308dd7836cf651ff290e7493ecc98d86dcb3c8ae248678af26ba046",
+    "src/Transcode/Infrastructure/FFmpeg/RawAudioFingerprintAdapter.php": "92d8ee5333edebd50902cf173d6308ebb1c594137e0271ea3d430ca17f567e16",
+    "src/Transcode/Infrastructure/FFmpeg/RawCreditFramesAdapter.php": "95d0aab2f8f6faa950ff36ff5f507f0b0ff2b174fdf695eaad0ad47d9c44d92b"
+  },
+  "ffmpegVersion": "ffmpeg version 8.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "counts": {
+    "all": {
+      "all": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    },
+    "development": {
+      "all": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    },
+    "held-out": {
+      "all": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    }
+  },
+  "evaluationUse": "independent-held-out-animated-short-form",
+  "rawCandidateCount": 0,
+  "selection": "All three official numbered Caminandes films at the selected official 1080p editions, selected before timing inspection; no exclusions. Season1 is an artificial benchmark grouping.",
+  "labelMethod": "Independent 250 ms visual samples; bracket midpoint, +/-125ms plus source-frame quantization. Production/director/crew text defines onset; logos/scenery alone do not.",
+  "attribution": "Caminandes films, Blender Foundation / Blender Studio; creators credited in each complete film.",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "sourcePages": [
+    "https://studio.blender.org/projects/api/assets/2362/",
+    "https://studio.blender.org/projects/api/assets/2363/",
+    "https://studio.blender.org/projects/api/assets/2417/"
+  ]
+}
