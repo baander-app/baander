@@ -2,12 +2,13 @@
 
 The frozen visual detector found nine of eleven labeled credit starts in a fresh
 synthetic held-out season. It found none in the three independently labeled
-Caminandes films. On reused local television development data, it found six of
-eight starts. These cohorts measure different things and are reported separately.
-The fingerprint serving gate remains off; usable named end-credit chapters remain
-eligible. [Synthetic results](../../scripts/outro/synthetic-visual-v2-results.json)
+Caminandes films or the first three Pioneer One episodes. On reused local
+television development data, it found six of eight starts. These cohorts measure different things and are reported separately.
+At the recorded source revision, fingerprint serving is disabled; usable named
+end-credit chapters remain eligible. [Synthetic results](../../scripts/outro/synthetic-visual-v2-results.json)
 · [Local television results](../../scripts/outro/local-visual-v3-results.json)
 · [Independent animated-short results](../../scripts/outro/caminandes-visual-v3-results.json)
+· [Independent live-action results](../../scripts/outro/pioneer-one-visual-v3-results.json)
 
 ## Frozen visual-detector results
 
@@ -18,7 +19,7 @@ The classifier hash is
 Each result records the source hashes checked for that run. The benchmark checks
 those hashes before and after execution and refuses a run if they change.
 The final runs were serialized on the same worker image, with no detector tuning
-after either blind cohort's predictions were inspected.
+after any held-out cohort's predictions were inspected.
 
 | Cohort | Use in this evaluation | Hits / credit labels | Misses | Premature or other wrong starts | No-credit false candidates | Failures |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +28,7 @@ after either blind cohort's predictions were inspected.
 | Local six-episode season | Reused live-action TV development | 6/6 | 0 | 0 | Unmeasured | 0 |
 | Local two-episode season | Reused live-action TV development | 0/2 | 2 | 0 | Unmeasured | 0 |
 | Caminandes, three complete films | Independent animated short-form held-out data | 0/3 | 3 | 0 | Unmeasured | 0 |
+| Pioneer One, first three complete episodes | Independent live-action TV held-out data | 0/3 | 3 | 0 | Unmeasured | 0 |
 
 Across the 32 generated placements, chapters contributed 8/8 hits and visually
 corroborated audio contributed 10/14. All four generated misses are episodes in
@@ -50,9 +52,44 @@ the original frozen manifest's grouping and do not change this status.
 The serving gate was off in all final measurements. The eight generated chapter
 points were eligible; all measured fingerprint points were withheld. Raw hits
 therefore describe detector behavior, not delivered chapterless countdowns.
-There were no execution failures across the 43 placements in the three final
-corpora. Detection acceptance remains open while independent positive real-media
-coverage and the qualification decision are unresolved.
+There were no execution failures across the 46 placements in the four final
+corpora. The blind study is complete, but it does not qualify general chapterless
+serving: neither independent real-media cohort yielded a correct marker. Named
+end-credit chapters remain eligible.
+
+## Independent live-action held-out cohort
+
+The first three numbered Pioneer One Season 1 episodes were selected from the
+[official creator channel](https://www.youtube.com/channel/UC7nNt1foz_OtCVqVRDwjlBA)
+before end-credit inspection. Each complete edition combines the official
+H.264 360p video with its original English AAC stream, copied without transcoding.
+Video, audio and complete-edition hashes were frozen before inspecting credits.
+There were no clips, tail substitutions or episode exclusions. The source episodes
+are [Earthfall](https://www.youtube.com/watch?v=68RD46kl8ng),
+[The Man From Mars](https://www.youtube.com/watch?v=eG-iLENGDrk) and
+[Alone in the Night](https://www.youtube.com/watch?v=32YBygD3_iM).
+The [archived official VODO release page](https://web.archive.org/web/20120726000133/http://vodo.net/pioneerone)
+links [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
+Attribution: Pioneer One, Josh Bernhard (writer), Bracey Smith (director), and the
+official pioneeronetv channel. Complete credits remain in the local editions.
+
+Independent visual labels were frozen before detector output, with conservative
+±250 millisecond uncertainty for fades and source-frame quantization. Episode 2's
+first closing dedication is included; its later executive-producer card is
+separately annotated rather than substituted as the label. The private manifest
+SHA-256 is
+`2f5d5ea5a0bad34d3363d03ac233c4fa4c709e396bf1a34ab62b8959614fba16`.
+The files have no embedded chapters. External publisher chapter descriptions were
+encountered during source validation, but were not supplied as detector chapters
+or used as the visual ground truth.
+
+The unchanged detector returned unknown for all three episodes. Acoustic matches
+were recorded for each, but none produced a qualifying visual point. All three
+misses remain in the positive denominator; there were no wrong starts or execution
+failures. This independent live-action result does not demonstrate a correct first-credit
+marker on held-out real television. The chapterless gate remains off. Any later tuning on
+these episodes would make them development data and require a new held-out cohort.
+No further tuning or source search was performed for this study.
 
 ## Independent animated short-form cohort
 

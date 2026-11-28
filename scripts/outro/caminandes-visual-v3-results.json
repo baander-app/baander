@@ -152,8 +152,8 @@
   },
   "evaluationUse": "independent-held-out-animated-short-form",
   "rawCandidateCount": 0,
-  "selection": "All three official numbered Caminandes films at the selected official 1080p editions, selected before timing inspection; no exclusions. Season1 is an artificial benchmark grouping.",
-  "labelMethod": "Independent 250 ms visual samples; bracket midpoint, +/-125ms plus source-frame quantization. Production/director/crew text defines onset; logos/scenery alone do not.",
+  "selection": "All three official numbered Caminandes films at the selected official 1080p editions, selected before timing inspection; no exclusions. Season 1 is an artificial benchmark grouping.",
+  "labelMethod": "Independent 250 ms visual samples; bracket midpoint, +/-125 ms plus source-frame quantization. Production/director/crew text defines onset; logos/scenery alone do not.",
   "attribution": "Caminandes films, Blender Foundation / Blender Studio; creators credited in each complete film.",
   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
   "sourcePages": [

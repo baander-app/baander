@@ -1,0 +1,167 @@
+{
+  "testSetVersion": "pioneer-one-official-live-action-held-out-v1",
+  "kind": "independently-labeled-open-licensed-live-action-television",
+  "manifestSha256": "2f5d5ea5a0bad34d3363d03ac233c4fa4c709e396bf1a34ab62b8959614fba16",
+  "toleranceMs": 2000,
+  "detectorVersion": "outro-audio-visual-v3",
+  "fingerprintQualified": false,
+  "detectorSourceSha256": {
+    "src/Catalog/Application/Outro/OutroDetector.php": "91b192575237f6be524ec94f1b463bc5e3388ad750c089635b86353f07de5684",
+    "src/Catalog/Application/Outro/CreditCardOnset.php": "9f23e364ad5b68d97de15060fddb14aeff6c604c3b6262a277fccafbe7a2c812",
+    "src/Catalog/Application/Outro/EpisodeTimelineRead.php": "140ce157e124eaed7364547e471682eb08c173460f31068332c1bd6d6ae17f8d",
+    "src/Catalog/Application/Intro/EpisodeChapterOwnership.php": "f914a72e24b6d96bcb580e91df1e657cb3add5d06050923fcd9e17107c2aacca",
+    "src/Catalog/Application/Intro/FingerprintMatcher.php": "b409a6f747a71a0b836704c43950bbc4252438552e034f3f3c9c41392a782852",
+    "src/Catalog/Infrastructure/Outro/TranscodeOutroVisualEvidence.php": "1d3cc0f93308dd7836cf651ff290e7493ecc98d86dcb3c8ae248678af26ba046",
+    "src/Transcode/Infrastructure/FFmpeg/RawAudioFingerprintAdapter.php": "92d8ee5333edebd50902cf173d6308ebb1c594137e0271ea3d430ca17f567e16",
+    "src/Transcode/Infrastructure/FFmpeg/RawCreditFramesAdapter.php": "95d0aab2f8f6faa950ff36ff5f507f0b0ff2b174fdf695eaad0ad47d9c44d92b"
+  },
+  "ffmpegVersion": "ffmpeg version 8.1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "counts": {
+    "all": {
+      "all": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    },
+    "development": {
+      "all": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    },
+    "held-out": {
+      "all": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "chapter": {
+        "labeledCredits": 0,
+        "hitsWithinTolerance": 0,
+        "hitRate": null,
+        "misses": 0,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      },
+      "fingerprint": {
+        "labeledCredits": 3,
+        "hitsWithinTolerance": 0,
+        "hitRate": 0,
+        "misses": 3,
+        "prematureStarts": 0,
+        "otherWrongStarts": 0,
+        "falseTriggers": 0,
+        "noCreditLabels": 0,
+        "falseTriggersOnNoCreditLabels": 0,
+        "servedHits": 0,
+        "servedFalseTriggers": 0,
+        "failedEpisodes": 0
+      }
+    }
+  },
+  "evaluationUse": "independent-held-out-live-action-television",
+  "rawCandidateCount": 28,
+  "episodesWithAcousticCandidates": 3,
+  "selection": "First three numbered Pioneer One Season 1 episodes, preselected before credit inspection. Complete official creator-channel H.264 360p video and original English AAC streams were copied without transcoding into full MP4 editions. No clips, tail substitutions or episode exclusions.",
+  "labelMethod": "Independent visual labels frozen before detector predictions, with conservative +/-250 ms uncertainty including fades and frame quantization. Episode 2 includes its first closing dedication; the later producer card remains separately annotated.",
+  "chapterProvenance": "No embedded chapters. External publisher chapter descriptions were encountered during source validation, but were not supplied to the detector or used as visual ground truth.",
+  "attribution": "Pioneer One; Josh Bernhard (writer), Bracey Smith (director); official pioneeronetv creator channel. Complete credits retained in local editions.",
+  "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+  "licenseSource": "https://web.archive.org/web/20120726000133/http://vodo.net/pioneerone",
+  "sourcePages": [
+    "https://www.youtube.com/watch?v=68RD46kl8ng",
+    "https://www.youtube.com/watch?v=eG-iLENGDrk",
+    "https://www.youtube.com/watch?v=32YBygD3_iM"
+  ]
+}
