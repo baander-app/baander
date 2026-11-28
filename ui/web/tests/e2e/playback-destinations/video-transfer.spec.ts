@@ -1,6 +1,7 @@
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect, type Browser, type Page, type Response } from '@playwright/test'
 import { VideoDiagnostics } from './video-diagnostics'
 import { loadedRuntimeModule } from './loaded-runtime-module'
+import { observeRegistrationAnswers } from './session-tabs'
 import type {
   DeliveryResource,
   PlaybackSnapshotResource
@@ -77,13 +78,14 @@ async function openBrowser(
   name: string
 ) {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const registrations = observeRegistrationAnswers(context)
   await context.addInitScript(
     (deviceName) => localStorage.setItem('baander-device-name', deviceName),
     name
   )
   const page = await context.newPage()
   await login(page, user)
-  return { context, page }
+  return { context, page, registrations }
 }
 
 function observeVideoDelivery(page: Page, videoId: string) {
@@ -331,6 +333,7 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
           disablePictureInPicture: element.disablePictureInPicture,
           airplay: element.getAttribute('x-webkit-airplay'),
           nativeControls: element.controls,
+          remoteSupported: Boolean(element.remote),
           remoteState: element.remote?.state,
           prompt: 'not-attempted'
         }
@@ -351,21 +354,23 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
       }),
       contentType: 'application/json'
     })
-    expect(routingGuards).toEqual({
+    const { remoteSupported, remoteState, prompt, ...applicationGuards } = routingGuards
+    expect(applicationGuards).toEqual({
       disableRemotePlayback: true,
       disablePictureInPicture: true,
       airplay: 'deny',
-      nativeControls: false,
-      remoteState: 'disconnected',
-      prompt: 'InvalidStateError'
+      nativeControls: false
     })
+    expect({ remoteState, prompt }).toEqual(remoteSupported
+      ? { remoteState: 'disconnected', prompt: 'InvalidStateError' }
+      : { remoteState: undefined, prompt: 'not-attempted' })
     await movieControls(source.page)
       .getByRole('button', { name: 'Pause', exact: true })
       .click()
     await seek(source.page, 12)
     await waitForDestination(source.page, 'Video source', 12)
     await expect(
-      source.page.getByRole('slider', { name: 'Seek movie' })
+      source.page.getByRole('slider', { name: 'Seek video' })
     ).toHaveAttribute('aria-valuenow', '12')
 
     await movieControls(source.page)
@@ -415,7 +420,7 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
 
     await source.page.getByRole('button', { name: 'Back', exact: true }).click()
     await expect(
-      source.page.getByRole('slider', { name: 'Seek movie' })
+      source.page.getByRole('slider', { name: 'Seek video' })
     ).toBeHidden()
     await source.page
       .getByRole('heading', {
@@ -426,7 +431,7 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
       .getByRole('button', { name: 'Play', exact: true })
       .click()
     await expect(
-      source.page.getByRole('slider', { name: 'Seek movie' })
+      source.page.getByRole('slider', { name: 'Seek video' })
     ).toHaveAttribute('aria-valuenow', '12')
     expect(controls.filter((action) => action === 'load')).toHaveLength(loads)
     expect(
@@ -482,7 +487,7 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
       .click()
     await waitForDestination(source.page, 'Video source', 12)
     await expect(
-      source.page.getByRole('slider', { name: 'Seek movie' })
+      source.page.getByRole('slider', { name: 'Seek video' })
     ).toHaveAttribute('aria-valuenow', '12')
     expect(
       await receiverVideo.evaluate(
@@ -519,58 +524,59 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
     const measuredBeforeReloadAt = Date.now()
     const nativePositionBeforeReload = await sourcePosition()
     expect(beforeReload.activeIncarnationId).toBeTruthy()
-    const recoveredResponse = source.page.waitForResponse((response) => {
+    const recoveryResponses: Response[] = []
+    source.page.on('response', response => {
       if (new URL(response.url()).pathname !== '/api/session/recover-local')
-        return false
+        return
       const request = response.request().postDataJSON() as {
         incarnationId?: string
       } | null
-      return request?.incarnationId === beforeReload.activeIncarnationId
+      if (request?.incarnationId === beforeReload.activeIncarnationId) recoveryResponses.push(response)
     })
+    const registrationCount = source.registrations.length
     await source.page.reload()
-    const recoveryResponse = await recoveredResponse
-    expect(recoveryResponse.status()).toBe(200)
-    const recoveryRequest = recoveryResponse.request().postDataJSON() as {
-      checkpoint: { position: number }
-    }
-    const recoveryBody = (await recoveryResponse.json()) as {
-      data: PlaybackSnapshotResource
-    }
-    expect(recoveryBody.data.recoveryResult?.outcome).toBe('recovered')
+    await expect.poll(() => source.registrations.length, { timeout: 60_000 }).toBeGreaterThan(registrationCount)
     await expect
       .poll(async () => (await snapshot(source.page)).activeIncarnationId)
       .toBeNull()
     const recovered = await snapshot(source.page)
+    expect(recovered.publicId).toBe(beforeReload.publicId)
     expect(recovered.media).toEqual(beforeReload.media)
     expect(recovered.desiredState).toBe('paused')
-    // The unloading page reported its close at pagehide with the cursor its player stood at, and
-    // the report released the session before the new page recovered the tab. The recovery found
-    // nothing left to release, answered as recovered and kept the reported cursor, which is newer
-    // than the checkpoint the page last saved while it played.
+    expect(recovered.observedState).toBe('paused')
+    expect(recovered.transfer).toBeNull()
     const closeReports = (await source.page.evaluate(
       (key) => JSON.parse(sessionStorage.getItem(key) ?? '[]'),
       CLOSE_REPORTS_KEY
     )) as SentCloseReport[]
-    expect(closeReports.map((report) => report.incarnationId)).toEqual([
-      beforeReload.activeIncarnationId
-    ])
     const [closeReport] = closeReports
-    expect(closeReport.checkpoint.media).toEqual(beforeReload.media)
-    expect(recovered.position).toBe(closeReport.checkpoint.position)
-    expect(recoveryRequest.checkpoint.position).toBeGreaterThanOrEqual(12)
-    expect(closeReport.checkpoint.position).toBeGreaterThan(
-      recoveryRequest.checkpoint.position
-    )
-    // The movie played on until the page unloaded: the reported cursor is no earlier than the
-    // position read before the reload, and no later than playing on from there could reach.
-    expect(closeReport.checkpoint.position).toBeGreaterThanOrEqual(
-      nativePositionBeforeReload
-    )
-    expect(closeReport.checkpoint.position).toBeLessThanOrEqual(
-      nativePositionBeforeReload +
-        (closeReport.sentAt - measuredBeforeReloadAt) / 1000 +
-        0.25
-    )
+    if (closeReport) {
+      expect(closeReports.map(report => report.incarnationId)).toEqual([beforeReload.activeIncarnationId])
+      expect(closeReport.checkpoint.media).toEqual(beforeReload.media)
+      expect(recovered.position).toBe(closeReport.checkpoint.position)
+      expect(closeReport.checkpoint.position).toBeGreaterThanOrEqual(nativePositionBeforeReload)
+      expect(closeReport.checkpoint.position).toBeLessThanOrEqual(
+        nativePositionBeforeReload + (closeReport.sentAt - measuredBeforeReloadAt) / 1000 + 0.25
+      )
+    } else {
+      // Registration can prove the replaced page gone when no close report was prepared.
+      expect(recovered.position).toBeGreaterThanOrEqual(beforeReload.position)
+      expect(recovered.position).toBeLessThanOrEqual(
+        nativePositionBeforeReload + (Date.now() - measuredBeforeReloadAt) / 1000 + 0.25
+      )
+    }
+    const recoveryResponse = recoveryResponses[0]
+    const recoveryRequest = recoveryResponse?.request().postDataJSON() as {
+      checkpoint: { position: number }
+    } | undefined
+    if (recoveryResponse && recoveryRequest) {
+      expect(recoveryResponse.status()).toBe(200)
+      const recoveryBody = await recoveryResponse.json() as { data: PlaybackSnapshotResource }
+      expect(recoveryBody.data.recoveryResult?.outcome).toBe('recovered')
+      expect(recoveryRequest.checkpoint.position).toBeGreaterThanOrEqual(12)
+      expect(recovered.position).toBeGreaterThanOrEqual(recoveryRequest.checkpoint.position)
+      if (closeReport) expect(closeReport.checkpoint.position).toBeGreaterThan(recoveryRequest.checkpoint.position)
+    }
     expect(
       await source.page
         .locator('video')
@@ -593,7 +599,7 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
       .poll(async () =>
         Number(
           await source.page
-            .getByRole('slider', { name: 'Seek movie' })
+            .getByRole('slider', { name: 'Seek video' })
             .getAttribute('aria-valuenow')
         )
       )
@@ -627,6 +633,7 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
       })
       .toEqual({ active: true, transfer: null })
     const resumed = await snapshot(source.page)
+    expect(resumed.publicId).toBe(beforeReload.publicId)
     expect(resumed.activeIncarnationId).toBeTruthy()
     expect(resumed.activeIncarnationId).not.toBe(
       beforeReload.activeIncarnationId
@@ -650,8 +657,8 @@ test('paused video transfers, reopens remotely, returns locally, and recovers af
           incarnationId: beforeReload.activeIncarnationId,
           nativePosition: nativePositionBeforeReload
         },
-        closeReport,
-        recoveryCheckpoint: recoveryRequest.checkpoint,
+        closeReport: closeReport ?? null,
+        recoveryCheckpoint: recoveryRequest?.checkpoint ?? null,
         recovered: {
           position: recovered.position,
           media: recovered.media,

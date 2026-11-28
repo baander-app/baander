@@ -10,6 +10,7 @@ import {
 } from '../live-updates/capacity-fixtures'
 import { loadedRuntimeModule } from './loaded-runtime-module'
 import { VideoDiagnostics } from './video-diagnostics'
+import { observeRegistrationAnswers, sessionSnapshot } from './session-tabs'
 
 interface VideoManifest extends FixtureManifest {
   movie: {
@@ -39,6 +40,7 @@ for (const delivery of ['original', 'copy'] as const) {
       baseURL,
       ignoreHTTPSErrors: true
     })
+    const registrations = observeRegistrationAnswers(context)
     const page = await context.newPage()
     const diagnostics = new VideoDiagnostics()
     diagnostics.observe(page, delivery)
@@ -122,19 +124,40 @@ for (const delivery of ['original', 'copy'] as const) {
         await requestPlayback({ action: 'seek', position: 12 })
       }, execution)
       await expect(
-        page.getByRole('slider', { name: 'Seek movie' })
+        page.getByRole('slider', { name: 'Seek video' })
       ).toHaveAttribute('aria-valuenow', '12')
       const inspected = (await fixture.request({ op: 'inspect', run })).receipt
       expect(inspected.jobs).toHaveLength(delivery === 'original' ? 0 : 1)
 
       const beforeReload = requests.length
-      const recovery = page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === '/api/session/recover-local' &&
-          response.ok()
-      )
+      const previousSession = await sessionSnapshot(page)
+      const beforeRegistration = registrations.length
+      expect(previousSession.activeIncarnationId).not.toBeNull()
       await page.reload()
-      await recovery
+      await expect.poll(() => registrations.length, { timeout: 60_000 }).toBeGreaterThan(beforeRegistration)
+      await expect.poll(async () => {
+        const state = await sessionSnapshot(page)
+        return {
+          publicId: state.publicId,
+          activeIncarnationId: state.activeIncarnationId,
+          transfer: state.transfer,
+          desiredState: state.desiredState,
+          observedState: state.observedState,
+          position: state.position,
+          media: state.media,
+        }
+      }).toEqual({
+        publicId: previousSession.publicId,
+        activeIncarnationId: null,
+        transfer: null,
+        desiredState: 'paused',
+        observedState: 'paused',
+        position: 12,
+        media: previousSession.media,
+      })
+      expect(await page.locator('video').evaluateAll(elements => elements.every(element =>
+        element instanceof HTMLVideoElement && element.paused
+      ))).toBe(true)
       await page
         .getByRole('heading', {
           name: `Owned playback movie ${run}`,
@@ -166,12 +189,19 @@ for (const delivery of ['original', 'copy'] as const) {
               .evaluateAll((elements) =>
                 elements.some(
                   (video) =>
-                    video instanceof HTMLVideoElement && video.readyState >= 2
+                    video instanceof HTMLVideoElement && video.readyState >= 2 && !video.paused
                 )
               ),
           { timeout: 60_000 }
         )
         .toBe(true)
+      await expect.poll(async () => {
+        const state = await sessionSnapshot(page)
+        return state.activeIncarnationId !== null
+          && state.activeIncarnationId !== previousSession.activeIncarnationId
+          && state.observedState === 'playing'
+          && state.publicId === previousSession.publicId
+      }).toBe(true)
     } catch (error) {
       failures.push(error)
     } finally {

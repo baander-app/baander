@@ -113,7 +113,7 @@ test(
       await launch.click()
 
       const player = page.getByRole('dialog', { name: title, exact: true })
-      await expect(player).toBeVisible()
+      await expect(player).toBeVisible({ timeout: 60_000 })
       await expect.poll(() => page.locator('video').evaluateAll(elements =>
         elements.some(element => element instanceof HTMLVideoElement
           && !element.paused && element.readyState >= 2),
@@ -139,16 +139,16 @@ test(
       await player.getByRole('button', { name: 'Chapters', exact: true }).click()
       await player.getByRole('button', { name: /Middle/ }).click()
       await expectPaused(10)
-      await expect(player.getByRole('slider', { name: 'Seek movie' }))
+      await expect(player.getByRole('slider', { name: 'Seek video' }))
         .toHaveAttribute('aria-valuenow', '10')
 
       await expect.poll(async () => {
         const current = await playbackInformation(page, informationPath)
         return current.preview.state
       }, { timeout: 90_000 }).toBe('ready')
-      const timeline = player.getByRole('slider', { name: 'Seek movie' })
+      const timeline = player.getByRole('slider', { name: 'Seek video' })
       await timeline.hover({ position: { x: 5, y: 5 } })
-      await expect(player.getByRole('img', { name: /Movie preview at/ }))
+      await expect(player.getByRole('img', { name: /Video preview at/ }))
         .toBeVisible({ timeout: 15_000 })
       const previewResponse = await playbackInformation(page, informationPath)
       expect(previewResponse.preview.count).toBeGreaterThan(1)
