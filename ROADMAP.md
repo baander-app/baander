@@ -15,6 +15,15 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 [historical checkpoint](#completed-work-and-evidence) contains the full delivery
 records and suite counts.
 
+## Skip Intro for TV episodes
+
+The [Skip Intro implementation plan](docs/plans/2026-11-28-2026-feat-skip-intro-plan.md)
+passed document review on 2026-11-28. Its six units cover storage, detection,
+worker scheduling, administration, playback and accuracy measurement. Analysis
+starts disabled for every TV library. The review clarified how a named chapter
+in a shared file is attributed to an episode. Implementation, measured rates
+on labeled seasons and the one-consumer scan and playback drill remain open.
+
 ## TV series libraries, checkpoint 2026-11-28
 
 TV and movie libraries scan shared media files, match titles through TMDB,

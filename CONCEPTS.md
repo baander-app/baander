@@ -499,6 +499,14 @@ share the file's [resume position](#resume-position). When playback passes 90%
 of its runtime, each episode it plays in the opened library receives a watched
 mark for that member.
 
+### Intro segment
+
+In the [Skip Intro plan](docs/plans/2026-11-28-2026-feat-skip-intro-plan.md), the interval from the start of an
+episode's title sequence to the point where playback resumes after it. Its
+boundaries use the timeline of the file being played. A cold open can precede
+the interval. Each intro in a [multi-episode file](#multi-episode-file) has its
+own boundaries.
+
 ### Extra
 
 A trailer, featurette or other companion video recognized by its folder or
