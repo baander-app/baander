@@ -107,6 +107,36 @@ final class OutroDetectorTest extends TestCase
         self::assertSame(['target' => null, 'reference-a' => null, 'reference-b' => null], self::detect(new OutroDetector($extractor), $sources));
     }
 
+    public function testCompetingVisualCreditSequencesRemainUnknownAcrossResumedTasks(): void
+    {
+        foreach ([[10_000, 87_000, null], [87_000, 87_250, 87_000]] as [$first, $second, $expected]) {
+            $source = self::source('episode');
+            $points = [$first, $second];
+            $visual = $this->createMock(OutroVisualEvidenceInterface::class);
+            $visual->expects(self::exactly(2))->method('frames')->willReturnCallback(static function () use (&$points): array {
+                $point = array_shift($points);
+
+                return [CreditCardOnsetTest::frame($point - 500, []),
+                    CreditCardOnsetTest::frame($point, [60, 90]),
+                    CreditCardOnsetTest::frame($point + 500, [60, 90]),
+                    CreditCardOnsetTest::frame($point + 1500, [60, 90])];
+            });
+            $state = ['version' => OutroDetector::VERSION, 'windows' => [], 'failures' => [],
+                'chapters' => ['episode' => null], 'visualResults' => ['episode' => null], 'visualCursor' => 0,
+                'visualTasks' => array_map(static fn (int $time): array => [
+                    'source' => 0, 'startMs' => $time, 'reference' => false, 'referenceSource' => null,
+                ], [$first, $second])];
+            $detector = new OutroDetector($this->createStub(IntroAudioExtractorInterface::class), new FingerprintMatcher(), $visual);
+            for ($turn = 0; $turn < 3; ++$turn) {
+                $result = $detector->advance([$source], $state);
+                $state = $result['state'];
+            }
+            self::assertTrue($result['complete']);
+            $actual = $result['results']['episode']['startMs'] ?? null;
+            self::assertSame($expected, $actual);
+        }
+    }
+
     public function testPermanentAudioFailureDiscardsPartialWindowsAndPreservesOtherEpisodes(): void
     {
         $bad = self::source('bad');

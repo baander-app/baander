@@ -52,6 +52,16 @@ final class EpisodeTimelineReadTest extends TestCase
         self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000))['creditsStartMs']);
     }
 
+    public function testUnqualifiedVersionUsesChapterEvidenceOnly(): void
+    {
+        $id = Uuid::v7();
+        $placement = self::placement($id, new PublicId(), [['episodeId' => $id->toString(), 'seasonNumber' => 1, 'episodeNumber' => 1]]);
+        self::assertNull($this->read($placement, self::decision($placement, 'fingerprint', 250_000), null)['creditsStartMs']);
+        self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000), null)['creditsStartMs']);
+        self::assertNull($this->read($placement, self::decision($placement, 'fingerprint', 250_000), true, 'outro-audio-visual-v2')['creditsStartMs']);
+        self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000), true, 'outro-audio-visual-v2')['creditsStartMs']);
+    }
+
     public function testAmbiguousSharedFileKeepsBothBoundariesUnknown(): void
     {
         $id = Uuid::v7();
@@ -75,14 +85,18 @@ final class EpisodeTimelineReadTest extends TestCase
     }
 
     /** @return array<string,mixed> */
-    private function read(IntroPlacement $placement, OutroDecision $decision, bool $qualified = true): array
+    private function read(IntroPlacement $placement, OutroDecision $decision, ?bool $qualified = true, ?string $qualifiedVersion = null): array
     {
         $placements = $this->createStub(IntroDecisionStoreInterface::class);
         $placements->method('findPlacement')->willReturn($placement);
         $decisions = $this->createStub(OutroDecisionStoreInterface::class);
         $decisions->method('find')->willReturn($decision);
 
-        return new EpisodeTimelineRead($placements, $decisions, $qualified)->forPlayback($placement->episodePublicId, $placement->videoPublicId, LibraryReadScope::unrestricted());
+        $reader = $qualified === null
+            ? new EpisodeTimelineRead($placements, $decisions)
+            : new EpisodeTimelineRead($placements, $decisions, $qualified, $qualifiedVersion ?? OutroDetector::VERSION);
+
+        return $reader->forPlayback($placement->episodePublicId, $placement->videoPublicId, LibraryReadScope::unrestricted());
     }
 
     private static function decision(IntroPlacement $placement, string $source, int $start): OutroDecision

@@ -32,9 +32,8 @@ final readonly class EpisodeTimelineRead implements EpisodeTimelineReadInterface
         $decision = $this->decisions->find($placement->linkId);
         $credits = null;
         if ($decision !== null && $decision->fileHash === $placement->fileHash
-            && ($decision->source === 'chapter' || $this->fingerprintQualified)
+            && ($decision->source === 'chapter' || ($this->fingerprintQualified && $decision->evidenceVersion === $this->qualifiedVersion))
             && $decision->evidenceVersion === OutroDetector::VERSION
-            && $decision->evidenceVersion === $this->qualifiedVersion
             && hash_equals($decision->evidenceHash, OutroEvidence::hash($placement))) {
             $credits = $decision->startMs;
         }

@@ -60,6 +60,7 @@ final class CreditCardOnset
         $dark = 0;
         $light = 0;
         $rows = [];
+        $widestTextRow = 0;
         $outside = 0;
         for ($y = 0; $y < 180; ++$y) {
             $first = 320;
@@ -88,6 +89,7 @@ final class CreditCardOnset
             }
             if ($count >= 5 && $runs >= 4 && $last - $first >= 20 && abs(($first + $last) / 2 - 160) < 60) {
                 $rows[] = $y;
+                $widestTextRow = max($widestTextRow, $last - $first + 1);
             }
         }
         if ($dark < 51_840 || $light < 100 || $light > 8_640 || $outside > $light * 0.05) {
@@ -95,6 +97,11 @@ final class CreditCardOnset
         }
         $lines = $this->lineBands($rows);
         if (count($lines) < $minimumLines || count($lines) > 9) {
+            return false;
+        }
+
+        // Compact one- or two-line logos need an independent chapter reference.
+        if ($minimumLines > 1 && count($lines) < 3 && $widestTextRow < $frame->width / 4) {
             return false;
         }
 

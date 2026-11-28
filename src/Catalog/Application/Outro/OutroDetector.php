@@ -11,8 +11,8 @@ use App\Catalog\Application\Intro\IntroAudioExtractionException;
 
 final readonly class OutroDetector
 {
-    public const string VERSION = 'outro-audio-visual-v2';
-    public const bool FINGERPRINT_QUALIFIED = true;
+    public const string VERSION = 'outro-audio-visual-v3';
+    public const bool FINGERPRINT_QUALIFIED = false;
     private const int WINDOW_MS = 180_000;
     private const int STEP_MS = 60_000;
 
@@ -217,8 +217,14 @@ final readonly class OutroDetector
             }
             $point = new CreditCardOnset()->find($frames, $task['reference'], $referenceFrame);
             if ($point !== null) {
-                $previous = $state['visualResults'][$source['linkId']]['startMs'] ?? PHP_INT_MAX;
-                $state['visualResults'][$source['linkId']] = ['source' => 'fingerprint', 'startMs' => min($point, $previous)];
+                $link = $source['linkId'];
+                $state['visualOnsets'][$link][] = $point;
+                $first = min($state['visualOnsets'][$link]);
+                $last = max($state['visualOnsets'][$link]);
+                // Recurring music under separate credit cards cannot distinguish opening from closing credits.
+                $state['visualResults'][$link] = $last - $first > 2000
+                    ? null
+                    : ['source' => 'fingerprint', 'startMs' => $first];
             }
         }
 
