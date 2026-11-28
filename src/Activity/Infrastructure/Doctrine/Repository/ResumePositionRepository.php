@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Activity\Infrastructure\Doctrine\Repository;
 
+use App\Activity\Domain\Model\ViewingOrigin;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -23,6 +24,7 @@ final readonly class ResumePositionRepository implements ResumePositionRepositor
         DateTimeImmutable $reportedAt,
         bool $force,
         int $clockSkewSeconds = 0,
+        ?ViewingOrigin $origin = null,
     ): bool {
         $this->requireTransaction();
         if ($positionSeconds !== null && (!is_finite($positionSeconds) || $positionSeconds < 0)) {
@@ -33,13 +35,17 @@ final readonly class ResumePositionRepository implements ResumePositionRepositor
         }
         // DQL has no conditional upsert: the time and movement fences must inspect the conflicting row atomically.
         return $this->connection->fetchOne(<<<'SQL'
-            INSERT INTO resume_positions (id, user_id, video_id, position_seconds, reported_at, last_played_at, protected_through_at)
+            INSERT INTO resume_positions (id, user_id, video_id, position_seconds, reported_at, last_played_at, protected_through_at, origin_placement_id, origin_episode_id, origin_movie_id)
             SELECT :id, :user, :video, :position, :reported, :reported,
-                CASE WHEN CAST(:position AS DOUBLE PRECISION) IS NULL THEN CAST(:reported AS TIMESTAMPTZ) END
+                CASE WHEN CAST(:position AS DOUBLE PRECISION) IS NULL THEN CAST(:reported AS TIMESTAMPTZ) END,
+                :placement, :episode, :movie
             WHERE :force OR CAST(:position AS DOUBLE PRECISION) >= 30
                 OR EXISTS (SELECT 1 FROM resume_positions WHERE user_id = :user AND video_id = :video)
             ON CONFLICT (user_id, video_id) DO UPDATE
             SET position_seconds = EXCLUDED.position_seconds,
+                origin_placement_id = EXCLUDED.origin_placement_id,
+                origin_episode_id = EXCLUDED.origin_episode_id,
+                origin_movie_id = EXCLUDED.origin_movie_id,
                 reported_at = GREATEST(resume_positions.reported_at, EXCLUDED.reported_at),
                 last_played_at = GREATEST(resume_positions.last_played_at, EXCLUDED.last_played_at),
                 protected_through_at = CASE WHEN EXCLUDED.position_seconds IS NULL
@@ -52,6 +58,9 @@ final readonly class ResumePositionRepository implements ResumePositionRepositor
                 AND (:force OR ABS(EXCLUDED.position_seconds - COALESCE(resume_positions.position_seconds, 0)) >= 30)
             RETURNING id
             SQL, [
+            'placement' => $origin?->placementId,
+            'episode' => $origin?->episodeId,
+            'movie' => $origin?->movieId,
             'id' => Uuid::v7(),
             'user' => $userId,
             'video' => $videoId,
@@ -60,6 +69,9 @@ final readonly class ResumePositionRepository implements ResumePositionRepositor
             'force' => $force,
             'clock_skew_seconds' => (string) $clockSkewSeconds,
         ], [
+            'placement' => 'uuid',
+            'episode' => 'uuid',
+            'movie' => 'uuid',
             'id' => 'uuid',
             'user' => 'uuid',
             'video' => 'uuid',

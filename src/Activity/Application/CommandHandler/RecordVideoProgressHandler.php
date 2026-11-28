@@ -8,11 +8,14 @@ use App\Activity\Application\Command\RecordVideoProgressCommand;
 use App\Activity\Application\DTO\VideoProgressResult;
 use App\Activity\Application\Settings\ActivitySettingDefinitions;
 use App\Activity\Domain\Model\WatchedMark;
+use App\Activity\Domain\Model\ViewingOrigin;
+use App\Activity\Application\Port\SeriesViewingProgressPortInterface;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
 use App\Activity\Domain\Repository\WatchedMarkRepositoryInterface;
 use App\Activity\Application\Command\VideoProgressAction;
 use App\Catalog\Application\Dto\WatchableTarget;
 use App\Catalog\Application\Port\WatchableTitlePortInterface;
+use App\Session\Application\Port\PlaybackViewingAuthorityInterface;
 use App\Party\Application\Port\WatchMembershipPortInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
@@ -31,6 +34,8 @@ final readonly class RecordVideoProgressHandler
         private TransactionPortInterface $transaction,
         private ClockInterface $clock,
         private SystemSettingsPortInterface $settings,
+        private SeriesViewingProgressPortInterface $seriesProgress,
+        private PlaybackViewingAuthorityInterface $viewingAuthority,
     ) {}
 
     #[AsMessageHandler]
@@ -48,6 +53,15 @@ final readonly class RecordVideoProgressHandler
         return $this->transaction->run(function () use ($command, $reportedAt): VideoProgressResult {
             $video = $this->titles->forProgress($command->memberId, $command->videoPublicId, $command->titleKind, $command->titlePublicId)
                 ?? throw new NotFoundException('Video title not found.');
+            if ($command->sourceGeneration !== null && !$this->viewingAuthority->accepts(
+                $command->memberId,
+                $command->sourceGeneration,
+                $command->videoPublicId,
+                $command->titleKind,
+                $command->titlePublicId,
+            )) {
+                return new VideoProgressResult(false);
+            }
             if ($this->parties->isWatching($command->memberId, $video->videoId)) {
                 return new VideoProgressResult(false);
             }
@@ -65,8 +79,22 @@ final readonly class RecordVideoProgressHandler
                 $reportedAt,
                 $complete || $command->action !== VideoProgressAction::Progress,
                 clockSkewSeconds: (int) $this->settings->get(ActivitySettingDefinitions::PROGRESS_CLOCK_SKEW_SECONDS),
+                origin: $video->placementId !== null && ($video->episodeId !== null || $video->movieId !== null)
+                    ? new ViewingOrigin($video->placementId, $video->episodeId, $video->movieId)
+                    : null,
             );
-            if ($recorded && $complete && $video->targets !== []) {
+            if (!$recorded) {
+                return new VideoProgressResult(false);
+            }
+            if ($video->seriesId !== null) {
+                $this->seriesProgress->recordPlayback(
+                    $command->memberId,
+                    $video->seriesId,
+                    $reportedAt,
+                    $complete ? $video->lastCompletedEpisodeId : null,
+                );
+            }
+            if ($complete && $video->targets !== []) {
                 $now = $this->clock->now();
                 $marks = array_map(
                     static fn (WatchableTarget $target): WatchedMark => $target->kind === 'episode'
@@ -77,7 +105,7 @@ final readonly class RecordVideoProgressHandler
                 $this->marks->saveMany($marks);
             }
 
-            return new VideoProgressResult($recorded);
+            return new VideoProgressResult(true);
         });
     }
 }

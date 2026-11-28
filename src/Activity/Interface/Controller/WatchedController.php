@@ -88,6 +88,7 @@ final readonly class WatchedController
             positionSeconds: $payload->positionSeconds,
             action: VideoProgressAction::from($payload->action),
             reportedAt: $payload->reportedTime(),
+            sourceGeneration: $payload->sourceGeneration,
         ));
 
         return new JsonResponse(['data' => VideoProgressResource::from($result)], headers: ['Cache-Control' => 'private, no-store']);

@@ -7,6 +7,8 @@ namespace App\Tests\Unit\Activity\Application\CommandHandler;
 use App\Activity\Application\Command\RecordVideoProgressCommand;
 use App\Activity\Application\Command\VideoProgressAction;
 use App\Activity\Application\CommandHandler\RecordVideoProgressHandler;
+use App\Activity\Application\Port\SeriesViewingProgressPortInterface;
+use App\Session\Application\Port\PlaybackViewingAuthorityInterface;
 use App\Activity\Application\Settings\ActivitySettingDefinitions;
 use App\Activity\Domain\Model\WatchedMark;
 use App\Activity\Domain\Repository\ResumePositionRepositoryInterface;
@@ -34,6 +36,8 @@ final class RecordVideoProgressHandlerTest extends TestCase
     private ResumePositionRepositoryInterface&MockObject $positions;
     private WatchedMarkRepositoryInterface&MockObject $marks;
     private SystemSettingsPortInterface $settings;
+    private SeriesViewingProgressPortInterface $seriesProgress;
+    private PlaybackViewingAuthorityInterface $viewingAuthority;
     private Uuid $memberId;
     private Uuid $videoId;
     private PublicId $videoPublicId;
@@ -49,6 +53,8 @@ final class RecordVideoProgressHandlerTest extends TestCase
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturn(0);
         $this->settings = $settings;
+        $this->seriesProgress = $this->createStub(SeriesViewingProgressPortInterface::class);
+        $this->viewingAuthority = $this->createStub(PlaybackViewingAuthorityInterface::class);
         $this->memberId = Uuid::v7();
         $this->videoId = Uuid::v7();
         $this->videoPublicId = new PublicId();
@@ -110,7 +116,7 @@ final class RecordVideoProgressHandlerTest extends TestCase
         $settings->expects(self::once())->method('get')->with(ActivitySettingDefinitions::PROGRESS_CLOCK_SKEW_SECONDS)->willReturn(5);
         $this->positions->expects(self::once())->method('record')
             ->with($this->memberId, $this->videoId, 40.0, $this->now, true, 5)->willReturn(true);
-        $handler = new RecordVideoProgressHandler($this->titles, $this->parties, $this->positions, $this->marks, $transaction, $clock, $settings);
+        $handler = new RecordVideoProgressHandler($this->titles, $this->parties, $this->positions, $this->marks, $transaction, $clock, $settings, $this->seriesProgress, $this->viewingAuthority);
 
         self::assertTrue($handler(new RecordVideoProgressCommand(
             $this->memberId,
@@ -208,6 +214,8 @@ final class RecordVideoProgressHandlerTest extends TestCase
         $settings = $this->createMock(SystemSettingsPortInterface::class);
         $settings->expects(self::never())->method('get');
         $this->settings = $settings;
+        $this->seriesProgress = $this->createStub(SeriesViewingProgressPortInterface::class);
+        $this->viewingAuthority = $this->createStub(PlaybackViewingAuthorityInterface::class);
         $this->titles->expects(self::once())->method('forProgress')->willReturn(new WatchableVideo($this->videoId, 100.0, [new WatchableTarget('episode', Uuid::v7())]));
         $this->parties->expects(self::once())->method('isWatching')->with($this->memberId, $this->videoId)->willReturn(true);
         $this->positions->expects(self::never())->method('record');
@@ -263,6 +271,8 @@ final class RecordVideoProgressHandlerTest extends TestCase
         $settings = $this->createMock(SystemSettingsPortInterface::class);
         $settings->expects(self::never())->method('get');
         $this->settings = $settings;
+        $this->seriesProgress = $this->createStub(SeriesViewingProgressPortInterface::class);
+        $this->viewingAuthority = $this->createStub(PlaybackViewingAuthorityInterface::class);
         $this->titles->expects(self::once())->method('forProgress')->willReturn(null);
         $this->parties->expects(self::never())->method('isWatching');
         $this->positions->expects(self::never())->method('record');
@@ -293,6 +303,87 @@ final class RecordVideoProgressHandlerTest extends TestCase
         $this->handler()($this->command($position));
     }
 
+    public function testAcceptedEpisodeCompletionUpdatesItsSeriesFromTheObservation(): void
+    {
+        $this->seriesProgress = $this->createMock(SeriesViewingProgressPortInterface::class);
+        $this->parties->expects(self::once())->method('isWatching')->willReturn(false);
+        $episode = Uuid::v7();
+        $lastEpisode = Uuid::v7();
+        $series = Uuid::v7();
+        $placement = Uuid::v7();
+        $this->titles->expects(self::once())->method('forProgress')->willReturn(new WatchableVideo(
+            $this->videoId, 100.0, [new WatchableTarget('episode', $episode), new WatchableTarget('episode', $lastEpisode)],
+            $placement, $episode, null, $series, $lastEpisode,
+        ));
+        $this->positions->expects(self::once())->method('record')->with(
+            $this->memberId, $this->videoId, null, $this->now, true, 0,
+            self::callback(static fn ($origin): bool => $origin->placementId->equals($placement) && $origin->episodeId->equals($episode)),
+        )->willReturn(true);
+        $this->seriesProgress->expects(self::once())->method('recordPlayback')->with($this->memberId, $series, $this->now, $lastEpisode);
+        $this->marks->expects(self::once())->method('saveMany')->with(self::countOf(2));
+
+        self::assertTrue($this->handler()($this->command(95.0))->recorded);
+    }
+
+    public function testRejectedReportCannotUpdateTheSeries(): void
+    {
+        $this->seriesProgress = $this->createMock(SeriesViewingProgressPortInterface::class);
+        $this->parties->expects(self::once())->method('isWatching')->willReturn(false);
+        $this->titles->expects(self::once())->method('forProgress')->willReturn(new WatchableVideo(
+            $this->videoId, 100.0, [], Uuid::v7(), Uuid::v7(), null, Uuid::v7(), Uuid::v7(),
+        ));
+        $this->positions->expects(self::once())->method('record')->willReturn(false);
+        $this->seriesProgress->expects(self::never())->method('recordPlayback');
+        $this->marks->expects(self::never())->method('saveMany');
+
+        self::assertFalse($this->handler()($this->command(95.0))->recorded);
+    }
+
+    public function testRetiredViewingGenerationCannotWriteProgress(): void
+    {
+        $this->viewingAuthority = $this->createMock(PlaybackViewingAuthorityInterface::class);
+        $this->parties->expects(self::never())->method('isWatching');
+        $this->seriesProgress = $this->createMock(SeriesViewingProgressPortInterface::class);
+        $this->titles->expects(self::once())->method('forProgress')->willReturn(new WatchableVideo($this->videoId, 100.0, []));
+        $generation = Uuid::v7()->toString();
+        $this->viewingAuthority->expects(self::once())->method('accepts')->with(
+            $this->memberId, $generation, $this->videoPublicId, 'episode', $this->titlePublicId,
+        )->willReturn(false);
+        $this->positions->expects(self::never())->method('record');
+        $this->seriesProgress->expects(self::never())->method('recordPlayback');
+        $this->marks->expects(self::never())->method('saveMany');
+
+        self::assertFalse($this->handler()(new RecordVideoProgressCommand(
+            $this->memberId, $this->videoPublicId, 'episode', $this->titlePublicId, 95.0,
+            VideoProgressAction::End, $this->now, $generation,
+        ))->recorded);
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function coordinatedTitleKinds(): iterable
+    {
+        yield 'movie' => ['movie'];
+        yield 'extra' => ['extra'];
+    }
+
+    #[DataProvider('coordinatedTitleKinds')]
+    public function testCoordinatedMovieAndExtraProgressRetainsTheTitleKind(string $kind): void
+    {
+        $generation = Uuid::v7()->toString();
+        $this->viewingAuthority = $this->createMock(PlaybackViewingAuthorityInterface::class);
+        $this->viewingAuthority->expects(self::once())->method('accepts')->with(
+            $this->memberId, $generation, $this->videoPublicId, $kind, $this->titlePublicId,
+        )->willReturn(true);
+        $this->titles->expects(self::once())->method('forProgress')->willReturn(new WatchableVideo($this->videoId, 100.0, []));
+        $this->parties->expects(self::once())->method('isWatching')->willReturn(false);
+        $this->positions->expects(self::once())->method('record')->willReturn(true);
+        $this->marks->expects(self::never())->method('saveMany');
+        self::assertTrue($this->handler()(new RecordVideoProgressCommand(
+            $this->memberId, $this->videoPublicId, $kind, $this->titlePublicId, 40.0,
+            VideoProgressAction::Progress, $this->now, $generation,
+        ))->recorded);
+    }
+
     private function command(float $position): RecordVideoProgressCommand
     {
         return new RecordVideoProgressCommand($this->memberId, $this->videoPublicId, 'episode', $this->titlePublicId, $position, VideoProgressAction::Progress, $this->now);
@@ -304,6 +395,6 @@ final class RecordVideoProgressHandlerTest extends TestCase
             public function run(callable $operation): mixed { return $operation(); }
         };
 
-        return new RecordVideoProgressHandler($this->titles, $this->parties, $this->positions, $this->marks, $transaction, new MockClock($this->now), $this->settings);
+        return new RecordVideoProgressHandler($this->titles, $this->parties, $this->positions, $this->marks, $transaction, new MockClock($this->now), $this->settings, $this->seriesProgress, $this->viewingAuthority);
     }
 }

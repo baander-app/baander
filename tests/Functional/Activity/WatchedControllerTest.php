@@ -39,6 +39,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Clock\MockClock;
+use App\Activity\Application\Port\SeriesViewingProgressPortInterface;
+use App\Session\Application\Port\PlaybackViewingAuthorityInterface;
 
 final class WatchedControllerTest extends TestCase
 {
@@ -206,6 +208,8 @@ final class WatchedControllerTest extends TestCase
             $transaction,
             $clock,
             $container->get(SystemSettingsPortInterface::class),
+            $container->get(SeriesViewingProgressPortInterface::class),
+            $container->get(PlaybackViewingAuthorityInterface::class),
         ));
         $container->set(SetWatchedHandler::class, new SetWatchedHandler($titles, $positions, $marks, $transaction, $clock));
     }

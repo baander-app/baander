@@ -16,5 +16,11 @@ final class ActivityForeignKeys implements ForeignKeyDeclarationProviderInterfac
         yield new ForeignKeyDeclaration('fk_watched_marks_movie_id', 'watched_marks', 'movie_id', 'movies', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_resume_positions_user_id', 'resume_positions', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_resume_positions_video_id', 'resume_positions', 'video_id', 'videos', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_resume_positions_origin_placement_id', 'resume_positions', 'origin_placement_id', 'video_placements', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_resume_positions_origin_episode_id', 'resume_positions', 'origin_episode_id', 'tv_episodes', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_resume_positions_origin_movie_id', 'resume_positions', 'origin_movie_id', 'movies', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_series_viewing_progress_user_id', 'series_viewing_progress', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_series_viewing_progress_series_id', 'series_viewing_progress', 'series_id', 'tv_series', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_series_viewing_progress_completed_episode_id', 'series_viewing_progress', 'completed_episode_id', 'tv_episodes', 'id', 'SET NULL');
     }
 }

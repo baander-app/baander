@@ -18,5 +18,6 @@ final readonly class RecordVideoProgressCommand
         public float $positionSeconds,
         public VideoProgressAction $action,
         public DateTimeImmutable $reportedAt,
+        public ?string $sourceGeneration = null,
     ) {}
 }

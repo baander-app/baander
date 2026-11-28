@@ -42,6 +42,10 @@ final class WatchedMarkMoveTest extends TestCase
         foreach (['users', 'tv_episodes', 'movies'] as $table) {
             $this->connection->executeStatement('CREATE TABLE ' . $table . ' (id UUID PRIMARY KEY)');
         }
+        foreach (['resume_positions', 'series_viewing_progress', 'video_placements', 'video_placement_episode'] as $table) {
+            ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, $table);
+        }
+        $this->connection->executeStatement('ALTER TABLE tv_episodes ADD series_id UUID, ADD retired BOOLEAN NOT NULL DEFAULT FALSE');
         ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, 'query_change_inbox');
         $migration = new Version20261128122300($this->connection, new NullLogger());
         $migration->up(new Schema());

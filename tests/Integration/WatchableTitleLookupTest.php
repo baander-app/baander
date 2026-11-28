@@ -110,6 +110,10 @@ final class WatchableTitleLookupTest extends TestCase
         self::assertNotNull($result);
         self::assertTrue($video->getId()->equals($result->videoId));
         self::assertSame(1000.0, $result->durationSeconds);
+        self::assertTrue($first->getId()->equals($result->episodeId));
+        self::assertTrue($this->series->getId()->equals($result->seriesId));
+        self::assertTrue($second->getId()->equals($result->lastCompletedEpisodeId));
+        self::assertNotNull($result->placementId);
         self::assertSame([$first->getId()->toString(), $second->getId()->toString()], array_map(static fn ($target): string => $target->id->toString(), $result->targets));
         self::assertSame([['library' => $this->library->getId()->toString(), 'paths' => [$video->getPath()]]], $this->fileReads);
         $this->assertParentLocked('tv_series', $this->series->getId());

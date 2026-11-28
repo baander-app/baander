@@ -37,13 +37,31 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
         $available = $this->availableVideos($links, $parent['library_id']);
         $selected = array_filter($links, static fn (array $link): bool => $link['video_public_id'] === $videoId->toString() && isset($available[$link['video_id']]))
             |> array_values(...);
-        if ($selected === [] || !array_any($selected, static fn (array $link): bool => $link['target_id'] === $parent['target_id'])) {
+        $origin = array_find($selected, static fn (array $link): bool => $link['target_id'] === $parent['target_id']);
+        if ($origin === null) {
             return null;
         }
         $targets = $kind === 'extra' ? [] : $this->targets($selected, $kind);
         $duration = $selected[0]['duration'];
+        $lastEpisode = null;
+        if ($kind === 'episode') {
+            foreach ($selected as $link) {
+                if ($link['season_number'] === null || (int) $link['season_number'] !== 0) {
+                    $lastEpisode = Uuid::fromString($link['target_id']);
+                }
+            }
+        }
 
-        return new WatchableVideo(Uuid::fromString($selected[0]['video_id']), $duration === null ? null : (float) $duration, $targets);
+        return new WatchableVideo(
+            Uuid::fromString($selected[0]['video_id']),
+            $duration === null ? null : (float) $duration,
+            $targets,
+            Uuid::fromString($origin['placement_id']),
+            $kind === 'episode' ? Uuid::fromString($parent['target_id']) : null,
+            $kind === 'movie' ? Uuid::fromString($parent['target_id']) : null,
+            $kind === 'episode' ? Uuid::fromString($parent['parent_id']) : null,
+            $lastEpisode,
+        );
     }
 
     public function forMark(Uuid $memberId, string $kind, PublicId $titleId): ?WatchableTargets
@@ -129,7 +147,7 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
 
     /**
      * @param array{parent_id: string, library_id: string, target_id: string, kind: string, parent_kind?: string} $parent
-     * @return list<array{target_id: string, season_id: string|null, video_id: string, video_public_id: string, duration: int|string|null}>
+     * @return list<array{target_id: string, placement_id: string, season_id: string|null, video_id: string, video_public_id: string, duration: int|string|null, season_number?: int|string|null}>
      */
     private function links(array $parent, ?PublicId $videoId = null, bool $selectedOnly = false): array
     {
@@ -142,7 +160,7 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
         if ($parent['kind'] === 'extra') {
             $parameters['placement'] = $parent['target_id'];
             return $this->connection->fetchAllAssociative(<<<'SQL'
-                SELECT placement.id AS target_id, NULL AS season_id, video.id AS video_id, video.public_id AS video_public_id, video.duration
+                SELECT placement.id AS target_id, placement.id AS placement_id, NULL AS season_id, video.id AS video_id, video.public_id AS video_public_id, video.duration
                 FROM video_placements placement JOIN videos video ON video.id = placement.video_id
                 WHERE placement.id = :placement AND placement.library_id = :library AND placement.extra_kind IS NOT NULL
                   AND (placement.movie_id = :parent OR placement.series_id = :parent)
@@ -150,7 +168,7 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
         }
         if ($parent['kind'] === 'movie') {
             return $this->connection->fetchAllAssociative(<<<'SQL'
-                SELECT placement.movie_id AS target_id, NULL AS season_id, video.id AS video_id, video.public_id AS video_public_id, video.duration
+                SELECT placement.movie_id AS target_id, placement.id AS placement_id, NULL AS season_id, video.id AS video_id, video.public_id AS video_public_id, video.duration
                 FROM video_placements placement JOIN videos video ON video.id = placement.video_id
                 WHERE placement.movie_id = :parent AND placement.library_id = :library AND placement.extra_kind IS NULL
                 SQL . $filter . ' ORDER BY placement.sort_order, placement.id', $parameters);
@@ -162,17 +180,18 @@ final readonly class WatchableTitleLookup implements WatchableTitlePortInterface
         }
 
         return $this->connection->fetchAllAssociative(<<<'SQL'
-            SELECT episode.id AS target_id, episode.season_id, video.id AS video_id, video.public_id AS video_public_id, video.duration
+            SELECT episode.id AS target_id, placement.id AS placement_id, episode.season_id, season.season_number, video.id AS video_id, video.public_id AS video_public_id, video.duration
             FROM video_placements placement
             JOIN videos video ON video.id = placement.video_id
             JOIN video_placement_episode link ON link.placement_id = placement.id
             JOIN tv_episodes episode ON episode.id = link.episode_id AND episode.series_id = :parent AND episode.retired = FALSE
+            LEFT JOIN tv_seasons season ON season.id = episode.season_id AND season.series_id = episode.series_id
             WHERE placement.series_id = :parent AND placement.library_id = :library AND placement.extra_kind IS NULL
-            SQL . $filter . ' ORDER BY placement.sort_order, placement.id, link.sort_order, episode.id', $parameters);
+            SQL . $filter . ' ORDER BY CASE WHEN season.season_number = 0 THEN 1 ELSE 0 END, season.season_number, episode.episode_number, episode.absolute_number, episode.air_date, episode.public_id, placement.sort_order, placement.id, link.sort_order', $parameters);
     }
 
     /**
-     * @param list<array{video_id: string, target_id: string, season_id: string|null, video_public_id: string, duration: int|string|null}> $links
+     * @param list<array{video_id: string, target_id: string, placement_id: string, season_id: string|null, video_public_id: string, duration: int|string|null, season_number?: int|string|null}> $links
      * @return array<string, true>
      */
     private function availableVideos(array $links, string $libraryId): array
