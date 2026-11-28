@@ -18,6 +18,9 @@ use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
+use Throwable;
 
 final readonly class DrainIntroAnalysisHandler
 {
@@ -27,15 +30,68 @@ final readonly class DrainIntroAnalysisHandler
         private IntroDetector $detector,
         private JobCancellationCheckpointInterface $cancellation,
         private MessageBusInterface $bus,
+        private ?DrainOutroAnalysisHandler $outros = null,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
     #[AsMessageHandler(fromTransport: 'async', sign: true)]
     public function __invoke(DrainIntroAnalysisMessage $message): void
     {
-        $this->runTurn();
-        if ($this->runs->pending()) {
-            $this->bus->dispatch(new DrainIntroAnalysisMessage(), [new DelayStamp(100)]);
+        $failures = [];
+        $cancelled = false;
+        try {
+            $this->attempt('intro', $this->runTurn(...), $failures);
+            if ($this->outros !== null) {
+                $this->attempt('outro', $this->outros->runTurn(...), $failures);
+            }
+        } catch (JobCancelledException $error) {
+            $cancelled = true;
+            throw $error;
+        } finally {
+            if (!$cancelled) {
+                $this->wakePending($failures);
+            }
+        }
+        if ($failures !== []) {
+            throw $failures[0];
+        }
+    }
+
+    /** @param callable():mixed $work
+     * @param list<Throwable> $failures
+     */
+    private function attempt(string $stage, callable $work, array &$failures): void
+    {
+        try {
+            $work();
+        } catch (JobCancelledException $error) {
+            throw $error;
+        } catch (Throwable $error) {
+            $this->logger->error('Episode analysis failed.', ['stage' => $stage, 'exception' => $error]);
+            $failures[] = $error;
+        }
+    }
+
+    /** @param list<Throwable> $failures */
+    private function wakePending(array &$failures): void
+    {
+        $pending = false;
+        $checks = ['intro_pending' => $this->runs->pending(...)];
+        if ($this->outros !== null) {
+            $checks['outro_pending'] = $this->outros->pending(...);
+        }
+        foreach ($checks as $stage => $check) {
+            try {
+                $pending = $check() || $pending;
+            } catch (Throwable $error) {
+                $pending = true;
+                $this->logger->error('Episode analysis wake-up check failed.', ['stage' => $stage, 'exception' => $error]);
+                $failures[] = $error;
+            }
+        }
+        if ($pending) {
+            $this->attempt('wake_up', fn () => $this->bus->dispatch(new DrainIntroAnalysisMessage(), [new DelayStamp(100)]), $failures);
         }
     }
 

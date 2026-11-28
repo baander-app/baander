@@ -321,16 +321,18 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
         $ids = array_map(static fn (array $row): string => (string) $row['placement_id'], $rows);
         $ids = array_unique($ids) |> array_values(...);
         $memberships = [];
+        $publicIds = [];
         foreach (array_chunk($ids, 500) as $chunk) {
             $links = $this->entityManager->createQuery(
                 'SELECT IDENTITY(link.placement) AS placement_id, episode.id AS episode_id,
-                    season.seasonNumber AS season_number, episode.episodeNumber AS episode_number
+                    season.seasonNumber AS season_number, episode.episodeNumber AS episode_number, episode.publicId AS episode_public_id
                  FROM ' . VideoPlacementEpisodeEntity::class . ' link
                  JOIN link.episode episode LEFT JOIN episode.season season
                  WHERE IDENTITY(link.placement) IN (:placements)
                  ORDER BY link.sortOrder, episode.id',
             )->setParameter('placements', $chunk)->getArrayResult();
             foreach ($links as $link) {
+                $publicIds[(string) $link['placement_id']][(string) $link['episode_id']] = (string) $link['episode_public_id'];
                 $memberships[(string) $link['placement_id']][] = [
                     'episodeId' => (string) $link['episode_id'],
                     'seasonNumber' => $link['season_number'] === null ? null : (int) $link['season_number'],
@@ -340,13 +342,14 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
         }
 
         return array_map(fn (array $row): IntroPlacement =>
-            $this->placement($row, $memberships[(string) $row['placement_id']] ?? []), $rows);
+            $this->placement($row, $memberships[(string) $row['placement_id']] ?? [], $publicIds[(string) $row['placement_id']] ?? []), $rows);
     }
 
     /** @param array<string, mixed> $row
      * @param list<array{episodeId: string, seasonNumber: ?int, episodeNumber: ?int}> $fileEpisodes
+     * @param array<string,string> $episodePublicIds
      */
-    private function placement(array $row, array $fileEpisodes = []): IntroPlacement
+    private function placement(array $row, array $fileEpisodes = [], array $episodePublicIds = []): IntroPlacement
     {
         $probe = is_string($row['probe']) ? json_decode($row['probe'], true, flags: JSON_THROW_ON_ERROR) : $row['probe'];
         $duration = $probe['duration'] ?? null;
@@ -368,6 +371,7 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
             episodeTitle: (string) $row['episode_title'],
             seasonNumber: $row['season_number'] === null ? null : (int) $row['season_number'],
             fileEpisodes: $fileEpisodes,
+            episodePublicIds: $episodePublicIds,
         );
     }
 }

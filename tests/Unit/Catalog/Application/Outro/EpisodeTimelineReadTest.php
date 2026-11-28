@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Catalog\Application\Outro;
+
+use App\Catalog\Application\Model\IntroPlacement;
+use App\Catalog\Application\Model\OutroDecision;
+use App\Catalog\Application\Outro\EpisodeTimelineRead;
+use App\Catalog\Application\Outro\OutroDetector;
+use App\Catalog\Application\Outro\OutroEvidence;
+use App\Catalog\Application\Port\IntroDecisionStoreInterface;
+use App\Catalog\Application\Port\OutroDecisionStoreInterface;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use PHPUnit\Framework\TestCase;
+
+final class EpisodeTimelineReadTest extends TestCase
+{
+    public function testCurrentChapterPointAndInternalSuccessorUseFileTime(): void
+    {
+        $first = Uuid::v7();
+        $second = Uuid::v7();
+        $firstPublic = new PublicId();
+        $secondPublic = new PublicId();
+        $placement = self::placement($first, $firstPublic, [
+            ['episodeId' => $first->toString(), 'seasonNumber' => 1, 'episodeNumber' => 1],
+            ['episodeId' => $second->toString(), 'seasonNumber' => 1, 'episodeNumber' => 2],
+        ], [
+            ['title' => 'S01E01', 'start' => 0.0, 'end' => 150.0],
+            ['title' => 'S01E02', 'start' => 150.0, 'end' => 300.0],
+        ], [$first->toString() => $firstPublic->toString(), $second->toString() => $secondPublic->toString()]);
+        $result = $this->read($placement, self::decision($placement, 'chapter', 125_000));
+        self::assertSame(125_000, $result['creditsStartMs']);
+        self::assertSame(0, $result['episodeStartMs']);
+        self::assertSame(150_000, $result['episodeEndMs']);
+        self::assertSame(['episodePublicId' => $secondPublic->toString(), 'startMs' => 150_000, 'endMs' => 300_000], $result['ranges'][1]);
+    }
+
+    public function testValidatedVisualEvidenceIsServedButStaleEvidenceIsRejected(): void
+    {
+        $id = Uuid::v7();
+        $placement = self::placement($id, new PublicId(), [['episodeId' => $id->toString(), 'seasonNumber' => 1, 'episodeNumber' => 1]]);
+        self::assertSame(250_000, $this->read($placement, self::decision($placement, 'fingerprint', 250_000))['creditsStartMs']);
+        self::assertNull($this->read($placement, self::decision($placement, 'fingerprint', 250_000), false)['creditsStartMs']);
+        self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000), false)['creditsStartMs']);
+        $oldDetector = new OutroDecision($placement->linkId, $placement->fileHash, 'outro-chapter-reference-v1', 'fingerprint', 250_000, OutroEvidence::hash($placement), 1);
+        self::assertNull($this->read($placement, $oldDetector)['creditsStartMs']);
+        $stale = new OutroDecision($placement->linkId, $placement->fileHash, OutroDetector::VERSION, 'chapter', 250_000, str_repeat('0', 64), 1);
+        self::assertNull($this->read($placement, $stale)['creditsStartMs']);
+        self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000))['creditsStartMs']);
+    }
+
+    public function testAmbiguousSharedFileKeepsBothBoundariesUnknown(): void
+    {
+        $id = Uuid::v7();
+        $placement = self::placement($id, new PublicId(), [
+            ['episodeId' => $id->toString(), 'seasonNumber' => 1, 'episodeNumber' => 1],
+            ['episodeId' => Uuid::v7()->toString(), 'seasonNumber' => 1, 'episodeNumber' => 2],
+        ]);
+        $result = $this->read($placement, self::decision($placement, 'chapter', 125_000));
+        self::assertNull($result['creditsStartMs']);
+        self::assertNull($result['episodeStartMs']);
+        self::assertSame([], $result['ranges']);
+    }
+
+    public function testUnavailablePlacementDoesNotDiscloseTimeline(): void
+    {
+        $placements = $this->createStub(IntroDecisionStoreInterface::class);
+        $placements->method('findPlacement')->willReturn(null);
+        $decisions = $this->createMock(OutroDecisionStoreInterface::class);
+        $decisions->expects(self::never())->method('find');
+        self::assertNull(new EpisodeTimelineRead($placements, $decisions)->forPlayback(new PublicId(), new PublicId(), LibraryReadScope::unrestricted()));
+    }
+
+    /** @return array<string,mixed> */
+    private function read(IntroPlacement $placement, OutroDecision $decision, bool $qualified = true): array
+    {
+        $placements = $this->createStub(IntroDecisionStoreInterface::class);
+        $placements->method('findPlacement')->willReturn($placement);
+        $decisions = $this->createStub(OutroDecisionStoreInterface::class);
+        $decisions->method('find')->willReturn($decision);
+
+        return new EpisodeTimelineRead($placements, $decisions, $qualified)->forPlayback($placement->episodePublicId, $placement->videoPublicId, LibraryReadScope::unrestricted());
+    }
+
+    private static function decision(IntroPlacement $placement, string $source, int $start): OutroDecision
+    {
+        return new OutroDecision($placement->linkId, $placement->fileHash, OutroDetector::VERSION, $source, $start, OutroEvidence::hash($placement), 1);
+    }
+
+    /** @param list<array{episodeId:string,seasonNumber:int,episodeNumber:int}> $members
+     * @param list<array{title:string,start:float,end:float}> $chapters
+     * @param array<string,string> $publicIds
+     */
+    private static function placement(Uuid $episode, PublicId $episodePublic, array $members, array $chapters = [], array $publicIds = []): IntroPlacement
+    {
+        return new IntroPlacement(
+            Uuid::v7(),
+            Uuid::v7(),
+            $episode,
+            Uuid::v7(),
+            $episodePublic,
+            new PublicId(),
+            'file-hash',
+            '/media/episode.mkv',
+            ['chapters' => $chapters],
+            300_000,
+            Uuid::v7(),
+            new PublicId(),
+            1,
+            'Episode',
+            1,
+            $members,
+            $publicIds
+        );
+    }
+}

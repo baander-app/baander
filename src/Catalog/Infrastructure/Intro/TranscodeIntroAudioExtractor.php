@@ -12,7 +12,9 @@ use App\Transcode\Application\Port\Intro\RawAudioFingerprintPort;
 
 final readonly class TranscodeIntroAudioExtractor implements IntroAudioExtractorInterface
 {
-    public function __construct(private RawAudioFingerprintPort $fingerprints) {}
+    public function __construct(private RawAudioFingerprintPort $fingerprints)
+    {
+    }
 
     public function extract(
         string $path,
@@ -25,7 +27,7 @@ final readonly class TranscodeIntroAudioExtractor implements IntroAudioExtractor
         try {
             $result = $this->fingerprints->extract($path, $streamIndex, $startMs, $durationMs, $sourceTimestampOrigin, $continue);
         } catch (AudioFingerprintExtractionException $error) {
-            throw new IntroAudioExtractionException($error->getMessage(), previous: $error);
+            throw new IntroAudioExtractionException($error->getMessage(), previous: $error, sourceFailure: $error->sourceFailure);
         }
 
         return new AudioFingerprint($result->words, $result->stepMs, $result->contextMs, $result->version);

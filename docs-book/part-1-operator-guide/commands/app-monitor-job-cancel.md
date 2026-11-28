@@ -41,6 +41,7 @@ These jobs have checkpoints:
 
 | Job (monitor name) | Started by | Stops before |
 |--------------------|------------|--------------|
+| `DrainIntroAnalysisMessage` | Automatic TV episode intro and outro analysis | Before each analysis turn, between bounded media windows and comparison batches, and before publishing decisions. [Intro handler](../../../src/Catalog/Application/MessageHandler/DrainIntroAnalysisHandler.php) and [outro handler](../../../src/Catalog/Application/MessageHandler/DrainOutroAnalysisHandler.php) |
 | `SyncLibraryMessage` | A metadata sync, one job per library | Before the next album or matched video title |
 | `RefreshVideoMatchesCommand` | The scheduled refresh of matched movies and TV series | Before queuing the next title |
 | `SyncPeopleMessage` | A TMDB profile metadata sync | Its next Person profile. [Person sync handler](../../../src/Metadata/Application/MessageHandler/SyncPeopleHandler.php) |

@@ -16,7 +16,9 @@ final readonly class RawAudioFingerprintAdapter implements RawAudioFingerprintPo
     public const float STEP_MS = 1365 / 11025 * 1000;
     public const float CONTEXT_MS = (4096 + 15 * 1365) / 11025 * 1000;
 
-    public function __construct(private string $ffmpegPath = '/usr/bin/ffmpeg') {}
+    public function __construct(private string $ffmpegPath = '/usr/bin/ffmpeg')
+    {
+    }
 
     public function extract(
         string $path,
@@ -57,7 +59,7 @@ final readonly class RawAudioFingerprintAdapter implements RawAudioFingerprintPo
         );
         $result = ProcessExecutor::exec($command, 30, $continue);
         if ($result['code'] !== 0) {
-            throw new AudioFingerprintExtractionException('Audio fingerprint extraction failed: ' . $result['error']);
+            throw new AudioFingerprintExtractionException('Audio fingerprint extraction failed: ' . $result['error'], sourceFailure: SourceDecodeFailure::matches($result['code'], $result['error']));
         }
         if (strlen($result['output']) % 4 !== 0 || strlen($result['output']) > 6000) {
             throw new AudioFingerprintExtractionException('Audio fingerprint output is incomplete or exceeds its window bound.');

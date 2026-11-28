@@ -29,6 +29,8 @@ final readonly class IntroPlacement
         public string $episodeTitle = '',
         public ?int $seasonNumber = null,
         public array $fileEpisodes = [],
+        /** @var array<string,string> */
+        public array $episodePublicIds = [],
     ) {
     }
 }

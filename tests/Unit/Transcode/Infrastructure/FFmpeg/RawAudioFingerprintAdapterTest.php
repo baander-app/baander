@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\RawAudioFingerprintAdapter;
+use App\Transcode\Application\Port\Intro\AudioFingerprintExtractionException;
 use PHPUnit\Framework\TestCase;
 
 final class RawAudioFingerprintAdapterTest extends TestCase
@@ -45,6 +46,21 @@ final class RawAudioFingerprintAdapterTest extends TestCase
         ProcessExecutor::configureNativeExecution($client);
         $this->expectException(\RuntimeException::class);
         new RawAudioFingerprintAdapter()->extract('/media/episode.mkv', 0, 0, 1000);
+    }
+
+    public function testExplicitDecodeFailureIsMarkedAsSourceFailure(): void
+    {
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturn(new NativeExecutionHandle(str_repeat('b', 64), 1));
+        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 1, 'stdout' => '', 'stderr' => 'Invalid data found when processing input']);
+        $client->method('release')->willReturn(true);
+        ProcessExecutor::configureNativeExecution($client);
+        try {
+            new RawAudioFingerprintAdapter()->extract('/media/episode.mkv', 0, 0, 1000);
+            self::fail('Invalid source bytes must fail extraction.');
+        } catch (AudioFingerprintExtractionException $error) {
+            self::assertTrue($error->sourceFailure);
+        }
     }
 
     public function testRefusesOversizeWindowBeforeNativeSubmission(): void

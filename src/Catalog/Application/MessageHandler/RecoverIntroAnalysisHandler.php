@@ -13,12 +13,12 @@ use Symfony\Component\Messenger\MessageBusInterface;
 #[AsMessageHandler]
 final readonly class RecoverIntroAnalysisHandler
 {
-    public function __construct(private IntroAnalysisRunStoreInterface $runs, private MessageBusInterface $bus)
+    public function __construct(private IntroAnalysisRunStoreInterface $runs, private MessageBusInterface $bus, private ?DrainOutroAnalysisHandler $outros = null)
     {
     }
     public function __invoke(RecoverIntroAnalysisCommand $message): void
     {
-        if ($this->runs->pending()) {
+        if ($this->runs->pending() || ($this->outros?->pending() ?? false)) {
             $this->bus->dispatch(new DrainIntroAnalysisMessage());
         }
     }
