@@ -45,7 +45,13 @@ Accuracy on independently labeled longer television themes remains open.
 
 ### Integration checkpoint
 
-The web suite passed 4,058 tests across 346 files. TypeScript passed for the app
+Across the CI-image runs, 16,121 distinct backend cases passed with 171,928
+assertions. The count uses the latest result per test case. It includes the
+native lane, the ordinary and database-backed lanes, and reruns of the affected
+suites after correcting scheduler seeding and public API identifiers. The final
+public-ID contract check passed 258 tests across ten files.
+
+The web suite passed 4,060 tests across 346 files. TypeScript passed for the app
 and worker, and ESLint reported zero errors and 11 warnings. The API acceptance
 suite passed 7 tests and 60 assertions for edition selection, library grants,
 admin corrections and shared-file playback. Two PostgreSQL races verified that a
@@ -56,7 +62,8 @@ assertions. Route inventories and delegated-scope contracts passed 33 tests and
 101 assertions. Application and tooling PHPStan passed, both dependency checks
 reported zero violations, and import and tooling formatting passed.
 
-Chromium and Firefox passed all eight browser cases with zero retries. Each
+Chromium and Firefox passed all eight browser cases with zero retries in 4.6
+minutes on the final public-ID API. Each
 browser exercised manual and automatic skipping on original and encoded
 delivery. Each case verified both seeks in a shared file, continued playback and
 the saved resume position.
