@@ -180,7 +180,7 @@ final readonly class DrainIntroAnalysisHandler
         } catch (JobCancelledException $error) {
             $this->runs->release($claim, true);
             throw $error;
-        } catch (\Throwable $error) {
+        } catch (Throwable $error) {
             $this->runs->release($claim);
             throw $error;
         }
