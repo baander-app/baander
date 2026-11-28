@@ -4,7 +4,7 @@ const states = new Set(['playing', 'paused', 'stopped'])
 const observedStates = new Set([...states, 'unknown'])
 const phases = new Set(['preparing', 'quiescing', 'starting', 'uncertain'])
 const transferResults = new Set([...phases, 'committed', 'failed'])
-const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue'])
+const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance'])
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -39,6 +39,11 @@ function viewing(value: unknown): boolean {
     && typeof value.titleId === 'string' && /^[0-9a-zA-Z_-]{21}$/.test(value.titleId)
 }
 
+function logicalViewing(value: unknown): boolean {
+  return record(value) && nullableIdentity(value.generation)
+    && nullableIdentity(value.previousGeneration) && typeof value.cancelled === 'boolean'
+}
+
 function media(value: unknown): boolean {
   return value === null || (record(value) && (value.kind === 'song' || value.kind === 'video') && identity(value.publicId)
     && (value.viewing === undefined || (value.kind === 'video' && viewing(value.viewing))))
@@ -71,6 +76,9 @@ function command(value: unknown): boolean {
     && record(value.payload) && playback(value.payload)
     && (value.payload.volume == null || volume(value.payload.volume))
     && (value.type !== 'volume' || volume(value.payload.volume))
+    && (value.type !== 'advance' || (record(value.payload.media) && value.payload.media.kind === 'video'
+      && record(value.payload.media.viewing) && value.payload.media.viewing.titleKind === 'episode'
+      && identity(value.payload.sourceGeneration) && typeof value.payload.sameFile === 'boolean'))
     && typeof value.expiresAt === 'string' && Number.isFinite(Date.parse(value.expiresAt))
 }
 
@@ -92,6 +100,7 @@ export function parsePlaybackSnapshot(value: unknown): PlaybackSnapshotResource 
     || (value.transferResult != null && (!record(value.transferResult) || !identity(value.transferResult.requestId)
       || !identity(value.transferResult.attemptId) || !member(value.transferResult.state, transferResults)
       || (value.transferResult.rejectionReason != null && !identity(value.transferResult.rejectionReason))))
+    || (value.viewing != null && !logicalViewing(value.viewing))
     || !Array.isArray(value.commands) || !value.commands.every(command) || !endpoint(value.endpoint)) return null
 
   return value as unknown as PlaybackSnapshotResource

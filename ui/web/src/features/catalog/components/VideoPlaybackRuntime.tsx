@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PlaybackCommandResource } from '@/shared/api-client/gen/endpoints'
+import { useGetPartySessionIndex, type PlaybackCommandResource } from '@/shared/api-client/gen/endpoints'
 import {
   registerPlaybackAdapter,
   requestPlayback,
@@ -9,22 +9,28 @@ import {
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { useUserSetting } from '@/features/settings/hooks/use-user-settings'
 import { AUTO_SKIP_INTRO_KEY } from '@/features/settings/auto-skip-intro'
+import { EPISODE_AUTOPLAY_KEY } from '@/features/settings/episode-autoplay'
+import { useEpisodeAutoplay } from '../hooks/use-episode-autoplay'
+import { episodeAutoplayOffer, useEpisodeSuccessor } from '../hooks/use-episode-successor'
 import { useVideoIntroSegments } from '../hooks/use-video-intro-segments'
 import { useAutoSkipIntro } from '../hooks/use-auto-skip-intro'
 import { useBaanderPlayer } from '../hooks/useBaanderPlayer'
 import { useVideoViewingReporter } from '../hooks/use-video-viewing-reporter'
 import { initialVideoSettings } from '../hooks/video-presentation'
 import { useVideoPresentation } from '../stores/video-presentation-store'
+import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
 
 export function VideoPlaybackRuntime() {
   const videoId = useVideoPresentation((state) => state.videoId)
   const viewing = useVideoPresentation((state) => state.viewing)
+  const [endedGeneration, setEndedGeneration] = useState<string | null>(null)
   const [playingVideo, setPlayingVideo] = useState<string | null>(null)
   const [host] = useState(() => document.createElement('div'))
   const containerRef = useRef(host)
   const parkingRef = useRef<HTMLDivElement>(null)
   const mountedVideo = useRef('')
-  const { snapshot, endpoint } = usePlaybackSession()
+  const internalAdvance = useRef<{ generation: string; revision: number } | null>(null)
+  const { snapshot, endpoint, connected } = usePlaybackSession()
   const session = useRef({ snapshot, endpoint })
   useEffect(() => {
     session.current = { snapshot, endpoint }
@@ -45,7 +51,15 @@ export function VideoPlaybackRuntime() {
       current.desiredState !== 'playing'
     )
       return
-    requestPlayback({ action: 'pause' }).catch(
+    const generation = current.viewing?.generation ?? null
+    setEndedGeneration(generation)
+    requestPlayback({
+      action: 'pause-video-at-end',
+      incarnationId: local.incarnationId,
+      videoId: current.media.publicId,
+      viewing: current.media.viewing ?? null,
+      generation
+    }).catch(
       useVideoPresentation.getState().reportError
     )
   }, [])
@@ -60,23 +74,35 @@ export function VideoPlaybackRuntime() {
       current.media.publicId === mountedVideo.current
     )
   }, [])
+  const titleKind = viewing?.titleKind
+  const titleId = viewing?.titleId
   const canRecordViewing = useCallback(() => {
     const { snapshot: current, endpoint: local } = session.current
+    const media = current?.media
     return Boolean(
       current &&
       local &&
       !current.transfer &&
+      !internalAdvance.current &&
       current.activeIncarnationId === local.incarnationId &&
-      mountedVideo.current === videoId
+      mountedVideo.current === videoId &&
+      (!current.viewing || (media?.kind === 'video' && media.publicId === videoId
+        && media.viewing?.titleKind === titleKind
+        && media.viewing?.titleId === titleId))
     )
-  }, [videoId])
-  const reports = useVideoViewingReporter(videoId, viewing ?? undefined, canRecordViewing)
+  }, [videoId, titleKind, titleId])
+  const media = snapshot?.media
+  const generation = media?.kind === 'video' && media.publicId === videoId &&
+    media.viewing?.titleKind === viewing?.titleKind && media.viewing?.titleId === viewing?.titleId
+    ? (snapshot?.viewing?.generation ?? undefined)
+    : undefined
+  const reports = useVideoViewingReporter(videoId, viewing ?? undefined, canRecordViewing, generation)
   const flushViewing = reports.flush
   const tickViewing = reports.tick
   const reportViewingTick = useCallback((position: number, playing: boolean, sourceVideoId: string) => {
     tickViewing(position, playing, sourceVideoId)
-    setPlayingVideo(playing ? sourceVideoId : null)
-  }, [tickViewing])
+    if (sourceVideoId === videoId) setPlayingVideo(playing ? sourceVideoId : null)
+  }, [tickViewing, videoId])
   const player = useBaanderPlayer({
     videoId,
     containerRef,
@@ -113,6 +139,52 @@ export function VideoPlaybackRuntime() {
       snapshot.media.publicId === videoId
     )
   })
+
+  const ownsEpisode = Boolean(connected && generation && episodeId && endpoint &&
+    snapshot && !snapshot.transfer && snapshot.activeIncarnationId === endpoint.incarnationId)
+  const autoplay = useUserSetting(EPISODE_AUTOPLAY_KEY)
+  const autoplayEnabled = !autoplay.isError && !autoplay.isPending && autoplay.data?.value === true
+  const queryEnabled = ownsEpisode && autoplayEnabled
+  const successor = useEpisodeSuccessor(videoId, episodeId, queryEnabled)
+  const party = useGetPartySessionIndex({
+    query: {
+      enabled: queryEnabled,
+      select: (response) => response.data?.some(session => session.isActive && session.videoId === videoId)
+    }
+  })
+  const candidate = successor.isError || party.isError || party.data !== false ? undefined : successor.data
+  const ended = generation !== undefined && endedGeneration === generation && player.state === 'ended'
+  const creditStart = candidate?.creditsStartSeconds
+  const inCredits = typeof creditStart === 'number' && Number.isFinite(creditStart) && creditStart >= 0 &&
+    creditStart < player.duration && player.currentTime >= creditStart
+  const seeking = player.pendingSeekPosition !== null
+  const playing = playingVideo === videoId && snapshot?.desiredState === 'playing'
+
+  useEpisodeAutoplay({
+    generation: snapshot?.viewing?.generation ?? null,
+    incarnationId: endpoint?.incarnationId ?? null,
+    enabled: autoplayEnabled,
+    ownsPresentation: ownsEpisode && snapshot?.desiredState !== 'stopped',
+    cancelled: snapshot?.viewing?.cancelled === true,
+    playing,
+    ended,
+    seeking,
+    eligible: ended || inCredits,
+    fileHash: candidate?.fileHash,
+    offer: episodeAutoplayOffer(candidate, episodeId, videoId, ended)
+  })
+
+  useEffect(() => {
+    const transition = internalAdvance.current
+    if (!transition || !snapshot) return
+    if (snapshot.viewing?.previousGeneration === transition.generation && media?.kind === 'video' && media.publicId === videoId) {
+      useVideoPresentation.getState().select(videoId, media.viewing)
+      internalAdvance.current = null
+    } else if (snapshot.viewing?.generation !== transition.generation || snapshot.revision > transition.revision ||
+      snapshot.activeIncarnationId !== endpoint?.incarnationId) {
+      internalAdvance.current = null
+    }
+  }, [endpoint?.incarnationId, media, snapshot, videoId])
 
   useEffect(() => {
     mountedVideo.current = videoId
@@ -295,6 +367,56 @@ export function VideoPlaybackRuntime() {
           await prepare(payload, signal)
           return execution.observe()
         }
+        if (type === 'advance') {
+          const generation = payload.sourceGeneration
+          const { snapshot: source, endpoint: owner } = session.current
+          if (!generation || source?.viewing?.generation !== generation || source.transfer ||
+            source.media?.kind !== 'video' || source.media.viewing?.titleKind !== 'episode' ||
+            payload.media?.kind !== 'video' || !owner || source.activeIncarnationId !== owner.incarnationId ||
+            mountedVideo.current !== source.media.publicId) {
+            throw new Error('The episode playback has changed.')
+          }
+          if (!payload.sameFile) {
+            const departing = execution.observe()
+            try {
+              await prepare(payload, signal)
+              return await execution.execute('play', undefined, signal)
+            } catch (error) {
+              const { snapshot: current, endpoint: local } = session.current
+              if (!signal.aborted && current?.viewing?.generation === generation && !current.transfer &&
+                current.activeIncarnationId === owner.incarnationId && local?.incarnationId === owner.incarnationId &&
+                mountedVideo.current !== source.media.publicId) {
+                try {
+                  await prepare({ ...payload, media: source.media, position: departing.position, desiredState: source.desiredState }, signal)
+                  await execution.execute(source.desiredState === 'playing' ? 'play' : 'pause', undefined, signal)
+                } catch (restoreFailure) {
+                  useVideoPresentation.getState().reportError(restoreFailure)
+                }
+              }
+              throw error
+            }
+          }
+          if (payload.media.publicId !== mountedVideo.current) {
+            throw new Error('The successor file no longer matches the presentation.')
+          }
+          await flushViewing(signal)
+          signal.throwIfAborted()
+          const transition = { generation, revision: command.revision }
+          internalAdvance.current = transition
+          try {
+            const observation = execution.observe()
+            if (observation.position < payload.position) {
+              await execution.execute('seek', payload.position, signal)
+            }
+            const ready = execution.observe()
+            return ready.observedState === 'playing'
+              ? ready
+              : await execution.execute('play', undefined, signal)
+          } catch (error) {
+            if (internalAdvance.current === transition) internalAdvance.current = null
+            throw error
+          }
+        }
         if (type === 'load' || type === 'start') {
           await prepare(payload, signal)
           if (payload.desiredState === 'stopped') return stop(signal)
@@ -321,5 +443,17 @@ export function VideoPlaybackRuntime() {
     return registerPlaybackAdapter(adapter)
   }, [execution, flushViewing])
 
-  return <div hidden ref={parkingRef} />
+  return (
+    <>
+      <div hidden ref={parkingRef} />
+      <ParkedEpisodeAutoplayNotice generation={ownsEpisode ? generation : undefined} />
+    </>
+  )
+}
+
+function ParkedEpisodeAutoplayNotice({ generation }: { generation: string | undefined }) {
+  const countdown = useVideoPresentation((state) => state.cinemaAttached ? null : state.episodeCountdown)
+  return countdown && generation === countdown.generation
+    ? <EpisodeAutoplayNotice countdown={countdown} floating />
+    : null
 }

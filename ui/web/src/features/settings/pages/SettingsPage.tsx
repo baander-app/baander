@@ -10,6 +10,7 @@ import { PasskeyManagement } from '../components/PasskeyManagement';
 import { AccountManagement } from '../components/AccountManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
 import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
+import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
 import { DeviceManagement } from '@/features/session/components/DeviceManagement';
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check';
@@ -150,6 +151,7 @@ export function SettingsPage() {
           <Section>
             <SectionTitle>Video</SectionTitle>
             <AutoSkipIntroSetting />
+            <EpisodeAutoplaySetting />
           </Section>
 
           {/* Appearance Section */}

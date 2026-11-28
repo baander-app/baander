@@ -16,7 +16,7 @@ export interface PlaybackAcknowledgement {
 
 const outcomes: Record<PlaybackCommandResource['type'], string> = {
   prepare: 'prepared', quiesce: 'quiesced', start: 'started', stop: 'stopped',
-  queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', volume: 'applied', observe: 'applied',
+  queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', advance: 'applied', volume: 'applied', observe: 'applied',
 }
 
 export class PlaybackCommandRunner {
@@ -119,7 +119,7 @@ export class PlaybackCommandRunner {
         observation = await adapter.execute(command, effect.signal)
         if ((command.type === 'play' || (command.type === 'start' && command.payload.desiredState === 'playing'))
           && observation.observedState !== 'playing') throw new Error('Playback did not start.')
-        if ((command.type === 'load' || command.type === 'start') && observation.observedState !== command.payload.desiredState) throw new Error('Playback did not reach its requested state.')
+        if ((command.type === 'load' || command.type === 'start' || command.type === 'advance') && observation.observedState !== command.payload.desiredState) throw new Error('Playback did not reach its requested state.')
         if (command.type === 'stop' && observation.observedState !== 'stopped') throw new Error('Playback did not stop.')
         if (command.type === 'pause' && observation.observedState !== 'paused') throw new Error('Playback did not pause.')
       }

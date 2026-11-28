@@ -27,10 +27,42 @@ export interface VideoIntroSeekTarget {
   incarnationId: string | null
 }
 
+export class EpisodeAdvanceSuperseded extends Error {}
+
+interface EpisodeIntentSource {
+  requestId: string
+  incarnationId: string
+  sourceGeneration: string
+  sourceEpisodeId: string
+  sourceVideoId: string
+}
+
+export interface EpisodeAdvanceIntent extends EpisodeIntentSource {
+  action: 'advance-episode'
+  targetEpisodeId: string
+  targetVideoId: string
+  naturalEnd: boolean
+}
+
+export interface EpisodeCancellationIntent extends EpisodeIntentSource {
+  action: 'cancel-episode-advance'
+}
+
+export interface VideoEndPauseIntent {
+  action: 'pause-video-at-end'
+  incarnationId: string
+  videoId: string
+  viewing: PlaybackViewingContextResource | null
+  generation: string | null
+}
+
 export type PlaybackIntent =
+  | EpisodeAdvanceIntent
+  | EpisodeCancellationIntent
   | { action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped' }
   | { action: 'play' | 'pause' | 'stop' }
   | { action: 'stop-local-video'; incarnationId: string; videoId: string }
+  | VideoEndPauseIntent
   | { action: 'next' | 'previous'; navigation?: { shuffle: boolean; repeat: 'off' | 'all' | 'one'; shuffleBag: number[]; unavailablePublicIds: string[] } }
   | { action: 'queue'; queue: string[]; currentTrackIndex: number }
   | { action: 'queue'; operation: PlaybackQueueOperation }

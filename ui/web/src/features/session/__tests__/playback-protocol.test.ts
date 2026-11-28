@@ -61,6 +61,7 @@ describe('playback wire snapshots', () => {
       ...snapshot, media: null, queue: [], currentTrackIndex: 0, position: 0,
       playbackState: 'stopped', desiredState: 'stopped', observedState: 'unknown',
       selectedDestinationId: null, activeDestinationId: null, activeIncarnationId: null,
+      viewing: { generation: null, previousGeneration: null, cancelled: false },
       transfer: null, commands: [],
     }
     expect(parsePlaybackSnapshot(idle)).toEqual(idle)
@@ -100,6 +101,30 @@ describe('video viewing context in playback handoffs', () => {
       }]
     }
     expect(parsePlaybackSnapshot(structuredClone(value))).toEqual(value)
+  })
+
+  it('requires the departing generation and an episode target for an advance command', () => {
+    const generation = '01900000-0000-7000-8000-000000000006'
+    const media = {
+      kind: 'video',
+      publicId: 'selectedVideo00000001',
+      viewing: { titleKind: 'episode', titleId: 'selectedTitle00000001' }
+    }
+    const command = {
+      ...snapshot.commands[0],
+      type: 'advance',
+      payload: { ...snapshot.commands[0].payload, media, sameFile: true, sourceGeneration: generation }
+    }
+    const value = {
+      ...snapshot, media, commands: [command],
+      viewing: { generation, previousGeneration: null, cancelled: false }
+    }
+
+    expect(parsePlaybackSnapshot(value)).toEqual(value)
+    expect(parsePlaybackSnapshot({ ...value, commands: [{
+      ...command,
+      payload: { ...command.payload, sourceGeneration: undefined }
+    }] })).toBeNull()
   })
 
   it.each([

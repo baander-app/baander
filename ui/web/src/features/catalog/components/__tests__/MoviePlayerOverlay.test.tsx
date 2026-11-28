@@ -4,12 +4,14 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 
-const { playback, session, request, intros } = vi.hoisted(() => ({
+const { playback, session, request, intros, nextEpisode } = vi.hoisted(() => ({
   intros: { data: undefined as Array<{ episodePublicId: string; type: "intro"; start: number; end: number }> | undefined },
   request: vi.fn(),
+  nextEpisode: { data: undefined as undefined | { data: { name: string; videos: [] } } },
   session: {
     snapshot: {
-      media: { kind: 'video', publicId: 'video' },
+      media: { kind: 'video', publicId: 'video', viewing: undefined as { titleKind: string; titleId: string } | undefined },
+      viewing: undefined as { generation: string; previousGeneration: string | null; cancelled: boolean } | undefined,
       position: 3,
       activeIncarnationId: 'local',
       activeDestinationId: 'destination',
@@ -33,9 +35,15 @@ const { playback, session, request, intros } = vi.hoisted(() => ({
     seekTo: vi.fn(),
     videoId: 'video',
     host: null as HTMLDivElement | null,
+    episodeCountdown: null as { generation: string; title: string; seconds: number; cancel: () => void } | null,
     error: null,
-    reportError: vi.fn()
+    reportError: vi.fn(),
+    publish: vi.fn()
   }
+}))
+vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
+  ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
+  useTvEpisodeShow: () => nextEpisode
 }))
 vi.mock('@/features/catalog/stores/video-presentation-store', () => ({
   useVideoPresentation: Object.assign(
@@ -72,6 +80,10 @@ afterEach(() => {
 })
 beforeEach(() => {
   intros.data = undefined
+  nextEpisode.data = undefined
+  playback.episodeCountdown = null
+  session.snapshot.viewing = undefined
+  session.snapshot.media.viewing = undefined
   playback.currentTime = 3
   session.snapshot.position = 3
   request.mockReset()
@@ -362,4 +374,29 @@ describe('Skip Intro control', () => {
     renderOverlay()
     expect(screen.getByRole('button', { name: 'Skip Intro' })).toBeDisabled()
   })
+})
+
+it('announces the cancellable offer and follows an acknowledged same-file episode', async () => {
+  const user = userEvent.setup()
+  session.snapshot.media.viewing = { titleKind: 'episode', titleId: 'source-episode' }
+  session.snapshot.viewing = { generation: 'one', previousGeneration: null, cancelled: false }
+  const cancel = vi.fn()
+  playback.episodeCountdown = { generation: 'one', title: 'Following episode', seconds: 10, cancel }
+  const overlay = <MoviePlayerOverlay title="Starting episode" videoId="video" onClose={vi.fn()} />
+  const view = render(overlay)
+
+  const offer = screen.getByRole('group', { name: 'Next episode' })
+  expect(offer).toHaveTextContent('Up next: Following episode')
+  expect(offer).toHaveTextContent('Starts in 10s')
+  offer.querySelector('button')?.focus()
+  await user.keyboard('{Enter}')
+  expect(cancel).toHaveBeenCalledOnce()
+
+  session.snapshot.media.viewing = { titleKind: 'episode', titleId: 'target-episode' }
+  session.snapshot.viewing = { generation: 'two', previousGeneration: 'one', cancelled: false }
+  nextEpisode.data = { data: { name: 'Following episode', videos: [] } }
+  view.rerender(<MoviePlayerOverlay title="Starting episode" videoId="video" onClose={vi.fn()} />)
+
+  expect(screen.getByRole('dialog', { name: 'Following episode' })).toBeVisible()
+  expect(screen.queryByRole('group', { name: 'Next episode' })).not.toBeInTheDocument()
 })

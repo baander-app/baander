@@ -13,18 +13,18 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
 
 afterEach(() => vi.clearAllMocks())
 
-function mount() {
+function mount(sourceGeneration?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => (
     <StrictMode>
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </StrictMode>
   )
-  const hook = renderHook(({ videoId }) => useVideoViewingReporter(videoId, {
+  const hook = renderHook(({ videoId, generation }) => useVideoViewingReporter(videoId, {
     titleKind: 'extra',
     titleId: 'selectedTitle00000001'
-  }, () => true), {
-    initialProps: { videoId: 'selectedVideo00000001' },
+  }, () => true, generation), {
+    initialProps: { videoId: 'selectedVideo00000001', generation: sourceGeneration },
     wrapper
   })
   return { ...hook, client }
@@ -69,10 +69,30 @@ describe('fresh party viewing preflight', () => {
     vi.mocked(getPartySessionIndex).mockImplementationOnce(() => new Promise(done => { resolve = done }))
     act(() => hook.result.current.action('pause', 30, 'selectedVideo00000001'))
     await waitFor(() => expect(getPartySessionIndex).toHaveBeenCalledTimes(1))
-    hook.rerender({ videoId: 'replacedVideo00000001' })
+    hook.rerender({ videoId: 'replacedVideo00000001', generation: undefined })
     act(() => hook.result.current.action('pause', 50, 'selectedVideo00000001'))
     await act(async () => resolve({ data: [] }))
     expect(postActivityVideoProgress).not.toHaveBeenCalled()
+    hook.unmount()
+    hook.client.clear()
+  })
+
+  it('fences a callback from the previous logical viewing while the same file stays mounted', async () => {
+    const hook = mount('first-generation')
+    const oldAction = hook.result.current.action
+    hook.rerender({ videoId: 'selectedVideo00000001', generation: 'next-generation' })
+    vi.mocked(getPartySessionIndex).mockResolvedValueOnce({ data: [] })
+
+    act(() => {
+      oldAction('pause', 96, 'selectedVideo00000001')
+      hook.result.current.action('pause', 50, 'selectedVideo00000001')
+    })
+
+    await waitFor(() => expect(postActivityVideoProgress).toHaveBeenCalledExactlyOnceWith(
+      'selectedVideo00000001',
+      expect.objectContaining({ sourceGeneration: 'next-generation', positionSeconds: 50 }),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    ))
     hook.unmount()
     hook.client.clear()
   })

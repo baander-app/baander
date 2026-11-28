@@ -11,7 +11,8 @@ import { authenticatedTransport, type SharedLiveTransport } from '@/shared/live/
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { parsePlaybackSnapshot } from './playback-protocol'
-import { getPlaybackAdapter, getPlaybackAdapters, registerPlaybackIntentHandler, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
+import { matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
+import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
 import { PlaybackCommandRunner, type PlaybackAcknowledgement } from './playback-command-runner'
@@ -24,7 +25,10 @@ import { MediaCompatibilityError } from '@/features/player/services/media-delive
 type RequestResult = NonNullable<PlaybackSnapshotResource['requestResult']>
 type TransferResult = NonNullable<PlaybackSnapshotResource['transferResult']>
 type ControlSnapshot = PlaybackSnapshotResource
+type ControlPath = '/api/session/control' | '/api/session/advance'
+
 interface PendingRequest {
+  path: ControlPath
   payload: Record<string, unknown>
   resolve: () => void
   reject: (error: Error) => void
@@ -230,6 +234,10 @@ export class PlaybackSessionCoordinator {
     if (!snapshot) throw new Error('Invalid playback state received.')
     if (!this.current()) throw new Error('Playback account changed.')
     if (this.snapshot && snapshot.revision < this.snapshot.revision) return snapshot
+    const retainedViewing = this.snapshot?.viewing
+    if (retainedViewing?.cancelled && snapshot.viewing?.generation === retainedViewing.generation) {
+      snapshot.viewing = { ...snapshot.viewing, cancelled: true }
+    }
     this.snapshot = snapshot
     const published = { ...snapshot, commands: [] }
     delete published.endpoint
@@ -716,6 +724,7 @@ export class PlaybackSessionCoordinator {
   request(intent: PlaybackIntent): Promise<void> {
     const captured = structuredClone(intent)
     performance.mark('baander:intent-request', { detail: { action: captured.action, ready: this.ready, endpoint: this.endpoint?.incarnationId ?? null, active: this.snapshot?.activeIncarnationId ?? null, pending: this.pendingRequests.size } })
+    if (captured.action === 'cancel-episode-advance') return this.executeIntent(captured)
     // Scrubbing commits several positions while an earlier intent is still executing;
     // only the last one matters, so consecutive queued seeks collapse into one. A seek
     // never jumps ahead of another queued intent: a later non-seek intent closes the window.
@@ -765,6 +774,10 @@ export class PlaybackSessionCoordinator {
         }
         intent = { action: 'seek', position: intent.position }
       }
+      if (intent.action === 'pause-video-at-end') {
+        if (!matchesVideoEndPause(this.snapshot, this.endpoint.incarnationId, intent)) return
+        intent = { action: 'pause' }
+      }
       if (intent.action === 'stop-local-video') {
         // A local video close only stops a session this endpoint actively plays. Another
         // runner, another video or a live handoff owns stopping, so the close resolves
@@ -785,7 +798,15 @@ export class PlaybackSessionCoordinator {
         }
         intent = { action: 'stop' }
       }
+      if (intent.action === 'cancel-episode-advance') {
+        await this.cancelEpisodeAdvance(intent)
+        return
+      }
       if (this.pendingRequests.size > 0 && intent.action !== 'stop') throw new Error('A previous playback result is unconfirmed. Retry its result before sending another control.')
+      if (intent.action === 'advance-episode') {
+        await this.advanceEpisode(intent)
+        return
+      }
       if (intent.action === 'next' || intent.action === 'previous') intent = this.navigate(intent)
       if ((intent.action === 'load' || intent.action === 'play')
         && (!this.snapshot.activeIncarnationId || this.snapshot.activeIncarnationId === this.endpoint.incarnationId)) {
@@ -819,13 +840,49 @@ export class PlaybackSessionCoordinator {
       performance.mark('baander:intent-done', { detail: { action: intent.action, active: this.snapshot?.activeIncarnationId ?? null } })
     } catch (error) {
       performance.mark('baander:intent-error', { detail: { action: intent.action, message: error instanceof Error ? error.message : String(error) } })
-      this.fail(error); throw error
+      if (!(error instanceof EpisodeAdvanceSuperseded)) this.fail(error)
+      throw error
     }
   }
 
-  private async postControl(payload: Record<string, unknown>): Promise<ControlSnapshot> {
+  private async cancelEpisodeAdvance(intent: EpisodeCancellationIntent): Promise<void> {
+    const snapshot = this.snapshot
+    if (!snapshot || snapshot.viewing?.generation !== intent.sourceGeneration || snapshot.viewing.cancelled) return
+    const response = await this.postControl('/api/session/advance', {
+      action: 'cancel',
+      requestId: intent.requestId,
+      expectedRevision: snapshot.revision,
+      sourceGeneration: intent.sourceGeneration
+    })
+    if (!response.viewing || (response.viewing.generation === intent.sourceGeneration && !response.viewing.cancelled)) {
+      throw new Error('Episode autoplay cancellation could not be confirmed.')
+    }
+    this.publish(this.ready, null)
+  }
+
+  private async advanceEpisode(intent: EpisodeAdvanceIntent): Promise<void> {
+    if (!intent.naturalEnd && matchesEpisodeAdvance(this.snapshot, this.endpoint?.incarnationId, intent)) {
+      // A credit boundary can fall between two scheduled playback observations.
+      await this.observe()
+    }
+    if (!this.snapshot || !matchesEpisodeAdvance(this.snapshot, this.endpoint?.incarnationId, intent)) {
+      throw new EpisodeAdvanceSuperseded('The episode advance was superseded.')
+    }
+
+    await this.sendControl({
+      action: 'advance',
+      requestId: intent.requestId,
+      expectedRevision: this.snapshot.revision,
+      sourceGeneration: intent.sourceGeneration,
+      targetEpisodeId: intent.targetEpisodeId,
+      targetVideoId: intent.targetVideoId,
+      naturalEnd: intent.naturalEnd
+    }, '/api/session/advance')
+  }
+
+  private async postControl(path: ControlPath, payload: Record<string, unknown>): Promise<ControlSnapshot> {
     const endpoint = this.endpoint
-    const response = await this.post('/api/session/control', {
+    const response = await this.post(path, {
       ...payload,
       ...(endpoint ? { incarnationId: endpoint.incarnationId } : {}),
     }, endpoint ?? undefined)
@@ -833,11 +890,11 @@ export class PlaybackSessionCoordinator {
     return response
   }
 
-  private sendControl(payload: Record<string, unknown>): Promise<void> {
+  private sendControl(payload: Record<string, unknown>, path: ControlPath = '/api/session/control'): Promise<void> {
     return new Promise((resolve, reject) => {
-      const request: PendingRequest = { payload, resolve, reject, lastRevision: this.snapshot!.revision, reading: true, commandId: null }
+      const request: PendingRequest = { path, payload, resolve, reject, lastRevision: this.snapshot!.revision, reading: true, commandId: null }
       this.pendingRequests.set(String(payload.requestId), request)
-      this.postControl(payload).then(response => {
+      this.postControl(path, payload).then(response => {
         request.lastRevision = response.revision
         this.completeRequest(request, response.requestResult)
       }).catch(error => {
@@ -899,7 +956,7 @@ export class PlaybackSessionCoordinator {
       if (request.reading || (!force && request.lastRevision >= this.snapshot.revision)) continue
       request.reading = true
       request.lastRevision = this.snapshot.revision
-      this.postControl(request.payload).then(response => {
+      this.postControl(request.path, request.payload).then(response => {
         this.completeRequest(request, response.requestResult)
       }).catch(error => {
         const response = (error as { response?: { status: number; data?: ApiError } } | null)?.response

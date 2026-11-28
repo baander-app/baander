@@ -4,6 +4,8 @@ import type {
 } from '@/shared/api-client/gen/endpoints'
 import { playbackClock, type PlaybackClock } from '@/features/session/services/playback-clock'
 
+type ViewingOrigin = PlaybackViewingContextResource & { sourceGeneration?: string }
+
 export type ViewingAction = RecordVideoProgressRequest['action']
 export const VIEWING_FLUSH_TIMEOUT_MS = 500
 
@@ -16,7 +18,7 @@ interface ViewingReporterPorts {
 
 export class VideoViewingReporter {
   private readonly videoId: string
-  private readonly viewing: PlaybackViewingContextResource
+  private readonly viewing: ViewingOrigin
   private readonly ports: ViewingReporterPorts
   private pending = new AbortController()
   private disposed = false
@@ -30,7 +32,7 @@ export class VideoViewingReporter {
 
   constructor(
     videoId: string,
-    viewing: PlaybackViewingContextResource,
+    viewing: ViewingOrigin,
     ports: ViewingReporterPorts
   ) {
     this.videoId = videoId

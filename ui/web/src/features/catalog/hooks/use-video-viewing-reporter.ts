@@ -11,20 +11,23 @@ import { VideoViewingReporter, type ViewingAction } from '../services/video-view
 export function useVideoViewingReporter(
   videoId: string,
   viewing: PlaybackViewingContextResource | undefined,
-  ownsPlayback: () => boolean
+  ownsPlayback: () => boolean,
+  sourceGeneration?: string
 ) {
   const client = useQueryClient()
-  const reporter = useRef<VideoViewingReporter | null>(null)
+  const reporter = useRef<{ source: string; value: VideoViewingReporter } | null>(null)
   const owns = useRef(ownsPlayback)
   useEffect(() => {
     owns.current = ownsPlayback
   }, [ownsPlayback])
   const titleKind = viewing?.titleKind
   const titleId = viewing?.titleId
+  const source = JSON.stringify([videoId, titleKind, titleId, sourceGeneration])
 
   useEffect(() => {
     if (!videoId || !titleKind || !titleId) return
-    const current = new VideoViewingReporter(videoId, { titleKind, titleId }, {
+    const origin = { titleKind, titleId, ...(sourceGeneration ? { sourceGeneration } : {}) }
+    const current = new VideoViewingReporter(videoId, origin, {
       current: () => owns.current(),
       isWatching: async (selectedVideo, signal) => {
         const response = await client.fetchQuery({
@@ -42,19 +45,21 @@ export function useVideoViewingReporter(
       },
       report: (selectedVideo, body, signal) => postActivityVideoProgress(selectedVideo, body, { signal })
     })
-    reporter.current = current
+    reporter.current = { source, value: current }
     return () => {
       current.dispose()
-      if (reporter.current === current) reporter.current = null
+      if (reporter.current?.value === current) reporter.current = null
     }
-  }, [client, videoId, titleKind, titleId])
+  }, [client, videoId, titleKind, titleId, sourceGeneration, source])
 
   const tick = useCallback((position: number, playing: boolean, sourceVideoId: string) => {
-    if (sourceVideoId === videoId) reporter.current?.tick(position, playing)
-  }, [videoId])
+    const current = reporter.current
+    if (sourceVideoId === videoId && current?.source === source) current.value.tick(position, playing)
+  }, [videoId, source])
   const action = useCallback((action: ViewingAction, position: number, sourceVideoId: string) => {
-    if (sourceVideoId === videoId) reporter.current?.action(action, position)
-  }, [videoId])
-  const flush = useCallback((signal?: AbortSignal) => reporter.current?.flush(signal) ?? Promise.resolve(), [])
+    const current = reporter.current
+    if (sourceVideoId === videoId && current?.source === source) current.value.action(action, position)
+  }, [videoId, source])
+  const flush = useCallback((signal?: AbortSignal) => reporter.current?.value.flush(signal) ?? Promise.resolve(), [])
   return { tick, action, flush }
 }

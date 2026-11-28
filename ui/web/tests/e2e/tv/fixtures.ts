@@ -65,6 +65,7 @@ export interface VideoFixtureScope {
   admin: Page
   inspect(): Promise<VideoFixtureInspection>
   command<T>(op: string): Promise<T>
+  openMemberDevice(): Promise<Page>
 }
 
 interface CreatedFixture {
@@ -130,6 +131,13 @@ export async function withVideoFixture<T>(
       admin,
       inspect: async () => (await fixture.request<VideoFixtureInspection>({ op: 'inspect', run: runId })).receipt,
       command: async <T>(op: string) => (await fixture.request<T>({ op, run: runId })).receipt,
+      openMemberDevice: async () => {
+        const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+        contexts.push(context)
+        const page = await context.newPage()
+        await login(page, created.users.member, admission)
+        return page
+      },
     })
   } catch (error) {
     failures.push(error)

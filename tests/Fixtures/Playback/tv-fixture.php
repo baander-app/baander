@@ -54,6 +54,7 @@ final class TvBrowserFixture
 
         return match ($command['op'] ?? '') {
             'inspect' => $this->inspect(),
+            'prepare-autoplay-chapters' => $this->prepareAutoplayChapters(),
             'prepare-intro-drill' => $this->prepareIntroDrill(),
             'inspect-intro-drill' => $this->inspectIntroDrill(),
             'quiesce' => $this->quiesce(),
@@ -337,6 +338,23 @@ final class TvBrowserFixture
             'review' => $review, 'placements' => $placements,
             'providerOrder' => $order === false ? ['tvdb', 'tmdb', 'local'] : json_decode($order, true, flags: JSON_THROW_ON_ERROR),
         ];
+    }
+
+    /** @return array{videoPublicId: string, creditsStartSeconds: int, successorStartSeconds: int} */
+    private function prepareAutoplayChapters(): array
+    {
+        $video = $this->state['videos'][0];
+        $chapters = [
+            ['start' => 0, 'end' => 2, 'title' => 'S01E01'],
+            ['start' => 2, 'end' => 8, 'title' => 'End Credits'],
+            ['start' => 16, 'end' => 29, 'title' => 'S01E02'],
+        ];
+        $this->connection->executeStatement(
+            "UPDATE videos SET probe = jsonb_set(probe::jsonb, '{chapters}', CAST(? AS JSONB)) WHERE id = ?",
+            [json_encode($chapters, JSON_THROW_ON_ERROR), $video['videoId']],
+        );
+
+        return ['videoPublicId' => $video['videoPublicId'], 'creditsStartSeconds' => 2, 'successorStartSeconds' => 16];
     }
 
     /** @return array<string, mixed> */

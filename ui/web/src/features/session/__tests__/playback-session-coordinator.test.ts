@@ -133,7 +133,7 @@ function controlledServer(initial: Partial<PlaybackSnapshotResource> = {}) {
     media: { kind: 'song', publicId: 'first' }, queue: ['first'], desiredState: 'playing', observedState: 'playing', ...initial })
   const requests: { payload: Record<string, unknown>; commandId: string; outcome: string | null; rejectionReason?: string }[] = []
   vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, value) => {
-    if (path !== '/api/session/control') return { data: { data: state } }
+    if (path !== '/api/session/control' && path !== '/api/session/advance') return { data: { data: state } }
     const payload = value as Record<string, unknown>
     let entry = requests.find(request => request.payload.requestId === payload.requestId)
     if (!entry) {
@@ -483,6 +483,90 @@ describe('browser playback coordination', () => {
     h.settle(0)
     h.publish()
     await skip
+  })
+
+  it('does not pause an acknowledged same-file successor when the prior viewing ended during advance', async () => {
+    const viewing = { titleKind: 'episode' as const, titleId: 'a'.repeat(21) }
+    const media = { kind: 'video' as const, publicId: 'shared-video', viewing }
+    const h = controlledServer({ media, viewing: { generation: 'original', previousGeneration: null, cancelled: false } })
+    const advancing = requestPlayback({
+      action: 'advance-episode',
+      requestId: crypto.randomUUID(),
+      incarnationId: endpoint.incarnationId,
+      sourceGeneration: 'original',
+      sourceEpisodeId: viewing.titleId,
+      sourceVideoId: media.publicId,
+      targetEpisodeId: 'b'.repeat(21),
+      targetVideoId: media.publicId,
+      naturalEnd: false
+    })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    const naturalEndPause = requestPlayback({
+      action: 'pause-video-at-end',
+      incarnationId: endpoint.incarnationId,
+      videoId: media.publicId,
+      viewing,
+      generation: 'original'
+    })
+    h.replace({
+      media: { ...media, viewing: { ...viewing, titleId: 'b'.repeat(21) } },
+      viewing: { generation: 'new', previousGeneration: 'original', cancelled: false }
+    })
+    h.settle(0)
+    h.publish()
+    await advancing
+    await naturalEndPause
+
+    expect(h.requests).toHaveLength(1)
+    expect(posts('/api/session/control')).toHaveLength(0)
+  })
+
+  it('cancels the current viewing while another control waits and ignores an older same-revision cancellation flag', async () => {
+    const viewing = { titleKind: 'episode' as const, titleId: 'a'.repeat(21) }
+    const media = { kind: 'video' as const, publicId: 'shared-video', viewing }
+    const h = controlledServer({ media, viewing: { generation: 'original', previousGeneration: null, cancelled: false } })
+    const reply = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, body, config) => {
+      if (path !== '/api/session/advance') return reply(path, body, config)
+      const pending = h.client.getQueryData<PlaybackSnapshotResource>(PLAYBACK_SESSION_KEY)!
+      return { data: { data: { ...pending, viewing: { ...pending.viewing, cancelled: true } } } }
+    })
+    const pausing = requestPlayback({ action: 'pause' })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+
+    const uncancelled = h.client.getQueryData<PlaybackSnapshotResource>(PLAYBACK_SESSION_KEY)!
+    await requestPlayback({
+      action: 'cancel-episode-advance',
+      requestId: crypto.randomUUID(),
+      incarnationId: endpoint.incarnationId,
+      sourceGeneration: 'original',
+      sourceEpisodeId: viewing.titleId,
+      sourceVideoId: media.publicId
+    })
+    h.receive(uncancelled)
+    expect(h.client.getQueryData<PlaybackSnapshotResource>(PLAYBACK_SESSION_KEY)?.viewing?.cancelled).toBe(true)
+    expect(h.requests).toHaveLength(1)
+    h.settle(0, 'paused')
+    h.publish()
+    await pausing
+  })
+
+  it('routes a natural-end pause for the matching viewing through the normal pause command', async () => {
+    const viewing = { titleKind: 'episode' as const, titleId: 'a'.repeat(21) }
+    const media = { kind: 'video' as const, publicId: 'shared-video', viewing }
+    const h = controlledServer({ media, viewing: { generation: 'original', previousGeneration: null, cancelled: false } })
+    const pause = requestPlayback({
+      action: 'pause-video-at-end',
+      incarnationId: endpoint.incarnationId,
+      videoId: media.publicId,
+      viewing,
+      generation: 'original'
+    })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toEqual({ action: 'pause', expectedRevision: 1, incarnationId: endpoint.incarnationId, requestId: expect.any(String) })
+    h.settle(0, 'paused')
+    h.publish()
+    await pause
   })
 
   it('collapses seeks committed while an earlier intent executes into the latest position', async () => {

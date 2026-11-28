@@ -21,6 +21,7 @@ import {
   requestPlayback,
   type PlaybackIntent
 } from '@/features/session/services/playback-execution'
+import { useTvEpisodeShow } from '@/shared/api-client/gen/endpoints'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
 import { useVideoPresentation } from '../stores/video-presentation-store'
@@ -33,6 +34,7 @@ import { CinemaButton } from './CinemaControls'
 import { formatVideoTime } from '../utils/video-time'
 import { CinemaSettings } from './CinemaSettings'
 import { CinemaTimeline } from './CinemaTimeline'
+import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
 
 const Overlay = styled(DialogPrimitive.Content)`
   position: fixed;
@@ -200,10 +202,63 @@ function remotePlaybackStatus(
   return 'Paused on the selected destination'
 }
 
+interface EpisodePresentation {
+  generation: string
+  episodeId: string
+  advanced: boolean
+  videoId: string
+}
+
+function useAdvancedEpisode(
+  snapshot: ReturnType<typeof usePlaybackSession>['snapshot'],
+  initialVideoId: string
+) {
+  const [state, setState] = useState<{ initialVideoId: string; episode: EpisodePresentation }>()
+  const remembered = state?.initialVideoId === initialVideoId ? state.episode : undefined
+  const media = snapshot?.media
+  const viewing = snapshot?.viewing
+  let episode = remembered
+  if (viewing?.generation && media?.kind === 'video' && media.viewing?.titleKind === 'episode' &&
+    viewing.generation !== remembered?.generation) {
+    const matchesCurrent = remembered
+      ? media.publicId === remembered.videoId && media.viewing.titleId === remembered.episodeId
+      : media.publicId === initialVideoId
+    const follows = remembered && viewing.previousGeneration === remembered.generation
+    if (matchesCurrent || follows) {
+      episode = { generation: viewing.generation, episodeId: media.viewing.titleId, videoId: media.publicId, advanced: Boolean(remembered?.advanced || follows) }
+      setState({ initialVideoId, episode })
+    }
+  }
+
+  return episode
+}
+
+interface EpisodeDuration {
+  videoId: string
+  seconds: number
+}
+
+function AdvancedEpisodeHeading({ episodeId, videoId, onDuration }: {
+  episodeId: string
+  videoId: string
+  onDuration: (value: EpisodeDuration) => void
+}) {
+  const episode = useTvEpisodeShow(episodeId).data?.data
+  const seconds = episode?.videos.find(video => video.publicId === videoId)?.duration
+  useEffect(() => {
+    if (seconds != null) onDuration({ videoId, seconds })
+  }, [videoId, seconds, onDuration])
+  return (
+    <DialogPrimitive.Title asChild>
+      <MovieTitle textRole="body" text={episode?.name ?? 'Episode'} />
+    </DialogPrimitive.Title>
+  )
+}
+
 export function MoviePlayerOverlay({
   title,
-  videoId,
-  sourceDuration = 0,
+  videoId: initialVideoId,
+  sourceDuration: initialSourceDuration = 0,
   startSeconds = 0,
   onClose
 }: MoviePlayerOverlayProps) {
@@ -217,14 +272,21 @@ export function MoviePlayerOverlay({
     value: number
   } | null>(null)
   const [dismissedResume, setDismissedResume] = useState<string | null>(null)
-  const resumeScope = `${videoId}:${startSeconds}:${title}`
   const [panel, setPanel] = useState<'settings' | 'chapters' | null>(null)
   const [skippingIntro, setSkippingIntro] = useState(false)
   const [idle, setIdle] = useState(false)
   const [fullscreenActive, setFullscreenActive] = useState(false)
   const [focused, setFocused] = useState(false)
   const [activity, setActivity] = useState(0)
+  const [advancedDuration, setAdvancedDuration] = useState<EpisodeDuration>()
   const { snapshot, endpoint, connected } = usePlaybackSession()
+  const episodePresentation = useAdvancedEpisode(snapshot, initialVideoId)
+  const videoId = episodePresentation?.videoId ?? initialVideoId
+  const advancedEpisodeId = episodePresentation?.advanced ? episodePresentation.episodeId : undefined
+  const showingEpisode = episodePresentation !== undefined
+  const resumedAt = episodePresentation?.advanced ? 0 : startSeconds
+  const resumeScope = `${videoId}:${resumedAt}:${title}`
+  const episodeCountdown = useVideoPresentation((state) => state.episodeCountdown)
   const host = useVideoPresentation((state) => state.host)
   const localTime = useVideoPresentation((state) => state.currentTime)
   const localDuration = useVideoPresentation((state) => state.duration)
@@ -249,8 +311,9 @@ export function MoviePlayerOverlay({
     ? snapshot.media.viewing.titleId
     : undefined
   const intros = useVideoIntroSegments(videoId, episodeId)
-  const duration =
-    local && localVideoId === videoId ? localDuration : sourceDuration
+  const duration = local && localVideoId === videoId
+    ? localDuration
+    : videoId === initialVideoId ? initialSourceDuration : (advancedDuration?.videoId === videoId ? advancedDuration.seconds : 0)
   const intro = activeIntroSegment(intros.data, currentTime, duration)
   const displayedTime = (local ? pendingSeekPosition : null) ?? currentTime
   const chapter = information.data?.chapters.find(
@@ -319,10 +382,13 @@ export function MoviePlayerOverlay({
       return
     const parking = host.parentElement
     containerRef.current.appendChild(host)
+    const presentation = useVideoPresentation.getState()
+    if (showingEpisode) presentation.publish({ cinemaAttached: true })
     return () => {
       parking?.appendChild(host)
+      if (showingEpisode) presentation.publish({ cinemaAttached: false })
     }
-  }, [local, localVideoId, videoId, host])
+  }, [local, localVideoId, videoId, host, showingEpisode])
 
   useEffect(() => {
     if (!playing || focused || panel || error || !connected) return
@@ -341,13 +407,15 @@ export function MoviePlayerOverlay({
       document.removeEventListener('fullscreenchange', updateFullscreen)
   }, [])
 
-  const showResume = startSeconds > 0 && dismissedResume !== resumeScope
+  const showResume = resumedAt > 0 && dismissedResume !== resumeScope
   const startOver = () => {
     requestPlayback({ action: 'seek', position: 0 })
       .then(() => setDismissedResume(resumeScope))
       .catch(useVideoPresentation.getState().reportError)
   }
-  const hidden = idle && playing && !intro && !focused && !panel && !error && connected
+  const countdown = local && selected && connected && !snapshot?.transfer &&
+    episodeCountdown?.generation === snapshot?.viewing?.generation ? episodeCountdown : null
+  const hidden = idle && playing && !countdown && !intro && !focused && !panel && !error && connected
   return (
     <Dialog open>
       <Overlay
@@ -442,12 +510,16 @@ export function MoviePlayerOverlay({
           >
             <X size={20} />
           </CinemaButton>
-          <DialogPrimitive.Title asChild>
-            <MovieTitle textRole="body" text={title} />
-          </DialogPrimitive.Title>
+          {advancedEpisodeId ? (
+            <AdvancedEpisodeHeading episodeId={advancedEpisodeId} videoId={videoId} onDuration={setAdvancedDuration} />
+          ) : (
+            <DialogPrimitive.Title asChild>
+              <MovieTitle textRole="body" text={title} />
+            </DialogPrimitive.Title>
+          )}
           {showResume ? (
             <ResumeControls aria-label="Playback resume">
-              <ContentText textRole="caption" text={`Resumed at ${formatVideoTime(startSeconds)}`} element="span" />
+              <ContentText textRole="caption" text={`Resumed at ${formatVideoTime(resumedAt)}`} element="span" />
               <Button variant="ghost" size="sm" disabled={disabled} onClick={startOver}>
                 Start Over
               </Button>
@@ -469,6 +541,7 @@ export function MoviePlayerOverlay({
           ) : null}
         </VideoContainer>
         <Console data-cinema-chrome>
+          {countdown ? <EpisodeAutoplayNotice countdown={countdown} /> : null}
           {intro ? (
             <Button
               disabled={disabled || skippingIntro || (local && pendingSeekPosition !== null)}

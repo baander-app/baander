@@ -14,11 +14,13 @@ export interface VideoPresentation extends VideoPresentationSettings {
   videoId: string
   viewing: PlaybackViewingContextResource | null
   host: HTMLDivElement | null
+  cinemaAttached: boolean
   duration: number
   currentTime: number
   pendingSeekPosition: number | null
   state: string | null
   error: string | null
+  episodeCountdown: { generation: string; title: string; seconds: number; cancel: () => void } | null
   select: (videoId: string, viewing?: PlaybackViewingContextResource) => void
   publish: (
     values: Partial<
@@ -43,11 +45,13 @@ export const useVideoPresentation = create<VideoPresentation>()(
       videoId: '',
       viewing: null,
       host: null,
+      cinemaAttached: false,
       duration: 0,
       currentTime: 0,
       pendingSeekPosition: null,
       state: null,
       error: null,
+      episodeCountdown: null,
       select: (videoId, viewing) =>
         set((state) => {
           if (state.videoId === videoId) return { error: null, viewing: viewing ?? null }
