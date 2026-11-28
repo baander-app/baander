@@ -18,6 +18,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEpisodeEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\TvSeasonEntity;
 use App\Library\Application\Port\LibraryFileAvailabilityInterface;
 use InvalidArgumentException;
+use PDO;
 
 final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 {
@@ -219,7 +220,9 @@ final readonly class IntroDecisionStore implements IntroDecisionStoreInterface
 
             return ['placement' => $placement, 'intervals' => $this->introSegmentsForPlacement($placement->placementId)];
         };
-        if ($this->connection->isTransactionActive()) {
+        // Caller-owned native transactions can exist outside DBAL's nesting counter.
+        $native = $this->connection->getNativeConnection();
+        if ($this->connection->isTransactionActive() || ($native instanceof PDO && $native->inTransaction())) {
             return $read();
         }
 

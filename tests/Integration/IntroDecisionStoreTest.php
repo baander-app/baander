@@ -16,6 +16,7 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Tools\DsnParser;
 use InvalidArgumentException;
+use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Process\Process;
@@ -141,6 +142,23 @@ final class IntroDecisionStoreTest extends TestCase
             self::assertNull($store->forPlayback(new PublicId($this->episodePublic), new PublicId($this->videoPublic), LibraryReadScope::unrestricted()));
         } finally {
             $other->close();
+        }
+    }
+
+    public function testPlaybackReadPreservesAnExternallyOwnedTransaction(): void
+    {
+        self::assertTrue($this->store->saveManual($this->decision('manual')));
+        $native = $this->connection->getNativeConnection();
+        self::assertInstanceOf(PDO::class, $native);
+        $native->beginTransaction();
+        try {
+            $this->connection->fetchOne('SELECT 1');
+            self::assertFalse($this->connection->isTransactionActive());
+            $result = $this->store->forPlayback(new PublicId($this->episodePublic), new PublicId($this->videoPublic), LibraryReadScope::unrestricted());
+            self::assertNotNull($result);
+            self::assertTrue($native->inTransaction());
+        } finally {
+            $native->rollBack();
         }
     }
 
