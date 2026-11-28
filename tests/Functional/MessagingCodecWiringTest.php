@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Catalog\Application\Command\BatchExtractCoversCommand;
+use App\Catalog\Application\Command\RunIntroAnalysisInlineCommand;
 use App\Catalog\Application\Message\DrainAlbumMatchesMessage;
+use App\Catalog\Application\Message\DrainIntroAnalysisMessage;
 use App\Catalog\Application\Message\DrainVideoMatchesMessage;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
 use App\Library\Application\Command\ScanLibraryCommand;
@@ -51,6 +53,8 @@ final class MessagingCodecWiringTest extends KernelTestCase
         $id = Uuid::generate();
         $messages = [
             new BatchExtractCoversCommand(),
+            new RunIntroAnalysisInlineCommand($id, Uuid::generate()),
+            new DrainIntroAnalysisMessage(),
             new DrainAlbumMatchesMessage('0199bf3c-8a00-7000-8000-c4a1d0000001', 2),
             new DrainVideoMatchesMessage(),
             new RefreshVideoMatchMessage(VideoKind::Movie, $id, Uuid::v7(), new \DateTimeImmutable('2026-11-28T12:00:00Z')),
@@ -78,7 +82,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new PrepareTimelinePreview('/media/movies/film.mkv', 'film-preview', 5400.5, 12.5, str_repeat('a', 64), 0),
         ];
 
-        self::assertCount(26, $messages);
+        self::assertCount(28, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);
