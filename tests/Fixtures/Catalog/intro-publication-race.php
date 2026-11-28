@@ -10,12 +10,16 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
 
-$connection = ArtistImportIdentityRace::connect($argv[1], $argv[1] . '_publication');
+$arguments = $_SERVER['argv'] ?? [];
+if (count($arguments) !== 4) {
+    throw new InvalidArgumentException('Expected a schema, claim and placement link.');
+}
+[, $schema, $encodedClaim, $link] = $arguments;
+$connection = ArtistImportIdentityRace::connect($schema, $schema . '_publication');
 $manager = ArtistImportIdentityRace::entityManager($connection);
 $decisions = new IntroDecisionStore($manager, new LibraryFileAvailability(new LibraryFileIndexRepository($manager)));
 $runs = new DbalIntroAnalysisRuns($connection, $decisions);
-$claim = json_decode($argv[2], true, flags: JSON_THROW_ON_ERROR);
-$link = $argv[3];
+$claim = json_decode($encodedClaim, true, flags: JSON_THROW_ON_ERROR);
 echo "ready\n";
 $finished = $runs->finish($claim, ['version' => 'race', 'hashes' => [$link => 'original']], true, [
     $link => ['source' => 'fingerprint', 'startMs' => 10000, 'endMs' => 60000],

@@ -375,7 +375,8 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
         $migration = new Version20261128170000($this->connection, new NullLogger());
         $migration->up(new Schema());
         foreach ($migration->getSql() as $query) {
-            if (str_starts_with(ltrim($query->getStatement()), 'CREATE TABLE')) {
+            $statement = $query->getStatement() |> ltrim(...);
+            if (str_starts_with($statement, 'CREATE TABLE')) {
                 $this->connection->executeStatement($query->getStatement());
             }
         }
