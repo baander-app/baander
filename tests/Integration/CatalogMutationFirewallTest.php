@@ -356,7 +356,7 @@ final class CatalogMutationFirewallTest extends TestCase
         self::assertSame('scanning', $claim['scan_status']);
         self::assertSame('scan', $claim['claim_kind']);
         self::assertIsString($claim['claim_id']);
-        $expiresAt = new \DateTimeImmutable((string) $claim['claim_expires_at']);
+        $expiresAt = new DateTimeImmutable((string) $claim['claim_expires_at']);
         $lease = $expiresAt->getTimestamp() - time();
         self::assertGreaterThan(self::CLAIM_LEASE_SECONDS - 60, $lease, 'The claim lapses fifteen minutes after the scan was queued.');
         self::assertLessThanOrEqual(self::CLAIM_LEASE_SECONDS, $lease);
@@ -1230,7 +1230,7 @@ final class CatalogMutationFirewallTest extends TestCase
     {
         $managed = $this->manager->find(LibraryEntity::class, $library->getId());
         self::assertInstanceOf(LibraryEntity::class, $managed);
-        $this->manager->persist(new UserLibraryAccessEntity($user, $managed, new \DateTimeImmutable()));
+        $this->manager->persist(new UserLibraryAccessEntity($user, $managed, new DateTimeImmutable()));
         $this->manager->flush();
     }
 
@@ -1256,7 +1256,7 @@ final class CatalogMutationFirewallTest extends TestCase
         $library = new LibraryEntity('Catalog mutation ' . $suffix, self::SEED_SLUG_PREFIX . $suffix, $root, 'music', 'local');
         $this->persist($library);
         if ($member !== null) {
-            $this->manager->persist(new UserLibraryAccessEntity($member, $library, new \DateTimeImmutable()));
+            $this->manager->persist(new UserLibraryAccessEntity($member, $library, new DateTimeImmutable()));
         }
         $this->manager->flush();
 
