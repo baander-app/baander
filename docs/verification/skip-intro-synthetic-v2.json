@@ -6,10 +6,10 @@
     "detectorVersion": "intro-chromaprint-v3",
     "fingerprintVersion": "chromaprint-algorithm-1-v1",
     "detectorSourceSha256": {
-        "src/Catalog/Application/Intro/IntroDetector.php": "1a4bbf744ad444f86ddaac8911e71a496e5afd6bbc914e4d6995f71b04afc0b0",
+        "src/Catalog/Application/Intro/IntroDetector.php": "a46a8b068375cf590055f88bdb4341657dcc5abbfce58bf20c2cae543f05dcd1",
         "src/Catalog/Application/Intro/EpisodeChapterOwnership.php": "f914a72e24b6d96bcb580e91df1e657cb3add5d06050923fcd9e17107c2aacca",
         "src/Catalog/Application/Intro/AudioFingerprint.php": "99e1b13c53f168c349a140b18d8a94b8346ef2f612768cc3bfc1d2c651622a10",
-        "src/Catalog/Application/Intro/FingerprintMatcher.php": "141d712858c173f9b742d79337bc6cddeb809ff33baacd171722725ccf84d5ba",
+        "src/Catalog/Application/Intro/FingerprintMatcher.php": "b409a6f747a71a0b836704c43950bbc4252438552e034f3f3c9c41392a782852",
         "src/Catalog/Infrastructure/Intro/TranscodeIntroAudioExtractor.php": "9e4ad5df42b431dde126595ebbfa05df8022f274b423b8a81910ad76545fb40d",
         "src/Transcode/Infrastructure/FFmpeg/RawAudioFingerprintAdapter.php": "baa752139fde37c8c636585d863bab631be0ec5325d5b785ad22cc7531fda8c4"
     },
