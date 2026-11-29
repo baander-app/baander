@@ -27,8 +27,19 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
             example: 'headphones',
             default: 'custom',
         ),
-        'payload' => new OA\Schema(description: 'Complete versioned EQ settings; at most 16,384 compact JSON bytes. Omit to preserve the existing partial-write behavior.', nullable: true, allOf: [new EqSettingsSchema()]),
-        'archivedLegacyPayload' => new OA\Schema(description: 'Explicitly archive a historical unversioned profile object or empty array. Mutually exclusive with payload and recoveryKey; schemaVersion is forbidden.', nullable: true, anyOf: [new OA\Schema(type: 'object', not: new OA\Schema(required: ['schemaVersion'])), new OA\Schema(type: 'array', items: new OA\Schema(), maxItems: 0)]),
+        'payload' => new OA\Schema(
+            description: 'Complete versioned EQ settings; at most 16,384 compact JSON bytes. Omit to preserve the existing partial-write behavior.',
+            nullable: true,
+            allOf: [new EqSettingsSchema()],
+        ),
+        'archivedLegacyPayload' => new OA\Schema(
+            description: 'Explicitly archive a historical unversioned profile object or empty array. Mutually exclusive with payload and recoveryKey; schemaVersion is forbidden.',
+            nullable: true,
+            anyOf: [
+                new OA\Schema(type: 'object', not: new OA\Schema(required: ['schemaVersion'])),
+                new OA\Schema(type: 'array', items: new OA\Schema(), maxItems: 0),
+            ],
+        ),
         'recoveryKey' => new OA\Schema(type: 'string', format: 'uuid', nullable: true),
         'deviceId' => new OA\Schema(
             description: 'Client audio-output token, independent of database identity',

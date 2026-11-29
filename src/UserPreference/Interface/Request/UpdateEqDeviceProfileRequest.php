@@ -36,7 +36,15 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
             maxLength: UserPreferenceLimits::EQ_DEVICE_ID_LENGTH,
             default: null,
         ),
-        'payload' => new OA\Schema(description: 'Complete versioned settings or an existing unversioned legacy payload; at most 16,384 compact JSON bytes.', nullable: true, anyOf: [new EqSettingsSchema(), new OA\Schema(type: 'object', not: new OA\Schema(required: ['schemaVersion'])), new OA\Schema(type: 'array', items: new OA\Schema())]),
+        'payload' => new OA\Schema(
+            description: 'Complete versioned settings or an existing unversioned legacy payload; at most 16,384 compact JSON bytes.',
+            nullable: true,
+            anyOf: [
+                new EqSettingsSchema(),
+                new OA\Schema(type: 'object', not: new OA\Schema(required: ['schemaVersion'])),
+                new OA\Schema(type: 'array', items: new OA\Schema()),
+            ],
+        ),
         'baselineRevision' => new OA\Schema(type: 'integer', nullable: true, minimum: 1),
         'sortOrder' => new OA\Schema(
             type: 'integer',

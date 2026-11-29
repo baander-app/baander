@@ -57,14 +57,14 @@ describe('AudioSystemPanel', () => {
       expect(screen.getByText(value)).toBeInTheDocument()
     }
     expect(screen.queryByText('Analysis Worker')).not.toBeInTheDocument()
-    expect(screen.queryByText('Analysis unavailable in passive mode')).not.toBeInTheDocument()
+    expect(screen.queryByText('Audio processing is unavailable in passive mode. Settings are retained.')).not.toBeInTheDocument()
   })
 
   it('shows unavailable metrics in passive mode while keeping real pipeline and context status', () => {
     getSystemInfo.mockReturnValue({ ...system, passive: true })
     render(<AudioSystemPanel />)
 
-    expect(screen.getByText('Analysis unavailable in passive mode')).toBeInTheDocument()
+    expect(screen.getByText('Audio processing is unavailable in passive mode. Settings are retained.')).toBeInTheDocument()
     expect(screen.getAllByText('—')).toHaveLength(5)
     expect(getAnalysisData).not.toHaveBeenCalled()
     expect(screen.getByText('Audio Source')).toBeInTheDocument()
@@ -83,7 +83,7 @@ describe('AudioSystemPanel', () => {
 
     act(() => { vi.advanceTimersByTime(250) })
 
-    expect(screen.getByText('Analysis unavailable in passive mode')).toBeInTheDocument()
+    expect(screen.getByText('Audio processing is unavailable in passive mode. Settings are retained.')).toBeInTheDocument()
     expect(screen.getAllByText('—')).toHaveLength(5)
     expect(screen.queryByText('50.0%')).not.toBeInTheDocument()
     expect(getAnalysisData).toHaveBeenCalledTimes(1)
