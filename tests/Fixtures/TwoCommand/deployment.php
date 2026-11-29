@@ -6,13 +6,16 @@ use App\Auth\Domain\Event\UserRegistered;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
+use App\Catalog\Domain\Model\VideoPlacement;
 use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\MovieVideoEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoPlacementEntity;
 use App\Kernel;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
 use App\Media\Infrastructure\Doctrine\Entity\ImageEntity;
 use App\Scheduler\Infrastructure\Doctrine\DoctrineSchedulerManualOccurrenceRecorder;
 use App\Shared\Application\DTO\DeploymentProfile;
@@ -246,6 +249,7 @@ function verifySubtitles(string $master, array $playback): array
     preg_match_all('/^#EXT-X-MEDIA:TYPE=SUBTITLES,[^\r\n]+/m', $master, $matches);
     ensure(count($matches[0]) === 3, 'Ready master must expose all three independent subtitle tracks.');
     $evidence = [];
+    $subtitleDeadline = microtime(true) + 30;
     foreach ($matches[0] as $line) {
         preg_match('/URI="([^"]+)"/', $line, $uri);
         ensure(isset($uri[1]), 'Subtitle rendition omitted URI.');
@@ -259,8 +263,23 @@ function verifySubtitles(string $master, array $playback): array
         ensure(isset($duration[1]) && abs((float) $duration[1] - $remaining) < .05, 'Full subtitle resource advertises the wrong timeline duration.');
         preg_match('~^([^#\r\n][^\r\n]*)~m', $playlist->body, $resource);
         ensure(isset($resource[1]), 'Subtitle playlist omitted its resource.');
-        $vtt = new HttpExchange(url($resource[1]), [])->complete();
-        ensure($vtt->status() === 200 && str_starts_with($vtt->body, 'WEBVTT'), 'Published subtitle is not a complete WebVTT resource.');
+        $pendingResponses = 0;
+        do {
+            $remainingSeconds = $subtitleDeadline - microtime(true);
+            ensure($remainingSeconds > 0, 'Subtitle preparation exceeded its readiness deadline.');
+            $vtt = new HttpExchange(url($resource[1]), [])->complete(min(5, $remainingSeconds));
+            if ($vtt->status() !== 503) {
+                break;
+            }
+            $pending = json_decode($vtt->body, true, flags: JSON_THROW_ON_ERROR);
+            ensure(($pending['error']['details']['reason'] ?? null) === 'subtitle_preparation_pending', 'Subtitle request returned an unrelated service failure.');
+            $retryAfter = $vtt->header('Retry-After');
+            ensure($retryAfter !== null && ctype_digit($retryAfter) && (int) $retryAfter > 0, 'Pending subtitle omitted its retry interval.');
+            ensure(microtime(true) + (int) $retryAfter < $subtitleDeadline, 'Subtitle preparation exceeded its readiness deadline.');
+            ++$pendingResponses;
+            usleep((int) $retryAfter * 1_000_000);
+        } while (true);
+        ensure($vtt->status() === 200 && str_starts_with($vtt->body, 'WEBVTT'), 'Published subtitle is not a complete WebVTT resource: HTTP ' . $vtt->status() . '.');
         $expected = ['s2' => 'Dialogue', 's3' => 'Forced', 's4' => 'Unlabelled'][$key] ?? null;
         ensure($expected !== null && str_contains($vtt->body, $expected . ' late'), 'Duplicate or unlabelled subtitle stream was lost or misselected.');
         preg_match('/((?:\d{2}:)?\d{2}:\d{2}\.\d{3}) --> ((?:\d{2}:)?\d{2}:\d{2}\.\d{3})\R' . preg_quote($expected, '/') . ' late/', $vtt->body, $cue);
@@ -277,7 +296,7 @@ function verifySubtitles(string $master, array $playback): array
         $tampered = new HttpExchange(url($resource[1]) . '&generation=999999', [])->complete(5);
         ensure(in_array($tampered->status(), [400, 403, 404], true), 'Altered subtitle signature was accepted.');
         $evidence[$key] = ['url' => url($resource[1]), 'bytes' => strlen($vtt->body), 'duration' => (float) $duration[1],
-            'lateCueStart' => $seconds($cue[1]), 'lateCueEnd' => $seconds($cue[2]), 'tamperedStatus' => $tampered->status()];
+            'lateCueStart' => $seconds($cue[1]), 'lateCueEnd' => $seconds($cue[2]), 'tamperedStatus' => $tampered->status(), 'pendingResponses' => $pendingResponses];
     }
     return $evidence;
 }
@@ -506,12 +525,14 @@ function retainVideoOutput(Connection $db, array $state, array $decoded, string 
         }
     }
     foreach ($decoded['subtitles'] as $key => $subtitle) {
-        $paths[$key] = $runtime['output_directory'] . '/subtitles/' . $key . '/full.vtt';
+        parse_str((string) parse_url($subtitle['url'], PHP_URL_QUERY), $query);
+        ensure(is_string($query['revision'] ?? null) && $query['revision'] !== '', 'Retained subtitle omitted its source revision.');
+        $paths[$key] = $runtime['output_directory'] . '/subtitles/' . $key . '/full-' . hash('sha256', $query['revision']) . '.vtt';
         $urls[$key] = $subtitle['url'];
     }
     foreach ($paths as $kind => $path) {
         $copy = ROOT . '/retained-' . $name . '-' . $kind . '.bin';
-        ensure(is_file($path) && filesize($path) > 0 && copy($path, $copy) && chmod($copy, 0600), 'Cannot retain closed native output.');
+        ensure(is_file($path) && filesize($path) > 0 && copy($path, $copy) && chmod($copy, 0600), 'Cannot retain closed native output for ' . $kind . '.');
         $files[$kind] = ['path' => $path, 'copy' => $copy, 'url' => $urls[$kind]];
     }
     return ['generation' => (int) $decoded['generation'], 'files' => $files];
@@ -543,6 +564,35 @@ function profileSlots(): array
 {
     $profile = DeploymentProfile::fromEnvironment();
     return ['video' => $profile->videoEncoderSlots, 'audio' => $profile->audioEncoderSlots];
+}
+function indexMovieVideo(EntityManagerInterface $manager, MovieEntity $movie, VideoEntity $video): void
+{
+    $library = $movie->getLibrary();
+    $root = realpath($library->getPath());
+    $path = realpath($video->getPath());
+    ensure($root !== false && $path !== false && str_starts_with($path, $root . '/'), 'Fixture video must resolve within its library.');
+    ensure(hash_file('xxh3', $path) === $video->getHash(), 'Fixture video hash must match its indexed bytes.');
+    $placement = VideoPlacement::create(
+        $library->getId(),
+        $video->getId(),
+        substr($path, strlen($root) + 1),
+        [],
+        movieId: $movie->getId(),
+    );
+    $entity = new VideoPlacementEntity($library, $video, $placement->getState());
+    $entity->movie = $movie;
+    $manager->persist($entity);
+    $manager->persist(new LibraryFileIndexEntity(
+        Uuid::v7(),
+        $library->getId(),
+        $path,
+        $video->getHash(),
+        (int) filesize($path),
+        pathinfo($path, PATHINFO_EXTENSION),
+        (int) filemtime($path),
+        new DateTimeImmutable(),
+        true,
+    ));
 }
 /** One more administrator signed in to the web app, whose video sessions get jobs of their own. */
 function drillOwner(EntityManagerInterface $manager, string $project, string $name, ClientEntity $firstParty): StreamClient
@@ -690,6 +740,7 @@ if ($mode === 'prepare') {
     $image = new ImageEntity('two-command/cover.png', 'png', 'image/png', new PublicId(), (int) filesize($imageRoot . '/cover.png'), 640, 480, 'album');
     $image->setAlbum($album);
     foreach ([$library, $movies, $album, $song, $video, $movie, $movieVideo, $image] as $entity) { $manager->persist($entity); }
+    indexMovieVideo($manager, $movie, $video);
     $cost = null;
     if (getenv('BAANDER_TEST_MEDIA_COST') === '1') {
         // Cost sources are generated here so no measured window includes their encoding.
@@ -723,6 +774,7 @@ if ($mode === 'prepare') {
             $costTracks[$name] = (string) $costSong->getPublicId();
         }
         foreach ([$costVideo, $costMovie, new MovieVideoEntity($costMovie, $costVideo)] as $entity) { $manager->persist($entity); }
+        indexMovieVideo($manager, $costMovie, $costVideo);
         $cost = ['video' => (string) $costVideo->getPublicId(), 'videoSeconds' => COST_VIDEO_SECONDS, 'videoFrameRate' => 30, 'tracks' => $costTracks, 'trackSeconds' => COST_TRACK_SECONDS];
     }
     $load = null;
@@ -741,6 +793,7 @@ if ($mode === 'prepare') {
         $loadVideo->setFramerate((int) round($loadProbe->framerate));
         $loadMovie = new MovieEntity(new PublicId(), $movies, 'Two command load playback');
         foreach ([$loadVideo, $loadMovie, new MovieVideoEntity($loadMovie, $loadVideo)] as $entity) { $manager->persist($entity); }
+        indexMovieVideo($manager, $loadMovie, $loadVideo);
         $loadTracks = [];
         foreach (range(0, 15) as $index) {
             $path = '/media/source/load-track-' . $index . '.flac';
@@ -769,9 +822,15 @@ if ($mode === 'prepare') {
     $result = state();
 } elseif ($mode === 'absent') {
     $state = state(); $auth = $client();
+    $started = microtime(true);
     $video = twoCommandExchange($auth, '/api/transcode/sessions/', 'POST', ['requestId' => $state['requestId'], 'videoId' => $state['video'], 'qualityTier' => '360p']);
     $video->complete(15);
-    ensure($video->status() === 503 && $video->header('Retry-After') === '2', 'Missing worker did not refuse video within its bound.');
+    ensure($video->status() === 503 && $video->header('Retry-After') === '2', sprintf(
+        'Missing worker did not refuse video within its bound: HTTP %d, Retry-After %s, %.3f seconds.',
+        $video->status(),
+        $video->header('Retry-After') ?? 'absent',
+        microtime(true) - $started,
+    ));
     // Its sixty-second application deadline needs a client deadline above sixty.
     $endpoint = BASE . '/api/stream/track?id=' . $state['track'] . '&format=mp3&bitrate=64000';
     $handle = curl_init($endpoint);
