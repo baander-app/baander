@@ -71,12 +71,12 @@ async function selectSubtitle(page: Page, player: Locator, label: string, before
 }
 
 test('long movie controls recover to sustained picture and audio @firefox', async ({ browser, baseURL }, testInfo) => {
-  test.setTimeout(720_000)
   test.slow()
   if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
   const characterize = process.env.BAANDER_RECOVERY_CHARACTERIZE === '1'
   const timeout = Number(process.env.BAANDER_RECOVERY_TIMEOUT_MS ?? 90_000)
   if (!Number.isFinite(timeout) || timeout < 12_000) throw new Error('Recovery timeout must be at least 12000 ms.')
+  test.setTimeout(8 * timeout + 360_000)
   const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
   const run = `movie-recovery-${Date.now()}`
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
@@ -193,13 +193,22 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
       seekWithTimeline(page, player, manifest.recovery.seekTarget, manifest.recovery.duration, commit))
     await measure('quality-480', { ...target(0, 480), continuing: true }, commit =>
       selectQuality(page, player, '480p', commit))
-    await measure('seek-backward', target(manifest.recovery.backTarget, 480), commit =>
+    await measure('quality-720', { ...target(0, 720), continuing: true }, commit =>
+      selectQuality(page, player, '720p', commit))
+    await measure('seek-backward', target(manifest.recovery.backTarget, 720), commit =>
       seekWithTimeline(page, player, manifest.recovery.backTarget, manifest.recovery.duration, commit))
-    await measure('seek-subtitle-target', target(manifest.recovery.seekTarget, 480), commit =>
+    await measure('seek-subtitle-target', target(manifest.recovery.seekTarget, 720), commit =>
       seekWithTimeline(page, player, manifest.recovery.seekTarget, manifest.recovery.duration, commit))
-    await measure('burn-in-on', { ...target(0, 480, true), continuing: true }, commit =>
+    await measure('burn-in-on', { ...target(0, 720, true), continuing: true }, commit =>
       selectSubtitle(page, player, manifest.recovery.subtitleLabel, commit))
-    await measure('burn-in-off', { ...target(0, 480), continuing: true }, commit =>
+    await measure('seek-inside-burn-in', target(manifest.recovery.seekTarget, 720, true), commit =>
+      seekWithTimeline(page, player, manifest.recovery.seekTarget, manifest.recovery.duration, commit))
+    await expect.poll(async () => {
+      const frame = (await readRecoveryObservation(page)).frames.at(-1)
+      return frame?.subtitle === true && frame.sourceTime >= manifest.recovery.cueStart
+        && frame.sourceTime < manifest.recovery.cueEnd - 1
+    }, { timeout: 4000, message: 'Burn-in must still be visible when Off is selected.' }).toBe(true)
+    await measure('burn-in-off', { ...target(0, 720), continuing: true }, commit =>
       selectSubtitle(page, player, 'Off', commit))
   } catch (error) {
     failures.push(error)

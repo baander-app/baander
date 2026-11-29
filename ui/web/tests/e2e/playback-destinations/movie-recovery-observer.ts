@@ -6,6 +6,7 @@ export interface RecoveryFrame {
   sourceTime: number
   height: number
   marker: 'blue' | 'red' | 'unknown'
+  band: number | null
   subtitle: boolean
 }
 
@@ -45,6 +46,7 @@ export async function installRecoveryObserver(page: Page) {
     const audioContext = new AudioContext()
     const analyser = audioContext.createAnalyser()
     analyser.fftSize = 4096
+    analyser.smoothingTimeConstant = 0
     const source = audioContext.createMediaElementSource(video)
     const output = audioContext.createGain()
     output.gain.value = 0
@@ -53,7 +55,7 @@ export async function installRecoveryObserver(page: Page) {
     output.connect(audioContext.destination)
     await audioContext.resume()
     const canvas = document.createElement('canvas')
-    canvas.width = 1
+    canvas.width = 9
     canvas.height = 1
     const pixels = canvas.getContext('2d', { willReadFrequently: true })!
     const observation: RecoveryObservation = {
@@ -82,21 +84,31 @@ export async function installRecoveryObserver(page: Page) {
       },
     }
     window.movieRecoveryProbe = probe
-    const samplePixel = (x: number, y: number) => {
-      pixels.drawImage(video, x * video.videoWidth / 3840, y * video.videoHeight / 2160, 1, 1, 0, 0, 1, 1)
-      return pixels.getImageData(0, 0, 1, 1).data
-    }
+    const samplePixel = (x: number, y: number, column: number) =>
+      pixels.drawImage(video, x * video.videoWidth / 3840, y * video.videoHeight / 2160, 1, 1, column, 0, 1, 1)
     let callback = 0
     const frame: VideoFrameRequestCallback = (at, metadata) => {
       try {
-        const marker = samplePixel(32, 32)
-        const subtitle = samplePixel(420, 250)
+        samplePixel(32, 32, 0)
+        samplePixel(420, 250, 1)
+        for (let bit = 0; bit < 7; bit++) samplePixel(288 + 64 * bit, 32, bit + 2)
+        const colors = pixels.getImageData(0, 0, canvas.width, 1).data
+        let band: number | null = 0
+        for (let column = 2; column < canvas.width; column++) {
+          const brightness = colors[column * 4]!
+          if (brightness >= 40 && brightness <= 210) {
+            band = null
+            break
+          }
+          band = band * 2 + Number(brightness > 210)
+        }
         observation.frames.push({
           at, localTime: metadata.mediaTime, sourceTime: metadata.mediaTime + probe.origin,
           height: metadata.height,
-          marker: marker[2]! > 140 && marker[0]! < 100 ? 'blue'
-            : marker[0]! > 140 && marker[2]! < 100 ? 'red' : 'unknown',
-          subtitle: subtitle[0]! > 180 && subtitle[1]! > 180 && subtitle[2]! > 180,
+          marker: colors[2]! > 140 && colors[0]! < 100 ? 'blue'
+            : colors[0]! > 140 && colors[2]! < 100 ? 'red' : 'unknown',
+          band,
+          subtitle: colors[4]! > 180 && colors[5]! > 180 && colors[6]! > 180,
         })
         if (observation.frames.length > 4000) observation.frames.shift()
       } catch (error) {
@@ -145,18 +157,27 @@ export interface RecoveryTarget {
   cueEnd: number
 }
 
+function matchesPictureMarker(frame: RecoveryFrame, time: number) {
+  const band = Math.floor(time / 8)
+  const expectedBand = time >= 16 && time < 896 ? 127 : band
+  return frame.band === expectedBand && frame.marker === (band % 2 === 0 ? 'blue' : 'red')
+}
+
 export function stableRecovery(observation: RecoveryObservation, target: RecoveryTarget) {
   let first: RecoveryFrame | undefined
   let previous: RecoveryFrame | undefined
   let landed = false
   let sawSubtitle = target.subtitle !== true
   for (const frame of observation.frames) {
-    const phase = ((frame.sourceTime % 16) + 16) % 16
-    const expectedMarker = phase < 8 ? 'blue' : 'red'
     const expectedSubtitle = target.subtitle === true
       && frame.sourceTime >= target.cueStart && frame.sourceTime < target.cueEnd
-    const badFrame = frame.marker !== expectedMarker
-      || frame.subtitle !== expectedSubtitle
+    const markerMatches = matchesPictureMarker(frame, frame.sourceTime - 0.05)
+      || matchesPictureMarker(frame, frame.sourceTime + 0.05)
+    const subtitleTransition = target.subtitle === true && (
+      Math.abs(frame.sourceTime - target.cueStart) < 0.05 || Math.abs(frame.sourceTime - target.cueEnd) < 0.05
+    )
+    const badFrame = !markerMatches
+      || (!subtitleTransition && frame.subtitle !== expectedSubtitle)
       || (target.height !== undefined && frame.height !== target.height)
     if (landed && previous && frame.sourceTime - previous.sourceTime > (frame.at - previous.at) / 1000 + 0.25) {
       return null
@@ -182,7 +203,7 @@ export function stableRecovery(observation: RecoveryObservation, target: Recover
     const stableStart = first
     const samples = observation.audio.filter(sample => sample.at >= stableStart.at && sample.at <= frame.at)
     const validAudio = samples.every(sample => {
-      const markerFrequency = sample.sourceTime % 16 < 8 ? 440 : 880
+      const markerFrequency = 400 + Math.floor(sample.sourceTime / 8) * 70
       const distanceToSwitch = Math.min(sample.sourceTime % 8, 8 - sample.sourceTime % 8)
       return distanceToSwitch < 0.15 || (sample.rms > 0.001 && Math.abs(sample.frequency - markerFrequency) < 35)
     })
