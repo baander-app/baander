@@ -242,6 +242,15 @@ client can verify negotiation and stale-command handling, but cannot replace a
 physical result. The [destination guide](playback-destinations.md) documents the
 existing browser coordination checks.
 
+The delivery request reports whether the receiver can render the selected track
+in `subtitleRendererSupported`. Coordination stores one `subtitle-rendering`
+capability for the entire endpoint. A receiver that can show WebVTT but cannot
+render ASS must request burn-in for ASS. Leaving the endpoint capability unset
+requests burn-in for each enabled track on that destination. Check the actual
+video operation when exercising a partially capable receiver.
+[Delivery request](../../../src/Media/Interface/Request/DeliveryRequest.php) ·
+[Endpoint registration](../../../src/Session/Interface/Request/RegisterPlaybackEndpointRequest.php)
+
 Run each of these routes independently against the isolated fixture instance:
 
 | Route | Required physical output |
