@@ -9,7 +9,7 @@ $renderSectionNavigation = require __DIR__ . '/section-navigation.php';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
-<main id="main" class="reference-page section-page">
+<main id="main" class="reference-page<?= $sections === [] ? '' : ' section-page' ?>">
   <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
   <article class="manual-article section-page-content" data-pagefind-body>
     <span class="visually-hidden" data-pagefind-meta="label"><?= $escape($reference['label']) ?></span>

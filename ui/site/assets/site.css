@@ -230,19 +230,19 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 .manual-article .section-navigation li { margin: 0; }
 
 @media (min-width: 1280px) {
-  .manual-layout:has(> .section-navigation-desktop) {
+  .manual-layout-sections {
     grid-template-columns: 248px minmax(0, 760px) 192px;
     gap: 32px;
     max-width: 1328px;
   }
-  .manual-layout:has(> .section-navigation-desktop) > .manual-main { grid-column: 2; grid-row: 1; }
-  .section-page:has(> .section-navigation-desktop) {
+  .manual-layout-sections > .manual-main { grid-column: 2; grid-row: 1; }
+  .section-page {
     display: grid;
     grid-template-columns: minmax(0, 760px) 192px;
     gap: 32px;
-    max-width: 1048px;
   }
-  .section-page-wide:has(> .section-navigation-desktop) {
+  .reference-page.section-page { max-width: 1048px; }
+  .section-page.section-page-wide {
     grid-template-columns: minmax(0, 1136px) 192px;
     max-width: 1424px;
   }

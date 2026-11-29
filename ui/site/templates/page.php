@@ -4,7 +4,7 @@ $renderSectionNavigation = require __DIR__ . '/section-navigation.php';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
-<div class="manual-layout">
+<div class="manual-layout<?= $sections === [] ? '' : ' manual-layout-sections' ?>">
   <aside class="chapter-sidebar" aria-label="Manual navigation">
     <section id="manual-search" aria-label="Search manuals">
       <label for="manual-search-input">Search manuals</label>
