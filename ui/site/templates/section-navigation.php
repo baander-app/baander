@@ -9,7 +9,8 @@ return static function (array $sections, Closure $escape, bool $desktop = false)
       <?php if ($desktop): ?><p class="section-navigation-title">On this page</p><?php endif; ?>
       <ul>
         <?php foreach ($sections as $section): ?>
-          <li><a href="#<?= $escape($section['id']) ?>"><?= $escape($section['title']) ?></a></li>
+          <?php $label = $escape($section['title']); ?>
+          <li<?php if (!$desktop): ?> data-label="<?= $label ?>"<?php endif; ?>><a href="#<?= $escape($section['id']) ?>"><?= $label ?></a></li>
         <?php endforeach; ?>
       </ul>
     </nav>

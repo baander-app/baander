@@ -51,6 +51,9 @@ $image = $site['origin'] . SearchMetadata::SOCIAL_IMAGE;
   <?php endif; ?>
   <script src="/assets/site/appearance.js"></script>
   <script src="/assets/site/site-menu.js"></script>
+  <?php if (!empty($sections)): ?>
+    <script src="/assets/site/section-navigation.js" defer></script>
+  <?php endif; ?>
   <?php if (isset($page['script'])): ?>
     <script src="/assets/site/<?= $escape($page['script']) ?>" defer></script>
   <?php endif; ?>

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 import { openMenuPanel } from './site-menu';
 
 const test = base.extend<{ outbound: string[] }>({
@@ -448,6 +448,134 @@ test.describe('section navigation without JavaScript', () => {
     }
   });
 });
+
+async function scrollPastSection(page: Page, id: string) {
+  await page.locator(`[id="${id}"]`).evaluate((target) => {
+    const top = target.getBoundingClientRect().top;
+    const offset = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+    window.scrollBy(0, top - offset + 12);
+  });
+}
+
+test('section navigation follows the reading position in both directions', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/bac/');
+  const initialUrl = page.url();
+  const navigation = page.getByRole('navigation', { name: 'On this page' });
+  const current = navigation.locator('a[aria-current="location"]');
+  await expect(current).toHaveCount(0);
+
+  for (const id of ['integration', 'quality', 'throughput', 'quality']) {
+    await scrollPastSection(page, id);
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveAttribute('href', `#${id}`);
+  }
+  await expect(page).toHaveURL(initialUrl);
+
+  await page.evaluate(() => window.scrollBy(0, 300));
+  await page.setViewportSize({ width: 960, height: 900 });
+  await expect(current).toHaveAttribute('href', '#quality');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(current).toHaveCount(0);
+});
+
+test('section navigation keeps inline links from moving the article when the active label gets heavier', async ({ page }) => {
+  await page.setViewportSize({ width: 500, height: 900 });
+  await page.goto('/typography/');
+  await page.evaluate(() => document.fonts.ready);
+  const navigation = page.getByRole('navigation', { name: 'On this page' });
+  const width = await navigation.locator('ul').evaluate((list) => {
+    const links = [...list.querySelectorAll('a')];
+    const labels = links.reduce((sum, link) => sum + link.getBoundingClientRect().width, 0);
+    const gaps = (links.length - 1) * Number.parseFloat(getComputedStyle(list).columnGap);
+    return Math.ceil(window.innerWidth - list.clientWidth + labels + gaps);
+  });
+  await page.setViewportSize({ width, height: 900 });
+  const before = await navigation.evaluate((element) => element.getBoundingClientRect().height);
+
+  await scrollPastSection(page, 'scripts');
+  await page.evaluate(() => window.scrollBy(0, 150));
+  await expect(navigation.getByRole('link', { name: 'Scripts' })).toHaveAttribute('aria-current', 'location');
+  expect(await navigation.evaluate((element) => element.getBoundingClientRect().height)).toBe(before);
+});
+
+test('section navigation selects native fragments and follows browser history', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const navigation = page.getByRole('navigation', { name: 'On this page' });
+  const current = navigation.locator('a[aria-current="location"]');
+  await page.goto('/deploy/#example-presets');
+  await expect(current).toHaveAttribute('href', '#example-presets');
+  await expect(page.getByRole('heading', { name: 'Example presets compared' })).toBeInViewport();
+
+  await page.goto('/typography/#glyph-forms');
+  await expect(current).toHaveAttribute('href', '#glyph-forms');
+  const rules = navigation.getByRole('link', { name: 'Script rules' });
+  await rules.click();
+  await expect(current).toHaveAttribute('href', '#script-rules');
+  await expect(page).toHaveURL(/#script-rules$/);
+
+  await page.goBack();
+  await expect(current).toHaveAttribute('href', '#glyph-forms');
+  await expect(page).toHaveURL(/#glyph-forms$/);
+  await page.goForward();
+  await expect(current).toHaveAttribute('href', '#script-rules');
+  await expect(page).toHaveURL(/#script-rules$/);
+
+  await scrollPastSection(page, 'scripts');
+  await expect(current).toHaveAttribute('href', '#scripts');
+  await expect(page).toHaveURL(/#script-rules$/);
+  await rules.click();
+  await expect(current).toHaveAttribute('href', '#script-rules');
+  await expect(page.locator('#script-rules')).toBeInViewport();
+});
+
+test('section navigation selects the last section when the page ends before it reaches the reading position', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(manualWithSections);
+  const initialUrl = page.url();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await page.locator('#whats-next').evaluate((target) => (
+    target.getBoundingClientRect().top - Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+  ))).toBeGreaterThan(1);
+  const navigation = page.getByRole('navigation', { name: 'On this page' });
+  await expect(navigation.locator('a[aria-current="location"]')).toHaveAttribute('href', '#whats-next');
+  await expect(page).toHaveURL(initialUrl);
+});
+
+test('section navigation follows the restored reading position after returning from another page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/typography/#glyph-forms');
+  const navigation = page.getByRole('navigation', { name: 'On this page' });
+  const current = navigation.locator('a[aria-current="location"]');
+  await expect(current).toHaveAttribute('href', '#glyph-forms');
+  await scrollPastSection(page, 'script-rules');
+  await expect(current).toHaveAttribute('href', '#script-rules');
+
+  await page.goto('/bac/');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/typography\/#glyph-forms$/);
+  await expect(page.locator('#script-rules')).toBeInViewport();
+  await expect(current).toHaveAttribute('href', '#script-rules');
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`section navigation marks the current link and keyboard focus in ${colorScheme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/typography/#glyph-forms');
+    const navigation = page.getByRole('navigation', { name: 'On this page' });
+    const current = navigation.getByRole('link', { name: 'Glyph forms' });
+    const next = navigation.getByRole('link', { name: 'Script rules' });
+    await expect(current).toHaveAttribute('aria-current', 'location');
+    const activeColor = await current.evaluate((element) => getComputedStyle(element).color);
+    await expect(current).toHaveCSS('border-left-color', activeColor);
+    await expect(current).toHaveCSS('font-weight', '600');
+    await expect(next).not.toHaveCSS('border-left-color', activeColor);
+    await next.focus();
+    await expect(next).toHaveCSS('outline-style', 'solid');
+    await expect(current).toHaveAttribute('aria-current', 'location');
+  });
+}
 
 test('the codec page address from before the rename redirects permanently to /bac/', async ({ page }) => {
   for (const path of ['/baac', '/baac/']) {
