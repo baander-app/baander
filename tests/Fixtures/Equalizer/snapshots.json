@@ -1,0 +1,631 @@
+[
+  {
+    "name": "legacy complete",
+    "value": {
+      "enabled": true,
+      "bands": [
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        }
+      ],
+      "preset": "FLAT",
+      "visualizerMode": "spectrum",
+      "compressionEnabled": false,
+      "compressorThreshold": -24,
+      "compressorRatio": 3,
+      "compressorKnee": 30,
+      "compressorAttack": 3,
+      "compressorRelease": 250,
+      "masterGain": 0,
+      "normalizationEnabled": false,
+      "targetLufs": -14,
+      "stereoEnabled": false,
+      "stereoWidth": 1,
+      "stereoMode": "normal",
+      "crossfeedEnabled": false,
+      "crossfeedPreset": "normal",
+      "loudnessContourEnabled": false,
+      "chainOrder": [
+        "eq",
+        "compressor",
+        "stereo",
+        "crossfeed",
+        "loudness",
+        "masterGain"
+      ]
+    },
+    "complete": true,
+    "kind": "supported"
+  },
+  {
+    "name": "versioned parametric",
+    "value": {
+      "enabled": true,
+      "bands": [
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        }
+      ],
+      "preset": "FLAT",
+      "visualizerMode": "spectrum",
+      "compressionEnabled": false,
+      "compressorThreshold": -24,
+      "compressorRatio": 3,
+      "compressorKnee": 30,
+      "compressorAttack": 3,
+      "compressorRelease": 250,
+      "masterGain": 0,
+      "normalizationEnabled": false,
+      "targetLufs": -14,
+      "stereoEnabled": false,
+      "stereoWidth": 1,
+      "stereoMode": "normal",
+      "crossfeedEnabled": false,
+      "crossfeedPreset": "normal",
+      "loudnessContourEnabled": false,
+      "chainOrder": [
+        "eq",
+        "compressor",
+        "stereo",
+        "crossfeed",
+        "loudness",
+        "masterGain"
+      ],
+      "schemaVersion": 1,
+      "eqMode": "parametric",
+      "preampDb": -4,
+      "filters": [
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        }
+      ]
+    },
+    "complete": true,
+    "kind": "supported"
+  },
+  {
+    "name": "versioned graphic",
+    "value": {
+      "enabled": true,
+      "bands": [
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        }
+      ],
+      "preset": "FLAT",
+      "visualizerMode": "spectrum",
+      "compressionEnabled": false,
+      "compressorThreshold": -24,
+      "compressorRatio": 3,
+      "compressorKnee": 30,
+      "compressorAttack": 3,
+      "compressorRelease": 250,
+      "masterGain": 0,
+      "normalizationEnabled": false,
+      "targetLufs": -14,
+      "stereoEnabled": false,
+      "stereoWidth": 1,
+      "stereoMode": "normal",
+      "crossfeedEnabled": false,
+      "crossfeedPreset": "normal",
+      "loudnessContourEnabled": false,
+      "chainOrder": [
+        "eq",
+        "compressor",
+        "stereo",
+        "crossfeed",
+        "loudness",
+        "masterGain"
+      ],
+      "schemaVersion": 1,
+      "eqMode": "graphic",
+      "preampDb": -4,
+      "filters": []
+    },
+    "complete": true,
+    "kind": "supported"
+  },
+  {
+    "name": "empty",
+    "value": {},
+    "complete": false,
+    "kind": "empty"
+  },
+  {
+    "name": "partial",
+    "value": {
+      "masterGain": 3
+    },
+    "complete": false,
+    "kind": "supported"
+  },
+  {
+    "name": "opaque",
+    "value": {
+      "unknown": "retain"
+    },
+    "complete": false,
+    "kind": "unsupported"
+  },
+  {
+    "name": "future",
+    "value": {
+      "enabled": true,
+      "bands": [
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        }
+      ],
+      "preset": "FLAT",
+      "visualizerMode": "spectrum",
+      "compressionEnabled": false,
+      "compressorThreshold": -24,
+      "compressorRatio": 3,
+      "compressorKnee": 30,
+      "compressorAttack": 3,
+      "compressorRelease": 250,
+      "masterGain": 0,
+      "normalizationEnabled": false,
+      "targetLufs": -14,
+      "stereoEnabled": false,
+      "stereoWidth": 1,
+      "stereoMode": "normal",
+      "crossfeedEnabled": false,
+      "crossfeedPreset": "normal",
+      "loudnessContourEnabled": false,
+      "chainOrder": [
+        "eq",
+        "compressor",
+        "stereo",
+        "crossfeed",
+        "loudness",
+        "masterGain"
+      ],
+      "schemaVersion": 2,
+      "eqMode": "parametric",
+      "preampDb": -4,
+      "filters": [
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        }
+      ]
+    },
+    "complete": false,
+    "kind": "unsupported"
+  },
+  {
+    "name": "invalid frequency",
+    "value": {
+      "enabled": true,
+      "bands": [
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        }
+      ],
+      "preset": "FLAT",
+      "visualizerMode": "spectrum",
+      "compressionEnabled": false,
+      "compressorThreshold": -24,
+      "compressorRatio": 3,
+      "compressorKnee": 30,
+      "compressorAttack": 3,
+      "compressorRelease": 250,
+      "masterGain": 0,
+      "normalizationEnabled": false,
+      "targetLufs": -14,
+      "stereoEnabled": false,
+      "stereoWidth": 1,
+      "stereoMode": "normal",
+      "crossfeedEnabled": false,
+      "crossfeedPreset": "normal",
+      "loudnessContourEnabled": false,
+      "chainOrder": [
+        "eq",
+        "compressor",
+        "stereo",
+        "crossfeed",
+        "loudness",
+        "masterGain"
+      ],
+      "schemaVersion": 1,
+      "eqMode": "parametric",
+      "preampDb": -4,
+      "filters": [
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 0,
+          "gain": -24,
+          "q": 20
+        }
+      ]
+    },
+    "complete": false,
+    "kind": "unsupported"
+  },
+  {
+    "name": "too many filters",
+    "value": {
+      "enabled": true,
+      "bands": [
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        },
+        {
+          "gain": 0,
+          "q": 0.7
+        }
+      ],
+      "preset": "FLAT",
+      "visualizerMode": "spectrum",
+      "compressionEnabled": false,
+      "compressorThreshold": -24,
+      "compressorRatio": 3,
+      "compressorKnee": 30,
+      "compressorAttack": 3,
+      "compressorRelease": 250,
+      "masterGain": 0,
+      "normalizationEnabled": false,
+      "targetLufs": -14,
+      "stereoEnabled": false,
+      "stereoWidth": 1,
+      "stereoMode": "normal",
+      "crossfeedEnabled": false,
+      "crossfeedPreset": "normal",
+      "loudnessContourEnabled": false,
+      "chainOrder": [
+        "eq",
+        "compressor",
+        "stereo",
+        "crossfeed",
+        "loudness",
+        "masterGain"
+      ],
+      "schemaVersion": 1,
+      "eqMode": "parametric",
+      "preampDb": -4,
+      "filters": [
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        },
+        {
+          "enabled": false,
+          "type": "lowshelf",
+          "frequency": 20,
+          "gain": -24,
+          "q": 20
+        }
+      ]
+    },
+    "complete": false,
+    "kind": "unsupported"
+  }
+]

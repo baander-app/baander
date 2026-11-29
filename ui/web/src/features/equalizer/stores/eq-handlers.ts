@@ -6,8 +6,9 @@ import { validateAudioPreferencePayload } from '@/features/settings/audio-prefer
 
 export function registerEqHandlers() {
   mediator.on(SETTINGS_ACTIONS.APPLY_EQ, function eqApplySettingsHandler(payload: unknown) {
-    const { enabled, preset, visualizerMode, bands, ...processing } = validateAudioPreferencePayload(payload)
-    useEqBandsStore.getState().applySettings({ enabled, preset, visualizerMode, bands })
+    const { enabled, preset, visualizerMode, bands, eqMode, preampDb, filters, ...processing } = validateAudioPreferencePayload(payload)
+    useEqBandsStore.getState().applySettings({ enabled, preset, visualizerMode, bands, eqMode, preampDb, filters })
+    Reflect.deleteProperty(processing, 'schemaVersion')
     useEqProcessingStore.getState().applySettings(processing)
   })
 }

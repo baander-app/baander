@@ -16,7 +16,26 @@ export const SETTINGS_ACTIONS = {
   PREFERENCES_LOADED: 'preferences-loaded',
 } as const
 
+export interface ParametricEqFilter {
+  enabled: boolean
+  type: 'peaking' | 'lowshelf' | 'highshelf'
+  frequency: number
+  gain: number
+  q: number
+}
+
+export interface VersionedEqSettings extends SettingsApplyEqPayload {
+  schemaVersion: 1
+  eqMode: 'graphic' | 'parametric'
+  preampDb: number
+  filters: ParametricEqFilter[]
+}
+
 export interface SettingsApplyEqPayload {
+  schemaVersion?: 1
+  eqMode?: 'graphic' | 'parametric'
+  preampDb?: number
+  filters?: ParametricEqFilter[]
   enabled: boolean
   bands: Array<{ gain: number; q: number }>
   preset: EqPresetName

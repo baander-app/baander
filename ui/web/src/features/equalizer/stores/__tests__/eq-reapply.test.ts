@@ -12,7 +12,7 @@ const audio = vi.hoisted(() => ({
   get: vi.fn(), post: vi.fn(),
   available: true,
   processor: {
-    updateEQBands: vi.fn(), setCompression: vi.fn(), setCompressorParams: vi.fn(),
+    updateEQBands: vi.fn(), updateParametricEQ: vi.fn(), setCompression: vi.fn(), setCompressorParams: vi.fn(),
     setMasterGain: vi.fn(), setStereoWidth: vi.fn(), setCrossfeed: vi.fn(),
     setLoudnessContour: vi.fn(), setNormalization: vi.fn(), rebuildChain: vi.fn(),
   },

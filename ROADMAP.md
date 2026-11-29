@@ -577,6 +577,7 @@ explain the intermittent failure.
 
 - [ ] Extend the account's named EQ profiles with complete, versioned processing settings, per-device output assignments, live application of saved edits, and profile import and export. The [implementation plan](docs/plans/2026-11-29-1700-feat-equalizer-profiles-and-output-assignments-plan.md) covers first-load recovery and cross-device playback in eight units.
 - Planning checkpoint, 2026-11-29. Six document reviewers returned no findings. The plan preserves the twelve requirements and seven acceptance examples. The [profile API](src/UserPreference/Interface/Controller/EqDeviceProfileController.php), [web selector](ui/web/src/features/equalizer/components/ProfileSelector.tsx) and [parametric editor](ui/web/src/features/equalizer/components/PEQPanel.tsx) establish the baseline. Implementation, CI and physical output restoration remain open.
+- U1. A shared versioned snapshot records both EQ modes and the full processing chain. Historical settings retain their stored fields. The [contract fixtures](tests/Fixtures/Equalizer/snapshots.json) passed in PHP (2 tests, 12 assertions) and the web decoder.
 
 ## Bånder Audio Core in the server transcoder
 
