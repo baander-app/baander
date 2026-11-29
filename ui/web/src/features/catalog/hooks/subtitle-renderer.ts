@@ -78,6 +78,7 @@ export function createSubtitleRenderer(
   video.dataset.subtitleStyle = styleId
   video.parentElement?.appendChild(style)
   const clear = () => {
+    loading = true
     staging?.abort()
     staging = null
     pending?.abort()
@@ -87,6 +88,8 @@ export function createSubtitleRenderer(
     renderer = null
     for (const element of elements) {
       element.track.removeEventListener?.('cuechange', refreshNativeClock)
+      // Chromium can retain native cue paint across a media-source replacement if a showing track is only detached.
+      element.track.mode = 'disabled'
       element.remove()
     }
     elements = []

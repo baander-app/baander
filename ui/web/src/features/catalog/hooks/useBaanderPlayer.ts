@@ -518,6 +518,7 @@ export function useBaanderPlayer({
       attachmentReady = false
       attachmentRestored = false
       retiringPlayback = null
+      subtitleRenderer.clear()
       disposeAttachment?.()
       attachmentControls = null
       attachmentRevision++
@@ -1014,8 +1015,8 @@ export function useBaanderPlayer({
           settledWhileSeeking = false
           retiringPlayback = null
           attachmentReady = false
-          disposeAttachment?.()
           subtitleRenderer.clear()
+          disposeAttachment?.()
           const attachment = ++attachmentRevision
           // A restore into the tail lands before its target first. Playback waits for the restore
           // to settle: the landing is a step on the way, not a place to play from.

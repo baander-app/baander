@@ -220,4 +220,24 @@ describe('subtitle renderer ownership', () => {
     vi.unstubAllGlobals()
   })
 
+  it('disables native cue paint before detaching a track during media replacement', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('WEBVTT\n')))
+    const video = document.createElement('video')
+    const onChoice = vi.fn()
+    const renderer = createSubtitleRenderer(video, vi.fn(), onChoice)
+    await renderer.select('video-1', track)
+    const element = video.querySelector('track')!
+    const modeAtRemoval: TextTrackMode[] = []
+    const remove = element.remove.bind(element)
+    vi.spyOn(element, 'remove').mockImplementation(() => {
+      modeAtRemoval.push(element.track.mode)
+      remove()
+    })
+    renderer.clear()
+    expect(modeAtRemoval).toEqual(['disabled'])
+    expect(onChoice).not.toHaveBeenCalled()
+    renderer.dispose()
+    vi.unstubAllGlobals()
+  })
+
 })
