@@ -242,6 +242,24 @@ describe('cinema navigation', () => {
     vi.useRealTimers()
   })
 
+  it('releases the timeline focus pin when keyboard playback starts from the dialog', () => {
+    vi.useFakeTimers()
+    session.snapshot.observedState = 'paused'
+    const onClose = vi.fn()
+    const view = render(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={onClose} />)
+    const dialog = screen.getByRole('dialog')
+    act(() => screen.getByRole('slider', { name: 'Seek video' }).focus())
+    act(() => vi.advanceTimersByTime(4000))
+    expect(dialog).toHaveAttribute('data-idle', 'false')
+    act(() => dialog.focus())
+    fireEvent.keyDown(dialog, { key: 'k' })
+    expect(request).toHaveBeenLastCalledWith({ action: 'play' })
+    session.snapshot.observedState = 'playing'
+    view.rerender(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={onClose} />)
+    act(() => vi.advanceTimersByTime(3001))
+    expect(dialog).toHaveAttribute('data-idle', 'true')
+  })
+
   it('reports fullscreen rejection', async () => {
     renderOverlay()
     const reason = new Error('Fullscreen was denied.')

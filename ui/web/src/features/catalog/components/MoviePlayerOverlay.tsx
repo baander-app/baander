@@ -449,7 +449,7 @@ export function MoviePlayerOverlay({
         onPointerMove={wake}
         onPointerDown={wake}
         onFocusCapture={(event) => {
-          if (event.target !== overlayRef.current) setFocused(true)
+          setFocused(event.target !== event.currentTarget)
           wake()
         }}
         onBlurCapture={(event) => {
