@@ -23,6 +23,8 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
   const page = await context.newPage()
   const network: unknown[] = []
+  const pageErrors: string[] = []
+  page.on('pageerror', error => pageErrors.push(error.message))
   page.on('response', async response => {
     const path = new URL(response.url()).pathname
     if (!path.startsWith('/api/')) return
@@ -136,12 +138,13 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
     costs.push({ phase: 'after-all-sidecars', jobs: after.jobs })
     expect(after.jobs.every(job => job.video_operation === 'copy')).toBe(true)
     expect(after.jobs.map(job => job.id)).toEqual(before.jobs.map(job => job.id))
+    expect(pageErrors).toEqual([])
   } catch (error) {
     failures.push(error)
   } finally {
     await testInfo.attach('sidecar-http', { body: JSON.stringify(network), contentType: 'application/json' })
     await testInfo.attach('sidecar-protocol', { body: JSON.stringify(socketFrames), contentType: 'application/json' })
-    await testInfo.attach('sidecar-choices', { body: JSON.stringify({ browser: testInfo.project.name, browserVersion: browser.version(), observations, signedKeys, costs }, null, 2), contentType: 'application/json' })
+    await testInfo.attach('sidecar-choices', { body: JSON.stringify({ browser: testInfo.project.name, browserVersion: browser.version(), observations, signedKeys, costs, pageErrors }, null, 2), contentType: 'application/json' })
     await context.close().catch(error => failures.push(error))
     await fixture.request({ op: 'cleanup', run }).then(result => expect(result.receipt.complete).toBe(true))
       .catch(error => failures.push(error))

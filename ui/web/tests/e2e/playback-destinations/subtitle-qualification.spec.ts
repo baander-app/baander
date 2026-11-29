@@ -54,8 +54,12 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       const responseReads = new Set<Promise<void>>()
       const assetGrants: unknown[] = []
       const browserErrors: string[] = []
+      const pageErrors: string[] = []
       page.on('requestfailed', request => browserErrors.push(`${new URL(request.url()).pathname}: ${request.failure()?.errorText}`))
-      page.on('pageerror', error => { if (!browserErrors.includes(error.message)) browserErrors.push(error.message) })
+      page.on('pageerror', error => {
+        pageErrors.push(error.message)
+        if (!browserErrors.includes(error.message)) browserErrors.push(error.message)
+      })
       page.on('console', message => { if (message.type() === 'error' && !browserErrors.includes(message.text())) browserErrors.push(message.text()) })
       page.on('response', response => {
         if (response.status() >= 400) {
@@ -349,6 +353,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           sourceSeconds: [2, 4, 2], advancingFrames, shown, pausedGeometry, viewerSamples, timingSamples, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
           nativeChrome: 'unqualified: application combobox only',
         }, null, 2), contentType: 'application/json' })
+        expect(pageErrors).toEqual([])
       } catch (error) {
         failures.push(error)
       } finally {
@@ -358,7 +363,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         const marks = await page.evaluate(() => performance.getEntriesByType('mark')
           .filter(entry => entry.name.startsWith('baander:intent') || entry.name.includes('ensure-local'))
           .map(entry => ({ name: entry.name, detail: (entry as PerformanceMark).detail }))).catch(() => [])
-        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks, sourceStart, nativeState, timingSamples, signedPresentations, assetGrants }, null, 2), contentType: 'application/json' })
+        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks, sourceStart, nativeState, timingSamples, signedPresentations, assetGrants, pageErrors }, null, 2), contentType: 'application/json' })
         await context.close().catch(error => failures.push(error))
         await fixture.request({ op: 'inspect', run }).then(result => testInfo.attach('fixture-final-state', {
           body: JSON.stringify(result.receipt, null, 2), contentType: 'application/json',
