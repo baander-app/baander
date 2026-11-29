@@ -9,7 +9,7 @@ use App\Shared\Domain\Model\Uuid;
 
 interface SubtitleAssetDeliveryPort
 {
-    /** @return array{url: string, sig: string, exp: int, revision: string, format: string, mimeType: string} */
+    /** @return array{url: string, sig: string, exp: int, revision: string, sourceRevision: string, format: string, mimeType: string} */
     public function sign(PublicId $video, Uuid $principal, string $key): array;
 
     /** @return array{path: string, mimeType: string}|null */

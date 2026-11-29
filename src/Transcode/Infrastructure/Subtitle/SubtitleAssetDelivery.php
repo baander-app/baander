@@ -35,6 +35,7 @@ final readonly class SubtitleAssetDelivery implements SubtitleAssetDeliveryPort
         ]);
         return $this->signer->signUrl($path, 3600) + [
             'revision' => $asset->revision,
+            'sourceRevision' => $asset->sourceRevision ?? $asset->revision,
             'format' => $format,
             'mimeType' => self::mimeType($asset),
         ];

@@ -110,9 +110,14 @@ final class VideoSubtitleInventoryTest extends TestCase
         ]);
         self::assertSame($fingerprint, $firstAsset->sourceFingerprint);
         self::assertSame(hash('sha256', 'first!'), $firstAsset->sidecarContentDigest);
+        $sourceRevision = $firstAsset->sourceRevision;
+        self::assertNotNull($sourceRevision);
+        self::assertSame($sourceRevision, $inventory->resolve($id, $scope, 's2')?->sourceRevision);
+        self::assertSame($sourceRevision, $inventory->resolve($id, $scope, 'f9')?->sourceRevision);
+        self::assertNotSame($firstRevision, $sourceRevision);
         self::assertSame($firstRevision, $inventory->resolve($id, $scope, $key)->revision);
         self::assertSame($tracks[2]['listingRevision'], $inventory->resolve($id, $scope, $key)->listingRevision);
-        self::assertSame($tracks[0]['listingRevision'], $inventory->resolve($id, $scope, 's2')?->listingRevision);
+        self::assertSame($tracks[0]['listingRevision'], $inventory->resolve($id, $scope, 's2')->listingRevision);
         self::assertSame($row['relativePath'], $inventory->resolve($id, $scope, $key)->relativePath);
         $sidecarPath = $row['path'];
         $modifiedAt = filemtime($sidecarPath);
@@ -120,10 +125,11 @@ final class VideoSubtitleInventoryTest extends TestCase
         touch($sidecarPath, $modifiedAt);
         $replacedRevision = $inventory->resolve($id, $scope, $key)->revision;
         self::assertNotSame($firstRevision, $replacedRevision);
+        self::assertSame($sourceRevision, $inventory->resolve($id, $scope, $key)->sourceRevision);
         $rows[0]['hash'] = 'reindexed';
         self::assertNotSame($replacedRevision, $inventory->resolve($id, $scope, $key)->revision);
         $embeddedRevision = $inventory->resolve($id, $scope, 's2')->revision;
-        $fontRevision = $inventory->resolve($id, $scope, 'f9')?->revision;
+        $fontRevision = $inventory->resolve($id, $scope, 'f9')->revision;
         $videoModifiedAt = filemtime($source->filePath);
         file_put_contents($this->root . '/replacement.mkv', 'video2');
         touch($this->root . '/replacement.mkv', $videoModifiedAt);
@@ -131,11 +137,15 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertNotSame($embeddedRevision, $inventory->resolve($id, $scope, 's2')->revision);
         self::assertNotSame($tracks[0]['listingRevision'], $inventory->tracks($id, $scope)[0]['listingRevision']);
         self::assertNotSame($tracks[2]['listingRevision'], $inventory->tracks($id, $scope)[2]['listingRevision']);
-        self::assertNotSame($fontRevision, $inventory->resolve($id, $scope, 'f9')?->revision);
+        self::assertNotSame($fontRevision, $inventory->resolve($id, $scope, 'f9')->revision);
         self::assertSame('video-revision', $source->hash);
+        $newSourceRevision = $inventory->resolve($id, $scope, $key)->sourceRevision;
+        self::assertNotSame($sourceRevision, $newSourceRevision);
+        self::assertSame($newSourceRevision, $inventory->resolve($id, $scope, 's2')->sourceRevision);
+        self::assertSame($newSourceRevision, $inventory->resolve($id, $scope, 'f9')->sourceRevision);
         $rows = [];
         self::assertNull($inventory->resolve($id, $scope, $key));
-        self::assertSame(9, $inventory->resolve($id, $scope, 'f9')?->streamIndex);
+        self::assertSame(9, $inventory->resolve($id, $scope, 'f9')->streamIndex);
         self::assertNull($inventory->resolve($id, $scope, 'f8'));
         self::assertNull($inventory->resolve($id, $scope, 's9'));
     }

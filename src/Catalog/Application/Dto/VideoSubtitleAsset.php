@@ -23,5 +23,6 @@ final readonly class VideoSubtitleAsset
         public ?string $listingRevision = null,
         public ?string $sourceFingerprint = null,
         public ?string $sidecarContentDigest = null,
+        public ?string $sourceRevision = null,
     ) {}
 }

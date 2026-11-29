@@ -5806,6 +5806,8 @@ export interface SubtitleAssetGrantResource {
   sig: string;
   exp: number;
   revision: string;
+  /** Authorized source identity shared by this subtitle and its attached fonts */
+  sourceRevision: string;
   format: SubtitleAssetGrantResourceFormat;
   mimeType: string;
 }

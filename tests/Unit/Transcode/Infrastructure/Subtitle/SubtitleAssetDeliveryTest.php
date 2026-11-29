@@ -77,6 +77,45 @@ final class SubtitleAssetDeliveryTest extends TestCase
         $delivery->file(new PublicId(), new Uuid(), 's2', 'revision', 'vtt');
     }
 
+    public function testSidecarAndFontGrantsKeepIndependentAssetRevisionsAndTheSameSourceRevision(): void
+    {
+        $base = $this->asset();
+        $subtitle = new VideoSubtitleAsset(
+            $base->source,
+            'x' . str_repeat('a', 64),
+            'ass',
+            'sidecar',
+            'sidecar-content',
+            sourceRevision: 'video-source',
+        );
+        $font = new VideoSubtitleAsset(
+            $base->source,
+            'f8',
+            'ttf',
+            'font',
+            'video-source',
+            8,
+            sourceRevision: 'video-source',
+        );
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $video, LibraryReadScope $scope, string $key): VideoSubtitleAsset => $key === 'f8' ? $font : $subtitle);
+        $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn(LibraryReadScope::unrestricted());
+        $signer = $this->createStub(StreamAuthPortInterface::class);
+        $signer->method('signUrl')->willReturn(['url' => 'signed', 'sig' => 'signature', 'exp' => 100]);
+        $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
+        $preparation->expects(self::never())->method('prepare');
+        $delivery = new SubtitleAssetDelivery($inventory, $scopes, $signer, $preparation);
+        $video = new PublicId();
+        $principal = new Uuid();
+        $subtitleGrant = $delivery->sign($video, $principal, $subtitle->key);
+        $fontGrant = $delivery->sign($video, $principal, 'f8');
+        self::assertSame('sidecar-content', $subtitleGrant['revision']);
+        self::assertSame('video-source', $fontGrant['revision']);
+        self::assertSame($subtitleGrant['sourceRevision'], $fontGrant['sourceRevision']);
+        self::assertNotSame($subtitleGrant['revision'], $subtitleGrant['sourceRevision']);
+    }
+
     private function asset(): VideoSubtitleAsset
     {
         $source = new VideoSourceMetadata(

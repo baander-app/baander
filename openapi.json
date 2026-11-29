@@ -37210,6 +37210,10 @@
                     "revision": {
                         "type": "string"
                     },
+                    "sourceRevision": {
+                        "type": "string",
+                        "description": "Authorized source identity shared by this subtitle and its attached fonts"
+                    },
                     "format": {
                         "type": "string",
                         "enum": [
@@ -37227,6 +37231,7 @@
                     "sig",
                     "exp",
                     "revision",
+                    "sourceRevision",
                     "format",
                     "mimeType"
                 ]

@@ -41,7 +41,7 @@ describe('subtitle renderer ownership', () => {
     vi.restoreAllMocks()
     sign.mockReset()
     assInstances.length = 0
-    sign.mockResolvedValue({ data: { url: '/asset?sig=valid' } })
+    sign.mockResolvedValue({ data: { url: '/asset?sig=valid', revision: 'track-revision', sourceRevision: 'source-revision' } })
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:subtitle') })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     const nativeTracks = new WeakMap<HTMLTrackElement, TextTrack>()
@@ -236,6 +236,72 @@ describe('subtitle renderer ownership', () => {
     renderer.clear()
     expect(modeAtRemoval).toEqual(['disabled'])
     expect(onChoice).not.toHaveBeenCalled()
+    renderer.dispose()
+    vi.unstubAllGlobals()
+  })
+
+  it('loads sidecar ASS fonts by their own grant revision and matching source association', async () => {
+    const sidecar = { ...track, key: `x${'a'.repeat(64)}`, codec: 'ass', sourceKind: 'sidecar', fontKeys: ['f5'] }
+    sign.mockImplementation(async (path: string) => ({ data: path.includes('/f5/')
+      ? { url: '/font?revision=font-revision', revision: 'font-revision', sourceRevision: 'source-revision' }
+      : { url: '/ass?revision=sidecar-revision', revision: 'sidecar-revision', sourceRevision: 'source-revision' }
+    }))
+    const fetcher = vi.fn().mockImplementation(async (url: URL) => new Response(
+      url.pathname === '/font' ? new Uint8Array([1, 2, 3]) : '[Script Info]'
+    ))
+    vi.stubGlobal('fetch', fetcher)
+    const onError = vi.fn()
+    const renderer = createSubtitleRenderer(document.createElement('video'), onError)
+    await renderer.select('video-1', sidecar, [], [sidecar], true, undefined, 'sidecar-revision')
+    expect(assInstances).toHaveLength(1)
+    expect(assInstances[0].options.fonts).toEqual([new Uint8Array([1, 2, 3])])
+    expect(fetcher.mock.calls.map(([url]) => (url as URL).searchParams.get('revision')))
+      .toEqual(['sidecar-revision', 'font-revision'])
+    expect(onError).not.toHaveBeenCalled()
+    renderer.dispose()
+    vi.unstubAllGlobals()
+  })
+
+  it('rejects a font grant for a changed source without replacing the current track', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('WEBVTT\n')))
+    const video = document.createElement('video')
+    const renderer = createSubtitleRenderer(video, vi.fn())
+    await renderer.select('video-1', track)
+    const current = video.querySelector('track')
+    sign.mockImplementation(async (path: string) => ({ data: path.includes('/f5/')
+      ? { url: '/font', revision: 'font-revision', sourceRevision: 'changed-source' }
+      : { url: '/ass', revision: 'sidecar-revision', sourceRevision: 'source-revision' }
+    }))
+    const sidecar = { ...track, codec: 'ass', fontKeys: ['f5'] }
+    await expect(renderer.select('video-1', sidecar, [], [sidecar], true, undefined, 'sidecar-revision'))
+      .rejects.toMatchObject({ name: 'SubtitleRevisionError' })
+    expect(video.querySelector('track')).toBe(current)
+    renderer.dispose()
+    vi.unstubAllGlobals()
+  })
+
+  it('rejects automatic placeholder restoration without hiding a genuine native-menu choice', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('WEBVTT\n')))
+    const video = document.createElement('video')
+    const list = Object.assign(new EventTarget(), {
+      [Symbol.iterator]: () => Array.from(video.querySelectorAll('track'), (element) => element.track)[Symbol.iterator]()
+    })
+    Object.defineProperty(video, 'textTracks', { value: list })
+    const onChoice = vi.fn()
+    const renderer = createSubtitleRenderer(video, vi.fn(), onChoice)
+    const selectedTrack = { ...track, key: 's5', title: 'Forced WebVTT', codec: 'webvtt', isForced: true }
+    await renderer.select('video-1', selectedTrack, [], [track, selectedTrack])
+    const [placeholder, selected] = Array.from(video.querySelectorAll('track'))
+    placeholder.track.mode = 'showing'
+    list.dispatchEvent(new Event('change'))
+    expect(placeholder.track.mode).toBe('disabled')
+    expect(selected.track.mode).toBe('showing')
+    expect(onChoice).not.toHaveBeenCalled()
+    selected.track.mode = 'disabled'
+    placeholder.track.mode = 'showing'
+    list.dispatchEvent(new Event('change'))
+    list.dispatchEvent(new Event('change'))
+    expect(onChoice).toHaveBeenCalledExactlyOnceWith('s2')
     renderer.dispose()
     vi.unstubAllGlobals()
   })

@@ -55,6 +55,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                         streamIndex: $font['index'], mimeType: $font['mimeType'],
                         listingRevision: $revision,
                         sourceFingerprint: $sourceObservation['fingerprint'],
+                        sourceRevision: $revision,
                     );
                 }
             }
@@ -104,6 +105,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     fontKeys: in_array($stream['codec'], ['ass', 'ssa'], true) ? $fontKeys : [],
                     listingRevision: $sourceRevision,
                     sourceFingerprint: $sourceObservation['fingerprint'],
+                    sourceRevision: $sourceRevision,
                 ),
             ];
         }
@@ -160,6 +162,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     listingRevision: $listingRevision,
                     sourceFingerprint: $sourceObservation['fingerprint'],
                     sidecarContentDigest: $digest,
+                    sourceRevision: $sourceRevision,
                 ),
             ];
         }

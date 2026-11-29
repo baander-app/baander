@@ -351,6 +351,54 @@ final class SubtitleAssetPreparationTest extends TestCase
         self::assertFileDoesNotExist($current['source']);
     }
 
+    public function testColdOriginalMp4PreparesMovTextWithoutAVideoProducer(): void
+    {
+        $path = dirname(__DIR__, 4) . '/Fixtures/Transcode/Subtitles/media/qualification.mp4';
+        $source = new VideoSourceMetadata(
+            new Uuid(),
+            '123456789012345678901',
+            $path,
+            'qualification.mp4',
+            filesize($path),
+            'video/mp4',
+            hash_file('xxh3', $path),
+            'mov',
+            'h264',
+            0,
+            [],
+            640,
+            360,
+            24.0,
+            8.0,
+        );
+        $asset = new VideoSubtitleAsset(
+            $source,
+            's2',
+            'mov_text',
+            'embedded',
+            'mp4-revision',
+            2,
+            sourceFingerprint: SubtitleAssetPreparation::fingerprint($path),
+        );
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $preparation = new SubtitleAssetPreparation($bus, $this->createStub(LibraryMediaFilesInterface::class), $this->directory . '/cache');
+        self::assertNull($preparation->prepare($asset));
+        self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
+        new SubtitleAssetWorker()->handle($command->payload);
+        $result = $preparation->prepare($asset);
+        self::assertNotNull($result);
+        $contents = file_get_contents($result);
+        self::assertStringContainsString('NATIVE MARK 1', $contents);
+        self::assertStringContainsString('00:01.000 --> 00:03.000', $contents);
+        self::assertStringContainsString('NATIVE MARK 2', $contents);
+        self::assertStringContainsString('00:05.000 --> 00:07.000', $contents);
+    }
+
     private function asset(string $revision = 'revision'): VideoSubtitleAsset
     {
         $source = new VideoSourceMetadata(
