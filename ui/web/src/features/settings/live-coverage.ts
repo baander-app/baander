@@ -31,12 +31,7 @@ export const settingsLiveCoverage = [
     },
     audiences: ["user"],
     sourceTables: [
-      "audio_preferences",
-      "player_preferences",
-      "layout_preferences",
       "preference_history",
-      "user_theme_moods",
-      "user_accent_colors",
       "user_settings",
       "user_sidebar_configs",
       "eq_device_profiles",

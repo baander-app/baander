@@ -8,27 +8,17 @@ use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Kernel;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\UserPreference\Domain\Model\AudioPreferences;
+use App\UserPreference\Application\Settings\VersionedPreference;
 use App\UserPreference\Domain\Model\EqDeviceProfile;
-use App\UserPreference\Domain\Model\LayoutPreferences;
-use App\UserPreference\Domain\Model\PlayerPreferences;
-use App\UserPreference\Domain\Model\PreferenceHistory;
 use App\UserPreference\Domain\Model\SidebarConfig;
-use App\UserPreference\Infrastructure\Doctrine\Entity\AudioPreferencesEntity;
 use App\UserPreference\Infrastructure\Doctrine\Entity\EqDeviceProfileEntity;
-use App\UserPreference\Infrastructure\Doctrine\Entity\LayoutPreferencesEntity;
-use App\UserPreference\Infrastructure\Doctrine\Entity\PlayerPreferencesEntity;
 use App\UserPreference\Infrastructure\Doctrine\Entity\PreferenceHistoryEntity;
 use App\UserPreference\Infrastructure\Doctrine\Entity\SidebarConfigEntity;
-use App\UserPreference\Infrastructure\Doctrine\Entity\UserAccentColorEntity;
-use App\UserPreference\Infrastructure\Doctrine\Repository\AccentColorDoctrineRepository;
-use App\UserPreference\Infrastructure\Doctrine\Repository\AudioPreferencesDoctrineRepository;
+use App\UserPreference\Infrastructure\Doctrine\Entity\UserSettingEntity;
 use App\UserPreference\Infrastructure\Doctrine\Repository\EqDeviceProfileDoctrineRepository;
-use App\UserPreference\Infrastructure\Doctrine\Repository\LayoutPreferencesDoctrineRepository;
-use App\UserPreference\Infrastructure\Doctrine\Repository\PlayerPreferencesDoctrineRepository;
 use App\UserPreference\Infrastructure\Doctrine\Repository\PreferenceHistoryDoctrineRepository;
 use App\UserPreference\Infrastructure\Doctrine\Repository\SidebarConfigDoctrineRepository;
-use App\UserPreference\Infrastructure\Doctrine\VersionedPreferencesWriter;
+use App\UserPreference\Infrastructure\Doctrine\UserSettingRepository;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -39,11 +29,8 @@ final class PreferenceOwnershipPersistenceTest extends TestCase
 {
     /** @var array<string, class-string> */
     private const ENTITIES = [
-        'audio_preferences' => AudioPreferencesEntity::class,
-        'player_preferences' => PlayerPreferencesEntity::class,
-        'layout_preferences' => LayoutPreferencesEntity::class,
+        'user_settings' => UserSettingEntity::class,
         'user_sidebar_configs' => SidebarConfigEntity::class,
-        'user_accent_colors' => UserAccentColorEntity::class,
         'eq_device_profiles' => EqDeviceProfileEntity::class,
         'preference_history' => PreferenceHistoryEntity::class,
     ];
@@ -109,10 +96,10 @@ final class PreferenceOwnershipPersistenceTest extends TestCase
         }
 
         // A focused SchemaTool fixture must retain the external users-table contract too.
-        $partial = $tool->getSchemaFromMetadata([$this->manager->getClassMetadata(AudioPreferencesEntity::class)]);
+        $partial = $tool->getSchemaFromMetadata([$this->manager->getClassMetadata(UserSettingEntity::class)]);
         self::assertSame(
             'CASCADE',
-            $partial->getTable('audio_preferences')->getForeignKey('fk_audio_preferences_user_id')->onDelete(),
+            $partial->getTable('user_settings')->getForeignKey('fk_user_settings_user_id')->onDelete(),
         );
     }
 
@@ -122,43 +109,32 @@ final class PreferenceOwnershipPersistenceTest extends TestCase
         $second = $this->createUser();
 
         foreach ([$first, $second] as $userId) {
-            (new AudioPreferencesDoctrineRepository($this->manager))->save(
-                AudioPreferences::create($userId, ['owner' => $userId->toString()]),
-            );
-            (new PlayerPreferencesDoctrineRepository($this->manager))->save(
-                PlayerPreferences::create($userId, ['owner' => $userId->toString()]),
-            );
-            (new LayoutPreferencesDoctrineRepository($this->manager))->save(
-                LayoutPreferences::create($userId, ['owner' => $userId->toString()]),
-            );
+            $store = new UserSettingRepository($this->manager->getConnection());
+            foreach (VersionedPreference::cases() as $preference) {
+                $store->saveVersioned($userId, $preference, ['owner' => $userId->toString()], 0);
+            }
+            $store->save($userId, 'preferences.accent_color', 'violet');
             (new SidebarConfigDoctrineRepository($this->manager))->save(SidebarConfig::create($userId, 'music'));
-            (new AccentColorDoctrineRepository($this->manager))->setAccentColor($userId, 'violet');
             (new EqDeviceProfileDoctrineRepository($this->manager))->save(
                 EqDeviceProfile::create($userId, 'Owner profile', deviceId: 'owner-device', isDefault: true),
-            );
-            (new PreferenceHistoryDoctrineRepository($this->manager))->save(
-                PreferenceHistory::create($userId, 'audio', 1, ['owner' => $userId->toString()]),
             );
         }
 
         $this->manager->clear();
 
         foreach ([$first, $second] as $userId) {
-            foreach ([
-                AudioPreferencesDoctrineRepository::class,
-                PlayerPreferencesDoctrineRepository::class,
-                LayoutPreferencesDoctrineRepository::class,
-            ] as $repository) {
-                $model = (new $repository($this->manager))->findByUserId($userId);
-                self::assertNotNull($model);
-                self::assertSame($userId->toString(), $model->getUserId()->toString());
-                self::assertSame(['owner' => $userId->toString()], $model->getPayload());
+            $store = new UserSettingRepository($this->manager->getConnection());
+            foreach (VersionedPreference::cases() as $preference) {
+                self::assertSame(
+                    ['payload' => ['owner' => $userId->toString()], 'version' => 1],
+                    $store->findVersioned($userId, $preference),
+                );
             }
 
             $sidebar = (new SidebarConfigDoctrineRepository($this->manager))->findByUserAndMediaType($userId, 'music');
             self::assertNotNull($sidebar);
             self::assertSame($userId->toString(), $sidebar->getUserId()->toString());
-            self::assertSame('violet', (new AccentColorDoctrineRepository($this->manager))->getAccentColor($userId));
+            self::assertSame('violet', $store->find($userId, 'preferences.accent_color'));
             $profiles = new EqDeviceProfileDoctrineRepository($this->manager);
             self::assertCount(1, $profiles->findByUserId($userId));
             self::assertSame($userId->toString(), $profiles->findDefaultByUserId($userId)?->getUserId()->toString());
@@ -186,37 +162,32 @@ final class PreferenceOwnershipPersistenceTest extends TestCase
                 (int) $connection->fetchOne($sql, ['id' => $first->toString()]),
             );
             self::assertSame(
-                1,
+                match ($table) {
+                    'user_settings' => 4,
+                    'preference_history' => 3,
+                    default => 1,
+                },
                 (int) $connection->fetchOne($sql, ['id' => $second->toString()]),
             );
         }
     }
 
-    public function testVersionedWritesRefreshManagedScalarOwner(): void
+    public function testVersionedReadsObserveEachAcceptedRevision(): void
     {
         $userId = $this->createUser();
-        $writer = new VersionedPreferencesWriter($this->manager->getConnection());
-        $repository = new AudioPreferencesDoctrineRepository($this->manager);
-
-        self::assertSame(1, $writer->saveForUser('audio', $userId, ['value' => 'before'], 0));
-        $before = $repository->findByUserId($userId);
-        self::assertNotNull($before);
-        self::assertSame(1, $before->getVersion());
-
-        self::assertSame(2, $writer->saveForUser('audio', $userId, ['value' => 'after'], 1));
-        $after = $repository->findByUserId($userId);
-        self::assertNotNull($after);
-        self::assertSame(['value' => 'after'], $after->getPayload());
-        self::assertSame(2, $after->getVersion());
+        $store = new UserSettingRepository($this->manager->getConnection());
+        self::assertSame(1, $store->saveVersioned($userId, VersionedPreference::Audio, ['value' => 'before'], 0));
+        self::assertSame(['payload' => ['value' => 'before'], 'version' => 1], $store->findVersioned($userId, VersionedPreference::Audio));
+        self::assertSame(2, $store->saveVersioned($userId, VersionedPreference::Audio, ['value' => 'after'], 1));
+        self::assertSame(['payload' => ['value' => 'after'], 'version' => 2], $store->findVersioned($userId, VersionedPreference::Audio));
     }
 
     public function testForeignKeyRejectsAnUnknownScalarOwner(): void
     {
         $this->expectException(ForeignKeyConstraintViolationException::class);
-
-        (new VersionedPreferencesWriter($this->manager->getConnection()))->saveForUser(
-            'audio',
+        (new UserSettingRepository($this->manager->getConnection()))->saveVersioned(
             Uuid::generate(),
+            VersionedPreference::Audio,
             [],
             0,
         );

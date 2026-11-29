@@ -46,7 +46,7 @@ final class InstantColumnMigrationTest extends TestCase
                  WHERE a.attrelid = 'recommendation_jobs'::regclass AND a.attname IN ('started_at', 'completed_at') ORDER BY a.attname DESC",
             ),
         );
-        $this->assertSchemaComparisonIsClean(['eq_device_profiles', 'recommendation_jobs', 'user_theme_moods', 'webhook_delivery_logs', 'webhooks', 'notifications', 'users']);
+        $this->assertSchemaComparisonIsClean(['eq_device_profiles', 'recommendation_jobs', 'user_settings', 'webhook_delivery_logs', 'webhooks', 'notifications', 'users']);
     }
 
     /** @param string|null $createdAt an SQL literal, or null for the column default */

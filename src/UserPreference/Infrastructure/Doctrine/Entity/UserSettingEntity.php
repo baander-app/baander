@@ -26,8 +26,12 @@ class UserSettingEntity
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private string $key;
 
+    /** @var bool|int|string|array<array-key, mixed> */
     #[ORM\Column(type: 'jsonb')]
-    private bool|int|string $value;
+    private bool|int|string|array $value;
+
+    #[ORM\Column(type: 'integer', nullable: true)]
+    private ?int $version = null;
 
     // The project maps timestamptz as datetime_immutable.
     #[ORM\Column(type: 'datetime_immutable', options: ['default' => 'now()'])]
@@ -51,7 +55,8 @@ class UserSettingEntity
         return $this->key;
     }
 
-    public function getValue(): bool|int|string
+    /** @return bool|int|string|array<array-key, mixed> */
+    public function getValue(): bool|int|string|array
     {
         return $this->value;
     }
@@ -59,5 +64,10 @@ class UserSettingEntity
     public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    public function getVersion(): ?int
+    {
+        return $this->version;
     }
 }

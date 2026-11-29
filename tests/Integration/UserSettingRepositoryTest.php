@@ -9,6 +9,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
+use App\UserPreference\Application\Settings\VersionedPreference;
 use App\UserPreference\Infrastructure\Doctrine\Entity\UserSettingEntity;
 use App\UserPreference\Infrastructure\Doctrine\UserSettingRepository;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
@@ -195,7 +196,7 @@ final class UserSettingRepositoryTest extends TestCase
         }
     }
 
-    public function testTheCatalogMatchesTheMappingAndKtd2(): void
+    public function testTheCatalogMatchesTheMappingAndRevisionContract(): void
     {
         $connection = $this->manager->getConnection();
         self::assertSame([
@@ -203,36 +204,38 @@ final class UserSettingRepositoryTest extends TestCase
             'updated_at' => ['data_type' => 'timestamp with time zone', 'is_nullable' => 'NO', 'column_default' => 'now()'],
             'user_id' => ['data_type' => 'uuid', 'is_nullable' => 'NO', 'column_default' => null],
             'value' => ['data_type' => 'jsonb', 'is_nullable' => 'NO', 'column_default' => null],
+            'version' => ['data_type' => 'integer', 'is_nullable' => 'YES', 'column_default' => null],
         ], $connection->fetchAllAssociativeIndexed(
             "SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns
              WHERE table_schema = current_schema() AND table_name = 'user_settings' ORDER BY column_name",
         ));
-        self::assertSame([
-            'chk_user_settings_value_scalar' => "CHECK ((jsonb_typeof(value) = ANY (ARRAY['boolean'::text, 'number'::text, 'string'::text])))",
-            'fk_user_settings_user_id' => 'FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE',
-            'user_settings_pkey' => 'PRIMARY KEY (user_id, key)',
-        ], $connection->fetchAllKeyValue(
+        $constraints = $connection->fetchAllKeyValue(
             // PostgreSQL 18 also lists each NOT NULL column as a constraint; information_schema covers those.
             "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'user_settings'::regclass AND contype <> 'n' ORDER BY conname",
-        ));
+        );
+        self::assertSame(['chk_user_settings_value_version', 'fk_user_settings_user_id', 'user_settings_pkey'], array_keys($constraints));
+        self::assertSame('FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE', $constraints['fk_user_settings_user_id']);
+        self::assertSame('PRIMARY KEY (user_id, key)', $constraints['user_settings_pkey']);
+        self::assertStringContainsString('version IS NULL', $constraints['chk_user_settings_value_version']);
+        self::assertStringContainsString('version > 0', $constraints['chk_user_settings_value_version']);
 
         $this->assertScalarUuidOwners([UserSettingEntity::class => ['userId', 'user_id']]);
         $this->assertDeclaredForeignKeysMatchCatalog(['user_settings' => ['user_id', 'fk_user_settings_user_id']]);
         $this->assertSchemaComparisonIsClean(['user_settings']);
     }
 
-    public function testAJsonNullCannotPoseAsAChoice(): void
+    public function testInvalidValueAndRevisionCombinationsAreRejected(): void
     {
         $user = $this->createUser();
         $connection = $this->manager->getConnection();
-        foreach (['null', '{}', '[]'] as $value) {
+        foreach ([['null', null], ['{}', null], ['[]', null], ['null', 1], ['"scalar"', 1], ['[]', 0], ['{}', -1]] as [$value, $version]) {
             $connection->executeStatement('SAVEPOINT non_scalar');
             try {
                 $connection->executeStatement(
-                    "INSERT INTO user_settings (user_id, key, value) VALUES (:user_id, 'test.language', CAST(:value AS jsonb))",
-                    ['user_id' => $user->toString(), 'value' => $value],
+                    "INSERT INTO user_settings (user_id, key, value, version) VALUES (:user_id, 'test.language', CAST(:value AS jsonb), :version)",
+                    ['user_id' => $user->toString(), 'value' => $value, 'version' => $version],
                 );
-                self::fail($value . ' must violate chk_user_settings_value_scalar.');
+                self::fail($value . ' must violate chk_user_settings_value_version.');
             } catch (DriverException $exception) {
                 self::assertSame('23514', $exception->getSQLState(), $value);
                 $connection->executeStatement('ROLLBACK TO SAVEPOINT non_scalar');
@@ -240,6 +243,33 @@ final class UserSettingRepositoryTest extends TestCase
         }
 
         self::assertSame([], $this->store->findAll($user));
+    }
+
+    public function testScalarOperationsCannotOverwriteOrDeleteVersionedPreferences(): void
+    {
+        $user = $this->createUser();
+        self::assertNull($this->store->findVersioned($user, VersionedPreference::Player));
+        self::assertSame(1, $this->store->saveVersioned($user, VersionedPreference::Player, [], 0));
+        self::assertSame([], $this->store->findAll($user));
+        self::assertNull($this->store->find($user, VersionedPreference::Player->key()));
+        $this->store->delete($user, VersionedPreference::Player->key());
+        try {
+            $this->store->save($user, VersionedPreference::Player->key(), 'invalid scalar');
+            self::fail('Scalar saves must reject versioned preference keys.');
+        } catch (\InvalidArgumentException) {
+            self::assertSame(['payload' => [], 'version' => 1], $this->store->findVersioned($user, VersionedPreference::Player));
+        }
+    }
+
+    public function testVersionedPreferencesKeepSeparateRevisionSequences(): void
+    {
+        $user = $this->createUser();
+        foreach (VersionedPreference::cases() as $preference) {
+            self::assertSame(1, $this->store->saveVersioned($user, $preference, ['setting' => false], 0));
+        }
+        self::assertSame(2, $this->store->saveVersioned($user, VersionedPreference::Audio, ['setting' => true], 1));
+        self::assertSame(['payload' => ['setting' => false], 'version' => 1], $this->store->findVersioned($user, VersionedPreference::Layout));
+        self::assertSame(4, (int) $this->manager->getConnection()->fetchOne('SELECT count(*) FROM preference_history WHERE user_id = :user', ['user' => $user->toString()]));
     }
 
     private function registerUser(Uuid $id): void

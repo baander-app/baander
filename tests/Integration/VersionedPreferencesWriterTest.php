@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Shared\Domain\Model\Uuid;
-use App\UserPreference\Infrastructure\Doctrine\VersionedPreferencesWriter;
+use App\UserPreference\Application\Settings\VersionedPreference;
+use App\UserPreference\Infrastructure\Doctrine\UserSettingRepository;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
@@ -30,7 +31,7 @@ final class VersionedPreferencesWriterTest extends TestCase
         $this->observer = DriverManager::getConnection($parameters);
         $this->schema = 'preference_version_test_' . bin2hex(random_bytes(8));
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
-        foreach (['audio_preferences', 'player_preferences', 'layout_preferences', 'preference_history'] as $table) {
+        foreach (['user_settings', 'preference_history'] as $table) {
             // Copy the migrated physical columns and indexes, without foreign user fixtures.
             $this->connection->executeStatement("CREATE TABLE {$this->schema}.{$table} (LIKE public.{$table} INCLUDING ALL)");
         }
@@ -51,12 +52,12 @@ final class VersionedPreferencesWriterTest extends TestCase
     public function testConcurrentWriterWaitsThenRejectsSameExpectedVersion(string $type, int $expectedVersion): void
     {
         $userId = Uuid::generate();
-        $writer = new VersionedPreferencesWriter($this->connection);
+        $writer = new UserSettingRepository($this->connection);
         if ($expectedVersion === 1) {
-            self::assertSame(1, $writer->saveForUser($type, $userId, ['winner' => 'original'], 0));
+            self::assertSame(1, $writer->saveVersioned($userId, VersionedPreference::from($type), ['winner' => 'original'], 0));
         }
         $this->connection->beginTransaction();
-        self::assertSame($expectedVersion + 1, $writer->saveForUser($type, $userId, ['winner' => 'first'], $expectedVersion));
+        self::assertSame($expectedVersion + 1, $writer->saveVersioned($userId, VersionedPreference::from($type), ['winner' => 'first'], $expectedVersion));
         $marker = sys_get_temp_dir() . '/baander-preference-contender-' . bin2hex(random_bytes(8));
         $output = tmpfile();
         self::assertIsResource($output);
@@ -68,8 +69,8 @@ $connection->executeStatement('SET search_path TO ' . $argv[2]);
 $connection->executeStatement("SET statement_timeout TO '5s'");
 file_put_contents($argv[3], (string) $connection->fetchOne('SELECT pg_backend_pid()'));
 try {
-    $version = (new \App\UserPreference\Infrastructure\Doctrine\VersionedPreferencesWriter($connection))->saveForUser(
-        $argv[4], \App\Shared\Domain\Model\Uuid::fromString($argv[5]), ['winner' => 'second'], (int) $argv[6],
+    $version = (new \App\UserPreference\Infrastructure\Doctrine\UserSettingRepository($connection))->saveVersioned(
+        \App\Shared\Domain\Model\Uuid::fromString($argv[5]), \App\UserPreference\Application\Settings\VersionedPreference::from($argv[4]), ['winner' => 'second'], (int) $argv[6],
     );
     echo json_encode(['saved' => $version], JSON_THROW_ON_ERROR);
 } catch (\App\UserPreference\Application\Exception\PreferenceVersionConflict $error) {
@@ -98,7 +99,7 @@ PHP;
             rewind($output);
             $writerResult = json_decode(stream_get_contents($output), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame(['conflict' => $expectedVersion + 1, 'nesting' => 0], $writerResult);
-            $saved = $this->connection->fetchAssociative("SELECT version, payload FROM {$type}_preferences WHERE user_id = :user_id", ['user_id' => $userId->toString()]);
+            $saved = $this->connection->fetchAssociative('SELECT version, value AS payload FROM user_settings WHERE user_id = :user_id', ['user_id' => $userId->toString()]);
             self::assertNotFalse($saved);
             self::assertSame($expectedVersion + 1, (int) $saved['version']);
             self::assertSame(['winner' => 'first'], json_decode($saved['payload'], true, 512, JSON_THROW_ON_ERROR));
@@ -121,21 +122,21 @@ PHP;
     public function testHistoryFailureRollsBackPreferenceAndConnectionCanRetry(): void
     {
         $userId = Uuid::generate();
-        $writer = new VersionedPreferencesWriter($this->connection);
-        $writer->saveForUser('audio', $userId, ['volume' => 0.5], 0);
+        $writer = new UserSettingRepository($this->connection);
+        $writer->saveVersioned($userId, VersionedPreference::Audio, ['volume' => 0.5], 0);
         $this->connection->executeStatement('ALTER TABLE preference_history ADD CONSTRAINT reject_new_snapshot CHECK (version < 2)');
         try {
-            $writer->saveForUser('audio', $userId, ['volume' => 0.8], 1);
+            $writer->saveVersioned($userId, VersionedPreference::Audio, ['volume' => 0.8], 1);
             self::fail('The history insert must fail.');
         } catch (DriverException $error) {
             self::assertSame('23514', $error->getSQLState());
         }
         self::assertSame(0, $this->connection->getTransactionNestingLevel());
-        self::assertSame(1, (int) $this->observer->fetchOne('SELECT version FROM audio_preferences'));
-        self::assertSame(['volume' => 0.5], json_decode($this->observer->fetchOne('SELECT payload FROM audio_preferences'), true, 512, JSON_THROW_ON_ERROR));
+        self::assertSame(1, (int) $this->observer->fetchOne('SELECT version FROM user_settings'));
+        self::assertSame(['volume' => 0.5], json_decode($this->observer->fetchOne('SELECT value FROM user_settings'), true, 512, JSON_THROW_ON_ERROR));
         self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM preference_history'));
         $this->connection->executeStatement('ALTER TABLE preference_history DROP CONSTRAINT reject_new_snapshot');
-        self::assertSame(2, $writer->saveForUser('audio', $userId, ['volume' => 0.8], 1));
+        self::assertSame(2, $writer->saveVersioned($userId, VersionedPreference::Audio, ['volume' => 0.8], 1));
     }
 
     protected function tearDown(): void

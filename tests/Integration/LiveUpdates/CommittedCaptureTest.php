@@ -510,11 +510,18 @@ final class CommittedCaptureTest extends TestCase
     public function testRejectedPreferenceVersionDoesNotCaptureAndSuccessfulCasDoes(): void
     {
         $user = $this->user();
-        $this->writer->insert('audio_preferences', ['id' => $this->id(), 'user_id' => $user, 'payload' => '{}', 'version' => 1, 'created_at' => '2026-10-30 12:00:00+00', 'updated_at' => '2026-10-30 12:00:00+00']);
+        $key = 'preferences.audio';
+        $this->writer->insert('user_settings', [
+            'user_id' => $user,
+            'key' => $key,
+            'value' => '{"volume":0.5}',
+            'version' => 1,
+        ]);
         $this->clearInbox();
-        self::assertSame(0, $this->writer->executeStatement("UPDATE audio_preferences SET payload = '{\"volume\":0.5}', version = version + 1 WHERE user_id = ? AND version = 9", [$user]));
+        $advance = 'UPDATE user_settings SET version = version + 1 WHERE user_id = ? AND key = ? AND version = ?';
+        self::assertSame(0, $this->writer->executeStatement($advance, [$user, $key, 9]));
         self::assertSame(0, $this->pendingCount());
-        self::assertSame(1, $this->writer->executeStatement("UPDATE audio_preferences SET payload = '{\"volume\":0.5}', version = version + 1 WHERE user_id = ? AND version = 1", [$user]));
+        self::assertSame(1, $this->writer->executeStatement($advance, [$user, $key, 1]));
         self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $user]], $this->scopes());
     }
 

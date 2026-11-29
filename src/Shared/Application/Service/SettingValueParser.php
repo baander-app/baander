@@ -9,8 +9,7 @@ use App\Shared\Domain\Model\Setting\SettingDefinition;
 use App\Shared\Domain\Model\Setting\SettingValueType;
 
 /**
- * The only path from user input to a typed setting value. Accepts a CLI
- * string or a decoded JSON value, so the API and the CLI cannot drift.
+ * Parses scalar values from the generic settings API and CLI.
  */
 final class SettingValueParser
 {

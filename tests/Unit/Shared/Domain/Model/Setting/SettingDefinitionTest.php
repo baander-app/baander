@@ -166,7 +166,15 @@ final class SettingDefinitionTest extends TestCase
     {
         foreach ([[SettingScope::System, true], [SettingScope::User, false]] as [$scope, $featureManaged]) {
             try {
-                new SettingDefinition(key: 'test.document', type: SettingValueType::Document, scope: $scope, label: 'Document', description: '', group: 'Test', featureManaged: $featureManaged);
+                new SettingDefinition(
+                    key: 'test.document',
+                    type: SettingValueType::Document,
+                    scope: $scope,
+                    label: 'Document',
+                    description: '',
+                    group: 'Test',
+                    featureManaged: $featureManaged,
+                );
                 $this->fail('An externally managed document was accepted.');
             } catch (InvalidArgumentException $exception) {
                 $this->assertStringContainsString('feature-managed and user-scoped', $exception->getMessage());
@@ -193,9 +201,19 @@ final class SettingDefinitionTest extends TestCase
 
     public function testDocumentsCannotHaveDefaultsOrFallbacks(): void
     {
-        foreach ([['default' => 'value'], ['fallbackKey' => 'test.scalar']] as $arguments) {
+        foreach ([['value', null], [null, 'test.scalar']] as [$default, $fallbackKey]) {
             try {
-                new SettingDefinition(...($arguments + ['key' => 'test.document', 'type' => SettingValueType::Document, 'scope' => SettingScope::User, 'label' => 'Document', 'description' => '', 'group' => 'Test', 'featureManaged' => true]));
+                new SettingDefinition(
+                    key: 'test.document',
+                    type: SettingValueType::Document,
+                    scope: SettingScope::User,
+                    label: 'Document',
+                    description: '',
+                    group: 'Test',
+                    default: $default,
+                    fallbackKey: $fallbackKey,
+                    featureManaged: true,
+                );
                 $this->fail('A document default or fallback was accepted.');
             } catch (InvalidArgumentException $exception) {
                 $this->assertStringContainsString('cannot have a default or fallback', $exception->getMessage());
@@ -205,15 +223,24 @@ final class SettingDefinitionTest extends TestCase
 
     public function testStringLengthBoundsMustBeOrderedNonnegativeAndStringOnly(): void
     {
-        $common = ['key' => 'test.bounded', 'scope' => SettingScope::User, 'label' => 'Bounded', 'description' => '', 'group' => 'Test'];
         foreach ([
-            ['type' => SettingValueType::String, 'default' => 'a', 'minLength' => -1],
-            ['type' => SettingValueType::String, 'default' => 'a', 'maxLength' => -1],
-            ['type' => SettingValueType::String, 'default' => 'a', 'minLength' => 2, 'maxLength' => 1],
-            ['type' => SettingValueType::Integer, 'default' => 1, 'maxLength' => 32],
-        ] as $arguments) {
+            [SettingValueType::String, 'a', -1, null],
+            [SettingValueType::String, 'a', null, -1],
+            [SettingValueType::String, 'a', 2, 1],
+            [SettingValueType::Integer, 1, null, 32],
+        ] as [$type, $default, $minLength, $maxLength]) {
             try {
-                new SettingDefinition(...($arguments + $common));
+                new SettingDefinition(
+                    key: 'test.bounded',
+                    type: $type,
+                    scope: SettingScope::User,
+                    label: 'Bounded',
+                    description: '',
+                    group: 'Test',
+                    default: $default,
+                    minLength: $minLength,
+                    maxLength: $maxLength,
+                );
                 $this->fail('Invalid string bounds were accepted.');
             } catch (InvalidArgumentException $exception) {
                 $this->assertStringContainsString('length bounds', $exception->getMessage());

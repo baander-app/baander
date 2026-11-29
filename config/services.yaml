@@ -1081,8 +1081,22 @@ services:
         alias: App\UserPreference\Infrastructure\AccentColorAdapter
     App\UserPreference\Application\Port\ThemeMoodPortInterface:
         alias: App\UserPreference\Infrastructure\ThemeMoodAdapter
+    App\UserPreference\Infrastructure\VersionedPreferencesAdapter:
+        abstract: true
+    app.user_preference.audio_preferences:
+        parent: App\UserPreference\Infrastructure\VersionedPreferencesAdapter
+        arguments:
+            $preference: !php/enum App\UserPreference\Application\Settings\VersionedPreference::Audio
+    app.user_preference.player_preferences:
+        parent: App\UserPreference\Infrastructure\VersionedPreferencesAdapter
+        arguments:
+            $preference: !php/enum App\UserPreference\Application\Settings\VersionedPreference::Player
+    app.user_preference.layout_preferences:
+        parent: App\UserPreference\Infrastructure\VersionedPreferencesAdapter
+        arguments:
+            $preference: !php/enum App\UserPreference\Application\Settings\VersionedPreference::Layout
     App\UserPreference\Application\Port\AudioPreferencesPortInterface:
-        alias: App\UserPreference\Infrastructure\AudioPreferencesAdapter
+        alias: app.user_preference.audio_preferences
     App\UserPreference\Application\Port\SubtitlePreferencesPortInterface:
         alias: App\UserPreference\Application\Service\SubtitlePreferences
 
@@ -1090,23 +1104,13 @@ services:
         alias: App\UserPreference\Infrastructure\Doctrine\Repository\SeriesSubtitlePreferenceRepository
 
     App\UserPreference\Application\Port\PlayerPreferencesPortInterface:
-        alias: App\UserPreference\Infrastructure\PlayerPreferencesAdapter
+        alias: app.user_preference.player_preferences
     App\UserPreference\Application\Port\LayoutPreferencesPortInterface:
-        alias: App\UserPreference\Infrastructure\LayoutPreferencesAdapter
+        alias: app.user_preference.layout_preferences
 
     # --- UserPreference Domain Repository Aliases ---
     App\UserPreference\Domain\Repository\SidebarConfigRepositoryInterface:
         alias: App\UserPreference\Infrastructure\Doctrine\Repository\SidebarConfigDoctrineRepository
-    App\UserPreference\Domain\Repository\AccentColorRepositoryInterface:
-        alias: App\UserPreference\Infrastructure\Doctrine\Repository\AccentColorDoctrineRepository
-    App\UserPreference\Domain\Repository\ThemeMoodRepositoryInterface:
-        alias: App\UserPreference\Infrastructure\Doctrine\Repository\ThemeMoodDoctrineRepository
-    App\UserPreference\Domain\Repository\AudioPreferencesRepositoryInterface:
-        alias: App\UserPreference\Infrastructure\Doctrine\Repository\AudioPreferencesDoctrineRepository
-    App\UserPreference\Domain\Repository\PlayerPreferencesRepositoryInterface:
-        alias: App\UserPreference\Infrastructure\Doctrine\Repository\PlayerPreferencesDoctrineRepository
-    App\UserPreference\Domain\Repository\LayoutPreferencesRepositoryInterface:
-        alias: App\UserPreference\Infrastructure\Doctrine\Repository\LayoutPreferencesDoctrineRepository
     App\UserPreference\Domain\Repository\PreferenceHistoryRepositoryInterface:
         alias: App\UserPreference\Infrastructure\Doctrine\Repository\PreferenceHistoryDoctrineRepository
 
@@ -1577,6 +1581,9 @@ services:
     App\Shared\Application\Port\SystemSettingStoreInterface:
         alias: App\Shared\Infrastructure\Doctrine\Repository\SystemSettingRepository
     App\UserPreference\Application\Port\UserSettingStoreInterface:
+        alias: App\UserPreference\Infrastructure\Doctrine\UserSettingRepository
+
+    App\UserPreference\Application\Port\VersionedPreferenceStoreInterface:
         alias: App\UserPreference\Infrastructure\Doctrine\UserSettingRepository
     App\UserPreference\Application\Port\UserSettingsContractInterface:
         alias: App\UserPreference\Infrastructure\UserSettingsContract

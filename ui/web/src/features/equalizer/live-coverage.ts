@@ -53,7 +53,7 @@ export const equalizerLiveCoverage = [
       reason: 'First signed-in load compares the preserved browser snapshot with the saved account audio preferences before offering recovery.',
     },
     audiences: ['user'],
-    sourceTables: ['audio_preferences'],
+    sourceTables: ['user_settings'],
     deploymentTables: [],
     sources: ["'/api/user/audio-preferences/'"],
     keyVariants: [],

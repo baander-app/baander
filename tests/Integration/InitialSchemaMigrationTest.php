@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(73, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(74, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -190,8 +190,9 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261129120300',
             'DoctrineMigrations\\Version20261129173000',
             'DoctrineMigrations\\Version20261129173100',
+            'DoctrineMigrations\\Version20261129221500',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(126, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(121, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -203,6 +204,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'member_series_subtitle_preferences',
             'eq_profile_recoveries',
             'eq_output_assignments',
+            'user_settings',
         ] as $table) {
             self::assertSame($table, $this->connection->fetchOne('SELECT to_regclass(?)::text', [$table]));
         }
@@ -218,7 +220,7 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
 
         $failure = $this->refused($this->factory(), '0');
-        self::assertStringContainsString('Removing output assignments would discard saved device settings.', $failure);
+        self::assertStringContainsString('Splitting consolidated user settings would discard preference changes.', $failure);
         self::assertSame($catalog, $this->catalog('public'));
         self::assertSame($seeds, $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'));
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));

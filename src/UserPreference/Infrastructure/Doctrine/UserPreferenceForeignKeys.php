@@ -11,16 +11,11 @@ use App\Shared\Infrastructure\Doctrine\EventListener\ForeignKeyDeclarationProvid
 final class UserPreferenceForeignKeys implements ForeignKeyDeclarationProviderInterface
 {
     private const TABLES = [
-        'audio_preferences',
-        'player_preferences',
-        'layout_preferences',
         'user_sidebar_configs',
-        'user_accent_colors',
         'eq_device_profiles',
         'eq_output_assignments',
         'eq_profile_recoveries',
         'preference_history',
-        'user_theme_moods',
         'user_settings',
         'member_series_subtitle_preferences',
     ];

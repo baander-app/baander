@@ -1341,15 +1341,9 @@
     },
     {
       "table": "audio_preferences",
-      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/AudioPreferencesEntity.php",
-      "classification": "capture",
-      "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "payload", "version", "created_at"],
-      "excluded_columns": ["updated_at"],
-      "families": ["preferences"],
-      "scope_routes": ["user"],
-      "readers": ["src/UserPreference/Infrastructure/Doctrine/VersionedPreferencesWriter.php"],
-      "response_cache": "authoritative-read"
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "audio_rendition_runtime",
@@ -1533,15 +1527,9 @@
     },
     {
       "table": "layout_preferences",
-      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/LayoutPreferencesEntity.php",
-      "classification": "capture",
-      "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "payload", "version", "created_at"],
-      "excluded_columns": ["updated_at"],
-      "families": ["preferences"],
-      "scope_routes": ["user"],
-      "readers": ["src/UserPreference/Infrastructure/Doctrine/VersionedPreferencesWriter.php"],
-      "response_cache": "authoritative-read"
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "libraries",
@@ -1933,15 +1921,9 @@
     },
     {
       "table": "player_preferences",
-      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/PlayerPreferencesEntity.php",
-      "classification": "capture",
-      "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "payload", "version", "created_at"],
-      "excluded_columns": ["updated_at"],
-      "families": ["preferences"],
-      "scope_routes": ["user"],
-      "readers": ["src/UserPreference/Infrastructure/Doctrine/VersionedPreferencesWriter.php"],
-      "response_cache": "authoritative-read"
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "playlist_collaborators",
@@ -2323,15 +2305,9 @@
     },
     {
       "table": "user_accent_colors",
-      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/UserAccentColorEntity.php",
-      "classification": "capture",
-      "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "accent_color", "created_at"],
-      "excluded_columns": ["updated_at"],
-      "families": ["preferences"],
-      "scope_routes": ["user"],
-      "readers": ["src/UserPreference/Infrastructure/Doctrine/Repository/AccentColorDoctrineRepository.php"],
-      "response_cache": "authoritative-read"
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "user_favorites",
@@ -2362,7 +2338,7 @@
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/UserSettingEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["user_id", "key", "value"],
+      "relevant_columns": ["user_id", "key", "value", "version"],
       "excluded_columns": ["updated_at"],
       "families": ["preferences"],
       "scope_routes": ["user"],
@@ -2383,15 +2359,9 @@
     },
     {
       "table": "user_theme_moods",
-      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/UserThemeMoodEntity.php",
-      "classification": "capture",
-      "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "user_id", "theme_mood", "created_at"],
-      "excluded_columns": ["updated_at"],
-      "families": ["preferences"],
-      "scope_routes": ["user"],
-      "readers": ["src/UserPreference/Infrastructure/Doctrine/Repository/ThemeMoodDoctrineRepository.php"],
-      "response_cache": "authoritative-read"
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "A forward migration moves this table into the captured user_settings store and drops it."
     },
     {
       "table": "users",

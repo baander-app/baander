@@ -122,7 +122,7 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_transcode_control_receipts_session_id' => 'CASCADE',
         'fk_transcode_sessions_video_id' => 'CASCADE',
         'fk_user_favorites_user_id' => 'CASCADE',
-        'fk_user_theme_moods_user_id' => 'CASCADE',
+        'fk_user_settings_user_id' => 'CASCADE',
     ];
 
     /** Deleting a user deletes their OAuth tokens and codes. */
@@ -218,7 +218,7 @@ final class ReferentialIntegrityTest extends TestCase
         self::assertSame($expected, $rules);
     }
 
-    public function testDeletingAUserRemovesTheirFavoritesThemeMoodAndTokens(): void
+    public function testDeletingAUserRemovesTheirFavoritesSettingsAndTokens(): void
     {
         $owner = $this->createUser();
         $other = $this->createUser();
@@ -231,10 +231,11 @@ final class ReferentialIntegrityTest extends TestCase
                 'created_at' => '2026-10-06 12:00:00+00',
                 'updated_at' => '2026-10-06 12:00:00+00',
             ]);
-            $this->insert('user_theme_moods', [
+            $this->manager->getConnection()->insert('user_settings', [
                 'user_id' => $user->toString(),
-                'created_at' => '2026-10-06 12:00:00',
-                'updated_at' => '2026-10-06 12:00:00',
+                'key' => 'preferences.theme_mood',
+                'value' => '"dark"',
+                'updated_at' => '2026-10-06 12:00:00+00',
             ]);
             // Keyed by user_id, so the table has no id column for insert() to fill.
             $this->manager->getConnection()->insert('password_reset_tokens', [
@@ -254,7 +255,7 @@ final class ReferentialIntegrityTest extends TestCase
 
         $this->deleteUser($owner);
 
-        foreach (['user_favorites', 'user_theme_moods', 'password_reset_tokens', 'email_verification_tokens'] as $table) {
+        foreach (['user_favorites', 'user_settings', 'password_reset_tokens', 'email_verification_tokens'] as $table) {
             self::assertSame(0, $this->countOwnedRows($table, 'user_id', $owner), $table);
             self::assertSame(1, $this->countOwnedRows($table, 'user_id', $other), $table);
         }
