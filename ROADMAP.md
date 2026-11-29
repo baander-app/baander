@@ -4,6 +4,7 @@
 
 Choose work from the [retained plans](docs/plans/) and the open items below.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
+[Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
 [application acceptance](#application-release-acceptance) describe the evidence
 needed for release. [Deferred scope](#deferred-scope) records work the owner
@@ -916,15 +917,26 @@ retains the evidence. Qualification boundaries, not automatically selected work:
 
 ## Movie transcode recovery
 
-On 2026-11-29, the requester confirmed the [requirements for movie transcode recovery](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md). They cover a 15-minute seek, manual quality changes and burned-in subtitle toggles on NVMe and HDD. The requirements review checked the restart and subtitle paths against source. Browser recovery distributions on both drives and a matched Plex comparison remain open.
+The November 29 change targets 15-minute movie seeks, manual quality changes
+and PGS burn-in toggles. The worker reduces preroll when packets cover the
+shorter interval. The player preserves the latest control intent and buffers
+up to six contiguous seconds before resuming a restored encoded position.
+[Reviewed plan](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md)
 
-The [implementation plan](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#implementation-units) defines five units. It starts with an action-to-frame baseline, then uses the measured delay to prioritize changes. The document review checked feasibility, requirement coverage, scope, player behavior and diagnostics. The [browser verification contract](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#verification-contract) uses a separate disposable deployment for the one-slot case because the preview worker uses the default profile. Plan structure, requirement IDs and local references were checked. Playback tests and latency measurements are implementation checkpoints.
-
-On 2026-11-29, [native spot checks](docs/verification/movie-transcode-recovery.md) found earlier target publication with one preceding segment for the reported movie, with and without PGS burn-in. A generated fixture also published at the target from cold and warm NVMe and HDD copies. The worker reduces preroll when packet timing confirms coverage and retains the wider interval when the check is inconclusive. Focused host checks passed 203 worker and command tests with 1,606 assertions, and 47 native publication, subtitle and timing tests with 5,362 assertions. Scoped PHPStan passed.
-
-Chromium displayed the correct frame at 17.157 seconds on the older worker and then waited 4.177 seconds for its first refill. The player now waits for six contiguous seconds of buffered media when restoring a nonzero encoded target, capped by the remaining playable time. It uses the end-of-movie seek path for targets within the final second. The web typecheck and lint passed. All 101 player hook cases passed, including mixed controls during replacement and play or pause while the buffer fills. [Browser observations](docs/verification/movie-transcode-recovery.md#chromium-before-worker-refresh)
-
-The [one-slot browser runner](docs-book/part-2-developer-guide/testing/adaptive-playback.md#long-movie-controls) checks the effective profile of each container and uses the same decoded picture and audio checks as the preview test. Its focused selection and checkpoint tests passed, and the tooling architecture and format gates passed. The live one-slot case, repeated browser timings and the CI image gate remain verification checkpoints.
+- Native publication for the reported movie reached the seek target in 20.133 s,
+  down from 50.665 s, and in 20.900 s with PGS, down from 44.569 s. Separate
+  fixture spot checks covered cold and warm NVMe and HDD. Chromium on the older
+  worker displayed the target at 17.157 s and then waited 4.177 s for its first
+  refill. [Measurements and conditions](docs/verification/movie-transcode-recovery.md)
+- Focused checks passed 203 worker and command tests with 1,606 assertions, 47
+  native media tests with 5,362 assertions and 101 player hook tests. Web typecheck
+  and lint, CI-image PHPStan and architecture checks, and local tooling checks passed.
+- Open checks include the refreshed worker in Chromium and Firefox, live playback
+  with one video slot, repeated browser timings on NVMe and HDD, and the remaining
+  CI-image checks. A matched Plex comparison requires an equivalent local setup.
+  The disposable one-slot runner checks each container's effective profile and
+  uses the preview's picture and audio observer. Its focused selection and
+  checkpoint tests passed. [Browser runners](docs-book/part-2-developer-guide/testing/adaptive-playback.md#long-movie-controls)
 
 ## Registry release acceptance
 
