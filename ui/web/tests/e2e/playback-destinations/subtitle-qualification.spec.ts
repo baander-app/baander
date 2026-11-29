@@ -1,0 +1,219 @@
+import { expect, test } from '@playwright/test'
+import { FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
+import { captureSubtitleFrame, compareSubtitleFrames } from './subtitle-pixels'
+
+interface VideoCost { jobs: { id: string; video_operation: string | null; selected_subtitle_key: string | null; generation: number | null; session_public_id: string | null }[] }
+
+interface SubtitleManifest extends FixtureManifest {
+  movie: { publicId: string }
+  subtitles: { cueWindows: number[][] }
+}
+
+const cases = [
+  ['Native SRT', 'native'], ['Forced WebVTT', 'native'],
+  ['Attached font ASS', 'authored'], ['Legacy SSA', 'authored'],
+  ['PGS staircase', 'bitmap'], ['VobSub staircase', 'bitmap'],
+] as const
+
+for (const transport of ['hls', 'dash', 'file'] as const) {
+  for (const [title, kind] of cases) {
+    if (transport === 'file' && title !== 'Native SRT') continue
+    const tint = title === 'Attached font ASS' ? 'yellow' : title === 'Legacy SSA' ? 'green'
+      : title === 'PGS staircase' ? 'white' : 'cyan'
+    test(`${transport}: viewer selects, reads, clears and seeks ${title} @firefox`, async ({ browser, baseURL }, testInfo) => {
+      test.setTimeout(180_000)
+      if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
+      const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
+      const run = `subtitles-${transport}-${Date.now()}`
+      const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+      const page = await context.newPage()
+      const wire: { url: string; status: number }[] = []
+      const failures: unknown[] = []
+      const deliveryRequests: unknown[] = []
+      const deliveryDecisions: { kind: string; selectedSubtitleKey?: string | null; subtitleDelivery?: string }[] = []
+      const selectedAssets: string[] = []
+      const responseReads = new Set<Promise<void>>()
+      const costs: { phase: string; inspection: VideoCost }[] = []
+      page.on('request', request => {
+        const path = new URL(request.url()).pathname
+        if (path === '/api/stream/delivery') deliveryRequests.push(request.postDataJSON())
+        if (/\/subtitle-assets\/[^/]+\/sign$/.test(path)) selectedAssets.push(path.split('/').at(-2)!)
+      })
+      page.on('response', response => {
+        if (!response.ok() || new URL(response.url()).pathname !== '/api/stream/delivery') return
+        const read = response.json().then(value => { deliveryDecisions.push(value) })
+          .catch(error => { failures.push(error) })
+        responseReads.add(read)
+        read.finally(() => responseReads.delete(read))
+      })
+      let sourceStart = 0
+      page.on('response', async response => {
+        if (!response.ok() || new URL(response.url()).pathname !== '/api/stream/sign') return
+        try {
+          const body = await response.json() as { startTime?: number; data?: { startTime?: number } }
+          sourceStart = body.data?.startTime ?? body.startTime ?? sourceStart
+        } catch {
+          // Closing the context may cancel a pending response.
+        }
+      })
+      page.on('response', response => {
+        if (/\.(m3u8|mpd|m4s|ts|vtt)(\?|$)/.test(response.url())) {
+          const url = new URL(response.url())
+          wire.push({ url: url.pathname, status: response.status() })
+        }
+      })
+      await page.route('**/api/stream/delivery', async route => {
+        const request = route.request().postDataJSON() as { transports: string[] }
+        expect(request.transports).toContain(transport)
+        request.transports = [transport]
+        await route.continue({ postData: JSON.stringify(request) })
+      })
+      try {
+        const manifest = (await fixture.request<SubtitleManifest>({ op: 'create', run, subtitleMatrix: true, subtitleContainer: transport === 'file' ? 'mp4' : 'mkv' })).receipt
+        expect(manifest.subtitles.cueWindows).toEqual([[1, 3], [5, 7]])
+        await login(page, manifest.users[0]!)
+        await page.goto(`/movies/${manifest.movie.publicId}`)
+        await page.getByRole('heading', { name: `Owned playback movie ${run}`, exact: true })
+          .locator('..').getByRole('button', { name: 'Play', exact: true }).click()
+        const player = page.getByRole('dialog', { name: `Owned playback movie ${run}`, exact: true })
+        await expect(player).toBeVisible({ timeout: 60_000 })
+        await expect.poll(() => page.locator('video').evaluate(video =>
+          video instanceof HTMLVideoElement && video.readyState >= 2 && !video.paused,
+        ), { timeout: 60_000 }).toBe(true)
+        await player.press('k')
+        const timeline = player.getByRole('slider', { name: 'Seek video' })
+        const seek = async (second: number) => {
+          await timeline.focus()
+          await timeline.press('Home')
+          for (let n = 0; n < second; n++) await timeline.press('ArrowRight')
+          await expect(timeline).toHaveAttribute('aria-valuenow', String(second))
+          await expect.poll(() => page.locator('video').evaluate(video =>
+            video instanceof HTMLVideoElement && video.paused && !video.seeking && video.readyState >= 2,
+          )).toBe(true)
+          await expect.poll(() => page.locator('video').evaluate((video, origin) =>
+            video instanceof HTMLVideoElement ? video.currentTime + origin : -1, sourceStart,
+          )).toBeCloseTo(second, 1)
+        }
+        const select = async (label: string) => {
+          await player.getByRole('button', { name: 'Settings', exact: true }).click()
+          await player.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
+          await page.getByRole('option', { name: label === 'Off' ? 'Off' : new RegExp(label) }).click()
+          await player.getByRole('button', { name: 'Close panel', exact: true }).click()
+        }
+        await seek(2)
+        await select('Off')
+        const off = await captureSubtitleFrame(page)
+        const baseline = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
+        costs.push({ phase: 'off', inspection: baseline })
+        if (kind !== 'bitmap') {
+          expect(baseline.jobs.every(job => job.video_operation === 'copy')).toBe(true)
+          if (transport === 'file') expect(baseline.jobs).toHaveLength(0)
+          else expect(baseline.jobs.length).toBeGreaterThan(0)
+        }
+        await select(title)
+        let on = off
+        await expect.poll(async () => {
+          on = await captureSubtitleFrame(page)
+          const pixels = await compareSubtitleFrames(page, off, on)
+          return kind === 'authored' ? pixels.authoredMaskOverlap > 0.75 && pixels.tints[tint] > 100
+            : kind === 'bitmap' ? pixels.bitmapMaskOverlap > 0.75 && pixels.tints[tint] > 100
+              : pixels.changed > 40 && (pixels.bounds?.y ?? 0) > 0.65
+        }, { timeout: 60_000 }).toBe(true)
+        const shown = await compareSubtitleFrames(page, off, on)
+        if (kind === 'native') {
+          await expect.poll(() => page.locator('video').evaluate(video => {
+            if (!(video instanceof HTMLVideoElement)) return []
+            return Array.from(video.textTracks).flatMap(track =>
+              Array.from(track.activeCues ?? []).map(cue => cue instanceof VTTCue ? cue.text : ''),
+            )
+          })).toContain(title === 'Native SRT' ? 'NATIVE MARK 1' : 'WEBVTT MARK 1')
+        }
+        if (kind !== 'native') {
+          expect(shown.tints[tint]).toBeGreaterThan(100)
+          expect(kind === 'authored' ? shown.authoredMaskOverlap : shown.bitmapMaskOverlap).toBeGreaterThan(0.75)
+          expect(shown.bounds!.x).toBeGreaterThan(0.07)
+          expect(shown.bounds!.x).toBeLessThan(0.15)
+          expect(shown.bounds!.y).toBeGreaterThan(0.12)
+          expect(shown.bounds!.y).toBeLessThan(0.22)
+        }
+        if (kind === 'native') {
+          const appearance = async (control: string, value: string) => {
+            await player.getByRole('button', { name: 'Settings', exact: true }).click()
+            await player.getByRole('combobox', { name: control, exact: true }).click()
+            await page.getByRole('option', { name: value, exact: true }).click()
+            await player.getByRole('button', { name: 'Close panel', exact: true }).click()
+          }
+          await appearance('Subtitle size', 'Large')
+          let large = on
+          await expect.poll(async () => {
+            large = await captureSubtitleFrame(page)
+            return (await compareSubtitleFrames(page, off, large)).changed
+          }).toBeGreaterThan(shown.changed * 1.1)
+          await appearance('Subtitle background', 'Off')
+          await expect.poll(async () => (await compareSubtitleFrames(page, large,
+            await captureSubtitleFrame(page))).changed).toBeGreaterThan(40)
+          await appearance('Subtitle size', 'Normal')
+          await appearance('Subtitle background', 'On')
+        }
+        if (title === 'Native SRT' && transport !== 'file') {
+          await select('Attached font ASS')
+          await expect.poll(async () => {
+            const switched = await compareSubtitleFrames(page, off, await captureSubtitleFrame(page))
+            return switched.authoredMaskOverlap > 0.75 && switched.tints.yellow > 100
+          }, { timeout: 60_000 }).toBe(true)
+          await select(title)
+          await expect.poll(async () => {
+            const restored = await compareSubtitleFrames(page, off, await captureSubtitleFrame(page))
+            return restored.changed > 40 && (restored.bounds?.y ?? 0) > 0.65
+          }).toBe(true)
+        }
+        // Off is the negative control at the identical decoded source position.
+        await select('Off')
+        await expect.poll(async () => (await compareSubtitleFrames(page, off,
+          await captureSubtitleFrame(page))).changed).toBeLessThan(20)
+        await select(title)
+        await seek(4)
+        await expect.poll(async () => (await compareSubtitleFrames(page, off,
+          await captureSubtitleFrame(page))).changed).toBeLessThan(20)
+        await seek(2)
+        await expect.poll(async () => (await compareSubtitleFrames(page, off,
+          await captureSubtitleFrame(page))).changed).toBeGreaterThan(40)
+        const after = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
+        costs.push({ phase: 'selected-after-seek', inspection: after })
+        if (kind !== 'bitmap') {
+          expect(after.jobs.every(job => job.video_operation === 'copy')).toBe(true)
+          expect(after.jobs.map(job => job.id).sort()).toEqual(baseline.jobs.map(job => job.id).sort())
+        } else {
+          expect(after.jobs.some(job => job.video_operation === 'encode' && job.selected_subtitle_key)).toBe(true)
+        }
+        await Promise.all(responseReads)
+        expect(deliveryDecisions.length).toBeGreaterThan(0)
+        if (kind !== 'bitmap') {
+          expect(deliveryDecisions.every(decision => ['original', 'copy', 'cached'].includes(decision.kind))).toBe(true)
+          expect(selectedAssets.length).toBeGreaterThan(0)
+        }
+        if (transport === 'file') expect(deliveryDecisions[0]!.kind).toBe('original')
+        if (transport !== 'file') {
+          expect(wire.some(entry => entry.status === 200 && entry.url.endsWith(transport === 'hls' ? '.m3u8' : '.mpd'))).toBe(true)
+        }
+        await testInfo.attach('subtitle-on', { body: on, contentType: 'image/png' })
+        await testInfo.attach('subtitle-off', { body: off, contentType: 'image/png' })
+        await testInfo.attach('subtitle-evidence', { body: JSON.stringify({
+          browser: testInfo.project.name, transport, title, kind,
+          sourceSeconds: [2, 4, 2], shown, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
+          nativeChrome: 'unqualified: application combobox only',
+        }, null, 2), contentType: 'application/json' })
+      } catch (error) {
+        failures.push(error)
+      } finally {
+        await Promise.all(responseReads)
+        await context.close().catch(error => failures.push(error))
+        await fixture.request({ op: 'cleanup', run }).then(result => {
+          expect(result.receipt.complete).toBe(true)
+        }).catch(error => failures.push(error))
+        await fixture.close().catch(error => failures.push(error))
+      }
+      if (failures.length) throw new AggregateError(failures, `${title} subtitle qualification failed`)
+    })
+  }
+}

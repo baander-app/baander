@@ -57,6 +57,7 @@ final class PlaybackVideoFixture
                 ($command['directors'] ?? false) === true,
                 ($command['departure'] ?? false) === true,
                 subtitleMatrix: ($command['subtitleMatrix'] ?? false) === true,
+                subtitleContainer: $command['subtitleContainer'] ?? 'mkv',
             ),
             'cleanup' => $this->cleanup($run),
             'inspect' => $this->inspect($run),
@@ -76,9 +77,13 @@ final class PlaybackVideoFixture
         bool $departure = false,
         ?array $scope = null,
         bool $subtitleMatrix = false,
+        string $subtitleContainer = 'mkv',
     ): array {
         if (!in_array($delivery, ['encoded', 'original', 'copy'], true)) {
             throw new InvalidArgumentException('Unknown fixture delivery mode.');
+        }
+        if (!in_array($subtitleContainer, ['mkv', 'mp4'], true)) {
+            throw new InvalidArgumentException('Unknown subtitle fixture container.');
         }
         $manifest = $scope ?? $this->base->execute(['op' => 'create', 'run' => $run]);
         $mediaDirectory = $this->movieMediaDirectory($run, $scope['run'] ?? null);
@@ -100,7 +105,7 @@ final class PlaybackVideoFixture
             'id' => (string) new Uuid(),
             'publicId' => (string) new PublicId(),
         ];
-        $extension = $delivery === 'copy' || $cinema || $subtitleMatrix ? 'mkv' : 'mp4';
+        $extension = $subtitleMatrix ? $subtitleContainer : ($delivery === 'copy' || $cinema ? 'mkv' : 'mp4');
         $manifest['video'] = [
             'id' => (string) new Uuid(),
             'publicId' => (string) new PublicId(),
@@ -117,7 +122,7 @@ final class PlaybackVideoFixture
                 (string) file_get_contents($source . 'inventory.json'), true, flags: JSON_THROW_ON_ERROR,
             );
             $this->save($run, $manifest);
-            if (!copy($source . 'qualification.mkv', $manifest['video']['path'])) {
+            if (!copy($source . 'qualification.' . $subtitleContainer, $manifest['video']['path'])) {
                 throw new RuntimeException('Cannot copy subtitle qualification media.');
             }
             foreach (['en.srt', 'en.sdh.ass', 'en.forced.vtt'] as $suffix) {
@@ -452,6 +457,8 @@ final class PlaybackVideoFixture
             'sourceExists' => is_file($video['path']),
             'jobs' => $this->connection->fetchAllAssociative(<<<'SQL'
 SELECT j.id, j.quality_tier_name, j.status, j.total_segments, j.completed_segments, j.fail_reason,
+       j.presentation_selection->>'mode' AS video_operation,
+       j.presentation_selection->>'selectedSubtitleKey' AS selected_subtitle_key,
        r.outcome, r.desired->>'status' AS desired_status, r.desired->>'position' AS desired_position,
        r.generation, r.desired_revision, r.observed_revision, r.admission_deadline,
        s.public_id AS session_public_id,

@@ -1,0 +1,131 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { SubtitleSelectionResource } from '../../../src/shared/api-client/gen/endpoints'
+import { authenticatedGet } from '../live-updates/capacity-fixtures'
+import { withVideoFixture } from '../tv/fixtures'
+
+interface Episode {
+  publicId: string
+  name: string
+  videoPublicId: string
+  placementPublicId: string
+}
+
+interface SubtitleSeries {
+  episodes: Record<'first' | 'second' | 'third', Episode>
+  other: Episode
+}
+
+async function openEpisode(page: Page, episode: Episode): Promise<Locator> {
+  await page.goto(`/tv/episodes/${episode.publicId}`)
+  await page.getByRole('button', { name: /^(Play|Resume)$/ }).click()
+  const player = page.getByRole('dialog', { name: episode.name, exact: true })
+  await expect(player).toBeVisible({ timeout: 60_000 })
+  await expect.poll(() => page.locator('video').evaluateAll(elements => elements.some(video =>
+    video instanceof HTMLVideoElement && video.readyState >= 2,
+  )), { timeout: 60_000 }).toBe(true)
+  const playing = await page.locator('video').evaluate(video => video instanceof HTMLVideoElement && !video.paused)
+  if (playing) await player.press('k')
+  await expect.poll(() => page.locator('video').evaluateAll(elements => elements.every(video =>
+    video instanceof HTMLVideoElement && video.paused,
+  ))).toBe(true)
+  await player.getByRole('button', { name: 'Settings', exact: true }).click()
+  return player
+}
+
+async function selectSubtitle(page: Page, player: Locator, title: string) {
+  const saved = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/user/subtitle-preferences/series'
+    && response.request().method() === 'PUT',
+  )
+  await player.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
+  await page.getByRole('option', { name: title === 'Off' ? 'Off' : new RegExp(title), exact: title === 'Off' }).click()
+  expect((await saved).status()).toBe(200)
+  await expect(player.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText(title)
+}
+
+async function preference(page: Page, episode: Episode): Promise<SubtitleSelectionResource> {
+  const query = new URLSearchParams({ videoId: episode.videoPublicId, episodeId: episode.publicId })
+  return (await authenticatedGet<{ data: SubtitleSelectionResource }>(page, `/api/user/subtitle-preferences?${query}`)).data
+}
+
+async function setFrenchDefault(page: Page) {
+  await page.goto('/settings')
+  await page.getByRole('combobox', { name: 'Subtitle preference', exact: true }).click()
+  await page.getByRole('option', { name: 'Preferred language', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Subtitle language', exact: true }).fill('fr')
+  const saved = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/user/settings/video.subtitle_language'
+    && response.request().method() === 'PUT',
+  )
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  expect((await saved).status()).toBe(200)
+}
+
+test('series intent survives devices, missing SDH, reordered streams and Off without crossing member or series', { tag: '@firefox' }, async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(360_000)
+  if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
+
+  await withVideoFixture(browser, baseURL, { delivery: 'original' }, async scope => {
+    const fixture = await scope.command<SubtitleSeries>('prepare-subtitle-series')
+    const evidence: Array<{ step: string; selection: SubtitleSelectionResource }> = []
+    const { first, second, third } = fixture.episodes
+
+    await setFrenchDefault(scope.member)
+    const firstPlayer = await openEpisode(scope.member, first)
+    await expect(firstPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
+    await selectSubtitle(scope.member, firstPlayer, 'English SDH')
+    const saved = await preference(scope.member, first)
+    expect(saved).toMatchObject({ choice: { mode: 'track', language: 'en', sdh: true }, effectiveTrackKey: 's3', source: 'series' })
+    evidence.push({ step: 'explicit-sdh', selection: saved })
+    await scope.member.context().close()
+
+    const device = await scope.openMemberDevice()
+    const secondPlayer = await openEpisode(device, second)
+    await expect(secondPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English dialogue')
+    const substituted = await preference(device, second)
+    expect(substituted).toMatchObject({ version: saved.version, choice: saved.choice, effectiveTrackKey: 's2', source: 'series_substitute' })
+    evidence.push({ step: 'second-device-substitute', selection: substituted })
+    await testInfo.attach('ordinary-english-substitution', { body: await device.screenshot(), contentType: 'image/png' })
+
+    const thirdPlayer = await openEpisode(device, third)
+    await expect(thirdPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English SDH')
+    const restored = await preference(device, third)
+    expect(restored).toMatchObject({ version: saved.version, choice: saved.choice, effectiveTrackKey: 's4', source: 'series' })
+    evidence.push({ step: 'restored-sdh-new-index', selection: restored })
+    await testInfo.attach('sdh-restored-next-episode', { body: await device.screenshot(), contentType: 'image/png' })
+
+    const otherPlayer = await openEpisode(device, fixture.other)
+    await expect(otherPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
+    expect(await preference(device, fixture.other)).toMatchObject({ choice: null, effectiveTrackKey: null, source: 'account' })
+
+    const offPlayer = await openEpisode(device, third)
+    await selectSubtitle(device, offPlayer, 'Off')
+    const off = await preference(device, third)
+    expect(off.choice?.mode).toBe('off')
+    const reopened = await openEpisode(device, first)
+    await expect(reopened.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
+    expect(await preference(device, first)).toMatchObject({ version: off.version, choice: off.choice, effectiveTrackKey: null, source: 'series' })
+    evidence.push({ step: 'explicit-off-next-episode', selection: off })
+
+    const independent = await openEpisode(scope.secondMember, first)
+    await expect(independent.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English dialogue')
+    expect(await preference(scope.secondMember, first)).toMatchObject({ choice: null, effectiveTrackKey: 's2', source: 'source' })
+    await scope.secondMember.goto('/settings')
+    const forced = scope.secondMember.getByRole('switch', { name: 'Forced subtitles only', exact: true })
+    const forcedSaved = scope.secondMember.waitForResponse(response =>
+      new URL(response.url()).pathname === '/api/user/settings/video.subtitle_forced_only'
+      && response.request().method() === 'PUT',
+    )
+    await forced.click()
+    expect((await forcedSaved).status()).toBe(200)
+    const noForced = await openEpisode(scope.secondMember, first)
+    await expect(noForced.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
+    expect(await preference(scope.secondMember, first)).toMatchObject({ choice: null, effectiveTrackKey: null })
+
+    await testInfo.attach('series-subtitle-choice-evidence', {
+      body: JSON.stringify({ browser: testInfo.project.name, evidence }, null, 2),
+      contentType: 'application/json',
+    })
+    await testInfo.attach('series-subtitle-off', { body: await scope.secondMember.screenshot(), contentType: 'image/png' })
+  })
+})

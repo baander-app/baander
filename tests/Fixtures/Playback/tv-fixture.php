@@ -55,6 +55,7 @@ final class TvBrowserFixture
         return match ($command['op'] ?? '') {
             'inspect' => $this->inspect(),
             'prepare-autoplay-chapters' => $this->prepareAutoplayChapters(),
+            'prepare-subtitle-series' => $this->prepareSubtitleSeries(),
             'inspect-autoplay-evidence' => $this->inspectAutoplayEvidence(),
             'prepare-intro-drill' => $this->prepareIntroDrill(),
             'inspect-intro-drill' => $this->inspectIntroDrill(),
@@ -212,7 +213,7 @@ final class TvBrowserFixture
      * @param list<array<string, mixed>> $episodes
      * @return array<string, mixed>
      */
-    private function file(string $relative, ?array $series, array $episodes = [], ?string $extra = null): array
+    private function file(string $relative, ?array $series, array $episodes = [], ?string $extra = null, ?string $subtitleVariant = null): array
     {
         $base = $this->state['base'];
         $library = $series === null ? $base['library'] : $this->state['library'];
@@ -223,10 +224,12 @@ final class TvBrowserFixture
         $this->state['files'][] = $path;
         $this->save();
         (new Filesystem())->mkdir(dirname($path), 0755);
+        $arguments = $subtitleVariant === null
+            ? ['-i', $base['video']['path'], '-map', '0', '-c', 'copy', '-movflags', '+faststart']
+            : $this->subtitleArguments($subtitleVariant);
         (new Process([
-            '/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', $base['video']['path'],
-            '-map', '0', '-c', 'copy', '-metadata', 'title=' . $this->state['run'] . ' ' . $relative,
-            '-movflags', '+faststart', $path,
+            '/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-y', ...$arguments,
+            '-metadata', 'title=' . $this->state['run'] . ' ' . $relative, $path,
         ], timeout: 30))->mustRun();
         chmod($path, 0644);
         $hash = hash_file('xxh3', $path);
@@ -237,10 +240,17 @@ final class TvBrowserFixture
         if ($source === false) {
             throw new RuntimeException('Missing generated movie source.');
         }
+        if ($subtitleVariant !== null) {
+            $process = new Process(['/usr/bin/ffprobe', '-v', 'error', '-show_format', '-show_streams', '-show_chapters', '-of', 'json', $path], timeout: 30);
+            $process->mustRun();
+            $metadata = VideoProbeResult::fromProbeOutput(json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR));
+            $source = ['duration' => (int) ceil($metadata->duration), 'width' => $metadata->width, 'height' => $metadata->height,
+                'video_bitrate' => $metadata->videoBitrate, 'framerate' => $metadata->framerate, 'probe' => json_encode($metadata, JSON_THROW_ON_ERROR)];
+        }
         $probe = VideoProbeResult::fromSerialized(json_decode($source['probe'], true, flags: JSON_THROW_ON_ERROR));
         $placement['previewIdentity'] = VideoTimelinePreview::cacheIdentity(new VideoSourceMetadata(
             videoId: Uuid::fromString($video['id']), publicId: $video['publicId'], filePath: $path,
-            filename: basename($path), size: (int) filesize($path), mimeType: 'video/mp4', hash: $hash,
+            filename: basename($path), size: (int) filesize($path), mimeType: $subtitleVariant === null ? 'video/mp4' : 'video/x-matroska', hash: $hash,
             containerFormat: $probe->containerFormat, videoCodec: $probe->videoCodec,
             videoStreamIndex: $probe->videoStreamIndex, audioStreams: [], width: $probe->width,
             height: $probe->height, framerate: $probe->framerate, duration: $probe->duration,
@@ -339,6 +349,51 @@ final class TvBrowserFixture
             'review' => $review, 'placements' => $placements,
             'providerOrder' => $order === false ? ['tvdb', 'tmdb', 'local'] : json_decode($order, true, flags: JSON_THROW_ON_ERROR),
         ];
+    }
+
+    /** @return list<string> */
+    private function subtitleArguments(string $variant): array
+    {
+        if (!in_array($variant, ['ordinary', 'sdh', 'reordered'], true)) {
+            throw new InvalidArgumentException('Unknown subtitle episode variant.');
+        }
+        $arguments = ['-i', dirname(__DIR__) . '/Transcode/Subtitles/media/qualification.mkv', '-map', '0:0', '-map', '0:1'];
+        if ($variant === 'reordered') {
+            array_push($arguments, '-map', '0:1');
+        }
+        array_push($arguments, '-map', '0:2');
+        if ($variant !== 'ordinary') {
+            array_push($arguments, '-map', '0:2');
+        }
+        array_push($arguments, '-c', 'copy', '-metadata:s:s:0', 'title=English dialogue', '-metadata:s:s:0', 'language=eng', '-disposition:s:0', 'default');
+        if ($variant !== 'ordinary') {
+            array_push($arguments, '-metadata:s:s:1', 'title=English SDH', '-metadata:s:s:1', 'language=eng', '-disposition:s:1', 'hearing_impaired');
+        }
+        return $arguments;
+    }
+
+    /** @return array<string, mixed> */
+    private function prepareSubtitleSeries(): array
+    {
+        if (isset($this->state['subtitleSeries'])) {
+            return $this->state['subtitleSeries'];
+        }
+        $series = $this->series('Subtitle series', 'Subtitle series ' . $this->state['run'], true);
+        $season = $this->season($series, 1);
+        $episodes = [];
+        foreach (['first' => 'sdh', 'second' => 'ordinary', 'third' => 'reordered'] as $name => $variant) {
+            $number = count($episodes) + 1;
+            $episode = $this->episode($series, $season, $number, 'Subtitle episode ' . $number);
+            $file = $this->file('Subtitle series/Season 1/Show.S01E0' . $number . '.mkv', $series, [$episode], subtitleVariant: $variant);
+            $episodes[$name] = $this->publicTitle($episode) + $this->publicFile($file);
+        }
+        $otherSeries = $this->series('Other subtitle series', 'Other subtitle series ' . $this->state['run'], true);
+        $otherSeason = $this->season($otherSeries, 1);
+        $other = $this->episode($otherSeries, $otherSeason, 1, 'Other subtitle episode');
+        $otherFile = $this->file('Other subtitle series/Season 1/Show.S01E01.mkv', $otherSeries, [$other], subtitleVariant: 'sdh');
+        $this->state['subtitleSeries'] = ['episodes' => $episodes, 'other' => $this->publicTitle($other) + $this->publicFile($otherFile)];
+        $this->save();
+        return $this->state['subtitleSeries'];
     }
 
     /** @return array{videoPublicId: string, creditsStartSeconds: int, successorStartSeconds: int} */

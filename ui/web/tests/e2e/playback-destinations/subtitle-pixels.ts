@@ -1,0 +1,91 @@
+import type { Page } from '@playwright/test'
+
+export interface SubtitlePixels {
+  changed: number
+  total: number
+  authoredMaskOverlap: number
+  bitmapMaskOverlap: number
+  tints: { yellow: number; green: number; white: number; cyan: number }
+  bounds: { x: number; y: number; width: number; height: number } | null
+}
+
+/** Screenshots include native cues and sibling overlays; video.drawImage does not. */
+export async function captureSubtitleFrame(page: Page): Promise<Buffer> {
+  const video = page.locator('video')
+  const box = await video.boundingBox()
+  if (!box) throw new Error('No displayed video rectangle.')
+  const size = await video.evaluate(element => {
+    if (!(element instanceof HTMLVideoElement)) throw new Error('Expected video.')
+    return { width: element.videoWidth, height: element.videoHeight }
+  })
+  const scale = Math.min(box.width / size.width, box.height / size.height)
+  const width = size.width * scale, height = size.height * scale
+  const clip = { x: box.x + (box.width-width)/2, y: box.y + (box.height-height)/2, width, height }
+  return page.screenshot({
+    clip, animations: 'disabled', scale: 'css',
+    style: '[data-cinema-chrome] { visibility: hidden !important; }',
+  })
+}
+
+export async function compareSubtitleFrames(
+  page: Page,
+  before: Buffer,
+  after: Buffer,
+): Promise<SubtitlePixels> {
+  return page.evaluate(async ({ beforeUrl, afterUrl }) => {
+    async function pixels(url: string) {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const context = canvas.getContext('2d', { willReadFrequently: true })!
+      context.drawImage(image, 0, 0)
+      return context.getImageData(0, 0, image.width, image.height)
+    }
+    const a = await pixels(beforeUrl)
+    const b = await pixels(afterUrl)
+    if (a.width !== b.width || a.height !== b.height) {
+      throw new Error('Subtitle comparison requires the same viewport.')
+    }
+    let changed = 0, left = a.width, top = a.height, right = -1, bottom = -1
+    const tints = { yellow: 0, green: 0, white: 0, cyan: 0 }
+    const masks = { authored: { intersection: 0, union: 0 }, bitmap: { intersection: 0, union: 0 } }
+    // Ignore the frame perimeter; the screenshot hides only the playback chrome.
+    for (let y = Math.ceil(a.height * 0.1); y < a.height; y++) {
+      for (let x = Math.ceil(a.width * 0.05); x < a.width * 0.95; x++) {
+        const offset = (y * a.width + x) * 4
+        const differs = Math.max(...[0, 1, 2].map(channel =>
+          Math.abs(a.data[offset + channel]! - b.data[offset + channel]!),
+        )) >= 32
+        const sourceX = x * 640 / a.width, sourceY = y * 360 / a.height
+        for (const [name, unit] of [['authored', 18], ['bitmap', 32]] as const) {
+          const band = Math.floor((sourceY-54)/16)
+          const expected = band >= 0 && band < 3 && sourceX >= 64 && sourceX < 64+unit*(band+1)
+          if (differs && expected) masks[name].intersection++
+          if (differs || expected) masks[name].union++
+        }
+        if (!differs) continue
+        const red = b.data[offset]!, green = b.data[offset+1]!, blue = b.data[offset+2]!
+        if (red > 180 && green > 180 && blue < 100) tints.yellow++
+        if (red < 100 && green > 180 && blue < 100) tints.green++
+        if (red > 180 && green > 180 && blue > 180) tints.white++
+        if (red < 100 && green > 180 && blue > 180) tints.cyan++
+        changed++
+        left = Math.min(left, x); right = Math.max(right, x)
+        top = Math.min(top, y); bottom = Math.max(bottom, y)
+      }
+    }
+    return {
+      changed, tints, total: a.width * a.height,
+      authoredMaskOverlap: masks.authored.intersection / Math.max(1, masks.authored.union),
+      bitmapMaskOverlap: masks.bitmap.intersection / Math.max(1, masks.bitmap.union),
+      bounds: changed ? { x: left / a.width, y: top / a.height,
+        width: (right-left+1) / a.width, height: (bottom-top+1) / a.height } : null,
+    }
+  }, {
+    beforeUrl: `data:image/png;base64,${before.toString('base64')}`,
+    afterUrl: `data:image/png;base64,${after.toString('base64')}`,
+  })
+}
