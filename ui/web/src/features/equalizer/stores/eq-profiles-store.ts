@@ -33,11 +33,14 @@ export interface EqProfilesState {
   applying: boolean
   accountPayload: Record<string, unknown> | null
   drafts: Record<string, EqProfileDraft>
+  draftsNeedingResume: string[]
+  savedPlaybackSettings: VersionedEqSettings | null
   initializeAccount: () => void
   selectProfile: (id: string | null) => boolean
   auditionDraft: (id: string) => void
   rememberAccount: (payload: Record<string, unknown>) => void
   editDraft: (id: string, payload: Record<string, unknown>) => void
+  recordPlaybackEdit: () => boolean
   clearDraft: (id: string) => void
   resetForPrincipal: () => void
   setProfiles: (profiles: EqProfile[]) => void
@@ -81,6 +84,8 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
   applying: false,
   accountPayload: null,
   drafts: {},
+  draftsNeedingResume: [],
+  savedPlaybackSettings: null,
 
   initializeAccount: () => {
     if (get().accountPayload) return
@@ -101,6 +106,10 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
     if (!playback) return false
     set({
       activeProfileId: id,
+      savedPlaybackSettings: playback.settings ?? captureEqSettings(),
+      draftsNeedingResume: id && state.drafts[id]
+        ? [...new Set([...state.draftsNeedingResume, id])]
+        : state.draftsNeedingResume,
       selectionGeneration: state.selectionGeneration + 1,
       applying: true,
       accountPayload: state.activeProfileId === null ? { ...captureEqSettings() } : state.accountPayload,
@@ -117,7 +126,10 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
     const draft = get().drafts[id]
     if (!draft) return
     const playback = preparePlayback(draft.payload)
-    if (playback && get().selectProfile(id)) applyPlayback(playback)
+    if (playback && get().selectProfile(id)) {
+      set(state => ({ draftsNeedingResume: state.draftsNeedingResume.filter(key => key !== id) }))
+      applyPlayback(playback)
+    }
   },
 
   rememberAccount: (payload) => set({ accountPayload: payload }),
@@ -132,7 +144,27 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
     },
   })),
 
+  recordPlaybackEdit: () => {
+    const state = get()
+    if (!state.activeProfileId || state.applying) return true
+    const activeProfileId = state.activeProfileId
+    if (state.draftsNeedingResume.includes(activeProfileId)) {
+      // Store actions send audio commands after notifying their subscribers.
+      queueMicrotask(() => {
+        const current = get()
+        if (current.selectionGeneration !== state.selectionGeneration
+          || current.activeProfileId !== activeProfileId
+          || !current.draftsNeedingResume.includes(activeProfileId)) return
+        if (current.savedPlaybackSettings) applyPlayback({ settings: current.savedPlaybackSettings })
+      })
+      return false
+    }
+    state.editDraft(state.activeProfileId, { ...captureEqSettings() })
+    return true
+  },
+
   clearDraft: (id) => set(state => ({
+    draftsNeedingResume: state.draftsNeedingResume.filter(key => key !== id),
     drafts: Object.fromEntries(Object.entries(state.drafts).filter(([key]) => key !== id)),
   })),
 
@@ -141,6 +173,8 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
     activeProfileId: null,
     loaded: false,
     drafts: {},
+    draftsNeedingResume: [],
+    savedPlaybackSettings: null,
     accountPayload: null,
     applying: false,
     selectionGeneration: state.selectionGeneration + 1,
@@ -160,7 +194,15 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
       get().selectProfile(null)
     } else if (after && (!before || after.version > before.version)) {
       const playback = preparePlayback(after.payload)
-      if (playback) applyPlayback(playback)
+      if (playback) {
+        set({ savedPlaybackSettings: playback.settings ?? captureEqSettings() })
+        if (state.drafts[after.publicId]) {
+          set(current => ({
+            draftsNeedingResume: [...new Set([...current.draftsNeedingResume, after.publicId])],
+          }))
+        }
+        applyPlayback(playback)
+      }
     }
   },
 
@@ -182,6 +224,7 @@ export const useEqProfilesStore = create<EqProfilesState>()(withStoreDebug('equa
     if (state.activeProfileId === id) state.selectProfile(null)
     set({
       profiles: state.profiles.filter(profile => profile.publicId !== id),
+      draftsNeedingResume: state.draftsNeedingResume.filter(key => key !== id),
       drafts: Object.fromEntries(Object.entries(state.drafts).filter(([key]) => key !== id)),
     })
   },

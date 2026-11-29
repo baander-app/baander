@@ -177,6 +177,7 @@ export function ProfileSelector() {
   const updateProfile = useEqProfilesStore((s) => s.updateProfile)
   const selectProfile = useEqProfilesStore((s) => s.selectProfile)
   const drafts = useEqProfilesStore((s) => s.drafts)
+  const draftsNeedingResume = useEqProfilesStore((s) => s.draftsNeedingResume)
 
   const activationIntent = useRef(0)
 
@@ -356,7 +357,13 @@ export function ProfileSelector() {
                 Use
               </Button>
               <ProfileStatus>Revision {profile.version}{profile.updatedAt ? ` · Saved ${profile.updatedAt}` : ''}</ProfileStatus>
-              {drafts[profile.publicId] && <ProfileStatus>{drafts[profile.publicId].baselineRevision < profile.version ? 'Newer saved profile available; draft retained' : 'Unsaved draft'}</ProfileStatus>}
+              {drafts[profile.publicId] && (
+                <ProfileStatus>
+                  {draftsNeedingResume.includes(profile.publicId)
+                    ? 'Draft retained. Resume it to edit.'
+                    : 'Unsaved draft'}
+                </ProfileStatus>
+              )}
               {profile.isDefault && (
                 <DefaultLabel>Default</DefaultLabel>
               )}
@@ -369,7 +376,7 @@ export function ProfileSelector() {
                     useEqProfilesStore.getState().auditionDraft(profile.publicId)
                   }}
                 >
-                  Audition draft
+                  {draftsNeedingResume.includes(profile.publicId) ? 'Resume draft' : 'Audition draft'}
                 </Button>
               )}
               <Button

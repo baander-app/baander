@@ -116,3 +116,45 @@ it('selects an empty historical PHP payload without changing the graph', () => {
   expect(useEqProfilesStore.getState().activeProfileId).toBe('headphones')
   expect(useEqProcessingStore.getState()).toBe(before)
 })
+
+
+it('does not restore a previous account profile from a queued draft edit', async () => {
+  const state = useEqProfilesStore.getState()
+  state.resetForPrincipal()
+  state.setProfiles([storedProfile(1, 1)])
+  state.selectProfile('headphones')
+  state.editDraft('headphones', { masterGain: 2 })
+  state.setProfiles([storedProfile(2, 3)])
+  useEqProcessingStore.getState().setMasterGain(4)
+  expect(state.recordPlaybackEdit()).toBe(false)
+
+  state.resetForPrincipal()
+  useEqProcessingStore.getState().setMasterGain(-3)
+  await Promise.resolve()
+
+  expect(useEqProcessingStore.getState().masterGain).toBe(-3)
+  expect(useEqProfilesStore.getState()).toMatchObject({
+    activeProfileId: null,
+    drafts: {},
+    draftsNeedingResume: [],
+  })
+})
+
+
+it('restores the full playing snapshot when a legacy profile has only partial settings', async () => {
+  const state = useEqProfilesStore.getState()
+  state.resetForPrincipal()
+  useEqProcessingStore.getState().setStereoWidth(1.5)
+  state.setProfiles([storedProfile(1, 1)])
+  state.selectProfile('headphones')
+  state.editDraft('headphones', { masterGain: 2, stereoWidth: 0.5 })
+  state.setProfiles([storedProfile(2, 3)])
+
+  useEqProcessingStore.getState().setStereoWidth(0.8)
+  expect(state.recordPlaybackEdit()).toBe(false)
+  await Promise.resolve()
+
+  expect(useEqProcessingStore.getState().masterGain).toBe(3)
+  expect(useEqProcessingStore.getState().stereoWidth).toBe(1.5)
+  expect(useEqProfilesStore.getState().drafts.headphones.payload).toEqual({ masterGain: 2, stereoWidth: 0.5 })
+})

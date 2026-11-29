@@ -5,15 +5,23 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { render } from '../../../../../tests/test-utils'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { audioService } from '@/features/player/services/audio-service'
 import { useEqProfilesStore } from '../../stores/eq-profiles-store'
 import { captureEqSettings } from '../../stores/eq-settings'
 import { ProfileSelector } from '../ProfileSelector'
+import { EqProfileReconciler } from '../EqProfileReconciler'
+import { useEqProcessingStore } from '../../stores/eq-processing-store'
+
+vi.mock('@/features/player/services/audio-service', () => ({
+  audioService: { getProcessor: vi.fn() },
+}))
 
 vi.mock('@/shared/api-client/axios-instance', () => ({
   AXIOS_INSTANCE: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() },
 }))
 
 vi.mock('../OutputAssignmentsPanel', () => ({ OutputAssignmentsPanel: () => null }))
+vi.mock('../../hooks/use-output-assignments', () => ({ useOutputAssignments: () => undefined }))
 vi.mock('../ProfileExchangeControls', () => ({
   ProfileExchangeControls: ({ profile, onImport }: {
     profile: { payload: Record<string, unknown> | [] } | null
@@ -53,6 +61,7 @@ const profile = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.mocked(audioService.getProcessor).mockReturnValue(null)
   useEqProfilesStore.setState(useEqProfilesStore.getInitialState(), true)
   useEqProfilesStore.getState().setProfiles([profile])
   vi.mocked(AXIOS_INSTANCE.get).mockResolvedValue({ data: { data: { profiles: [profile] } } })
@@ -184,4 +193,58 @@ it('imports an empty historical payload through the explicit archive field', asy
     name: 'Archived', icon: 'custom', archivedLegacyPayload: [],
   })
   expect(useEqProfilesStore.getState().profiles.find(item => item.publicId === 'archive')?.payload).toEqual([])
+})
+
+it('resumes the complete newer draft after a save response replaces the playing settings', async () => {
+  const user = userEvent.setup()
+  const processor = {
+    setCompression: vi.fn(),
+    setMasterGain: vi.fn(),
+    setNormalization: vi.fn(),
+    setStereoWidth: vi.fn(),
+    setCrossfeed: vi.fn(),
+    setLoudnessContour: vi.fn(),
+    rebuildChain: vi.fn(),
+    updateEQBands: vi.fn(),
+    updateParametricEQ: vi.fn(),
+  }
+  vi.mocked(audioService.getProcessor).mockReturnValue(processor as unknown as ReturnType<typeof audioService.getProcessor>)
+  let finishSave!: (response: unknown) => void
+  vi.mocked(AXIOS_INSTANCE.put).mockReturnValueOnce(new Promise(resolve => { finishSave = resolve }))
+  render(<><EqProfileReconciler userPublicId="listener-one" /><ProfileSelector /></>)
+  act(() => {
+    useEqProfilesStore.getState().selectProfile(profile.publicId)
+    useEqProcessingStore.getState().setMasterGain(2)
+  })
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(AXIOS_INSTANCE.put).toHaveBeenCalled())
+  const savedPayload = vi.mocked(AXIOS_INSTANCE.put).mock.calls[0][1] as { payload: Record<string, unknown> }
+  act(() => {
+    useEqProcessingStore.getState().setMasterGain(4)
+    useEqProcessingStore.getState().setStereoWidth(1.5)
+  })
+  const retained = useEqProfilesStore.getState().drafts[profile.publicId].payload
+  await act(async () => {
+    finishSave({ data: { data: { ...profile, version: 2, payload: savedPayload.payload } } })
+  })
+  expect(useEqProcessingStore.getState().masterGain).toBe(2)
+  expect(useEqProfilesStore.getState().drafts[profile.publicId].payload).toEqual(retained)
+
+  await act(async () => {
+    useEqProcessingStore.getState().setMasterGain(6)
+    useEqProcessingStore.getState().setStereoWidth(0.5)
+  })
+  expect(processor.setMasterGain).toHaveBeenLastCalledWith(2)
+  expect(useEqProcessingStore.getState().stereoWidth).toBe(savedPayload.payload.stereoWidth)
+  expect(useEqProfilesStore.getState().drafts[profile.publicId].payload).toEqual(retained)
+  expect(toast.error).toHaveBeenCalledWith('Resume your retained draft before editing this profile.')
+
+  await user.click(screen.getByRole('button', { name: 'Resume draft' }))
+  expect(useEqProcessingStore.getState().masterGain).toBe(4)
+  expect(useEqProcessingStore.getState().stereoWidth).toBe(1.5)
+  act(() => { useEqProcessingStore.getState().setStereoWidth(1.2) })
+  expect(useEqProfilesStore.getState().drafts[profile.publicId]).toMatchObject({
+    payload: { masterGain: 4, stereoWidth: 1.2 },
+    baselineRevision: 1,
+  })
 })

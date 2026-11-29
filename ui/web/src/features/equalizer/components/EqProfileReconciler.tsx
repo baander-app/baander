@@ -1,10 +1,10 @@
 import { useCallback, useEffect } from 'react'
+import { toast } from 'sonner'
 import { useLiveCoordinator } from '@/shared/live/context'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { useEqProfilesStore, type EqProfile } from '../stores/eq-profiles-store'
-import { captureEqSettings } from '../stores/eq-settings'
 import { useEqBandsStore } from '../stores/eq-bands-store'
 import { useEqProcessingStore } from '../stores/eq-processing-store'
 import { useOutputAssignments } from '../hooks/use-output-assignments'
@@ -30,7 +30,9 @@ export function EqProfileReconciler({ userPublicId }: { userPublicId: string }) 
     if (!coordinator) read(controller.signal).catch(() => undefined)
     const edit = () => {
       const state = useEqProfilesStore.getState()
-      if (state.activeProfileId && !state.applying) state.editDraft(state.activeProfileId, { ...captureEqSettings() })
+      if (!state.recordPlaybackEdit()) {
+        toast.error('Resume your retained draft before editing this profile.')
+      }
     }
     const bands = useEqBandsStore.subscribe((next, previous) => {
       const keys = ['enabled', 'eqMode', 'preampDb', 'filters', 'bands', 'preset', 'visualizerMode'] as const
