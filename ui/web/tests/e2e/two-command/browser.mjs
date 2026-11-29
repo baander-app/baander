@@ -412,12 +412,14 @@ function hasDecodedFrame(state) {
 async function subtitleState() {
   return video.evaluate(element => {
     const tracks = Array.from(element.textTracks)
+    const nodes = Array.from(element.querySelectorAll('track'))
     const cues = values => Array.from(values ?? [], cue => ({
       start: cue.startTime, end: cue.endTime, text: 'text' in cue ? cue.text : null,
     }))
     return {
       time: element.currentTime,
       tracks: tracks.map(track => ({
+        key: nodes.find(node => node.track === track)?.dataset.subtitleKey ?? null,
         label: track.label, language: track.language, kind: track.kind, mode: track.mode,
         cueCount: track.cues?.length ?? null, activeCues: cues(track.activeCues),
       })),
@@ -427,16 +429,35 @@ async function subtitleState() {
 
 async function selectSubtitles(phase, selection, deadline = Date.now() + 5000) {
   assert(Date.now() < deadline, 'Subtitle selection must stay within its playback proof budget')
-  await until(async () => (await subtitleState()).tracks.length === 3,
-    'all source subtitle tracks before a single explicit selection', Math.min(5000, deadline - Date.now()))
+  let observed
+  try {
+    await until(async () => {
+      observed = await subtitleState()
+      return observed.tracks.length === 3
+    }, 'all source subtitle tracks before a single explicit selection', Math.min(5000, deadline - Date.now()))
+  } catch (error) {
+    subtitleObservations.push({ phase, status: 'inventory-failed', ...observed })
+    throw error
+  }
   assert(Date.now() < deadline, 'Subtitle selection must stay within its playback proof budget')
-  await video.evaluate((element, choice) => {
-    const tracks = Array.from(element.textTracks)
-    const selected = choice === 'Off' ? null : tracks.find(track => track.label.includes(choice))
-    if (choice !== 'Off' && !selected) throw new Error(`Missing subtitle track: ${choice}`)
-    // This is one TextTrack API gesture, not an interaction with a native caption menu.
-    for (const track of tracks) track.mode = track === selected ? 'showing' : 'disabled'
-  }, selection)
+  if (observed.tracks.every(track => track.key !== null)) {
+    assert.deepEqual(observed.tracks.map(track => track.key).sort(), ['s2', 's3', 's4'],
+      'Cinema must expose each source subtitle once')
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
+    const options = await page.getByRole('option').allTextContents()
+    assert.equal(options.length, 4, 'Cinema must offer Off and all three source subtitles')
+    await page.getByRole('option', { name: selection === 'Off' ? 'Off' : new RegExp(selection) }).click()
+    await page.getByRole('button', { name: 'Close panel', exact: true }).click()
+  } else {
+    await video.evaluate((element, choice) => {
+      const tracks = Array.from(element.textTracks)
+      const selected = choice === 'Off' ? null : tracks.find(track => track.label.includes(choice))
+      if (choice !== 'Off' && !selected) throw new Error(`Missing subtitle track: ${choice}`)
+      // The no-inventory fallback continues to support a native TextTrack gesture.
+      for (const track of tracks) track.mode = track === selected ? 'showing' : 'disabled'
+    }, selection)
+  }
   subtitleObservations.push({ phase, status: 'selected', selection, at: Date.now(),
     attachment: attachmentNumber, generation: snapshot?.generation, ...await subtitleState() })
 }
@@ -1352,7 +1373,7 @@ async function reconnectPausedPlayback(owner, prefix) {
 // thumb, which carries the accessible bounds and value, while pointer gestures land on
 // the root that Radix renders with a text direction attribute.
 function seekSlider() {
-  return page.getByRole('slider', { name: 'Seek movie' })
+  return page.getByRole('slider', { name: 'Seek video' })
 }
 
 async function sliderMax(slider = seekSlider()) {
@@ -2618,12 +2639,13 @@ const server = createServer(async (request, response) => {
     const state = video ? await mediaState().catch(() => null) : null
     if (state?.source) state.source = new URL(state.source).pathname
     const playback = snapshot ? safePlayback(snapshot) : null
+    const subtitlesAtFailure = video ? await subtitleState().catch(() => null) : null
     const mediaEvents = await page.evaluate(() => window.__twoCommandMediaEvents ?? []).catch(() => [])
     const marksAtFailure = await playerMarks().catch(() => null)
     const alertsAtFailure = await page.getByRole('alert').allTextContents().catch(() => null)
     const statusAtFailure = await page.getByRole('status').allTextContents().catch(() => null)
     await writeFile(`${evidence}/failure.json`, JSON.stringify({
-      browser: browserInfo, error: error.message, state, playback, playbackSnapshots, clientControls, subtitleObservations, networkInterruptions, mediaEvents: [...previousMediaEvents, ...mediaEvents], mediaResponses, apiResponses, nativeResponseEvidence, manifestEvidence, mediaRequestOrder, capabilityRenewals, progressOutages, statusOutages, seekOutages, movieCompletions, cursorAuthority, marks: marksAtFailure,
+      browser: browserInfo, error: error.message, state, playback, subtitlesAtFailure, playbackSnapshots, clientControls, subtitleObservations, networkInterruptions, mediaEvents: [...previousMediaEvents, ...mediaEvents], mediaResponses, apiResponses, nativeResponseEvidence, manifestEvidence, mediaRequestOrder, capabilityRenewals, progressOutages, statusOutages, seekOutages, movieCompletions, cursorAuthority, marks: marksAtFailure,
       alerts: alertsAtFailure, statuses: statusAtFailure, pageErrors,
     }, null, 2))
     await page.screenshot({ path: `${evidence}/failure.png` }).catch(() => {})
