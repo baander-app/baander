@@ -2,6 +2,7 @@ import { getSpectralFeatures, getWasmUrl, getAudioWorkletUrl } from './wasm-load
 import type { SpectralFeaturesApi } from './wasm-types'
 import { createLogger } from '@/shared/lib/logger'
 import { StereoMatrix } from './stereo-matrix'
+import { filterCoefficients, type ResponseFilter } from '@/features/equalizer/services/filter-response'
 
 const logger = createLogger('AudioProcessor')
 const DISPLAY_LINEAR_MAGNITUDES = Float32Array.from({ length: 256 }, (_, value) =>
@@ -112,6 +113,14 @@ export class AudioProcessor {
   private masterGainNode!: GainNode
   private compressorNode!: DynamicsCompressorNode
   private filters: BiquadFilterNode[] = []
+  private parametricFilters: AudioNode[] = []
+  private retiredEqFilters: AudioNode[] = []
+  private eqInput!: GainNode
+  private eqOutput!: GainNode
+  private preampNode!: GainNode
+  private eqMode: 'graphic' | 'parametric' = 'graphic'
+  private eqEnabled = true
+  private pendingFilters: ResponseFilter[] = []
 
   // Independent stages can occupy different positions in the processing chain.
   private stereoStage!: StereoMatrix
@@ -302,6 +311,10 @@ export class AudioProcessor {
     this.analyzerNode.channelCountMode = 'explicit'
     this.analyzerNode.channelInterpretation = 'speakers'
 
+    this.preampNode = this.audioContext.createGain()
+    this.analyzerNode.connect(this.preampNode)
+    this.eqInput = this.audioContext.createGain()
+    this.eqOutput = this.audioContext.createGain()
     this.gainNode = this.audioContext.createGain()
     this.normalizationGain = this.audioContext.createGain()
     this.normalizationGain.connect(this.gainNode)
@@ -378,7 +391,7 @@ export class AudioProcessor {
   private getChainNode(module: string): { input: AudioNode; output: AudioNode } {
     switch (module) {
       case 'eq':
-        return { input: this.filters[0], output: this.filters[this.filters.length - 1] }
+        return { input: this.eqInput, output: this.eqOutput }
       case 'compressor':
         return { input: this.compressorNode, output: this.compressorNode }
       case 'stereo':
@@ -424,19 +437,16 @@ export class AudioProcessor {
 
   private rebuildChainInternal() {
     // Only detach the old chain entry: metering branches on the analyzer stay connected.
-    if (this.chainEntry) this.analyzerNode.disconnect(this.chainEntry)
-    for (const filter of this.filters) filter.disconnect()
+    if (this.chainEntry) this.preampNode.disconnect(this.chainEntry)
+    this.eqOutput.disconnect()
     this.compressorNode.disconnect()
     this.masterGainNode.disconnect()
     this.stereoStage.output.disconnect()
     this.crossfeedStage.output.disconnect()
     this.loudnessGain.disconnect()
 
-    for (let i = 1; i < this.filters.length; i++) {
-      this.filters[i - 1].connect(this.filters[i])
-    }
-
-    let currentNode: AudioNode = this.analyzerNode
+    this.wireEqBank()
+    let currentNode: AudioNode = this.preampNode
     this.chainEntry = null
     for (const module of this.currentChainOrder) {
       const stage = this.getChainNode(module)
@@ -869,6 +879,63 @@ export class AudioProcessor {
     this.masterGainNode.gain.setTargetAtTime(linearGain, this.audioContext.currentTime, this.SMOOTHING_TIME)
   }
 
+  private wireEqBank() {
+    this.eqInput.disconnect()
+    for (const node of [...this.filters, ...this.parametricFilters, ...this.retiredEqFilters]) node.disconnect()
+    this.retiredEqFilters = []
+    const bank = !this.eqEnabled ? [] : this.eqMode === 'graphic' ? this.filters : this.parametricFilters
+    let previous: AudioNode = this.eqInput
+    for (const node of bank) {
+      previous.connect(node)
+      previous = node
+    }
+    previous.connect(this.eqOutput)
+  }
+
+  updateParametricEQ(filters: ResponseFilter[], preampDb: number, mode: 'graphic' | 'parametric', enabled: boolean) {
+    const changed = JSON.stringify(filters) !== JSON.stringify(this.pendingFilters)
+    this.pendingFilters = filters.map(filter => ({ ...filter }))
+    if (this.passiveMode || this.destroyed) return
+    this.preampNode.gain.setTargetAtTime(enabled ? 10 ** (preampDb / 20) : 1, this.audioContext.currentTime, this.SMOOTHING_TIME)
+    if (changed) {
+      this.retiredEqFilters.push(...this.parametricFilters)
+      this.parametricFilters = filters.filter(filter => filter.enabled).map(filter => {
+        if (filter.type !== 'peaking') {
+          const { feedforward, feedback } = filterCoefficients(filter, this.audioContext.sampleRate)
+          return this.audioContext.createIIRFilter(feedforward, feedback)
+        }
+        const node = this.audioContext.createBiquadFilter()
+        node.type = 'peaking'
+        node.frequency.value = Math.min(filter.frequency, this.audioContext.sampleRate / 2 * 0.999)
+        node.gain.value = filter.gain
+        node.Q.value = filter.q
+        return node
+      })
+    }
+    const topologyChanged = changed || mode !== this.eqMode || enabled !== this.eqEnabled
+    this.eqMode = mode
+    this.eqEnabled = enabled
+    if (topologyChanged) this.fadeAndRebuild()
+  }
+
+  async setAudioOutput(sinkId: string): Promise<boolean> {
+    if (this.passiveMode || this.destroyed || !('setSinkId' in this.audioContext)) return false
+    const context = this.audioContext as AudioContext & { setSinkId(id: string): Promise<void> }
+    await context.setSinkId(sinkId)
+    return this.getAudioOutputSinkId() === sinkId
+  }
+
+  getAudioOutputSinkId(): string | null {
+    if (this.passiveMode || this.destroyed || !('sinkId' in this.audioContext)) return null
+    const sinkId = (this.audioContext as AudioContext & { sinkId: unknown }).sinkId
+    return typeof sinkId === 'string' ? sinkId : null
+  }
+
+  subscribeAudioOutput(listener: () => void): () => void {
+    this.audioContext.addEventListener('sinkchange', listener)
+    return () => this.audioContext.removeEventListener('sinkchange', listener)
+  }
+
   updateEQBands(bands: Array<{ gain: number; q?: number }>) {
     if (this.passiveMode) return
     bands.forEach((band, index) => {
@@ -1047,7 +1114,7 @@ export class AudioProcessor {
       wasmSpectrumReady: this.wasmSpectrumReady,
       workletActive: this.audioWorkletNode !== null,
       fftSize: this.FFT_SIZE,
-      filterCount: this.filters.length,
+      filterCount: this.eqEnabled ? (this.eqMode === 'graphic' ? this.filters.length : this.parametricFilters.length) : 0,
       compressorActive: this.compressorNode.ratio.value > 1,
     }
   }

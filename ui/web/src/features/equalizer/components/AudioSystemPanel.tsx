@@ -266,7 +266,7 @@ export function AudioSystemPanel({ className }: { className?: string }) {
           <SectionGap>
             <MetricGroup>
               <ColHeader>Spectral</ColHeader>
-              {sys.passive && <NoProcessorText>Analysis unavailable in passive mode</NoProcessorText>}
+              {sys.passive && <NoProcessorText>Audio processing is unavailable in passive mode. Settings are retained.</NoProcessorText>}
               <MetricList>
                 <KvRowComponent label="Centroid" value={centroidKHz} mono />
                 <KvRowComponent label="Rolloff" value={rolloffKHz} mono />

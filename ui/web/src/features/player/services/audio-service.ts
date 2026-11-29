@@ -2,6 +2,7 @@ import { AudioProcessor } from './audio-processor'
 
 class AudioService {
   private processor: AudioProcessor | null = null
+  private processorListeners = new Set<() => void>()
   private isInitialized = false
   private connectionGeneration = 0
 
@@ -11,6 +12,7 @@ class AudioService {
     try {
       this.processor = new AudioProcessor()
       this.isInitialized = true
+      this.processorListeners.forEach(listener => listener())
     } catch (error) {
       console.error('[AudioService] Failed to create AudioProcessor:', error)
       throw error
@@ -89,6 +91,11 @@ class AudioService {
     return this.processor?.resumeContextIfNeeded()
   }
 
+  public subscribeProcessor(listener: () => void): () => void {
+    this.processorListeners.add(listener)
+    return () => { this.processorListeners.delete(listener) }
+  }
+
   public getProcessor(): AudioProcessor | null {
     return this.processor
   }
@@ -98,6 +105,7 @@ class AudioService {
     this.processor?.destroy()
     this.processor = null
     this.isInitialized = false
+    this.processorListeners.forEach(listener => listener())
   }
 }
 

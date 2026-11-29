@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useEqBandsStore, EQ_BANDS } from '../stores/eq-bands-store'
+import { useEqBandsStore } from '../stores/eq-bands-store'
 import styled, { css } from 'styled-components'
 import { textRole } from '@/shared/theme'
+import { Button } from '@/shared/components/ui/button'
+import { Input } from '@/shared/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/components/ui/select'
+import { audioService } from '@/features/player/services/audio-service'
+import { createResponseEvaluator, type ResponseFilter } from '../services/filter-response'
 
 const MAX_PEQ_POINTS = 15
 const FREQ_MIN = 20
 const FREQ_MAX = 20000
 
-interface PEQPoint {
-  frequency: number
-  gain: number
-  q: number
-}
+type PEQPoint = ResponseFilter
 
 interface PEQDraft {
   index: number
@@ -28,36 +29,20 @@ function xToLogFreq(x: number, width: number): number {
 }
 
 function gainToY(gain: number, height: number): number {
-  return height / 2 - (gain / 12) * height / 2
+  return height / 2 - (gain / 24) * height / 2
 }
 
 function yToGain(y: number, height: number): number {
-  return Math.max(-12, Math.min(12, -((y - height / 2) / (height / 2)) * 12))
+  return Math.max(-24, Math.min(24, -((y - height / 2) / (height / 2)) * 24))
 }
 
-function computeResponseCurve(points: PEQPoint[], width: number): string {
-  const steps = 200
-  const pathParts: string[] = []
-
-  for (let i = 0; i <= steps; i++) {
-    const x = (i / steps) * width
-    const freq = xToLogFreq(x, width)
-
-    // Sum contributions from all peaking filters
-    let totalGainDb = 0
-    for (const point of points) {
-      const bw = point.frequency / point.q
-      const dist = Math.log2(freq / point.frequency)
-      const sigma = Math.log2((point.frequency + bw / 2) / (point.frequency - bw / 2)) / 2
-      const response = Math.exp(-(dist * dist) / (2 * sigma * sigma))
-      totalGainDb += point.gain * response
-    }
-
-    const y = gainToY(totalGainDb, 200)
-    pathParts.push(i === 0 ? `M ${x},${y}` : `L ${x},${y}`)
-  }
-
-  return pathParts.join(' ')
+function computeResponseCurve(points: ResponseFilter[], width: number, sampleRate: number, preamp: number): string {
+  const response = createResponseEvaluator(points, sampleRate, preamp)
+  return Array.from({ length: 201 }, (_, index) => {
+    const x = index * width / 200
+    const gain = response(xToLogFreq(x, width))
+    return `${index === 0 ? 'M' : 'L'} ${x},${gainToY(gain, 200)}`
+  }).join(' ')
 }
 
 const Wrapper = styled.div`
@@ -135,17 +120,14 @@ const PEQWrapper = styled.div`
 
 export function PEQGraph() {
   const canvasRef = useRef<HTMLDivElement>(null)
-  const bands = useEqBandsStore((s) => s.bands)
-  const setBand = useEqBandsStore((s) => s.setBand)
-  const [frequencies, setFrequencies] = useState<number[]>(() =>
-    EQ_BANDS.map(band => band.frequency)
-  )
+  const filters = useEqBandsStore((s) => s.filters)
+  const setFilters = useEqBandsStore((s) => s.setFilters)
+  const preampDb = useEqBandsStore((s) => s.preampDb)
+  const enabled = useEqBandsStore((s) => s.enabled)
   const [draft, setDraft] = useState<PEQDraft | null>(null)
   const [selectedPoint, setSelectedPoint] = useState<number | null>(null)
   const [width, setWidth] = useState(600)
-  const points = bands.map((band, index) =>
-    draft?.index === index ? draft.point : { ...band, frequency: frequencies[index] }
-  )
+  const points = filters.map((filter, index) => draft?.index === index ? draft.point : filter)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -165,7 +147,7 @@ export function PEQGraph() {
     e.stopPropagation()
     setDraft({ index, point: points[index] })
     setSelectedPoint(index)
-    ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+    e.currentTarget.setPointerCapture(e.pointerId)
   }, [points])
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
@@ -183,15 +165,12 @@ export function PEQGraph() {
 
   const handlePointerUp = useCallback(() => {
     if (!draft) return
-    setBand(draft.index, draft.point.gain, draft.point.q)
-    setFrequencies(current => current.map((frequency, index) =>
-      index === draft.index ? draft.point.frequency : frequency
-    ))
+    setFilters(filters.map((filter, index) => index === draft.index ? draft.point : filter))
     setDraft(null)
-  }, [draft, setBand])
+  }, [draft, filters, setFilters])
 
   const height = 200
-  const curvePath = computeResponseCurve(points, width)
+  const curvePath = computeResponseCurve(enabled ? points : [], width, audioService.getProcessor()?.context?.sampleRate ?? 48000, enabled ? preampDb : 0)
 
   return (
     <Wrapper>
@@ -200,7 +179,7 @@ export function PEQGraph() {
         style={{ height }}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
+        onPointerCancel={() => setDraft(null)}
       >
         {/* Grid lines */}
         <SvgOverlay viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
@@ -234,16 +213,31 @@ export function PEQGraph() {
               role="slider"
               aria-label={`Band ${i + 1}: ${point.frequency.toFixed(0)}Hz ${point.gain >= 0 ? '+' : ''}${point.gain.toFixed(1)}dB`}
               aria-valuenow={point.gain}
-              aria-valuemin={-12}
-              aria-valuemax={12}
+              aria-valuemin={-24}
+              aria-valuemax={24}
               tabIndex={0}
+              onFocus={() => setSelectedPoint(i)}
+              onKeyDown={(event) => {
+                const step = event.shiftKey ? 1 : 0.5
+                let next: ResponseFilter | undefined
+                if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                  next = { ...point, gain: Math.max(-24, Math.min(24, point.gain + (event.key === 'ArrowUp' ? step : -step))) }
+                } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                  next = { ...point, frequency: Math.max(FREQ_MIN, Math.min(FREQ_MAX, point.frequency * (event.key === 'ArrowRight' ? 1.05 : 1 / 1.05))) }
+                }
+                if (next) {
+                  event.preventDefault()
+                  const updated = next
+                  setFilters(filters.map((filter, index) => index === i ? updated : filter))
+                }
+              }}
             />
           )
         })}
       </Canvas>
 
       {/* Selected point info */}
-      {selectedPoint !== null && (
+      {selectedPoint !== null && points[selectedPoint] && (
         <PointInfo>
           <InfoLabel>
             {points[selectedPoint].frequency >= 1000
@@ -262,13 +256,79 @@ export function PEQGraph() {
   )
 }
 
+const FilterRow = styled.fieldset`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  min-width: 0;
+  ${textRole('body-sm')}
+`
+
+function FilterNumber({ value, min, max, step = 1, onCommit }: {
+  value: number
+  min: number
+  max: number
+  step?: number
+  onCommit: (value: number) => void
+}) {
+  const [draft, setDraft] = useState(String(value))
+  return (
+    <Input type="number" min={min} max={max} step={step} value={draft}
+      onChange={event => setDraft(event.target.value)}
+      onKeyDown={event => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+      }}
+      onBlur={() => {
+        const number = Number(draft)
+        if (draft.trim() && Number.isFinite(number) && number >= min && number <= max) onCommit(number)
+        else setDraft(String(value))
+      }} />
+  )
+}
+
 export function PEQPanel() {
+  const filters = useEqBandsStore((s) => s.filters)
+  const update = useEqBandsStore((s) => s.setFilter)
+  const addFilter = useEqBandsStore((s) => s.addFilter)
+  const removeFilter = useEqBandsStore((s) => s.removeFilter)
   return (
     <PEQWrapper>
       <PEQGraph />
-      <HelpText>
-        Drag points to adjust frequency and gain. Up to {MAX_PEQ_POINTS} parametric bands.
-      </HelpText>
+      <HelpText>Drag points or use arrow keys to adjust gain and frequency.</HelpText>
+      {filters.map((filter, index) => (
+        <FilterRow key={index}>
+          <legend>Filter {index + 1}</legend>
+          <label>
+            <input type="checkbox" checked={filter.enabled} onChange={event => update(index, { enabled: event.target.checked })} />
+            Enabled
+          </label>
+          <label>
+            Type
+            <Select value={filter.type} onValueChange={type => update(index, { type: type as ResponseFilter['type'] })}>
+              <SelectTrigger aria-label={`Filter ${index + 1} type`}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="peaking">Peaking</SelectItem>
+                <SelectItem value="lowshelf">Low shelf</SelectItem>
+                <SelectItem value="highshelf">High shelf</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          <label>Frequency (Hz)
+            <FilterNumber key={filter.frequency} min={20} max={20000} value={filter.frequency} onCommit={frequency => update(index, { frequency })} />
+          </label>
+          <label>Gain (dB)
+            <FilterNumber key={filter.gain} min={-24} max={24} step={0.1} value={filter.gain} onCommit={gain => update(index, { gain })} />
+          </label>
+          <label>Q
+            <FilterNumber key={filter.q} min={0.1} max={20} step={0.1} value={filter.q} onCommit={q => update(index, { q })} />
+          </label>
+          <Button variant="ghost" size="xs" onClick={() => removeFilter(index)}>Remove filter {index + 1}</Button>
+        </FilterRow>
+      ))}
+      <Button disabled={filters.length >= MAX_PEQ_POINTS} onClick={addFilter}>Add filter</Button>
     </PEQWrapper>
   )
 }

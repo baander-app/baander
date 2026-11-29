@@ -448,4 +448,32 @@ async function connectionRecovery() {
   }
 }
 
-Object.assign(window, { audioGraphFixture: { render, lifecycle, passiveAnalysis, stereoAnalysis, normalization, connectionRecovery } })
+interface ParametricRenderOptions {
+  sampleRate: number
+  filter: { enabled: boolean; type: 'peaking' | 'lowshelf' | 'highshelf'; frequency: number; gain: number; q: number }
+  preampDb: number
+  enabled?: boolean
+}
+
+async function parametricImpulse(options: ParametricRenderOptions) {
+  const context = new OfflineAudioContext(2, options.sampleRate * 2, options.sampleRate)
+  const original = window.AudioContext
+  window.AudioContext = function () { return context } as unknown as typeof AudioContext
+  let processor: AudioProcessor
+  try { processor = new AudioProcessor() } finally { window.AudioContext = original }
+  const source = context.createBufferSource()
+  source.buffer = context.createBuffer(1, options.sampleRate * 2, options.sampleRate)
+  const impulseIndex = Math.floor(options.sampleRate * 1.5)
+  source.buffer.getChannelData(0)[impulseIndex] = 0.1
+  const graph = processor as unknown as { sourceGainA: GainNode; analyzerNode: AnalyserNode }
+  source.connect(graph.sourceGainA)
+  graph.sourceGainA.connect(graph.analyzerNode)
+  processor.updateParametricEQ([options.filter], options.preampDb, 'parametric', options.enabled ?? true)
+  processor.rebuildChain(['eq', 'masterGain'])
+  await new Promise(resolve => setTimeout(resolve, 60))
+  source.start()
+  const output = await context.startRendering()
+  return Array.from(output.getChannelData(0).slice(impulseIndex))
+}
+
+Object.assign(window, { audioGraphFixture: { render, lifecycle, passiveAnalysis, stereoAnalysis, normalization, connectionRecovery, parametricImpulse } })

@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { TestThemeProvider } from '../../../TestThemeProvider'
 import { BrowserRouter } from 'react-router-dom'
 
 const {
@@ -48,6 +50,8 @@ const mockProcessor = {
     compressorActive: false,
   }),
   updateEQBands: mockUpdateEQBands,
+  updateParametricEQ: vi.fn(),
+  updateParametricEQ: vi.fn(),
   setCompression: mockSetCompression,
   setMasterGain: mockSetMasterGain,
   getNormalizationGainDb: () => 0,
@@ -77,7 +81,14 @@ vi.mock('@/features/player/stores/player-store', () => ({
 import { EqualizerPanel } from '@/features/equalizer/components/EqualizerPanel'
 
 function renderWithRouter(ui: React.ReactElement) {
-  return render(<BrowserRouter>{ui}</BrowserRouter>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <TestThemeProvider>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>{ui}</BrowserRouter>
+      </QueryClientProvider>
+    </TestThemeProvider>,
+  )
 }
 
 describe('EqualizerPanel', () => {
@@ -147,6 +158,6 @@ describe('EqualizerPanel', () => {
   it('renders device profiles section', () => {
     renderWithRouter(<EqualizerPanel />)
 
-    expect(screen.getByText('Device Profiles')).toBeInTheDocument()
+    expect(screen.getByText('EQ Profiles')).toBeInTheDocument()
   })
 })

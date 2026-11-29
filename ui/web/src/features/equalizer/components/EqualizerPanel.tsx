@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { EQ_BANDS, EQ_PRESETS, type EqPresetName, useEqBandsStore } from '../stores/eq-bands-store'
 import { useEqProcessingStore } from '../stores/eq-processing-store'
@@ -122,7 +121,10 @@ const InfoButton = styled(Button)`
 // --- Main Component ---
 
 export function EqualizerPanel({ className }: { className?: string }) {
-  const [peqMode, setPeqMode] = useState(false)
+  const peqMode = useEqBandsStore((s) => s.eqMode === 'parametric')
+  const setEqMode = useEqBandsStore((s) => s.setEqMode)
+  const preampDb = useEqBandsStore((s) => s.preampDb)
+  const setPreampDb = useEqBandsStore((s) => s.setPreampDb)
 
   const isMuted = usePlayerStore((s) => s.muted)
   const volume = usePlayerStore((s) => s.volume)
@@ -186,7 +188,7 @@ export function EqualizerPanel({ className }: { className?: string }) {
               <Button
                 variant={!peqMode ? 'secondary' : 'ghost'}
                 size="xs"
-                onClick={() => setPeqMode(false)}
+                onClick={() => setEqMode('graphic')}
                 aria-pressed={!peqMode}
               >
                 Simple
@@ -194,7 +196,7 @@ export function EqualizerPanel({ className }: { className?: string }) {
               <Button
                 variant={peqMode ? 'secondary' : 'ghost'}
                 size="xs"
-                onClick={() => setPeqMode(true)}
+                onClick={() => setEqMode('parametric')}
                 aria-pressed={peqMode}
               >
                 Parametric
@@ -203,6 +205,12 @@ export function EqualizerPanel({ className }: { className?: string }) {
           </HeaderRow>
         </CardHeader>
         <CardContent>
+          <VolumeRow>
+            <BandLabel>Input preamp</BandLabel>
+            <Slider min={-24} max={24} step={0.1} value={[preampDb]}
+              onValueChange={([gain]) => setPreampDb(gain)} aria-label="Input preamp" />
+            <VolumeLabel>{preampDb.toFixed(1)} dB</VolumeLabel>
+          </VolumeRow>
           {peqMode ? (
             <PEQPanel />
           ) : (

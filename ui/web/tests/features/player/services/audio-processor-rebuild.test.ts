@@ -48,6 +48,7 @@ class MockContext {
   createAnalyser = () => new MockNode()
   createDynamicsCompressor = () => new MockNode()
   createBiquadFilter = () => new MockNode()
+  createIIRFilter = vi.fn(() => new MockNode())
   createChannelSplitter = () => new MockNode()
   createChannelMerger = () => new MockNode()
   close = vi.fn(async () => { this.state = 'closed' })
@@ -58,7 +59,12 @@ class MockWorklet extends MockNode {
 }
 
 type GraphInspection = {
+  parametricFilters: MockNode[]
   filters: MockNode[]
+  eqOutput: MockNode
+  eqInput: MockNode
+  preampNode: MockNode
+  analyzerNode: MockNode
   compressorNode: MockNode
   loudnessGain: MockNode
   masterGainNode: MockNode
@@ -140,7 +146,7 @@ describe('AudioProcessor rebuild lifecycle', () => {
     expect(() => processor.rebuildChain(chain)).toThrow()
     await vi.advanceTimersByTimeAsync(100)
     expect(graph.filters[0].disconnect.mock.calls.length).toBe(disconnectsBefore)
-    expect(graph.filters.at(-1)!.outputs.has(graph.compressorNode)).toBe(true)
+    expect(graph.eqOutput.outputs.has(graph.compressorNode)).toBe(true)
   })
 
   it('coalesces overlapping requests and wires only the latest chain', async () => {
@@ -151,9 +157,40 @@ describe('AudioProcessor rebuild lifecycle', () => {
     await vi.advanceTimersByTimeAsync(100)
 
     expect(graph.filters[0].disconnect.mock.calls.length - disconnectsBefore).toBe(1)
-    expect(graph.filters.at(-1)!.outputs.has(graph.loudnessGain)).toBe(true)
+    expect(graph.eqOutput.outputs.has(graph.loudnessGain)).toBe(true)
     expect(graph.loudnessGain.outputs.has(graph.compressorNode)).toBe(true)
     expect(graph.compressorNode.outputs.has(graph.masterGainNode)).toBe(true)
+  })
+
+  it('replaces filter banks after the fade without leaving duplicate paths', async () => {
+    const filter = { enabled: true, type: 'lowshelf' as const, frequency: 234, gain: 6, q: 0.3 }
+    processor.updateParametricEQ([filter], 0, 'parametric', true)
+    await vi.advanceTimersByTimeAsync(100)
+    const previous = graph.parametricFilters[0]
+    expect(graph.eqInput.outputs.has(previous)).toBe(true)
+    processor.updateParametricEQ([{ ...filter, q: 1.4 }], 0, 'parametric', true)
+    expect(graph.eqInput.outputs.has(previous)).toBe(true)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(previous.outputs.size).toBe(0)
+    expect(graph.eqInput.outputs.size).toBe(1)
+    expect(graph.eqInput.outputs.has(graph.parametricFilters[0])).toBe(true)
+    processor.updateParametricEQ([], 0, 'parametric', true)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(graph.eqInput.outputs.has(graph.eqOutput)).toBe(true)
+  })
+
+  it('keeps an empty and bypassed parametric bank connected through stable endpoints', async () => {
+    processor.updateParametricEQ([], -6, 'parametric', true)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(graph.eqInput.outputs.has(graph.eqOutput)).toBe(true)
+    expect(graph.eqOutput.outputs.has(graph.compressorNode)).toBe(true)
+    expect(graph.analyzerNode.outputs.has(graph.preampNode)).toBe(true)
+    expect(graph.preampNode.outputs.has(graph.eqInput)).toBe(true)
+    expect(graph.preampNode.gain.setTargetAtTime).toHaveBeenLastCalledWith(10 ** (-6 / 20), 10, 0.1)
+    processor.updateParametricEQ([], -6, 'parametric', false)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(graph.eqInput.outputs.size).toBe(1)
+    expect(graph.preampNode.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 10, 0.1)
   })
 
   it('cancels pending graph mutation when destroyed during a fade', async () => {
