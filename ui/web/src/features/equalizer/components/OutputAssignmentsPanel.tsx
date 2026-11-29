@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import styled from 'styled-components'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -65,6 +65,14 @@ function OutputAssignmentsForm() {
   const [replacementId, setReplacementId] = useState('')
   const [saving, setSaving] = useState(false)
   const assignButton = useRef<HTMLButtonElement>(null)
+  const [focusRequest, setFocusRequest] = useState(0)
+  const focusedRequest = useRef(0)
+
+  useEffect(() => {
+    if (saving || focusRequest === focusedRequest.current) return
+    focusedRequest.current = focusRequest
+    assignButton.current?.focus()
+  }, [focusRequest, saving])
   const selectedAssignment = assignments.find(item => item.devicePublicId === devicePublicId && item.outputKey === output?.key)
   const localAssignments = assignments.filter(item => item.devicePublicId === devicePublicId)
 
@@ -80,7 +88,7 @@ function OutputAssignmentsForm() {
       await client.invalidateQueries({ queryKey: outputAssignmentsQueryKey(principal) })
       if (!current()) return
       useEqOutputsStore.getState().setStatus('Output assignment saved.')
-      assignButton.current?.focus()
+      setFocusRequest(request => request + 1)
     } catch {
       if (current()) useEqOutputsStore.getState().setStatus('The assignment could not be saved. Your selection is still available; try again.')
     } finally {

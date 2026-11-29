@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -47,6 +47,21 @@ describe('output assignment controls', () => {
     }, undefined))
     await waitFor(() => expect(assign).toHaveFocus())
     expect(screen.getByRole('status')).toHaveTextContent('Output assignment saved.')
+  })
+
+  it('restores focus after an asynchronous save re-enables the assignment button', async () => {
+    let finish!: () => void
+    mocks.save.mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
+    setup()
+    fireEvent.change(screen.getByLabelText('Output profile'), { target: { value: 'profile' } })
+    const assign = screen.getByRole('button', { name: 'Assign profile' })
+    await userEvent.click(assign)
+    expect(assign).toBeDisabled()
+    screen.getByLabelText('Output name').focus()
+    expect(assign).not.toHaveFocus()
+    await act(async () => { finish() })
+    await waitFor(() => expect(assign).toBeEnabled())
+    expect(assign).toHaveFocus()
   })
 
   it('keeps the name and profile selection when a write fails', async () => {
