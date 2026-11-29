@@ -2761,6 +2761,48 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.error).toBe('No subtitle slot.')
   })
 
+  it('aborts cold subtitle signing with the receiver command and restores its previous presentation', async () => {
+    const { rendered } = await mount()
+    subtitleInformation = {
+      qualityChoices: [], audioTracks: [], chapters: [],
+      preview: { state: 'unavailable', url: null, interval: 0, width: 0, height: 0, columns: 0, count: 0 },
+      subtitleTracks: [{
+        key: 's3', index: 3, codec: 'hdmv_pgs_subtitle', sourceKind: 'embedded',
+        fontKeys: [], language: 'en', title: 'Bitmap', isText: false,
+        isDefault: false, isForced: false, isSdh: false
+      }]
+    }
+    await act(async () => { rendered.rerender() })
+    const original = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    let coldRequests = 0
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, body?: unknown, options?: unknown) => {
+      if (path === '/api/stream/sign' && (body as { selectedSubtitleKey?: string }).selectedSubtitleKey === 's3') {
+        coldRequests++
+        throw Object.assign(new Error('Preparing subtitles'), {
+          isAxiosError: true,
+          response: { status: 503, headers: { 'retry-after': '2' }, data: {
+            error: { details: { reason: 'subtitle_preparation_pending' } }
+          } }
+        })
+      }
+      return original(path, body, options as never)
+    })
+    const command = new AbortController()
+    let result!: Promise<unknown>
+    act(() => {
+      result = rendered.result.current.selectSubtitle('s3', false, false, 0, command.signal)
+        .catch((error: unknown) => error)
+    })
+    await waitFor(() => expect(coldRequests).toBe(1))
+    await act(async () => {
+      command.abort()
+      expect(await result).toMatchObject({ name: 'AbortError' })
+    })
+    expect(coldRequests).toBe(1)
+    expect(rendered.result.current.settings.subtitle).toBe('off')
+    expect(signs.at(-1)).toMatchObject({ selectedSubtitleKey: null })
+  })
+
   it('reports a failed audio change and restores the accepted presentation', async () => {
     const { rendered } = await mount()
     const attached = attachments()

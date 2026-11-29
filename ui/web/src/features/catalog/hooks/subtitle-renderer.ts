@@ -150,7 +150,8 @@ export function createSubtitleRenderer(
       track: SubtitleTrack | null,
       fonts: { key: string }[] = [],
       inventory: SubtitleTrack[] = track ? [track] : [],
-      renderCues = true
+      renderCues = true,
+      callerSignal?: AbortSignal
     ) {
       clear()
       selectedKey = track?.key ?? null
@@ -175,10 +176,11 @@ export function createSubtitleRenderer(
         return
       }
       const abort = new AbortController()
+      const signal = callerSignal ? AbortSignal.any([abort.signal, callerSignal]) : abort.signal
       pending = abort
       try {
-        const bytes = await signedBytes(videoId, track.key, abort.signal)
-        abort.signal.throwIfAborted()
+        const bytes = await signedBytes(videoId, track.key, signal)
+        signal.throwIfAborted()
         if (['ass', 'ssa'].includes(track.codec.toLowerCase())) {
           const [
             { default: Subtitles }, worker, wasm, modern, fallback, fontBytes
@@ -189,10 +191,10 @@ export function createSubtitleRenderer(
             import('jassub/dist/jassub-worker-modern.wasm?url'),
             import('jassub/dist/default.woff2?url'),
             Promise.all((track.fontKeys?.map((key) => ({ key })) ?? fonts).map(
-              async (font) => new Uint8Array(await signedBytes(videoId, font.key, abort.signal))
+              async (font) => new Uint8Array(await signedBytes(videoId, font.key, signal))
             ))
           ])
-          abort.signal.throwIfAborted()
+          signal.throwIfAborted()
           renderer = new Subtitles({
             video,
             subContent: new TextDecoder().decode(bytes),
@@ -212,22 +214,22 @@ export function createSubtitleRenderer(
             )
             const ready = () => finish()
             const failed = () => finish(new Error('Subtitle renderer failed.'))
-            const cancelled = () => finish(abort.signal.reason)
+            const cancelled = () => finish(signal.reason)
             function finish(error?: unknown) {
               window.clearTimeout(timer)
               instance.removeEventListener('ready', ready)
               instance.removeEventListener('error', failed)
-              abort.signal.removeEventListener('abort', cancelled)
+              signal.removeEventListener('abort', cancelled)
               if (error) reject(error)
               else resolve()
             }
             instance.addEventListener('ready', ready, { once: true })
             instance.addEventListener('error', failed, { once: true })
-            abort.signal.addEventListener('abort', cancelled, { once: true })
+            signal.addEventListener('abort', cancelled, { once: true })
           })
-          abort.signal.throwIfAborted()
+          signal.throwIfAborted()
           instance.addEventListener('error', () => {
-            if (abort.signal.aborted) return
+            if (signal.aborted) return
             clear()
             onError(new Error('Subtitle renderer failed.'))
           }, { once: true })
@@ -241,17 +243,17 @@ export function createSubtitleRenderer(
           element.track.mode = 'showing'
           loading = false
           element.addEventListener('load', () => {
-            if (abort.signal.aborted) return
+            if (signal.aborted) return
             refreshNativeClock()
           }, { once: true })
           element.addEventListener('error', () => {
-            if (abort.signal.aborted) return
+            if (signal.aborted) return
             clear()
             onError(new Error('Subtitle cues could not be loaded.'))
           }, { once: true })
         }
       } catch (error) {
-        if (!abort.signal.aborted) {
+        if (!signal.aborted) {
           clear()
           onError(error)
         }
