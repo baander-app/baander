@@ -53,6 +53,7 @@ export interface VideoPlaybackInformation {
 export function useVideoPlaybackInformation(videoId: string) {
   const query = useQuery({
     queryKey: ['catalog', 'video-playback-information', videoId],
+    enabled: videoId.length > 0,
     queryFn: async ({ signal }) =>
       (
         await AXIOS_INSTANCE.get<{ data: VideoPlaybackInformation }>(

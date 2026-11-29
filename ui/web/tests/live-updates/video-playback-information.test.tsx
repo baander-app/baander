@@ -50,6 +50,33 @@ function setup() {
 }
 
 describe('video information shared sampling', () => {
+  it('waits for a selected video before sampling playback information', async () => {
+    const { client } = setup()
+    vi.mocked(AXIOS_INSTANCE.get).mockResolvedValue({
+      status: 200, statusText: 'OK', headers: {}, config: { headers: new AxiosHeaders() },
+      data: { data: {
+        audioTracks: [], subtitleTracks: [], chapters: [],
+        preview: { state: 'unavailable', url: null, interval: 0, width: 0, height: 0, columns: 0, count: 0 }
+      } }
+    })
+    const hook = renderHook(({ videoId }) => useVideoPlaybackInformation(videoId), {
+      initialProps: { videoId: '' },
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    })
+    resources.push(() => hook.unmount())
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+    expect(AXIOS_INSTANCE.get).not.toHaveBeenCalled()
+    hook.rerender({ videoId: 'video-1' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(200) })
+    expect(AXIOS_INSTANCE.get).toHaveBeenCalledWith('/api/videos/video-1/playback-information', {
+      signal: expect.any(AbortSignal)
+    })
+    hook.rerender({ videoId: '' })
+    const reads = vi.mocked(AXIOS_INSTANCE.get).mock.calls.length
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
+    expect(AXIOS_INSTANCE.get).toHaveBeenCalledTimes(reads)
+  })
+
   it('refreshes pending metadata and requests the authenticated preview when preparation completes', async () => {
     const { client, coordinator } = setup()
     let state = 'pending'

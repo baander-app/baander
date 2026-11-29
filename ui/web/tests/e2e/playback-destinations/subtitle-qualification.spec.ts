@@ -34,12 +34,33 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       const deliveryDecisions: { kind: string; selectedSubtitleKey?: string | null; subtitleDelivery?: string }[] = []
       const selectedAssets: string[] = []
       const controlRequests: unknown[] = []
+      const sockets: unknown[] = []
+      page.on('websocket', socket => {
+        const path = new URL(socket.url()).pathname
+        sockets.push({ event: 'open', path })
+        const record = (direction: string, payload: string | Buffer) => {
+          let packet: unknown
+          try { packet = JSON.parse(payload.toString()) } catch { packet = payload.toString().slice(0, 1000) }
+          const redacted = JSON.parse(JSON.stringify(packet, (key, value: unknown) =>
+            /password|token|authorization|dpop|secret|url/i.test(key) ? '[redacted]' : value,
+          )) as unknown
+          sockets.push({ direction, path, packet: redacted })
+        }
+        socket.on('framesent', frame => record('sent', frame.payload))
+        socket.on('framereceived', frame => record('received', frame.payload))
+        socket.on('socketerror', error => sockets.push({ event: 'error', path, error }))
+        socket.on('close', () => sockets.push({ event: 'close', path }))
+      })
       const responseReads = new Set<Promise<void>>()
       const browserErrors: string[] = []
-      page.on('pageerror', error => browserErrors.push(error.message))
-      page.on('console', message => { if (message.type() === 'error') browserErrors.push(message.text()) })
+      page.on('requestfailed', request => browserErrors.push(`${new URL(request.url()).pathname}: ${request.failure()?.errorText}`))
+      page.on('pageerror', error => !browserErrors.includes(error.message) && browserErrors.push(error.message))
+      page.on('console', message => { if (message.type() === 'error') !browserErrors.includes(message.text()) && browserErrors.push(message.text()) })
       page.on('response', response => {
-        if (response.status() >= 400) browserErrors.push(`${response.status()} ${new URL(response.url()).pathname}`)
+        if (response.status() >= 400) {
+          const message = `${response.status()} ${new URL(response.url()).pathname}`
+          if (!browserErrors.includes(message)) browserErrors.push(message)
+        }
       })
       const costs: { phase: string; inspection: VideoCost }[] = []
       page.on('request', request => {
@@ -66,8 +87,8 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         }
       })
       page.on('response', response => {
-        if (/\.(m3u8|mpd|m4s|ts|vtt)(\?|$)/.test(response.url())) {
-          const url = new URL(response.url())
+        const url = new URL(response.url())
+        if (url.pathname.startsWith('/api/') && /\.(m3u8|mpd|m4s|ts|vtt)$/.test(url.pathname)) {
           wire.push({ url: url.pathname, status: response.status() })
         }
       })
@@ -220,7 +241,11 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         failures.push(error)
       } finally {
         await Promise.all(responseReads)
-        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests }, null, 2), contentType: 'application/json' })
+        const alerts = await page.getByRole('alert').allTextContents().catch(() => [])
+        const marks = await page.evaluate(() => performance.getEntriesByType('mark')
+          .filter(entry => entry.name.startsWith('baander:intent') || entry.name.includes('ensure-local'))
+          .map(entry => ({ name: entry.name, detail: (entry as PerformanceMark).detail }))).catch(() => [])
+        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks }, null, 2), contentType: 'application/json' })
         await context.close().catch(error => failures.push(error))
         await fixture.request({ op: 'inspect', run }).then(result => testInfo.attach('fixture-final-state', {
           body: JSON.stringify(result.receipt, null, 2), contentType: 'application/json',
