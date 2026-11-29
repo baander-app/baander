@@ -72,8 +72,16 @@ final class EqSettingsOpenApiContractTest extends TestCase
     private function schemas(): object
     {
         $routes = new RouteCollection();
-        $routes->add('profile_create', new Route('/api/user/eq-profiles/', ['_controller' => EqDeviceProfileController::class . '::create'], methods: ['POST']));
-        $routes->add('audio_update', new Route('/api/user/audio-preferences/', ['_controller' => AudioPreferencesController::class . '::update'], methods: ['PUT']));
+        $routes->add('profile_create', new Route(
+            '/api/user/eq-profiles/',
+            ['_controller' => EqDeviceProfileController::class . '::create'],
+            methods: ['POST'],
+        ));
+        $routes->add('audio_update', new Route(
+            '/api/user/audio-preferences/',
+            ['_controller' => AudioPreferencesController::class . '::update'],
+            methods: ['PUT'],
+        ));
         $router = $this->createStub(RouterInterface::class);
         $router->method('getRouteCollection')->willReturn($routes);
 

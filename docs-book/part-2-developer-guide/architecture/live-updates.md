@@ -157,7 +157,7 @@ list refreshed. The signed-in player subscribes even when the EQ panel is closed
 When the selected profile gains a revision, the player applies the saved chain and
 keeps any local draft available for editing. Edits to other profiles update the
 selector. Returning to an unassigned output restores the account’s working audio
-preferences. [Profile reconciler](../../../../ui/web/src/features/equalizer/components/EqProfileReconciler.tsx)
+preferences. [Profile reconciler](../../../ui/web/src/features/equalizer/components/EqProfileReconciler.tsx)
 
 Selection, scroll, queue, playback position and browser-local navigation remain
 owned by their existing feature state.

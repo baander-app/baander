@@ -34,7 +34,7 @@ export const equalizerLiveCoverage = [
     deploymentTables: [],
     sources: ["'/api/user/eq-output-assignments/'", '[ `/api/devices` ]'],
     keyVariants: ["outputAssignmentsQueryKey(principal)"],
-    dependentFamilies: ['devices'],
+    dependentFamilies: [],
     mirrors: ['src/features/equalizer/stores/eq-outputs-store.ts'],
     responseCaches: ['authoritative-read'],
     consumers: [
