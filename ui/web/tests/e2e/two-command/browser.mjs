@@ -2384,7 +2384,7 @@ async function proveMovieRecovery(baseUrl, credentials) {
   }
   const sourceIdentity = () => recoverySigning
     ? JSON.stringify([recoverySigning.jobId, recoverySigning.generation, recoverySigning.startTime]) : ''
-  const measure = async (name, target, action) => {
+  const measure = async (name, target, action, requireCueAtCommit = false) => {
     const before = sourceIdentity()
     const trial = { name, target, outcome: 'pending', sourceBefore: recoverySigning }
     proof.trials.push(trial)
@@ -2403,6 +2403,10 @@ async function proveMovieRecovery(baseUrl, credentials) {
       await action(commit)
       const observation = await readRecoveryObservation(page)
       assert(Number.isFinite(observation.committedPosition), 'Movie control must commit through the UI')
+      if (requireCueAtCommit) {
+        assert(observation.committedPosition >= target.cueStart && observation.committedPosition < target.cueEnd,
+          'The PGS cue must still be active when Off is selected')
+      }
       if (target.continuing) target.position = observation.committedPosition
       await until(async () => {
         if (!recoverySigning?.ready || sourceIdentity() === before) return false
@@ -2459,7 +2463,7 @@ async function proveMovieRecovery(baseUrl, credentials) {
       const frame = (await readRecoveryObservation(page)).frames.at(-1)
       return frame?.subtitle === true && frame.sourceTime >= fixture.cueStart && frame.sourceTime < fixture.cueEnd - 1
     }, 'burn-in must still be visible when Off is selected', 4000)
-    await measure('burn-in-off', target(0, 720, false, true), commit => choose('Subtitles', 'Off', commit))
+    await measure('burn-in-off', target(0, 720, false, true), commit => choose('Subtitles', 'Off', commit), true)
     proof.finishedAt = Date.now()
     await persist()
   } finally {

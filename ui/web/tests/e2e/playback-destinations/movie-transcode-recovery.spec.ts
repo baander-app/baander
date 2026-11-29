@@ -171,7 +171,12 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
     const target = (position: number, height: number, subtitle = false): RecoveryTarget => ({
       position, height, subtitle, cueStart: manifest.recovery.cueStart, cueEnd: manifest.recovery.cueEnd,
     })
-    const measure = async (name: string, expected: RecoveryTarget, action: (commit: BeforeCommit) => Promise<void>) => {
+    const measure = async (
+      name: string,
+      expected: RecoveryTarget,
+      action: (commit: BeforeCommit) => Promise<void>,
+      requireCueAtCommit = false,
+    ) => {
       const sourceBefore = { ...currentSource }
       const playback = await page.locator('video').evaluate(video => {
         if (!(video instanceof HTMLVideoElement)) throw new Error('Movie playback element disappeared.')
@@ -198,6 +203,9 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
         await action(commit)
         const committed = await readRecoveryObservation(page)
         if (committed.committedPosition === undefined) throw new Error('The control did not commit.')
+        if (requireCueAtCommit && (committed.committedPosition < expected.cueStart || committed.committedPosition >= expected.cueEnd)) {
+          throw new Error('The PGS cue was outside its active interval when Off was selected.')
+        }
         if (expected.continuing) expected.position = committed.committedPosition
       } catch (error) {
         trials.push({ name, expected, sourceBefore, result: null, outcome: 'action-failed' })
@@ -257,8 +265,8 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
       return frame?.subtitle === true && frame.sourceTime >= manifest.recovery.cueStart
         && frame.sourceTime < manifest.recovery.cueEnd - 1
     }, { timeout: 4000, message: 'Burn-in must still be visible when Off is selected.' }).toBe(true)
-    await measure('burn-in-off', { ...target(0, 720), continuing: true }, commit =>
-      selectSubtitle(page, player, 'Off', commit))
+    await measure('burn-in-off', { ...target(0, 720), continuing: true },
+      commit => selectSubtitle(page, player, 'Off', commit), true)
   } catch (error) {
     failures.push(error)
   } finally {
