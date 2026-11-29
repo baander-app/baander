@@ -11,13 +11,13 @@ const router = createRouter(routes);
 function App() {
   return (
     <AuthenticatedClientProvider freshnessEnabled>
-      <PreferenceSyncProvider>
-        <ThemeProvider>
+      <ThemeProvider>
+        <PreferenceSyncProvider>
           {/* The only Toaster: mounted at the root so toasts show on every route, including admin and OAuth pages. */}
           <Toaster />
           <RouterProvider router={router}/>
-        </ThemeProvider>
-      </PreferenceSyncProvider>
+        </PreferenceSyncProvider>
+      </ThemeProvider>
     </AuthenticatedClientProvider>
   );
 }
