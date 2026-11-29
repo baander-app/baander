@@ -922,6 +922,8 @@ The [implementation plan](docs/plans/2026-11-29-2110-fix-movie-transcode-recover
 
 On 2026-11-29, [native spot checks](docs/verification/movie-transcode-recovery.md) found earlier target publication with one preceding segment for the reported movie, with and without PGS burn-in. A generated fixture also published at the target from cold and warm NVMe and HDD copies. The worker reduces preroll when packet timing confirms coverage and retains the wider interval when the check is inconclusive. Focused host checks passed 203 worker and command tests with 1,606 assertions, and 47 native publication, subtitle and timing tests with 5,362 assertions. Scoped PHPStan passed. The web typecheck and lint passed. The player hook suite passed 96 tests, including mixed seek, pause, quality and subtitle intent during replacement.
 
+The [one-slot browser runner](docs-book/part-2-developer-guide/testing/adaptive-playback.md#long-movie-controls) checks the effective profile of each container and uses the same decoded picture and audio checks as the preview test. Its focused selection and checkpoint tests passed, and the tooling architecture and format gates passed. The live one-slot case, repeated browser timings and the CI image gate remain verification checkpoints.
+
 ## Registry release acceptance
 
 [Registry release acceptance](relay/README.md#release-acceptance) retains whole-host

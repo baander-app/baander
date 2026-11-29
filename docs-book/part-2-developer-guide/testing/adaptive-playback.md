@@ -276,5 +276,12 @@ E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless \
   tests/e2e/playback-destinations/movie-transcode-recovery.spec.ts --project=chromium --retries=0
 ```
 
-For a characterization run, set `BAANDER_RECOVERY_CHARACTERIZE=1` to capture timed-out trials and their diagnostics. Run without that setting to fail on a timed-out recovery. The preview uses its usual video slot count. Use a disposable one-slot transcode deployment for the capacity case. [Measurement protocol](../../../docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#measurement-protocol) · [Native publication measurements](../../../docs/verification/movie-transcode-recovery.md)
+For a characterization run, set `BAANDER_RECOVERY_CHARACTERIZE=1` to capture timed-out trials and their diagnostics. Run without that setting to fail on a timed-out recovery. Select `--project=firefox` to run the same preview test with Firefox. [Measurement protocol](../../../docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#measurement-protocol) · [Native publication measurements](../../../docs/verification/movie-transcode-recovery.md)
+
+Run the single-slot case with the production worker image built from the same checkout. The PHP runner passes a one-slot deployment profile to the disposable stack. The test reads the effective profile from the web, control and execution containers before running the Cinema controls.
+
+```bash
+php scripts/build-application.php --buildx --target worker --tag baander-worker:movie-recovery
+BAANDER_TEST_IMAGE=baander-worker:movie-recovery php scripts/test-movie-recovery-browser.php
+```
 

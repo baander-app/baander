@@ -1,6 +1,6 @@
 # Movie transcode recovery measurements
 
-The native measurements below time FFmpeg launch to the first published DASH index whose audio and video both cover the requested source position. Browser recovery is a separate measurement. It requires the selected picture, synchronized audio and 12 seconds of continuous playback.
+The native measurements below time FFmpeg launch to the first published DASH index whose audio and video timelines extend beyond the requested position. Browser recovery requires the selected picture, synchronized audio and 12 seconds of continuous playback.
 
 ## Reported movie
 
