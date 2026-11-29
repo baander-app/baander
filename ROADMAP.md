@@ -232,6 +232,13 @@ pixels. Both checks produced identical scores with the stylesheet from
 `984b795a4`. This remains part of the existing
 [website font-arrival work](docs/plans/2026-11-26-2023-fix-roadmap-open-items-plan.md#u29-website-font-arrival-stability).
 
+Vercel published the site from `d4c58aa15` on 2026-11-29. The preview and live
+site passed checks for the homepage, manual fragments, scroll highlighting,
+mobile navigation, both themes, search and the 404 response. The live manual
+source link identified the deployed revision, and HTTPS validated.
+[Live site](https://baander.app) ·
+[Vercel deployment](https://vercel.com/martin-juuls-projects/baander/ChMHck6ueqoz3LcX7yRbZcEDvS1j)
+
 ## Website design system section, 2026-11-27
 
 The [public website](https://baander.app) publishes ten design-system pages from `ui/DESIGN.md`,
