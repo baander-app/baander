@@ -14,7 +14,7 @@ export interface CensusException {
 }
 
 export const TYPOGRAPHY_ALLOWLIST: readonly CensusException[] = [
-  { file: 'src/features/catalog/hooks/subtitle-renderer.ts', kind: 'subtitle-cue', reason: 'Native video cues use the viewer-selected caption scale; the exception only covers font-size in ::cue rules.' },
+  { file: 'src/features/catalog/hooks/native-subtitle-appearance.ts', kind: 'subtitle-cue', reason: 'Native video cues use the viewer-selected caption scale; the exception only covers font-size in ::cue rules.' },
   { file: 'src/features/admin/components/diagnostics/diagnostics-styles.ts', kind: 'admin-table', reason: 'Header cells of the worker and coroutine diagnostics tables.' },
   { file: 'src/features/admin/pages/ActivityPage.tsx', kind: 'admin-table', reason: 'Header row of the activity log table.' },
   { file: 'src/features/admin/pages/AdminUsersPage.tsx', kind: 'admin-table', reason: 'Column labels and date cells of the user table.' },

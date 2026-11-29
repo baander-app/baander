@@ -191,7 +191,7 @@ describe('typography census scanner', () => {
   })
 
   it('allows viewer-adjustable subtitle cues but retains other typography checks', () => {
-    const file = 'src/features/catalog/hooks/subtitle-renderer.ts'
+    const file = 'src/features/catalog/hooks/native-subtitle-appearance.ts'
     expect(census(file, [
       'style.textContent = `video[data-subtitle-style="${styleId}"]::cue { font-size: ${scale}; }`',
     ].join('\n'))).toEqual([])
