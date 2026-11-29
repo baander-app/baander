@@ -380,6 +380,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       seeking: false,
       paused: true,
       ended: false,
+      buffered: [[0, first.duration]] as Array<[number, number]>,
       sought: [] as number[],
       log: [] as Array<number | 'play'>
     }
@@ -405,6 +406,14 @@ describe('useBaanderPlayer sessions and source end', () => {
     Object.defineProperty(video, 'ended', {
       configurable: true,
       get: () => state.ended
+    })
+    Object.defineProperty(video, 'buffered', {
+      configurable: true,
+      get: () => ({
+        length: state.buffered.length,
+        start: (index: number) => state.buffered[index]![0],
+        end: (index: number) => state.buffered[index]![1],
+      })
     })
     video.play = vi.fn(async () => {
       state.log.push('play')
@@ -808,7 +817,7 @@ describe('useBaanderPlayer sessions and source end', () => {
   })
 
   it('continues playing at its position when its sessions expired while it was playing', async () => {
-    const { rendered, video, state, execution } = await mount()
+    const { rendered, video, state, execution } = await mount({ seekable: first.duration })
     await act(async () => {
       await execution.execute('play', undefined, signal())
     })
@@ -1880,6 +1889,89 @@ describe('useBaanderPlayer sessions and source end', () => {
       ).toBeLessThanOrEqual(1)
     }
   )
+
+  it('holds an encoded seek until the restored buffer has six seconds of runway', async () => {
+    const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    state.buffered = [[0, 21]]
+    act(() => rendered.result.current.seekTo(80))
+    await waitFor(() => expect(seeks()).toContain(80))
+    await waitFor(() => expect(attachments()).toBe(2))
+    await act(async () => { video.dispatchEvent(new Event('canplay')) })
+    expect(execution.observe().position).toBe(80)
+    expect(state.paused).toBe(true)
+    state.buffered = [[0, 21], [22, 40]]
+    await act(async () => { video.dispatchEvent(new Event('progress')) })
+    expect(state.paused).toBe(true)
+    state.buffered = [[0, 32]]
+    await act(async () => { video.dispatchEvent(new Event('progress')) })
+    await waitFor(() => expect(state.paused).toBe(false))
+    expect(execution.observe().position).toBe(80)
+  })
+
+  it('keeps a paused encoded restore settled while its playback buffer fills', async () => {
+    const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+    state.buffered = []
+    let seek!: Promise<unknown>
+    act(() => { seek = execution.execute('seek', 80, signal()) })
+    await waitFor(() => expect(attachments()).toBe(2))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await seek
+    })
+    expect(state.paused).toBe(true)
+    expect(execution.observe().position).toBe(80)
+    act(() => rendered.result.current.play())
+    await waitFor(() => expect(server.status).toBe('running'))
+    expect(state.paused).toBe(true)
+    state.buffered = [[0, 32]]
+    await act(async () => { video.dispatchEvent(new Event('progress')) })
+    await waitFor(() => expect(state.paused).toBe(false))
+  })
+
+  it('bounds recovery runway by the remaining source near the movie end', async () => {
+    const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    state.buffered = [[0, 25.59]]
+    act(() => rendered.result.current.seekTo(221))
+    await waitFor(() => expect(attachments()).toBe(2))
+    await act(async () => { video.dispatchEvent(new Event('canplay')) })
+    await waitFor(() => expect(state.paused).toBe(false))
+    expect(execution.observe().position).toBe(221)
+  })
+
+  it('discards pending recovery runway when a newer seek returns to the beginning', async () => {
+    const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    state.buffered = []
+    act(() => rendered.result.current.seekTo(80))
+    await waitFor(() => expect(attachments()).toBe(2))
+    await act(async () => { video.dispatchEvent(new Event('canplay')) })
+    expect(state.paused).toBe(true)
+    act(() => rendered.result.current.seekTo(0))
+    await waitFor(() => expect(attachments()).toBe(3))
+    await act(async () => { video.dispatchEvent(new Event('canplay')) })
+    await waitFor(() => expect(state.paused).toBe(false))
+    expect(execution.observe().position).toBe(0)
+  })
+
+  it('applies a pause while an encoded recovery waits for its buffer', async () => {
+    const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    state.buffered = []
+    act(() => rendered.result.current.seekTo(80))
+    await waitFor(() => expect(attachments()).toBe(2))
+    await act(async () => { video.dispatchEvent(new Event('canplay')) })
+    await act(async () => {
+      await execution.execute('pause', undefined, signal())
+    })
+    expect(server.status).toBe('paused')
+    state.buffered = [[0, 32]]
+    await act(async () => { video.dispatchEvent(new Event('progress')) })
+    expect(state.paused).toBe(true)
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    expect(state.paused).toBe(false)
+  })
 
   it('negotiates manual quality and retains accepted quality on admission failure', async () => {
     const { rendered } = await mount()

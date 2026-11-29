@@ -130,6 +130,7 @@ const SOURCE_END_DWELL_MS = 250
 // it. The dwell is a matter of timing, which a hidden tab's throttled timers can stretch, and a
 // presentation shorter than its tail has no landing that decodes.
 const SOURCE_END_SEEK_GRACE_MS = 1000
+const RECOVERY_BUFFER_SECONDS = 6
 
 function isTransientControlFailure(error: unknown): boolean {
   if (!isAxiosError(error) || isCancel(error)) return false
@@ -456,6 +457,7 @@ export function useBaanderPlayer({
     } | null = null
     let attachmentReady = false
     let attachmentRestored = false
+    let waitingForRecoveryBuffer = false
     let attachedCapability: PlaybackCapability | null = null
     let recoveryPosition: number | null = null
     let terminal = false
@@ -519,6 +521,7 @@ export function useBaanderPlayer({
       settledWhileSeeking = false
       attachmentReady = false
       attachmentRestored = false
+      waitingForRecoveryBuffer = false
       retiringPlayback = null
       subtitleRenderer.clear()
       disposeAttachment?.()
@@ -582,6 +585,22 @@ export function useBaanderPlayer({
         changeState('preparing')
       } else fail()
     }
+    const hasRecoveryRunway = () => {
+      if (!attachmentRestored) return false
+      const position = video.currentTime
+      const required = Math.min(
+        RECOVERY_BUFFER_SECONDS,
+        Math.max(0, sourceDuration - mediaStart - position)
+      )
+      if (required <= SOURCE_END_TOLERANCE) return true
+      for (let index = 0; index < video.buffered.length; index++) {
+        if (
+          video.buffered.start(index) <= position + 0.05 &&
+          video.buffered.end(index) >= position + required - 0.05
+        ) return true
+      }
+      return false
+    }
     const playVideo = () => {
       if (
         recoveryFenced.current ||
@@ -594,6 +613,8 @@ export function useBaanderPlayer({
         playbackStarted = true
         return
       }
+      if (waitingForRecoveryBuffer && !hasRecoveryRunway()) return
+      waitingForRecoveryBuffer = false
       const revision = attachmentRevision
       const epoch = executionEpoch
       const playRevision = ++nativePlayRevision
@@ -1006,6 +1027,8 @@ export function useBaanderPlayer({
           mediaStart = data.startTime
           setDuration(data.duration)
           attachmentRestored = false
+          waitingForRecoveryBuffer = delivery.kind === 'encoded' && executionChanged && position > 0
+            && data.duration - position >= SOURCE_END_APPROACH
           pendingLoad = {
             identity,
             position: Math.max(0, position - mediaStart)
@@ -1509,6 +1532,7 @@ export function useBaanderPlayer({
       if (!active() || terminal || !attachmentReady) return
       if (sourceSeekPosition !== null && seekChain) return
       const load = pendingLoad
+      if (!load && waitingForRecoveryBuffer) applyPlayback()
       if (
         load &&
         snapshot?.ready &&
@@ -1638,6 +1662,7 @@ export function useBaanderPlayer({
         reloadCursor = null
         clearSourceSeek()
         setCurrentTime(playbackPosition())
+        applyPlayback()
       }
     }
     const enqueueSeek = (position: number) => {
@@ -2000,6 +2025,7 @@ export function useBaanderPlayer({
           !pendingLoad &&
           !seekChain &&
           sourceSeekPosition === null &&
+          (!waitingForRecoveryBuffer || !playbackStarted || desiredStatus() !== 'running') &&
           (!video.seeking || settledWhileSeeking)
         )
       }, signal)
@@ -2132,7 +2158,10 @@ export function useBaanderPlayer({
         // A seek names a new target, so it does not wait for a restore of the old one to settle;
         // it needs the session's duration, which arrives with the first prepared snapshot.
         if (action === 'seek') await readyToSeek(signal)
-        else if (!presentationRestore || (action !== 'play' && action !== 'pause'))
+        else if (
+          (!presentationRestore && !waitingForRecoveryBuffer) ||
+          (action !== 'play' && action !== 'pause')
+        )
           await ready(signal)
         const cancel = () => {
           executionEpoch++
