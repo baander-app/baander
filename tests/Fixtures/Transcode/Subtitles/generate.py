@@ -85,12 +85,12 @@ def main():
     header = '[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Sign,Baander Qualification,60,&H0000FFFF,&H0000FFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
     events = ''.join(f'Dialogue: 0,0:00:0{start}.00,0:00:0{end}.00,Sign,,0,0,0,,{{\\pos(64,54)}}\ue000\n' for start,end in WINDOWS)
     (out/'qualification.en.sdh.ass').write_text(header+events)
-    ssa_header = '[Script Info]\nScriptType: v4.00\nPlayResX: 640\nPlayResY: 360\n\n[V4 Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\nStyle: Sign,Baander Qualification,60,65535,65535,0,0,0,0,1,0,0,5,0,0,0,0,1\n\n[Events]\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+    ssa_header = '[Script Info]\nScriptType: v4.00\nPlayResX: 640\nPlayResY: 360\n\n[V4 Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding\nStyle: Sign,Baander Qualification,60,65280,65280,0,0,0,0,1,0,0,5,0,0,0,0,1\n\n[Events]\nFormat: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
     (out/'qualification.ssa').write_text(ssa_header+events.replace('Dialogue: 0,', 'Dialogue: Marked=0,'))
     (out/'qualification.sup').write_bytes(pgs())
     bitmap, positions = dvd()
     (out/'qualification.sub').write_bytes(bitmap)
-    (out/'qualification.idx').write_text('# VobSub index file, v7 (do not modify this line!)\nsize: 640x360\npalette: 000000, ffffff, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000\nid: en, index: 0\n'+''.join(f'timestamp: 00:00:0{start}:000, filepos: {pos:09x}\n' for (start,_),pos in zip(WINDOWS,positions)))
+    (out/'qualification.idx').write_text('# VobSub index file, v7 (do not modify this line!)\nsize: 640x360\npalette: 000000, 00ffff, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000, 000000\nid: en, index: 0\n'+''.join(f'timestamp: 00:00:0{start}:000, filepos: {pos:09x}\n' for (start,_),pos in zip(WINDOWS,positions)))
     common = ['ffmpeg','-v','error','-y','-threads','1','-f','lavfi','-i','color=c=0x182838:s=640x360:r=24:d=8','-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
     inputs = ['qualification.en.srt','qualification.en.sdh.ass','qualification.ssa','qualification.en.forced.vtt','qualification.sup','qualification.idx']
     for file in inputs:
@@ -106,7 +106,7 @@ def main():
         common += [f'-metadata:s:s:{i}','language=eng',f'-metadata:s:s:{i}',f'title={title}',f'-disposition:s:{i}','forced' if i == 3 else 'hearing_impaired' if i == 1 else '0']
     run(*common,'-attach',str(out/'qualification.ttf'),'-metadata:s:t:0','mimetype=application/x-truetype-font','-metadata:s:t:0','filename=qualification.ttf',str(out/'qualification.mkv'))
     run('ffmpeg','-v','error','-y','-i',str(out/'qualification.mkv'),'-map','0:v','-map','0:a','-map','0:s:0','-c:v','copy','-c:a','copy','-c:s','mov_text',str(out/'qualification.mp4'))
-    manifest = {'license':'CC0-1.0','canvas':{'width':WIDTH,'height':HEIGHT},'duration':8,'cueWindows':WINDOWS,'nativeMarks':['NATIVE MARK 1','NATIVE MARK 2'],'bitmap':{'x':64,'y':54,'width':96,'height':48,'rowWidths':[32]*16+[64]*16+[96]*16},'font':{'family':'Baander Qualification','codepoint':'U+E000','position':[64,54],'size':60},'files':{}}
+    manifest = {'license':'CC0-1.0','canvas':{'width':WIDTH,'height':HEIGHT},'duration':8,'cueWindows':WINDOWS,'nativeMarks':['NATIVE MARK 1','NATIVE MARK 2'],'bitmap':{'x':64,'y':54,'width':96,'height':48,'rowWidths':[32]*16+[64]*16+[96]*16,'pgsColor':'white','vobsubColor':'cyan'},'font':{'family':'Baander Qualification','codepoint':'U+E000','position':[64,54],'size':60,'assColor':'yellow','ssaColor':'green'},'files':{}}
     for file in sorted(out.iterdir()):
         if file.suffix in ['.mkv','.mp4','.sup','.idx']:
             manifest['files'][file.name] = {'sha256':hashlib.sha256(file.read_bytes()).hexdigest(),'probe':json.loads(run('ffprobe','-v','error','-show_streams','-show_format','-of','json',str(file)))}

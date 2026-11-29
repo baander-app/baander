@@ -73,7 +73,9 @@
       96,
       96,
       96
-    ]
+    ],
+    "pgsColor": "white",
+    "vobsubColor": "cyan"
   },
   "font": {
     "family": "Baander Qualification",
@@ -82,11 +84,13 @@
       64,
       54
     ],
-    "size": 60
+    "size": 60,
+    "assColor": "yellow",
+    "ssaColor": "green"
   },
   "files": {
     "qualification.idx": {
-      "sha256": "e1d952103c452cfb858aff92a13bf580e4a04c885f1f1987dc0f632d65e4d9ff",
+      "sha256": "5f56bf6b3195c7c9cc62383f26824674129810e184b31549f81e1e4372fee061",
       "probe": {
         "streams": [
           {
@@ -142,7 +146,7 @@
       }
     },
     "qualification.mkv": {
-      "sha256": "e8d460446cdbe49847245349f701de82b56ad1abd7fd002c07c51a7fbfecb4df",
+      "sha256": "b019dd7bba4be96d388c6a1e6dd1815150eb00b0d671a90a0ef089c9add6ee99",
       "probe": {
         "streams": [
           {

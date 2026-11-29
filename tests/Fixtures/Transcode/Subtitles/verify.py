@@ -17,10 +17,15 @@ def frame(media, filter_graph, second):
     assert len(result.stdout) == WIDTH*HEIGHT*3, 'Missing decoded video frame'
     return result.stdout
 
-def mask(data, yellow=False):
+def mask(data, color):
+    def matches(rgb):
+        red, green, blue = rgb
+        return {'white': red > 180 and green > 180 and blue > 180,
+            'yellow': red > 180 and green > 180 and blue < 100,
+            'green': red < 100 and green > 180 and blue < 100,
+            'cyan': red < 100 and green > 180 and blue > 180}[color]
     return {(x,y) for y in range(HEIGHT) for x in range(WIDTH)
-        if data[(y*WIDTH+x)*3] > 180 and data[(y*WIDTH+x)*3+1] > 180
-        and (data[(y*WIDTH+x)*3+2] < 100 if yellow else data[(y*WIDTH+x)*3+2] > 180)}
+        if matches(data[(y*WIDTH+x)*3:(y*WIDTH+x)*3+3])}
 
 def expected(widths, band):
     return {(x,y) for i,width in enumerate(widths)
@@ -46,14 +51,14 @@ def main():
     assert [stream['codec_name'] for stream in streams] == [
         'h264','aac','subrip','ass','ass','webvtt','hdmv_pgs_subtitle','dvd_subtitle','ttf']
     results = []
-    for name, graph, yellow, target in [
-        ('PGS', '[0:v][0:s:4]overlay', False, expected([32,64,96],16)),
-        ('VobSub', '[0:v][0:s:5]overlay', False, expected([32,64,96],16)),
-        ('ASS', f'subtitles={media}:si=1', True, expected([18,36,54],16)),
-        ('SSA', f'subtitles={media}:si=2', True, expected([18,36,54],16)),
+    for name, graph, color, target in [
+        ('PGS', '[0:v][0:s:4]overlay', 'white', expected([32,64,96],16)),
+        ('VobSub', '[0:v][0:s:5]overlay', 'cyan', expected([32,64,96],16)),
+        ('ASS', f'subtitles={media}:si=1', 'yellow', expected([18,36,54],16)),
+        ('SSA', f'subtitles={media}:si=2', 'green', expected([18,36,54],16)),
     ]:
         for second in [0.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5]:
-            actual = mask(frame(media,graph,second),yellow)
+            actual = mask(frame(media,graph,second),color)
             visible = 1 <= second < 3 or 5 <= second < 7
             if visible:
                 assert similarity(actual,target) > 0.90, (name,second,len(actual),similarity(actual,target))
@@ -61,9 +66,9 @@ def main():
                 assert not actual, (name,second,'Cue did not clear')
         results.append({'format':name,'samples':8,'maskTolerance':'intersection/union > 0.90'})
     target = expected([18,36,54],16)
-    missing_font = mask(frame(media,f"subtitles={root/'qualification.en.sdh.ass'}",1.5),True)
+    missing_font = mask(frame(media,f"subtitles={root/'qualification.en.sdh.ass'}",1.5),'yellow')
     assert similarity(missing_font,target) < 0.5, 'Missing-font negative control unexpectedly passed'
-    wrong_track = mask(frame(media,f'subtitles={media}:si=0',1.5),True)
+    wrong_track = mask(frame(media,f'subtitles={media}:si=0',1.5),'yellow')
     assert similarity(wrong_track,target) < 0.5, 'Wrong-track negative control unexpectedly passed'
     print(json.dumps({'checks':results,'nativeCueWindows':[[1,3],[5,7]],'mp4Codec':'mov_text','negativeControls':['attachment omitted','wrong track'],
         'ffmpeg':subprocess.check_output(['ffmpeg','-version'],text=True).splitlines()[0]},indent=2))
