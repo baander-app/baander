@@ -52,6 +52,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         socket.on('close', () => sockets.push({ event: 'close', path }))
       })
       const responseReads = new Set<Promise<void>>()
+      const assetGrants: unknown[] = []
       const browserErrors: string[] = []
       page.on('requestfailed', request => browserErrors.push(`${new URL(request.url()).pathname}: ${request.failure()?.errorText}`))
       page.on('pageerror', error => { if (!browserErrors.includes(error.message)) browserErrors.push(error.message) })
@@ -68,6 +69,16 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         if (request.method() === 'POST' && /\/api\/session\//.test(path)) controlRequests.push({ path, body: request.postDataJSON() })
         if (path === '/api/stream/delivery') deliveryRequests.push(request.postDataJSON())
         if (/\/subtitle-assets\/[^/]+\/sign$/.test(path)) selectedAssets.push(path.split('/').at(-2)!)
+      })
+      page.on('response', response => {
+        const path = new URL(response.url()).pathname
+        if (!response.ok() || !/\/subtitle-assets\/[^/]+\/sign$/.test(path)) return
+        const read = response.json().then(body => {
+          assetGrants.push({ path, body: JSON.parse(JSON.stringify(body, (key, value: unknown) =>
+            /token|url|password|secret|signature|^sig$/i.test(key) ? '[redacted]' : value)) })
+        }).catch(error => { failures.push(error) })
+        responseReads.add(read)
+        read.finally(() => responseReads.delete(read))
       })
       page.on('response', response => {
         if (!response.ok() || new URL(response.url()).pathname !== '/api/stream/delivery') return
@@ -256,7 +267,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         const marks = await page.evaluate(() => performance.getEntriesByType('mark')
           .filter(entry => entry.name.startsWith('baander:intent') || entry.name.includes('ensure-local'))
           .map(entry => ({ name: entry.name, detail: (entry as PerformanceMark).detail }))).catch(() => [])
-        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks, sourceStart, nativeState, timingSamples, signedPresentations }, null, 2), contentType: 'application/json' })
+        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks, sourceStart, nativeState, timingSamples, signedPresentations, assetGrants }, null, 2), contentType: 'application/json' })
         await context.close().catch(error => failures.push(error))
         await fixture.request({ op: 'inspect', run }).then(result => testInfo.attach('fixture-final-state', {
           body: JSON.stringify(result.receipt, null, 2), contentType: 'application/json',

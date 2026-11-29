@@ -15,8 +15,29 @@ interface SubtitleSeries {
   other: Episode
 }
 
+async function selectThisBrowser(page: Page) {
+  const current = (await authenticatedGet<{ data: { activeIncarnationId: string | null } }>(page, '/api/session/snapshot')).data
+  if (!current.activeIncarnationId) return
+  const selector = page.getByRole('button', { name: 'Playback destination', exact: true })
+  await selector.click()
+  const active = page.getByRole('menuitem', { name: 'This browser — Active', exact: true })
+  if (await active.count()) {
+    await page.keyboard.press('Escape')
+    return
+  }
+  const local = page.getByRole('menuitem', { name: 'This browser', exact: true })
+  await expect(local).toBeEnabled()
+  const transferred = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/session/transfer' && response.request().method() === 'POST',
+  )
+  await local.click()
+  expect((await transferred).status()).toBe(200)
+  await expect.poll(async () => (await authenticatedGet<{ data: { transfer: unknown } }>(page, '/api/session/snapshot')).data.transfer).toBeNull()
+}
+
 async function openEpisode(page: Page, episode: Episode): Promise<Locator> {
   await page.goto(`/tv/episodes/${episode.publicId}`)
+  await selectThisBrowser(page)
   await page.getByRole('button', { name: /^(Play|Resume)$/ }).click()
   const player = page.getByRole('dialog', { name: episode.name, exact: true })
   await expect(player).toBeVisible({ timeout: 60_000 })
@@ -32,10 +53,19 @@ async function openEpisode(page: Page, episode: Episode): Promise<Locator> {
   return player
 }
 
+async function closeEpisode(page: Page, player: Locator) {
+  await player.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(player).toBeHidden()
+  await expect.poll(async () => (await authenticatedGet<{
+    data: { observedState: string; desiredState: string }
+  }>(page, '/api/session/snapshot')).data).toMatchObject({ observedState: 'stopped', desiredState: 'stopped' })
+}
+
 async function selectSubtitle(page: Page, player: Locator, title: string) {
   const saved = page.waitForResponse(response =>
     new URL(response.url()).pathname === '/api/user/subtitle-preferences/series'
     && response.request().method() === 'PUT',
+    { timeout: 60_000 },
   )
   await player.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
   await page.getByRole('option', { name: title === 'Off' ? 'Off' : new RegExp(title), exact: title === 'Off' }).click()
@@ -89,10 +119,11 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     expect(saved).toMatchObject({ choice: { mode: 'track', language: 'en', sdh: true }, effectiveTrackKey: 's3', source: 'series' })
     await expectAppliedTrack(scope.member, 's3')
     evidence.push({ step: 'explicit-sdh', selection: saved })
-    await scope.member.context().close()
+    await closeEpisode(scope.member, firstPlayer)
 
     const device = await scope.openMemberDevice()
     const secondPlayer = await openEpisode(device, second)
+    await scope.member.context().close()
     await expect(secondPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English dialogue')
     const substituted = await preference(device, second)
     expect(substituted).toMatchObject({ version: saved.version, choice: saved.choice, effectiveTrackKey: 's2', source: 'series_substitute' })
@@ -100,6 +131,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     evidence.push({ step: 'second-device-substitute', selection: substituted })
     await testInfo.attach('ordinary-english-substitution', { body: await device.screenshot(), contentType: 'image/png' })
 
+    await closeEpisode(device, secondPlayer)
     const thirdPlayer = await openEpisode(device, third)
     await expect(thirdPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English SDH')
     const restored = await preference(device, third)
@@ -108,25 +140,30 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     evidence.push({ step: 'restored-sdh-new-index', selection: restored })
     await testInfo.attach('sdh-restored-next-episode', { body: await device.screenshot(), contentType: 'image/png' })
 
+    await closeEpisode(device, thirdPlayer)
     const otherPlayer = await openEpisode(device, fixture.other)
     await expect(otherPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
     expect(await preference(device, fixture.other)).toMatchObject({ choice: null, effectiveTrackKey: null, source: 'account' })
 
+    await closeEpisode(device, otherPlayer)
     const offPlayer = await openEpisode(device, third)
     await selectSubtitle(device, offPlayer, 'Off')
     const off = await preference(device, third)
     expect(off.choice?.mode).toBe('off')
-    await device.context().close()
+    await closeEpisode(device, offPlayer)
     const offDevice = await scope.openMemberDevice()
     const reopened = await openEpisode(offDevice, first)
+    await device.context().close()
     await expect(reopened.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
     expect(await preference(offDevice, first)).toMatchObject({ version: off.version, choice: off.choice, effectiveTrackKey: null, source: 'series' })
     await expectAppliedTrack(offDevice, null)
     evidence.push({ step: 'explicit-off-next-episode', selection: off })
+    await closeEpisode(offDevice, reopened)
 
     const independent = await openEpisode(scope.secondMember, first)
     await expect(independent.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English dialogue')
     expect(await preference(scope.secondMember, first)).toMatchObject({ choice: null, effectiveTrackKey: 's2', source: 'source' })
+    await closeEpisode(scope.secondMember, independent)
     await scope.secondMember.goto('/settings')
     const forced = scope.secondMember.getByRole('switch', { name: 'Forced subtitles only', exact: true })
     const forcedSaved = scope.secondMember.waitForResponse(response =>
