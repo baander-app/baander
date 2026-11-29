@@ -282,6 +282,7 @@ export function createSubtitleRenderer(
             modernWasmUrl: modern.default,
             availableFonts: { 'liberation sans': fallback.default },
             useLocalFonts: false,
+            offscreenRender: false,
             timeOffset: origin - offset / 1000
           })
           const instance = renderer

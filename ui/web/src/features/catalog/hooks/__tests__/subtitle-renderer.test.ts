@@ -108,6 +108,7 @@ describe('subtitle renderer ownership', () => {
     expect(assInstances).toHaveLength(1)
     expect(assInstances[0].options.timeOffset).toBe(11.5)
     expect(assInstances[0].options.useLocalFonts).toBe(false)
+    expect(assInstances[0].options.offscreenRender).toBe(false)
     expect(assInstances[0].render).toHaveBeenLastCalledWith(true, 11.5, 1)
     renderer.setClock(12, 1200)
     expect(assInstances[0].render).toHaveBeenLastCalledWith(true, 10.8, 1)
