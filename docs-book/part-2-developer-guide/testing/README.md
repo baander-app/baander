@@ -92,6 +92,7 @@ These environment and fixture rules apply to every suite:
 | --- | --- |
 | [Native Media](native-media.md) | FFmpeg segment encoder suites and AAC implementation |
 | [Playback Lifecycle](playback-lifecycle.md) | Deployment-to-browser playback and client controls |
+| [Subtitles](subtitles.md) | Timed visible cues, authored fonts, burn-in, native menus and physical receiver evidence |
 | [Media Capacity](media-capacity.md) | Shared execution slots and load qualification |
 | [Encoder Cost](media-encoder-cost.md) | Per-job and hardware encoder measurement procedures and recorded results |
 | [Movie Endpoint Playback](movie-endpoint-playback.md) | Playback through the movie endpoints |

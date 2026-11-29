@@ -34,8 +34,10 @@ checks the source and access rights, then returns one of these outcomes:
 
 A cached artifact authorizes delivery only. Missing, partial or evicted output
 returns to negotiation; it does not grant permission to regenerate encoded media
-under `remux`. Text subtitles keep their adaptive delivery path. A subtitle
-burn-in request requires re-encoding and is incompatible with `remux`.
+under `remux`. Client-rendered text subtitles can accompany original, cached or
+adaptive video. A subtitle burn-in request requires re-encoding and is
+incompatible with `remux`. See [Subtitles](#subtitles) for rendering and
+qualification limits.
 
 For an active video job, web commits the session and its durable execution intent
 together. The independent worker claims that intent, probes the source and starts
@@ -66,6 +68,64 @@ before the deadline or remove bytes already buffered by the player.
 The web video player obtains a newer signed URL near expiry while preserving its local position and play or pause intent. For an active job, renewal waits for an active seek or position restoration to finish and refreshes the same owned job. Original and cached delivery renew through negotiation, which may select another permitted path if the prior artifact is no longer available. A media network failure after expiry or an observed signing outage permits one replacement of the affected attachment.
 
 An authenticated report of unavailable media also permits one replacement after a media network failure, provided the attachment was ready and its position restoration had finished. Recovery preserves the cursor for the same execution; a new generation restores its canonical position and play or pause intent. Temporary signing failures preserve accepted playback state, including pending restoration. Decoder errors, failed play requests and explicit signing refusals remain playback failures.
+
+## Subtitles
+
+Open the movie or episode player's **Settings → Subtitles** menu to choose a
+track or **Off**. The menu combines embedded tracks with matching sidecar files;
+language, title and forced or SDH flags distinguish the choices. SDH means
+subtitles for deaf and hard-of-hearing viewers. **Subtitle size** and **Subtitle
+background** control native text. **Subtitle timing** adjusts when the chosen
+subtitle appears. Authored ASS/SSA tracks retain their own placement and styling.
+These controls are implemented; the [subtitle qualification guide](../../part-2-developer-guide/testing/subtitles.md)
+separates their code coverage from observed browser and receiver results.
+
+Put sidecars beside the video, using its complete filename stem. For
+`The.Example.2026.mkv`, these names match:
+
+| Sidecar | Meaning |
+| --- | --- |
+| `The.Example.2026.en.srt` | English text |
+| `The.Example.2026.en-GB.forced.vtt` | British English forced text |
+| `The.Example.2026.en.sdh.ass` | English SDH with authored styling |
+| `The.Example.2026.srt` | Text with an unspecified language |
+
+Language and flag suffixes may appear in either order. A file in a child
+directory or with a different video stem does not match. Rescan the library
+after adding, replacing or removing sidecars. The supported adjacent extensions
+are `.srt`, `.ass` and `.vtt`; embedded SSA is a separate supported format.
+[Matching rules](../../../src/Catalog/Domain/Service/VideoName/SidecarName.php)
+
+Set **Subtitle language** and **Forced subtitles only** in member settings.
+A language tag such as `en` or `en-GB` selects matching tracks; `source` follows
+the video's default and `off` disables automatic subtitles. Forced-only mode
+leaves subtitles off when no matching forced track exists. An explicit episode
+selection is remembered for that member and series, including **Off**, and takes
+precedence over those defaults. A movie selection lasts for its current playback.
+If an episode lacks the remembered SDH variant, an ordinary track in the same
+language can substitute for that episode. If neither exists, account defaults
+apply. The saved series choice remains available for later episodes.
+[Defaults UI](../../../ui/web/src/features/settings/components/SubtitleDefaults.tsx) ·
+[Selection rules](../../../src/UserPreference/Domain/Service/SubtitleResolver.php)
+
+| Selection and destination | Rendering and capacity |
+| --- | --- |
+| SRT/WebVTT on a capable web player | Native text over the video; selecting it adds no video encode. |
+| ASS/SSA on a capable web player | Client libass renders the authored script and attached fonts; selecting it adds no video encode. |
+| PGS/VobSub, or text on a destination without a suitable renderer | Burn-in includes subtitles in every encoded video frame and requires a video transcode slot. |
+
+The video itself may still require encoding for codec or quality compatibility.
+Burn-in requires an admitted worker and the `transcode` profile even when the
+unsubtitled video could play directly. A full slot pool or unavailable rendering
+path can refuse the selection; retrying does not enable encoding under `remux`.
+See [Delivery compatibility](../../../src/Media/Application/Service/DeliveryCompatibility.php)
+and [Subtitle renderer](../../../ui/web/src/features/catalog/hooks/subtitle-renderer.ts).
+
+Physical AirPlay, Chromecast and DLNA subtitle fallback remains unqualified
+until a recording shows the selected cue on each receiver. Receiver grants,
+sender/receiver adapters and pairing or Cast registration are prerequisites;
+a sender preview or successful encode alone cannot establish TV playback.
+See the [physical acceptance procedure](../../part-2-developer-guide/testing/subtitles.md#physical-receivers).
 
 ## Playback reference
 
