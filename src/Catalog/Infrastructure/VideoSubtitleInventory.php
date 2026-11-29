@@ -14,12 +14,13 @@ use App\Library\Application\Port\VideoSidecarIndexInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\SubtitleLanguage;
-use App\Transcode\Domain\ValueObject\SubtitleTrackInfo;
-use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Application\DTO\VideoSubtitleMetadata;
 use InvalidArgumentException;
 
 final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPort
 {
+    private const int MAX_SIDECAR_BYTES = 16 * 1024 * 1024;
+
     public function __construct(
         private VideoPortInterface $videos,
         private VideoSidecarIndexInterface $sidecars,
@@ -41,11 +42,15 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             return null;
         }
         if (preg_match('/^f(0|[1-9][0-9]*)$/D', $key, $match) === 1) {
-            $probe = VideoProbeResult::fromSerialized($this->videos->findByPublicId($id)?->getProbe() ?? []);
-            foreach ($probe->fontAttachments as $font) {
+            $revision = self::sourceRevision($source);
+            if ($revision === null) {
+                return null;
+            }
+            $fonts = VideoSubtitleMetadata::fromSerialized($this->videos->findByPublicId($id)?->getProbe() ?? [])->fonts;
+            foreach ($fonts as $font) {
                 if ($font['index'] === (int) $match[1]) {
                     return new VideoSubtitleAsset(
-                        $source, $key, $font['codec'], 'font', $source->hash,
+                        $source, $key, $font['codec'], 'font', $revision,
                         streamIndex: $font['index'], mimeType: $font['mimeType'],
                     );
                 }
@@ -54,35 +59,44 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             return null;
         }
 
-        return $this->inventory($id, $scope, $source)[$key]['asset'] ?? null;
+        return $this->inventory($id, $scope, $source, $key)[$key]['asset'] ?? null;
     }
 
     /** @return array<string, array{track: array<string, mixed>, asset: VideoSubtitleAsset}>|null */
-    private function inventory(PublicId $id, LibraryReadScope $scope, ?VideoSourceMetadata $source = null): ?array
+    private function inventory(
+        PublicId $id,
+        LibraryReadScope $scope,
+        ?VideoSourceMetadata $source = null,
+        ?string $selectedKey = null,
+    ): ?array
     {
         $source ??= $this->videos->getSourceMetadata($id, $scope);
         if ($source === null) {
             return null;
         }
+        $sourceRevision = $selectedKey === null ? $source->hash : self::sourceRevision($source);
+        if ($sourceRevision === null) {
+            return null;
+        }
         $inventory = [];
         $probe = $this->videos->findByPublicId($id)?->getProbe() ?? [];
-        $fonts = VideoProbeResult::fromSerialized($probe)->fontAttachments;
+        $metadata = VideoSubtitleMetadata::fromSerialized($probe);
+        $fonts = $metadata->fonts;
         $fontKeys = array_map(static fn (array $font): string => 'f' . $font['index'], $fonts);
-        foreach ($probe['subtitleStreams'] ?? [] as $row) {
-            $stream = SubtitleTrackInfo::fromSerialized($row);
-            $key = $stream->trackKey();
+        foreach ($metadata->tracks as $stream) {
+            $key = 's' . $stream['index'];
             $inventory[$key] = [
                 'track' => [
-                    ...$stream->jsonSerialize(),
-                    'language' => SubtitleLanguage::normalize($stream->language),
+                    ...$stream,
+                    'language' => SubtitleLanguage::normalize($stream['language']),
                     'key' => $key,
                     'sourceKind' => 'embedded',
-                    'isText' => $stream->isText(),
-                    'fontKeys' => in_array($stream->codec, ['ass', 'ssa'], true) ? $fontKeys : [],
+                    'isText' => $stream['isText'],
+                    'fontKeys' => in_array($stream['codec'], ['ass', 'ssa'], true) ? $fontKeys : [],
                 ],
                 'asset' => new VideoSubtitleAsset(
-                    $source, $key, $stream->codec, 'embedded', $source->hash, $stream->index,
-                    fontKeys: in_array($stream->codec, ['ass', 'ssa'], true) ? $fontKeys : [],
+                    $source, $key, $stream['codec'], 'embedded', $sourceRevision, $stream['index'],
+                    fontKeys: in_array($stream['codec'], ['ass', 'ssa'], true) ? $fontKeys : [],
                 ),
             ];
         }
@@ -94,12 +108,23 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             if ($parsed === null) {
                 continue;
             }
+            $key = 'x' . hash('sha256', $source->libraryId->toString() . '/' . $row['relativePath']);
+            if ($selectedKey !== null && $selectedKey !== $key) {
+                continue;
+            }
             try {
-                $this->files->resolve($source->libraryId, $row['path']);
+                $path = $this->files->resolve($source->libraryId, $row['path']);
             } catch (InvalidArgumentException) {
                 continue;
             }
-            $key = 'x' . hash('sha256', $source->libraryId->toString() . '/' . $row['relativePath']);
+            $revision = $row['hash'];
+            if ($selectedKey !== null) {
+                $digest = self::sidecarDigest($path);
+                if ($digest === null) {
+                    continue;
+                }
+                $revision = hash('sha256', $sourceRevision . ':' . $row['hash'] . ':' . $digest);
+            }
             $inventory[$key] = [
                 'track' => [
                     'key' => $key,
@@ -115,7 +140,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     'fontKeys' => $parsed->codec === 'ass' ? $fontKeys : [],
                 ],
                 'asset' => new VideoSubtitleAsset(
-                    $source, $key, $parsed->codec, 'sidecar', $row['hash'],
+                    $source, $key, $parsed->codec, 'sidecar', $revision,
                     libraryId: $source->libraryId, relativePath: $row['relativePath'],
                     fontKeys: $parsed->codec === 'ass' ? $fontKeys : [],
                 ),
@@ -123,5 +148,41 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         }
 
         return $inventory;
+    }
+
+    private static function sourceRevision(VideoSourceMetadata $source): ?string
+    {
+        clearstatcache(true, $source->filePath);
+        $stat = @stat($source->filePath);
+        if ($stat === false) {
+            return null;
+        }
+        $identity = [
+            $source->hash,
+            $source->filePath,
+            $stat['dev'],
+            $stat['ino'],
+            $stat['size'],
+            $stat['mtime'],
+            $stat['ctime'],
+        ];
+
+        return hash('sha256', implode(':', $identity));
+    }
+
+    private static function sidecarDigest(string $path): ?string
+    {
+        // Cap the actual read as well as the metadata check: the file can grow after stat.
+        clearstatcache(true, $path);
+        $size = @filesize($path);
+        if ($size === false || $size > self::MAX_SIDECAR_BYTES) {
+            return null;
+        }
+        $contents = @file_get_contents($path, length: self::MAX_SIDECAR_BYTES + 1);
+        if ($contents === false || strlen($contents) > self::MAX_SIDECAR_BYTES) {
+            return null;
+        }
+
+        return hash('sha256', $contents);
     }
 }

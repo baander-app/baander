@@ -24,6 +24,8 @@ final class SubtitleLanguage
             default => $parts[0],
         };
 
-        return implode('-', $parts);
+        $normalized = implode('-', $parts);
+
+        return preg_match('/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/D', $normalized) === 1 ? $normalized : 'und';
     }
 }

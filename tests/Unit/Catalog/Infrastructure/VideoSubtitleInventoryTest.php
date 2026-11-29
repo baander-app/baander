@@ -19,6 +19,24 @@ use PHPUnit\Framework\TestCase;
 
 final class VideoSubtitleInventoryTest extends TestCase
 {
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/baander-subtitle-inventory-' . bin2hex(random_bytes(8));
+        mkdir($this->root);
+        file_put_contents($this->root . '/Title.With.Dots.mkv', 'video1');
+        file_put_contents($this->root . '/Title.With.Dots.en.sdh.srt', 'first!');
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->root . '/*') ?: [] as $path) {
+            unlink($path);
+        }
+        rmdir($this->root);
+    }
+
     public function testDeniedSourceDoesNotReadProbeOrLibraryIndex(): void
     {
         $videos = $this->createMock(VideoPortInterface::class);
@@ -36,7 +54,7 @@ final class VideoSubtitleInventoryTest extends TestCase
 
     public function testInventoryRestrictsSidecarsToTheAuthorizedPlacementAndRefreshesIdentity(): void
     {
-        $video = Video::create('/media/Title.With.Dots.mkv', 'video-revision');
+        $video = Video::create($this->root . '/Title.With.Dots.mkv', 'video-revision');
         $video->updateProbe(['subtitleStreams' => [
             ['index' => 2, 'language' => 'eng', 'codec' => 'subrip', 'isSdh' => true],
             ['index' => 7, 'language' => 'eng', 'codec' => 'ass'],
@@ -45,20 +63,20 @@ final class VideoSubtitleInventoryTest extends TestCase
         ]]);
         $library = new Uuid();
         $source = new VideoSourceMetadata(
-            $video->getId(), (string) $video->getPublicId(), '/media/Title.With.Dots.mkv',
+            $video->getId(), (string) $video->getPublicId(), $this->root . '/Title.With.Dots.mkv',
             'Title.With.Dots.mkv', 100, 'video/x-matroska', 'video-revision', 'matroska',
             'h264', 0, [], 1920, 1080, 24.0, 30.0,
-            libraryId: $library, indexedPath: '/media/Title.With.Dots.mkv',
+            libraryId: $library, indexedPath: $this->root . '/Title.With.Dots.mkv',
         );
         $videos = $this->createStub(VideoPortInterface::class);
         $videos->method('getSourceMetadata')->willReturn($source);
         $videos->method('findByPublicId')->willReturn($video);
-        $row = ['path' => '/media/Title.With.Dots.en.sdh.srt', 'relativePath' => 'Title.With.Dots.en.sdh.srt', 'hash' => 'first'];
+        $row = ['path' => $this->root . '/Title.With.Dots.en.sdh.srt', 'relativePath' => 'Title.With.Dots.en.sdh.srt', 'hash' => 'first'];
         $rows = [
             $row,
-            ['path' => '/media/child/Title.With.Dots.en.srt', 'relativePath' => 'child/Title.With.Dots.en.srt', 'hash' => 'child'],
-            ['path' => '/media/Another.en.srt', 'relativePath' => 'Another.en.srt', 'hash' => 'other'],
-            ['path' => '/media/Title.With.Dots.da.srt', 'relativePath' => 'Title.With.Dots.da.srt', 'hash' => 'outside'],
+            ['path' => $this->root . '/child/Title.With.Dots.en.srt', 'relativePath' => 'child/Title.With.Dots.en.srt', 'hash' => 'child'],
+            ['path' => $this->root . '/Another.en.srt', 'relativePath' => 'Another.en.srt', 'hash' => 'other'],
+            ['path' => $this->root . '/Title.With.Dots.da.srt', 'relativePath' => 'Title.With.Dots.da.srt', 'hash' => 'outside'],
         ];
         $sidecars = $this->createMock(VideoSidecarIndexInterface::class);
         $sidecars->expects(self::atLeastOnce())->method('subtitlesForVideo')->with($library, $source->indexedPath)->willReturnCallback(static function () use (&$rows): array { return $rows; });
@@ -74,17 +92,35 @@ final class VideoSubtitleInventoryTest extends TestCase
         $id = $video->getPublicId();
         $tracks = $inventory->tracks($id, $scope);
         self::assertCount(3, $tracks);
-        self::assertSame(['s2', 's7'], array_column(array_slice($tracks, 0, 2), 'key'));
+        $keys = array_column($tracks, 'key');
+        self::assertSame(['s2', 's7'], array_slice($keys, 0, 2));
         self::assertSame('en', $tracks[0]['language']);
         self::assertTrue($tracks[0]['isSdh']);
         self::assertSame(['f9'], $tracks[1]['fontKeys']);
         self::assertSame('sidecar', $tracks[2]['sourceKind']);
         self::assertStringNotContainsString('Title', $tracks[2]['key']);
         $key = $tracks[2]['key'];
-        self::assertSame('first', $inventory->resolve($id, $scope, $key)?->revision);
-        self::assertSame($row['relativePath'], $inventory->resolve($id, $scope, $key)?->relativePath);
-        $rows[0]['hash'] = 'replaced';
-        self::assertSame('replaced', $inventory->resolve($id, $scope, $key)?->revision);
+        $firstRevision = $inventory->resolve($id, $scope, $key)?->revision;
+        self::assertNotNull($firstRevision);
+        self::assertSame($firstRevision, $inventory->resolve($id, $scope, $key)->revision);
+        self::assertSame($row['relativePath'], $inventory->resolve($id, $scope, $key)->relativePath);
+        $sidecarPath = $row['path'];
+        $modifiedAt = filemtime($sidecarPath);
+        file_put_contents($sidecarPath, 'second');
+        touch($sidecarPath, $modifiedAt);
+        $replacedRevision = $inventory->resolve($id, $scope, $key)->revision;
+        self::assertNotSame($firstRevision, $replacedRevision);
+        $rows[0]['hash'] = 'reindexed';
+        self::assertNotSame($replacedRevision, $inventory->resolve($id, $scope, $key)->revision);
+        $embeddedRevision = $inventory->resolve($id, $scope, 's2')?->revision;
+        $fontRevision = $inventory->resolve($id, $scope, 'f9')?->revision;
+        $videoModifiedAt = filemtime($source->filePath);
+        file_put_contents($this->root . '/replacement.mkv', 'video2');
+        touch($this->root . '/replacement.mkv', $videoModifiedAt);
+        rename($this->root . '/replacement.mkv', $source->filePath);
+        self::assertNotSame($embeddedRevision, $inventory->resolve($id, $scope, 's2')?->revision);
+        self::assertNotSame($fontRevision, $inventory->resolve($id, $scope, 'f9')?->revision);
+        self::assertSame('video-revision', $source->hash);
         $rows = [];
         self::assertNull($inventory->resolve($id, $scope, $key));
         self::assertSame(9, $inventory->resolve($id, $scope, 'f9')?->streamIndex);

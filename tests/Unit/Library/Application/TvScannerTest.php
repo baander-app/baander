@@ -82,7 +82,7 @@ final class TvScannerTest extends TestCase
 
     public function testMovieScansIndexSidecarsAndMusicScansExcludeThem(): void
     {
-        foreach (['nfo', 'jpg', 'jpeg', 'png', 'webp'] as $extension) {
+        foreach (['nfo', 'jpg', 'jpeg', 'png', 'webp', 'srt', 'ass', 'vtt'] as $extension) {
             $this->file('Show/tvshow.' . $extension, 'sidecar');
         }
         $this->file('Show/track.flac', 'audio');
@@ -90,14 +90,14 @@ final class TvScannerTest extends TestCase
         $logger = new NullLogger();
         $directory = new DirectoryScanner($logger);
         $movieIndex = $this->createMock(LibraryFileIndexRepositoryInterface::class);
-        $movieIndex->expects(self::exactly(5))->method('upsert');
+        $movieIndex->expects(self::exactly(8))->method('upsert');
         $musicIndex = $this->createMock(LibraryFileIndexRepositoryInterface::class);
         $musicIndex->expects(self::once())->method('upsert')->with(self::anything(), $this->root . '/Show/track.flac');
 
         $movies = new MovieScanner($directory, $movieIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction());
         $music = new MusicScanner($directory, $musicIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction());
 
-        self::assertSame(5, $movies->scan($this->library(LibraryType::Movie))->filesProcessed);
+        self::assertSame(8, $movies->scan($this->library(LibraryType::Movie))->filesProcessed);
         self::assertSame(1, $music->scan($this->library(LibraryType::Music))->filesProcessed);
     }
 
