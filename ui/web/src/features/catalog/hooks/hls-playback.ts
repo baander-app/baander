@@ -59,7 +59,16 @@ export function attachHlsPlayback({
     const previous = subtitles
     subtitles = null
     previous?.dispose()
-    if (player) player.subtitleDisplay = false
+    if (player) {
+      player.subtitleDisplay = false
+      player.config.subtitlePreference = { id: -1 }
+      player.subtitleTrack = -1
+      player.config.renderTextTracksNatively = false
+      for (const track of player.subtitleTracks) {
+        track.trackNode?.remove()
+        track.trackNode = undefined
+      }
+    }
   }
   const active = () => !disposed
   const dispose = () => {
@@ -126,7 +135,9 @@ export function attachHlsPlayback({
         // constructor-configuration test pins both, so an hls.js upgrade that changes
         // either semantic fails the suite.
         latencyController: undefined,
-        lowLatencyMode: false
+        lowLatencyMode: false,
+        renderTextTracksNatively: manageSubtitles,
+        subtitlePreference: manageSubtitles ? undefined : { id: -1 }
       })
       player = instance
       if (!manageSubtitles) instance.subtitleDisplay = false

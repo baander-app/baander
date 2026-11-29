@@ -22,6 +22,10 @@ const hls = vi.hoisted(() => {
       { width: 1280, height: 720, bitrate: 2000000 },
       { width: 1920, height: 1080, bitrate: 4000000 }
     ]
+    readonly subtitleTracks: Array<{ trackNode?: { remove: () => void } }> = []
+    readonly config: Record<string, unknown>
+    subtitleDisplay = true
+    subtitleTrack = 0
     currentLevel = 0
     manualLevel = -1
     // hls.js answers every nextLevel assignment, even one naming the current choice,
@@ -34,6 +38,7 @@ const hls = vi.hoisted(() => {
     static latest: FakeHlsPlayer
 
     constructor(config: Record<string, unknown>) {
+      this.config = config
       FakeHlsPlayer.latest = this
       constructorConfigs.push(config)
     }
@@ -107,8 +112,52 @@ describe('attachHlsPlayback', () => {
     expect('latencyController' in config).toBe(true)
     expect(config.latencyController).toBeUndefined()
     expect(config.lowLatencyMode).toBe(false)
+    expect(config.renderTextTracksNatively).toBe(true)
     expect(config.autoStartLoad).toBe(false)
     expect(config.startPosition).toBe(42)
+  })
+
+  it('keeps native HLS tracks out of the inventory-owned subtitle menu', async () => {
+    const dispose = attachHlsPlayback({
+      video: stubVideo(),
+      url: 'https://media.baander.app/master.m3u8',
+      position: 0,
+      manageSubtitles: false,
+      onError: vi.fn(),
+      onReady: vi.fn()
+    })
+    await settled()
+    expect(hls.FakeHlsPlayer.latest.config.renderTextTracksNatively).toBe(false)
+    expect(hls.FakeHlsPlayer.latest.subtitleDisplay).toBe(false)
+    expect(hls.FakeHlsPlayer.latest.config.subtitlePreference).toEqual({ id: -1 })
+    dispose()
+  })
+
+  it('removes HLS-owned track nodes once late inventory takes ownership', async () => {
+    let releaseSubtitles: (() => void) | undefined
+    const dispose = attachHlsPlayback({
+      video: stubVideo(),
+      url: 'https://media.baander.app/master.m3u8',
+      position: 0,
+      onError: vi.fn(),
+      onReady: vi.fn(),
+      onPresentationControls: (controls) => { releaseSubtitles = controls.releaseSubtitles }
+    })
+    await settled()
+    hls.listeners.get('manifestParsed')?.forEach((handler) => handler())
+    const instance = hls.FakeHlsPlayer.latest
+    const remove = vi.fn()
+    instance.subtitleTracks.push({ trackNode: { remove } })
+    expect(instance.config.renderTextTracksNatively).toBe(true)
+    releaseSubtitles?.()
+    releaseSubtitles?.()
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(instance.config.renderTextTracksNatively).toBe(false)
+    expect(instance.subtitleDisplay).toBe(false)
+    expect(instance.subtitleTrack).toBe(-1)
+    expect(instance.config.subtitlePreference).toEqual({ id: -1 })
+    expect(instance.subtitleTracks[0]?.trackNode).toBeUndefined()
+    dispose()
   })
 
   it('announces readiness after the manifest parses and destroys the player on dispose', async () => {
