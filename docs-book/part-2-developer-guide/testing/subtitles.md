@@ -57,6 +57,22 @@ Native text cases also compare size and background changes. See
 [the pixel comparison helper](../../../ui/web/tests/e2e/playback-destinations/subtitle-pixels.ts)
 for the masks and tolerances.
 
+The `subtitle-*` and `appearance-*` images are diagnostic picture crops with
+player chrome hidden by screenshot CSS. They isolate cue pixels but cannot prove
+that a viewer can read them beside the actual controls. Keep the unmodified
+`viewer-paused-with-controls` screenshot as well: the picture must fit between
+the visible header and footer, with the cue unobscured. Compare initial Normal
+with explicitly selected Normal before comparing Large. Use the same viewport,
+DPR, decoded source time and video rectangle so a resized picture cannot satisfy
+the font-size check. Retain the full-player Large capture alongside its diagnostic
+crop; the latter alone cannot show whether controls obscure the larger text.
+
+Keep the raw idle-playback cue and Off captures, too. `captureViewerFrame` adds no
+screenshot CSS or animation override. The application must fade its own controls
+before capture; record their computed opacities, the expanded picture rectangle,
+playing state and actual source time. These viewer captures supplement the
+isolated mask checks. They do not replace the separate native caption-menu gate.
+
 For adaptive cases, the test restricts an already advertised transport to HLS or
 DASH and records manifest and child responses. The direct MP4 case instead
 requires the negotiated delivery kind to be `original`. A missing DASH capability
