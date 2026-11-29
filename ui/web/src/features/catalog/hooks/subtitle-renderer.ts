@@ -250,11 +250,15 @@ export function createSubtitleRenderer(
         element.track.addEventListener?.('cuechange', refreshNativeClock)
         return element
       })
-      if (!track) return
+      if (!track) {
+        nativeChanged()
+        return
+      }
       const selected = elements.find((element) => element.dataset.subtitleKey === track.key)
       if (selected) selected.track.mode = 'showing'
       if (!track.isText || !renderCues) {
         loading = false
+        nativeChanged()
         return
       }
       try {
@@ -314,12 +318,14 @@ export function createSubtitleRenderer(
           rendererReady = true
           instance.setCurrentTime(video.paused, video.currentTime + origin - offset / 1000, video.playbackRate)
           loading = false
+          nativeChanged()
         } else {
           const element = elements.find((item) => item.dataset.subtitleKey === track.key)!
           blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'text/vtt' }))
           element.src = blobUrl
           element.track.mode = 'showing'
           loading = false
+          nativeChanged()
           element.addEventListener('load', () => {
             if (signal.aborted) return
             refreshNativeClock()

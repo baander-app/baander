@@ -38,3 +38,5 @@ The real application browser matrix is [subtitle-qualification.spec.ts](../../..
 Browser-native caption chrome, Safari native HLS and physical receiver playback remain separate qualification gates. The automated Cinema menu matrix does not close them.
 
 The additional Chromium [sidecar scenario](../../../../ui/web/tests/e2e/playback-destinations/subtitle-sidecars.spec.ts) selects all three indexed sidecars from the same movie. It checks distinct words or the orange glyph, signed `x` asset identities and Off clearance.
+
+Browser checkpoint on 2026-11-29: Chromium 156.0.8078.4 passed all six embedded-format HLS cases and the native-SRT DASH case. Each case selected its track through Cinema Settings and checked cue pixels at source times 2, 4 and 2 seconds; text cases also retained the existing copy producer. PGS and VobSub cases observed a selected-track encode. The remaining DASH, original-file, sidecar and Firefox rows stay open until their individual browser checks pass. These results come from `subtitle-qualification.spec.ts`; they do not close native-browser-menu or physical-receiver acceptance.

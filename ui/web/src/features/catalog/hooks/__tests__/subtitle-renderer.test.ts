@@ -281,7 +281,8 @@ describe('subtitle renderer ownership', () => {
   })
 
   it('rejects automatic placeholder restoration without hiding a genuine native-menu choice', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('WEBVTT\n')))
+    let finish!: (response: Response) => void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finish = resolve })))
     const video = document.createElement('video')
     const list = Object.assign(new EventTarget(), {
       [Symbol.iterator]: () => Array.from(video.querySelectorAll('track'), (element) => element.track)[Symbol.iterator]()
@@ -290,10 +291,13 @@ describe('subtitle renderer ownership', () => {
     const onChoice = vi.fn()
     const renderer = createSubtitleRenderer(video, vi.fn(), onChoice)
     const selectedTrack = { ...track, key: 's5', title: 'Forced WebVTT', codec: 'webvtt', isForced: true }
-    await renderer.select('video-1', selectedTrack, [], [track, selectedTrack])
+    const preparing = renderer.select('video-1', selectedTrack, [], [track, selectedTrack])
+    await vi.waitFor(() => expect(finish).toBeDefined())
     const [placeholder, selected] = Array.from(video.querySelectorAll('track'))
     placeholder.track.mode = 'showing'
     list.dispatchEvent(new Event('change'))
+    finish(new Response('WEBVTT\n'))
+    await preparing
     expect(placeholder.track.mode).toBe('disabled')
     expect(selected.track.mode).toBe('showing')
     expect(onChoice).not.toHaveBeenCalled()

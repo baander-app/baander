@@ -54,8 +54,8 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       const responseReads = new Set<Promise<void>>()
       const browserErrors: string[] = []
       page.on('requestfailed', request => browserErrors.push(`${new URL(request.url()).pathname}: ${request.failure()?.errorText}`))
-      page.on('pageerror', error => !browserErrors.includes(error.message) && browserErrors.push(error.message))
-      page.on('console', message => { if (message.type() === 'error') !browserErrors.includes(message.text()) && browserErrors.push(message.text()) })
+      page.on('pageerror', error => { if (!browserErrors.includes(error.message)) browserErrors.push(error.message) })
+      page.on('console', message => { if (message.type() === 'error' && !browserErrors.includes(message.text())) browserErrors.push(message.text()) })
       page.on('response', response => {
         if (response.status() >= 400) {
           const message = `${response.status()} ${new URL(response.url()).pathname}`
