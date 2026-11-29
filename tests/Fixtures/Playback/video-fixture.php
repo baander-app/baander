@@ -58,6 +58,7 @@ final class PlaybackVideoFixture
                 ($command['departure'] ?? false) === true,
                 subtitleMatrix: ($command['subtitleMatrix'] ?? false) === true,
                 subtitleContainer: $command['subtitleContainer'] ?? 'mkv',
+                movieTranscodeRecovery: ($command['movieTranscodeRecovery'] ?? false) === true,
             ),
             'cleanup' => $this->cleanup($run),
             'inspect' => $this->inspect($run),
@@ -78,12 +79,16 @@ final class PlaybackVideoFixture
         ?array $scope = null,
         bool $subtitleMatrix = false,
         string $subtitleContainer = 'mkv',
+        bool $movieTranscodeRecovery = false,
     ): array {
         if (!in_array($delivery, ['encoded', 'original', 'copy'], true)) {
             throw new InvalidArgumentException('Unknown fixture delivery mode.');
         }
         if (!in_array($subtitleContainer, ['mkv', 'mp4'], true)) {
             throw new InvalidArgumentException('Unknown subtitle fixture container.');
+        }
+        if ($movieTranscodeRecovery && ($delivery !== 'encoded' || $subtitleMatrix || $cinema || $departure)) {
+            throw new InvalidArgumentException('Movie recovery requires its own encoded fixture.');
         }
         $manifest = $scope ?? $this->base->execute(['op' => 'create', 'run' => $run]);
         $mediaDirectory = $this->movieMediaDirectory($run, $scope['run'] ?? null);
@@ -100,12 +105,22 @@ final class PlaybackVideoFixture
                 throw new RuntimeException('Cannot publish the successor movie directory.');
             }
         }
-        $duration = $subtitleMatrix ? 8 : ($departure ? 180 : 30);
+        $duration = match (true) {
+            $movieTranscodeRecovery => 960,
+            $subtitleMatrix => 8,
+            $departure => 180,
+            default => 30,
+        };
         $manifest['movie'] = [
             'id' => (string) new Uuid(),
             'publicId' => (string) new PublicId(),
         ];
-        $extension = $subtitleMatrix ? $subtitleContainer : ($delivery === 'copy' || $cinema ? 'mkv' : 'mp4');
+        $extension = match (true) {
+            $movieTranscodeRecovery => 'mkv',
+            $subtitleMatrix => $subtitleContainer,
+            $delivery === 'copy' || $cinema => 'mkv',
+            default => 'mp4',
+        };
         $manifest['video'] = [
             'id' => (string) new Uuid(),
             'publicId' => (string) new PublicId(),
@@ -116,12 +131,17 @@ final class PlaybackVideoFixture
         $manifest['videoIndexId'] = (string) new Uuid();
         // Persist exact ownership before creating files or rows, including failed runs.
         $this->save($run, $manifest);
-        if ($subtitleMatrix) {
+        if ($movieTranscodeRecovery) {
+            $manifest['recovery'] = $this->generateRecoverySource($run, $manifest['video']['path']);
+            $this->save($run, $manifest);
+        } elseif ($subtitleMatrix) {
             $source = dirname(__DIR__) . '/Transcode/Subtitles/media/';
             $manifest['subtitles'] = json_decode(
-                (string) file_get_contents($source . 'inventory.json'), true, flags: JSON_THROW_ON_ERROR,
+                (string) file_get_contents($source . 'inventory.json'),
+                true,
+                flags: JSON_THROW_ON_ERROR,
             );
-            $manifest['subtitleSidecars'] = array_map(static fn (string $suffix): array => [
+            $manifest['subtitleSidecars'] = array_map(static fn(string $suffix): array => [
                 'id' => (string) new Uuid(), 'suffix' => $suffix,
                 'mark' => match ($suffix) {
                     'en.srt' => 'SIDECAR SRT', 'en.forced.vtt' => 'SIDECAR VTT', default => 'orange staircase',
@@ -387,6 +407,18 @@ final class PlaybackVideoFixture
             $path,
         ], timeout: 60);
         $process->mustRun();
+    }
+
+    /** @return array<string, mixed> */
+    private function generateRecoverySource(string $run, string $path): array
+    {
+        $process = new Process([
+            PHP_BINARY, __DIR__ . '/generate-recovery.php',
+            $path, $this->root . '/' . $run,
+        ], timeout: 150);
+        $process->mustRun();
+
+        return json_decode($process->getOutput(), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private function generateCinemaSource(string $run, string $path, bool $quality): void

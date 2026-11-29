@@ -1,0 +1,223 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
+import { VideoDiagnostics } from './video-diagnostics'
+import {
+  installRecoveryObserver,
+  readRecoveryObservation,
+  stableRecovery,
+  type RecoveryTarget,
+} from './movie-recovery-observer'
+
+interface RecoveryManifest extends FixtureManifest {
+  movie: { publicId: string }
+  video: { publicId: string }
+  recovery: {
+    duration: number
+    seekTarget: number
+    backTarget: number
+    cueStart: number
+    cueEnd: number
+    subtitleKey: string
+    subtitleLabel: string
+  }
+}
+
+interface SignedSource {
+  ready?: boolean
+  startTime?: number
+  generation?: number
+  position?: number
+  jobIds?: string[]
+}
+
+type BeforeCommit = (event: 'pointerup') => Promise<void>
+
+async function seekWithTimeline(
+  page: Page,
+  player: Locator,
+  position: number,
+  duration: number,
+  beforeCommit: BeforeCommit,
+) {
+  const slider = player.getByRole('slider', { name: 'Seek video', exact: true })
+  await slider.scrollIntoViewIfNeeded()
+  const track = slider.locator('xpath=ancestor::*[@data-slot="slider"]')
+  const box = await track.boundingBox()
+  if (!box) throw new Error('Movie timeline has no geometry.')
+  const thumb = await slider.boundingBox()
+  if (!thumb) throw new Error('Movie timeline thumb has no geometry.')
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * position / duration, box.y + box.height / 2)
+  await expect(slider).toHaveAttribute('aria-valuenow', String(position))
+  await beforeCommit('pointerup')
+  await page.mouse.up()
+}
+
+async function selectQuality(page: Page, player: Locator, label: string, beforeCommit?: BeforeCommit) {
+  await player.getByRole('button', { name: 'Settings', exact: true }).click()
+  await player.getByRole('combobox', { name: 'Quality', exact: true }).click()
+  await beforeCommit?.('pointerup')
+  await page.getByRole('option', { name: label, exact: true }).click()
+  await player.getByRole('button', { name: 'Close panel', exact: true }).click()
+}
+
+async function selectSubtitle(page: Page, player: Locator, label: string, beforeCommit: BeforeCommit) {
+  await player.getByRole('button', { name: 'Settings', exact: true }).click()
+  await player.getByRole('combobox', { name: 'Subtitles', exact: true }).click()
+  await beforeCommit('pointerup')
+  await page.getByRole('option', { name: label === 'Off' ? label : new RegExp(label), exact: label === 'Off' }).click()
+  await player.getByRole('button', { name: 'Close panel', exact: true }).click()
+}
+
+test('long movie controls recover to sustained picture and audio @firefox', async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(720_000)
+  test.slow()
+  if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
+  const characterize = process.env.BAANDER_RECOVERY_CHARACTERIZE === '1'
+  const timeout = Number(process.env.BAANDER_RECOVERY_TIMEOUT_MS ?? 90_000)
+  if (!Number.isFinite(timeout) || timeout < 12_000) throw new Error('Recovery timeout must be at least 12000 ms.')
+  const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
+  const run = `movie-recovery-${Date.now()}`
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
+  const page = await context.newPage()
+  const diagnostics = new VideoDiagnostics()
+  diagnostics.observe(page, 'movie-recovery')
+  const failures: unknown[] = []
+  const trials: object[] = []
+  const signing: (SignedSource & { at: number })[] = []
+  const responseReads = new Set<Promise<void>>()
+  let currentSource: SignedSource = {}
+  page.on('response', response => {
+    if (!response.ok() || new URL(response.url()).pathname !== '/api/stream/sign') return
+    const read = (async () => {
+      const body = await response.json() as SignedSource & { data?: SignedSource }
+      const state = body.data ?? body
+      currentSource = state
+      signing.push({
+        at: Date.now(), ready: state.ready, generation: state.generation,
+        position: state.position, startTime: state.startTime, jobIds: state.jobIds,
+      })
+      if (signing.length > 500) signing.shift()
+      if (state.ready && typeof state.startTime === 'number') {
+        await page.evaluate(origin => {
+          if (window.movieRecoveryProbe) window.movieRecoveryProbe.origin = origin
+        }, state.startTime)
+      }
+    })().catch(() => {})
+    responseReads.add(read)
+    read.finally(() => responseReads.delete(read))
+  })
+  try {
+    const manifest = (await fixture.request<RecoveryManifest>({
+      op: 'create', run, movieTranscodeRecovery: true, delivery: 'encoded', quality: true,
+    })).receipt
+    expect(manifest.recovery.duration).toBeGreaterThanOrEqual(960)
+    const title = `Owned playback movie ${run}`
+    await login(page, manifest.users[0]!)
+    await page.goto(`/movies/${manifest.movie.publicId}`)
+    await page.getByRole('heading', { name: title, exact: true }).locator('..')
+      .getByRole('button', { name: 'Play', exact: true }).click()
+    const player = page.getByRole('dialog', { name: title, exact: true })
+    await expect(player).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => page.locator('video').evaluate(video =>
+      video instanceof HTMLVideoElement && video.readyState >= 2 && !video.paused,
+    ), { timeout: 90_000 }).toBe(true)
+    await diagnostics.instrument(page)
+    await selectQuality(page, player, '720p')
+    await expect.poll(() => page.locator('video').evaluate(video =>
+      video instanceof HTMLVideoElement ? video.videoHeight : 0,
+    ), { timeout: 90_000 }).toBe(720)
+    await installRecoveryObserver(page)
+    if (typeof currentSource.startTime === 'number') {
+      await page.evaluate(origin => {
+        if (window.movieRecoveryProbe) window.movieRecoveryProbe.origin = origin
+      }, currentSource.startTime)
+    }
+    const target = (position: number, height: number, subtitle = false): RecoveryTarget => ({
+      position, height, subtitle, cueStart: manifest.recovery.cueStart, cueEnd: manifest.recovery.cueEnd,
+    })
+    const measure = async (name: string, expected: RecoveryTarget, action: (commit: BeforeCommit) => Promise<void>) => {
+      const sourceBefore = { ...currentSource }
+      const sourceIdentity = (source: SignedSource) => JSON.stringify([
+        source.jobIds, source.generation, source.startTime,
+      ])
+      const commit: BeforeCommit = event => page.evaluate(eventName => {
+        window.movieRecoveryProbe!.observation.committedPosition = undefined
+        document.addEventListener(eventName, () => {
+          const probe = window.movieRecoveryProbe!
+          const video = document.querySelector('video') as HTMLVideoElement
+          probe.begin()
+          probe.observation.committedPosition = video.currentTime + probe.origin
+        }, { once: true, capture: true })
+      }, event)
+      await action(commit)
+      const committed = await readRecoveryObservation(page)
+      if (committed.committedPosition === undefined) throw new Error('The control did not commit.')
+      if (expected.continuing) {
+        expected.position = committed.committedPosition
+      }
+      let result: ReturnType<typeof stableRecovery> = null
+      try {
+        await expect.poll(async () => {
+          if (!currentSource.ready || sourceIdentity(currentSource) === sourceIdentity(sourceBefore)) return false
+          const observation = await readRecoveryObservation(page)
+          result = stableRecovery(observation, expected)
+          return result !== null
+        }, {
+          timeout,
+          intervals: [100],
+          message: `${name} must produce twelve seconds of stable requested media.`,
+        }).toBe(true)
+      } catch (error) {
+        if (!characterize) failures.push(error)
+      }
+      const observation = await readRecoveryObservation(page)
+      trials.push({ name, expected, sourceBefore, result, outcome: result ? 'recovered' : 'timed-out', observation })
+      await testInfo.attach(`recovery-${name}`, {
+        body: JSON.stringify(trials.at(-1)), contentType: 'application/json',
+      })
+      expect(observation.observationErrors).toEqual([])
+      return result !== null
+    }
+    const publishedEnd = await page.locator('video').evaluate((video, origin) => {
+      const buffered = (video as HTMLVideoElement).buffered
+      return origin + (buffered.length > 0 ? buffered.end(buffered.length - 1) : 0)
+    }, currentSource.startTime ?? 0)
+    await testInfo.attach('recovery-before-long-seek', {
+      body: JSON.stringify({ currentSource, publishedEnd }), contentType: 'application/json',
+    })
+    expect(currentSource.jobIds?.length).toBeGreaterThan(0)
+    expect(publishedEnd).toBeLessThan(manifest.recovery.seekTarget)
+    await measure('seek-forward', target(manifest.recovery.seekTarget, 720), commit =>
+      seekWithTimeline(page, player, manifest.recovery.seekTarget, manifest.recovery.duration, commit))
+    await measure('quality-480', { ...target(0, 480), continuing: true }, commit =>
+      selectQuality(page, player, '480p', commit))
+    await measure('seek-backward', target(manifest.recovery.backTarget, 480), commit =>
+      seekWithTimeline(page, player, manifest.recovery.backTarget, manifest.recovery.duration, commit))
+    await measure('seek-subtitle-target', target(manifest.recovery.seekTarget, 480), commit =>
+      seekWithTimeline(page, player, manifest.recovery.seekTarget, manifest.recovery.duration, commit))
+    await measure('burn-in-on', { ...target(0, 480, true), continuing: true }, commit =>
+      selectSubtitle(page, player, manifest.recovery.subtitleLabel, commit))
+    await measure('burn-in-off', { ...target(0, 480), continuing: true }, commit =>
+      selectSubtitle(page, player, 'Off', commit))
+  } catch (error) {
+    failures.push(error)
+  } finally {
+    await Promise.allSettled(responseReads)
+    await testInfo.attach('movie-transcode-recovery', {
+      body: JSON.stringify({ characterize, timeout, trials, signing }), contentType: 'application/json',
+    })
+    await diagnostics.attach(testInfo, run).catch(error => failures.push(error))
+    await page.evaluate(async () => window.movieRecoveryProbe?.stop()).catch(error => failures.push(error))
+    await context.close().catch(error => failures.push(error))
+    try {
+      const cleanup = (await fixture.request({ op: 'cleanup', run })).receipt
+      expect(cleanup.complete).toBe(true)
+    } catch (error) {
+      failures.push(error)
+    }
+    await fixture.close().catch(error => failures.push(error))
+  }
+  if (failures.length) throw new AggregateError(failures, 'Movie transcode recovery or cleanup failed.')
+})
