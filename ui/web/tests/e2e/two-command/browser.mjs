@@ -173,6 +173,10 @@ const movieCompletions = []
 const cursorAuthority = []
 let movieEndpointProof = null
 const signingRequests = new WeakMap()
+const signingOrders = new WeakMap()
+let nextSigningOrder = 0
+let recoverySigning = null
+let recoveryObservationActive = false
 const attachedCapabilities = new Map()
 function capabilityEvidence(url) {
   const expires = Number(url.searchParams.get('exp'))
@@ -292,7 +296,10 @@ page.on('requestfailed', request => {
 })
 page.on('request', request => {
   const url = new URL(request.url())
-  if (url.pathname === '/api/stream/sign') signingRequests.set(request, Date.now())
+  if (url.pathname === '/api/stream/sign') {
+    signingRequests.set(request, Date.now())
+    signingOrders.set(request, ++nextSigningOrder)
+  }
   if (url.pathname.startsWith('/api/transcode/') && /(?:\.m3u8|\/init\.mp4|\/segment\.m4s|\.vtt)$/.test(url.pathname)) {
     if (url.pathname.endsWith('/master.m3u8')) {
       attachmentNumber++
@@ -339,6 +346,22 @@ page.on('response', async response => {
         ...(typeof next.url === 'string' ? capabilityEvidence(new URL(next.url, response.url())) : {}) }, 100)
       if (accepted) {
         snapshot = next
+        const order = signingOrders.get(response.request()) ?? 0
+        if (!recoverySigning || order >= recoverySigning.order) {
+          recoverySigning = { order, ...safePlayback(next) }
+          if (recoveryObservationActive && next.ready && typeof next.startTime === 'number') {
+            await page.evaluate(({ order, origin, jobId, generation, revision }) => {
+              const probe = window.movieRecoveryProbe
+              if (!probe || (probe.originOrder ?? 0) > order) return
+              if (probe.originJob === jobId && (probe.originGeneration > generation || probe.originRevision > revision)) return
+              probe.origin = origin
+              probe.originOrder = order
+              probe.originJob = jobId
+              probe.originGeneration = generation
+              probe.originRevision = revision
+            }, { order, origin: next.startTime, jobId: next.jobId, generation: next.generation, revision: next.revision })
+          }
+        }
       }
       await savePlaybackTimeline()
     } catch { /* A web restart may abort an already received response. */ }
@@ -2306,6 +2329,145 @@ async function proveMovieEndpoint(baseUrl, credentials) {
   }
 }
 
+async function proveMovieRecovery(baseUrl, credentials) {
+  assert.equal(credentials.scenario, 'movie-recovery')
+  assert.equal(credentials.videoSlots, 1, 'Movie recovery requires one video slot')
+  const fixture = credentials.recovery
+  assert(fixture.duration >= 960 && fixture.cueStart < fixture.seekTarget && fixture.cueEnd > fixture.seekTarget)
+  const { installRecoveryObserver, readRecoveryObservation, stableRecovery } = await import('./movie-recovery-observer.ts')
+  const proof = { startedAt: Date.now(), videoSlots: credentials.videoSlots, trials: [] }
+  const persist = () => writeFile(`${evidence}/movie-recovery.json`, JSON.stringify(proof, null, 2))
+  await page.goto(`${baseUrl}/movies/${credentials.moviePublicId}`)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  video = await page.locator('video').elementHandle()
+  assert(video, 'Movie playback must create a video element')
+  const player = page.getByRole('dialog', { name: 'Two command playback', exact: true })
+  await player.waitFor({ state: 'visible' })
+  await until(async () => {
+    const state = await mediaState()
+    return state.ready >= 2 && !state.paused && snapshot?.ready
+  }, 'initial movie playback', 90000)
+  const choose = async (kind, label, commit) => {
+    await player.getByRole('button', { name: 'Settings', exact: true }).click()
+    await player.getByRole('combobox', { name: kind, exact: true }).click()
+    if (commit) await commit()
+    await page.getByRole('option', {
+      name: kind === 'Subtitles' && label !== 'Off' ? new RegExp(label) : label,
+      exact: kind !== 'Subtitles' || label === 'Off',
+    }).click()
+    await player.getByRole('button', { name: 'Close panel', exact: true }).click()
+  }
+  await choose('Quality', '720p')
+  await until(async () => video.evaluate(element => element.readyState >= 2 && element.videoHeight === 720), '720p initial movie', 90000)
+  await installRecoveryObserver(page)
+  recoveryObservationActive = true
+  await page.evaluate(source => {
+    const probe = window.movieRecoveryProbe
+    probe.origin = source.startTime
+    probe.originOrder = source.order
+    probe.originJob = source.jobId
+    probe.originGeneration = source.generation
+    probe.originRevision = source.revision
+  }, recoverySigning)
+  const seek = async (position, commit) => {
+    const slider = seekSlider()
+    await slider.scrollIntoViewIfNeeded()
+    const box = await slider.locator('xpath=ancestor::*[@data-slot="slider"]').boundingBox()
+    const thumb = await slider.boundingBox()
+    assert(box && thumb, 'The movie timeline must have geometry')
+    await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * position / fixture.duration, box.y + box.height / 2)
+    assert.equal(await sliderValue(slider), position, 'The slider must hold the exact requested source position')
+    await commit()
+    await page.mouse.up()
+  }
+  const sourceIdentity = () => recoverySigning
+    ? JSON.stringify([recoverySigning.jobId, recoverySigning.generation, recoverySigning.startTime]) : ''
+  const measure = async (name, target, action) => {
+    const before = sourceIdentity()
+    const trial = { name, target, outcome: 'pending', sourceBefore: recoverySigning }
+    proof.trials.push(trial)
+    await persist()
+    const commit = () => page.evaluate(() => {
+      window.movieRecoveryProbe.observation.committedPosition = undefined
+      document.addEventListener('pointerup', () => {
+        const probe = window.movieRecoveryProbe
+        const element = document.querySelector('video')
+        probe.begin()
+        probe.observation.committedPosition = element.currentTime + probe.origin
+      }, { once: true, capture: true })
+    })
+    try {
+      await page.evaluate(() => { window.movieRecoveryProbe.observation.committedPosition = undefined })
+      await action(commit)
+      const observation = await readRecoveryObservation(page)
+      assert(Number.isFinite(observation.committedPosition), 'Movie control must commit through the UI')
+      if (target.continuing) target.position = observation.committedPosition
+      await until(async () => {
+        if (!recoverySigning?.ready || sourceIdentity() === before) return false
+        const observed = await readRecoveryObservation(page)
+        assert.deepEqual(observed.observationErrors, [])
+        const result = stableRecovery(observed, target)
+        if (!result) return false
+        trial.result = result
+        trial.outcome = 'recovered'
+        trial.observation = observed
+        trial.sourceAfter = recoverySigning
+        return true
+      }, `${name} to display stable movie frames and audio`, 90000)
+    } catch (error) {
+      trial.outcome = 'failed'
+      const observed = await readRecoveryObservation(page).catch(() => null)
+      trial.observation = Number.isFinite(observed?.committedPosition) ? observed : null
+      trial.error = error.message
+      await persist()
+      throw error
+    }
+    await persist()
+  }
+  const target = (position, height, subtitle = false, continuing = false) => ({
+    position, height, subtitle, continuing, cueStart: fixture.cueStart, cueEnd: fixture.cueEnd,
+  })
+  try {
+    let published
+    await until(() => {
+      const source = recoverySigning
+      const playlist = manifestEvidence.findLast(item => source?.ready
+        && item.path === `/api/transcode/${source.jobId}/tracks/video/media.m3u8`
+        && item.generation === String(source.generation))
+      if (!playlist) return false
+      assert(!playlist.body.includes('#EXT-X-ENDLIST'), 'The recovery source must still be growing')
+      assert.match(playlist.body, /#EXT-X-MEDIA-SEQUENCE:[01]\n/, 'The event playlist must retain its first segment')
+      const durations = [...playlist.body.matchAll(/#EXTINF:([0-9.]+),/g)].map(match => Number(match[1]))
+      if (durations.length === 0) return false
+      const sourceEnd = source.startTime + durations.reduce((sum, duration) => sum + duration, 0)
+      published = { path: playlist.path, generation: source.generation, sourceStart: source.startTime,
+        segmentCount: durations.length, sourceEnd }
+      return true
+    }, 'a signed growing video playlist for the active generation')
+    assert(published.sourceEnd < fixture.seekTarget, 'The long seek must leave the signed published presentation')
+    proof.publicationBeforeSeek = published
+    await measure('seek-forward', target(fixture.seekTarget, 720), commit => seek(fixture.seekTarget, commit))
+    await measure('quality-480', target(0, 480, false, true), commit => choose('Quality', '480p', commit))
+    await measure('quality-720', target(0, 720, false, true), commit => choose('Quality', '720p', commit))
+    await measure('seek-backward', target(fixture.backTarget, 720), commit => seek(fixture.backTarget, commit))
+    await measure('seek-subtitle-target', target(fixture.seekTarget, 720), commit => seek(fixture.seekTarget, commit))
+    await measure('burn-in-on', target(0, 720, true, true), commit => choose('Subtitles', fixture.subtitleLabel, commit))
+    await measure('seek-inside-burn-in', target(fixture.seekTarget, 720, true), commit => seek(fixture.seekTarget, commit))
+    await until(async () => {
+      const frame = (await readRecoveryObservation(page)).frames.at(-1)
+      return frame?.subtitle === true && frame.sourceTime >= fixture.cueStart && frame.sourceTime < fixture.cueEnd - 1
+    }, 'burn-in must still be visible when Off is selected', 4000)
+    await measure('burn-in-off', target(0, 720, false, true), commit => choose('Subtitles', 'Off', commit))
+    proof.finishedAt = Date.now()
+    await persist()
+  } finally {
+    recoveryObservationActive = false
+    await page.evaluate(async () => window.movieRecoveryProbe?.stop())
+  }
+}
+
 async function checkpoint({ phase, baseUrl, credentials }) {
   if (phase === 'authenticated') {
     browserInfo.capabilities = await page.evaluate(() => {
@@ -2324,6 +2486,13 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     await page.locator('#password').fill(credentials.password)
     await page.locator('button[type=submit]').click()
     await page.waitForURL(url => url.pathname !== '/login')
+  } else if (phase === 'movie-recovery') {
+    assert.deepEqual(phases, ['authenticated'])
+    await proveMovieRecovery(baseUrl, credentials)
+  } else if (phase === 'recovery-complete') {
+    assert.deepEqual(phases, ['authenticated', 'movie-recovery'])
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.locator('video').waitFor({ state: 'detached' })
   } else if (phase === 'movie-endpoint') {
     assert.deepEqual(phases, ['authenticated'])
     await proveMovieEndpoint(baseUrl, credentials)

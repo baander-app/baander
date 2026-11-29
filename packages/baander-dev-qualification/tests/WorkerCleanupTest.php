@@ -380,6 +380,8 @@ final class WorkerCleanupTest extends TestCase
         yield 'invalid lifecycle phase' => [['BAANDER_TEST_WORKER_LIFECYCLE_PHASE' => 'cache']];
         yield 'lifecycle excludes combined web' => [['BAANDER_TEST_WORKER_LIFECYCLE_PHASE' => 'redis', 'BAANDER_TEST_TWO_COMMAND' => '1']];
         yield 'browser requires checkpoint' => [['BAANDER_TEST_BROWSER_CLIENT_CONTROLS' => '1', 'BAANDER_TEST_TWO_COMMAND' => '1']];
+        yield 'recovery requires checkpoint' => [['BAANDER_TEST_MOVIE_RECOVERY' => '1', 'BAANDER_TEST_TWO_COMMAND' => '1']];
+        yield 'invalid recovery boolean' => [['BAANDER_TEST_MOVIE_RECOVERY' => 'yes']];
         yield 'direct image requires container' => [['BAANDER_TEST_USE_IMAGE' => '1']];
         yield 'observation requires fixture image' => [[
             'BAANDER_TEST_OPERATOR_IN_CONTAINER' => '1',
@@ -396,6 +398,19 @@ final class WorkerCleanupTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         new OperatorConfiguration($environment);
+    }
+
+    public function testMovieRecoverySelectsAnExclusiveBrowserPhase(): void
+    {
+        $environment = [
+            'BAANDER_TEST_USE_IMAGE' => '0',
+            'BAANDER_TEST_TWO_COMMAND' => '1',
+            'BAANDER_TEST_MOVIE_RECOVERY' => '1',
+            'BAANDER_TEST_TWO_COMMAND_CHECKPOINT' => PHP_BINARY,
+        ];
+        self::assertTrue(new OperatorConfiguration($environment)->movieRecovery);
+        $this->expectException(\InvalidArgumentException::class);
+        new OperatorConfiguration($environment + ['BAANDER_TEST_MOVIE_ENDPOINT' => '1']);
     }
 
     /** @return iterable<string,array{string}> */

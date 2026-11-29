@@ -33,7 +33,10 @@ try {
         exit(BrowserCheckpoint::cleanup($artifacts, $environment));
     }
     $configuration = ToolingConfiguration::forRepository(dirname(__DIR__), $environment);
-    $executor = new EngineExecutor(ExecutionContext::bounded($configuration->budgets->seconds('browser'), $environment, $repository));
+    $budget = $phase === 'movie-recovery'
+        ? min(735, $configuration->budgets->seconds('workerCapacity'))
+        : $configuration->budgets->seconds('browser');
+    $executor = new EngineExecutor(ExecutionContext::bounded($budget, $environment, $repository));
     if (is_file($artifacts . '/browser-container')) {
         $target = Target::fromArray(AtomicFile::readJson($artifacts . '/browser-container')['target']);
     } else {

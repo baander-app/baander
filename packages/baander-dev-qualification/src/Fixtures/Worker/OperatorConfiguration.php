@@ -23,6 +23,7 @@ final readonly class OperatorConfiguration
     public string $mediaLoadSource;
     public bool $browserControls;
     public bool $movieEndpoint;
+    public bool $movieRecovery;
     public bool $useImage;
     public string $lifecyclePhase;
     public ?CheckpointSelection $checkpoint;
@@ -55,6 +56,7 @@ final readonly class OperatorConfiguration
         }
         $this->browserControls = $this->flag('BAANDER_TEST_BROWSER_CLIENT_CONTROLS');
         $this->movieEndpoint = $this->flag('BAANDER_TEST_MOVIE_ENDPOINT');
+        $this->movieRecovery = $this->flag('BAANDER_TEST_MOVIE_RECOVERY');
         $this->useImage = $this->flag('BAANDER_TEST_USE_IMAGE', 1);
         $this->lifecyclePhase = $environment['BAANDER_TEST_WORKER_LIFECYCLE_PHASE'] ?? '';
         if (!in_array($this->lifecyclePhase, ['', 'redis', 'postgres'], true)) {
@@ -81,11 +83,14 @@ final readonly class OperatorConfiguration
             throw new InvalidArgumentException('Worker lifecycle qualification requires standalone operator mode');
         }
         $checkpoint = $environment['BAANDER_TEST_TWO_COMMAND_CHECKPOINT'] ?? '';
-        if (($this->movieEndpoint || $this->browserControls) && (!$this->twoCommand || !is_executable($checkpoint))) {
+        if (($this->movieEndpoint || $this->movieRecovery || $this->browserControls) && (!$this->twoCommand || !is_executable($checkpoint))) {
             throw new InvalidArgumentException('Browser qualification requires two-command mode and an executable browser checkpoint');
         }
         if ($this->movieEndpoint && ($this->browserControls || $this->mediaObservation || $capacity || $this->lifecyclePhase !== '')) {
             throw new InvalidArgumentException('Movie endpoint qualification requires only two-command mode and an executable browser checkpoint');
+        }
+        if ($this->movieRecovery && ($this->movieEndpoint || $this->browserControls || $this->mediaObservation || $capacity || $this->lifecyclePhase !== '')) {
+            throw new InvalidArgumentException('Movie recovery qualification requires only two-command mode and an executable browser checkpoint');
         }
 
     }

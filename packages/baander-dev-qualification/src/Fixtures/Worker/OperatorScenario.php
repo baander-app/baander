@@ -40,10 +40,16 @@ final readonly class OperatorScenario
                 $login['scenario'] = $catalog['scenario'];
                 $login['endpoint'] = $catalog['endpoint'];
             }
+            if ($this->qualification->configuration->movieRecovery) {
+                $this->qualification->expect($catalog['scenario'] === 'movie-recovery' && $catalog['videoSlots'] === 1, 'Wrong movie recovery profile');
+                $login['scenario'] = $catalog['scenario'];
+                $login['recovery'] = $catalog['recovery'];
+                $login['videoSlots'] = $catalog['videoSlots'];
+            }
             $this->qualification->expect(!file_exists($this->qualification->artifact('browser.json')), 'Browser credentials already exist');
             OperatorConfiguration::write($this->qualification->artifact('browser.json'), $login);
             $this->qualification->checkpoint('authenticated');
-            if (!$this->qualification->configuration->movieEndpoint && !$this->capacityCheckpoint()) {
+            if (!$this->qualification->configuration->movieEndpoint && !$this->qualification->configuration->movieRecovery && !$this->capacityCheckpoint()) {
                 $this->qualification->combinedPhase('absent');
                 $this->qualification->snapshot('web', $s->webName, 'web-without-worker');
             }
@@ -339,6 +345,36 @@ final readonly class OperatorScenario
         $s = $this->qualification->state;
         if ($this->qualification->configuration->lifecyclePhase !== '') {
             new LifecycleCheckpoint($this->qualification)->run();
+            return;
+        }
+        if ($this->qualification->configuration->movieRecovery) {
+            $this->qualification->expect(DrillProfile::resolve($this->qualification->root, $this->qualification->configuration->environment)->videoSlots === 1, 'Movie recovery requires one admitted video slot.');
+            $fingerprint = null;
+            foreach (['web' => $s->webName, 'control' => $s->controlName, 'execution' => $s->workerName] as $role => $container) {
+                $path = $this->qualification->artifact('recovery-' . $role . '-profile.json');
+                $this->qualification->docker([
+                    'exec', '-w', $this->qualification->application('%APP_HOME%'), $container,
+                    'php', 'bin/console', 'app:deployment:profile:show', '--json',
+                ], stdout: $path);
+                $report = OperatorConfiguration::json($path);
+                $this->qualification->expect(($report['profile']['videoEncoderSlots'] ?? null) === 1, 'Recovery ' . $role . ' must run one effective video slot.');
+                $fingerprint ??= $report['fingerprint'] ?? null;
+                $this->qualification->expect(is_string($fingerprint) && ($report['fingerprint'] ?? null) === $fingerprint, 'Recovery process profiles must match.');
+                OperatorConfiguration::write($path, [
+                    'role' => $role,
+                    'containerId' => $this->qualification->output(['inspect', '--format', '{{.Id}}', $container]),
+                    ...$report,
+                ]);
+            }
+            $this->qualification->checkpoint('movie-recovery');
+            $this->qualification->snapshot('worker', $s->workerName, 'recovery-worker-before-retirement');
+            $this->qualification->checkpoint('recovery-complete');
+            $this->qualification->operator('recover', 0);
+            $this->qualification->operator('recover', 0);
+            $this->qualification->operator('status', 0);
+            $this->assertRetired();
+            $this->qualification->copy($this->qualification->work('status.json'), $this->qualification->artifact('recovery-retirement.json'));
+            echo "PASS: movie recovery controls completed with one video slot and both worker units retired.\n";
             return;
         }
         if ($this->qualification->configuration->movieEndpoint) {

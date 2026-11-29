@@ -676,8 +676,17 @@ $result = [];
 if ($mode === 'prepare') {
     ensure(is_dir(ROOT) || mkdir(ROOT, 0750, true), 'Cannot create scratch state.');
     $movieEndpoint = getenv('BAANDER_TEST_MOVIE_ENDPOINT') === '1';
+    $movieRecovery = getenv('BAANDER_TEST_MOVIE_RECOVERY') === '1';
     $catalogDuration = 180.0;
-    if ($movieEndpoint) {
+    $recovery = null;
+    if ($movieRecovery) {
+        ensure(DeploymentProfile::fromEnvironment()->videoEncoderSlots === 1, 'Recovery qualification requires one video slot.');
+        $generate = new Process([PHP_BINARY, $project . '/tests/Fixtures/Playback/generate-recovery.php', VIDEO, ROOT . '/recovery-source'], timeout: 150);
+        $generate->mustRun();
+        $recovery = json_decode($generate->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        ensure(is_array($recovery), 'Recovery fixture must return its media description.');
+        $catalogDuration = (float) $recovery['duration'];
+    } elseif ($movieEndpoint) {
         $sourceCommand = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-filter_threads', '1',
             '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=25:duration=42',
             '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=48',
@@ -730,7 +739,10 @@ if ($mode === 'prepare') {
     $video->setProbe(VideoProbeResult::fromProbeOutput(
         json_decode($catalogProbe->getOutput(), true, flags: JSON_THROW_ON_ERROR),
     )->jsonSerialize());
-    $video->setDuration((int) round($catalogDuration)); $video->setWidth(1280); $video->setHeight(720); $video->setFramerate($movieEndpoint ? 25 : 30);
+    $video->setDuration((int) round($catalogDuration));
+    $video->setWidth($movieRecovery ? 3840 : 1280);
+    $video->setHeight($movieRecovery ? 2160 : 720);
+    $video->setFramerate($movieRecovery ? 24 : ($movieEndpoint ? 25 : 30));
     $movie = new MovieEntity(new PublicId(), $movies, 'Two command playback');
     $movieVideo = new MovieVideoEntity($movie, $video);
     $imageRoot = ROOT;
@@ -817,6 +829,11 @@ if ($mode === 'prepare') {
     if ($movieEndpoint) {
         $prepared['scenario'] = 'movie-endpoint';
         $prepared['endpoint'] = ['videoEnd' => 42, 'containerEnd' => 48];
+    }
+    if ($recovery !== null) {
+        $prepared['scenario'] = 'movie-recovery';
+        $prepared['recovery'] = $recovery;
+        $prepared['videoSlots'] = DeploymentProfile::fromEnvironment()->videoEncoderSlots;
     }
     save($prepared);
     $result = state();

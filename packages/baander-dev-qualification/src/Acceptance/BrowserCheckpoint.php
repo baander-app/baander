@@ -154,6 +154,12 @@ final class BrowserCheckpoint
                     copy($this->repository . '/ui/web/tests/e2e/two-command/browser.mjs', $workspace . '/browser.mjs'),
                     'Cannot copy browser probe.',
                 );
+                if (($this->environment['BAANDER_TEST_MOVIE_RECOVERY'] ?? '0') === '1') {
+                    Support::check(
+                        copy($this->repository . '/ui/web/tests/e2e/playback-destinations/movie-recovery-observer.ts', $workspace . '/movie-recovery-observer.ts'),
+                        'Cannot copy movie recovery observer.',
+                    );
+                }
                 $this->docker->run(['cp', $workspace, $container . ':/work']);
             } finally {
                 Support::removeTree($workspace);
@@ -184,7 +190,7 @@ final class BrowserCheckpoint
 import { readFile } from "node:fs/promises";
 let body = ""; for await (const chunk of process.stdin) body += chunk;
 const phase = JSON.parse(body).phase;
-const phaseTimeout = {"client-controls": 360000, "attached": 120000, "worker-recovered": 180000}[phase] ?? 90000;
+const phaseTimeout = {"client-controls": 360000, "movie-recovery": 720000, "attached": 120000, "worker-recovered": 180000}[phase] ?? 90000;
 const port = await readFile("/work/browser-port", "utf8");
 const response = await fetch(`http://127.0.0.1:${port}`, {method:"POST", body, signal:AbortSignal.timeout(phaseTimeout)});
 console.log(await response.text());
@@ -193,7 +199,9 @@ JS;
         $result = $this->docker->run(
             ['exec', '-i', $container, 'node', '--input-type=module', '-e', $javascript],
             input: $body,
-            timeout: $this->configuration->budgets->seconds('browser'),
+            timeout: $phase === 'movie-recovery'
+                ? min(735, $this->configuration->budgets->seconds('workerCapacity'))
+                : $this->configuration->budgets->seconds('browser'),
             check: false,
         );
         fwrite(STDOUT, $result->stdout);

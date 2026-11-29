@@ -581,6 +581,8 @@ final readonly class OperatorProvisioning
                 '-e',
                 'BAANDER_TEST_MOVIE_ENDPOINT=' . ($this->qualification->configuration->movieEndpoint ? '1' : '0'),
                 '-e',
+                'BAANDER_TEST_MOVIE_RECOVERY=' . ($this->qualification->configuration->movieRecovery ? '1' : '0'),
+                '-e',
                 'BAANDER_TEST_MEDIA_COST=' . ($this->qualification->configuration->mediaCost ? '1' : '0'),
                 '-e',
                 'BAANDER_TEST_MEDIA_LOAD=' . $this->qualification->configuration->mediaLoad,
