@@ -97,7 +97,8 @@ final class MutationRouteInventoryTest extends TestCase
         ],
         'QoL administration' => ['admin_qol_profile', 'admin_qol_reset'],
         'media and metadata administration' => ['admin_media_prune_missing', 'admin_metadata_trigger_sync', 'metadata_extract', 'metadata_match'],
-        'the signing endpoint, SignedDeliveryFirewallTest' => ['stream_signing_sign'],
+        'stream signing, SignedDeliveryFirewallTest' => ['stream_signing_sign'],
+        'subtitle asset grants, SubtitleAssetControllerTest' => ['subtitle_asset_sign'],
         'media delivery negotiation' => ['stream_delivery'],
         'transcode sessions and jobs' => [
             'transcode_session_create', 'transcode_session_update', 'transcode_session_cancel',
@@ -110,7 +111,7 @@ final class MutationRouteInventoryTest extends TestCase
             'layout_preferences_update', 'layout_preferences_rollback',
             'player_preferences_update', 'player_preferences_rollback',
             'sidebar_config_update', 'sidebar_config_delete', 'theme_mood_update',
-            'user_settings_set', 'user_settings_reset',
+            'user_settings_set', 'user_settings_reset', 'subtitle_preferences_save', 'subtitle_preferences_reset',
         ],
         'operator monitoring, settings and scheduling' => [
             // The admin log viewer's query takes its filters as a POST body; it changes nothing.

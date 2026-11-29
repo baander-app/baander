@@ -35,7 +35,7 @@ final class ScopeRouteMap
         'health_live', 'prometheus_metrics', 'stream_artifact_master', 'stream_artifact_media',
         'stream_artifact_init', 'stream_artifact_segment', 'stream_master_manifest', 'stream_media_manifest',
         'stream_dash_manifest', 'stream_subtitle_manifest', 'stream_segment_init_segment',
-        'stream_segment_segment', 'stream_segment_subtitle_segment', 'spa_index', 'spa_catchall',
+        'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file', 'spa_index', 'spa_catchall',
     ];
 
     /**
@@ -123,6 +123,7 @@ final class ScopeRouteMap
         'player_preferences_history', 'player_preferences_rollback', 'sidebar_config_get',
         'sidebar_config_update', 'sidebar_config_delete', 'theme_mood_index', 'theme_mood_update',
         'user_settings_index', 'user_settings_set', 'user_settings_reset',
+        'subtitle_preferences_read', 'subtitle_preferences_save', 'subtitle_preferences_reset',
     ];
 
     /**
@@ -228,6 +229,7 @@ final class ScopeRouteMap
         'playback_snapshot' => [self::LIBRARY],
         'stream_quality_ladder' => [self::LIBRARY],
         'stream_signing_sign' => [self::LIBRARY],
+        'subtitle_asset_sign' => [self::LIBRARY],
         'transcode_job_index' => [self::LIBRARY],
         'transcode_job_show' => [self::LIBRARY],
         'transcode_job_metrics' => [self::LIBRARY],
