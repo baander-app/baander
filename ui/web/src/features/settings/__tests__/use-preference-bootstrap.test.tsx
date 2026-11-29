@@ -1,3 +1,5 @@
+vi.mock('@/features/equalizer/components/EqProfileReconciler', () => ({ EqProfileReconciler: () => null }))
+vi.mock('@/features/equalizer/components/EqRecoveryPrompt', () => ({ EqRecoveryPrompt: () => null }))
 import { StrictMode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'

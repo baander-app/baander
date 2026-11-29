@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
-import { useEqBandsStore } from '@/features/equalizer/stores/eq-bands-store'
-import { useEqProcessingStore } from '@/features/equalizer/stores/eq-processing-store'
+import { captureEqSettings } from '@/features/equalizer/stores/eq-settings'
+import { useEqProfilesStore } from '@/features/equalizer/stores/eq-profiles-store'
 import { mediator } from '@/shared/lib/mediator/bus'
 import { SETTINGS_ACTIONS, type SettingsApplyEqPayload } from '@/features/settings/settings-actions'
 import { validateAudioPreferencePayload } from '../audio-preference-payload'
@@ -8,49 +8,28 @@ import { usePreferenceSync } from './use-preference-sync'
 
 type AudioPreferencePayload = SettingsApplyEqPayload
 
-function snapshotAudioPreferences(): AudioPreferencePayload {
-  const bandsState = useEqBandsStore.getState()
-  const processingState = useEqProcessingStore.getState()
-  return {
-    enabled: bandsState.enabled,
-    bands: bandsState.bands.map((band) => ({ ...band })),
-    preset: bandsState.preset,
-    compressionEnabled: processingState.compressionEnabled,
-    compressorThreshold: processingState.compressorThreshold,
-    compressorRatio: processingState.compressorRatio,
-    compressorKnee: processingState.compressorKnee,
-    compressorAttack: processingState.compressorAttack,
-    compressorRelease: processingState.compressorRelease,
-    masterGain: processingState.masterGain,
-    normalizationEnabled: processingState.normalizationEnabled,
-    targetLufs: processingState.targetLufs,
-    visualizerMode: bandsState.visualizerMode,
-    stereoEnabled: processingState.stereoEnabled,
-    stereoWidth: processingState.stereoWidth,
-    stereoMode: processingState.stereoMode,
-    crossfeedEnabled: processingState.crossfeedEnabled,
-    crossfeedPreset: processingState.crossfeedPreset,
-    loudnessContourEnabled: processingState.loudnessContourEnabled,
-    chainOrder: [...processingState.chainOrder],
-  }
-}
-
 export function useAudioPreferences(isActive?: () => boolean) {
-
   const sync = usePreferenceSync<AudioPreferencePayload>({
     isActive,
+    canPush: () => {
+      const profiles = useEqProfilesStore.getState()
+      return profiles.activeProfileId === null && !profiles.applying
+    },
+    generation: () => useEqProfilesStore.getState().selectionGeneration,
     baseUrl: '/api/user/audio-preferences/',
     toPayload: (state) => ({ ...state }),
     fromPayload: validateAudioPreferencePayload,
     onRemoteUpdate: useCallback((data) => {
-      mediator.dispatch(SETTINGS_ACTIONS.APPLY_EQ, data, 'settings')
+      const profiles = useEqProfilesStore.getState()
+      profiles.rememberAccount({ ...data })
+      if (profiles.activeProfileId === null) mediator.dispatch(SETTINGS_ACTIONS.APPLY_EQ, data, 'settings')
     }, []),
   })
 
   return {
     ...sync,
-    pushToServer: () => sync.pushToServer(snapshotAudioPreferences()),
+    pushToServer: () => sync.pushToServer(captureEqSettings()),
     resolveConflict: (resolution: 'mine' | 'theirs') =>
-      sync.resolveConflict(resolution, snapshotAudioPreferences()),
+      sync.resolveConflict(resolution, captureEqSettings()),
   }
 }

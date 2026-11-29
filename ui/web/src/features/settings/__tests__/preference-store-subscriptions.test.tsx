@@ -1,3 +1,5 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { AxiosError, CanceledError } from 'axios'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,10 +10,11 @@ const http = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: http }))
 // Keep the actual stores and sync hooks; no audio hardware is needed for settings.
 vi.mock('@/features/player/services/audio-service', () => ({
-  audioService: { getProcessor: () => null },
+  audioService: { getProcessor: () => null, subscribeProcessor: () => () => undefined },
 }))
 
 import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { useEqProfilesStore } from '@/features/equalizer/stores/eq-profiles-store'
 import { useEqBandsStore } from '@/features/equalizer/stores/eq-bands-store'
 import { useEqProcessingStore } from '@/features/equalizer/stores/eq-processing-store'
 import { registerEqHandlers } from '@/features/equalizer/stores/eq-handlers'
@@ -42,8 +45,22 @@ function authenticate(publicId: string) {
   })
 }
 
+const queryClients: QueryClient[] = []
+
+beforeEach(() => useEqProfilesStore.getState().resetForPrincipal())
+afterEach(() => {
+  cleanup()
+  queryClients.splice(0).forEach(client => client.clear())
+})
+
+function renderPreferences(element: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
+  queryClients.push(client)
+  return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>)
+}
+
 async function mountProvider() {
-  const view = render(<PreferenceSyncProvider><span>Content</span></PreferenceSyncProvider>)
+  const view = renderPreferences(<PreferenceSyncProvider><span>Content</span></PreferenceSyncProvider>)
   await act(async () => { await Promise.resolve() })
   return view
 }
@@ -183,7 +200,7 @@ function PanelSelection() {
 }
 
 async function mountShell() {
-  const view = render(
+  const view = renderPreferences(
     <MemoryRouter>
       <PreferenceSyncProvider><PanelSelection /></PreferenceSyncProvider>
     </MemoryRouter>,

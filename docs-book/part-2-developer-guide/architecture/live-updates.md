@@ -153,8 +153,14 @@ Preference mirrors use `usePreferenceSync` in
 debounced writes, retries, conflicts, and ownership with the same refresh path.
 Receiving a remote value must not enqueue it as a new local save. Keep pending
 local edits until acknowledged, and do not apply an EQ profile merely because its
-list refreshed. Selection, scroll, queue, playback position, and browser-local
-navigation remain owned by their existing feature state.
+list refreshed. The signed-in player subscribes even when the EQ panel is closed.
+When the selected profile gains a revision, the player applies the saved chain and
+keeps any local draft available for editing. Edits to other profiles update the
+selector. Returning to an unassigned output restores the account’s working audio
+preferences. [Profile reconciler](../../../../ui/web/src/features/equalizer/components/EqProfileReconciler.tsx)
+
+Selection, scroll, queue, playback position and browser-local navigation remain
+owned by their existing feature state.
 
 Audio, layout and player preference endpoints return 404 until the account has
 saved a value. The preference reader treats that initial absence as a completed

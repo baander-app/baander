@@ -1,7 +1,10 @@
 import { useLiveCoordinator } from '@/shared/live/context'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
-import { useCallback, useEffect, useState } from 'react'
-import { captureEqSettings, applyEqSettings } from '../stores/eq-settings'
+import { useCallback, useRef, useState } from 'react'
+import { captureEqSettings } from '../stores/eq-settings'
+import { OutputAssignmentsPanel } from './OutputAssignmentsPanel'
+import { ProfileExchangeControls } from './ProfileExchangeControls'
+import type { ImportedEqProfile } from '../profile-exchange'
 import { useEqProfilesStore, type EqProfile, type EqProfileIcon } from '../stores/eq-profiles-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { apiPath } from '@/shared/api-client/api-path'
@@ -11,20 +14,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui
 import styled, { css } from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { createLogger } from '@/shared/lib/logger'
 import { toast } from 'sonner'
-import { isAxiosError } from 'axios'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 
-const logger = createLogger('ProfileSelector')
 
 /** The server's bound on a profile name. */
 const PROFILE_NAME_MAX_LENGTH = 255
-
-/** The server answered and refused the change, so a local copy would only diverge from it. */
-function isServerRefusal(error: unknown): boolean {
-  return isAxiosError(error) && error.response !== undefined && error.response.status < 500
-}
 
 const ICON_LABEL: Record<EqProfileIcon, string> = {
   headphones: 'HP',
@@ -37,12 +32,7 @@ const ICON_LABEL: Record<EqProfileIcon, string> = {
   custom: '...',
 }
 
-async function apiListProfiles(signal?: AbortSignal) {
-  const res = await AXIOS_INSTANCE.get('/api/user/eq-profiles/', { signal })
-  return (res.data?.data?.profiles ?? res.data?.profiles ?? []) as EqProfile[]
-}
-
-async function apiCreateProfile(data: { name: string; icon: string; deviceId?: string }) {
+async function apiCreateProfile(data: { name: string; icon: string; payload?: ImportedEqProfile['payload']; archivedLegacyPayload?: ImportedEqProfile['payload'] }) {
   const res = await AXIOS_INSTANCE.post('/api/user/eq-profiles/', data)
   return (res.data?.data ?? res.data) as EqProfile
 }
@@ -62,10 +52,6 @@ async function apiActivateProfile(id: string) {
 
 function captureCurrentPayload(): Record<string, unknown> {
   return { ...captureEqSettings() }
-}
-
-function applyProfilePayload(payload: Record<string, unknown>) {
-  applyEqSettings(payload)
 }
 
 const HeaderRow = styled.div`
@@ -172,6 +158,11 @@ const ProfileName = styled(ContentText)`
   white-space: nowrap;
 `
 
+const ProfileStatus = styled.span`
+  ${textRole('caption')}
+  color: var(--color-muted-foreground);
+`
+
 const DefaultLabel = styled.span`
   ${textRole('label')}
   color: var(--color-muted-foreground);
@@ -181,43 +172,32 @@ export function ProfileSelector() {
   const profiles = useEqProfilesStore((s) => s.profiles)
   const activeProfileId = useEqProfilesStore((s) => s.activeProfileId)
   const coordinator = useLiveCoordinator()
-  const setProfiles = useEqProfilesStore((s) => s.setProfiles)
   const addProfile = useEqProfilesStore((s) => s.addProfile)
   const removeProfile = useEqProfilesStore((s) => s.removeProfile)
   const updateProfile = useEqProfilesStore((s) => s.updateProfile)
-  const setActiveProfileId = useEqProfilesStore((s) => s.setActiveProfileId)
-  const setLoaded = useEqProfilesStore((s) => s.setLoaded)
+  const selectProfile = useEqProfilesStore((s) => s.selectProfile)
+  const drafts = useEqProfilesStore((s) => s.drafts)
 
+  const activationIntent = useRef(0)
+
+  const [exportProfileId, setExportProfileId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newIcon, setNewIcon] = useState<EqProfileIcon>('custom')
 
-  useEffect(() => {
-    const controller = new AbortController()
-    const read = async (signal: AbortSignal) => {
-      const owner = captureOwnership()
-      try {
-        const list = await apiListProfiles(signal)
-        if (signal.aborted || controller.signal.aborted || !isCurrentOwnership(owner)) return
-        const firstLoad = !useEqProfilesStore.getState().loaded
-        setProfiles(list)
-        if (firstLoad && !useEqProfilesStore.getState().activeProfileId) {
-          const def = list.find(profile => profile.isDefault)
-          if (def) setActiveProfileId(def.publicId)
-        }
-      } catch (error) {
-        if (signal.aborted || controller.signal.aborted || !isCurrentOwnership(owner)) return
-        logger.warn('Failed to load EQ profiles:', error)
-        setLoaded(true)
-        if (coordinator) throw error
-      }
+  const handleImport = useCallback(async (input: ImportedEqProfile) => {
+    const owner = captureOwnership()
+    const release = coordinator?.beginMutation(['preferences'])
+    try {
+      const payloadField = Object.hasOwn(input.payload, 'schemaVersion')
+        ? { payload: input.payload }
+        : { archivedLegacyPayload: input.payload }
+      const profile = await apiCreateProfile({ name: input.name, icon: input.icon, ...payloadField })
+      if (isCurrentOwnership(owner)) addProfile(profile)
+    } finally {
+      release?.()
     }
-    const unregister = coordinator?.registerAdapter({
-      id: 'eq-profiles', family: 'preferences', isActive: () => true, read,
-    })
-    if (!coordinator) read(controller.signal).catch(() => undefined)
-    return () => { controller.abort(); unregister?.() }
-  }, [coordinator, setProfiles, setActiveProfileId, setLoaded])
+  }, [addProfile, coordinator])
 
   const handleCreate = useCallback(async () => {
     if (!newName.trim()) return
@@ -227,6 +207,7 @@ export function ProfileSelector() {
       const profile = await apiCreateProfile({
         name: newName.trim(),
         icon: newIcon,
+        payload: captureCurrentPayload(),
       })
       if (!isCurrentOwnership(owner)) return
       addProfile(profile)
@@ -234,67 +215,55 @@ export function ProfileSelector() {
       setNewName('')
     } catch (error) {
       if (!isCurrentOwnership(owner)) return
-      if (isServerRefusal(error)) {
-        toast.error(parseApiError(error, 'The profile could not be created.').message)
-        return
-      }
-      // Offline fallback: create locally
-      toast.warning('Could not reach server — profile saved locally.')
-      const local: EqProfile = {
-        publicId: `local-${Date.now()}`,
-        name: newName.trim(),
-        icon: newIcon,
-        payload: {},
-        isDefault: profiles.length === 0,
-        sortOrder: profiles.length,
-        version: 0,
-      }
-      addProfile(local)
-      setShowCreate(false)
-      setNewName('')
+      toast.error(parseApiError(error, 'The profile could not be created. Your form is kept for retry.').message)
     } finally {
       release?.()
     }
-  }, [newName, newIcon, profiles.length, addProfile, coordinator])
+  }, [newName, newIcon, addProfile, coordinator])
 
   const handleSave = useCallback(async (id: string) => {
-    const payload = captureCurrentPayload()
+    const state = useEqProfilesStore.getState()
+    const profile = state.profiles.find(p => p.publicId === id)
+    if (!profile) return
+    const payload = state.drafts[id]?.payload ?? captureCurrentPayload()
+    const baselineRevision = state.drafts[id]?.baselineRevision ?? profile.version
+    state.editDraft(id, payload)
     const owner = captureOwnership()
     const release = coordinator?.beginMutation(['preferences'])
     try {
-      const updated = await apiUpdateProfile(id, { payload })
+      const updated = await apiUpdateProfile(id, { payload, baselineRevision })
       if (!isCurrentOwnership(owner)) return
-      updateProfile(id, { payload: updated.payload, version: updated.version })
+      updateProfile(id, updated)
+      const latest = useEqProfilesStore.getState()
+      if (latest.profiles.find(profile => profile.publicId === id)?.version === updated.version
+        && latest.drafts[id]?.payload === payload) latest.clearDraft(id)
     } catch (error) {
       if (!isCurrentOwnership(owner)) return
-      if (isServerRefusal(error)) {
-        toast.error(parseApiError(error, 'The profile could not be saved.').message)
-        return
-      }
-      toast.warning('Could not reach server — profile saved locally.')
-      updateProfile(id, { payload })
+      toast.error(parseApiError(error, 'The profile could not be saved. Your draft is kept for retry.').message)
     } finally {
       release?.()
     }
   }, [updateProfile, coordinator])
 
   const handleActivate = useCallback(async (id: string) => {
-    setActiveProfileId(id)
-    const profile = useEqProfilesStore.getState().profiles.find((p) => p.publicId === id)
-    if (profile?.payload && Object.keys(profile.payload).length > 0) {
-      applyProfilePayload(profile.payload)
-    }
+    const intent = ++activationIntent.current
+    const generation = useEqProfilesStore.getState().selectionGeneration
     const owner = captureOwnership()
     const release = coordinator?.beginMutation(['preferences'])
     try {
       await apiActivateProfile(id)
-    } catch {
+      if (!isCurrentOwnership(owner) || activationIntent.current !== intent
+        || useEqProfilesStore.getState().selectionGeneration !== generation) return
+      if (!selectProfile(id)) {
+        toast.error('This profile cannot be played by this version. You can still export it.')
+      }
+    } catch (error) {
       if (!isCurrentOwnership(owner)) return
-      toast.warning('Could not reach server — profile activated locally only.')
+      toast.error(parseApiError(error, 'The profile could not be activated.').message)
     } finally {
       release?.()
     }
-  }, [setActiveProfileId, coordinator])
+  }, [selectProfile, coordinator])
 
   const handleDelete = useCallback(async (id: string) => {
     const owner = captureOwnership()
@@ -303,10 +272,9 @@ export function ProfileSelector() {
       await apiDeleteProfile(id)
       if (!isCurrentOwnership(owner)) return
       removeProfile(id)
-    } catch {
+    } catch (error) {
       if (!isCurrentOwnership(owner)) return
-      toast.warning('Could not reach server — profile removed locally only.')
-      removeProfile(id)
+      toast.error(parseApiError(error, 'The profile could not be deleted.').message)
     } finally {
       release?.()
     }
@@ -316,13 +284,21 @@ export function ProfileSelector() {
     <Card>
       <CardHeader>
         <HeaderRow>
-          <CardTitle>Device Profiles</CardTitle>
+          <CardTitle>EQ Profiles</CardTitle>
           <Button variant="ghost" size="xs" onClick={() => setShowCreate(!showCreate)}>
             + New
           </Button>
         </HeaderRow>
       </CardHeader>
       <CardContent>
+        <Button variant="outline" disabled={activeProfileId === null} onClick={() => selectProfile(null)}>
+          Use account settings
+        </Button>
+        <OutputAssignmentsPanel />
+        <ProfileExchangeControls
+          profile={profiles.find(profile => profile.publicId === (exportProfileId ?? activeProfileId)) ?? null}
+          onImport={handleImport}
+        />
         {/* Create form */}
         {showCreate && (
           <CreateForm>
@@ -364,13 +340,37 @@ export function ProfileSelector() {
           {profiles.map((profile) => (
             <ProfileItem
               key={profile.publicId}
+              role="group"
+              aria-label={profile.name}
               $active={activeProfileId === profile.publicId}
-              onClick={() => handleActivate(profile.publicId)}
+              onClick={() => { setExportProfileId(profile.publicId); handleActivate(profile.publicId) }}
             >
               <ProfileIcon>{ICON_LABEL[profile.icon]}</ProfileIcon>
               <ProfileName textRole="body-sm" text={profile.name} />
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label={`Use ${profile.name}`}
+                onClick={(event) => { event.stopPropagation(); setExportProfileId(profile.publicId); handleActivate(profile.publicId) }}
+              >
+                Use
+              </Button>
+              <ProfileStatus>Revision {profile.version}{profile.updatedAt ? ` · Saved ${profile.updatedAt}` : ''}</ProfileStatus>
+              {drafts[profile.publicId] && <ProfileStatus>{drafts[profile.publicId].baselineRevision < profile.version ? 'Newer saved profile available; draft retained' : 'Unsaved draft'}</ProfileStatus>}
               {profile.isDefault && (
                 <DefaultLabel>Default</DefaultLabel>
+              )}
+              {drafts[profile.publicId] && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    useEqProfilesStore.getState().auditionDraft(profile.publicId)
+                  }}
+                >
+                  Audition draft
+                </Button>
               )}
               <Button
                 variant="ghost"

@@ -1,3 +1,5 @@
+vi.mock('@/features/equalizer/hooks/use-output-assignments', () => ({ useOutputAssignments: () => undefined }))
+import { TestThemeProvider } from '../TestThemeProvider'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { AxiosHeaders, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
@@ -9,9 +11,11 @@ import { OwnedQueryClient } from '@/shared/live/query-client'
 import { settingsLiveDescriptors } from '@/features/settings/live-descriptors'
 import { usePreferenceSync } from '@/features/settings/hooks/use-preference-sync'
 import { usePasskeyList, useDeletePasskey } from '@/features/settings/hooks/use-passkey-list'
+import { EqProfileReconciler } from '@/features/equalizer/components/EqProfileReconciler'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { ProfileSelector } from '@/features/equalizer/components/ProfileSelector'
 import { useEqProfilesStore } from '@/features/equalizer/stores/eq-profiles-store'
-import { useEqBandsStore } from '@/features/equalizer/stores/eq-bands-store'
+import { useEqProcessingStore } from '@/features/equalizer/stores/eq-processing-store'
 import { SidebarEditor } from '@/features/layout/components/SidebarEditor'
 import { useSidebarConfig } from '@/features/layout/hooks/use-sidebar-config'
 import { useSidebarStore } from '@/features/layout/stores/sidebar-store'
@@ -40,7 +44,7 @@ function setup() {
   disposals.push(coordinator.start(), () => client.dispose())
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>
-      <LiveCoordinatorContext.Provider value={coordinator}>{children}</LiveCoordinatorContext.Provider>
+      <TestThemeProvider><LiveCoordinatorContext.Provider value={coordinator}>{children}</LiveCoordinatorContext.Provider></TestThemeProvider>
     </QueryClientProvider>
   )
   return { client, coordinator, wrapper, resourceReadFailed }
@@ -53,6 +57,7 @@ function deferred<T>() {
 }
 beforeEach(() => {
   synchronizeOwnership(null)
+  useAuthStore.setState({ isAuthenticated: false, user: null })
   useEqProfilesStore.getState().resetForPrincipal()
   useSidebarStore.setState(useSidebarStore.getInitialState(), true)
   useMediaModeStore.getState().setActiveMedia('music')
@@ -98,7 +103,7 @@ it('refreshes preference snapshots through Axios without echoing remote applicat
   expect(reads.every(signal => signal instanceof AbortSignal)).toBe(true)
 })
 
-it('refreshes the EQ list without selecting or applying a profile, and fences late offline fallback', async () => {
+it('refreshes the EQ list at playback lifetime and fences an old account save', async () => {
   let name = 'Studio'
   const pending = deferred<AxiosResponse>()
   let savedConfig: InternalAxiosRequestConfig | undefined
@@ -109,15 +114,13 @@ it('refreshes the EQ list without selecting or applying a profile, and fences la
     return response(config, { data: { profiles: [{ publicId: 'profile', name, icon: 'custom', isDefault: true, payload: { enabled: true }, sortOrder: 0, version: 1 }] } })
   }
   const { coordinator, wrapper } = setup()
-  const audioBefore = useEqBandsStore.getState()
-  useEqProfilesStore.getState().setActiveProfileId('chosen')
-  render(<ProfileSelector />, { wrapper })
-  await screen.findByText('Studio')
+  useAuthStore.setState({ isAuthenticated: true, user: { publicId: 'profile-owner' } as NonNullable<ReturnType<typeof useAuthStore.getState>['user']> })
+  render(<><EqProfileReconciler userPublicId="profile-owner" /><ProfileSelector /></>, { wrapper })
+  await screen.findByRole('group', { name: 'Studio' })
   name = 'Renamed remotely'
   act(() => coordinator.hint(['preferences']))
-  await screen.findByText('Renamed remotely')
-  expect(useEqProfilesStore.getState().activeProfileId).toBe('chosen')
-  expect(useEqBandsStore.getState()).toBe(audioBefore)
+  await screen.findByRole('group', { name: 'Renamed remotely' })
+  expect(useEqProfilesStore.getState().activeProfileId).toBeNull()
   expect(commands).toEqual([])
   fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(savedConfig).toBeDefined())
@@ -127,6 +130,36 @@ it('refreshes the EQ list without selecting or applying a profile, and fences la
   })
   await act(async () => { pending.reject(new Error('Offline old account')) })
   expect(useEqProfilesStore.getState().profiles).toEqual([])
+})
+
+it('applies the selected winning revision while the EQ panel is closed without replaying unchanged snapshots', async () => {
+  let version = 1
+  let gain = 1
+  AXIOS_INSTANCE.defaults.adapter = async config => response(config, {
+    data: { profiles: [{ publicId: 'playing-profile', name: 'Playing', icon: 'custom', isDefault: false,
+      payload: { masterGain: gain }, sortOrder: 0, version }] },
+  })
+  useAuthStore.setState({ isAuthenticated: true, user: { publicId: 'closed-panel-owner' } as NonNullable<ReturnType<typeof useAuthStore.getState>['user']> })
+  const { coordinator, wrapper } = setup()
+  render(<EqProfileReconciler userPublicId="closed-panel-owner" />, { wrapper })
+  await waitFor(() => expect(useEqProfilesStore.getState().loaded).toBe(true))
+  act(() => useEqProfilesStore.getState().selectProfile('playing-profile'))
+  expect(useEqProcessingStore.getState().masterGain).toBe(1)
+  act(() => useEqProfilesStore.getState().editDraft('playing-profile', { masterGain: 5 }))
+  const changes = vi.fn()
+  const unsubscribe = useEqProcessingStore.subscribe(changes)
+  version = 2
+  gain = 3
+  act(() => coordinator.hint(['preferences']))
+  await waitFor(() => expect(useEqProcessingStore.getState().masterGain).toBe(3))
+  expect(changes).toHaveBeenCalledTimes(1)
+  expect(useEqProfilesStore.getState().drafts['playing-profile']).toEqual({
+    payload: { masterGain: 5 }, baselineRevision: 1,
+  })
+  act(() => coordinator.hint(['preferences']))
+  await waitFor(() => expect(useEqProfilesStore.getState().profiles[0].version).toBe(2))
+  expect(changes).toHaveBeenCalledTimes(1)
+  unsubscribe()
 })
 
 it('refreshes sidebar baselines while preserving editor edits and exposes conflict', async () => {

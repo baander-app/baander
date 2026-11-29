@@ -6,7 +6,7 @@ export const equalizerLiveCoverage = [
     family: "preferences",
     policy: {
       kind: "stored",
-      reason: "Server preferences, sidebar schemas, profile lists and history refresh through draft-aware store adapters.",
+      reason: "Authenticated playback refreshes saved profiles and preserves local drafts when a newer revision reaches the graph.",
     },
     audiences: ["user"],
     sourceTables: [
@@ -27,7 +27,7 @@ export const equalizerLiveCoverage = [
     dependentFamilies: [],
     mirrors: ["src/features/equalizer/stores/eq-profiles-store.ts"],
     responseCaches: ["authoritative-read"],
-    consumers: ["src/features/equalizer/components/ProfileSelector.tsx#AXIOS_INSTANCE.get:'/api/user/eq-profiles/'"],
+    consumers: ["src/features/equalizer/components/EqProfileReconciler.tsx#AXIOS_INSTANCE.get:'/api/user/eq-profiles/'"],
     coverageVerification: ["tests/live-updates/coverage.test.ts"],
     behaviorVerification: {
       unitProofs: ["tests/live-updates/preferences-consumers.test.tsx"],

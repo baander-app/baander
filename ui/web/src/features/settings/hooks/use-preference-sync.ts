@@ -20,6 +20,8 @@ interface UsePreferenceSyncOptions<T> {
   fromPayload: (payload: Record<string, unknown>) => T
   onRemoteUpdate: (data: T, version: number) => void
   isActive?: () => boolean
+  canPush?: () => boolean
+  generation?: () => number
   /** Called once, when the first read of this session has finished, whatever it found. */
   onFirstRead?: () => void
 }
@@ -55,7 +57,7 @@ type PreferenceReadResult = 'applied' | 'absent' | 'deferred' | 'failed'
 const alwaysActive = () => true
 
 export function usePreferenceSync<T>({
-  baseUrl, toPayload, fromPayload, onRemoteUpdate, isActive = alwaysActive, onFirstRead,
+  baseUrl, toPayload, fromPayload, onRemoteUpdate, isActive = alwaysActive, onFirstRead, canPush = alwaysActive, generation,
 }: UsePreferenceSyncOptions<T>) {
   const coordinator = useLiveCoordinator()
   const versionRef = useRef(0)
@@ -135,7 +137,7 @@ export function usePreferenceSync<T>({
       const data = readData(response.data)
       if (signal?.aborted || !request.current() || !isRecord(data.payload) || !isVersion(data.version) || data.version < Math.max(versionRef.current, remoteVersionRef.current)) return 'failed'
       remoteVersionRef.current = data.version
-      const dirty = acknowledgedRevision.current !== localRevision.current
+      const dirty = canPush() && acknowledgedRevision.current !== localRevision.current
       if (!force && !saving.current && dirty && data.version > versionRef.current) {
         cancelRetry()
         conflicted.current = true
@@ -161,16 +163,17 @@ export function usePreferenceSync<T>({
         onFirstReadRef.current?.()
       }
     }
-  }, [baseUrl, beginRequest, applyRemote, cancelRetry])
+  }, [baseUrl, beginRequest, applyRemote, cancelRetry, canPush])
 
   const fetchFromServer = useCallback(async (signal?: AbortSignal) =>
     await readFromServer(signal) === 'applied', [readFromServer])
 
   const save = useCallback(async (state: T, expectedVersion: number) => {
-    if (saving.current) return false
+    if (saving.current || !canPush()) return false
     const request = beginRequest()
     if (!request) return false
     const revision = localRevision.current
+    const selectedGeneration = generation?.()
     const release = coordinator?.beginMutation(['preferences'])
     saving.current = true
     setSyncing(true)
@@ -179,7 +182,7 @@ export function usePreferenceSync<T>({
         payload: toPayload(state), version: expectedVersion,
       }, { signal: request.signal })
       const data = readData(response.data)
-      if (!request.current() || !isVersion(data.version) || data.version < versionRef.current) return false
+      if (!request.current() || !canPush() || generation?.() !== selectedGeneration || !isVersion(data.version) || data.version < versionRef.current) return false
       versionRef.current = data.version
       acknowledgedRevision.current = revision
       cancelRetry()
@@ -187,6 +190,7 @@ export function usePreferenceSync<T>({
       setConflict({ type: 'none', serverVersion: null })
       return true
     } catch (error: unknown) {
+      if (!canPush() || generation?.() !== selectedGeneration) return false
       const serverVersion = conflictVersion(error)
       if (request.current() && serverVersion !== undefined && (serverVersion === null || serverVersion >= Math.max(versionRef.current, remoteVersionRef.current))) {
         if (serverVersion !== null) remoteVersionRef.current = serverVersion
@@ -201,7 +205,7 @@ export function usePreferenceSync<T>({
           1000 * 2 ** Math.min(retryAttempt.current++, 5) * (0.8 + Math.random() * 0.4)))
         retryTimer.current = setTimeout(() => {
           retryTimer.current = null
-          if (!request.current() || !isCurrentOwnership(owner) || conflicted.current
+          if (!request.current() || !canPush() || generation?.() !== selectedGeneration || !isCurrentOwnership(owner) || conflicted.current
             || revision !== localRevision.current || acknowledgedRevision.current === localRevision.current) return
           const latest = latestState.current
           if (latest !== undefined) retrySave.current?.(latest, versionRef.current).catch(() => undefined)
@@ -214,20 +218,21 @@ export function usePreferenceSync<T>({
       release?.()
       if (request.current()) setSyncing(false)
     }
-  }, [baseUrl, beginRequest, toPayload, coordinator, cancelRetry])
+  }, [baseUrl, beginRequest, toPayload, coordinator, cancelRetry, canPush, generation])
   useEffect(() => { retrySave.current = save }, [save])
 
   const pushToServer = useCallback((state: T) => {
-    if (!mounted.current || !isActive() || applyingRemote.current) return
+    if (!mounted.current || !isActive() || !canPush() || applyingRemote.current) return
     cancelRetry()
     const owner = captureOwnership()
+    const selectedGeneration = generation?.()
     latestState.current = state
     localRevision.current++
     if (debounceRef.current !== null) clearTimeout(debounceRef.current)
     if (conflicted.current) return
     const attempt = () => {
       debounceRef.current = null
-      if (conflicted.current || !isActive() || !isCurrentOwnership(owner)) return
+      if (conflicted.current || !isActive() || !canPush() || generation?.() !== selectedGeneration || !isCurrentOwnership(owner)) return
       if (saving.current) {
         debounceRef.current = setTimeout(attempt, 100)
         return
@@ -235,7 +240,7 @@ export function usePreferenceSync<T>({
       save(latestState.current as T, versionRef.current).catch(() => undefined)
     }
     debounceRef.current = setTimeout(attempt, 500)
-  }, [isActive, save, cancelRetry])
+  }, [isActive, save, cancelRetry, canPush, generation])
 
   const resolveConflict = useCallback((resolution: 'mine' | 'theirs', localState?: T): Promise<boolean> => {
     if (resolving.current) return resolving.current

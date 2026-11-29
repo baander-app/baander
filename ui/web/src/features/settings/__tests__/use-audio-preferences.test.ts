@@ -5,6 +5,7 @@ const http = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn() }))
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: http }))
 vi.mock('@/features/player/services/audio-service', () => ({ audioService: { getProcessor: () => null } }))
 
+import { useEqProfilesStore } from '@/features/equalizer/stores/eq-profiles-store'
 import { useEqBandsStore } from '@/features/equalizer/stores/eq-bands-store'
 import { useEqProcessingStore } from '@/features/equalizer/stores/eq-processing-store'
 import { useAudioPreferences } from '../hooks/use-audio-preferences'
@@ -13,6 +14,11 @@ import { audioPreferenceFixture } from './audio-preference-fixture'
 describe('useAudioPreferences store snapshots', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useEqProfilesStore.getState().resetForPrincipal()
+    useEqProfilesStore.getState().setProfiles([{
+      publicId: 'headphones', name: 'Headphones', icon: 'headphones', payload: {},
+      version: 1, isDefault: false, sortOrder: 0,
+    }])
     vi.useFakeTimers()
     useEqBandsStore.setState({ ...useEqBandsStore.getInitialState(), bands: useEqBandsStore.getInitialState().bands.map((band) => ({ ...band })) }, true)
     useEqProcessingStore.setState({ ...useEqProcessingStore.getInitialState(), chainOrder: [...useEqProcessingStore.getInitialState().chainOrder] }, true)
@@ -29,7 +35,7 @@ describe('useAudioPreferences store snapshots', () => {
     act(() => result.current.pushToServer())
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
     expect(http.put).toHaveBeenCalledWith('/api/user/audio-preferences/', {
-      version: 0, payload: audioPreferenceFixture(),
+      version: 0, payload: { ...audioPreferenceFixture(), schemaVersion: 1, eqMode: 'graphic', preampDb: 0, filters: [] },
     }, expect.anything())
   })
 
@@ -73,4 +79,31 @@ describe('useAudioPreferences store snapshots', () => {
     }, expect.anything())
     expect(result.current.conflict.type).toBe('none')
   })
+  it('fences queued account saves across named profile selection and restoration', async () => {
+    const { result } = renderHook(() => useAudioPreferences())
+    act(() => result.current.pushToServer())
+    act(() => {
+      useEqProfilesStore.getState().selectProfile('headphones')
+      useEqProfilesStore.getState().selectProfile(null)
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(http.put).not.toHaveBeenCalled()
+  })
+
+  it('keeps incoming account preferences as fallback while a named profile owns playback', async () => {
+    http.get.mockResolvedValue({ data: { data: { version: 1, payload: audioPreferenceFixture() } } })
+    const { result } = renderHook(() => useAudioPreferences())
+    act(() => {
+      result.current.pushToServer()
+      useEqProfilesStore.getState().selectProfile('headphones')
+    })
+    useEqProcessingStore.setState({ masterGain: 8 })
+    await act(async () => { await result.current.fetchFromServer() })
+    expect(useEqProcessingStore.getState().masterGain).toBe(8)
+    expect(useEqProfilesStore.getState().accountPayload).toMatchObject({ masterGain: audioPreferenceFixture().masterGain })
+    act(() => result.current.pushToServer())
+    await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+    expect(http.put).not.toHaveBeenCalled()
+  })
+
 })

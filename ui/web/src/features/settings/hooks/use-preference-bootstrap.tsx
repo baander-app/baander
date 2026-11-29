@@ -1,3 +1,5 @@
+import { EqRecoveryPrompt } from '@/features/equalizer/components/EqRecoveryPrompt'
+import { EqProfileReconciler } from '@/features/equalizer/components/EqProfileReconciler'
 import { useLiveCoordinator } from '@/shared/live/context'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { useCallback, useEffect, useRef } from 'react'
@@ -145,7 +147,7 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
     if (!isActive()) return
 
     const unsubBands = useEqBandsStore.subscribe((state, prevState) => {
-      const keys: (keyof typeof state)[] = ['enabled', 'bands', 'preset', 'visualizerMode']
+      const keys: (keyof typeof state)[] = ['enabled', 'bands', 'preset', 'visualizerMode', 'eqMode', 'preampDb', 'filters']
       if (keys.some((k) => state[k] !== prevState[k])) {
         audioPushRef.current()
       }
@@ -215,6 +217,8 @@ function PreferenceSyncSession({ userPublicId }: { userPublicId: string }) {
 
   return (
     <>
+      <EqProfileReconciler userPublicId={userPublicId} />
+      <EqRecoveryPrompt userPublicId={userPublicId} />
       <PreferenceConflictDialog
         open={activeConflict != null}
         serverVersion={activeConflict?.serverVersion ?? null}
