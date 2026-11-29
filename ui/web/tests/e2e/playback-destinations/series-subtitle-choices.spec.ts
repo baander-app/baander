@@ -43,6 +43,17 @@ async function selectSubtitle(page: Page, player: Locator, title: string) {
   await expect(player.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText(title)
 }
 
+async function expectAppliedTrack(page: Page, key: string | null) {
+  await expect.poll(() => page.locator('video').evaluateAll((videos, selectedKey) => {
+    if (!videos.length) return false
+    const tracks = videos.flatMap(video => Array.from(video.querySelectorAll('track')))
+    if (selectedKey === null) return videos.every(video => video instanceof HTMLVideoElement
+      && Array.from(video.textTracks).every(track => track.mode !== 'showing'))
+    return tracks.some(element => element.dataset.subtitleKey === selectedKey
+      && element.readyState === 2 && element.track.mode === 'showing')
+  }, key), { timeout: 60_000 }).toBe(true)
+}
+
 async function preference(page: Page, episode: Episode): Promise<SubtitleSelectionResource> {
   const query = new URLSearchParams({ videoId: episode.videoPublicId, episodeId: episode.publicId })
   return (await authenticatedGet<{ data: SubtitleSelectionResource }>(page, `/api/user/subtitle-preferences?${query}`)).data
@@ -76,6 +87,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     await selectSubtitle(scope.member, firstPlayer, 'English SDH')
     const saved = await preference(scope.member, first)
     expect(saved).toMatchObject({ choice: { mode: 'track', language: 'en', sdh: true }, effectiveTrackKey: 's3', source: 'series' })
+    await expectAppliedTrack(scope.member, 's3')
     evidence.push({ step: 'explicit-sdh', selection: saved })
     await scope.member.context().close()
 
@@ -84,6 +96,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     await expect(secondPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English dialogue')
     const substituted = await preference(device, second)
     expect(substituted).toMatchObject({ version: saved.version, choice: saved.choice, effectiveTrackKey: 's2', source: 'series_substitute' })
+    await expectAppliedTrack(device, 's2')
     evidence.push({ step: 'second-device-substitute', selection: substituted })
     await testInfo.attach('ordinary-english-substitution', { body: await device.screenshot(), contentType: 'image/png' })
 
@@ -91,6 +104,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     await expect(thirdPlayer.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('English SDH')
     const restored = await preference(device, third)
     expect(restored).toMatchObject({ version: saved.version, choice: saved.choice, effectiveTrackKey: 's4', source: 'series' })
+    await expectAppliedTrack(device, 's4')
     evidence.push({ step: 'restored-sdh-new-index', selection: restored })
     await testInfo.attach('sdh-restored-next-episode', { body: await device.screenshot(), contentType: 'image/png' })
 
@@ -105,6 +119,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     const reopened = await openEpisode(device, first)
     await expect(reopened.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
     expect(await preference(device, first)).toMatchObject({ version: off.version, choice: off.choice, effectiveTrackKey: null, source: 'series' })
+    await expectAppliedTrack(device, null)
     evidence.push({ step: 'explicit-off-next-episode', selection: off })
 
     const independent = await openEpisode(scope.secondMember, first)
@@ -122,6 +137,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     await expect(noForced.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
     expect(await preference(scope.secondMember, first)).toMatchObject({ choice: null, effectiveTrackKey: null })
 
+    await expectAppliedTrack(scope.secondMember, null)
     await testInfo.attach('series-subtitle-choice-evidence', {
       body: JSON.stringify({ browser: testInfo.project.name, evidence }, null, 2),
       contentType: 'application/json',
