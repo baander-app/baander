@@ -17,27 +17,27 @@ export async function captureSubtitleFrame(
   hideChrome = true,
 ): Promise<Buffer> {
   const video = page.locator('video')
+  let clip: { x: number; y: number; width: number; height: number } | undefined
   await expect.poll(async () => {
     const frame = await video.evaluateAll(elements => {
       const element = elements[0]
-      if (!(element instanceof HTMLVideoElement)) return null
+      if (!(element instanceof HTMLVideoElement) || element.readyState < 2 || element.seeking
+        || element.videoWidth <= 0 || element.videoHeight <= 0) return null
       const box = element.getBoundingClientRect()
-      return { ready: element.readyState >= 2 && !element.seeking,
-        width: element.videoWidth, height: element.videoHeight,
-        visible: box.width > 0 && box.height > 0, time: element.currentTime }
+      if (box.width <= 0 || box.height <= 0) return null
+      const scale = Math.min(box.width / element.videoWidth, box.height / element.videoHeight)
+      const width = element.videoWidth * scale, height = element.videoHeight * scale
+      return { time: element.currentTime, clip: {
+        x: box.x + (box.width-width)/2, y: box.y + (box.height-height)/2, width, height,
+      } }
     })
-    return frame !== null && frame.ready && frame.visible && frame.width > 0 && frame.height > 0
-      && (sourceTime === undefined || Math.abs(frame.time + sourceOrigin() - sourceTime) < 0.15)
+    if (!frame || !Object.values(frame.clip).every(Number.isFinite)
+      || frame.clip.width <= 0 || frame.clip.height <= 0
+      || (sourceTime !== undefined && Math.abs(frame.time + sourceOrigin() - sourceTime) >= 0.15)) return false
+    clip = frame.clip
+    return true
   }, { timeout: 60_000, message: 'A decoded frame at the expected source time is required.' }).toBe(true)
-  const box = await video.boundingBox()
-  if (!box) throw new Error('No displayed video rectangle.')
-  const size = await video.evaluate(element => {
-    if (!(element instanceof HTMLVideoElement)) throw new Error('Expected video.')
-    return { width: element.videoWidth, height: element.videoHeight }
-  })
-  const scale = Math.min(box.width / size.width, box.height / size.height)
-  const width = size.width * scale, height = size.height * scale
-  const clip = { x: box.x + (box.width-width)/2, y: box.y + (box.height-height)/2, width, height }
+  if (!clip) throw new Error('No displayed video rectangle.')
   return page.screenshot({
     clip, scale: 'css',
     ...(hideChrome ? { animations: 'disabled' as const,

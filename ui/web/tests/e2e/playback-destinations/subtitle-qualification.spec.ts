@@ -293,20 +293,35 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
             const time = video.currentTime + origin
             return time >= 5.2 && time <= 6.5
           }, sourceStart), { timeout: 60_000 }).toBe(true)
+          const unobscured = (geometry: Awaited<ReturnType<typeof cinemaGeometry>>) =>
+            (Number(geometry.headerOpacity) <= 0.01 || geometry.content.top >= geometry.header.bottom - 1)
+            && (Number(geometry.footerOpacity) <= 0.01 || geometry.content.bottom <= geometry.footer.top + 1)
+          let previousGeometry: Awaited<ReturnType<typeof cinemaGeometry>> | undefined
+          await expect.poll(async () => {
+            const current = await cinemaGeometry(page)
+            const stable = previousGeometry !== undefined && ['top', 'left', 'width', 'height'].every(key =>
+              Math.abs(current.content[key as keyof typeof current.content]
+                - previousGeometry!.content[key as keyof typeof current.content]) < 0.5)
+            previousGeometry = current
+            return stable && unobscured(current)
+          }, { intervals: [100], timeout: 8_000 }).toBe(true)
           const geometry = await cinemaGeometry(page)
           if (title === 'Native SRT') expect(geometry.content.height).toBeGreaterThan(pausedGeometry.content.height)
-          if (Number(geometry.headerOpacity) > 0.01) {
-            expect(geometry.content.top).toBeGreaterThanOrEqual(geometry.header.bottom - 1)
-          }
-          if (Number(geometry.footerOpacity) > 0.01) {
-            expect(geometry.content.bottom).toBeLessThanOrEqual(geometry.footer.top + 1)
-          }
+          const cueAdvancing = await observeAdvancingVideo(page)
           const picture = await captureViewerFrame(page)
           const state = await inspectNativeSubtitleState(page)
+          const geometryAfter = await cinemaGeometry(page)
+          const capturedSourceTime = state[0]!.time + sourceStart
           await testInfo.attach(`viewer-playing-${label}`, { body: picture, contentType: 'image/png' })
-          await testInfo.attach(`viewer-playing-${label}-geometry`, { body: JSON.stringify({ sourceStart, geometry, state, advancing }), contentType: 'application/json' })
+          await testInfo.attach(`viewer-playing-${label}-geometry`, { body: JSON.stringify({ sourceStart, capturedSourceTime, geometry, geometryAfter, state, advancing, cueAdvancing }), contentType: 'application/json' })
+          expect(capturedSourceTime).toBeGreaterThanOrEqual(5.2)
+          expect(capturedSourceTime).toBeLessThan(6.9)
+          expect(unobscured(geometryAfter)).toBe(true)
+          for (const key of ['top', 'left', 'width', 'height'] as const) {
+            expect(geometryAfter.content[key]).toBeCloseTo(geometry.content[key], 0)
+          }
           await player.press('k')
-          return { picture, sourceStart, geometry, state, advancing }
+          return { picture, sourceStart, capturedSourceTime, geometry, geometryAfter, state, advancing, cueAdvancing }
         }
         await select('Off')
         await seek(2)
