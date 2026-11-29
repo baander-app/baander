@@ -116,7 +116,10 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         ), { timeout: 60_000 }).toBe(true)
         await player.press('k')
         const timeline = player.getByRole('slider', { name: 'Seek video' })
+        let sampleTime = 2
+        const frame = () => captureSubtitleFrame(page, sampleTime, () => sourceStart)
         const seek = async (second: number) => {
+          sampleTime = second
           await timeline.focus()
           await timeline.press('Home')
           for (let n = 0; n < second; n++) await timeline.press('ArrowRight')
@@ -136,7 +139,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         }
         await seek(2)
         await select('Off')
-        const off = await captureSubtitleFrame(page)
+        const off = await frame()
         const baseline = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
         costs.push({ phase: 'off', inspection: baseline })
         if (kind !== 'bitmap') {
@@ -147,7 +150,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         await select(title)
         let on = off
         await expect.poll(async () => {
-          on = await captureSubtitleFrame(page)
+          on = await frame()
           const pixels = await compareSubtitleFrames(page, off, on)
           return kind === 'authored' ? pixels.authoredMaskOverlap > 0.75 && pixels.tints[tint] > 100
             : kind === 'bitmap' ? pixels.bitmapMaskOverlap > 0.75 && pixels.tints[tint] > 100
@@ -180,38 +183,38 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           await appearance('Subtitle size', 'Large')
           let large = on
           await expect.poll(async () => {
-            large = await captureSubtitleFrame(page)
+            large = await frame()
             return (await compareSubtitleFrames(page, off, large)).changed
           }).toBeGreaterThan(shown.changed * 1.1)
           await appearance('Subtitle background', 'Off')
           await expect.poll(async () => (await compareSubtitleFrames(page, large,
-            await captureSubtitleFrame(page))).changed).toBeGreaterThan(40)
+            await frame())).changed).toBeGreaterThan(40)
           await appearance('Subtitle size', 'Normal')
           await appearance('Subtitle background', 'On')
         }
         if (title === 'Native SRT' && transport !== 'file') {
           await select('Attached font ASS')
           await expect.poll(async () => {
-            const switched = await compareSubtitleFrames(page, off, await captureSubtitleFrame(page))
+            const switched = await compareSubtitleFrames(page, off, await frame())
             return switched.authoredMaskOverlap > 0.75 && switched.tints.yellow > 100
           }, { timeout: 60_000 }).toBe(true)
           await select(title)
           await expect.poll(async () => {
-            const restored = await compareSubtitleFrames(page, off, await captureSubtitleFrame(page))
+            const restored = await compareSubtitleFrames(page, off, await frame())
             return restored.changed > 40 && (restored.bounds?.y ?? 0) > 0.65
           }).toBe(true)
         }
         // Off is the negative control at the identical decoded source position.
         await select('Off')
         await expect.poll(async () => (await compareSubtitleFrames(page, off,
-          await captureSubtitleFrame(page))).changed).toBeLessThan(20)
+          await frame())).changed).toBeLessThan(20)
         await select(title)
         await seek(4)
         await expect.poll(async () => (await compareSubtitleFrames(page, off,
-          await captureSubtitleFrame(page))).changed).toBeLessThan(20)
+          await frame())).changed).toBeLessThan(20)
         await seek(2)
         await expect.poll(async () => (await compareSubtitleFrames(page, off,
-          await captureSubtitleFrame(page))).changed).toBeGreaterThan(40)
+          await frame())).changed).toBeGreaterThan(40)
         const after = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
         costs.push({ phase: 'selected-after-seek', inspection: after })
         if (kind !== 'bitmap') {
@@ -233,7 +236,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         await testInfo.attach('subtitle-on', { body: on, contentType: 'image/png' })
         await testInfo.attach('subtitle-off', { body: off, contentType: 'image/png' })
         await testInfo.attach('subtitle-evidence', { body: JSON.stringify({
-          browser: testInfo.project.name, transport, title, kind,
+          browser: testInfo.project.name, browserVersion: browser.version(), transport, title, kind,
           sourceSeconds: [2, 4, 2], shown, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
           nativeChrome: 'unqualified: application combobox only',
         }, null, 2), contentType: 'application/json' })

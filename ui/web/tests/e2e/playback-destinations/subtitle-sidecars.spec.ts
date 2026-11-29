@@ -101,7 +101,7 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
   } catch (error) {
     failures.push(error)
   } finally {
-    await testInfo.attach('sidecar-choices', { body: JSON.stringify({ observations, signedKeys }, null, 2), contentType: 'application/json' })
+    await testInfo.attach('sidecar-choices', { body: JSON.stringify({ browser: testInfo.project.name, browserVersion: browser.version(), observations, signedKeys }, null, 2), contentType: 'application/json' })
     await context.close().catch(error => failures.push(error))
     await fixture.request({ op: 'cleanup', run }).then(result => expect(result.receipt.complete).toBe(true))
       .catch(error => failures.push(error))

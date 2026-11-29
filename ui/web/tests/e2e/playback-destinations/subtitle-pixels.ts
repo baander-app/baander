@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 export interface SubtitlePixels {
   changed: number
@@ -10,8 +10,23 @@ export interface SubtitlePixels {
 }
 
 /** Screenshots include native cues and sibling overlays; video.drawImage does not. */
-export async function captureSubtitleFrame(page: Page): Promise<Buffer> {
+export async function captureSubtitleFrame(
+  page: Page,
+  sourceTime?: number,
+  sourceOrigin: () => number = () => 0,
+): Promise<Buffer> {
   const video = page.locator('video')
+  await expect.poll(async () => {
+    const frame = await video.evaluate(element => {
+      if (!(element instanceof HTMLVideoElement)) return null
+      const box = element.getBoundingClientRect()
+      return { ready: element.readyState >= 2 && !element.seeking,
+        width: element.videoWidth, height: element.videoHeight,
+        visible: box.width > 0 && box.height > 0, time: element.currentTime }
+    })
+    return frame !== null && frame.ready && frame.visible && frame.width > 0 && frame.height > 0
+      && (sourceTime === undefined || Math.abs(frame.time + sourceOrigin() - sourceTime) < 0.15)
+  }, { timeout: 60_000, message: 'A decoded frame at the expected source time is required.' }).toBe(true)
   const box = await video.boundingBox()
   if (!box) throw new Error('No displayed video rectangle.')
   const size = await video.evaluate(element => {
