@@ -508,20 +508,33 @@ final class OpenApiSpecTest extends KernelTestCase
         }
     }
 
-    public function test_audio_save_schema_matches_the_canonical_flat_contract(): void
+    public function test_audio_save_schema_describes_legacy_settings_and_versioned_snapshots(): void
     {
         $spec = $this->getSpec();
         $body = $spec['paths']['/api/user/audio-preferences/']['put']['requestBody']['content']['application/json']['schema'];
         self::assertSame('#/components/schemas/SaveAudioPreferencesRequest', $body['$ref']);
         $schema = $spec['components']['schemas']['SaveAudioPreferencesRequest'];
         self::assertEqualsCanonicalizing(['payload', 'version'], $schema['required']);
-        $payload = $schema['properties']['payload'];
+        $variants = $schema['properties']['payload']['oneOf'];
+        self::assertCount(2, $variants);
+        [$payload, $snapshot] = $variants;
+        if (isset($payload['properties']['schemaVersion'])) {
+            [$payload, $snapshot] = [$snapshot, $payload];
+        }
         $fields = [
             'enabled', 'bands', 'preset', 'visualizerMode', 'compressionEnabled',
             'compressorThreshold', 'compressorRatio', 'compressorKnee', 'compressorAttack', 'compressorRelease',
             'masterGain', 'normalizationEnabled', 'targetLufs', 'stereoEnabled', 'stereoWidth',
             'stereoMode', 'crossfeedEnabled', 'crossfeedPreset', 'loudnessContourEnabled', 'chainOrder',
         ];
+        $snapshotFields = [...$fields, 'schemaVersion', 'eqMode', 'preampDb', 'filters'];
+        self::assertEqualsCanonicalizing($snapshotFields, $snapshot['required']);
+        self::assertEqualsCanonicalizing($snapshotFields, array_keys($snapshot['properties']));
+        self::assertSame([1], $snapshot['properties']['schemaVersion']['enum']);
+        self::assertFalse($snapshot['additionalProperties']);
+        foreach ($fields as $field) {
+            self::assertSame($payload['properties'][$field], $snapshot['properties'][$field]);
+        }
         self::assertEqualsCanonicalizing($fields, $payload['required']);
         self::assertEqualsCanonicalizing($fields, array_keys($payload['properties']));
         self::assertSame('object', $payload['type']);
