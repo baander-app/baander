@@ -93,6 +93,7 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
     }
     await select('Off')
     const off = await captureSubtitleFrame(page)
+    await testInfo.attach('sidecar-off', { body: off, contentType: 'image/png' })
     for (const [codec, label, mark] of [
       ['srt', 'en', 'SIDECAR SRT 1'],
       ['webvtt', 'en · Forced', 'SIDECAR VTT 1'],

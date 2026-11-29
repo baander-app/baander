@@ -230,9 +230,13 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         timingSamples.push({ phase: 'source-4-after-500ms', sourceStart, state: await inspectNativeSubtitleState(page) })
         await expect.poll(async () => (await compareSubtitleFrames(page, off,
           await frame())).changed).toBeLessThan(20)
+        const cleared = await frame()
+        timingSamples.push({ phase: 'cleared-at-source-4', sourceStart, state: await inspectNativeSubtitleState(page) })
         await seek(2)
         await expect.poll(async () => (await compareSubtitleFrames(page, off,
           await frame())).changed).toBeGreaterThan(40)
+        const reentered = await frame()
+        timingSamples.push({ phase: 'reentered-at-source-2', sourceStart, state: await inspectNativeSubtitleState(page) })
         const after = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
         costs.push({ phase: 'selected-after-seek', inspection: after })
         if (kind !== 'bitmap') {
@@ -253,9 +257,11 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         }
         await testInfo.attach('subtitle-on', { body: on, contentType: 'image/png' })
         await testInfo.attach('subtitle-off', { body: off, contentType: 'image/png' })
+        await testInfo.attach('subtitle-clear', { body: cleared, contentType: 'image/png' })
+        await testInfo.attach('subtitle-seek-return', { body: reentered, contentType: 'image/png' })
         await testInfo.attach('subtitle-evidence', { body: JSON.stringify({
           browser: testInfo.project.name, browserVersion: browser.version(), transport, title, kind,
-          sourceSeconds: [2, 4, 2], shown, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
+          sourceSeconds: [2, 4, 2], shown, timingSamples, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
           nativeChrome: 'unqualified: application combobox only',
         }, null, 2), contentType: 'application/json' })
       } catch (error) {

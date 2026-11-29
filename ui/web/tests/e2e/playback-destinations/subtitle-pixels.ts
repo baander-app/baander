@@ -17,7 +17,8 @@ export async function captureSubtitleFrame(
 ): Promise<Buffer> {
   const video = page.locator('video')
   await expect.poll(async () => {
-    const frame = await video.evaluate(element => {
+    const frame = await video.evaluateAll(elements => {
+      const element = elements[0]
       if (!(element instanceof HTMLVideoElement)) return null
       const box = element.getBoundingClientRect()
       return { ready: element.readyState >= 2 && !element.seeking,
