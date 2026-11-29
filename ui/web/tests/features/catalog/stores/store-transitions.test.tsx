@@ -88,22 +88,23 @@ describe('feature store transitions', () => {
   it('never selects a removed default profile as the replacement', () => {
     const profile: EqProfile = { publicId: 'default', name: 'Default', icon: 'headphones', payload: {}, isDefault: true, sortOrder: 0, version: 1 }
     useEqProfilesStore.getState().setProfiles([profile])
-    useEqProfilesStore.getState().setActiveProfileId(profile.publicId)
+    useEqProfilesStore.getState().selectProfile(profile.publicId)
     useEqProfilesStore.getState().removeProfile(profile.publicId)
     expect(useEqProfilesStore.getState().activeProfileId).toBeNull()
     expect(useEqProfilesStore.getState().profiles).toEqual([])
   })
 
-  it('selects the remaining default profile by public identity after removal', () => {
+  it('restores unassigned playback and keeps the other account profiles after removal', () => {
     const defaults: EqProfile = {
       publicId: 'DefaultEqPublicIdent1', name: 'Default', icon: 'headphones',
       payload: {}, isDefault: true, sortOrder: 0, version: 1,
     }
     const selected: EqProfile = { ...defaults, publicId: 'CustomEqPublicIdent01', isDefault: false }
     useEqProfilesStore.getState().setProfiles([defaults, selected])
-    useEqProfilesStore.getState().setActiveProfileId(selected.publicId)
+    useEqProfilesStore.getState().selectProfile(selected.publicId)
     useEqProfilesStore.getState().removeProfile(selected.publicId)
-    expect(useEqProfilesStore.getState().activeProfileId).toBe(defaults.publicId)
+    expect(useEqProfilesStore.getState().activeProfileId).toBeNull()
+    expect(useEqProfilesStore.getState().profiles).toEqual([defaults])
   })
 
 })
