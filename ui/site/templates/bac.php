@@ -1,5 +1,13 @@
 <?php declare(strict_types=1);
 $aac = $data['aac'];
+$sections = [
+    ['id' => 'integration', 'title' => 'Integration'],
+    ['id' => 'quality', 'title' => 'Quality'],
+    ['id' => 'throughput', 'title' => 'Throughput'],
+    ['id' => 'lossless', 'title' => 'Lossless'],
+    ['id' => 'methodology', 'title' => 'Method and sources'],
+];
+$renderSectionNavigation = require __DIR__ . '/section-navigation.php';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 $source = static fn (string $path): string => $escape($aac['sourceBase'] . $path);
@@ -16,7 +24,9 @@ $losslessRows = array_values(array_filter($lossless['rows'], static fn (array $r
 $losslessRun = $lossless['run'];
 $speed = static fn (?float $value): string => $value === null ? 'Not measured' : $number($value, 0) . '×';
 ?>
-<main id="main" class="bac-page">
+<div class="bac-page section-page section-page-wide">
+  <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
+<main id="main" class="section-page-content">
   <section class="bac-intro" aria-labelledby="bac-title">
     <p class="eyebrow">The codec library</p>
     <h1 id="bac-title">Bånder Audio Core</h1>
@@ -29,13 +39,7 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
     <p class="release-note">Pre-release · Version <?= $escape($aac['evidence']['version']) ?> · Source-build and API guidance</p>
   </section>
 
-  <nav class="bac-navigation" aria-label="On this page">
-    <a href="#integration">Integration</a>
-    <a href="#quality">Quality</a>
-    <a href="#throughput">Throughput</a>
-    <a href="#lossless">Lossless</a>
-    <a href="#methodology">Method and sources</a>
-  </nav>
+  <?php $renderSectionNavigation($sections, $escape); ?>
 
   <section class="bac-section" id="integration" aria-labelledby="integration-title">
     <div class="bac-section-heading">
@@ -226,4 +230,5 @@ $speed = static fn (?float $value): string => $value === null ? 'Not measured' :
     </div>
   </section>
 </main>
+</div>
 <?php include __DIR__ . '/footer.php'; ?>

@@ -1,5 +1,12 @@
 <?php declare(strict_types=1);
 $type = $data['typography'];
+$sections = [
+    ['id' => 'scripts', 'title' => 'Scripts'],
+    ['id' => 'glyph-forms', 'title' => 'Glyph forms'],
+    ['id' => 'script-rules', 'title' => 'Script rules'],
+    ['id' => 'type-scale', 'title' => 'Type scale'],
+];
+$renderSectionNavigation = require __DIR__ . '/section-navigation.php';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 // The script markers the app's content text writes: any Thai, Burmese, Hangul or CJK character removes
@@ -50,7 +57,9 @@ $rules = [
     ],
 ];
 ?>
-<main id="main" class="typography-page">
+<div class="typography-page section-page section-page-wide">
+  <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
+<main id="main" class="section-page-content">
   <section class="typography-intro" aria-labelledby="typography-title">
     <p class="eyebrow">Type and scripts</p>
     <h1 id="typography-title">Typography</h1>
@@ -59,12 +68,7 @@ $rules = [
     <p>Every sample on this page is live text in those fonts. You can select, copy and zoom it. This page loads only the font slices its own text needs; the other pages on this site load Latin Geist only.</p>
   </section>
 
-  <nav class="typography-navigation" aria-label="On this page">
-    <a href="#scripts">Scripts</a>
-    <a href="#glyph-forms">Glyph forms</a>
-    <a href="#script-rules">Script rules</a>
-    <a href="#type-scale">Type scale</a>
-  </nav>
+  <?php $renderSectionNavigation($sections, $escape); ?>
 
   <section class="typography-section" id="scripts" aria-labelledby="scripts-title">
     <div class="typography-section-heading">
@@ -157,4 +161,5 @@ $rules = [
     </ol>
   </section>
 </main>
+</div>
 <?php include __DIR__ . '/footer.php'; ?>

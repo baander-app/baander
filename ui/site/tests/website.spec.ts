@@ -370,6 +370,85 @@ test('manual remains readable and navigable with JavaScript disabled', async ({ 
   }
 });
 
+const manualWithSections = '/docs/operator-guide/getting-started/installation/';
+
+for (const [path, disclosure] of [
+  [manualWithSections, true],
+  ['/deploy/', true],
+  ['/typography/', false],
+  ['/bac/', false],
+] as const) {
+  test(`section navigation moves between the right column and inline on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(path);
+    const navigation = page.getByRole('navigation', { name: 'On this page' });
+    const content = page.locator('.manual-main, .section-page-content');
+    const summary = page.locator('summary').filter({ hasText: /^On this page$/ });
+    await expect(navigation).toHaveCount(1);
+    const [column, article] = await Promise.all([navigation.boundingBox(), content.boundingBox()]);
+    expect(column!.x).toBeGreaterThan(article!.x + article!.width);
+    const links = await navigation.getByRole('link').allTextContents();
+    expect(links.length).toBeGreaterThan(0);
+
+    for (const width of [1279, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (disclosure) {
+        await summary.click();
+      }
+      await expect(navigation).toHaveCount(1);
+      await expect(navigation.getByRole('link')).toHaveText(links);
+      const [inline, body] = await Promise.all([navigation.boundingBox(), content.boundingBox()]);
+      expect(inline!.x).toBeGreaterThanOrEqual(body!.x);
+      expect(inline!.x + inline!.width).toBeLessThanOrEqual(body!.x + body!.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      if (disclosure) {
+        await summary.click();
+      }
+    }
+  });
+}
+
+test('section navigation stays in view and keeps the last link reachable on a short desktop', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 240 });
+  await page.goto(manualWithSections);
+  const navigation = page.getByRole('navigation', { name: 'On this page' });
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect(navigation).toBeInViewport({ ratio: 1 });
+  const links = navigation.getByRole('link');
+  await links.first().focus();
+  const start = await page.evaluate(() => window.scrollY);
+  const linkCount = await links.count();
+  for (let index = 1; index < linkCount; index++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(links.last()).toBeFocused();
+  await expect(links.last()).toBeInViewport({ ratio: 0.99 });
+  await expect(links.last()).toHaveCSS('outline-style', 'solid');
+  await expect(links.last()).toHaveCSS('outline-offset', '-3px');
+  expect(await navigation.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(start);
+});
+
+test.describe('section navigation without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('section navigation links work by keyboard at both widths', async ({ page }) => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(manualWithSections);
+      const navigation = page.getByRole('navigation', { name: 'On this page' });
+      if (width === 390) {
+        await expect(navigation).toHaveCount(0);
+        await page.locator('summary').filter({ hasText: /^On this page$/ }).press('Enter');
+      }
+      const link = navigation.getByRole('link', { name: 'Installation', exact: true });
+      await link.press('Enter');
+      await expect(page).toHaveURL(/#installation-1$/);
+      await expect(page.locator('h2#installation-1')).toBeInViewport();
+    }
+  });
+});
+
 test('the codec page address from before the rename redirects permanently to /bac/', async ({ page }) => {
   for (const path of ['/baac', '/baac/']) {
     const response = await page.goto(path);

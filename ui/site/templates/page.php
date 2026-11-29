@@ -1,4 +1,6 @@
 <?php declare(strict_types=1);
+$sections = array_filter($page['headings'], static fn (array $heading): bool => $heading['level'] === 2);
+$renderSectionNavigation = require __DIR__ . '/section-navigation.php';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
 ?>
@@ -65,6 +67,7 @@ include __DIR__ . '/header.php';
       </nav>
     </details>
   </aside>
+  <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
   <main id="main" class="manual-main">
     <nav class="manual-breadcrumb" aria-label="Breadcrumb">
       <?php foreach ($page['meta']->breadcrumbs as $index => $crumb): ?>
@@ -72,18 +75,10 @@ include __DIR__ . '/header.php';
         <a href="<?= $escape($crumb['url']) ?>"><?= $escape($crumb['name']) ?></a>
       <?php endforeach; ?>
     </nav>
-    <?php if (count($page['headings']) > 1): ?>
-      <details class="section-navigation">
+    <?php if ($sections !== []): ?>
+      <details class="section-navigation-disclosure">
         <summary>On this page</summary>
-        <nav aria-label="On this page">
-          <ul>
-            <?php foreach ($page['headings'] as $heading): ?>
-              <?php if ($heading['level'] === 2): ?>
-                <li><a href="#<?= $escape($heading['id']) ?>"><?= $escape($heading['title']) ?></a></li>
-              <?php endif; ?>
-            <?php endforeach; ?>
-          </ul>
-        </nav>
+        <?php $renderSectionNavigation($sections, $escape); ?>
       </details>
     <?php endif; ?>
     <article class="manual-article" data-pagefind-body>

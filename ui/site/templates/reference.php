@@ -1,28 +1,24 @@
 <?php declare(strict_types=1);
 $reference = $data['reference'];
 $presets = $reference['presets'];
+$sections = array_filter($page['headings'], static fn (array $heading): bool => $heading['level'] === 2);
+if ($presets !== null) {
+    $sections[] = ['id' => 'example-presets', 'title' => 'Example presets compared'];
+}
+$renderSectionNavigation = require __DIR__ . '/section-navigation.php';
 include __DIR__ . '/head.php';
 include __DIR__ . '/header.php';
-$sections = array_values(array_filter($page['headings'], static fn (array $heading): bool => $heading['level'] === 2));
-if ($presets !== null) {
-    $sections[] = ['id' => 'example-presets', 'title' => 'Example presets compared', 'level' => 2];
-}
 ?>
-<main id="main" class="reference-page">
-  <article class="manual-article" data-pagefind-body>
+<main id="main" class="reference-page section-page">
+  <?php $renderSectionNavigation($sections, $escape, desktop: true); ?>
+  <article class="manual-article section-page-content" data-pagefind-body>
     <span class="visually-hidden" data-pagefind-meta="label"><?= $escape($reference['label']) ?></span>
     <?= $page['heading'] ?>
     <p class="reference-opening"><?= $reference['opening'] ?></p>
     <?php if ($sections !== []): ?>
-      <details class="section-navigation" data-pagefind-ignore="all">
+      <details class="section-navigation-disclosure" data-pagefind-ignore="all">
         <summary>On this page</summary>
-        <nav aria-label="On this page">
-          <ul>
-            <?php foreach ($sections as $heading): ?>
-              <li><a href="#<?= $escape($heading['id']) ?>"><?= $escape($heading['title']) ?></a></li>
-            <?php endforeach; ?>
-          </ul>
-        </nav>
+        <?php $renderSectionNavigation($sections, $escape); ?>
       </details>
     <?php endif; ?>
     <?= $page['html'] ?>

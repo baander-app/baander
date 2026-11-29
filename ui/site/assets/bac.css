@@ -30,8 +30,6 @@
 .bac-intro > p + p { margin-top: 24px; }
 .bac-intro > p:not(.eyebrow):not(.bac-lead) { color: var(--color-muted-foreground); }
 .bac-intro .actions { justify-content: flex-start; }
-.bac-navigation { display: flex; flex-wrap: wrap; gap: 16px 24px; border-block: 1px solid var(--color-border); padding: 24px 0; }
-.bac-navigation a { font-size: 14px; }
 .bac-section { padding: 64px 0; border-bottom: 1px solid var(--color-border); }
 .bac-section:last-child { border: 0; }
 .bac-section-heading { max-width: 760px; margin-bottom: 32px; }
