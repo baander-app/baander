@@ -79,24 +79,29 @@ describe('useAudioPreferences store snapshots', () => {
     }, expect.anything())
     expect(result.current.conflict.type).toBe('none')
   })
-  it('fences queued account saves across named profile selection and restoration', async () => {
+  it('saves the queued unassigned EQ when a named profile takes over playback', async () => {
     const { result } = renderHook(() => useAudioPreferences())
-    act(() => result.current.pushToServer())
     act(() => {
+      useEqProcessingStore.setState({ masterGain: -3 })
+      result.current.pushToServer()
       useEqProfilesStore.getState().selectProfile('headphones')
-      useEqProfilesStore.getState().selectProfile(null)
+      useEqProcessingStore.setState({ masterGain: -8 })
+      result.current.pushToServer()
     })
     await act(async () => { await vi.advanceTimersByTimeAsync(500) })
-    expect(http.put).not.toHaveBeenCalled()
+    expect(http.put).toHaveBeenCalledTimes(1)
+    expect(http.put).toHaveBeenCalledWith('/api/user/audio-preferences/', {
+      version: 0, payload: expect.objectContaining({ masterGain: -3 }),
+    }, expect.anything())
+    expect(useEqProcessingStore.getState().masterGain).toBe(-8)
+    act(() => { useEqProfilesStore.getState().selectProfile(null) })
+    expect(useEqProcessingStore.getState().masterGain).toBe(-3)
   })
 
   it('keeps incoming account preferences as fallback while a named profile owns playback', async () => {
     http.get.mockResolvedValue({ data: { data: { version: 1, payload: audioPreferenceFixture() } } })
     const { result } = renderHook(() => useAudioPreferences())
-    act(() => {
-      result.current.pushToServer()
-      useEqProfilesStore.getState().selectProfile('headphones')
-    })
+    act(() => { useEqProfilesStore.getState().selectProfile('headphones') })
     useEqProcessingStore.setState({ masterGain: 8 })
     await act(async () => { await result.current.fetchFromServer() })
     expect(useEqProcessingStore.getState().masterGain).toBe(8)

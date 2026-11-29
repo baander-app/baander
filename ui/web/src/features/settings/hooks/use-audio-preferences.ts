@@ -15,7 +15,6 @@ export function useAudioPreferences(isActive?: () => boolean) {
       const profiles = useEqProfilesStore.getState()
       return profiles.activeProfileId === null && !profiles.applying
     },
-    generation: () => useEqProfilesStore.getState().selectionGeneration,
     baseUrl: '/api/user/audio-preferences/',
     toPayload: (state) => ({ ...state }),
     fromPayload: validateAudioPreferencePayload,
@@ -30,6 +29,6 @@ export function useAudioPreferences(isActive?: () => boolean) {
     ...sync,
     pushToServer: () => sync.pushToServer(captureEqSettings()),
     resolveConflict: (resolution: 'mine' | 'theirs') =>
-      sync.resolveConflict(resolution, captureEqSettings()),
+      sync.resolveConflict(resolution, useEqProfilesStore.getState().activeProfileId === null ? captureEqSettings() : undefined),
   }
 }
