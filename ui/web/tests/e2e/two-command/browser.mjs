@@ -157,6 +157,7 @@ const phases = []
 const mediaResponses = []
 const apiResponses = []
 const playbackControls = []
+const pauseAcknowledgements = []
 const playbackSnapshots = []
 const clientControls = []
 const subtitleObservations = []
@@ -277,7 +278,7 @@ async function savePlaybackTimeline() {
   try {
     const mediaEvents = await page.evaluate(() => window.__twoCommandMediaEvents ?? [])
     await writeFile(`${evidence}/playback-timeline.json`, JSON.stringify({
-      playbackSnapshots, playbackControls, clientControls, subtitleObservations, networkInterruptions, manifestEvidence, mediaRequestOrder, capabilityRenewals, progressOutages, statusOutages, seekOutages, movieCompletions, cursorAuthority, mediaEvents: [...previousMediaEvents, ...mediaEvents],
+      playbackSnapshots, playbackControls, pauseAcknowledgements, clientControls, subtitleObservations, networkInterruptions, manifestEvidence, mediaRequestOrder, capabilityRenewals, progressOutages, statusOutages, seekOutages, movieCompletions, cursorAuthority, mediaEvents: [...previousMediaEvents, ...mediaEvents],
     }, null, 2))
   } finally {
     savingTimeline = false
@@ -306,9 +307,10 @@ page.on('request', request => {
   if (request.method() !== 'POST' || !/^\/api\/transcode\/sessions\/[^/]+\/position$/.test(url.pathname)) return
   try {
     const value = request.postDataJSON()
-    appendBounded(playbackControls, { at: Date.now(), ...Object.fromEntries(
+    // Control receipts drive interval assertions and must survive diagnostic rollover.
+    playbackControls.push({ at: Date.now(), ...Object.fromEntries(
       ['action', 'position', 'generation', 'revision', 'requestId'].map(key => [key, value[key]]),
-    ) }, 100)
+    ) })
   } catch { /* An interrupted request may have no readable JSON body. */ }
 })
 page.on('response', async response => {
@@ -321,6 +323,8 @@ page.on('response', async response => {
       try {
         const body = response.request().postDataJSON()
         sessionRequest = { action: body?.action, outcome: body?.outcome, observedState: body?.observedState }
+        if (url.pathname === '/api/session/ack' && response.ok() && body?.outcome === 'paused')
+          pauseAcknowledgements.push({ at: Date.now(), commandId: body.commandId, revision: body.revision })
       } catch { /* A body that is not JSON carries nothing to keep. */ }
     }
     appendBounded(apiResponses, { at: Date.now(), path: url.pathname, status: response.status(), ...sessionRequest })
@@ -739,6 +743,25 @@ async function pausePlayback(owner, action, milliseconds = 45000) {
   await until(async () => (await mediaState()).paused && snapshot?.status === 'paused', 'native pause to commit', milliseconds)
   samePlayback(owner)
   await recordClientControl(action, started)
+}
+
+async function pauseOverlayAndRecord(owner, action) {
+  const started = Date.now()
+  const settled = page.waitForResponse(async response => {
+    if (new URL(response.url()).pathname !== '/api/session/control' || response.request().postDataJSON()?.action !== 'pause') return false
+    const body = await response.json().catch(() => null)
+    return body?.data?.requestResult?.outcome === 'paused'
+  }, { timeout: 45000 })
+  settled.catch(() => {})
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  const response = await settled
+  const result = (await response.json()).data.requestResult
+  assert.equal(typeof result.commandId, 'string', 'The overlay pause must identify its settled command')
+  await until(async () => (await mediaState()).paused && snapshot?.status === 'paused'
+    && pauseAcknowledgements.some(ack => ack.at >= started && ack.commandId === result.commandId),
+  'the overlay pause to commit and its own command to be acknowledged')
+  samePlayback(owner)
+  await recordClientControl(action, started, { commandId: result.commandId })
 }
 
 async function renewPlaybackCapabilities(owner) {
@@ -2445,16 +2468,9 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     // Recovery restores the position the playback session last recorded. A native pause
     // reaches the session only with the next presence observation, so the pause before
     // the reload goes through the overlay, whose command is acknowledged with its position.
-    const sessionAcks = () => apiResponses.filter(item => item.path === '/api/session/ack' && item.status === 200).length
     const pauseButton = page.getByRole('button', { name: 'Pause', exact: true })
     await until(async () => await pauseButton.count() > 0, 'the playback session to observe the resumed playback', 20000)
-    const acksBeforePause = sessionAcks()
-    const pauseStarted = Date.now()
-    await pauseButton.click()
-    await until(async () => (await mediaState()).paused && snapshot?.status === 'paused' && sessionAcks() > acksBeforePause,
-      'the overlay pause to commit and be acknowledged to the playback session')
-    samePlayback(owner)
-    await recordClientControl('pause-before-remount', pauseStarted)
+    await pauseOverlayAndRecord(owner, 'pause-before-remount')
     const pausedPosition = await seekablePausedPosition('before reload')
     samePlayback(owner)
 
@@ -2490,23 +2506,7 @@ async function checkpoint({ phase, baseUrl, credentials }) {
     // report, or its next page registering for the same tab. The pause that precedes it goes
     // through the overlay and is acknowledged, so the session has a recorded cursor to fall back to.
     await until(async () => await pauseButton.count() > 0, 'the playback session to observe the playback resumed after the reload', 20000)
-    const acksBeforePendingStart = sessionAcks()
-    const pendingStartPause = Date.now()
-    // The page takes its next control only once it has read the outcome of this one, so the
-    // Play below waits for the pause's own result, not just for its acknowledgement.
-    const pauseSettled = page.waitForResponse(async response => {
-      if (new URL(response.url()).pathname !== '/api/session/control' || response.request().postDataJSON()?.action !== 'pause') return false
-      const body = await response.json().catch(() => null)
-      return body?.data?.requestResult?.outcome === 'paused'
-    }, { timeout: 45000 })
-    // Awaited below; a failure of the step before it must not leave this one unhandled.
-    pauseSettled.catch(() => {})
-    await pauseButton.click()
-    await until(async () => (await mediaState()).paused && snapshot?.status === 'paused' && sessionAcks() > acksBeforePendingStart,
-      'the overlay pause before the pending start to commit and be acknowledged to the playback session')
-    await pauseSettled
-    samePlayback(owner)
-    await recordClientControl('pause-before-pending-start', pendingStartPause)
+    await pauseOverlayAndRecord(owner, 'pause-before-pending-start')
     await seekablePausedPosition('before the pending start')
     samePlayback(owner)
     // The page's answers are held back and never forwarded: the session must not learn that
@@ -2645,7 +2645,7 @@ const server = createServer(async (request, response) => {
     const alertsAtFailure = await page.getByRole('alert').allTextContents().catch(() => null)
     const statusAtFailure = await page.getByRole('status').allTextContents().catch(() => null)
     await writeFile(`${evidence}/failure.json`, JSON.stringify({
-      browser: browserInfo, error: error.message, state, playback, subtitlesAtFailure, playbackSnapshots, clientControls, subtitleObservations, networkInterruptions, mediaEvents: [...previousMediaEvents, ...mediaEvents], mediaResponses, apiResponses, nativeResponseEvidence, manifestEvidence, mediaRequestOrder, capabilityRenewals, progressOutages, statusOutages, seekOutages, movieCompletions, cursorAuthority, marks: marksAtFailure,
+      browser: browserInfo, error: error.message, state, playback, subtitlesAtFailure, playbackSnapshots, pauseAcknowledgements, clientControls, subtitleObservations, networkInterruptions, mediaEvents: [...previousMediaEvents, ...mediaEvents], mediaResponses, apiResponses, nativeResponseEvidence, manifestEvidence, mediaRequestOrder, capabilityRenewals, progressOutages, statusOutages, seekOutages, movieCompletions, cursorAuthority, marks: marksAtFailure,
       alerts: alertsAtFailure, statuses: statusAtFailure, pageErrors,
     }, null, 2))
     await page.screenshot({ path: `${evidence}/failure.png` }).catch(() => {})
