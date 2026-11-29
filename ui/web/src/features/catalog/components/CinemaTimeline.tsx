@@ -87,6 +87,7 @@ export function CinemaTimeline({
   } | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const cancelled = useRef(false)
+  const committedPosition = useRef<number | null>(null)
   const draftTime = draft?.videoId === videoId ? draft.position : null
   const displayed = draftTime ?? time
   const previewTime = draftTime ?? hover
@@ -105,6 +106,7 @@ export function CinemaTimeline({
       previewTime < item.end
   )
   const commit = (position: number) => {
+    committedPosition.current = position
     setDraft(null)
     if (!cancelled.current) onSeek(position)
   }
@@ -139,9 +141,13 @@ export function CinemaTimeline({
         step={1}
         value={[Math.max(0, Math.min(duration, displayed))]}
         disabled={disabled || duration <= 0}
-        onValueChange={([position]) => setDraft({ videoId, position })}
+        onValueChange={([position]) => {
+          // Radix commits keyboard values before notifying their change.
+          setDraft(position === committedPosition.current ? null : { videoId, position })
+        }}
         onValueCommit={([position]) => commit(position)}
         onPointerDown={() => {
+          committedPosition.current = null
           cancelled.current = false
         }}
         onPointerCancel={() => {
@@ -150,6 +156,7 @@ export function CinemaTimeline({
           setHover(null)
         }}
         onKeyDown={() => {
+          committedPosition.current = null
           cancelled.current = false
         }}
         onBlur={() => {
