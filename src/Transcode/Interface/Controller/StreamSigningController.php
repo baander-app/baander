@@ -65,6 +65,7 @@ final class StreamSigningController
                             default: 0,
                         ),
                         'subtitleOffsetMs' => new OA\Schema(type: 'integer', minimum: -10000, maximum: 10000, default: 0),
+                        'selectedSubtitleRevision' => new OA\Schema(type: 'string', nullable: true, maxLength: 128),
                         'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true),
                         'qualityTier' => new OA\Schema(
                             type: 'string',
@@ -176,6 +177,10 @@ final class StreamSigningController
         if (!is_int($subtitleOffsetMs) || $subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000) {
             return $this->errorResponse('Invalid subtitle offset.', 400);
         }
+        $selectedSubtitleRevision = $data['selectedSubtitleRevision'] ?? null;
+        if ($selectedSubtitleRevision !== null && (!is_string($selectedSubtitleRevision) || $selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
+            return $this->errorResponse('Invalid subtitle revision.', 400);
+        }
         $selectedSubtitleKey = $data['selectedSubtitleKey'] ?? null;
         if ($selectedSubtitleKey !== null && (!is_string($selectedSubtitleKey) || preg_match('/^(?:s[0-9]+|x[a-f0-9]+)$/D', $selectedSubtitleKey) !== 1)) {
             return $this->errorResponse('Invalid selected subtitle key.', 400);
@@ -262,6 +267,7 @@ final class StreamSigningController
                 $qualityTier,
                 $selectedSubtitleKey,
                 $subtitleOffsetMs,
+                $selectedSubtitleRevision,
             );
         }
         if ($sessions === []) {

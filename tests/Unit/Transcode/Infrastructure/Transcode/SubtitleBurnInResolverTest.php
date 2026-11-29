@@ -8,6 +8,7 @@ use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
 use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
@@ -36,6 +37,15 @@ final class SubtitleBurnInResolverTest extends TestCase
             return $state->ready ? '/cache/movie/' . $asset->key . ($asset->sourceKind === 'font' ? '.font' : '.ass') : null;
         });
         $resolver = new SubtitleBurnInResolver($inventory, $preparation);
+        foreach ([['s2', 'previous-revision', 'subtitle_selection_stale'], ['s9', 'revision', 'subtitle_unavailable']] as [$key, $revision, $reason]) {
+            try {
+                $resolver->resolve($id, LibraryReadScope::unrestricted(), $key, $revision);
+                self::fail('Replaced or deleted selections must be rejected before preparation.');
+            } catch (ConflictException $error) {
+                self::assertSame($reason, $error->details['reason']);
+            }
+        }
+        self::assertSame([], $queued);
         try {
             $resolver->resolve($id, LibraryReadScope::unrestricted(), 's2', offsetMs: 750);
             self::fail('Cold assets must be explicitly pending.');

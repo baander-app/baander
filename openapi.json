@@ -26424,6 +26424,13 @@
                                     "example": 1
                                 }
                             }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
                         }
                     },
                     "409": {
@@ -26482,6 +26489,11 @@
                                         "minimum": -10000,
                                         "maximum": 10000,
                                         "default": 0
+                                    },
+                                    "selectedSubtitleRevision": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 128
                                     },
                                     "selectedSubtitleKey": {
                                         "type": "string",
@@ -26793,6 +26805,13 @@
                                 "schema": {
                                     "type": "integer",
                                     "example": 1
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
                                 }
                             }
                         }
@@ -30558,6 +30577,11 @@
                         "maximum": 10000,
                         "default": 0
                     },
+                    "selectedSubtitleRevision": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 128
+                    },
                     "selectedSubtitleKey": {
                         "type": "string",
                         "nullable": true,
@@ -31829,6 +31853,11 @@
                         "minimum": -10000,
                         "maximum": 10000,
                         "default": 0
+                    },
+                    "selectedSubtitleRevision": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 128
                     },
                     "selectedSubtitleKey": {
                         "type": "string",

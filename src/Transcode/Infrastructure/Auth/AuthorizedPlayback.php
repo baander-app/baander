@@ -215,6 +215,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         ?string $qualityTier = null,
         ?string $selectedSubtitleKey = null,
         int $subtitleOffsetMs = 0,
+        ?string $selectedSubtitleRevision = null,
     ): array {
         $this->assertAccess($videoId);
         $user = $this->security->getUser();
@@ -237,6 +238,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             audioOffsetMs: $audioOffsetMs,
             selectedSubtitleKey: $selectedSubtitleKey,
             subtitleOffsetMs: $subtitleOffsetMs,
+            selectedSubtitleRevision: $selectedSubtitleRevision,
         ), $tiers);
         // Every tier selects its presentation, after the policy check the handler makes first, before the
         // first tier makes room: a start refused for its library confinement or its probe ends no session.

@@ -31,7 +31,11 @@ final readonly class CreateTranscodeSessionCommand
         public ?PresentationSelection $presentation = null,
         public ?string $selectedSubtitleKey = null,
         public int $subtitleOffsetMs = 0,
+        public ?string $selectedSubtitleRevision = null,
     ) {
+        if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
+            throw new \InvalidArgumentException('Invalid selected subtitle revision.');
+        }
         if ($subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000) {
             throw new \InvalidArgumentException('Invalid subtitle offset.');
         }

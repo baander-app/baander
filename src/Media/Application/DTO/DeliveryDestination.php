@@ -38,7 +38,11 @@ final readonly class DeliveryDestination
         public ?string $selectedSubtitleKey = null,
         public bool $subtitleRendererSupported = true,
         public int $subtitleOffsetMs = 0,
+        public ?string $selectedSubtitleRevision = null,
     ) {
+        if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
+            throw new \InvalidArgumentException('Invalid selected subtitle revision.');
+        }
         if ($selectedSubtitleKey !== null && preg_match('/^(?:s[0-9]+|x[a-f0-9]+)$/D', $selectedSubtitleKey) !== 1) {
             throw new \InvalidArgumentException('Invalid selected subtitle key.');
         }

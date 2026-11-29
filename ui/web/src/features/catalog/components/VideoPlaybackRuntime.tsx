@@ -352,7 +352,7 @@ export function VideoPlaybackRuntime() {
       // The player decides how to reach the cursor: a newer target supersedes a restore it is still
       // waiting for, and playing from the source end starts again at zero.
       if (payload.media.selectedSubtitleKey !== undefined && payload.media.selectedSubtitleKey !== null) {
-        await selectSubtitle(payload.media.selectedSubtitleKey, false, payload.subtitleRendererSupported, payload.media.subtitleOffsetMs ?? 0, signal)
+        await selectSubtitle(payload.media.selectedSubtitleKey, false, payload.subtitleRendererSupported, payload.media.subtitleOffsetMs ?? 0, signal, payload.media.selectedSubtitleRevision ?? undefined)
         signal.throwIfAborted()
       }
       await execution.prepare(
@@ -409,7 +409,7 @@ export function VideoPlaybackRuntime() {
         if (type === 'subtitle') {
           if (payload.media?.kind !== 'video' || payload.media.publicId !== mountedVideo.current ||
             !payload.media.selectedSubtitleKey) throw new Error('The video subtitle target has changed.')
-          await selectSubtitle(payload.media.selectedSubtitleKey, payload.persistSubtitlePreference ?? true, payload.subtitleRendererSupported, payload.media.subtitleOffsetMs ?? 0, signal)
+          await selectSubtitle(payload.media.selectedSubtitleKey, payload.persistSubtitlePreference ?? true, payload.subtitleRendererSupported, payload.media.subtitleOffsetMs ?? 0, signal, payload.media.selectedSubtitleRevision ?? undefined)
           signal.throwIfAborted()
           return execution.observe()
         }

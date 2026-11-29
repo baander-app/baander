@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\Transcode;
 
 use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
@@ -23,8 +24,11 @@ final readonly class SubtitleBurnInResolver
     public function resolve(PublicId $video, LibraryReadScope $scope, string $key, ?string $expectedRevision = null, int $offsetMs = 0): array
     {
         $asset = $this->inventory->resolve($video, $scope, $key);
-        if ($asset === null || $asset->sourceKind === 'font' || ($expectedRevision !== null && $expectedRevision !== $asset->revision)) {
-            throw new TranscodeStartupUnavailableException();
+        if ($asset === null || $asset->sourceKind === 'font') {
+            throw new ConflictException('The selected subtitle is unavailable.', ['reason' => 'subtitle_unavailable']);
+        }
+        if ($expectedRevision !== null && $expectedRevision !== $asset->revision) {
+            throw new ConflictException('The selected subtitle source changed.', ['reason' => 'subtitle_selection_stale']);
         }
         $bitmap = in_array($asset->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true);
         if ($bitmap) {

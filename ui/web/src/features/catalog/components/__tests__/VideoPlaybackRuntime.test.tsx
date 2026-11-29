@@ -683,7 +683,7 @@ describe('VideoPlaybackRuntime', () => {
 
   it('applies target rendering capability before preparing a handed-off video', async () => {
     const next = command('prepare', 0, 'paused')
-    next.payload.media = { kind: 'video', publicId: 'video-1', selectedSubtitleKey: 's2' }
+    next.payload.media = { kind: 'video', publicId: 'video-1', selectedSubtitleKey: 's2', selectedSubtitleRevision: 'accepted-revision' }
     next.payload.subtitleRendererSupported = false
     await act(async () => {
       render(<VideoPlaybackRuntime />)
@@ -692,8 +692,24 @@ describe('VideoPlaybackRuntime', () => {
     await act(async () => {
       await adapters[0].execute(next, signal)
     })
-    expect(presentationCommands.setSubtitle).toHaveBeenCalledWith('s2', false, false, 0, signal)
+    expect(presentationCommands.setSubtitle).toHaveBeenCalledWith('s2', false, false, 0, signal, 'accepted-revision')
     expect(presentationCommands.setSubtitle.mock.invocationCallOrder[0]).toBeLessThan(execution.prepare.mock.invocationCallOrder[0])
+  })
+
+  it('does not prepare a delayed receiver command when its selected subtitle revision was replaced', async () => {
+    const next = command('prepare', 0, 'paused')
+    next.payload.media = { kind: 'video', publicId: 'video-1', selectedSubtitleKey: 's2', selectedSubtitleRevision: 'old-revision' }
+    next.payload.subtitleRendererSupported = false
+    let rejectSelection!: (error: Error) => void
+    presentationCommands.setSubtitle.mockImplementationOnce(() => new Promise<void>((_resolve, reject) => { rejectSelection = reject }))
+    await act(async () => { render(<VideoPlaybackRuntime />) })
+    const signal = new AbortController().signal
+    const preparation = adapters[0].prepare(next.payload, signal)
+    const rejected = expect(preparation).rejects.toThrow('subtitle_selection_stale')
+    await vi.waitFor(() => expect(presentationCommands.setSubtitle).toHaveBeenCalledWith('s2', false, false, 0, signal, 'old-revision'))
+    rejectSelection(new Error('subtitle_selection_stale'))
+    await rejected
+    expect(execution.prepare).not.toHaveBeenCalled()
   })
 
   it('uses the receiver command signal while its selected subtitle is still preparing', async () => {
@@ -712,7 +728,7 @@ describe('VideoPlaybackRuntime', () => {
     expect(execution.prepare).not.toHaveBeenCalled()
     controller.abort()
     await rejected
-    expect(presentationCommands.setSubtitle).toHaveBeenCalledExactlyOnceWith('s2', false, false, 0, controller.signal)
+    expect(presentationCommands.setSubtitle).toHaveBeenCalledExactlyOnceWith('s2', false, false, 0, controller.signal, undefined)
     expect(execution.prepare).not.toHaveBeenCalled()
   })
 

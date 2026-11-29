@@ -58,6 +58,7 @@ final class DeliveryDecisionServiceTest extends TestCase
             self::assertSame($mode, DeliveryResource::from($decision->withRequestId('request')->withUrl('/signed'))['subtitleDelivery']);
         }
         self::assertSame('subtitle_unavailable', $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], selectedSubtitleKey: 's9'))->reason);
+        self::assertSame('subtitle_selection_stale', $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], selectedSubtitleKey: 's2', selectedSubtitleRevision: 'previous-revision'))->reason);
     }
 
     public function testBurnedCacheRequiresTheSameTrackRevisionAndOffset(): void

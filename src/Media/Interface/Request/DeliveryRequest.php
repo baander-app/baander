@@ -72,6 +72,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             default: null,
         ),
         'subtitleOffsetMs' => new OA\Schema(type: 'integer', minimum: -10000, maximum: 10000, default: 0),
+        'selectedSubtitleRevision' => new OA\Schema(type: 'string', nullable: true, maxLength: 128),
         'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true, default: null),
         'subtitleRendererSupported' => new OA\Schema(type: 'boolean', default: true),
         'subtitleBurnIn' => new OA\Schema(type: 'boolean', default: false),
@@ -177,5 +178,7 @@ final readonly class DeliveryRequest
         public bool $subtitleRendererSupported = true,
         #[Assert\Range(min: -10000, max: 10000)]
         public int $subtitleOffsetMs = 0,
+        #[Assert\Length(min: 1, max: 128)]
+        public ?string $selectedSubtitleRevision = null,
     ) {}
 }

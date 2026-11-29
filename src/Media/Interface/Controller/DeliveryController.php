@@ -107,6 +107,7 @@ final readonly class DeliveryController
                 $request->selectedSubtitleKey,
                 $request->subtitleRendererSupported,
                 $request->subtitleOffsetMs,
+                $request->selectedSubtitleRevision,
             );
         } catch (\InvalidArgumentException $error) {
             return $this->errorResponse($error->getMessage());

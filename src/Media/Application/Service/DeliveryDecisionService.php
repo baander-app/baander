@@ -72,6 +72,9 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             if ($subtitle === null || $subtitle->sourceKind === 'font') {
                 return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_unavailable');
             }
+            if ($destination->selectedSubtitleRevision !== null && $destination->selectedSubtitleRevision !== $subtitle->revision) {
+                return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_selection_stale');
+            }
             if (!$destination->subtitleRendererSupported || in_array($subtitle->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true)) {
                 $destination = $destination->withSubtitleBurnIn(true);
             }

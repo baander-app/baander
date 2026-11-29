@@ -1024,6 +1024,11 @@ export interface DeliveryRequest {
      * @maximum 10000
      */
   subtitleOffsetMs?: number;
+  /**
+     * @maxLength 128
+     * @nullable
+     */
+  selectedSubtitleRevision?: string | null;
   /** @nullable */
   selectedSubtitleKey?: string | null;
   subtitleRendererSupported?: boolean;
@@ -1818,6 +1823,11 @@ export interface CreateTranscodeSessionRequest {
      * @maximum 10000
      */
   subtitleOffsetMs?: number;
+  /**
+     * @maxLength 128
+     * @nullable
+     */
+  selectedSubtitleRevision?: string | null;
   /** @nullable */
   selectedSubtitleKey?: string | null;
   /**
@@ -10932,6 +10942,11 @@ export type PostStreamSigningSignBody = {
      * @maximum 10000
      */
   subtitleOffsetMs?: number;
+  /**
+     * @maxLength 128
+     * @nullable
+     */
+  selectedSubtitleRevision?: string | null;
   /** @nullable */
   selectedSubtitleKey?: string | null;
   /** @nullable */
@@ -43344,7 +43359,7 @@ export const getGetSubtitleAssetFileQueryKey = (videoPublicId: string,
     }
 
 
-export const getGetSubtitleAssetFileQueryOptions = <TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(videoPublicId: string,
+export const getGetSubtitleAssetFileQueryOptions = <TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void | ApiError>>(videoPublicId: string,
     key: string,
     params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
@@ -43365,11 +43380,11 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetSubtitleAssetFileQueryResult = NonNullable<Awaited<ReturnType<typeof getSubtitleAssetFile>>>
-export type GetSubtitleAssetFileQueryError = ErrorType<void>
+export type GetSubtitleAssetFileQueryError = ErrorType<void | ApiError>
 
 
 /** @summary Read a signed subtitle or font asset */
-export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void | ApiError>>(
  videoPublicId: string,
     key: string,
     params: GetSubtitleAssetFileParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>> & Pick<
@@ -43382,7 +43397,7 @@ export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSub
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Read a signed subtitle or font asset */
-export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void | ApiError>>(
  videoPublicId: string,
     key: string,
     params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>> & Pick<
@@ -43395,14 +43410,14 @@ export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSub
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Read a signed subtitle or font asset */
-export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void | ApiError>>(
  videoPublicId: string,
     key: string,
     params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Read a signed subtitle or font asset */
-export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void | ApiError>>(
  videoPublicId: string,
     key: string,
     params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}

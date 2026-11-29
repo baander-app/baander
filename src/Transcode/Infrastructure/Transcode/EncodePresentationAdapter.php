@@ -70,6 +70,7 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
             $video->getPublicId(),
             $this->scopes?->forUser($command->getUserId())->getLibraries() ?? LibraryReadScope::none(),
             $command->selectedSubtitleKey,
+            $command->selectedSubtitleRevision,
             offsetMs: $command->subtitleOffsetMs,
         );
         if ($command->selectedSubtitleKey !== null && $subtitle === null) {

@@ -168,6 +168,7 @@ final class TranscodeSessionController
             audioOffsetMs: $payload->audioOffsetMs,
             selectedSubtitleKey: $payload->selectedSubtitleKey,
             subtitleOffsetMs: $payload->subtitleOffsetMs,
+            selectedSubtitleRevision: $payload->selectedSubtitleRevision,
         ));
 
         $stamp = $envelope->last(HandledStamp::class);
