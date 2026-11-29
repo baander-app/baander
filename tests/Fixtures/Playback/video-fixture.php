@@ -123,6 +123,9 @@ final class PlaybackVideoFixture
             );
             $manifest['subtitleSidecars'] = array_map(static fn (string $suffix): array => [
                 'id' => (string) new Uuid(), 'suffix' => $suffix,
+                'mark' => match ($suffix) {
+                    'en.srt' => 'SIDECAR SRT', 'en.forced.vtt' => 'SIDECAR VTT', default => 'orange staircase',
+                },
             ], ['en.srt', 'en.sdh.ass', 'en.forced.vtt']);
             $this->save($run, $manifest);
             if (!copy($source . 'qualification.' . $subtitleContainer, $manifest['video']['path'])) {
