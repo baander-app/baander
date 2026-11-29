@@ -175,7 +175,7 @@ final class OpenApiSpecTest extends KernelTestCase
         self::assertNull($currentRole['default']);
 
         $capabilities = $schemas['RegisterPlaybackEndpointRequest']['properties']['capabilities'];
-        self::assertSame(['song', 'video', 'volume'], $capabilities['items']['enum']);
+        self::assertSame(['song', 'video', 'volume', 'subtitle-rendering'], $capabilities['items']['enum']);
         self::assertSame(['song', 'video'], $capabilities['default']);
 
         foreach ([
