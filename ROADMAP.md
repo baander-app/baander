@@ -786,7 +786,7 @@ versioned profile requests rejected with a reason, remains needed.
 
 ## Playback investigation and evidence limits
 
-The [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playback-and-qualification-plan.md) was reviewed on 2026-11-29. Its nine implementation units cover all twelve confirmed requirements. Browser qualification requires caption-menu selection and timed, visible output on HLS and DASH. Receiver fallback requires physical AirPlay, Chromecast and DLNA playback. Both checkpoints remain open.
+The [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playback-and-qualification-plan.md) was reviewed on 2026-11-29. Its nine implementation units cover all twelve confirmed requirements. Browser qualification requires caption-menu selection and timed, visible output on HLS and DASH. Receiver fallback requires physical AirPlay, Chromecast and DLNA playback. Browser qualification remains open for configurations beyond the measured cases below; the physical receiver checkpoint remains open.
 
 The [subtitle fixture verifier](tests/Fixtures/Transcode/Subtitles/verify.py) passed 32 timed FFmpeg samples and two negative controls against the tracks in `7b2cad922`. ASS and SSA use an attached font. PGS and VobSub carry distinct bitmap colors. The scoped inventory suite passed 391 tests with 1,627 assertions at `e94a7e694`. It covers adjacent sidecars, embedded tracks and fonts, language flags, and replacement of a selected asset before rescan. A same-size, in-place video rewrite that preserves file identity and timestamps within one second still requires a rescan.
 
@@ -798,7 +798,9 @@ The signed Matroska HLS checks passed on Chromium 156.0.8078.80 with hls.js 1.7.
 
 Chromium passed the Cinema HLS SRT case after the snapshot decoder began accepting subtitle-capable destinations (`0dfbd68f9`). At source second 2 the player showed [NATIVE MARK 1](docs/verification/subtitles/chromium-hls-srt-on.png). [Off](docs/verification/subtitles/chromium-hls-srt-off.png) cleared it at the same position. The cue cleared at second 4 and returned after seeking back to second 2. The test also changed native size and background, selected the attached-font ASS track, and returned to SRT while retaining the same stream-copy video job.
 
-Three further Chromium HLS cases passed the same cue, clearance and seek checks. [WebVTT](docs/verification/subtitles/chromium-hls-webvtt-on.png) rendered native text. [ASS](docs/verification/subtitles/chromium-hls-ass-on.png) rendered the attached font’s yellow staircase and [SSA](docs/verification/subtitles/chromium-hls-ssa-on.png) its green staircase, both at their authored coordinates. Selecting [PGS](docs/verification/subtitles/chromium-hls-pgs-on.png) produced the expected white bitmap in the encoded frames. The same test passed for [VobSub](docs/verification/subtitles/chromium-hls-vobsub-on.png), which rendered a cyan bitmap. For both image formats Chromium HLS verified a video encode, clearance with Off and re-entry after seeking. All six embedded format cases passed on this browser and transport.
+The remaining five Chromium HLS cases passed the same cue, clearance and seek checks. [WebVTT](docs/verification/subtitles/chromium-hls-webvtt-on.png) rendered native text. [ASS](docs/verification/subtitles/chromium-hls-ass-on.png) rendered the attached font’s yellow staircase and [SSA](docs/verification/subtitles/chromium-hls-ssa-on.png) its green staircase, both at their authored coordinates. Selecting [PGS](docs/verification/subtitles/chromium-hls-pgs-on.png) produced the expected white bitmap in the encoded frames. The same test passed for [VobSub](docs/verification/subtitles/chromium-hls-vobsub-on.png), which rendered a cyan bitmap. For both image formats Chromium HLS verified a video encode, clearance with Off and re-entry after seeking. All six embedded format cases passed on this browser and transport.
+
+Chromium also passed the [Cinema matrix](ui/web/tests/e2e/playback-destinations/subtitle-qualification.spec.ts) for SRT and forced WebVTT over DASH, including visible cues, Off and seeking. Native text alongside an original MP4 passed as a separate delivery case. These results qualify those coordinated Cinema configurations; the remaining DASH formats, other browsers, native caption menus and physical receivers still need their own results.
 
 The [coordinated video runtime](ui/web/src/features/catalog/components/VideoPlaybackRuntime.tsx) mounts the Cinema controls for every shipped web route. Qualification of the browser’s own caption menu remains open because no route exposes its native controls. The [qualification guide](docs-book/part-2-developer-guide/testing/subtitles.md) tracks this separately from visible Cinema captions and Safari native HLS.
 
@@ -812,9 +814,10 @@ recur with diagnostics and remains unexplained; it selects no tolerance change o
 new implementation. [Sparse playback](docs-book/part-2-developer-guide/testing/adaptive-playback.md#sparse-movie-playback)
 retains the evidence. Qualification boundaries, not automatically selected work:
 
-- Safari/native HLS, DASH browser/subtitle playback, full live FFmpeg DASH EOF,
-  formal CMAF, interactive audio switching and native caption-menu/pixel behavior
-  are unqualified. The native pressure observer still assumes the old HLS muxer.
+- Safari/native HLS, untested DASH browser/subtitle configurations, full live
+  FFmpeg DASH EOF, formal CMAF, interactive audio switching and browser-native
+  caption-menu/pixel behavior are unqualified. The native pressure observer still
+  assumes the old HLS muxer.
 - Variable-rate gaps, discontinuities, other origins, containers, hardware and
   untested browser/format combinations are outside measured cases. A
   [selected endpoint](docs-book/part-2-developer-guide/testing/movie-endpoint-playback.md#selected-video-endpoint-playback)
