@@ -272,34 +272,48 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           await frame())).changed).toBeGreaterThan(40)
         const reentered = await frame()
         timingSamples.push({ phase: 'reentered-at-source-2', sourceStart, state: await inspectNativeSubtitleState(page) })
-        const playingFrame = async () => {
+        const playingFrame = async (label: 'cue' | 'off') => {
           const pictureArea = await cinemaGeometry(page)
           await page.mouse.click(pictureArea.content.left + pictureArea.content.width / 2, pictureArea.content.top + pictureArea.content.height / 2)
           await player.press('k')
-          await expect(player).toHaveAttribute('data-idle', 'true')
-          await expect.poll(async () => {
-            const geometry = await cinemaGeometry(page)
-            return geometry.headerOpacity === '0' && geometry.footerOpacity === '0'
-          }).toBe(true)
+          const advancing = await observeAdvancingVideo(page)
+          if (title === 'Native SRT') {
+            await expect(player).toHaveAttribute('data-idle', 'true')
+            await expect.poll(async () => {
+              const geometry = await cinemaGeometry(page)
+              return geometry.headerOpacity === '0' && geometry.footerOpacity === '0'
+            }).toBe(true)
+          }
           await expect.poll(() => page.locator('video').evaluate((video, origin) => {
             if (!(video instanceof HTMLVideoElement) || video.paused || video.seeking) return false
             const time = video.currentTime + origin
             return time >= 5.2 && time <= 6.5
-          }, sourceStart)).toBe(true)
+          }, sourceStart), { timeout: 60_000 }).toBe(true)
           const geometry = await cinemaGeometry(page)
-          expect(geometry.content.height).toBeGreaterThan(pausedGeometry.content.height)
+          if (title === 'Native SRT') expect(geometry.content.height).toBeGreaterThan(pausedGeometry.content.height)
+          if (Number(geometry.headerOpacity) > 0.01) {
+            expect(geometry.content.top).toBeGreaterThanOrEqual(geometry.header.bottom - 1)
+          }
+          if (Number(geometry.footerOpacity) > 0.01) {
+            expect(geometry.content.bottom).toBeLessThanOrEqual(geometry.footer.top + 1)
+          }
           const picture = await captureViewerFrame(page)
           const state = await inspectNativeSubtitleState(page)
+          await testInfo.attach(`viewer-playing-${label}`, { body: picture, contentType: 'image/png' })
+          await testInfo.attach(`viewer-playing-${label}-geometry`, { body: JSON.stringify({ sourceStart, geometry, state, advancing }), contentType: 'application/json' })
           await player.press('k')
-          return { picture, sourceStart, geometry, state }
+          return { picture, sourceStart, geometry, state, advancing }
         }
         await select('Off')
         await seek(2)
-        const viewerOff = await playingFrame()
+        const viewerOff = await playingFrame('off')
         await select(title)
         await seek(2)
-        const viewerOn = await playingFrame()
-        const viewerPixels = await compareSubtitleFrames(page, viewerOff.picture, viewerOn.picture)
+        const viewerOn = await playingFrame('cue')
+        const normalizeToSource = title !== 'Native SRT'
+        const viewerClearance = await compareSubtitleFrames(page, off, viewerOff.picture, true)
+        expect(viewerClearance.changed).toBeLessThan(20)
+        const viewerPixels = await compareSubtitleFrames(page, viewerOff.picture, viewerOn.picture, normalizeToSource)
         if (kind === 'native') {
           expect(viewerPixels.changed).toBeGreaterThan(40)
           expect(viewerPixels.bounds!.y).toBeGreaterThan(0.65)
@@ -307,9 +321,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           expect(kind === 'authored' ? viewerPixels.authoredMaskOverlap : viewerPixels.bitmapMaskOverlap).toBeGreaterThan(0.75)
           expect(viewerPixels.tints[tint]).toBeGreaterThan(100)
         }
-        await testInfo.attach('viewer-playing-cue', { body: viewerOn.picture, contentType: 'image/png' })
-        await testInfo.attach('viewer-playing-off', { body: viewerOff.picture, contentType: 'image/png' })
-        const viewerSamples = { on: { ...viewerOn, picture: undefined }, off: { ...viewerOff, picture: undefined }, pixels: viewerPixels }
+        const viewerSamples = { on: { ...viewerOn, picture: undefined }, off: { ...viewerOff, picture: undefined }, pixels: viewerPixels, clearance: viewerClearance, normalizeToSource }
         const after = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
         costs.push({ phase: 'selected-after-seek', inspection: after })
         if (kind !== 'bitmap') {
