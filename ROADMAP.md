@@ -798,6 +798,8 @@ The signed Matroska HLS checks passed on Chromium 156.0.8078.80 with hls.js 1.7.
 
 Chromium passed the Cinema HLS SRT case after the snapshot decoder began accepting subtitle-capable destinations (`0dfbd68f9`). At source second 2 the player showed [NATIVE MARK 1](docs/verification/subtitles/chromium-hls-srt-on.png). [Off](docs/verification/subtitles/chromium-hls-srt-off.png) cleared it at the same position. The cue cleared at second 4 and returned after seeking back to second 2. The test also changed native size and background, selected the attached-font ASS track, and returned to SRT while retaining the same stream-copy video job.
 
+Three further Chromium HLS cases passed the same cue, clearance and seek checks. [WebVTT](docs/verification/subtitles/chromium-hls-webvtt-on.png) rendered native text. [ASS](docs/verification/subtitles/chromium-hls-ass-on.png) rendered the attached font’s yellow staircase and [SSA](docs/verification/subtitles/chromium-hls-ssa-on.png) its green staircase, both at their authored coordinates.
+
 The [coordinated video runtime](ui/web/src/features/catalog/components/VideoPlaybackRuntime.tsx) mounts the Cinema controls for every shipped web route. Qualification of the browser’s own caption menu remains open because no route exposes its native controls. The [qualification guide](docs-book/part-2-developer-guide/testing/subtitles.md) tracks this separately from visible Cinema captions and Safari native HLS.
 
 A lost admission response can strand an allocated producer without a browser
