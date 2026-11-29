@@ -101,7 +101,7 @@ test('chapters fold out as collapsible categories in the manual navigation', asy
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).toHaveAttribute('open', '');
   await expect(testingFold.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
-  expect(await testingFold.getByRole('link').count()).toBe(26);
+  await expect(testingFold.getByRole('link')).toHaveCount(27);
   await page.goto('/docs/developer-guide/architecture/overview/');
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).not.toHaveAttribute('open', '');
@@ -278,10 +278,10 @@ test('search results carry the label of the page they come from', async ({ page 
   await page.goto('/docs/');
   const input = page.getByRole('searchbox', { name: 'Search manuals' });
   const results = page.locator('#manual-search-results');
-  await input.fill('Selected video endpoint');
+  await input.fill('Source timestamp origin');
   const concepts = results.locator('li').filter({ has: page.locator('a[href="/concepts/"]') });
   await expect(concepts.locator('.search-context')).toHaveText('Concepts');
-  await expect(concepts.locator('a.search-section[href="/concepts/#selected-video-endpoint"]')).toBeVisible();
+  await expect(concepts.locator('a.search-section[href="/concepts/#source-timestamp-origin"]')).toBeVisible();
 
   await input.fill('scanning');
   await expect(results).toBeVisible();
