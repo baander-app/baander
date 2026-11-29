@@ -151,6 +151,65 @@ describe('output selection', () => {
     expect(mock.route).not.toHaveBeenCalled()
   })
 
+  it.each(['denied', 'unavailable'])('reconciles an in-flight route when a newer picker is %s', async outcome => {
+    let completeRoute!: () => void
+    mock.route.mockImplementationOnce(sink => new Promise(resolve => {
+      completeRoute = () => {
+        mock.sink = sink
+        resolve(true)
+      }
+    }))
+    mock.pick.mockResolvedValueOnce({ deviceId: 'headphones', label: 'Headphones' })
+    const firstSelection = chooseBrowserOutput()
+    await vi.waitFor(() => expect(mock.route).toHaveBeenCalledWith('headphones'))
+    if (outcome === 'denied') {
+      mock.pick.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+    } else {
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {} })
+    }
+    const deniedSelection = chooseBrowserOutput()
+    completeRoute()
+    await Promise.all([firstSelection, deniedSelection])
+
+    expect(mock.sink).toBe('headphones')
+    expect(useEqOutputsStore.getState().selectedOutput).toMatchObject({
+      kind: 'browser',
+      sinkId: 'headphones',
+    })
+    expect(useEqOutputsStore.getState().status).toContain(outcome === 'denied' ? 'not granted' : 'unavailable')
+  })
+
+  it.each(['principal', 'selection'])('does not reconcile a denied picker after a newer %s wins', async change => {
+    let completeRoute!: () => void
+    mock.route.mockImplementationOnce(sink => new Promise(resolve => {
+      completeRoute = () => {
+        mock.sink = sink
+        resolve(true)
+      }
+    }))
+    mock.pick.mockResolvedValueOnce({ deviceId: 'headphones', label: 'Headphones' })
+    const firstSelection = chooseBrowserOutput()
+    await vi.waitFor(() => expect(mock.route).toHaveBeenCalledWith('headphones'))
+    mock.pick.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+    const deniedSelection = chooseBrowserOutput()
+    await Promise.resolve()
+
+    let latestSelection: Promise<void> | undefined
+    if (change === 'principal') {
+      mock.principal = 'account-two'
+      useEqOutputsStore.getState().reset()
+    } else {
+      latestSelection = selectNamedOutput('manual:desk', 'Desk speakers')
+    }
+    completeRoute()
+    await Promise.all([firstSelection, deniedSelection, latestSelection])
+
+    expect(useEqOutputsStore.getState().selectedOutput).toEqual(change === 'principal'
+      ? null
+      : { key: 'manual:desk', label: 'Desk speakers', kind: 'manual' })
+    expect(useEqOutputsStore.getState().status).not.toContain('not granted')
+  })
+
   it('ignores a permission result after the principal changes', async () => {
     let complete!: (value: unknown) => void
     mock.pick.mockImplementation(() => new Promise(resolve => { complete = resolve }))

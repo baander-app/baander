@@ -71,13 +71,20 @@ export async function selectNamedOutput(key: string, label: string): Promise<voi
   await routeOutput({ key, label, kind: 'manual' }, isCurrent)
 }
 
+async function finishUnroutedSelection(isCurrent: () => boolean, status: string): Promise<void> {
+  await routing.catch(() => undefined)
+  if (!isCurrent()) return
+  recognizeCurrentOutput()
+  useEqOutputsStore.getState().setStatus(status)
+}
+
 /** Invoke directly from a click; browsers require transient user activation. */
 export async function chooseBrowserOutput(previousKey?: string): Promise<void> {
   const devices = navigator.mediaDevices as OutputPickerDevices | undefined
   useEqOutputsStore.getState().invalidate()
   const isCurrent = currentOperation()
   if (!devices?.selectAudioOutput) {
-    useEqOutputsStore.getState().setStatus(useEqOutputsStore.getState().availableOutputs.length
+    await finishUnroutedSelection(isCurrent, useEqOutputsStore.getState().availableOutputs.length
       ? 'Choose from the available audio outputs, or use a named output.'
       : 'Output selection is unavailable. Use a named output on the default route.')
     return
@@ -94,7 +101,7 @@ export async function chooseBrowserOutput(previousKey?: string): Promise<void> {
       kind: 'browser',
     }, isCurrent)
   } catch {
-    if (isCurrent()) useEqOutputsStore.getState().setStatus('Output permission was not granted. Use a named output on the default route.')
+    await finishUnroutedSelection(isCurrent, 'Output permission was not granted. Use a named output on the default route.')
   }
 }
 
