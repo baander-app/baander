@@ -15,29 +15,8 @@ interface SubtitleSeries {
   other: Episode
 }
 
-async function selectThisBrowser(page: Page) {
-  const current = (await authenticatedGet<{ data: { activeIncarnationId: string | null } }>(page, '/api/session/snapshot')).data
-  if (!current.activeIncarnationId) return
-  const selector = page.getByRole('button', { name: 'Playback destination', exact: true })
-  await selector.click()
-  const active = page.getByRole('menuitem', { name: 'This browser — Active', exact: true })
-  if (await active.count()) {
-    await page.keyboard.press('Escape')
-    return
-  }
-  const local = page.getByRole('menuitem', { name: 'This browser', exact: true })
-  await expect(local).toBeEnabled()
-  const transferred = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/session/transfer' && response.request().method() === 'POST',
-  )
-  await local.click()
-  expect((await transferred).status()).toBe(200)
-  await expect.poll(async () => (await authenticatedGet<{ data: { transfer: unknown } }>(page, '/api/session/snapshot')).data.transfer).toBeNull()
-}
-
 async function openEpisode(page: Page, episode: Episode): Promise<Locator> {
   await page.goto(`/tv/episodes/${episode.publicId}`)
-  await selectThisBrowser(page)
   await page.getByRole('button', { name: /^(Play|Resume)$/ }).click()
   const player = page.getByRole('dialog', { name: episode.name, exact: true })
   await expect(player).toBeVisible({ timeout: 60_000 })
@@ -56,9 +35,24 @@ async function openEpisode(page: Page, episode: Episode): Promise<Locator> {
 async function closeEpisode(page: Page, player: Locator) {
   await player.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(player).toBeHidden()
-  await expect.poll(async () => (await authenticatedGet<{
-    data: { observedState: string; desiredState: string }
-  }>(page, '/api/session/snapshot')).data).toMatchObject({ observedState: 'stopped', desiredState: 'stopped' })
+  const snapshot = async () => (await authenticatedGet<{ data: {
+    activeIncarnationId: string | null
+    selectedDestinationId: string | null
+    observedState: string
+    desiredState: string
+    revision: number
+  } }>(page, '/api/session/snapshot')).data
+  await expect.poll(snapshot).toMatchObject({ observedState: 'stopped', desiredState: 'stopped' })
+  const stopped = await snapshot()
+  await test.info().attach('stopped-playback-checkpoint', {
+    body: JSON.stringify(stopped), contentType: 'application/json',
+  })
+  // A real page unload reports the endpoint closed; Stop retains the selected destination.
+  await page.reload()
+  await expect.poll(async () => (await snapshot()).activeIncarnationId, { timeout: 30_000 }).toBeNull()
+  await test.info().attach('released-playback-checkpoint', {
+    body: JSON.stringify(await snapshot()), contentType: 'application/json',
+  })
 }
 
 async function selectSubtitle(page: Page, player: Locator, title: string) {
@@ -172,6 +166,7 @@ test('series intent survives devices, missing SDH, reordered streams and Off wit
     )
     await forced.click()
     expect((await forcedSaved).status()).toBe(200)
+    expect(await preference(scope.secondMember, first)).toMatchObject({ choice: null, effectiveTrackKey: null })
     const noForced = await openEpisode(scope.secondMember, first)
     await expect(noForced.getByRole('combobox', { name: 'Subtitles', exact: true })).toContainText('Off')
     expect(await preference(scope.secondMember, first)).toMatchObject({ choice: null, effectiveTrackKey: null })

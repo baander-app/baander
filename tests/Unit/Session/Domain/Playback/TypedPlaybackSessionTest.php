@@ -87,6 +87,7 @@ final class TypedPlaybackSessionTest extends TestCase
         $video = new PublicId();
         $selected = new PlaybackMedia('video', $video, selectedSubtitleKey: 's2', selectedSubtitleRevision: 'revision');
         $session->control('load', $selected, null, null, 42.0, PlaybackState::Paused);
+        $session->commitDestination(new Uuid(), new Uuid(), PlaybackState::Paused, 42.0);
         $restored = PlaybackMedia::fromArray($session->media()->toArray());
         self::assertSame('s2', $restored->selectedSubtitleKey);
         self::assertSame('revision', $restored->selectedSubtitleRevision);

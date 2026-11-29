@@ -148,6 +148,7 @@ final class ListeningSession
                 $position = 0.0;
             }
             if ($media->matches($this->state->media)
+                && ($action !== 'load' || ($this->state->activeIncarnationId !== null && $this->state->desiredState !== PlaybackState::Stopped))
                 && $media->viewing?->toArray() === $this->state->media?->viewing?->toArray()
                 && $media->selectedSubtitleKey === null && $this->state->media?->selectedSubtitleKey !== null
             ) {

@@ -22,6 +22,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaReadScope;
 use PHPUnit\Framework\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 
 final class SubtitleCoordinationTest extends TestCase
@@ -121,6 +122,50 @@ final class SubtitleCoordinationTest extends TestCase
             self::assertSame('s2', $commands[0]['payload']['media']['selectedSubtitleKey']);
             self::assertSame($supported, $commands[0]['payload']['subtitleRendererSupported']);
         }
+    }
+
+    /** @return iterable<string, array{string, string, ?string, ?string}> */
+    public static function resumedSelections(): iterable
+    {
+        yield 'stopped load resolves defaults again' => ['stopped', 'load', null, null];
+        yield 'released load resolves defaults again' => ['released', 'load', null, null];
+        yield 'live paused load retains selection' => ['live', 'load', null, 's2'];
+        yield 'stopped explicit Off survives load' => ['stopped', 'load', 'off', 'off'];
+        yield 'released explicit selection survives load' => ['released', 'load', 's2', 's2'];
+        yield 'released Play retains selection' => ['released', 'play', null, 's2'];
+        yield 'released Seek retains selection' => ['released', 'seek', null, 's2'];
+    }
+
+    #[DataProvider('resumedSelections')]
+    public function testOnlyFreshImplicitLoadsDiscardThePreviousSubtitle(string $state, string $action, ?string $incoming, ?string $expected): void
+    {
+        $owner = new Uuid();
+        $video = new PublicId();
+        $session = $this->session($owner, $video, new PlaybackMedia('video', $video, selectedSubtitleKey: 's2', selectedSubtitleRevision: 'source-revision'));
+        $target = $this->target(true);
+        $session->commitDestination(Uuid::fromString($target['id']), new Uuid(), PlaybackState::Paused, 42.0);
+        if ($state === 'stopped') {
+            $session->control('stop', null, null, null, null, null);
+        } elseif ($state === 'released') {
+            $session->releaseGoneIncarnation(releaseRunner: true, sourceStopped: true);
+        }
+        $store = $this->store($session);
+        $store->method('endpoint')->willReturn($target);
+        $service = $this->service($store, $this->createStub(PlaybackMediaAccessInterface::class), $owner, $video);
+        $input = ['requestId' => new Uuid()->toString(), 'expectedRevision' => $session->revision(), 'action' => $action];
+        if ($action === 'load') {
+            $input['media'] = ['kind' => 'video', 'publicId' => $video->toString()];
+            $input['desiredState'] = 'playing';
+            if ($incoming !== null) {
+                $input['media']['selectedSubtitleKey'] = $incoming;
+            }
+        } elseif ($action === 'seek') {
+            $input['position'] = 43.0;
+        }
+        $service->execute($owner, PlaybackOperation::Control, $input);
+        self::assertSame($expected, $session->media()?->selectedSubtitleKey);
+        self::assertSame($expected === 's2' ? 'source-revision' : null, $session->media()?->selectedSubtitleRevision);
+        self::assertSame($action === 'seek' ? 43.0 : 42.0, $session->getPosition());
     }
 
     private function session(Uuid $owner, PublicId $video, ?PlaybackMedia $media = null): ListeningSession
