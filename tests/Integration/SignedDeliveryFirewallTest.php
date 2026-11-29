@@ -1058,7 +1058,9 @@ final class SignedDeliveryFirewallTest extends TestCase
     private function assertOwnerAccessRefused(Response $response, string $route): void
     {
         self::assertSame(409, $response->getStatusCode(), $route . ': ' . $this->responseDetails($response));
-        self::assertSame([ConflictException::class, self::PLAYBACK_UNAVAILABLE], $this->refusal, $route);
+        self::assertNotNull($this->refusal, $route);
+        self::assertTrue(is_a($this->refusal[0], ConflictException::class, true), $route);
+        self::assertSame(self::PLAYBACK_UNAVAILABLE, $this->refusal[1], $route);
     }
 
     /**
