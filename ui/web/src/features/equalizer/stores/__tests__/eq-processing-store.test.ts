@@ -372,7 +372,8 @@ describe('custom loudness targets', () => {
     expect(mockProcessor.setNormalization).toHaveBeenLastCalledWith(true, -20.5)
   })
 
-  it('restores a locally persisted custom target', async () => {
+  it('restores a legacy custom target when no newer working settings exist', async () => {
+    localStorage.removeItem('baander-eq-processing:working:anonymous')
     localStorage.setItem('baander-eq-processing', JSON.stringify({ state: { targetLufs: -20.5 }, version: 1 }))
     await useEqProcessingStore.persist.rehydrate()
     expect(useEqProcessingStore.getState().targetLufs).toBe(-20.5)
@@ -380,7 +381,7 @@ describe('custom loudness targets', () => {
 
   it.each(['null', '"-20.5"', '1e400', '-1e400'])('keeps the current target when local storage contains %s', async (target) => {
     useEqProcessingStore.getState().setTargetLufs(-20.5)
-    localStorage.setItem('baander-eq-processing', `{"state":{"targetLufs":${target}},"version":1}`)
+    localStorage.setItem('baander-eq-processing:working:anonymous', `{"state":{"targetLufs":${target}},"version":1}`)
     await useEqProcessingStore.persist.rehydrate()
     expect(useEqProcessingStore.getState().targetLufs).toBe(-20.5)
   })

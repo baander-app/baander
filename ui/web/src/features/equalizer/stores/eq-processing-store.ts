@@ -1,5 +1,5 @@
 import { withNoopGuard } from '@/shared/stores/with-noop-guard'
-import { createSelectiveJSONStorage } from '@/shared/stores/persistence'
+import { createEqWorkingStorage } from '../eq-working-storage'
 import { withStoreDebug } from '@/shared/stores/debug'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -242,7 +242,7 @@ export const useEqProcessingStore = create<EqProcessingState>()(
     })),
     {
       name: 'baander-eq-processing',
-      storage: createSelectiveJSONStorage(),
+      storage: createEqWorkingStorage(),
       version: 1,
       merge: (persistedState, currentState) => {
         const restored = persistedState as Partial<EqProcessingSettings> | null

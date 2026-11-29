@@ -21,6 +21,7 @@ import { drainPendingLogouts, recordLogout, sendLogoutOnce } from '@/features/au
 import { REFRESH_BUDGET_MS } from '@/shared/auth/refresh-budget'
 import { createLogger } from '@/shared/lib/logger'
 import { synchronizeOwnership } from '@/shared/live/ownership'
+import { setEqStorageAccount } from '@/features/equalizer/eq-working-storage'
 
 export interface User {
   email: string
@@ -338,6 +339,7 @@ export const useAuthStore = create<AuthState>()(withStoreDebug('auth.auth', with
 })))
 
 useAuthStore.subscribe((state) => {
+  setEqStorageAccount(state.isAuthenticated ? state.user?.publicId ?? null : null)
   synchronizeOwnership(state.isAuthenticated ? state.principalSessionId : null)
 })
 
