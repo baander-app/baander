@@ -119,6 +119,9 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertSame($tracks[2]['listingRevision'], $inventory->resolve($id, $scope, $key)->listingRevision);
         self::assertSame($tracks[0]['listingRevision'], $inventory->resolve($id, $scope, 's2')->listingRevision);
         self::assertSame($row['relativePath'], $inventory->resolve($id, $scope, $key)->relativePath);
+        self::assertSame($row['path'], $inventory->resolve($id, $scope, $key)->resolvedPath);
+        self::assertArrayNotHasKey('resolvedPath', $tracks[2]);
+        self::assertArrayNotHasKey('relativePath', $tracks[2]);
         $sidecarPath = $row['path'];
         $modifiedAt = filemtime($sidecarPath);
         file_put_contents($sidecarPath, 'second');

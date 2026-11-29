@@ -163,6 +163,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     sourceFingerprint: $sourceObservation['fingerprint'],
                     sidecarContentDigest: $digest,
                     sourceRevision: $sourceRevision,
+                    resolvedPath: $path,
                 ),
             ];
         }

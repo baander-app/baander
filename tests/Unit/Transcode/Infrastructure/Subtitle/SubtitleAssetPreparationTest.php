@@ -7,6 +7,19 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Subtitle;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Library\Domain\Model\Library;
+use App\Library\Domain\Repository\LibraryRepositoryInterface;
+use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
+use App\Library\Domain\ValueObject\LibrarySlug;
+use App\Library\Domain\ValueObject\LibraryPath;
+use App\Library\Domain\ValueObject\LibraryType;
+use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
+use App\Library\Infrastructure\Filesystem\MediaFileGuard;
+use App\Shared\Domain\ValueObject\FilesystemType;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Clock\MockClock;
+use Psr\Log\NullLogger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
@@ -146,6 +159,7 @@ final class SubtitleAssetPreparationTest extends TestCase
             'srt-revision',
             libraryId: $base->libraryId,
             relativePath: 'movie.en.srt',
+            resolvedPath: $base->resolvedPath,
         );
         $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
         self::assertNull($preparation->prepare($asset));
@@ -229,6 +243,7 @@ final class SubtitleAssetPreparationTest extends TestCase
                 'revision-' . $index,
                 libraryId: $base->libraryId,
                 relativePath: 'movie.en.vtt',
+                resolvedPath: $base->resolvedPath,
             );
             self::assertNull($preparation->prepare($asset));
         }
@@ -246,6 +261,7 @@ final class SubtitleAssetPreparationTest extends TestCase
             'authorized-A',
             libraryId: $base->libraryId,
             relativePath: $base->relativePath,
+            resolvedPath: $base->resolvedPath,
             sourceFingerprint: SubtitleAssetPreparation::fingerprint($base->source->filePath),
             sidecarContentDigest: hash('sha256', "WEBVTT\n\nA\n"),
         );
@@ -399,6 +415,102 @@ final class SubtitleAssetPreparationTest extends TestCase
         self::assertStringContainsString('00:05.000 --> 00:07.000', $contents);
     }
 
+    public function testNestedSidecarUsesResolvedPathThroughTheActualLibraryReader(): void
+    {
+        $root = $this->directory . '/library';
+        mkdir($root . '/Nested', 0700, true);
+        $path = $root . '/Nested/movie.en.vtt';
+        $contents = "WEBVTT\n\n00:01.000 --> 00:03.000\nLibrary cue\n";
+        file_put_contents($path, $contents);
+        $base = $this->asset();
+        $asset = new VideoSubtitleAsset(
+            $base->source,
+            $base->key,
+            'webvtt',
+            'sidecar',
+            'library-revision',
+            libraryId: $base->libraryId,
+            relativePath: 'Nested/movie.en.vtt',
+            sidecarContentDigest: hash('sha256', $contents),
+            resolvedPath: $path,
+        );
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $preparation = new SubtitleAssetPreparation($bus, $this->actualLibraryFiles($root), $this->directory . '/cache');
+        self::assertNull($preparation->prepare($asset));
+        self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
+        new SubtitleAssetWorker()->handle($command->payload);
+        $result = $preparation->prepare($asset);
+        self::assertNotNull($result);
+        self::assertSame($contents, file_get_contents($result));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function escapingSidecars(): iterable
+    {
+        yield 'parent escape' => ['parent'];
+        yield 'symlink escape' => ['symlink'];
+    }
+
+    #[DataProvider('escapingSidecars')]
+    public function testResolvedSidecarStillCannotEscapeTheLibraryBoundary(string $kind): void
+    {
+        $root = $this->directory . '/library';
+        mkdir($root, 0700);
+        $outside = $this->directory . '/outside.vtt';
+        file_put_contents($outside, "WEBVTT\n\n");
+        $path = $root . '/../outside.vtt';
+        if ($kind === 'symlink') {
+            $path = $root . '/movie.en.vtt';
+            symlink($outside, $path);
+        }
+        $base = $this->asset();
+        $asset = new VideoSubtitleAsset(
+            $base->source,
+            $base->key,
+            'webvtt',
+            'sidecar',
+            'library-revision',
+            libraryId: $base->libraryId,
+            relativePath: 'movie.en.vtt',
+            resolvedPath: $path,
+        );
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $preparation = new SubtitleAssetPreparation($bus, $this->actualLibraryFiles($root), $this->directory . '/cache');
+        try {
+            $preparation->prepare($asset);
+            self::fail('An outside sidecar crossed the library boundary.');
+        } catch (\RuntimeException) {
+            self::assertSame([], glob($this->directory . '/cache/*/*.input-*'));
+            self::assertSame([], glob($this->directory . '/cache/*/*.pending'));
+        }
+    }
+
+    private function actualLibraryFiles(string $root): LibraryMediaFiles
+    {
+        $libraries = $this->createStub(LibraryRepositoryInterface::class);
+        $libraries->method('findByUuid')->willReturn(Library::create(
+            'Subtitle library',
+            new LibrarySlug('subtitle-library'),
+            new LibraryPath($root),
+            LibraryType::Movie,
+            FilesystemType::Local,
+        ));
+        return new LibraryMediaFiles(
+            $libraries,
+            $this->createStub(LibraryFileIndexRepositoryInterface::class),
+            new MediaFileGuard(),
+            $this->createStub(EntityManagerInterface::class),
+            new MockClock(),
+            new NullLogger(),
+        );
+    }
+
     private function asset(string $revision = 'revision'): VideoSubtitleAsset
     {
         $source = new VideoSourceMetadata(
@@ -446,6 +558,7 @@ final class SubtitleAssetPreparationTest extends TestCase
             $revision,
             libraryId: new Uuid(),
             relativePath: 'movie.en.vtt',
+            resolvedPath: $this->directory . '/movie.en.vtt',
         );
     }
 }

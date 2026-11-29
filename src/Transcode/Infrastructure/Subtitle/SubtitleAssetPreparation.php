@@ -85,10 +85,10 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
             $source = $asset->source->filePath;
             $sidecar = $asset->sourceKind === 'sidecar';
             if ($sidecar) {
-                if ($asset->libraryId === null || $asset->relativePath === null) {
+                if ($asset->libraryId === null || $asset->resolvedPath === null) {
                     throw new \RuntimeException('Subtitle placement is unavailable.');
                 }
-                $contents = $this->files->readSidecar($asset->libraryId, $asset->relativePath, self::MAX_BYTES);
+                $contents = $this->files->readSidecar($asset->libraryId, $asset->resolvedPath, self::MAX_BYTES);
                 if ($contents === null) {
                     throw new \RuntimeException('Subtitle sidecar exceeds its limit or is unavailable.');
                 }
