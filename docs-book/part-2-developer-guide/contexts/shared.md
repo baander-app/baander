@@ -154,7 +154,7 @@ Connection management and configuration for all Redis-backed features: caching, 
 
 ## Settings
 
-Baander has one settings mechanism for both server-wide settings (system scope) and per-user settings (user scope). Each setting is described by a definition that the owning context contributes. The definitions drive validation, the admin settings page, the API and the CLI, so a new setting needs no endpoint, command or form of its own. Shared holds the definitions, the registry, the parser and the system settings store; UserPreference holds the user settings store (see [UserPreference](user-preference.md#user-settings)).
+Baander has one settings mechanism for both server-wide settings (system scope) and per-user settings (user scope). Each setting is described by a definition that the owning context contributes. Generic definitions drive validation and discovery in the admin settings page, API, and CLI. A feature-managed user setting uses its feature’s endpoints and authorization rules. Shared holds the definitions, registry, parser, and system settings store. UserPreference owns the [user settings store](user-preference.md#user-settings).
 
 ### Definitions
 
@@ -163,15 +163,17 @@ Baander has one settings mechanism for both server-wide settings (system scope) 
 | Field | Meaning |
 |-------|---------|
 | `key` | Dot-separated lowercase words, for example `transcode.max_bitrate` |
-| `type` | `SettingValueType`: `Boolean`, `Integer`, `Enum` or `String` |
+| `type` | `SettingValueType`: `Boolean`, `Integer`, `Enum`, `String`, or `Document` for a feature-managed user setting |
 | `scope` | `SettingScope`: `System` or `User` |
 | `label`, `description`, `group` | What the admin settings page shows; settings are grouped by `group` |
-| `default` | Required, and must be an allowed value, unless the definition has a `fallbackKey` |
+| `default` | A scalar default must be an allowed value unless the definition follows a `fallbackKey`. A document has no default |
 | `allowedValues`, `valueLabels` | Enum only: the allowed values, all strings or all integers, and an optional display label for each |
 | `min`, `max` | Integer only: optional bounds |
-| `editRole` | `ROLE_SUPER_ADMIN` (default) or `ROLE_USER`. A user setting with `ROLE_USER` is one users may change themselves; administrators may change every user setting |
+| `minLength`, `maxLength` | String only. Optional length bounds measured in UTF-8 code points |
+| `editRole` | `ROLE_SUPER_ADMIN` (default) or `ROLE_USER`. A generic user setting with `ROLE_USER` allows self-editing. Super admins can change generic user settings |
 | `userVisible` | System only. Marks a system setting that user settings may follow. No endpoint serves system settings to users; a user sees one only as the `resetValue` of a user setting that follows it, and the registry refuses a fallback that is not user-visible |
 | `enforced` | `true` (default) when the server acts on the setting. Declare `false` while the setting is defined but nothing reads it yet: the admin page shows a **Not yet enforced** badge and `app:settings:list` shows `not yet` |
+| `featureManaged` | User only. The owning feature exposes the setting through its own entry points |
 | `fallbackKey` | User only. The system setting this user setting follows; the user setting then has no default of its own, and its default is that system setting's current value |
 
 `SupportedLanguages` lists the email languages with their native names. `i18n.default_language` and the user setting `language` both take their allowed values from it.
@@ -180,7 +182,7 @@ Baander has one settings mechanism for both server-wide settings (system scope) 
 
 A context contributes definitions through a class implementing `SettingDefinitionProviderInterface` (`Application/Port/`). Autoconfiguration tags every implementation `baander.setting_definition_provider`, and `SettingDefinitionRegistry` collects them on first use. The registry rejects a key defined twice, and a `fallbackKey` that does not name a system setting of the same type, with `LogicException`.
 
-`SettingValueParser` is the only path from input to a typed value, so the API and the CLI cannot drift. It accepts a CLI string or a decoded JSON value: `true`/`false` or the strings `"true"`/`"false"` for a boolean, an integer or a string of digits for an integer or an integer enum, and a string for a string enum or a string setting. It then checks the value against the definition and returns either the typed value or a `SettingViolation` describing what is allowed.
+`SettingValueParser` validates inputs to the generic settings API and CLI. It accepts a CLI string or a decoded JSON value: `true`/`false` or the strings `"true"`/`"false"` for a boolean, an integer or a string of digits for an integer or an integer enum, and a string for a string enum or a string setting. It then checks the value against the definition and returns either the typed value or a `SettingViolation` describing what is allowed.
 
 System settings live in `system_settings` (`key text` primary key, `value jsonb`, `updated_at timestamptz`). A row exists only for a value someone set. `SystemSettingRepository` implements `SystemSettingStoreInterface` with DBAL queries rather than the ORM identity map, so a long-running worker sees an administrator's change on its next read; `SystemSettingEntity` is a read-only schema mapping. `SystemSettings` implements `SystemSettingsPortInterface::get()`, which returns the stored value while the definition allows it and the default otherwise. Its `entries()` and `entry()` also report the stored value and whether it is still valid, for the admin API and the CLI.
 
@@ -193,7 +195,7 @@ System settings live in `system_settings` (`key text` primary key, `value jsonb`
 | Endpoint | Command | Purpose |
 |----------|---------|---------|
 | `GET /api/admin/settings` | `app:settings:list`, `app:settings:get` | System settings with effective value, stored value and validity |
-| `GET /api/admin/settings/definitions` | `app:settings:definitions` (`SettingsDefinitionsCommand`) | Every definition, system and user, as the admin page renders them |
+| `GET /api/admin/settings/definitions` | `app:settings:definitions` (`SettingsDefinitionsCommand`) | Generic system and user definitions as the admin page renders them |
 | `PATCH /api/admin/settings` | `app:settings:set` | Validate all, then write; `422` with per-key messages |
 | `DELETE /api/admin/settings/{key}` | `app:settings:reset` | Reset to the default; `404` for an unknown key |
 
@@ -207,7 +209,7 @@ The user settings endpoints are in [UserPreference](user-preference.md#user-sett
 4. If the definition lands before the code that acts on it, declare `enforced: false`, and remove that argument once the setting is honored, so the admin page and the CLI tell the truth.
 5. If another context must name the key constant, the provider has to be reachable through a contract Deptrac layer. `TranscodeSettingDefinitions` is in the `Transcode Audio Rendition Contract` layer so that Media can read `transcode.enabled` and `transcode.max_bitrate`.
 
-The setting then appears on the admin settings page and in `/api/admin/settings` and `app:settings:*` (system scope), or in `/api/user/settings`, the admin user settings endpoints and `app:user:setting` (user scope). The web **Settings** page does not render user settings from definitions; a new user-editable setting needs its own control there, as the email language has.
+A generic setting then appears on the admin settings page and in `/api/admin/settings` and `app:settings:*` (system scope), or in `/api/user/settings`, the admin user settings endpoints and `app:user:setting` (user scope). The web **Settings** page does not render user settings from definitions; a new user-editable setting needs its own control there, as the email language has.
 
 ### Adding an email language
 

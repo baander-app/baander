@@ -1404,6 +1404,10 @@ A known interval or source for which log collection cannot establish completenes
 
 An immutable sequence of literal keys and nonnegative indexes used to read a configuration value. `Baander\Core\Configuration\ConfigPath` builds these paths and reads values or strict integers; the owning context defines setting names, validation and defaults. A missing key differs from a present `null`, dots inside keys are literal, and diagnostics omit values.
 
+### Feature-managed user setting
+
+A per-user choice described by a `SettingDefinition`. The owning feature's endpoints control who reads and writes it. Appearance settings save scalar values. Audio, layout, and player preferences each save a document with its own version history. [AccountPreferenceDefinitions](src/UserPreference/Application/Settings/AccountPreferenceDefinitions.php).
+
 ## API documentation
 
 ### Native OpenAPI export

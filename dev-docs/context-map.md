@@ -210,8 +210,8 @@ graph TD
 | **Responsibility** | Per-user UI and playback preferences and the per-user settings store. Manages accent color, sidebar configuration, audio/layout/player preferences (versioned with history and rollback), EQ device profiles, theme mood, and user settings such as the email language. |
 | **Namespace** | `App\UserPreference` |
 | **Aggregates** | `SidebarConfig` |
-| **Repositories** | Doctrine repository per preference entity |
-| **Ports** | `AccentColorPortInterface`, `SidebarConfigPortInterface`, `AudioPreferencesPortInterface`, `LayoutPreferencesPortInterface`, `PlayerPreferencesPortInterface`, `PreferenceWriterPortInterface`, `EqDeviceProfilePortInterface`, `ThemeMoodPortInterface`, `UserSettingStoreInterface`, `UserSettingsContractInterface` (published contract) |
+| **Repositories** | `UserSettingRepository` for account-wide settings and `PreferenceHistoryDoctrineRepository` for revision history. Sidebar and EQ have dedicated stores |
+| **Ports** | `AccentColorPortInterface`, `SidebarConfigPortInterface`, `AudioPreferencesPortInterface`, `LayoutPreferencesPortInterface`, `PlayerPreferencesPortInterface`, `VersionedPreferenceStoreInterface`, `EqDeviceProfilePortInterface`, `ThemeMoodPortInterface`, `UserSettingStoreInterface`, `UserSettingsContractInterface` (published contract) |
 | **Events** | None |
 | **Value Objects** | `SidebarItem`, `SidebarItemType` |
 

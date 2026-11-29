@@ -20,7 +20,7 @@ The admin panel, the CLI and the API change settings through the same validation
 | Method | Path | Role | Purpose |
 |--------|------|------|---------|
 | `GET` | `/api/admin/settings` | `ROLE_ADMIN` | Every server setting with its current value, its stored value and whether the stored value is still allowed |
-| `GET` | `/api/admin/settings/definitions` | `ROLE_ADMIN` | The definition of every setting, server and per-user: type, allowed values with labels, default, group and whether it is enforced |
+| `GET` | `/api/admin/settings/definitions` | `ROLE_ADMIN` | Generic server and per-user definitions with type, allowed values and labels, default, group, and enforcement status |
 | `PATCH` | `/api/admin/settings` | `ROLE_SUPER_ADMIN` | Change settings; the body is `{"settings": {"<key>": <value>, …}}` |
 | `DELETE` | `/api/admin/settings/{key}` | `ROLE_SUPER_ADMIN` | Reset a setting to its default |
 
@@ -91,17 +91,17 @@ Each language must have a translation of every authentication and notification m
 
 ### User settings
 
-A user setting is a per-user value with the same kind of definition as a server setting. The `user_settings` table holds a row only for an explicit choice; a user without one gets the setting's default, or, for a setting that follows a server setting, that server setting's current value. `language` is currently the only user setting, and it follows `i18n.default_language`.
+Baander stores a choice when a user saves a setting. A generic setting without a saved choice uses its default. For example, the email setting `language` follows `i18n.default_language`. The generic settings tools also manage video playback choices such as autoplay and subtitle language. The appearance, audio, player, and layout controls manage their own preferences. [UserPreference settings](../../part-2-developer-guide/contexts/user-preference.md#user-settings).
 
 Signed-in users read and change their own settings through these endpoints:
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/api/user/settings` | Every user setting with the user's choice, the value Baander uses, the value after a reset, and where the value comes from |
+| `GET` | `/api/user/settings` | Every generic user setting with the user's choice, the value Baander uses, the value after a reset, and where the value comes from |
 | `PUT` | `/api/user/settings/{key}` | Store a choice; the body is `{"value": <value>}` |
 | `DELETE` | `/api/user/settings/{key}` | Remove the choice, so the setting follows its default |
 
 An unknown key gets `404`, a setting the user may not change gets `403`, and an invalid value gets `422` and stores nothing. Users never read server settings directly; the value after a reset is how the **Language** control learns the current server default. A stored choice that is no longer allowed is presented to the user as no choice.
 
-Administrators read and change a user's settings through the admin API and the CLI; see [User settings](../administration/user-management.md#user-settings).
+Administrators read and change a user's generic settings through the admin API and the CLI; see [User settings](../administration/user-management.md#user-settings).
 

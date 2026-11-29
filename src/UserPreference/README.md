@@ -7,9 +7,9 @@ Per-user UI and playback preferences (accent color, sidebar configuration, audio
 
 ## Concepts
 
-The `SidebarConfig` aggregate stores a user's sidebar layout as an ordered list of `SidebarItem` models. `SidebarItemType` value object distinguishes item types. The accent color and theme mood are stored directly without a domain model: `AccentColorRepositoryInterface` and `ThemeMoodRepositoryInterface` persist them. Audio, layout and player preferences are versioned JSON payloads: `VersionedPreferencesWriter` saves them with optimistic locking and appends each version to `preference_history`, which rollback reads. `EqDeviceProfile` holds a user's named EQ profiles.
+The `SidebarConfig` aggregate stores a user's sidebar layout as an ordered list of `SidebarItem` models. `SidebarItemType` value object distinguishes item types. Accent color and theme mood use scalar settings. Audio, layout, and player each use one versioned setting. `UserSettingRepository` checks the expected version and commits the payload with its `preference_history` entry. `EqDeviceProfile` holds a user's named EQ profiles.
 
-User settings are scalar values described by Shared `SettingDefinition`s with user scope. `user_settings` holds one row per explicit choice, keyed by `(user_id, key)`. `UserSettingsReader` combines a stored choice with its definition into the effective value, the value after a reset (a system setting's current value for a setting that follows one) and its source. [LanguageSettingDefinitions](Application/Settings/LanguageSettingDefinitions.php) defines `language`, which follows `i18n.default_language`. [VideoSettingDefinitions](Application/Settings/VideoSettingDefinitions.php) defines episode autoplay, automatic intro skipping, subtitle language and forced-only subtitle mode. Both setting stores are read through DBAL, so a long-running worker sees fresh values.
+Shared `SettingDefinition`s describe user settings. `user_settings` holds one row per explicit choice, keyed by `(user_id, key)`. `UserSettingsReader` combines a stored choice with its definition into the effective value, the value after a reset (a system setting's current value for a setting that follows one) and its source. [LanguageSettingDefinitions](Application/Settings/LanguageSettingDefinitions.php) defines `language`, which follows `i18n.default_language`. [VideoSettingDefinitions](Application/Settings/VideoSettingDefinitions.php) defines episode autoplay, automatic intro skipping, subtitle language and forced-only subtitle mode. [AccountPreferenceDefinitions](Application/Settings/AccountPreferenceDefinitions.php) defines the five settings managed by the appearance and versioned preference endpoints. DBAL reads give long-running workers the latest committed values.
 
 Series subtitle choices are separate from account defaults. [SubtitlePreferences](Application/Service/SubtitlePreferences.php) authorizes the episode and video, then saves the selected track's language and characteristics or explicit Off for that member and series. [SubtitleResolver](Domain/Service/SubtitleResolver.php) returns the remembered choice separately from the effective episode track; a temporary same-language substitute leaves the saved SDH choice intact. [SeriesSubtitlePreferenceRepository](Infrastructure/Doctrine/Repository/SeriesSubtitlePreferenceRepository.php) checks versions and retains a versioned reset row so a stale device cannot overwrite a newer choice.
 
@@ -26,9 +26,9 @@ Every controller is scoped to the signed-in user. The preference controllers res
 | `LayoutPreferencesPortInterface` | Versioned layout preferences, history and rollback |
 | `PlayerPreferencesPortInterface` | Versioned player preferences, history and rollback |
 | [SubtitlePreferencesPortInterface](Application/Port/SubtitlePreferencesPortInterface.php) | Authorized subtitle resolution and version-checked series choices; returns remembered intent and the effective episode track |
-| `PreferenceWriterPortInterface` | Optimistic-locking save shared by the three versioned preferences |
+| `VersionedPreferenceStoreInterface` | Read and save versioned rows of `user_settings` |
 | `EqDeviceProfilePortInterface` | EQ device profile CRUD and activation |
-| `UserSettingStoreInterface` | Rows of `user_settings` |
+| `UserSettingStoreInterface` | Scalar rows of `user_settings` |
 | `UserSettingsContractInterface` | Published contract (`UserPreference Settings Contract` Deptrac layer, with `UserSettingView`): email language resolution and seeding, and administrator reads and writes of a user's settings |
 
 ## Events
@@ -47,4 +47,4 @@ None.
 
 ## Notes
 
-Theme mood and accent color are meant to move onto user settings first; the versioned payloads follow only if the store gains versioning, and sidebar configuration and EQ profiles stay aggregates. The [UserPreference guide](../../docs-book/part-2-developer-guide/contexts/user-preference.md#moving-preferences-onto-user-settings) gives the reasons.
+The versioned preference APIs retain history and rollback on the shared store. See the [UserPreference guide](../../docs-book/part-2-developer-guide/contexts/user-preference.md#versioned-save-pattern).

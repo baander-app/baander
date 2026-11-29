@@ -2,7 +2,7 @@
 
 `src/UserPreference/` manages per-user UI and playback preferences: accent color, sidebar configuration, audio equalizer profiles, layout preferences, player preferences, and theme mood. These are lightweight settings that control frontend appearance and playback behavior, stored per-user. The context also owns the per-user half of the [settings mechanism](shared.md#settings): the `user_settings` store, the user settings API, and the contract through which other contexts read and change a user's settings.
 
-The preference subsystems do not use CQRS: their controllers call port interfaces directly for both reads and writes. User settings are written through `SetUserSettingCommand` and `ResetUserSettingCommand` and read through `UserSettingsReader`.
+The preference subsystems do not use CQRS: their controllers call port interfaces directly for both reads and writes. Generic user settings are written through `SetUserSettingCommand` and `ResetUserSettingCommand` and read through `UserSettingsReader`.
 
 ## Subsystems
 
@@ -10,7 +10,7 @@ The context contains the following preference subsystems and the user settings s
 
 | Subsystem | Purpose | Versioned |
 |-----------|---------|-----------|
-| AccentColor | UI accent color, any string of up to 32 characters (default `violet`) | No |
+| AccentColor | UI accent color, a nonempty string of up to 32 characters (default `violet`) | No |
 | SidebarConfig | Per-media-type sidebar section ordering and visibility | No |
 | AudioPreferences | Ten-band EQ and preset, compressor, master gain, loudness normalization, stereo width, crossfeed, loudness contour, effect chain order and visualizer mode | Yes (history + rollback) |
 | LayoutPreferences | Sidebar mode (`compact` or `expanded`) and active tab | Yes (history + rollback) |
@@ -18,7 +18,7 @@ The context contains the following preference subsystems and the user settings s
 | EqDeviceProfile | Named account EQ profiles | Edit revision, without rollback history |
 | EqOutputAssignment | A profile assigned to one output of one registered playback device | No |
 | ThemeMood | UI theme mood: `dark`, `warm`, `cool` or `balanced` (default `dark`) | No |
-| UserSettings | Scalar per-user settings declared by setting definitions; currently the email language | No |
+| UserSettings | Generic settings for email language and video playback | No |
 
 ## Ports
 
@@ -29,11 +29,11 @@ The context contains the following preference subsystems and the user settings s
 | `AudioPreferencesPortInterface` | Get, save (versioned), get history, and rollback audio preferences |
 | `LayoutPreferencesPortInterface` | Get, save (versioned), get history, and rollback layout preferences |
 | `PlayerPreferencesPortInterface` | Get, save (versioned), get history, and rollback player preferences |
-| `PreferenceWriterPortInterface` | Versioned write shared by the audio, layout and player adapters |
+| `VersionedPreferenceStoreInterface` | Read and save versioned audio, layout, and player settings |
 | `EqDeviceProfilePortInterface` | CRUD + activate account EQ profiles |
 | `EqOutputAssignmentPortInterface` | CRUD for account-owned device output assignments |
 | `ThemeMoodPortInterface` | Get and set theme mood |
-| `UserSettingStoreInterface` | Read, save and delete rows of `user_settings` |
+| `UserSettingStoreInterface` | Read, save, and delete scalar choices in `user_settings` |
 | `UserSettingsContractInterface` | Published contract for other contexts: resolve a user's email language, seed it at registration, and read, set and reset a user's settings for administrators |
 
 ## API Endpoints
@@ -194,34 +194,34 @@ coverage are described in [Web Audio Testing](../testing/web-audio-testing.md#si
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/api/user/settings` | Every user setting with the user's `choice`, the effective `value`, the `resetValue`, the `source` (`user`, `server_default` or `default`), whether it is `editable`, and its definition |
+| GET | `/api/user/settings` | Every generic user setting with the user's `choice`, the effective `value`, the `resetValue`, the `source` (`user`, `server_default` or `default`), whether it is `editable`, and its definition |
 | PUT | `/api/user/settings/{key}` | Store a choice; the body is `{"value": …}` |
 | DELETE | `/api/user/settings/{key}` | Remove the choice |
 
-An unknown key is `404`. A key that names a system setting, or a user setting whose `editRole` is not `ROLE_USER`, is `403`. An invalid value is `422` with the violation under the key, and nothing is stored. The controller identifies the user through Auth's `AuthenticatedUserIdentityInterface`; the older controllers cast to `SecurityUser`.
+An unknown or feature-managed key is `404`. A key that names a system setting, or a user setting whose `editRole` is not `ROLE_USER`, is `403`. An invalid value is `422` with the violation under the key, and nothing is stored. The controller identifies the user through Auth's `AuthenticatedUserIdentityInterface`; the older controllers cast to `SecurityUser`.
 
-Administrators reach the same store through Auth's endpoints under `/api/admin/users/{publicId}/settings` and `app:user:setting`, which call the settings contract (see [Auth](auth-inventory.md#admin--user-settings)).
+Administrators manage generic user settings through Auth's endpoints under `/api/admin/users/{publicId}/settings` and `app:user:setting`, which call the settings contract (see [Auth](auth-inventory.md#admin--user-settings)).
 
 ## Versioned Save Pattern
 
-Audio, Layout, and Player preferences support versioned saves with history and rollback. The `PUT` body is `{"payload": {...}, "version": n}`, where `version` is the version the client last read; a first save sends `0`. `VersionedPreferencesWriter` applies optimistic locking in one transaction: a first save inserts version 1, and a later save updates the row only if its version still equals the expected one, then increments it. Every successful save also appends the payload to `preference_history`. If the expected version is stale, the writer throws `PreferenceVersionConflict`, and the controller answers `409` with the `currentVersion`.
+Audio, layout, and player preferences support versioned saves with history and rollback. The `PUT` body is `{"payload": {...}, "version": n}`. The client sends the last version it read or `0` for a first save. `UserSettingRepository` inserts version 1 on the first save and advances a saved version only when the row matches the expected version. The same transaction appends the payload to `preference_history`. When another save has advanced the version, the controller answers `409` with the `currentVersion`. [UserSettingRepository](../../../src/UserPreference/Infrastructure/Doctrine/UserSettingRepository.php).
 
 ```
 GET  .../history    →  [{version: 3, payload: {...}}, {version: 2, ...}, ...]
 POST .../rollback   →  {version: 2}  →  saves version 2's payload as a new version
 ```
 
-Rollback reads the payload from history and saves it through the same writer, so it produces a new version rather than rewinding the counter.
+Rollback loads the historical payload and saves it as the next version. [VersionedPreferencesAdapter](../../../src/UserPreference/Infrastructure/VersionedPreferencesAdapter.php).
 
 ## User Settings
 
-A user setting is a scalar value, typed and validated by a `SettingDefinition` with `SettingScope::User` from the Shared [setting definition registry](shared.md#settings). UserPreference contributes its own definitions through `LanguageSettingDefinitions`; currently the only one is `language`.
+A user setting has a `SettingDefinition` with `SettingScope::User` in the Shared [setting definition registry](shared.md#settings). `LanguageSettingDefinitions` and `VideoSettingDefinitions` contribute the scalar settings for email language and video playback. `AccountPreferenceDefinitions` contributes the settings that the appearance and versioned preference endpoints manage. [UserPreference settings providers](../../../src/UserPreference/Application/Settings).
 
 ### Storage
 
-`user_settings` has `user_id` (foreign key to `users`, `ON DELETE CASCADE`), `key`, `value jsonb` and `updated_at timestamptz`, with primary key `(user_id, key)`. A check constraint limits `value` to a JSON boolean, number or string. A row exists only for an explicit choice; resetting deletes it. There is no version and no history: settings are last-write-wins.
+`user_settings` keys each saved choice by `(user_id, key)`. Account deletion cascades to these rows. The store uses `jsonb` for the value and `timestamptz` for the update time. A check constraint pairs a scalar value with a null `version`, or a JSON object or array with a positive `version`. Scalar writes use last-write-wins. Resetting a generic scalar setting deletes its row. [UserSettingEntity](../../../src/UserPreference/Infrastructure/Doctrine/Entity/UserSettingEntity.php).
 
-`UserSettingRepository` implements `UserSettingStoreInterface` with DBAL queries, never the ORM identity map, so a long-running worker sees a change made elsewhere on its next read. `UserSettingEntity` is a read-only schema mapping only.
+`UserSettingRepository` implements `UserSettingStoreInterface` and `VersionedPreferenceStoreInterface` with DBAL queries. Each read sees changes committed by other workers. `UserSettingEntity` supplies the read-only schema mapping.
 
 ### Reading
 
@@ -236,7 +236,7 @@ A user setting is a scalar value, typed and validated by a `SettingDefinition` w
 
 ### Writing
 
-`SetUserSettingHandler` parses the input with `SettingValueParser`, the same parser the system settings use, and saves the typed value; an invalid value raises `InvalidSettingValuesException`. `ResetUserSettingHandler` deletes the row. Neither handler checks who may edit the setting: `UserSettingsController` refuses settings the user may not change, and the admin path in Auth may change every user setting.
+`SetUserSettingHandler` parses the input with `SettingValueParser`, the same parser the system settings use, and saves the typed value; an invalid value raises `InvalidSettingValuesException`. `ResetUserSettingHandler` deletes the row. Both handlers resolve keys through `UserSettingsReader`, which accepts generic definitions. `UserSettingsController` enforces self-edit permission, and the super-admin path in Auth can change generic user settings.
 
 ### The settings contract
 
@@ -247,17 +247,15 @@ Other contexts reach user settings only through `UserSettingsContractInterface` 
 | `resolveLanguage()` | Auth `AfterResponseMailer`, Notification `SendEmailHandler` | The email language: the user's choice while it is offered, otherwise the server default while it is offered, otherwise English |
 | `seedLanguage()` | Auth `RegisterUserHandler` | Store the browser's language as the user's choice, only when it is offered and differs from the current server default |
 | `settings()`, `setting()` | Auth `AdminUserSettings` | The user's settings as `UserSettingView`, with a stored value that is no longer allowed kept visible and marked invalid |
-| `set()`, `reset()` | Auth `AdminUserSettings` | Change a user's setting on an administrator's behalf, including settings the user may not change |
+| `set()`, `reset()` | Auth `AdminUserSettings` | Change a generic setting on a user's behalf, including settings the user may not change |
 
 Every read goes to the stores afresh, so the language of an email is decided when it is sent.
 
 ## Moving Preferences onto User Settings
 
-The preference subsystems predate the settings mechanism. Each has its own port, adapter, controller, entity and table, and most have a domain model as well. The plan is to move them onto `user_settings` where the store fits them, in this order:
+Theme mood and accent color use scalar rows. Audio, layout, and player each use a versioned row, with rollback backed by `preference_history`. Their definitions set `featureManaged`, so callers use the dedicated endpoints above. Generic discovery and user-setting tools expose the definitions for email language and video playback. [AccountPreferenceDefinitions](../../../src/UserPreference/Application/Settings/AccountPreferenceDefinitions.php), [UserSettingsReader](../../../src/UserPreference/Application/Service/UserSettingsReader.php).
 
-1. **Theme mood and accent color first.** Both are one scalar per user with a default, which is exactly what a user setting is. Each becomes a definition in a UserPreference provider with `editRole: ROLE_USER`: theme mood an enum of `dark`, `warm`, `cool` and `balanced` with default `dark`, and accent color an enum of the web palette (`VALID_ACCENTS` in `ui/web/src/shared/theme/theme.types.ts`) with default `violet`. Today the API accepts any accent color string of up to 32 characters, and the string type of a setting definition has no length bound, so an enum is the way to keep the value validated. A stored value outside the enum then reads as no choice, as described under [Reading](#reading). The web app switches to `/api/user/settings/{key}`, and the old ports, adapters, controllers, entities and the `user_accent_colors` and `user_theme_moods` tables are removed. Copy only rows that differ from the default, because a row in `user_settings` means an explicit choice.
-2. **The versioned payloads only if the store gains versioning.** Audio, layout and player preferences are JSON objects with optimistic locking and a history that rollback depends on. `user_settings` holds scalar values only (its check constraint enforces it) and has neither versions nor history. These three move only after the store is given both; until then they keep their tables and `VersionedPreferencesWriter`.
-3. **Sidebar configuration and EQ profiles stay aggregates.** A sidebar configuration is an ordered list of items per media type, and EQ profiles are several named records per user with an active one. Neither is one value per key, so neither belongs in a key-value store.
+A sidebar configuration stores a list of items per media type. EQ profiles are named records that can be assigned to outputs. These records have their own stores.
 
 ## Domain Models
 
@@ -280,7 +278,7 @@ An individual sidebar entry (`SidebarItem`) with `id` (`string`), `type` (`Sideb
 
 ### Other models
 
-`AudioPreferences`, `LayoutPreferences`, `PlayerPreferences`, `EqDeviceProfile` and `PreferenceHistory` use the state-object pattern (`*State` classes). Accent color and theme mood have no domain model; their repositories store the value directly.
+`EqDeviceProfile` and `PreferenceHistory` use the state-object pattern (`*State` classes).
 
 ## Cross-Context Relationships
 
@@ -295,17 +293,12 @@ An individual sidebar entry (`SidebarItem`) with `id` (`string`), `type` (`Sideb
 
 | Component | Type | Purpose |
 |-----------|-------|---------|
-| `UserAccentColorEntity` | Doctrine entity | Accent color storage (`user_accent_colors`) |
 | `SidebarConfigEntity` | Doctrine entity | Sidebar configuration |
-| `AudioPreferencesEntity` | Doctrine entity | Versioned audio preferences |
-| `LayoutPreferencesEntity` | Doctrine entity | Versioned layout preferences |
-| `PlayerPreferencesEntity` | Doctrine entity | Versioned player preferences |
 | `PreferenceHistoryEntity` | Doctrine entity | History of the versioned preferences (`preference_history`) |
 | `EqDeviceProfileEntity` | Doctrine entity | Account EQ profiles |
 | `EqOutputAssignmentEntity` | Doctrine entity | Device output assignments |
-| `UserThemeMoodEntity` | Doctrine entity | Theme mood storage (`user_theme_moods`) |
 | `UserSettingEntity` | Doctrine entity | Read-only schema mapping of `user_settings` |
-| `VersionedPreferencesWriter` | DBAL | Optimistic-locking save and history row for the versioned preferences |
-| `UserSettingRepository` | DBAL | Implements `UserSettingStoreInterface` |
+| `VersionedPreferencesAdapter` | Adapter | Serves the three versioned preference ports |
+| `UserSettingRepository` | DBAL | Stores scalar choices and commits versioned payloads with history |
 | `UserSettingsContract` | Contract implementation | Implements `UserSettingsContractInterface` |
 | Doctrine repositories and adapters | ORM | Implement the remaining port interfaces |

@@ -16,6 +16,12 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 [historical checkpoint](#completed-work-and-evidence) contains the full delivery
 records and suite counts.
 
+## Account preference consolidation
+
+Theme mood, accent color, player, audio, and layout preferences use user-scoped definitions backed by `user_settings`. The forward migration transfers saved choices and current revisions, keeps `preference_history`, and retires five dedicated tables. The signed-in preference endpoints keep their request and response contracts. They use the same revision check for a save or rollback, and live updates still go to the account that owns the preference. [Plan](docs/plans/2026-11-29-2209-refactor-consolidate-account-preferences-plan.md), [migration](migrations/Version20261129221500.php), [context guide](docs-book/part-2-developer-guide/contexts/user-preference.md#moving-preferences-onto-user-settings).
+
+**Verification.** The backend container run passed 544 of 545 selected tests. The fresh-install inventory test still expected the old migration and table counts. The final 28-test rerun passed after the fixture update and covered fresh installation, a populated upgrade, migration collision rollback, definition validation, and repository isolation. The web live-update coverage suite passed 12 tests. PHPStan, Deptrac, Symfony container lint, PHP import formatting, and ESLint on the changed TypeScript files passed. [Fresh-install test](tests/Integration/InitialSchemaMigrationTest.php), [upgrade test](tests/Integration/AccountPreferenceConsolidationMigrationTest.php), [live-update integration test](tests/Integration/LiveUpdates/CommittedCaptureTest.php).
+
 ## Episodic viewing
 
 TV Home shows resumable episodes and one Up Next entry per active series. Movies
