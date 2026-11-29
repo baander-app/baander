@@ -11,6 +11,26 @@ use PHPUnit\Framework\TestCase;
 
 class VideoProbeResultTest extends TestCase
 {
+    public function testPersistsSubtitleAccessibilityAndOnlySupportedFontAttachments(): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput(['streams' => [
+            ['codec_type' => 'subtitle', 'codec_name' => 'ass', 'index' => 3,
+                'disposition' => ['hearing_impaired' => 1]],
+            ['codec_type' => 'attachment', 'codec_name' => 'ttf', 'index' => 4,
+                'tags' => ['mimetype' => 'application/x-truetype-font', 'filename' => '../../font.ttf']],
+            ['codec_type' => 'attachment', 'codec_name' => 'bin_data', 'index' => 5,
+                'tags' => ['mimetype' => 'application/octet-stream', 'filename' => 'other.bin']],
+        ]]);
+        self::assertTrue($probe->subtitleStreams[0]->isSdh);
+        self::assertSame('s3', $probe->subtitleStreams[0]->trackKey());
+        self::assertCount(1, $probe->fontAttachments);
+        self::assertSame(4, $probe->fontAttachments[0]['index']);
+        self::assertSame('font.ttf', $probe->fontAttachments[0]['filename']);
+        $restored = VideoProbeResult::fromSerialized($probe->jsonSerialize());
+        self::assertSame($probe->fontAttachments, $restored->fontAttachments);
+        self::assertTrue($restored->subtitleStreams[0]->isSdh);
+    }
+
     public function testPreservesAbsoluteStreamIndicesAndContainerThroughStorage(): void
     {
         $probe = VideoProbeResult::fromProbeOutput([

@@ -45,6 +45,8 @@ final readonly class VideoProbeResult implements JsonSerializable
         public ?int $selectedAudioStreamIndex = null,
         /** @var list<array{start: float, end: float, title: string}> */
         public array $chapters = [],
+        /** @var list<array{index: int, filename: string, mimeType: string, codec: string}> */
+        public array $fontAttachments = [],
     ) {
         $selected = $this->selectedAudioStream();
         $this->audioChannels = $selected->channels ?? $audioChannels;
@@ -97,6 +99,7 @@ final readonly class VideoProbeResult implements JsonSerializable
         $audioStream = [];
         $audioStreams = [];
         $subtitleStreams = [];
+        $fontAttachments = [];
 
         foreach ($streams as $stream) {
             $codecType = $stream['codec_type'] ?? '';
@@ -110,6 +113,13 @@ final readonly class VideoProbeResult implements JsonSerializable
                 $audioStreams[] = $audioInfo;
                 if (empty($audioStream)) {
                     $audioStream = $stream;
+                }
+            }
+
+            if ($codecType === 'attachment') {
+                $font = self::fontAttachment($stream);
+                if ($font !== null) {
+                    $fontAttachments[] = $font;
                 }
             }
 
@@ -178,6 +188,7 @@ final readonly class VideoProbeResult implements JsonSerializable
                 $sourceTimestampOrigin ?? (float) ($format['start_time'] ?? 0.0),
                 $videoEnd ?? (float) ($format['duration'] ?? 0.0) - ($sourceTimestampOrigin ?? 0.0),
             ),
+            fontAttachments: $fontAttachments,
         );
     }
 
@@ -237,6 +248,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             videoEnd: self::positiveEnd($data['videoEnd'] ?? null),
             selectedAudioStreamIndex: $data['selectedAudioStreamIndex'] ?? null,
             chapters: $data['chapters'] ?? [],
+            fontAttachments: array_values(array_filter(array_map(self::fontAttachment(...), $data['fontAttachments'] ?? []))),
         );
     }
 
@@ -445,6 +457,29 @@ final readonly class VideoProbeResult implements JsonSerializable
         return is_numeric($rate) ? (float) $rate : 0.0;
     }
 
+    /**
+     * @param array<string, mixed> $stream
+     * @return array{index: int, filename: string, mimeType: string, codec: string}|null
+     */
+    private static function fontAttachment(array $stream): ?array
+    {
+        $index = $stream['index'] ?? null;
+        $mime = $stream['tags']['mimetype'] ?? $stream['mimeType'] ?? '';
+        $codec = $stream['codec_name'] ?? $stream['codec'] ?? '';
+        $filename = $stream['tags']['filename'] ?? $stream['filename'] ?? '';
+        if (!is_int($index) || $index < 0 || !is_string($mime) || !is_string($codec) || !is_string($filename)) {
+            return null;
+        }
+        if (!in_array(strtolower($mime), [
+            'application/x-truetype-font', 'application/x-font-ttf', 'font/ttf',
+            'application/vnd.ms-opentype', 'application/x-font-opentype', 'font/otf',
+        ], true) || !in_array($codec, ['ttf', 'otf'], true)) {
+            return null;
+        }
+
+        return ['index' => $index, 'filename' => basename($filename), 'mimeType' => strtolower($mime), 'codec' => $codec];
+    }
+
     public function isHdr(): bool
     {
         return $this->colorSpace !== null && $this->colorSpace->isHdr();
@@ -511,6 +546,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             'videoEnd' => $this->videoEnd,
             'selectedAudioStreamIndex' => $this->selectedAudioStreamIndex,
             'chapters' => $this->chapters,
+            'fontAttachments' => $this->fontAttachments,
             'sourceTimestampOrigin' => $this->sourceTimestampOrigin,
             'width' => $this->width,
             'height' => $this->height,

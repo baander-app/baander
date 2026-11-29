@@ -77,6 +77,8 @@ final readonly class VideoService implements VideoPortInterface
                 colorRange: $probe['colorRange'] ?? null,
                 sourceTimestampOrigin: $probe['sourceTimestampOrigin'] ?? null,
                 hasSubtitles: ($probe['subtitleStreams'] ?? []) !== [],
+                libraryId: $placement->libraryId,
+                indexedPath: $placement->absolutePath,
             );
         }
 

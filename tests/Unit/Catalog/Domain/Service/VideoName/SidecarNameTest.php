@@ -38,6 +38,30 @@ final class SidecarNameTest extends TestCase
         yield ['Show - S01E01-thumb.jpg', SidecarKind::VideoThumbnail, null, 'Show - S01E01'];
     }
 
+    public function testSubtitleSuffixesPreserveExactDottedVideoStemAndDirectory(): void
+    {
+        $names = new SidecarName();
+        $video = 'Show/Season 1/Title.With.Dots.en.mkv';
+        $subtitle = $names->subtitleFor($video, 'Show/Season 1/Title.With.Dots.en.sdh.en-GB.forced.srt');
+        self::assertNotNull($subtitle);
+        self::assertSame('en-gb', $subtitle->language);
+        self::assertTrue($subtitle->isForced);
+        self::assertTrue($subtitle->isSdh);
+        self::assertSame('subrip', $subtitle->codec);
+        $unknown = $names->subtitleFor($video, 'Show/Season 1/Title.With.Dots.en.vtt');
+        self::assertNotNull($unknown);
+        self::assertSame('und', $unknown->language);
+        self::assertNull($names->subtitleFor($video, 'Show/Season 1/Child/Title.With.Dots.en.srt'));
+        self::assertNull($names->subtitleFor($video, 'Show/Season 1/Title.With.Dots.srt'));
+        self::assertNull($names->subtitleFor($video, 'Show/Season 1/Title.With.Dots.en.other.srt'));
+        self::assertNull($names->subtitleFor($video, 'Show/Season 1/Title.With.Dots.en.en.fr.srt'));
+        $alternate = $names->subtitleFor($video, 'Show/Season 1/Title.With.Dots.en.forced.eng.sdh.ass');
+        self::assertNotNull($alternate);
+        self::assertSame('en', $alternate->language);
+        self::assertTrue($alternate->isForced);
+        self::assertTrue($alternate->isSdh);
+    }
+
     public function testLeavesUnrecognizedFilesUnclassified(): void
     {
         self::assertNull((new SidecarName())->parse('feature.mkv'));

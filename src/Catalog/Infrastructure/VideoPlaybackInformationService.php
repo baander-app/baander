@@ -6,6 +6,7 @@ namespace App\Catalog\Infrastructure;
 
 use App\Catalog\Application\Port\VideoPlaybackInformationPort;
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Transcode\Application\Port\VideoTimelinePreviewPort;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -13,15 +14,11 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 final readonly class VideoPlaybackInformationService implements VideoPlaybackInformationPort
 {
-    private const array TEXT_SUBTITLE_CODECS = [
-        'subrip', 'srt', 'ass', 'ssa', 'webvtt', 'mov_text', 'text', 'microdvd',
-        'mpl2', 'jacosub', 'sami', 'realtext', 'subviewer', 'subviewer1', 'vplayer', 'pjs',
-    ];
-
     public function __construct(
         private VideoPortInterface $videos,
         private VideoTimelinePreviewPort $previews,
         private VideoQualityChoicesPortInterface $qualityChoices,
+        private VideoSubtitleInventoryPort $subtitles,
     ) {
     }
 
@@ -43,22 +40,7 @@ final readonly class VideoPlaybackInformationService implements VideoPlaybackInf
                 'isDefault' => $stream['isDefault'] ?? false,
             ];
         }
-        $subtitles = [];
-        foreach ($probe['subtitleStreams'] ?? [] as $stream) {
-            $subtitles[] = [
-                'index' => $stream['index'] ?? 0,
-                'language' => $stream['language'] ?? 'und',
-                'title' => $stream['title'] ?? '',
-                'codec' => $stream['codec'] ?? 'unknown',
-                'isDefault' => $stream['isDefault'] ?? false,
-                'isForced' => $stream['isForced'] ?? false,
-                'isText' => in_array(
-                    $stream['codec'] ?? '',
-                    self::TEXT_SUBTITLE_CODECS,
-                    true,
-                ),
-            ];
-        }
+        $subtitles = $this->subtitles->tracks($id, $scope) ?? [];
 
         return [
             'qualityChoices' => $this->qualityChoices->choices($source->width, $source->height),

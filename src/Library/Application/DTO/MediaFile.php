@@ -9,7 +9,7 @@ use App\Shared\Domain\ValueObject\MediaKind;
 
 final readonly class MediaFile
 {
-    public const array VIDEO_SIDECAR_EXTENSIONS = ['nfo', 'jpg', 'jpeg', 'png', 'webp'];
+    public const array VIDEO_SIDECAR_EXTENSIONS = ['nfo', 'jpg', 'jpeg', 'png', 'webp', 'srt', 'ass', 'vtt'];
 
     public function __construct(
         private string $absolutePath,

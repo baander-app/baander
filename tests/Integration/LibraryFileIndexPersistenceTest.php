@@ -45,6 +45,38 @@ final class LibraryFileIndexPersistenceTest extends TestCase
         self::assertSame([['path' => $root . '/Été_1/season/episode.nfo', 'relativePath' => 'Été_1/season/episode.nfo']], $sidecars->forFolder($libraryId, 'Été_1'));
     }
 
+    public function testSubtitleIndexUsesExactDirectoryAndRefreshesAvailableHashes(): void
+    {
+        $library = $this->createLibrary();
+        $id = $library->getId();
+        $root = $library->getPath()->toString();
+        $index = new LibraryFileIndexRepository($this->manager);
+        foreach ([
+            'Title.With.Dots.en.srt',
+            'Title.With.Dots.forced.en.ass',
+            'Title.With.Dots.sdh.en.vtt',
+            'Title.With.Dots.nfo',
+            'child/Title.With.Dots.en.srt',
+        ] as $relative) {
+            $index->upsert($id, $root . '/' . $relative, 'first', 1, pathinfo($relative, PATHINFO_EXTENSION), 1);
+        }
+        $index->upsert($this->createLibrary()->getId(), $root . '/Title.With.Dots.da.srt', 'foreign', 1, 'srt', 1);
+        $sidecars = new VideoSidecarIndex($this->manager->getConnection(), new LibraryRepository($this->manager, new NativeClock()));
+        $video = $root . '/Title.With.Dots.mkv';
+        $rows = $sidecars->subtitlesForVideo($id, $video);
+        self::assertSame([
+            'Title.With.Dots.en.srt',
+            'Title.With.Dots.forced.en.ass',
+            'Title.With.Dots.sdh.en.vtt',
+        ], array_column($rows, 'relativePath'));
+        self::assertSame(['first', 'first', 'first'], array_column($rows, 'hash'));
+        $index->upsert($id, $root . '/Title.With.Dots.en.srt', 'replacement', 2, 'srt', 2);
+        $index->markUnavailableByPaths($id, [$root . '/Title.With.Dots.sdh.en.vtt']);
+        $rows = $sidecars->subtitlesForVideo($id, $video);
+        self::assertSame(['replacement', 'first'], array_column($rows, 'hash'));
+        self::assertSame([], $sidecars->subtitlesForVideo($id, '/outside/Title.With.Dots.mkv'));
+    }
+
     public function testRootNfosMatchOnlyLiteralCaseSensitiveMovieStems(): void
     {
         $library = $this->createLibrary();

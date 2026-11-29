@@ -22,6 +22,33 @@ final readonly class VideoSidecarIndex implements VideoSidecarIndexInterface
     ) {}
 
     #[\Override]
+    public function subtitlesForVideo(Uuid $libraryId, string $videoPath): array
+    {
+        $libraryPrefix = $this->libraryPrefix($libraryId);
+        if ($libraryPrefix === null || !str_starts_with($videoPath, $libraryPrefix)) {
+            return [];
+        }
+        $prefix = dirname($videoPath) . '/';
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT path, hash FROM library_file_index
+                WHERE library_id = :library AND available
+                  AND extension IN ('srt', 'ass', 'vtt') AND starts_with(path, :prefix)
+                  AND strpos(substr(path, char_length(:prefix) + 1), '/') = 0
+                ORDER BY path
+                SQL,
+            ['library' => $libraryId, 'prefix' => $prefix],
+            ['library' => 'uuid'],
+        );
+
+        return array_map(static fn (array $row): array => [
+            'path' => (string) $row['path'],
+            'relativePath' => substr((string) $row['path'], strlen($libraryPrefix)),
+            'hash' => (string) $row['hash'],
+        ], $rows);
+    }
+
+    #[\Override]
     public function forFolder(Uuid $libraryId, string $folderPath): array
     {
         $libraryPrefix = $this->libraryPrefix($libraryId);

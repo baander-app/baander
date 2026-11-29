@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Infrastructure;
 
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Interface\Resource\VideoPlaybackInformationResource;
 use App\Shared\Domain\Model\Uuid;
@@ -49,7 +50,9 @@ final class VideoPlaybackInformationServiceTest extends TestCase
         $expected = [['id' => '720p', 'label' => '720p', 'width' => 1280, 'height' => 720]];
         $choices = $this->createMock(VideoQualityChoicesPortInterface::class);
         $choices->expects(self::once())->method('choices')->with(1920, 1080)->willReturn($expected);
-        $information = (new VideoPlaybackInformationService($videos, $previews, $choices))->information($id, $scope);
+        $subtitles = $this->createMock(VideoSubtitleInventoryPort::class);
+        $subtitles->expects(self::once())->method('tracks')->with($id, $scope)->willReturn([]);
+        $information = (new VideoPlaybackInformationService($videos, $previews, $choices, $subtitles))->information($id, $scope);
         self::assertNotNull($information);
         self::assertSame($expected, VideoPlaybackInformationResource::from($information)['qualityChoices']);
     }
@@ -66,7 +69,9 @@ final class VideoPlaybackInformationServiceTest extends TestCase
         $previews->expects(self::never())->method('image');
         $choices = $this->createMock(VideoQualityChoicesPortInterface::class);
         $choices->expects(self::never())->method('choices');
-        $service = new VideoPlaybackInformationService($videos, $previews, $choices);
+        $subtitles = $this->createMock(VideoSubtitleInventoryPort::class);
+        $subtitles->expects(self::never())->method('tracks');
+        $service = new VideoPlaybackInformationService($videos, $previews, $choices, $subtitles);
         self::assertNull($service->information($id, $scope));
         self::assertNull($service->image($id, $scope));
     }

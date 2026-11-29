@@ -8,6 +8,9 @@ use App\Shared\Domain\Model\Uuid;
 
 interface VideoSidecarIndexInterface
 {
+    /** @return list<array{path: string, relativePath: string, hash: string}> */
+    public function subtitlesForVideo(Uuid $libraryId, string $videoPath): array;
+
     /**
      * Available sidecars under a library-relative folder. An empty folder selects direct root files.
      *

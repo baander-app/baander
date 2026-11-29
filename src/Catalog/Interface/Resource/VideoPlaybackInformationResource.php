@@ -38,12 +38,16 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(
                 properties: [
-                    'index' => new OA\Schema(type: 'integer'),
+                    'key' => new OA\Schema(type: 'string'),
+                    'sourceKind' => new OA\Schema(type: 'string', enum: ['embedded', 'sidecar']),
+                    'fontKeys' => new OA\Schema(type: 'array', items: new OA\Schema(type: 'string')),
+                    'index' => new OA\Schema(type: ['integer', 'null']),
                     'language' => new OA\Schema(type: 'string'),
                     'title' => new OA\Schema(type: 'string'),
                     'codec' => new OA\Schema(type: 'string'),
                     'isDefault' => new OA\Schema(type: 'boolean'),
                     'isForced' => new OA\Schema(type: 'boolean'),
+                    'isSdh' => new OA\Schema(type: 'boolean'),
                     'isText' => new OA\Schema(type: 'boolean'),
                 ],
             ),

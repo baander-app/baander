@@ -39,6 +39,8 @@ final readonly class VideoSourceMetadata
         public ?string $colorRange = null,
         public ?float $sourceTimestampOrigin = null,
         public bool $hasSubtitles = false,
+        public ?Uuid $libraryId = null,
+        public ?string $indexedPath = null,
     ) {
     }
 }

@@ -18,6 +18,7 @@ final readonly class SubtitleTrackInfo implements JsonSerializable
         public bool $isDefault,
         public int $index = 0,
         public bool $isForced = false,
+        public bool $isSdh = false,
     ) {
     }
 
@@ -39,6 +40,7 @@ final readonly class SubtitleTrackInfo implements JsonSerializable
             isDefault: (bool) ($stream['disposition']['default'] ?? false),
             index: (int) ($stream['index'] ?? 0),
             isForced: (bool) ($stream['disposition']['forced'] ?? false),
+            isSdh: (bool) ($stream['disposition']['hearing_impaired'] ?? false),
         );
     }
 
@@ -55,6 +57,7 @@ final readonly class SubtitleTrackInfo implements JsonSerializable
             isDefault: (bool) ($data['isDefault'] ?? false),
             index: (int) ($data['index'] ?? 0),
             isForced: (bool) ($data['isForced'] ?? false),
+            isSdh: (bool) ($data['isSdh'] ?? false),
         );
     }
 
@@ -82,11 +85,12 @@ final readonly class SubtitleTrackInfo implements JsonSerializable
             && $this->title === $other->title
             && $this->isDefault === $other->isDefault
             && $this->index === $other->index
-            && $this->isForced === $other->isForced;
+            && $this->isForced === $other->isForced
+            && $this->isSdh === $other->isSdh;
     }
 
     /**
-     * @return array{language: string, codec: string, title: string, isDefault: bool, index: int, isForced: bool}
+     * @return array{language: string, codec: string, title: string, isDefault: bool, index: int, isForced: bool, isSdh: bool}
      */
     public function jsonSerialize(): array
     {
@@ -97,6 +101,7 @@ final readonly class SubtitleTrackInfo implements JsonSerializable
             'isDefault' => $this->isDefault,
             'index' => $this->index,
             'isForced' => $this->isForced,
+            'isSdh' => $this->isSdh,
         ];
     }
 }

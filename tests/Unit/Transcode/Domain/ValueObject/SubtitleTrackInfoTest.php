@@ -146,6 +146,7 @@ final class SubtitleTrackInfoTest extends TestCase
             'isDefault' => true,
             'index' => 0,
             'isForced' => false,
+            'isSdh' => false,
         ], $data);
     }
 }
