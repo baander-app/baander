@@ -518,6 +518,47 @@ final class CommittedCaptureTest extends TestCase
         self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $user]], $this->scopes());
     }
 
+    public function testSeriesSubtitleCaptureIsPrivateTransactionalAndDoesNotDirtyPlayback(): void
+    {
+        $user = $this->user();
+        $other = $this->user();
+        $series = $this->id();
+        $this->writer->insert('tv_series', [
+            'id' => $series, 'public_id' => (new PublicId())->toString(), 'library_id' => $this->library(),
+            'folder_path' => 'Subtitle capture', 'name' => 'Subtitle capture',
+            'created_at' => '2026-11-29 12:00:00+00', 'updated_at' => '2026-11-29 12:00:00+00',
+        ]);
+        $row = ['user_id' => $user, 'series_id' => $series, 'mode' => 'off', 'version' => 1,
+            'created_at' => '2026-11-29 12:00:00+00', 'updated_at' => '2026-11-29 12:00:00+00'];
+        $this->clearInbox();
+        $this->writer->beginTransaction();
+        $this->writer->insert('member_series_subtitle_preferences', $row);
+        self::assertSame(0, $this->pendingCount());
+        self::assertSame(1, (int) $this->writer->fetchOne('SELECT count(*) FROM query_change_inbox'));
+        $this->writer->rollBack();
+        self::assertSame(0, $this->pendingCount());
+
+        $this->writer->insert('member_series_subtitle_preferences', $row);
+        self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $user]], $this->scopes());
+        $this->clearInbox();
+        $this->writer->executeStatement('UPDATE member_series_subtitle_preferences SET updated_at = clock_timestamp()');
+        self::assertSame(0, $this->pendingCount());
+        $this->writer->executeStatement("UPDATE member_series_subtitle_preferences SET mode = 'inherit', version = version + 1 WHERE user_id = ? AND version = 9", [$user]);
+        self::assertSame(0, $this->pendingCount());
+        $this->writer->executeStatement("UPDATE member_series_subtitle_preferences SET mode = 'inherit', version = version + 1 WHERE user_id = ? AND version = 1", [$user]);
+        self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $user]], $this->scopes());
+
+        $this->writer->insert('member_series_subtitle_preferences', array_replace($row, ['user_id' => $other]));
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM users WHERE id = ?', [$user]);
+        $preferences = array_values(array_filter($this->scopes(), static fn (array $scope): bool => $scope['family'] === 'preferences'));
+        self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $user]], $preferences);
+        self::assertSame(1, (int) $this->observer->fetchOne('SELECT count(*) FROM member_series_subtitle_preferences WHERE user_id = ?', [$other]));
+        $this->clearInbox();
+        $this->writer->executeStatement('DELETE FROM tv_series WHERE id = ?', [$series]);
+        self::assertSame([['family' => 'preferences', 'scope_kind' => 'user', 'scope_id' => $other]], $this->scopes());
+    }
+
     public function testCaptureFailureRollsBackTheBusinessWrite(): void
     {
         $user = $this->user();
@@ -583,12 +624,16 @@ final class CommittedCaptureTest extends TestCase
         $this->writer->executeStatement('DELETE FROM query_change_inbox');
     }
 
+    /** @phpstan-impure */
     private function pendingCount(): int
     {
         return (int) $this->observer->fetchOne('SELECT count(*) FROM query_change_inbox');
     }
 
-    /** @return list<array{family: string, scope_kind: string, scope_id: string}> */
+    /**
+     * @return list<array{family: string, scope_kind: string, scope_id: string}>
+     * @phpstan-impure
+     */
     private function scopes(): array
     {
         return $this->observer->fetchAllAssociative('SELECT DISTINCT family, scope_kind, scope_id FROM query_change_inbox ORDER BY family, scope_kind, scope_id');

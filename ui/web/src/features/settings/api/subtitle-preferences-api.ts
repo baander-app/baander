@@ -14,9 +14,7 @@ interface SubtitleSelectionResponse {
 }
 
 export async function readSubtitlePreferences(source: SubtitlePreferenceSource, signal?: AbortSignal): Promise<SubtitleSelection> {
-  const response = await AXIOS_INSTANCE<SubtitleSelectionResponse>({
-    url: '/api/user/subtitle-preferences',
-    method: 'GET',
+  const response = await AXIOS_INSTANCE.get<SubtitleSelectionResponse>('/api/user/subtitle-preferences', {
     params: source,
     signal,
   })

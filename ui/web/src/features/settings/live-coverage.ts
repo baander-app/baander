@@ -2,6 +2,27 @@ import type { LiveCoverageDescriptor } from '@/shared/live/coverage-types'
 
 export const settingsLiveCoverage = [
   {
+    id: 'settings.subtitle-selection',
+    family: 'preferences',
+    policy: {
+      kind: 'demand',
+      reason: 'The player reads current member and series intent for a new source or explicit choice. Preference events do not replace an accepted playback presentation.',
+    },
+    audiences: ['user'],
+    sourceTables: ['member_series_subtitle_preferences', 'user_settings'],
+    deploymentTables: [],
+    sources: ["'/api/user/subtitle-preferences'"],
+    keyVariants: [],
+    dependentFamilies: [],
+    mirrors: ['current source subtitle selection'],
+    responseCaches: ['authoritative-read'],
+    consumers: ["src/features/settings/api/subtitle-preferences-api.ts#AXIOS_INSTANCE.get:'/api/user/subtitle-preferences'"],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: ['src/features/settings/api/__tests__/subtitle-preferences-api.test.ts'],
+    },
+  },
+  {
     id: "settings.preferences",
     family: "preferences",
     policy: {

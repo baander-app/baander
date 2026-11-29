@@ -153,6 +153,20 @@
   ],
   "parent_cascades": [
     {
+      "parent": "users",
+      "child": "member_series_subtitle_preferences",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "tv_series",
+      "child": "member_series_subtitle_preferences",
+      "foreign_key": "series_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "video_placement_episode",
       "child": "catalog_outro_decisions",
       "foreign_key": "link_id",
@@ -1565,6 +1579,40 @@
       "families": ["activity", "recommendations", "admin-metadata"],
       "scope_routes": ["user"],
       "readers": ["src/Activity/Infrastructure/Doctrine/Repository/ActivityAnalyticsRepository.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "member_series_subtitle_preferences",
+      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/SeriesSubtitlePreferenceEntity.php",
+      "classification": "capture",
+      "operations": [
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+      ],
+      "relevant_columns": [
+        "user_id",
+        "series_id",
+        "mode",
+        "language",
+        "forced",
+        "sdh",
+        "title",
+        "version",
+        "created_at"
+      ],
+      "excluded_columns": [
+        "updated_at"
+      ],
+      "families": [
+        "preferences"
+      ],
+      "scope_routes": [
+        "user"
+      ],
+      "readers": [
+        "src/UserPreference/Infrastructure/Doctrine/Repository/SeriesSubtitlePreferenceRepository.php"
+      ],
       "response_cache": "authoritative-read"
     },
     {
