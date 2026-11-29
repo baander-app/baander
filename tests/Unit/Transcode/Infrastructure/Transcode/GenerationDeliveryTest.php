@@ -5,6 +5,30 @@ declare(strict_types=1);
 namespace Tests\Unit\Transcode\Infrastructure\Transcode;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Application\Dto\VideoSubtitleAsset;
+use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
+use App\Catalog\Domain\Model\Video;
+use App\Catalog\Domain\Service\VideoName\SidecarName;
+use App\Catalog\Infrastructure\VideoSubtitleInventory;
+use App\Library\Application\Port\LibraryMediaFileResolverInterface;
+use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Library\Application\Port\VideoSidecarIndexInterface;
+use App\Transcode\Application\Command\PrepareSubtitleAsset;
+use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
+use App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use App\Library\Application\Port\LibraryReadScopeProviderInterface;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
+use App\Transcode\Application\Port\SegmentAvailabilityInterface;
+use App\Transcode\Application\Port\LiveDeliveryAccessPort;
+use App\Shared\Application\Port\SleeperInterface;
+use App\Transcode\Interface\Controller\StreamSegmentController;
+use App\Transcode\Interface\Security\SignedStreamRequest;
+use Symfony\Component\HttpFoundation\Request;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Tests\Support\PublishedPresentationFixture;
@@ -36,14 +60,16 @@ final class GenerationDeliveryTest extends TestCase
     private bool $reviseAfterFirstRead = false;
     private ?TranscodeRuntimeSnapshot $advancedRuntime = null;
     private int $runtimeReads = 0;
+    private TranscodeJobRepositoryInterface $jobs;
+    private TranscodeExecutionOwnershipPort $ownership;
 
     protected function setUp(): void
     {
-        $this->root = sys_get_temp_dir().'/baander-generation-'.bin2hex(random_bytes(6));
+        $this->root = sys_get_temp_dir() . '/baander-generation-' . bin2hex(random_bytes(6));
         $this->job = TranscodeJob::create(Uuid::generate(), QualityTier::p720(), $this->root, Uuid::generate());
-        $this->directory = $this->root.'/'.$this->job->getVideoId().'/720p/job-'.$this->job->getId().'/generation-3';
+        $this->directory = $this->root . '/' . $this->job->getVideoId() . '/720p/job-' . $this->job->getId() . '/generation-3';
         mkdir($this->directory, 0700, true);
-        file_put_contents($this->directory.'/generation.json', json_encode([
+        file_put_contents($this->directory . '/generation.json', json_encode([
             'schemaVersion' => 2, 'generation' => 3, 'videoCodec' => 'h264', 'videoEncoder' => 'libx264',
             'audioCodec' => 'aac', 'audioProfile' => AudioProfile::streamingStereo()->jsonSerialize(),
             'duration' => 10.0, 'startTime' => 0.0, 'nativeAvailabilityStartTime' => '2026-10-22T10:00:00Z',
@@ -67,11 +93,18 @@ final class GenerationDeliveryTest extends TestCase
         };
         $ownership->method('find')->willReturnCallback($find);
         // A group read is one statement: it counts as one read whatever the number of jobs.
-        $ownership->method('findGroup')->willReturnCallback(fn (array $ids): array => [$this->job->getId()->toString() => $find()]);
+        $ownership->method('findGroup')->willReturnCallback(fn(array $ids): array => [$this->job->getId()->toString() => $find()]);
         $jobs = $this->createStub(TranscodeJobRepositoryInterface::class);
         $jobs->method('findByPublicId')->willReturn($this->job);
         $jobs->method('findActiveByVideo')->willReturn([$this->job]);
+        $this->jobs = $jobs;
+        $this->ownership = $ownership;
         $this->service = new TranscodeStreamingService($jobs, new TranscodeFileStorage(new SegmentFileResolver($this->root)), new ManifestGenerator(), new DashManifestGenerator(), new QualityLadderRenderer(), new HmacStreamAuthAdapter('generation-secret'), $ownership, new PublishedPresentationReader());
+    }
+
+    private static function availableSubtitlePath(bool $ready, string $path): ?string
+    {
+        return $ready ? $path : null;
     }
 
     protected function tearDown(): void
@@ -97,23 +130,24 @@ final class GenerationDeliveryTest extends TestCase
         foreach ($matches[1] as $url) {
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
             self::assertSame('3', $query['generation']);
-            $signature = $query['sig']; $expiry = (int) $query['exp'];
+            $signature = $query['sig'];
+            $expiry = (int) $query['exp'];
             unset($query['sig'], $query['exp']);
-            self::assertTrue($auth->validateUrl(parse_url($url, PHP_URL_PATH).'?'.http_build_query($query), $signature, $expiry));
-            self::assertFalse($auth->validateUrl(str_replace('/tracks/video/', '/tracks/audio/', parse_url($url, PHP_URL_PATH)).'?'.http_build_query($query), $signature, $expiry));
-            self::assertFalse($auth->validateUrl(parse_url($url, PHP_URL_PATH).'?'.http_build_query(array_replace($query, ['generation' => 2])), $signature, $expiry));
-            self::assertFalse($auth->validateUrl(parse_url($url, PHP_URL_PATH).'?'.http_build_query(array_replace($query, ['index' => 99])), $signature, $expiry));
+            self::assertTrue($auth->validateUrl(parse_url($url, PHP_URL_PATH) . '?' . http_build_query($query), $signature, $expiry));
+            self::assertFalse($auth->validateUrl(str_replace('/tracks/video/', '/tracks/audio/', parse_url($url, PHP_URL_PATH)) . '?' . http_build_query($query), $signature, $expiry));
+            self::assertFalse($auth->validateUrl(parse_url($url, PHP_URL_PATH) . '?' . http_build_query(array_replace($query, ['generation' => 2])), $signature, $expiry));
+            self::assertFalse($auth->validateUrl(parse_url($url, PHP_URL_PATH) . '?' . http_build_query(array_replace($query, ['index' => 99])), $signature, $expiry));
         }
     }
 
     public function testExpiredOwnershipAndOldGenerationCannotResolveEvenExistingInit(): void
     {
-        self::assertSame($this->directory.'/init-0.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
+        self::assertSame($this->directory . '/init-0.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
         self::assertNull($this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 2));
         $this->runtime = $this->snapshot(live: false);
         self::assertNull($this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
         $this->runtime = $this->snapshot(live: false, outcome: 'complete');
-        self::assertSame($this->directory.'/init-0.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
+        self::assertSame($this->directory . '/init-0.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
     }
 
     public function testAudioProfileChangedDuringNativeIndexReadRejectsDelivery(): void
@@ -127,15 +161,22 @@ final class GenerationDeliveryTest extends TestCase
     {
         $runtime = $this->runtime;
         $this->advancedRuntime = new TranscodeRuntimeSnapshot(
-            $runtime->jobId, $runtime->sessionId, $runtime->requestId,
+            $runtime->jobId,
+            $runtime->sessionId,
+            $runtime->requestId,
             new DesiredTranscodeState(AudioProfile::streamingStereo(), position: 1.0),
-            $runtime->desiredRevision + 1, $runtime->observedRevision, $runtime->generation,
-            $runtime->outcome, $runtime->outputDirectory, null, true,
+            $runtime->desiredRevision + 1,
+            $runtime->observedRevision,
+            $runtime->generation,
+            $runtime->outcome,
+            $runtime->outputDirectory,
+            null,
+            true,
         );
-        self::assertSame($this->directory.'/init-1.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Audio, 3));
+        self::assertSame($this->directory . '/init-1.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Audio, 3));
         self::assertSame(2, $this->runtimeReads);
         $this->runtimeReads = 0;
-        self::assertSame($this->directory.'/track-1-seg-00001.m4s', $this->service->getSegmentPath($this->job->getPublicId(), MediaTrack::Audio, 0, 3));
+        self::assertSame($this->directory . '/track-1-seg-00001.m4s', $this->service->getSegmentPath($this->job->getPublicId(), MediaTrack::Audio, 0, 3));
         self::assertSame(2, $this->runtimeReads);
     }
 
@@ -145,10 +186,17 @@ final class GenerationDeliveryTest extends TestCase
         foreach ([[4, 'ready', true], [3, 'cancelled', true], [3, 'ready', false]] as [$generation, $outcome, $live]) {
             $this->runtimeReads = 0;
             $this->advancedRuntime = new TranscodeRuntimeSnapshot(
-                $runtime->jobId, $runtime->sessionId, $runtime->requestId,
+                $runtime->jobId,
+                $runtime->sessionId,
+                $runtime->requestId,
                 new DesiredTranscodeState(AudioProfile::streamingStereo(), position: 1.0),
-                $runtime->desiredRevision + 1, $runtime->observedRevision, $generation,
-                $outcome, $runtime->outputDirectory, null, $live,
+                $runtime->desiredRevision + 1,
+                $runtime->observedRevision,
+                $generation,
+                $outcome,
+                $runtime->outputDirectory,
+                null,
+                $live,
             );
             self::assertNull($this->service->getSegmentPath($this->job->getPublicId(), MediaTrack::Audio, 0, 3));
             self::assertSame(2, $this->runtimeReads);
@@ -157,28 +205,28 @@ final class GenerationDeliveryTest extends TestCase
 
     public function testUntrustedPublishedDirectoryAndMetadataGenerationAreRejected(): void
     {
-        $this->runtime = $this->snapshot(directory: $this->root.'/other/generation-3');
+        $this->runtime = $this->snapshot(directory: $this->root . '/other/generation-3');
         self::assertNull($this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
         $this->runtime = $this->snapshot();
-        file_put_contents($this->directory.'/generation.json', '{"schemaVersion":2,"generation":2}');
+        file_put_contents($this->directory . '/generation.json', '{"schemaVersion":2,"generation":2}');
         self::assertNull($this->service->getInitSegmentPath($this->job->getPublicId(), MediaTrack::Video, 3));
     }
 
     public function testSegmentCannotResolveThroughALinkToAnotherGeneration(): void
     {
-        $old = dirname($this->directory).'/generation-2';
+        $old = dirname($this->directory) . '/generation-2';
         mkdir($old);
-        file_put_contents($old.'/old.m4s', 'old-generation');
-        unlink($this->directory.'/track-0-seg-00001.m4s');
-        symlink($old.'/old.m4s', $this->directory.'/track-0-seg-00001.m4s');
+        file_put_contents($old . '/old.m4s', 'old-generation');
+        unlink($this->directory . '/track-0-seg-00001.m4s');
+        symlink($old . '/old.m4s', $this->directory . '/track-0-seg-00001.m4s');
         self::assertNull($this->service->getSegmentPath($this->job->getPublicId(), MediaTrack::Video, 0, 3));
     }
 
     public function testSubtitleUrlsAreSignedForTheirGenerationAndRetirementDiscardsTheManifest(): void
     {
-        $subtitles = $this->directory.'/subtitles/s2';
+        $subtitles = $this->directory . '/subtitles/s2';
         mkdir($subtitles, 0700, true);
-        file_put_contents($subtitles.'/full.vtt', 'WEBVTT');
+        file_put_contents($subtitles . '/full.vtt', 'WEBVTT');
         $manifest = $this->service->getSubtitleManifest($this->job->getPublicId(), 's2', 3, 2000000000);
         self::assertSame(1, substr_count($manifest, 'generation=3'));
         self::assertStringContainsString('#EXTINF:10.000000,', $manifest);
@@ -190,9 +238,197 @@ final class GenerationDeliveryTest extends TestCase
         self::assertStringNotContainsString('#EXTINF:', $manifest);
     }
 
+    public function testScopedSubtitleGroupsBindRevisionAndOnlyTheSelectedFetchPrepares(): void
+    {
+        $expiresAt = time() + 600;
+        $video = Video::create('/movie.mkv', 'source-hash');
+        $source = new VideoSourceMetadata(
+            $this->job->getVideoId(),
+            (string) $video->getPublicId(),
+            '/movie.mkv',
+            'movie.mkv',
+            10,
+            'video/matroska',
+            'source-hash',
+            'matroska',
+            'h264',
+            0,
+            [],
+            16,
+            16,
+            24.0,
+            10.0,
+        );
+        $asset = new VideoSubtitleAsset($source, 's2', 'subrip', 'embedded', 'revision', 2);
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('findByUuid')->willReturn($video);
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('tracks')->willReturn([['key' => 's2', 'index' => 2, 'codec' => 'subrip', 'language' => 'eng', 'listingRevision' => 'revision']]);
+        $inventory->method('resolve')->willReturn($asset);
+        $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn(LibraryReadScope::unrestricted());
+        $prepared = $this->root . '/source.vtt';
+        file_put_contents($prepared, "WEBVTT\n\n00:00:06.000 --> 00:00:08.000\nCue\n");
+        $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
+        $ready = false;
+        $preparationCalls = 0;
+        $preparation->expects(self::atLeastOnce())->method('prepare')->with($asset, 'vtt')
+            ->willReturnCallback(static function () use (&$ready, &$preparationCalls, $prepared): ?string {
+                ++$preparationCalls;
+                return self::availableSubtitlePath($ready, $prepared);
+            });
+        $auth = new HmacStreamAuthAdapter('generation-secret');
+        $service = new TranscodeStreamingService(
+            $this->jobs,
+            new TranscodeFileStorage(new SegmentFileResolver($this->root)),
+            new ManifestGenerator(),
+            new DashManifestGenerator(),
+            new QualityLadderRenderer(),
+            $auth,
+            $this->ownership,
+            new PublishedPresentationReader(),
+            $videos,
+            $inventory,
+            $scopes,
+            $preparation,
+        );
+        $master = $service->getMasterManifest($this->job->getVideoId(), [['jobId' => (string) $this->job->getPublicId(), 'generation' => 3]], $expiresAt);
+        self::assertStringContainsString('revision=revision', $master);
+        $child = $service->getSubtitleManifest($this->job->getPublicId(), 's2', 3, $expiresAt, 'revision');
+        self::assertStringContainsString('revision=revision', $child);
+        self::assertStringContainsString('exp=' . $expiresAt, $child);
+        self::assertNull($service->getSubtitleSegmentPath($this->job->getPublicId(), 's2', 'full', 3, 'stale'));
+        self::assertNull($service->getSubtitleSegmentPath($this->job->getPublicId(), 's2', 'full', 3));
+        self::assertSame(0, $preparationCalls, 'Playlist reads and rejected grants must not prepare an asset.');
+        $controller = new StreamSegmentController(
+            $service,
+            new SignedStreamRequest($auth),
+            $this->createStub(SegmentAvailabilityInterface::class),
+            $this->createStub(SleeperInterface::class),
+            $this->createStub(LiveDeliveryAccessPort::class),
+        );
+        $urls = explode("\n", $child) |> (static fn(array $lines): array => array_filter($lines, static fn(string $line): bool => str_starts_with($line, '/api/'))) |> array_values(...);
+        $request = $urls[0] |> trim(...) |> Request::create(...);
+        $pending = $controller->subtitleSegment((string) $this->job->getPublicId(), 's2', 'full', $request);
+        self::assertSame(503, $pending->getStatusCode());
+        self::assertSame('1', $pending->headers->get('Retry-After'));
+        $pendingBody = json_decode($pending->getContent(), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame('subtitle_preparation_pending', $pendingBody['error']['details']['reason']);
+        self::assertSame(1, $preparationCalls);
+        $ready = true;
+        $response = $controller->subtitleSegment((string) $this->job->getPublicId(), 's2', 'full', $request);
+        self::assertSame(200, $response->getStatusCode());
+        $path = $service->getSubtitleSegmentPath($this->job->getPublicId(), 's2', 'full', 3, 'revision');
+        self::assertNotNull($path);
+        self::assertStringContainsString('Cue', file_get_contents($path));
+        $missingGrant = $auth->signUrlUntil('/api/transcode/' . $this->job->getPublicId() . '/subtitles/s2/full.vtt?generation=3&revision=revoked', $expiresAt);
+        $missing = $controller->subtitleSegment((string) $this->job->getPublicId(), 's2', 'full', Request::create($missingGrant['url']));
+        self::assertSame(404, $missing->getStatusCode());
+    }
+
+    public function testRealSidecarInventoryGrantsSelectedContentAndRejectsReplacement(): void
+    {
+        $sourcePath = $this->root . '/Movie.mkv';
+        $sidecarPath = $this->root . '/Movie.en.vtt';
+        file_put_contents($sourcePath, 'video');
+        $contents = "WEBVTT\n\n00:01.000 --> 00:03.000\nFirst\n";
+        file_put_contents($sidecarPath, $contents);
+        $video = Video::create($sourcePath, 'source-hash');
+        $library = new Uuid();
+        $source = new VideoSourceMetadata(
+            $this->job->getVideoId(),
+            (string) $video->getPublicId(),
+            $sourcePath,
+            'Movie.mkv',
+            5,
+            'video/matroska',
+            'source-hash',
+            'matroska',
+            'h264',
+            0,
+            [],
+            16,
+            16,
+            24.0,
+            10.0,
+            libraryId: $library,
+            indexedPath: $sourcePath,
+        );
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('findByUuid')->willReturn($video);
+        $videos->method('findByPublicId')->willReturn($video);
+        $videos->method('getSourceMetadata')->willReturn($source);
+        $sidecars = $this->createStub(VideoSidecarIndexInterface::class);
+        $sidecars->method('subtitlesForVideo')->willReturn([[
+            'path' => $sidecarPath, 'relativePath' => 'Movie.en.vtt', 'hash' => hash('xxh3', $contents),
+        ]]);
+        $resolver = $this->createStub(LibraryMediaFileResolverInterface::class);
+        $resolver->method('resolve')->willReturn($sidecarPath);
+        $inventory = new VideoSubtitleInventory($videos, $sidecars, $resolver, new SidecarName());
+        $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn(LibraryReadScope::unrestricted());
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturnCallback(static fn(): string => file_get_contents($sidecarPath));
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->root . '/subtitle-cache');
+        $auth = new HmacStreamAuthAdapter('sidecar-secret');
+        $service = new TranscodeStreamingService(
+            $this->jobs,
+            new TranscodeFileStorage(new SegmentFileResolver($this->root)),
+            new ManifestGenerator(),
+            new DashManifestGenerator(),
+            new QualityLadderRenderer(),
+            $auth,
+            $this->ownership,
+            new PublishedPresentationReader(),
+            $videos,
+            $inventory,
+            $scopes,
+            $preparation,
+        );
+        $expiresAt = time() + 600;
+        $master = $service->getMasterManifest($this->job->getVideoId(), [['jobId' => (string) $this->job->getPublicId(), 'generation' => 3]], $expiresAt);
+        self::assertNull($command, 'Listing must not prepare any sidecars.');
+        preg_match('~URI="([^"\n]+/subtitles/[^"\n]+)"~', $master, $matches);
+        self::assertArrayHasKey(1, $matches);
+        $playlistRequest = Request::create($matches[1]);
+        self::assertTrue(new SignedStreamRequest($auth)->isValid($playlistRequest));
+        $tracks = $inventory->tracks($video->getPublicId(), LibraryReadScope::unrestricted());
+        $key = $tracks[0]['key'];
+        $listedRevision = $playlistRequest->query->getString('revision');
+        $asset = $inventory->resolve($video->getPublicId(), LibraryReadScope::unrestricted(), $key);
+        self::assertSame($asset->listingRevision, $listedRevision);
+        self::assertNotSame($asset->revision, $listedRevision);
+        $playlist = $service->getSubtitleManifest($this->job->getPublicId(), $key, 3, $expiresAt, $listedRevision);
+        self::assertSame([], glob($this->root . '/subtitle-cache/*/*.pending'), 'The selected playlist must not prepare content.');
+        $urls = explode("\n", $playlist) |> (static fn(array $lines): array => array_filter($lines, static fn(string $line): bool => str_starts_with($line, '/api/'))) |> array_values(...);
+        $request = $urls[0] |> trim(...) |> Request::create(...);
+        self::assertSame($asset->revision, $request->query->getString('revision'));
+        $controller = new StreamSegmentController(
+            $service,
+            new SignedStreamRequest($auth),
+            $this->createStub(SegmentAvailabilityInterface::class),
+            $this->createStub(SleeperInterface::class),
+            $this->createStub(LiveDeliveryAccessPort::class),
+        );
+        self::assertSame(503, $controller->subtitleSegment((string) $this->job->getPublicId(), $key, 'full', $request)->getStatusCode());
+        self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
+        new SubtitleAssetWorker()->handle($command->payload);
+        self::assertSame(200, $controller->subtitleSegment((string) $this->job->getPublicId(), $key, 'full', $request)->getStatusCode());
+        $mtime = filemtime($sidecarPath);
+        file_put_contents($sidecarPath, str_replace('First', 'Later', $contents));
+        touch($sidecarPath, $mtime);
+        self::assertSame(404, $controller->subtitleSegment((string) $this->job->getPublicId(), $key, 'full', $request)->getStatusCode());
+    }
+
     public function testSeekManifestStartsAtThePublishedGenerationRange(): void
     {
-        $metadataPath = $this->directory.'/generation.json';
+        $metadataPath = $this->directory . '/generation.json';
         $metadata = json_decode(file_get_contents($metadataPath), true, flags: JSON_THROW_ON_ERROR);
         $metadata['duration'] = 600.0;
         $metadata['startTime'] = 162.0;
@@ -208,7 +444,7 @@ final class GenerationDeliveryTest extends TestCase
         self::assertSame(600.0, $state['duration']);
     }
 
-    public function testOnlyPublishedTextTracksAreAdvertisedWithDistinctIdentity(): void
+    public function testTextTracksAreAdvertisedBeforePreparationWithDistinctIdentity(): void
     {
         $this->job->updateProbeData(['subtitleStreams' => [
             ['index' => 2, 'language' => 'eng', 'codec' => 'subrip', 'title' => 'Dialogue', 'isDefault' => true],
@@ -217,11 +453,12 @@ final class GenerationDeliveryTest extends TestCase
             ['index' => 5, 'language' => 'und', 'codec' => 'subrip', 'title' => 'Not ready'],
         ]]);
         foreach (['s2', 's3', 's4'] as $key) {
-            mkdir($this->directory.'/subtitles/'.$key, 0700, true);
-            file_put_contents($this->directory.'/subtitles/'.$key.'/full.vtt', 'WEBVTT');
+            mkdir($this->directory . '/subtitles/' . $key, 0700, true);
+            file_put_contents($this->directory . '/subtitles/' . $key . '/full.vtt', 'WEBVTT');
         }
         $master = $this->service->getMasterManifest($this->job->getVideoId(), [['jobId' => $this->job->getPublicId()->toString(), 'generation' => 3]], 2000000000);
-        self::assertSame(2, substr_count($master, 'TYPE=SUBTITLES'));
+        self::assertSame(3, substr_count($master, 'TYPE=SUBTITLES'));
+        self::assertStringContainsString('/subtitles/s5/media.m3u8', $master);
         self::assertStringContainsString('NAME="Dialogue (s2)",DEFAULT=YES', $master);
         self::assertStringContainsString('NAME="Commentary (s3)",DEFAULT=NO,AUTOSELECT=YES,FORCED=YES', $master);
         self::assertStringContainsString('/subtitles/s2/media.m3u8', $master);
@@ -230,7 +467,7 @@ final class GenerationDeliveryTest extends TestCase
 
     public function testVideoOnlyMetadataOmitsAudioCodecAndUsesWholeRenditionBandwidth(): void
     {
-        $path = $this->directory.'/generation.json';
+        $path = $this->directory . '/generation.json';
         $metadata = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
         $metadata['audioCodec'] = null;
         PublishedPresentationFixture::write($this->directory, 2, audio: false);
@@ -238,7 +475,7 @@ final class GenerationDeliveryTest extends TestCase
         $set = [['jobId' => $this->job->getPublicId()->toString(), 'generation' => 3]];
         $master = $this->service->getMasterManifest($this->job->getVideoId(), $set, 2000000000);
         self::assertStringNotContainsString('mp4a.', $master);
-        self::assertStringContainsString('BANDWIDTH='.(int) ceil(QualityTier::p720()->maxBitrate * 1.05), $master);
+        self::assertStringContainsString('BANDWIDTH=' . (int) ceil(QualityTier::p720()->maxBitrate * 1.05), $master);
         $dash = $this->service->getDashManifest($this->job->getVideoId(), $set, 2000000000);
         self::assertStringNotContainsString('mp4a.', $dash);
         self::assertStringContainsString('urn:mpeg:dash:profile:full:2011', $dash);
@@ -248,18 +485,18 @@ final class GenerationDeliveryTest extends TestCase
     {
         PublishedPresentationFixture::write($this->directory, 2, audio: true, startNumber: 27);
         foreach ([MediaTrack::Video, MediaTrack::Audio] as $id => $track) {
-            self::assertSame($this->directory.'/init-'.$id.'.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), $track, 3));
-            self::assertSame($this->directory.'/track-'.$id.'-seg-00027.m4s', $this->service->getSegmentPath($this->job->getPublicId(), $track, 0, 3));
+            self::assertSame($this->directory . '/init-' . $id . '.mp4', $this->service->getInitSegmentPath($this->job->getPublicId(), $track, 3));
+            self::assertSame($this->directory . '/track-' . $id . '-seg-00027.m4s', $this->service->getSegmentPath($this->job->getPublicId(), $track, 0, 3));
             self::assertNull($this->service->getSegmentPath($this->job->getPublicId(), $track, 27, 3));
             $manifest = $this->service->getMediaManifest($this->job->getPublicId(), $track, 3, 2000000000);
-            self::assertStringContainsString('/tracks/'.$track->value.'/segment.m4s?index=0&generation=3', $manifest);
+            self::assertStringContainsString('/tracks/' . $track->value . '/segment.m4s?index=0&generation=3', $manifest);
         }
     }
 
     public function testGrowingCoverageAndCompletedSourceEndControlReadiness(): void
     {
         PublishedPresentationFixture::write($this->directory, 1, audio: true, complete: false);
-        $path = $this->directory.'/generation.json';
+        $path = $this->directory . '/generation.json';
         $metadata = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
         $metadata['duration'] = 12.0;
         file_put_contents($path, json_encode($metadata, JSON_THROW_ON_ERROR));
@@ -267,7 +504,7 @@ final class GenerationDeliveryTest extends TestCase
         $ids = [$this->job->getPublicId()->toString()];
         self::assertFalse($this->service->getPlaybackState($this->job->getVideoId(), $ids)['ready']);
         PublishedPresentationFixture::write($this->directory, 2, audio: true, complete: true);
-        $index = $this->directory.'/manifest.mpd';
+        $index = $this->directory . '/manifest.mpd';
         $native = new \DOMDocument();
         $native->load($index);
         $native->getElementsByTagName('S')->item(1)->setAttribute('d', '5990');
@@ -286,7 +523,7 @@ final class GenerationDeliveryTest extends TestCase
             ],
         ]);
         $this->job->updateProbeData($probe->jsonSerialize());
-        $path = $this->directory.'/generation.json';
+        $path = $this->directory . '/generation.json';
         $metadata = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
         $metadata['duration'] = $probe->duration;
         file_put_contents($path, json_encode($metadata, JSON_THROW_ON_ERROR));
@@ -307,9 +544,17 @@ final class GenerationDeliveryTest extends TestCase
     {
         $runtime = $this->runtime;
         $this->advancedRuntime = new TranscodeRuntimeSnapshot(
-            $runtime->jobId, $runtime->sessionId, $runtime->requestId,
+            $runtime->jobId,
+            $runtime->sessionId,
+            $runtime->requestId,
             new DesiredTranscodeState(AudioProfile::streamingStereo(), status: 'paused', position: 3.0),
-            2, 2, $runtime->generation, $runtime->outcome, $runtime->outputDirectory, null, true,
+            2,
+            2,
+            $runtime->generation,
+            $runtime->outcome,
+            $runtime->outputDirectory,
+            null,
+            true,
         );
         $state = $this->service->getPlaybackState($this->job->getVideoId(), [$this->job->getPublicId()->toString()]);
         self::assertNotNull($state);

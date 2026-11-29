@@ -48,6 +48,18 @@ final class SubtitleTrackInfoTest extends TestCase
         $this->assertTrue($info->isDefault);
     }
 
+    public function testMp4TrackNamePreservesTheAuthoredLabel(): void
+    {
+        $track = SubtitleTrackInfo::fromProbeStream([
+            'index' => 2,
+            'codec_name' => 'mov_text',
+            'tags' => ['language' => 'eng', 'handler_name' => 'SubtitleHandler', 'name' => 'Native SRT'],
+        ]);
+
+        self::assertSame('Native SRT', $track->title);
+        self::assertSame('s2', $track->trackKey());
+    }
+
     public function testFromProbeStreamDefaults(): void
     {
         $info = SubtitleTrackInfo::fromProbeStream([]);

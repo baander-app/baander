@@ -42,10 +42,11 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             return null;
         }
         if (preg_match('/^f(0|[1-9][0-9]*)$/D', $key, $match) === 1) {
-            $revision = self::fileRevision($source->filePath, $source->hash);
-            if ($revision === null) {
+            $sourceObservation = self::fileObservation($source->filePath, $source->hash);
+            if ($sourceObservation === null) {
                 return null;
             }
+            $revision = $sourceObservation['revision'];
             $fonts = VideoSubtitleMetadata::fromSerialized($this->videos->findByPublicId($id)?->getProbe() ?? [])->fonts;
             foreach ($fonts as $font) {
                 if ($font['index'] === (int) $match[1]) {
@@ -53,6 +54,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                         $source, $key, $font['codec'], 'font', $revision,
                         streamIndex: $font['index'], mimeType: $font['mimeType'],
                         listingRevision: $revision,
+                        sourceFingerprint: $sourceObservation['fingerprint'],
                     );
                 }
             }
@@ -75,10 +77,11 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         if ($source === null) {
             return null;
         }
-        $sourceRevision = self::fileRevision($source->filePath, $source->hash);
-        if ($sourceRevision === null) {
+        $sourceObservation = self::fileObservation($source->filePath, $source->hash);
+        if ($sourceObservation === null) {
             return null;
         }
+        $sourceRevision = $sourceObservation['revision'];
         $inventory = [];
         $probe = $this->videos->findByPublicId($id)?->getProbe() ?? [];
         $metadata = VideoSubtitleMetadata::fromSerialized($probe);
@@ -100,6 +103,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     $source, $key, $stream['codec'], 'embedded', $sourceRevision, $stream['index'],
                     fontKeys: in_array($stream['codec'], ['ass', 'ssa'], true) ? $fontKeys : [],
                     listingRevision: $sourceRevision,
+                    sourceFingerprint: $sourceObservation['fingerprint'],
                 ),
             ];
         }
@@ -120,11 +124,13 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             } catch (InvalidArgumentException) {
                 continue;
             }
-            $listingRevision = self::fileRevision($path, $sourceRevision . ':' . $row['hash']);
-            if ($listingRevision === null) {
+            $sidecarObservation = self::fileObservation($path, $sourceRevision . ':' . $row['hash']);
+            if ($sidecarObservation === null) {
                 continue;
             }
+            $listingRevision = $sidecarObservation['revision'];
             $revision = $listingRevision;
+            $digest = null;
             if ($selectedKey !== null) {
                 $digest = self::sidecarDigest($path);
                 if ($digest === null) {
@@ -152,6 +158,8 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     libraryId: $source->libraryId, relativePath: $row['relativePath'],
                     fontKeys: $parsed->codec === 'ass' ? $fontKeys : [],
                     listingRevision: $listingRevision,
+                    sourceFingerprint: $sourceObservation['fingerprint'],
+                    sidecarContentDigest: $digest,
                 ),
             ];
         }
@@ -159,7 +167,8 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         return $inventory;
     }
 
-    private static function fileRevision(string $path, string $baseRevision): ?string
+    /** @return array{revision: string, fingerprint: string}|null */
+    private static function fileObservation(string $path, string $baseRevision): ?array
     {
         clearstatcache(true, $path);
         $stat = @stat($path);
@@ -167,8 +176,6 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             return null;
         }
         $identity = [
-            $baseRevision,
-            $path,
             $stat['dev'],
             $stat['ino'],
             $stat['size'],
@@ -176,7 +183,12 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             $stat['ctime'],
         ];
 
-        return hash('sha256', implode(':', $identity));
+        $fingerprint = implode(':', $identity);
+
+        return [
+            'revision' => hash('sha256', $baseRevision . ':' . $path . ':' . $fingerprint),
+            'fingerprint' => $fingerprint,
+        ];
     }
 
     private static function sidecarDigest(string $path): ?string

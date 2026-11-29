@@ -43,6 +43,8 @@ final class DeliveryRouteInventoryTest extends TestCase
     /** Values a delivery route's placeholders take in the URLs the application signs. */
     private const array SAMPLE_PARAMETERS = [
         '{videoId}' => self::VIDEO_ID,
+        '{videoPublicId}' => self::VIDEO_ID,
+        '{key}' => 's2',
         '{jobPublicId}' => self::JOB_ID,
         '{track}' => 'video',
         '{generation}' => '3',
@@ -70,7 +72,7 @@ final class DeliveryRouteInventoryTest extends TestCase
 
     public function testPublicDeliveryRoutesAreExactlyTheProofExemptionAndWithinTheRateLimitExemption(): void
     {
-        $inventory = $this->publicDeliveryRoutes();
+        $inventory = [...$this->publicDeliveryRoutes(), ...$this->publicDeliveryRoutes('/api/videos/')];
 
         self::assertNotSame([], $inventory);
         self::assertEqualsCanonicalizing($inventory, DpopBindingListener::SIGNED_DELIVERY_ROUTES);
@@ -89,6 +91,17 @@ final class DeliveryRouteInventoryTest extends TestCase
                 self::assertIsString($pathInfo);
                 self::assertSame($name, $matcher->match($pathInfo)['_route'], $path);
             }
+        }
+    }
+
+    public function testSubtitleAssetsUseSignedReadsAndAuthenticatedSigning(): void
+    {
+        $matcher = new UrlMatcher(self::$routes, new RequestContext());
+        foreach (['s2', 'f4', 'x' . str_repeat('a', 64)] as $key) {
+            $path = '/api/videos/' . self::VIDEO_ID . '/subtitle-assets/' . $key;
+            self::assertTrue($this->isPublic($path));
+            self::assertSame('subtitle_asset_file', $matcher->match($path)['_route']);
+            self::assertFalse($this->isPublic($path . '/sign', 'POST'));
         }
     }
 

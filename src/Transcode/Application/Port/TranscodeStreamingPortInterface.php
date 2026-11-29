@@ -7,6 +7,7 @@ namespace App\Transcode\Application\Port;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\MediaTrack;
+use App\Transcode\Application\Exception\SubtitleAssetPending;
 
 interface TranscodeStreamingPortInterface
 {
@@ -56,9 +57,10 @@ interface TranscodeStreamingPortInterface
 
     // --- Subtitle Delivery ---
 
-    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt): string;
+    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null): string;
 
-    public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation): ?string;
+    public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string;
 
-    public function getSubtitleSegmentPath(PublicId $jobPublicId, string $language, string $segmentName, int $generation): ?string;
+    /** @throws SubtitleAssetPending */
+    public function getSubtitleSegmentPath(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string;
 }

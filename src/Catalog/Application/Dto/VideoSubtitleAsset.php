@@ -21,5 +21,7 @@ final readonly class VideoSubtitleAsset
         /** @var list<string> */
         public array $fontKeys = [],
         public ?string $listingRevision = null,
+        public ?string $sourceFingerprint = null,
+        public ?string $sidecarContentDigest = null,
     ) {}
 }

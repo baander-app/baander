@@ -179,18 +179,18 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         return $this->inner->getQualityLadderForVideo($videoId, $allowedJobPublicIds);
     }
 
-    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt): string
+    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null): string
     {
-        return $this->inner->getSubtitleManifest($jobPublicId, $language, $generation, $expiresAt);
+        return $this->inner->getSubtitleManifest($jobPublicId, $language, $generation, $expiresAt, $revision);
     }
 
-    public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation): ?string
+    public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string
     {
-        return $this->inner->getSubtitleSegment($jobPublicId, $language, $segmentName, $generation);
+        return $this->inner->getSubtitleSegment($jobPublicId, $language, $segmentName, $generation, $revision);
     }
 
-    public function getSubtitleSegmentPath(PublicId $jobPublicId, string $language, string $segmentName, int $generation): ?string
+    public function getSubtitleSegmentPath(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string
     {
-        return $this->inner->getSubtitleSegmentPath($jobPublicId, $language, $segmentName, $generation);
+        return $this->inner->getSubtitleSegmentPath($jobPublicId, $language, $segmentName, $generation, $revision);
     }
 }

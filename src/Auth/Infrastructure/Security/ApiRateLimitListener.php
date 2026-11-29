@@ -61,6 +61,7 @@ final class ApiRateLimitListener
         'stream_media_manifest',
         'stream_dash_manifest',
         'stream_subtitle_manifest',
+        'subtitle_asset_file',
         // HLS/DASH segments; one request per few seconds of video.
         'stream_segment_init_segment',
         'stream_segment_segment',

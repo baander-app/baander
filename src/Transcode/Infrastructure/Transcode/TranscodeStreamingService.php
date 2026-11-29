@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Transcode;
 
+use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
+use App\Library\Application\Port\LibraryReadScopeProviderInterface;
+use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
+use App\Transcode\Infrastructure\HLS\WebVttTimeline;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\MediaTrack;
+use App\Transcode\Application\Exception\SubtitleAssetPending;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\DTO\TranscodeRenditionSet;
 use App\Transcode\Application\Port\StreamAuthPortInterface;
@@ -26,6 +32,7 @@ use App\Transcode\Infrastructure\HLS\QualityLadderRenderer;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentation;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use App\Transcode\Infrastructure\Packaging\PublishedTrack;
+use App\Catalog\Application\Dto\VideoSubtitleAsset;
 
 /**
  * @phpstan-type GenerationMetadata array{audioCodec: ?string, audioProfile: array<string, mixed>, duration: float, startTime: float, hlsTargetDuration: float, nativeAvailabilityStartTime: ?string}
@@ -53,8 +60,11 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         private readonly StreamAuthPortInterface $streamAuth,
         private readonly TranscodeExecutionOwnershipPort $ownership,
         private readonly PublishedPresentationReader $presentationReader,
-    ) {
-    }
+        private readonly ?VideoPortInterface $videos = null,
+        private readonly ?VideoSubtitleInventoryPort $subtitleInventory = null,
+        private readonly ?LibraryReadScopeProviderInterface $subtitleScopes = null,
+        private readonly ?SubtitleAssetPreparationPort $subtitlePreparation = null,
+    ) {}
 
     public function getPlaybackState(Uuid $videoId, array $allowedJobPublicIds, array $attachedRenditions = []): ?array
     {
@@ -347,17 +357,24 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $tiers;
     }
 
-    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt): string
+    public function getSubtitleManifest(PublicId $jobPublicId, string $language, int $generation, int $expiresAt, ?string $revision = null): string
     {
         $job = $this->jobRepository->findByPublicId($jobPublicId);
         $context = $job === null ? null : $this->context($job, $generation);
         $segments = [];
-        if ($context !== null && $this->subtitlePath($job, $context['storage'], $language, 'full') !== null) {
+        $asset = $context === null ? null : $this->subtitleAsset($job, $language);
+        $available = $this->subtitleInventory !== null
+            ? $asset !== null && $revision !== null && hash_equals($asset->listingRevision ?? $asset->revision, $revision)
+            : $context !== null && ($this->hasSubtitle($job, $language, $revision)
+                || $this->subtitlePath($job, $context['storage'], $language, 'full') !== null);
+        $segmentRevision = $asset->revision ?? $revision;
+        if ($context !== null && $available) {
             $segments[] = ['segmentName' => 'full', 'duration' => $context['metadata']['duration'] - $context['metadata']['startTime'],
                 'url' => $this->signed(
                     '/api/transcode/' . $jobPublicId . '/subtitles/' . $language . '/full.vtt',
                     $generation,
                     $expiresAt,
+                    $segmentRevision === null ? [] : ['revision' => $segmentRevision],
                 )];
         }
         if ($context !== null) {
@@ -369,9 +386,9 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         return $this->manifestGenerator->generateSubtitleManifest($language, $segments, $segments[0]['duration'] ?? 6.0);
     }
 
-    public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation): ?string
+    public function getSubtitleSegment(PublicId $jobPublicId, string $language, string $segmentName, int $generation, ?string $revision = null): ?string
     {
-        $path = $this->getSubtitleSegmentPath($jobPublicId, $language, $segmentName, $generation);
+        $path = $this->getSubtitleSegmentPath($jobPublicId, $language, $segmentName, $generation, $revision);
         return $path === null ? null : $this->read($path);
     }
 
@@ -380,10 +397,39 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         string $language,
         string $segmentName,
         int $generation,
+        ?string $revision = null,
     ): ?string {
         $job = $this->jobRepository->findByPublicId($jobPublicId);
         $context = $job === null ? null : $this->context($job, $generation);
-        return $context === null ? null : $this->subtitlePath($job, $context['storage'], $language, $segmentName);
+        if ($context === null) {
+            return null;
+        }
+        $asset = $this->subtitleAsset($job, $language);
+        if ($this->subtitleInventory !== null && ($asset === null || $revision === null || !hash_equals($asset->revision, $revision))) {
+            return null;
+        }
+        if ($asset !== null && $this->subtitlePreparation !== null) {
+            $segmentName .= '-' . hash('sha256', $asset->revision);
+            $source = $this->subtitlePreparation->prepare($asset, 'vtt');
+            if ($source === null) {
+                throw new SubtitleAssetPending('Subtitle preparation is in progress.');
+            }
+            $target = $context['storage']->resolveSubtitleSegmentPath($job->getVideoId(), $language, $segmentName);
+            if (!is_file($target)) {
+                if (!is_dir(dirname($target))) {
+                    mkdir(dirname($target), 0700, true);
+                }
+                $temporary = $target . '.' . bin2hex(random_bytes(8));
+                try {
+                    new WebVttTimeline()->rebase($source, $temporary, $context['metadata']['startTime']);
+                    rename($temporary, $target);
+                } finally {
+                    @unlink($temporary);
+                }
+            }
+            return $target;
+        }
+        return $this->subtitlePath($job, $context['storage'], $language, $segmentName);
     }
 
     /** @param Context $context
@@ -393,25 +439,59 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
     {
         $groups = [];
         $hasDefault = false;
-        foreach ($job->getProbeData()['subtitleStreams'] ?? [] as $data) {
+        $rows = $job->getProbeData()['subtitleStreams'] ?? [];
+        $owner = $job->getOwnerUserId();
+        $video = $this->videos?->findByUuid($job->getVideoId());
+        if ($this->subtitleInventory !== null) {
+            if ($this->subtitleScopes === null || $owner === null || $video === null) {
+                return [];
+            }
+            $rows = $this->subtitleInventory->tracks($video->getPublicId(), $this->subtitleScopes->forUser($owner)) ?? [];
+        }
+        foreach ($rows as $data) {
             $track = SubtitleTrackInfo::fromSerialized($data);
-            if (
-                !$track->isText()
-                || $this->subtitlePath($job, $context['storage'], $track->trackKey(), 'full') === null
-            ) {
+            $key = $data['key'] ?? $track->trackKey();
+            if (!$track->isText()) {
                 continue;
             }
             $default = $track->isDefault && !$hasDefault;
             $hasDefault = $hasDefault || $default;
-            $groups[] = ['language' => $track->language, 'name' => $track->getDisplayName() . ' (' . $track->trackKey() . ')',
+            $groups[] = ['language' => $track->language, 'name' => $track->getDisplayName() . ' (' . $key . ')',
                 'uri' => $this->signed(
-                    '/api/transcode/' . $job->getPublicId() . '/subtitles/' . $track->trackKey() . '/media.m3u8',
+                    '/api/transcode/' . $job->getPublicId() . '/subtitles/' . $key . '/media.m3u8',
                     $context['runtime']->generation,
                     $expiresAt,
+                    isset($data['listingRevision']) ? ['revision' => $data['listingRevision']] : [],
                 ),
                 'isDefault' => $default, 'isForced' => $track->isForced, 'groupId' => 'subs'];
         }
         return $groups;
+    }
+
+    private function subtitleAsset(TranscodeJob $job, string $key): ?VideoSubtitleAsset
+    {
+        $owner = $job->getOwnerUserId();
+        $video = $this->videos?->findByUuid($job->getVideoId());
+        if ($owner === null || $video === null || $this->subtitleScopes === null) {
+            return null;
+        }
+        $asset = $this->subtitleInventory?->resolve($video->getPublicId(), $this->subtitleScopes->forUser($owner), $key);
+        return $asset;
+    }
+
+    private function hasSubtitle(TranscodeJob $job, string $key, ?string $revision): bool
+    {
+        if ($this->subtitleInventory !== null) {
+            $asset = $this->subtitleAsset($job, $key);
+            return $asset !== null && $revision !== null && hash_equals($asset->revision, $revision);
+        }
+        foreach ($job->getProbeData()['subtitleStreams'] ?? [] as $data) {
+            $track = SubtitleTrackInfo::fromSerialized($data);
+            if ($track->trackKey() === $key && $track->isText()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function subtitlePath(

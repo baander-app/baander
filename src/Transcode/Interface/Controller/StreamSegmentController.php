@@ -7,6 +7,7 @@ namespace App\Transcode\Interface\Controller;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\MediaTrack;
+use App\Transcode\Application\Exception\SubtitleAssetPending;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
@@ -24,7 +25,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[OA\Tag(name: 'Stream', description: 'HLS streaming endpoints')]
 #[Route('/api/transcode/{jobPublicId}', name: 'stream_segment_', requirements: [
     'jobPublicId' => PublicId::PATTERN,
-    'language' => 's[0-9]+',
+    'language' => '(?:s[0-9]+|x[a-f0-9]{64})',
     'segment' => 'full',
 ])]
 final class StreamSegmentController
@@ -37,8 +38,7 @@ final class StreamSegmentController
         private readonly SegmentAvailabilityInterface $segmentAvailability,
         private readonly SleeperInterface $sleeper,
         private readonly LiveDeliveryAccessPort $ownerAccess,
-    ) {
-    }
+    ) {}
 
     #[OA\Operation\Get(
         path: '/api/transcode/{jobPublicId}/tracks/{track}/init.mp4',
@@ -162,14 +162,14 @@ final class StreamSegmentController
         $this->ownerAccess->assertOwnerMayStream($job);
 
         $generation = $request->query->getInt('generation');
-        $resolve = fn (): ?string => $this->streamingService->getInitSegmentPath($job, $track, $generation);
+        $resolve = fn(): ?string => $this->streamingService->getInitSegmentPath($job, $track, $generation);
         $path = $resolve();
 
         if ($path === null) {
             return $this->notFound('Init segment not found.');
         }
 
-        $valid = fn (): bool => $resolve() === $path;
+        $valid = fn(): bool => $resolve() === $path;
         $readyPath = $this->waitForFilePath($path, 5, $valid);
         if ($readyPath === null) {
             return new StreamedResponse(
@@ -279,14 +279,14 @@ final class StreamSegmentController
         }
 
         $generation = $request->query->getInt('generation');
-        $resolve = fn (): ?array => $this->streamingService->resolveSegmentAvailability($job, $track, $index, $generation);
+        $resolve = fn(): ?array => $this->streamingService->resolveSegmentAvailability($job, $track, $index, $generation);
         $resolved = $resolve();
 
         if ($resolved === null) {
             return $this->notFound('Segment index out of range.');
         }
 
-        $valid = fn (): bool => ($resolve()['path'] ?? null) === $resolved['path'];
+        $valid = fn(): bool => ($resolve()['path'] ?? null) === $resolved['path'];
         $readyPath = $this->waitForSegment(
             $resolved['jobId'],
             $resolved['tierKey'],
@@ -373,6 +373,12 @@ final class StreamSegmentController
             new OA\Response(response: '403', description: 'Invalid or expired signature'),
             new OA\Response(response: '404', description: 'Not found'),
             new OA\Response(
+                response: '503',
+                description: 'Selected subtitle preparation is pending',
+                headers: [new OA\Header(header: 'Retry-After', schema: new OA\Schema(type: 'integer', example: 1))],
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
                 response: '409',
                 description: 'The job owner may no longer play the video',
                 content: new OA\MediaType\Json(
@@ -391,14 +397,29 @@ final class StreamSegmentController
         $this->ownerAccess->assertOwnerMayStream($job);
 
         $generation = $request->query->getInt('generation');
-        $resolve = fn (): ?string => $this->streamingService->getSubtitleSegmentPath($job, $language, $segment, $generation);
-        $path = $resolve();
+        $resolve = fn(): ?string => $this->streamingService->getSubtitleSegmentPath($job, $language, $segment, $generation, $request->query->getString('revision') ?: null);
+        try {
+            $path = $resolve();
+        } catch (SubtitleAssetPending) {
+            return new JsonResponse(
+                new ApiError('Subtitle preparation is in progress.', 503, ['reason' => 'subtitle_preparation_pending'])->toArray(),
+                Response::HTTP_SERVICE_UNAVAILABLE,
+                ['Cache-Control' => 'no-store', 'Retry-After' => '1'],
+            );
+        }
 
         if ($path === null) {
             return $this->notFound('Subtitle segment not found.');
         }
 
-        return $this->streamFile($path, 'text/vtt', fn (): bool => $resolve() === $path);
+        $valid = static function () use ($resolve, $path): bool {
+            try {
+                return $resolve() === $path;
+            } catch (SubtitleAssetPending) {
+                return false;
+            }
+        };
+        return $this->streamFile($path, 'text/vtt', $valid);
     }
 
     /**

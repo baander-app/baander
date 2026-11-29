@@ -100,8 +100,16 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertSame('sidecar', $tracks[2]['sourceKind']);
         self::assertStringNotContainsString('Title', $tracks[2]['key']);
         $key = $tracks[2]['key'];
-        $firstRevision = $inventory->resolve($id, $scope, $key)?->revision;
-        self::assertNotNull($firstRevision);
+        $firstAsset = $inventory->resolve($id, $scope, $key);
+        self::assertNotNull($firstAsset);
+        $firstRevision = $firstAsset->revision;
+        $sourceStat = stat($source->filePath);
+        self::assertIsArray($sourceStat);
+        $fingerprint = implode(':', [
+            $sourceStat['dev'], $sourceStat['ino'], $sourceStat['size'], $sourceStat['mtime'], $sourceStat['ctime'],
+        ]);
+        self::assertSame($fingerprint, $firstAsset->sourceFingerprint);
+        self::assertSame(hash('sha256', 'first!'), $firstAsset->sidecarContentDigest);
         self::assertSame($firstRevision, $inventory->resolve($id, $scope, $key)->revision);
         self::assertSame($tracks[2]['listingRevision'], $inventory->resolve($id, $scope, $key)->listingRevision);
         self::assertSame($tracks[0]['listingRevision'], $inventory->resolve($id, $scope, 's2')?->listingRevision);
@@ -114,13 +122,13 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertNotSame($firstRevision, $replacedRevision);
         $rows[0]['hash'] = 'reindexed';
         self::assertNotSame($replacedRevision, $inventory->resolve($id, $scope, $key)->revision);
-        $embeddedRevision = $inventory->resolve($id, $scope, 's2')?->revision;
+        $embeddedRevision = $inventory->resolve($id, $scope, 's2')->revision;
         $fontRevision = $inventory->resolve($id, $scope, 'f9')?->revision;
         $videoModifiedAt = filemtime($source->filePath);
         file_put_contents($this->root . '/replacement.mkv', 'video2');
         touch($this->root . '/replacement.mkv', $videoModifiedAt);
         rename($this->root . '/replacement.mkv', $source->filePath);
-        self::assertNotSame($embeddedRevision, $inventory->resolve($id, $scope, 's2')?->revision);
+        self::assertNotSame($embeddedRevision, $inventory->resolve($id, $scope, 's2')->revision);
         self::assertNotSame($tracks[0]['listingRevision'], $inventory->tracks($id, $scope)[0]['listingRevision']);
         self::assertNotSame($tracks[2]['listingRevision'], $inventory->tracks($id, $scope)[2]['listingRevision']);
         self::assertNotSame($fontRevision, $inventory->resolve($id, $scope, 'f9')?->revision);

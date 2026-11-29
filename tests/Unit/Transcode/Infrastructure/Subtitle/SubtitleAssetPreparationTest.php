@@ -1,0 +1,403 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\Subtitle;
+
+use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Application\Dto\VideoSubtitleAsset;
+use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\Command\PrepareSubtitleAsset;
+use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
+use App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+
+final class SubtitleAssetPreparationTest extends TestCase
+{
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/baander-subtitles-' . bin2hex(random_bytes(6));
+        mkdir($this->directory);
+        file_put_contents($this->directory . '/source', 'source');
+    }
+
+    protected function tearDown(): void
+    {
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->directory, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($files as $file) {
+            $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+        rmdir($this->directory);
+    }
+
+    public function testConcurrentRequestsJoinOneFillAndWebVttSettingsSurvive(): void
+    {
+        $contents = "WEBVTT\n\n00:00:06.000 --> 00:00:08.000 line:15% position:30% align:start\nCue\n";
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createMock(LibraryMediaFilesInterface::class);
+        $files->expects(self::once())->method('readSidecar')->willReturn($contents);
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        $asset = $this->asset();
+        self::assertNull($preparation->prepare($asset));
+        self::assertNull($preparation->prepare($asset));
+        self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
+        $data = json_decode($command->payload, true, flags: JSON_THROW_ON_ERROR);
+        file_put_contents($data['output'] . '.part', 'partial');
+        self::assertNull($preparation->prepare($asset));
+        (new SubtitleAssetWorker())->handle($command->payload);
+        $path = $preparation->prepare($asset);
+        self::assertNotNull($path);
+        self::assertSame($contents, file_get_contents($path));
+        self::assertSame($path, $preparation->prepare($asset));
+    }
+
+    public function testChangedRevisionQueuesAnotherAssetWithoutPublishingOldBytes(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::exactly(2))->method('dispatch')->willReturnCallback(static fn(object $message): Envelope => new Envelope($message));
+        $files = $this->createMock(LibraryMediaFilesInterface::class);
+        $files->expects(self::atLeastOnce())->method('readSidecar')->willReturn("WEBVTT\n\n");
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        self::assertNull($preparation->prepare($this->asset('first')));
+        self::assertNull($preparation->prepare($this->asset('second')));
+    }
+
+    public function testMalformedOutputNeverBecomesVisibleAndFailedLeaseIsReleased(): void
+    {
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createMock(LibraryMediaFilesInterface::class);
+        $files->expects(self::atLeastOnce())->method('readSidecar')->willReturn('invalid VTT');
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        $preparation->prepare($this->asset());
+        try {
+            (new SubtitleAssetWorker())->handle($command->payload);
+            self::fail('Malformed VTT was accepted.');
+        } catch (\RuntimeException) {
+            $data = json_decode($command->payload, true, flags: JSON_THROW_ON_ERROR);
+            self::assertFileDoesNotExist($data['output']);
+            self::assertSame([], glob($data['output'] . '.part-*'));
+            self::assertFileDoesNotExist($data['output'] . '.pending');
+            self::assertFileExists($data['output'] . '.failed');
+        }
+    }
+
+    public function testEmbeddedTextAndFontExtractionKeepTimelineAndAuthoredStyles(): void
+    {
+        $source = dirname(__DIR__, 4) . '/Fixtures/Transcode/Subtitles/media/qualification.mkv';
+        foreach ([2 => ['subrip', 'vtt'], 3 => ['ass', 'ass'], 4 => ['ssa', 'ass'], 8 => ['ttf', 'font']] as $stream => [$codec, $format]) {
+            $output = $this->directory . '/stream-' . $stream . '.' . $format;
+            $payload = json_encode([
+                'source' => $source,
+                'sourceIdentity' => SubtitleAssetPreparation::fingerprint($source),
+                'output' => $output,
+                'format' => $format,
+                'codec' => $codec,
+                'sidecar' => false,
+                'streamIndex' => $stream,
+                'origin' => 0.0,
+            ], JSON_THROW_ON_ERROR);
+            (new SubtitleAssetWorker())->handle($payload);
+            self::assertFileExists($output);
+            $contents = file_get_contents($output);
+            if ($format === 'vtt') {
+                self::assertStringContainsString('00:01.000 --> 00:03.000', $contents);
+                self::assertStringContainsString('NATIVE MARK 1', $contents);
+            } elseif ($format === 'ass') {
+                self::assertMatchesRegularExpression('/\[V4\+? Styles\]/', $contents);
+                self::assertStringContainsString('Baander Qualification', $contents);
+                self::assertStringContainsString('\\pos(64,54)', $contents);
+            } else {
+                self::assertSame(file_get_contents(dirname($source, 2) . '/qualification.ttf'), $contents);
+            }
+        }
+    }
+
+    public function testNativeFailureReleasesTheLeaseAndRetryPublishesFreshOutput(): void
+    {
+        $commands = [];
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::exactly(2))->method('dispatch')->willReturnCallback(static function (object $message) use (&$commands): Envelope {
+            $commands[] = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("1\n00:00:01,000 --> 00:00:03,000\nRetried cue\n");
+        $base = $this->asset();
+        $asset = new VideoSubtitleAsset(
+            $base->source,
+            $base->key,
+            'subrip',
+            'sidecar',
+            'srt-revision',
+            libraryId: $base->libraryId,
+            relativePath: 'movie.en.srt',
+        );
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        self::assertNull($preparation->prepare($asset));
+        $data = json_decode($commands[0]->payload, true, flags: JSON_THROW_ON_ERROR);
+        try {
+            (new SubtitleAssetWorker('/bin/false'))->handle($commands[0]->payload);
+            self::fail('A failed native process was accepted.');
+        } catch (\RuntimeException) {
+            self::assertFileDoesNotExist($data['output']);
+            self::assertFileDoesNotExist($data['output'] . '.pending');
+        }
+        touch($data['output'] . '.failed', time() - 301);
+        clearstatcache();
+        self::assertNull($preparation->prepare($asset));
+        (new SubtitleAssetWorker())->handle($commands[1]->payload);
+        self::assertStringContainsString('Retried cue', file_get_contents($preparation->prepare($asset)));
+    }
+
+    public function testSourceReplacementDuringPreparationCannotPublishAnAsset(): void
+    {
+        $source = $this->directory . '/replaced.vtt';
+        file_put_contents($source, "WEBVTT\n\n00:01.000 --> 00:03.000\nOriginal\n");
+        $payload = json_encode([
+            'source' => $source,
+            'sourceIdentity' => SubtitleAssetPreparation::fingerprint($source),
+            'output' => $this->directory . '/result.vtt',
+            'format' => 'vtt', 'codec' => 'webvtt', 'sidecar' => true, 'streamIndex' => null, 'origin' => null,
+        ], JSON_THROW_ON_ERROR);
+        file_put_contents($source, "WEBVTT\n\nChanged\n");
+        try {
+            (new SubtitleAssetWorker())->handle($payload);
+            self::fail('A replaced source was published.');
+        } catch (\RuntimeException) {
+            self::assertFileDoesNotExist($this->directory . '/result.vtt');
+            self::assertSame([], glob($this->directory . '/result.vtt.part-*'));
+        }
+    }
+
+    public function testAnExpiredQueueMarkerCannotReplaceAnActiveWorkerLease(): void
+    {
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("WEBVTT\n\n");
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        $asset = $this->asset();
+        self::assertNull($preparation->prepare($asset));
+        $data = json_decode($command->payload, true, flags: JSON_THROW_ON_ERROR);
+        touch($data['output'] . '.pending', time() - 151);
+        clearstatcache();
+        $lease = fopen($data['output'] . '.lock', 'c');
+        flock($lease, LOCK_EX);
+        try {
+            self::assertNull($preparation->prepare($asset));
+            self::assertFileExists($data['source']);
+            self::assertFileExists($data['output'] . '.pending');
+        } finally {
+            flock($lease, LOCK_UN);
+            fclose($lease);
+        }
+    }
+
+    public function testOneSourceCannotQueueUnboundedDifferentTracks(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::exactly(3))->method('dispatch')->willReturnCallback(static fn(object $message): Envelope => new Envelope($message));
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("WEBVTT\n\n");
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        $base = $this->asset();
+        for ($index = 0; $index < 20; ++$index) {
+            $asset = new VideoSubtitleAsset(
+                $base->source,
+                'track-' . $index,
+                'webvtt',
+                'sidecar',
+                'revision-' . $index,
+                libraryId: $base->libraryId,
+                relativePath: 'movie.en.vtt',
+            );
+            self::assertNull($preparation->prepare($asset));
+        }
+        self::assertCount(3, glob($this->directory . '/cache/*/*.pending'));
+    }
+
+    public function testSidecarBytesReadAfterResolutionMustMatchTheAuthorizedDigest(): void
+    {
+        $base = $this->asset();
+        $asset = new VideoSubtitleAsset(
+            $base->source,
+            $base->key,
+            'webvtt',
+            'sidecar',
+            'authorized-A',
+            libraryId: $base->libraryId,
+            relativePath: $base->relativePath,
+            sourceFingerprint: SubtitleAssetPreparation::fingerprint($base->source->filePath),
+            sidecarContentDigest: hash('sha256', "WEBVTT\n\nA\n"),
+        );
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("WEBVTT\n\nB\n");
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        try {
+            $preparation->prepare($asset);
+            self::fail('Replaced sidecar bytes were accepted under the old grant.');
+        } catch (\RuntimeException) {
+            self::assertSame([], glob($this->directory . '/cache/*/*.input-*'));
+            self::assertSame([], glob($this->directory . '/cache/*/*.pending'));
+            self::assertSame([], glob($this->directory . '/cache/*/*.vtt'));
+        }
+    }
+
+    public function testReplacedVideoCannotFillTheAuthorizedAssetCache(): void
+    {
+        $base = $this->asset();
+        $asset = new VideoSubtitleAsset(
+            $base->source,
+            's2',
+            'subrip',
+            'embedded',
+            'authorized-A',
+            2,
+            sourceFingerprint: SubtitleAssetPreparation::fingerprint($base->source->filePath),
+        );
+        file_put_contents($base->source->filePath, 'replacement-video');
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $preparation = new SubtitleAssetPreparation($bus, $this->createStub(LibraryMediaFilesInterface::class), $this->directory . '/cache');
+        $this->expectException(\RuntimeException::class);
+        $preparation->prepare($asset);
+    }
+
+    public function testVideoReplacementAfterSidecarStagingPreventsPublication(): void
+    {
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("WEBVTT\n\n");
+        $asset = $this->asset();
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        $preparation->prepare($asset);
+        file_put_contents($asset->source->filePath, 'replacement-video');
+        try {
+            new SubtitleAssetWorker()->handle($command->payload);
+            self::fail('A sidecar was published for a replaced video.');
+        } catch (\RuntimeException) {
+            self::assertSame([], glob($this->directory . '/cache/*/*.input-*'));
+            self::assertSame([], glob($this->directory . '/cache/*/*.vtt'));
+            self::assertSame([], glob($this->directory . '/cache/*/*.pending'));
+        }
+    }
+
+    public function testDispatchFailureRemovesStagedInputsAndThePendingMarker(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willThrowException(new \RuntimeException('Queue unavailable.'));
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("WEBVTT\n\n");
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        try {
+            $preparation->prepare($this->asset());
+            self::fail('Queue failure was ignored.');
+        } catch (\RuntimeException) {
+            self::assertSame([], glob($this->directory . '/cache/*/*.input-*'));
+            self::assertSame([], glob($this->directory . '/cache/*/*.pending'));
+        }
+    }
+
+    public function testLateAttemptCannotRemoveItsReplacementLeaseOrInput(): void
+    {
+        $commands = [];
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::exactly(2))->method('dispatch')->willReturnCallback(static function (object $message) use (&$commands): Envelope {
+            $commands[] = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturn("WEBVTT\n\n");
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+        $asset = $this->asset();
+        $preparation->prepare($asset);
+        $old = json_decode($commands[0]->payload, true, flags: JSON_THROW_ON_ERROR);
+        touch($old['output'] . '.pending', time() - 151);
+        clearstatcache();
+        $preparation->prepare($asset);
+        $current = json_decode($commands[1]->payload, true, flags: JSON_THROW_ON_ERROR);
+        self::assertNotSame($old['source'], $current['source']);
+        new SubtitleAssetWorker()->handle($commands[0]->payload);
+        self::assertSame($current['leaseToken'], file_get_contents($current['output'] . '.pending'));
+        self::assertFileExists($current['source']);
+        new SubtitleAssetWorker()->handle($commands[1]->payload);
+        self::assertFileDoesNotExist($current['output'] . '.pending');
+        self::assertFileDoesNotExist($current['source']);
+    }
+
+    private function asset(string $revision = 'revision'): VideoSubtitleAsset
+    {
+        $source = new VideoSourceMetadata(
+            new Uuid(),
+            '123456789012345678901',
+            $this->directory . '/source',
+            'source.mkv',
+            6,
+            'video/matroska',
+            'hash',
+            'matroska',
+            'h264',
+            0,
+            [],
+            16,
+            16,
+            24.0,
+            10.0,
+        );
+        // Keep the same source identity across calls.
+        static $videoId;
+        $videoId ??= new Uuid();
+        $source = new VideoSourceMetadata(
+            $videoId,
+            $source->publicId,
+            $source->filePath,
+            $source->filename,
+            $source->size,
+            $source->mimeType,
+            $source->hash,
+            $source->containerFormat,
+            $source->videoCodec,
+            $source->videoStreamIndex,
+            [],
+            16,
+            16,
+            24.0,
+            10.0,
+        );
+        return new VideoSubtitleAsset(
+            $source,
+            'x' . str_repeat('a', 64),
+            'webvtt',
+            'sidecar',
+            $revision,
+            libraryId: new Uuid(),
+            relativePath: 'movie.en.vtt',
+        );
+    }
+}

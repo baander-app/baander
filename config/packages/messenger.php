@@ -32,6 +32,7 @@ use App\Shared\Infrastructure\Messenger\JobMonitoringMiddleware;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
 use App\Shared\Infrastructure\Messenger\ResultStampMiddleware;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
+use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use App\Catalog\Application\Message\DrainIntroAnalysisMessage;
@@ -160,6 +161,11 @@ return static function (ContainerConfigurator $container): void {
             'default' => true,
         ],
         GenerateImageDerivativeCommand::class => [
+            'transport' => 'async',
+            'resource_class' => 'cpu',
+            'default' => true,
+        ],
+        PrepareSubtitleAsset::class => [
             'transport' => 'async',
             'resource_class' => 'cpu',
             'default' => true,

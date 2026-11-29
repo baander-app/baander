@@ -25,6 +25,64 @@ final class FFmpegArguments
         return $arguments;
     }
 
+    /** @return list<string> */
+    public static function subtitleAssetExtraction(
+        string $sourcePath,
+        ?int $streamIndex,
+        string $outputPath,
+        string $format,
+        string $codec,
+        bool $sidecar,
+        ?float $sourceTimestampOrigin = null,
+        string $ffmpegPath = '/usr/bin/ffmpeg',
+    ): array {
+        if (!in_array($format, ['vtt', 'ass', 'font'], true)
+            || (!$sidecar && ($streamIndex === null || $streamIndex < 0))) {
+            throw new \InvalidArgumentException('Invalid subtitle asset extraction.');
+        }
+        $arguments = [$ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '1'];
+        if ($format === 'font') {
+            array_push($arguments, '-dump_attachment:' . $streamIndex, $outputPath);
+            array_push($arguments, ...self::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
+            // A null video output allows the attachment demuxer to finish without decoding the movie.
+            array_push($arguments, '-t', '0', '-map', '0:v:0?', '-c', 'copy', '-f', 'null', '-');
+            return $arguments;
+        }
+        if (!$sidecar && $sourceTimestampOrigin !== null) {
+            if (!is_finite($sourceTimestampOrigin) || $sourceTimestampOrigin < 0.0) {
+                throw new \InvalidArgumentException('Invalid subtitle timestamp origin.');
+            }
+            array_push($arguments, '-copyts', '-itsoffset', sprintf('%.6f', -$sourceTimestampOrigin));
+        }
+        if ($sidecar) {
+            $demuxer = match ($codec) {
+                'srt', 'subrip' => 'srt',
+                'ssa', 'ass' => 'ass',
+                'webvtt' => 'webvtt',
+                default => throw new \InvalidArgumentException('Unsupported sidecar codec.'),
+            };
+            array_push($arguments, '-format_whitelist', $demuxer, '-protocol_whitelist', 'file', '-f', $demuxer, '-i', $sourcePath);
+        } else {
+            array_push($arguments, ...self::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
+        }
+        $outputCodec = $format === 'ass' ? 'ass' : 'webvtt';
+        array_push(
+            $arguments,
+            '-map',
+            $sidecar ? '0:s:0' : '0:' . $streamIndex,
+            '-vn',
+            '-an',
+            '-c:s',
+            $outputCodec,
+            '-fs',
+            '16777216',
+            '-f',
+            $outputCodec,
+            $outputPath,
+        );
+        return $arguments;
+    }
+
     /**
      * The options that open one input, ending with its `-i`. FFmpeg checks the format
      * whitelist against the demuxer it probed and hands the list to every nested
@@ -45,7 +103,7 @@ final class FFmpegArguments
     public static function flags(string $flags): array
     {
         preg_match_all('/"[^"]*"|\S+/', $flags, $matches);
-        return array_map(static fn (string $token): string => $token[0] === '"' ? substr($token, 1, -1) : $token, $matches[0]);
+        return array_map(static fn(string $token): string => $token[0] === '"' ? substr($token, 1, -1) : $token, $matches[0]);
     }
 
     /** @return list<string> */

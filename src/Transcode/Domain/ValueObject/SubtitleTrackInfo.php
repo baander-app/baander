@@ -31,7 +31,7 @@ final readonly class SubtitleTrackInfo implements JsonSerializable
     {
         $tags = $stream['tags'] ?? [];
         $language = $tags['language'] ?? 'und';
-        $title = $tags['title'] ?? $language;
+        $title = $tags['title'] ?? $tags['name'] ?? $language;
 
         return new self(
             language: $language,
