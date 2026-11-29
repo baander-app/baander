@@ -220,4 +220,3 @@ Exercise two independent signed-in installations and a third listening session, 
 - Existing profile identities, saved parameters, ambiguous output tokens, account preference history and local recovery candidates survive the tested upgrade. No user-data reset is required.
 - The generated client and API description agree with actual responses. Default-only browsers can restore a manually identified output, and a remote save only affects sessions using the edited profile.
 - Full gates pass in the project environment, verified review findings are addressed and abandoned implementation attempts are removed. Implementation and shipping remain separate from this plan review.
-
