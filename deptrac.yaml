@@ -318,7 +318,7 @@ deptrac:
     - name: 'Catalog Video Contract'
       collectors:
         - type: classLike
-          value: '^App\\Catalog\\Application\\(Port\\VideoPortInterface|Dto\\VideoSourceMetadata)$'
+          value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
 
     - name: 'Catalog Video Refresh Contract'
       collectors:
@@ -364,7 +364,7 @@ deptrac:
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\VideoMatchRefreshInterface$'
             - type: classLike
-              value: '^App\\Catalog\\Application\\(Port\\VideoPortInterface|Dto\\VideoSourceMetadata)$'
+              value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\SongAvailabilityPortInterface$'
             - type: classLike
@@ -596,7 +596,7 @@ deptrac:
     - name: 'Media Playback Access Contract'
       collectors:
         - type: classLike
-          value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable)$'
+          value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable|MediaReadScopeProviderInterface)$'
 
     - name: 'Media Video Quality Contract'
       collectors:
@@ -613,7 +613,7 @@ deptrac:
             - type: classLike
               value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
             - type: classLike
-              value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable)$'
+              value: '^App\\Media\\Application\\Port\\(PlaybackMediaAccessInterface|PlaybackMediaUnavailable|MediaReadScopeProviderInterface)$'
             - type: classLike
               value: '^App\\Media\\(Application\\(Port\\(ImagePortInterface|StoragePortInterface|VideoArtworkImportInterface)|DTO\\PreparedVideoArtwork)|Domain\\Model\\(Image|ImageState|StoredFile)|Domain\\ReadModel\\ImageReadView)$'
 
@@ -908,7 +908,7 @@ deptrac:
     - name: 'Transcode Probe Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\AudioProbeResult|Exception\\UnsupportedMediaContainerException)$'
+          value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
 
     - name: 'Transcode Timeline Preview Contract'
       collectors:
@@ -947,7 +947,7 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\(Port\\(MediaExecutionPolicyInterface|CompletedVideoArtifactPort|CompletedVideoDeliveryPort|CopyPresentationPortInterface|StreamAuthPortInterface)|DTO\\(MediaOperation|MediaTrack|CompletedVideoArtifact|CopyPresentation|CopyPresentationInput)|Exception\\MediaEncodingProhibitedException)$'
             - type: classLike
-              value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\AudioProbeResult|Exception\\UnsupportedMediaContainerException)$'
+              value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
 
     - name: 'Transcode Infrastructure'
       collectors:
@@ -1600,6 +1600,7 @@ deptrac:
       - 'Library Read Scope Contract'
       - 'Shared Domain'
     'Catalog Infrastructure':
+      - 'Transcode Probe Contract'
       - 'Catalog Member Viewing Contract'
       - 'Transcode Credit Frames Contract'
       - 'Transcode Fingerprint Contract'
@@ -1801,6 +1802,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Media Infrastructure':
+      - 'Media Playback Access Contract'
       - 'Filesystem MIME Contract'
       - 'Catalog Person Contract'
       - Core
@@ -2079,6 +2081,7 @@ deptrac:
       - Core
       - 'Shared Domain'
     'Transcode Application':
+      - 'Catalog Video Contract'
       - 'Transcode Quality Contract'
       - Core
       - 'Transcode Timeline Preview Contract'
@@ -2091,6 +2094,8 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Transcode Infrastructure':
+      - 'Library Media Files Contract'
+      - 'Library Read Scope Contract'
       - 'Transcode Credit Frames Contract'
       - 'Transcode Fingerprint Contract'
       - 'Transcode Quality Contract'
@@ -2142,6 +2147,9 @@ deptrac:
       - 'Shared Application'
       - 'Shared Domain'
     'UserPreference Application':
+      - 'Catalog Video Contract'
+      - 'Catalog Watchable Title Contract'
+      - 'Library Read Scope Contract'
       - Core
       - 'UserPreference Domain'
       - 'Shared Domain'
@@ -2331,6 +2339,7 @@ deptrac:
       - Core
       - 'Shared Domain'
     'Session Application':
+      - 'Catalog Video Contract'
       - 'Session Viewing Authority Contract'
       - 'Catalog Member Viewing Contract'
       - 'Catalog Watchable Title Contract'

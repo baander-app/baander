@@ -26415,6 +26415,17 @@
                     "404": {
                         "description": "Not found"
                     },
+                    "503": {
+                        "description": "Selected subtitle preparation is pending",
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
+                                }
+                            }
+                        }
+                    },
                     "409": {
                         "description": "The job owner may no longer play the video",
                         "content": {
@@ -26465,6 +26476,16 @@
                                         "minimum": -10000,
                                         "maximum": 10000,
                                         "default": 0
+                                    },
+                                    "subtitleOffsetMs": {
+                                        "type": "integer",
+                                        "minimum": -10000,
+                                        "maximum": 10000,
+                                        "default": 0
+                                    },
+                                    "selectedSubtitleKey": {
+                                        "type": "string",
+                                        "nullable": true
                                     },
                                     "qualityTier": {
                                         "type": "string",
@@ -26628,6 +26649,150 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/videos/{videoPublicId}/subtitle-assets/{key}/sign": {
+            "post": {
+                "summary": "Sign a selected subtitle or font asset",
+                "operationId": "post_subtitle_asset_sign",
+                "parameters": [
+                    {
+                        "name": "videoPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "(?:s[0-9]+|x[a-f0-9]{64}|f[0-9]+)"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Asset grant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SubtitleAssetGrantResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Asset is unavailable in this member\u2019s libraries"
+                    }
+                }
+            }
+        },
+        "/api/videos/{videoPublicId}/subtitle-assets/{key}": {
+            "get": {
+                "summary": "Read a signed subtitle or font asset",
+                "operationId": "get_subtitle_asset_file",
+                "parameters": [
+                    {
+                        "name": "principal",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "format",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "vtt",
+                                "ass",
+                                "font"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sig",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "exp",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "videoPublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "key",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "(?:s[0-9]+|x[a-f0-9]{64}|f[0-9]+)"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Subtitle or font bytes",
+                        "content": {
+                            "text/vtt": {},
+                            "text/x-ssa": {},
+                            "font/ttf": {},
+                            "font/otf": {}
+                        }
+                    },
+                    "403": {
+                        "description": "Invalid or expired signature"
+                    },
+                    "404": {
+                        "description": "Asset or placement has changed"
+                    },
+                    "503": {
+                        "description": "Preparation pending",
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 1
                                 }
                             }
                         }
@@ -28287,6 +28452,156 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/subtitle-preferences": {
+            "get": {
+                "tags": [
+                    "User Preferences"
+                ],
+                "summary": "Resolve subtitles for the current video and optional episode",
+                "operationId": "get_subtitle_preferences_read",
+                "parameters": [
+                    {
+                        "name": "videoId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "episodeId",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Remembered and effective subtitle selection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubtitleSelectionResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/subtitle-preferences/series": {
+            "put": {
+                "tags": [
+                    "User Preferences"
+                ],
+                "summary": "Remember a subtitle track or Off for this series",
+                "operationId": "put_subtitle_preferences_save",
+                "parameters": [
+                    {
+                        "name": "videoId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "episodeId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SaveSeriesSubtitlePreferenceRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Saved series subtitle choice",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubtitleSelectionResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "User Preferences"
+                ],
+                "summary": "Restore account subtitle defaults for this series",
+                "operationId": "delete_subtitle_preferences_reset",
+                "parameters": [
+                    {
+                        "name": "videoId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "episodeId",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ResetSeriesSubtitlePreferenceRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Series now follows account defaults",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SubtitleSelectionResource"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -30237,6 +30552,21 @@
                         "minimum": 0,
                         "default": null
                     },
+                    "subtitleOffsetMs": {
+                        "type": "integer",
+                        "minimum": -10000,
+                        "maximum": 10000,
+                        "default": 0
+                    },
+                    "selectedSubtitleKey": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "subtitleRendererSupported": {
+                        "type": "boolean",
+                        "default": true
+                    },
                     "subtitleBurnIn": {
                         "type": "boolean",
                         "default": false
@@ -30956,11 +31286,12 @@
                             "enum": [
                                 "song",
                                 "video",
-                                "volume"
+                                "volume",
+                                "subtitle-rendering"
                             ]
                         },
                         "minItems": 1,
-                        "maxItems": 3,
+                        "maxItems": 4,
                         "default": [
                             "song",
                             "video"
@@ -31075,6 +31406,8 @@
                             "audio_transcoding_disabled",
                             "destination_media_unsupported",
                             "subtitle_delivery_unsupported",
+                            "subtitle_unavailable",
+                            "subtitle_selection_required",
                             "browser_rejected_source",
                             "media_unavailable",
                             "unknown",
@@ -31151,7 +31484,8 @@
                             "load",
                             "stop",
                             "volume",
-                            "queue"
+                            "queue",
+                            "subtitle"
                         ]
                     },
                     "position": {
@@ -31206,6 +31540,11 @@
                         "nullable": true,
                         "minimum": 0,
                         "maximum": 1,
+                        "default": null
+                    },
+                    "persistSubtitlePreference": {
+                        "type": "boolean",
+                        "nullable": true,
                         "default": null
                     },
                     "incarnationId": {
@@ -31485,6 +31824,17 @@
                         "minimum": 0,
                         "default": null
                     },
+                    "subtitleOffsetMs": {
+                        "type": "integer",
+                        "minimum": -10000,
+                        "maximum": 10000,
+                        "default": 0
+                    },
+                    "selectedSubtitleKey": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null
+                    },
                     "audioOffsetMs": {
                         "type": "integer",
                         "description": "Source audio correction in milliseconds; positive plays later",
@@ -31683,6 +32033,36 @@
                 },
                 "required": [
                     "sections"
+                ]
+            },
+            "SaveSeriesSubtitlePreferenceRequest": {
+                "type": "object",
+                "properties": {
+                    "expectedVersion": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "trackKey": {
+                        "type": "string",
+                        "description": "Current inventory key, or null to remember Off.",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "expectedVersion",
+                    "trackKey"
+                ]
+            },
+            "ResetSeriesSubtitlePreferenceRequest": {
+                "type": "object",
+                "properties": {
+                    "expectedVersion": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "expectedVersion"
                 ]
             },
             "SetUserSettingRequest": {
@@ -35012,8 +35392,28 @@
                         "type": "array",
                         "items": {
                             "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "sourceKind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "embedded",
+                                        "sidecar"
+                                    ]
+                                },
+                                "fontKeys": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "listingRevision": {
+                                    "type": "string"
+                                },
                                 "index": {
-                                    "type": "integer"
+                                    "type": "integer",
+                                    "nullable": true
                                 },
                                 "language": {
                                     "type": "string"
@@ -35028,6 +35428,9 @@
                                     "type": "boolean"
                                 },
                                 "isForced": {
+                                    "type": "boolean"
+                                },
+                                "isSdh": {
                                     "type": "boolean"
                                 },
                                 "isText": {
@@ -35445,6 +35848,18 @@
             "DeliveryResource": {
                 "type": "object",
                 "properties": {
+                    "selectedSubtitleKey": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "subtitleDelivery": {
+                        "type": "string",
+                        "enum": [
+                            "off",
+                            "independent",
+                            "burn-in"
+                        ]
+                    },
                     "kind": {
                         "type": "string",
                         "enum": [
@@ -36751,6 +37166,42 @@
                     "retryCount"
                 ]
             },
+            "SubtitleAssetGrantResource": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string"
+                    },
+                    "sig": {
+                        "type": "string"
+                    },
+                    "exp": {
+                        "type": "integer"
+                    },
+                    "revision": {
+                        "type": "string"
+                    },
+                    "format": {
+                        "type": "string",
+                        "enum": [
+                            "vtt",
+                            "ass",
+                            "font"
+                        ]
+                    },
+                    "mimeType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "url",
+                    "sig",
+                    "exp",
+                    "revision",
+                    "format",
+                    "mimeType"
+                ]
+            },
             "SaveAudioPreferencesRequest": {
                 "type": "object",
                 "properties": {
@@ -37119,6 +37570,70 @@
                     "version"
                 ]
             },
+            "SubtitleSelectionResource": {
+                "type": "object",
+                "properties": {
+                    "version": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "choice": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                            "mode": {
+                                "type": "string",
+                                "enum": [
+                                    "off",
+                                    "track"
+                                ]
+                            },
+                            "language": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "forced": {
+                                "type": "boolean",
+                                "nullable": true
+                            },
+                            "sdh": {
+                                "type": "boolean",
+                                "nullable": true
+                            },
+                            "title": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "mode",
+                            "language",
+                            "forced",
+                            "sdh",
+                            "title"
+                        ]
+                    },
+                    "effectiveTrackKey": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "source": {
+                        "type": "string",
+                        "enum": [
+                            "source",
+                            "account",
+                            "series",
+                            "series_substitute"
+                        ]
+                    }
+                },
+                "required": [
+                    "version",
+                    "choice",
+                    "effectiveTrackKey",
+                    "source"
+                ]
+            },
             "UserSettingResource": {
                 "type": "object",
                 "properties": {
@@ -37213,6 +37728,19 @@
                     },
                     "publicId": {
                         "type": "string"
+                    },
+                    "selectedSubtitleKey": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "subtitleOffsetMs": {
+                        "type": "integer",
+                        "minimum": -10000,
+                        "maximum": 10000
+                    },
+                    "selectedSubtitleRevision": {
+                        "type": "string",
+                        "nullable": true
                     },
                     "viewing": {
                         "$ref": "#/components/schemas/PlaybackViewingContextResource"
@@ -38319,7 +38847,8 @@
                             "enum": [
                                 "song",
                                 "video",
-                                "volume"
+                                "volume",
+                                "subtitle-rendering"
                             ]
                         }
                     },
@@ -38408,7 +38937,8 @@
                             "observe",
                             "volume",
                             "queue",
-                            "advance"
+                            "advance",
+                            "subtitle"
                         ]
                     },
                     "payload": {
@@ -38449,6 +38979,12 @@
                                     "paused",
                                     "stopped"
                                 ]
+                            },
+                            "persistSubtitlePreference": {
+                                "type": "boolean"
+                            },
+                            "subtitleRendererSupported": {
+                                "type": "boolean"
                             },
                             "sameFile": {
                                 "type": "boolean"

@@ -1019,6 +1019,14 @@ export interface DeliveryRequest {
      * @nullable
      */
   audioStreamIndex?: number | null;
+  /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  subtitleOffsetMs?: number;
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
+  subtitleRendererSupported?: boolean;
   subtitleBurnIn?: boolean;
   /**
      * @maxItems 32
@@ -1413,6 +1421,7 @@ export const RegisterPlaybackEndpointRequestCapabilitiesItem = {
   song: 'song',
   video: 'video',
   volume: 'volume',
+  'subtitle-rendering': 'subtitle-rendering',
 } as const;
 
 export interface RegisterPlaybackEndpointRequest {
@@ -1425,7 +1434,7 @@ export interface RegisterPlaybackEndpointRequest {
   name?: string;
   /**
      * @minItems 1
-     * @maxItems 3
+     * @maxItems 4
      */
   capabilities?: RegisterPlaybackEndpointRequestCapabilitiesItem[];
   /** @nullable */
@@ -1479,6 +1488,8 @@ export const AcknowledgePlaybackRequestRejectionReason = {
   audio_transcoding_disabled: 'audio_transcoding_disabled',
   destination_media_unsupported: 'destination_media_unsupported',
   subtitle_delivery_unsupported: 'subtitle_delivery_unsupported',
+  subtitle_unavailable: 'subtitle_unavailable',
+  subtitle_selection_required: 'subtitle_selection_required',
   browser_rejected_source: 'browser_rejected_source',
   media_unavailable: 'media_unavailable',
   unknown: 'unknown',
@@ -1544,6 +1555,7 @@ export const ControlPlaybackRequestAction = {
   stop: 'stop',
   volume: 'volume',
   queue: 'queue',
+  subtitle: 'subtitle',
 } as const;
 
 /**
@@ -1588,6 +1600,15 @@ export interface PlaybackViewingContextResource {
 export interface PlaybackMediaResource {
   kind: PlaybackMediaResourceKind;
   publicId: string;
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
+  /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  subtitleOffsetMs?: number;
+  /** @nullable */
+  selectedSubtitleRevision?: string | null;
   viewing?: PlaybackViewingContextResource;
 }
 
@@ -1624,6 +1645,8 @@ export interface ControlPlaybackRequest {
      * @nullable
      */
   volume?: number | null;
+  /** @nullable */
+  persistSubtitlePreference?: boolean | null;
   /** @nullable */
   incarnationId?: string | null;
 }
@@ -1791,6 +1814,13 @@ export interface CreateTranscodeSessionRequest {
      */
   audioStreamIndex?: number | null;
   /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  subtitleOffsetMs?: number;
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
+  /**
      * Source audio correction in milliseconds; positive plays later
      * @minimum -10000
      * @maximum 10000
@@ -1926,6 +1956,21 @@ export interface UpdateSidebarSectionsRequest {
      * @maxItems 100
      */
   sections: UpdateSidebarSectionsRequestSectionsItem[];
+}
+
+export interface SaveSeriesSubtitlePreferenceRequest {
+  /** @minimum 0 */
+  expectedVersion: number;
+  /**
+     * Current inventory key, or null to remember Off.
+     * @nullable
+     */
+  trackKey: string | null;
+}
+
+export interface ResetSeriesSubtitlePreferenceRequest {
+  /** @minimum 0 */
+  expectedVersion: number;
 }
 
 export interface SetUserSettingRequest {
@@ -4446,13 +4491,27 @@ export type VideoPlaybackInformationResourceAudioTracksItem = {
   isDefault?: boolean;
 };
 
+export type VideoPlaybackInformationResourceSubtitleTracksItemSourceKind = typeof VideoPlaybackInformationResourceSubtitleTracksItemSourceKind[keyof typeof VideoPlaybackInformationResourceSubtitleTracksItemSourceKind];
+
+
+export const VideoPlaybackInformationResourceSubtitleTracksItemSourceKind = {
+  embedded: 'embedded',
+  sidecar: 'sidecar',
+} as const;
+
 export type VideoPlaybackInformationResourceSubtitleTracksItem = {
-  index?: number;
+  key?: string;
+  sourceKind?: VideoPlaybackInformationResourceSubtitleTracksItemSourceKind;
+  fontKeys?: string[];
+  listingRevision?: string;
+  /** @nullable */
+  index?: number | null;
   language?: string;
   title?: string;
   codec?: string;
   isDefault?: boolean;
   isForced?: boolean;
+  isSdh?: boolean;
   isText?: boolean;
 };
 
@@ -4757,6 +4816,15 @@ export interface LrclibSearchResource {
   syncedLyrics?: string | null;
 }
 
+export type DeliveryResourceSubtitleDelivery = typeof DeliveryResourceSubtitleDelivery[keyof typeof DeliveryResourceSubtitleDelivery];
+
+
+export const DeliveryResourceSubtitleDelivery = {
+  off: 'off',
+  independent: 'independent',
+  'burn-in': 'burn-in',
+} as const;
+
 export type DeliveryResourceKind = typeof DeliveryResourceKind[keyof typeof DeliveryResourceKind];
 
 
@@ -4787,6 +4855,9 @@ export type DeliveryResourceSelection = {
 };
 
 export interface DeliveryResource {
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
+  subtitleDelivery?: DeliveryResourceSubtitleDelivery;
   kind: DeliveryResourceKind;
   /** @nullable */
   reason?: string | null;
@@ -5328,6 +5399,7 @@ export const PlaybackDestinationResourceCapabilitiesItem = {
   song: 'song',
   video: 'video',
   volume: 'volume',
+  'subtitle-rendering': 'subtitle-rendering',
 } as const;
 
 /**
@@ -5390,6 +5462,7 @@ export const PlaybackCommandResourceType = {
   volume: 'volume',
   queue: 'queue',
   advance: 'advance',
+  subtitle: 'subtitle',
 } as const;
 
 export type PlaybackCommandResourcePayloadDesiredState = typeof PlaybackCommandResourcePayloadDesiredState[keyof typeof PlaybackCommandResourcePayloadDesiredState];
@@ -5409,6 +5482,8 @@ export type PlaybackCommandResourcePayload = {
   /** @minimum 0 */
   position: number;
   desiredState: PlaybackCommandResourcePayloadDesiredState;
+  persistSubtitlePreference?: boolean;
+  subtitleRendererSupported?: boolean;
   sameFile?: boolean;
   sourceGeneration?: string;
   /**
@@ -5707,6 +5782,24 @@ export interface FailedMessageResource {
   retryCount: number;
 }
 
+export type SubtitleAssetGrantResourceFormat = typeof SubtitleAssetGrantResourceFormat[keyof typeof SubtitleAssetGrantResourceFormat];
+
+
+export const SubtitleAssetGrantResourceFormat = {
+  vtt: 'vtt',
+  ass: 'ass',
+  font: 'font',
+} as const;
+
+export interface SubtitleAssetGrantResource {
+  url: string;
+  sig: string;
+  exp: number;
+  revision: string;
+  format: SubtitleAssetGrantResourceFormat;
+  mimeType: string;
+}
+
 export type SaveAudioPreferencesRequestPayloadBandsItem = {
   /**
      * @minimum -12
@@ -5953,6 +6046,49 @@ export interface SavePlayerPreferencesRequest {
   payload: SavePlayerPreferencesRequestPayload;
   /** @minimum 0 */
   version: number;
+}
+
+export type SubtitleSelectionResourceChoiceMode = typeof SubtitleSelectionResourceChoiceMode[keyof typeof SubtitleSelectionResourceChoiceMode];
+
+
+export const SubtitleSelectionResourceChoiceMode = {
+  off: 'off',
+  track: 'track',
+} as const;
+
+/**
+ * @nullable
+ */
+export type SubtitleSelectionResourceChoice = {
+  mode: SubtitleSelectionResourceChoiceMode;
+  /** @nullable */
+  language: string | null;
+  /** @nullable */
+  forced: boolean | null;
+  /** @nullable */
+  sdh: boolean | null;
+  /** @nullable */
+  title: string | null;
+} | null;
+
+export type SubtitleSelectionResourceSource = typeof SubtitleSelectionResourceSource[keyof typeof SubtitleSelectionResourceSource];
+
+
+export const SubtitleSelectionResourceSource = {
+  source: 'source',
+  account: 'account',
+  series: 'series',
+  series_substitute: 'series_substitute',
+} as const;
+
+export interface SubtitleSelectionResource {
+  /** @minimum 0 */
+  version: number;
+  /** @nullable */
+  choice: SubtitleSelectionResourceChoice;
+  /** @nullable */
+  effectiveTrackKey: string | null;
+  source: SubtitleSelectionResourceSource;
 }
 
 export type UserSettingResourceSource = typeof UserSettingResourceSource[keyof typeof UserSettingResourceSource];
@@ -10791,6 +10927,13 @@ export type PostStreamSigningSignBody = {
      * @maximum 10000
      */
   audioOffsetMs?: number;
+  /**
+     * @minimum -10000
+     * @maximum 10000
+     */
+  subtitleOffsetMs?: number;
+  /** @nullable */
+  selectedSubtitleKey?: string | null;
   /** @nullable */
   qualityTier?: PostStreamSigningSignBodyQualityTier;
   /** Stable playback client session identifier, retained across reloads and reconnects */
@@ -10840,6 +10983,23 @@ export type PostStreamSigningSign410 = {
   error: string;
   reason: PostStreamSigningSign410Reason;
 };
+
+export type GetSubtitleAssetFileParams = {
+  principal: string;
+  revision: string;
+  format: GetSubtitleAssetFileFormat;
+  sig: string;
+  exp: number;
+};
+
+export type GetSubtitleAssetFileFormat = typeof GetSubtitleAssetFileFormat[keyof typeof GetSubtitleAssetFileFormat];
+
+
+export const GetSubtitleAssetFileFormat = {
+  vtt: 'vtt',
+  ass: 'ass',
+  font: 'font',
+} as const;
 
 export type GetAccentColorIndex200 = {
   color?: string;
@@ -11091,6 +11251,33 @@ export type PutSidebarConfigUpdate200Data = {
 
 export type PutSidebarConfigUpdate200 = {
   data?: PutSidebarConfigUpdate200Data;
+};
+
+export type GetSubtitlePreferencesReadParams = {
+  videoId: string;
+  episodeId?: string;
+};
+
+export type GetSubtitlePreferencesRead200 = {
+  data?: SubtitleSelectionResource;
+};
+
+export type PutSubtitlePreferencesSaveParams = {
+  videoId: string;
+  episodeId: string;
+};
+
+export type PutSubtitlePreferencesSave200 = {
+  data?: SubtitleSelectionResource;
+};
+
+export type DeleteSubtitlePreferencesResetParams = {
+  videoId: string;
+  episodeId: string;
+};
+
+export type DeleteSubtitlePreferencesReset200 = {
+  data?: SubtitleSelectionResource;
 };
 
 export type GetThemeMoodIndex200 = {
@@ -43037,6 +43224,204 @@ export const usePostStreamSigningSign = <TError = ErrorType<void | ApiError | Po
       return useMutation(getPostStreamSigningSignMutationOptions(options), queryClient);
     }
 
+export const getPostSubtitleAssetSignUrl = (videoPublicId: string,
+    key: string,) => {
+
+
+
+
+  return `/api/videos/${encodeURIComponent(String(videoPublicId))}/subtitle-assets/${encodeURIComponent(String(key))}/sign`
+}
+
+/**
+ * @summary Sign a selected subtitle or font asset
+ */
+export const postSubtitleAssetSign = async (videoPublicId: string,
+    key: string, options?: Parameters<typeof customInstance>[1]): Promise<SubtitleAssetGrantResource> => {
+
+  return customInstance<SubtitleAssetGrantResource>(getPostSubtitleAssetSignUrl(videoPublicId,key),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostSubtitleAssetSignMutationKey = () => ['postSubtitleAssetSign'] as const;
+
+export const getPostSubtitleAssetSignMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSubtitleAssetSign>>, TError,PostSubtitleAssetSignMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postSubtitleAssetSign>>, TError,PostSubtitleAssetSignMutationVariables, TContext> => {
+
+const mutationKey = getPostSubtitleAssetSignMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postSubtitleAssetSign>>, PostSubtitleAssetSignMutationVariables> = (props) => {
+          const {videoPublicId,key} = props ?? {};
+
+          return  postSubtitleAssetSign(videoPublicId,key,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostSubtitleAssetSignMutationResult = NonNullable<Awaited<ReturnType<typeof postSubtitleAssetSign>>>
+
+    export type PostSubtitleAssetSignMutationError = ErrorType<void>
+    export type PostSubtitleAssetSignMutationVariables = {videoPublicId: string;key: string}
+
+    /** @summary Sign a selected subtitle or font asset */
+export const usePostSubtitleAssetSign = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postSubtitleAssetSign>>, TError,PostSubtitleAssetSignMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postSubtitleAssetSign>>,
+        TError,
+        PostSubtitleAssetSignMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostSubtitleAssetSignMutationOptions(options), queryClient);
+    }
+
+export const getGetSubtitleAssetFileUrl = (videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/videos/${encodeURIComponent(String(videoPublicId))}/subtitle-assets/${encodeURIComponent(String(key))}?${stringifiedParams}` : `/api/videos/${encodeURIComponent(String(videoPublicId))}/subtitle-assets/${encodeURIComponent(String(key))}`
+}
+
+/**
+ * @summary Read a signed subtitle or font asset
+ */
+export const getSubtitleAssetFile = async (videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+
+  return customInstance<Blob>(getGetSubtitleAssetFileUrl(videoPublicId,key,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSubtitleAssetFileQueryKey = (videoPublicId: string,
+    key: string,
+    params?: GetSubtitleAssetFileParams,) => {
+    return [
+    `/api/videos/${videoPublicId}/subtitle-assets/${key}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSubtitleAssetFileQueryOptions = <TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSubtitleAssetFileQueryKey(videoPublicId,key,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSubtitleAssetFile>>> = ({ signal }) => getSubtitleAssetFile(videoPublicId,key,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: videoPublicId !== null && videoPublicId !== undefined && key !== null && key !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSubtitleAssetFileQueryResult = NonNullable<Awaited<ReturnType<typeof getSubtitleAssetFile>>>
+export type GetSubtitleAssetFileQueryError = ErrorType<void>
+
+
+/** @summary Read a signed subtitle or font asset */
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+ videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubtitleAssetFile>>,
+          TError,
+          Awaited<ReturnType<typeof getSubtitleAssetFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read a signed subtitle or font asset */
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+ videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubtitleAssetFile>>,
+          TError,
+          Awaited<ReturnType<typeof getSubtitleAssetFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read a signed subtitle or font asset */
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+ videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read a signed subtitle or font asset */
+export function useGetSubtitleAssetFile<TData = Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError = ErrorType<void>>(
+ videoPublicId: string,
+    key: string,
+    params: GetSubtitleAssetFileParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitleAssetFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSubtitleAssetFileQueryOptions(videoPublicId,key,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetAccentColorIndexUrl = () => {
 
 
@@ -45087,6 +45472,274 @@ export const useDeleteSidebarConfigDelete = <TError = ErrorType<ApiError | Valid
         TContext
       > => {
       return useMutation(getDeleteSidebarConfigDeleteMutationOptions(options), queryClient);
+    }
+
+export const getGetSubtitlePreferencesReadUrl = (params: GetSubtitlePreferencesReadParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/subtitle-preferences?${stringifiedParams}` : `/api/user/subtitle-preferences`
+}
+
+/**
+ * @summary Resolve subtitles for the current video and optional episode
+ */
+export const getSubtitlePreferencesRead = async (params: GetSubtitlePreferencesReadParams, options?: Parameters<typeof customInstance>[1]): Promise<GetSubtitlePreferencesRead200> => {
+
+  return customInstance<GetSubtitlePreferencesRead200>(getGetSubtitlePreferencesReadUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSubtitlePreferencesReadQueryKey = (params?: GetSubtitlePreferencesReadParams,) => {
+    return [
+    `/api/user/subtitle-preferences`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSubtitlePreferencesReadQueryOptions = <TData = Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError = ErrorType<unknown>>(params: GetSubtitlePreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSubtitlePreferencesReadQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>> = ({ signal }) => getSubtitlePreferencesRead(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSubtitlePreferencesReadQueryResult = NonNullable<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>>
+export type GetSubtitlePreferencesReadQueryError = ErrorType<unknown>
+
+
+/** @summary Resolve subtitles for the current video and optional episode */
+export function useGetSubtitlePreferencesRead<TData = Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetSubtitlePreferencesReadParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubtitlePreferencesRead>>,
+          TError,
+          Awaited<ReturnType<typeof getSubtitlePreferencesRead>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resolve subtitles for the current video and optional episode */
+export function useGetSubtitlePreferencesRead<TData = Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetSubtitlePreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSubtitlePreferencesRead>>,
+          TError,
+          Awaited<ReturnType<typeof getSubtitlePreferencesRead>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resolve subtitles for the current video and optional episode */
+export function useGetSubtitlePreferencesRead<TData = Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetSubtitlePreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Resolve subtitles for the current video and optional episode */
+export function useGetSubtitlePreferencesRead<TData = Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError = ErrorType<unknown>>(
+ params: GetSubtitlePreferencesReadParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSubtitlePreferencesRead>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSubtitlePreferencesReadQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutSubtitlePreferencesSaveUrl = (params: PutSubtitlePreferencesSaveParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/subtitle-preferences/series?${stringifiedParams}` : `/api/user/subtitle-preferences/series`
+}
+
+/**
+ * @summary Remember a subtitle track or Off for this series
+ */
+export const putSubtitlePreferencesSave = async (saveSeriesSubtitlePreferenceRequest: SaveSeriesSubtitlePreferenceRequest,
+    params: PutSubtitlePreferencesSaveParams, options?: Parameters<typeof customInstance>[1]): Promise<PutSubtitlePreferencesSave200> => {
+
+  return customInstance<PutSubtitlePreferencesSave200>(getPutSubtitlePreferencesSaveUrl(params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(saveSeriesSubtitlePreferenceRequest)
+  }
+);}
+
+
+
+
+
+export const getPutSubtitlePreferencesSaveMutationKey = () => ['putSubtitlePreferencesSave'] as const;
+
+export const getPutSubtitlePreferencesSaveMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSubtitlePreferencesSave>>, TError,PutSubtitlePreferencesSaveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putSubtitlePreferencesSave>>, TError,PutSubtitlePreferencesSaveMutationVariables, TContext> => {
+
+const mutationKey = getPutSubtitlePreferencesSaveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putSubtitlePreferencesSave>>, PutSubtitlePreferencesSaveMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  putSubtitlePreferencesSave(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutSubtitlePreferencesSaveMutationResult = NonNullable<Awaited<ReturnType<typeof putSubtitlePreferencesSave>>>
+    export type PutSubtitlePreferencesSaveMutationBody = BodyType<SaveSeriesSubtitlePreferenceRequest>
+    export type PutSubtitlePreferencesSaveMutationError = ErrorType<unknown>
+    export type PutSubtitlePreferencesSaveMutationVariables = {data: BodyType<SaveSeriesSubtitlePreferenceRequest>;params: PutSubtitlePreferencesSaveParams}
+
+    /** @summary Remember a subtitle track or Off for this series */
+export const usePutSubtitlePreferencesSave = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putSubtitlePreferencesSave>>, TError,PutSubtitlePreferencesSaveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putSubtitlePreferencesSave>>,
+        TError,
+        PutSubtitlePreferencesSaveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutSubtitlePreferencesSaveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteSubtitlePreferencesResetUrl = (params: DeleteSubtitlePreferencesResetParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/subtitle-preferences/series?${stringifiedParams}` : `/api/user/subtitle-preferences/series`
+}
+
+/**
+ * @summary Restore account subtitle defaults for this series
+ */
+export const deleteSubtitlePreferencesReset = async (resetSeriesSubtitlePreferenceRequest: ResetSeriesSubtitlePreferenceRequest,
+    params: DeleteSubtitlePreferencesResetParams, options?: Parameters<typeof customInstance>[1]): Promise<DeleteSubtitlePreferencesReset200> => {
+
+  return customInstance<DeleteSubtitlePreferencesReset200>(getDeleteSubtitlePreferencesResetUrl(params),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(resetSeriesSubtitlePreferenceRequest)
+  }
+);}
+
+
+
+
+
+export const getDeleteSubtitlePreferencesResetMutationKey = () => ['deleteSubtitlePreferencesReset'] as const;
+
+export const getDeleteSubtitlePreferencesResetMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSubtitlePreferencesReset>>, TError,DeleteSubtitlePreferencesResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSubtitlePreferencesReset>>, TError,DeleteSubtitlePreferencesResetMutationVariables, TContext> => {
+
+const mutationKey = getDeleteSubtitlePreferencesResetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSubtitlePreferencesReset>>, DeleteSubtitlePreferencesResetMutationVariables> = (props) => {
+          const {data,params} = props ?? {};
+
+          return  deleteSubtitlePreferencesReset(data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSubtitlePreferencesResetMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSubtitlePreferencesReset>>>
+    export type DeleteSubtitlePreferencesResetMutationBody = BodyType<ResetSeriesSubtitlePreferenceRequest>
+    export type DeleteSubtitlePreferencesResetMutationError = ErrorType<unknown>
+    export type DeleteSubtitlePreferencesResetMutationVariables = {data: BodyType<ResetSeriesSubtitlePreferenceRequest>;params: DeleteSubtitlePreferencesResetParams}
+
+    /** @summary Restore account subtitle defaults for this series */
+export const useDeleteSubtitlePreferencesReset = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSubtitlePreferencesReset>>, TError,DeleteSubtitlePreferencesResetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSubtitlePreferencesReset>>,
+        TError,
+        DeleteSubtitlePreferencesResetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteSubtitlePreferencesResetMutationOptions(options), queryClient);
     }
 
 export const getGetThemeMoodIndexUrl = () => {

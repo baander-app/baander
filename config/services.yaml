@@ -1083,6 +1083,12 @@ services:
         alias: App\UserPreference\Infrastructure\ThemeMoodAdapter
     App\UserPreference\Application\Port\AudioPreferencesPortInterface:
         alias: App\UserPreference\Infrastructure\AudioPreferencesAdapter
+    App\UserPreference\Application\Port\SubtitlePreferencesPortInterface:
+        alias: App\UserPreference\Application\Service\SubtitlePreferences
+
+    App\UserPreference\Domain\Repository\SeriesSubtitlePreferenceRepositoryInterface:
+        alias: App\UserPreference\Infrastructure\Doctrine\Repository\SeriesSubtitlePreferenceRepository
+
     App\UserPreference\Application\Port\PlayerPreferencesPortInterface:
         alias: App\UserPreference\Infrastructure\PlayerPreferencesAdapter
     App\UserPreference\Application\Port\LayoutPreferencesPortInterface:
@@ -1869,6 +1875,9 @@ services:
     App\Catalog\Application\Port\VideoPortInterface:
         alias: App\Catalog\Infrastructure\VideoService
 
+    App\Catalog\Application\Port\VideoSubtitleInventoryPort:
+        alias: App\Catalog\Infrastructure\VideoSubtitleInventory
+
     App\Catalog\Application\Port\VideoPlaybackInformationPort:
         alias: App\Catalog\Infrastructure\VideoPlaybackInformationService
 
@@ -1894,8 +1903,22 @@ services:
     App\Catalog\Application\Port\IntroAnalysisRunStoreInterface:
         alias: App\Catalog\Infrastructure\Doctrine\DbalIntroAnalysisRuns
 
+    App\Transcode\Application\Port\SubtitleAssetDeliveryPort:
+        alias: App\Transcode\Infrastructure\Subtitle\SubtitleAssetDelivery
+
+    App\Transcode\Application\Port\SubtitleAssetPreparationPort:
+        alias: App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation
+
     App\Transcode\Application\Port\VideoTimelinePreviewPort:
         alias: App\Transcode\Infrastructure\Preview\VideoTimelinePreview
+
+    App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation:
+        arguments:
+            $directory: '%env(CONVERT_STORAGE_PATH)%/subtitle-assets'
+
+    App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
 
     App\Transcode\Infrastructure\Preview\VideoTimelinePreview:
         arguments:
