@@ -266,3 +266,15 @@ path and Chromium HLS, not
 arbitrary discontinuities, additional source origins, hardware, other browsers,
 DASH browser playback or formal CMAF conformance.
 
+## Long movie controls
+
+The recovery spec opens Cinema on a generated 16-minute 4K HEVC movie. It uses the timeline and Settings controls to seek beyond the published window, change quality and switch PGS burn-in on and off. The observer starts its clock on the control gesture and checks decoded picture, cue pixels, and the fixture's paired audio markers through a 12-second playback window.
+
+```bash
+make preview-up
+E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless \
+  tests/e2e/playback-destinations/movie-transcode-recovery.spec.ts --project=chromium --retries=0
+```
+
+For a characterization run, set `BAANDER_RECOVERY_CHARACTERIZE=1` to capture timed-out trials and their diagnostics. Run without that setting to fail on a timed-out recovery. The preview uses its usual video slot count. Use a disposable one-slot transcode deployment for the capacity case. [Measurement protocol](../../../docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#measurement-protocol) · [Native publication measurements](../../../docs/verification/movie-transcode-recovery.md)
+

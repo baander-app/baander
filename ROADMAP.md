@@ -914,6 +914,14 @@ retains the evidence. Qualification boundaries, not automatically selected work:
 - Broader scan, transcode and producer transaction boundaries remain in their
   guides; directory publication does not complete the event-producer audit.
 
+## Movie transcode recovery
+
+On 2026-11-29, the requester confirmed the [requirements for movie transcode recovery](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md). They cover a 15-minute seek, manual quality changes and burned-in subtitle toggles on NVMe and HDD. The requirements review checked the restart and subtitle paths against source. Browser recovery distributions on both drives and a matched Plex comparison remain open.
+
+The [implementation plan](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#implementation-units) defines five units. It starts with an action-to-frame baseline, then uses the measured delay to prioritize changes. The document review checked feasibility, requirement coverage, scope, player behavior and diagnostics. The [browser verification contract](docs/plans/2026-11-29-2110-fix-movie-transcode-recovery-plan.md#verification-contract) uses a separate disposable deployment for the one-slot case because the preview worker uses the default profile. Plan structure, requirement IDs and local references were checked. Playback tests and latency measurements are implementation checkpoints.
+
+On 2026-11-29, [native spot checks](docs/verification/movie-transcode-recovery.md) found earlier target publication with one preceding segment for the reported movie, with and without PGS burn-in. A generated fixture also published at the target from cold and warm NVMe and HDD copies. The worker reduces preroll when packet timing confirms coverage and retains the wider interval when the check is inconclusive. Focused host checks passed 203 worker and command tests with 1,606 assertions, and 47 native publication, subtitle and timing tests with 5,362 assertions. Scoped PHPStan passed. The web typecheck and lint passed. The player hook suite passed 96 tests, including mixed seek, pause, quality and subtitle intent during replacement.
+
 ## Registry release acceptance
 
 [Registry release acceptance](relay/README.md#release-acceptance) retains whole-host
