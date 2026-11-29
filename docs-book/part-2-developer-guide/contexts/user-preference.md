@@ -6,7 +6,7 @@ The preference subsystems do not use CQRS: their controllers call port interface
 
 ## Subsystems
 
-The context is organized into seven preference subsystems, each with its own controller, port, and persistence entity, plus the user settings store:
+The context contains the following preference subsystems and the user settings store:
 
 | Subsystem | Purpose | Versioned |
 |-----------|---------|-----------|
@@ -15,7 +15,8 @@ The context is organized into seven preference subsystems, each with its own con
 | AudioPreferences | Ten-band EQ and preset, compressor, master gain, loudness normalization, stereo width, crossfeed, loudness contour, effect chain order and visualizer mode | Yes (history + rollback) |
 | LayoutPreferences | Sidebar mode (`compact` or `expanded`) and active tab | Yes (history + rollback) |
 | PlayerPreferences | Volume, repeat mode, shuffle, crossfade and ReplayGain | Yes (history + rollback) |
-| EqDeviceProfile | Named EQ profiles per device with activate/deactivate | No |
+| EqDeviceProfile | Named account EQ profiles | Edit revision, without rollback history |
+| EqOutputAssignment | A profile assigned to one output of one registered playback device | No |
 | ThemeMood | UI theme mood: `dark`, `warm`, `cool` or `balanced` (default `dark`) | No |
 | UserSettings | Scalar per-user settings declared by setting definitions; currently the email language | No |
 
@@ -29,7 +30,8 @@ The context is organized into seven preference subsystems, each with its own con
 | `LayoutPreferencesPortInterface` | Get, save (versioned), get history, and rollback layout preferences |
 | `PlayerPreferencesPortInterface` | Get, save (versioned), get history, and rollback player preferences |
 | `PreferenceWriterPortInterface` | Versioned write shared by the audio, layout and player adapters |
-| `EqDeviceProfilePortInterface` | CRUD + activate EQ device profiles |
+| `EqDeviceProfilePortInterface` | CRUD + activate account EQ profiles |
+| `EqOutputAssignmentPortInterface` | CRUD for account-owned device output assignments |
 | `ThemeMoodPortInterface` | Get and set theme mood |
 | `UserSettingStoreInterface` | Read, save and delete rows of `user_settings` |
 | `UserSettingsContractInterface` | Published contract for other contexts: resolve a user's email language, seed it at registration, and read, set and reset a user's settings for administrators |
@@ -98,6 +100,88 @@ Player preferences use a strict 9-field payload. Notable fields: `volume` is a f
 | POST | `/api/user/eq-profiles/{id}/activate` | Activate a profile for the user |
 
 Every port method takes the user's ID along with the profile ID. A profile that does not exist, or belongs to another user, raises `EqDeviceProfileNotFound`, which the controller answers with `404`.
+
+### EQ profiles, output assignments and exchange
+
+An EQ profile belongs to the account. Creating one in **EQ Profiles** captures the
+current processing chain; selecting it on another signed-in installation applies
+that chain. The payload's `schemaVersion` describes the settings format. The
+resource's `version` counts accepted edits, independently of that format version.
+New writes carry the complete versioned payload: graphic bands, parametric filters
+and their enable states, preamp, compression, stereo processing, crossfeed,
+normalization, loudness contour and processing order. Historical partial payloads
+remain readable. The concrete request and response schema is in
+[`openapi.json`](../../../openapi.json), with validation in
+[`EqSettingsValidator`](../../../src/Shared/Interface/Validator/EqSettingsValidator.php).
+
+A profile update uses the last save accepted by the server. `baselineRevision`
+identifies the revision the editor started from; an outdated baseline does not
+reject the save. The response reports `superseded` when another revision was
+accepted in between. The UI shows the saved revision and timestamp, retains a
+local draft when another session saves, and applies accepted remote changes to
+sessions using that profile. Account audio preferences remain the unnamed working
+chain; refreshing them does not replace a selected profile. See
+[`EqDeviceProfileController`](../../../src/UserPreference/Interface/Controller/EqDeviceProfileController.php)
+and the [profile store](../../../ui/web/src/features/equalizer/stores/eq-profiles-store.ts).
+
+Output assignments bind an account profile to one registered playback device and
+an output key. The account can list assignments from its other devices; reading
+the list does not select a local output. The endpoints return `data.assignments`
+for a list, `data` for one assignment and `data.deleted` for deletion.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/user/eq-output-assignments/` | List the account's assignments |
+| POST | `/api/user/eq-output-assignments/` | Assign `profilePublicId` to `devicePublicId`, `outputKey` and `label` |
+| GET | `/api/user/eq-output-assignments/{id}` | Read an owned assignment |
+| PUT | `/api/user/eq-output-assignments/{id}` | Update its profile, label or output key |
+| DELETE | `/api/user/eq-output-assignments/{id}` | Remove the assignment |
+
+Unknown or foreign assignments, devices and profiles return `404`. Duplicate
+output keys or labels return `409`; invalid fields return `422`. These are account
+operations, not commands to change another device's audio route. See the
+[assignment controller](../../../src/UserPreference/Interface/Controller/EqOutputAssignmentController.php).
+
+**Choose audio output** requests browser permission and selects a destination
+only where the browser can route its AudioContext there. If permission was already
+granted and the browser exposes labeled destinations, **Available audio outputs**
+and **Use selected audio output** provide the same routing without a picker.
+The client restores the last selected physical output after reload only when its
+assignment survives and its exact permitted sink remains available. It never
+prompts for permission during restoration. A matching display name
+alone does not establish identity after a browser rotates its output token.
+**Use named output** supplies a manual identity and keeps the browser's default
+route. Use **Assign profile** to save either selection. Returning to a saved output
+restores its assigned correction; the account's other assignments stay visible.
+The [selection service](../../../ui/web/src/features/equalizer/services/output-selection.ts)
+implements these two paths.
+
+**Export Bånder** saves a complete profile as a JSON object with `format` equal to
+`baander-eq-profile`, `schemaVersion: 1`, `name`, `icon` and `settings`. It excludes
+account IDs, server revisions and output assignments. **Import profile** validates
+the document before creating a profile. The file limit is 64 KiB; compact settings
+are limited to 16 KiB. See the
+[exchange parser](../../../ui/web/src/features/equalizer/profile-exchange.ts).
+
+Text import accepts blank lines, `#` comments, one optional `Preamp: -5.8 dB`, and
+filter lines such as `Filter 1: ON PK Fc 317 Hz Gain -4 dB Q 1.25`. Commands and
+units are case-insensitive; signed decimal values and CRLF are accepted. Peaking
+aliases are `PK` and `PEQ`; low shelves use `LS` or `LSC`; high shelves use `HS` or
+`HSC`. Shelves use center frequency and explicit Q. Corner-frequency and slope
+forms, unrecognized commands and malformed values are rejected with line numbers
+before a profile is created. Disabled filters use `OFF`. Text export writes `PK`,
+`LSC` and `HSC`, preserving filter order, preamp and disabled bands. It does not
+carry compression, stereo processing or other stages; use the Bånder format for
+the whole chain. A text import starts those other stages from neutral settings.
+The [AutoEq fixture](../../../ui/web/src/features/equalizer/__fixtures__/focal-clear-autoeq.txt)
+records a correction from [AutoEq's Focal Clear result](https://github.com/jaakkopasanen/AutoEq/blob/master/results/oratory1990/over-ear/Focal%20Clear/Focal%20Clear%20ParametricEQ.txt).
+
+A first signed-in load can offer to save distinct unnamed browser settings. The
+listener may save, defer or discard the offer. Failed uploads preserve the capture
+for retry; the recovery operation belongs to the account that accepted it, and
+retries reuse its identity. This recovery concerns the browser's old unnamed
+snapshot, not output assignments. Physical output qualification and automated
+coverage are described in [Web Audio Testing](../testing/web-audio-testing.md#signed-in-profile-and-output-qualification).
 
 ### Theme Mood
 
@@ -217,7 +301,8 @@ An individual sidebar entry (`SidebarItem`) with `id` (`string`), `type` (`Sideb
 | `LayoutPreferencesEntity` | Doctrine entity | Versioned layout preferences |
 | `PlayerPreferencesEntity` | Doctrine entity | Versioned player preferences |
 | `PreferenceHistoryEntity` | Doctrine entity | History of the versioned preferences (`preference_history`) |
-| `EqDeviceProfileEntity` | Doctrine entity | EQ device profiles |
+| `EqDeviceProfileEntity` | Doctrine entity | Account EQ profiles |
+| `EqOutputAssignmentEntity` | Doctrine entity | Device output assignments |
 | `UserThemeMoodEntity` | Doctrine entity | Theme mood storage (`user_theme_moods`) |
 | `UserSettingEntity` | Doctrine entity | Read-only schema mapping of `user_settings` |
 | `VersionedPreferencesWriter` | DBAL | Optimistic-locking save and history row for the versioned preferences |

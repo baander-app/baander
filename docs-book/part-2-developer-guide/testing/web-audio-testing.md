@@ -91,3 +91,48 @@ service-worker qualification. See the
 [audio-graph guide](../../../ui/web/tests/e2e/audio-graph/README.md#spectrum-calibration-and-equalizer-display)
 and [FFT contract](../../../packages/dsp/fft2048/README.md#display-spectrum) for the
 numeric scale and the two test boundaries.
+
+## Signed-in profile and output qualification
+
+Run the profile application tests against this worktree's refreshed isolated
+preview. The fixture creates and removes disposable accounts; serialize this run
+with other fixture executors and database checks.
+
+```bash
+make preview-up
+E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless tests/e2e/equalizer
+```
+
+The [profile spec](../../../ui/web/tests/e2e/equalizer/profiles.spec.ts) uses separate
+browser storage for three signed-in installations. It creates a complete chain
+through the UI, observes the server revision, closes the receiver's EQ panel, and
+checks a later save against the receiver's native filter response and settings.
+A third installation has a different output assignment and retains its profile
+after observing the same saved revision. The receiver also restores its assigned
+profile after reload. The observer reads the existing
+AudioProcessor's native nodes through the preview's source modules; it does not
+replace the graph. These coefficient measurements complement the rendered-sample
+DSP tests above. They do not measure a speaker or headphone.
+
+The [output spec](../../../ui/web/tests/e2e/equalizer/outputs.spec.ts) covers named
+outputs on the default route, persisted assignments, reload restoration, keyboard
+focus after saving and the read-only selection behavior of another installation's
+assignment list. The [recovery spec](../../../ui/web/tests/e2e/equalizer/recovery.spec.ts)
+blocks a real profile upload, reloads and retries the captured browser settings,
+then checks that the server contains one recovered profile. Login, profile writes,
+assignment writes and their live invalidations reach the application. Only layout
+preference PUTs receive local acknowledgments to isolate unrelated shared-layout
+conflicts; their reads and all audio-preference traffic stay real. Browser contexts
+block service workers where needed for controlled media handling.
+Execution results belong in `ROADMAP.md`; the presence of these specs is not a
+passing qualification receipt.
+
+Physical output restoration has a [recorded Linux/Chromium route check](equalizer-qualification.md). Acoustic listening and physical unplug/replug remain separate checks. On a browser and OS
+with two distinguishable destinations, assign different profiles to headphones
+and speakers. Play local fixture audio, select each destination, confirm the actual
+route through the operating system’s per-stream sink state or by listening, and record the applied profile and revision. Close and reopen
+the browser, reconnect each output and repeat. Record browser version, OS, device
+labels, actual route, observed restoration and any permission or token changes.
+Then use a default-only browser to select both manually named outputs, confirming
+that the correction changes while the default route stays selected. A simulated
+picker or native coefficient response cannot close this hardware check. Record the measurement boundary; a route check does not establish acoustic output or cable reconnection behavior.

@@ -8,7 +8,7 @@ return [
     'description' => "Bånder's equalizer: presets, ten bands or parametric control, compression, stereo width and crossfeed, A/B comparison and a profile for each device.",
     'headline' => 'Find your sound.',
     'lead' => [
-        "Headphones and speakers don't sound alike, so Bånder lets you keep a sound for each. Start from a preset or shape it yourself, compare two versions, and save the one you like as that device's profile.",
+        "Headphones and speakers don't sound alike, so Bånder lets you keep a sound for each. Start from a preset or shape it yourself, compare two versions, and save the one you like as an account profile. Select it on another signed-in device, or assign it to an output so Bånder can restore it when you return.",
     ],
     'hero' => [
         'picture' => 'equalizer-window',
@@ -60,7 +60,9 @@ return [
             'id' => 'profiles',
             'heading' => 'Keep what works.',
             'text' => [
-                'When it sounds right, save it to a named device profile: one for your headphones, another for your speakers. Activate the profile for whatever you are listening on.',
+                'When it sounds right, create a named profile: one for your headphones, another for your speakers. The new profile captures your settings and is available on your other signed-in devices.',
+                'Assign a profile to an output in Output profiles. If the browser cannot identify your headphones, give the output a name and select it manually. Named outputs keep the browser’s default audio route.',
+                'Export a complete Bånder profile to share it, or import a supported parametric correction. Correction text carries preamp and filters; use the Bånder format to keep the other processing settings too.',
             ],
             'figure' => [
                 'picture' => 'equalizer-device-profiles',
@@ -75,11 +77,14 @@ return [
             ['title' => 'Play a song', 'text' => 'Start any track, so there is sound to shape.'],
             ['title' => 'Open the equalizer', 'text' => 'Choose <strong>Equalizer</strong> at the bottom of the sidebar.'],
             ['title' => 'Start from a preset', 'text' => 'Pick one under <strong>Presets</strong>, then move the bands until it sounds right.'],
-            ['title' => 'Save a profile', 'text' => 'Under <strong>Device Profiles</strong>, name a profile and save your current settings to it.'],
+            ['title' => 'Create a profile', 'text' => 'Under <strong>EQ Profiles</strong>, choose <strong>+ New</strong> and name the profile. Creating it saves the current settings. Use <strong>Save</strong> after later edits.'],
+            ['title' => 'Assign an output', 'text' => 'Under <strong>Output profiles</strong>, choose an audio output from the browser picker or its available outputs, or name one manually, select its profile and choose <strong>Assign profile</strong>.'],
         ],
     ],
     'limits' => [
-        "The equalizer works in the browser that plays the music. When you move playback to another device, this browser's EQ does not apply there.",
+        'The equalizer runs in the browser playing the music. Select or assign the account profile on each playback device. Saved profile edits reach active sessions using that profile.',
+        'Recognized output selection depends on browser support and permission. A manually named output changes the correction on the default audio route; it does not switch physical hardware.',
+        'Text correction import supports peaking filters and low and high shelves with center frequency, gain and Q. Unsupported commands are reported before import.',
         'The input analyzer shows the signal before EQ and gain. It does not measure what your headphones or speakers put out.',
     ],
     'manual' => [

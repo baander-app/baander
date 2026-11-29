@@ -1,0 +1,380 @@
+{
+  "observedAt": "2026-11-29T16:41:34.383Z",
+  "sourceRevision": "354102f035967d173bd567fcb4fc17861d83637f",
+  "browser": "156.0.8078.4",
+  "os": "Linux 7.3.4-1-default x86_64",
+  "browserProfile": "Full Chrome for Testing (channel chromium), fresh disposable persistent profile; default-only phase uses separate ungranted incognito context.",
+  "method": "Silent local PCM through the real signed-in application player, UI-selected outputs, native AudioContext state and pactl JSON observations.",
+  "sinks": [
+    {
+      "index": 52,
+      "name": "alsa_output.usb-HP__Inc_HyperX_Cloud_Jet_0123456789-00.analog-stereo"
+    },
+    {
+      "index": 55,
+      "name": "alsa_output.pci-0000_0f_00.4.iec958-stereo"
+    },
+    {
+      "index": 7956,
+      "name": "alsa_output.pci-0000_0d_00.1.hdmi-stereo"
+    }
+  ],
+  "steps": [
+    {
+      "action": "USB assigned",
+      "selectedOutput": "HyperX Cloud Jet Analog Stereo",
+      "outputKind": "browser",
+      "profile": {
+        "id": "07RJVuHXaK-2NikGtpLDX",
+        "name": "USB qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "07RJVuHXaK-2NikGtpLDX",
+      "assignmentKey": "output:7183c4c8-7d8b-4f38-965f-8caa20bacece",
+      "preampDb": -3,
+      "nativePreampGain": 0.7079100012779236,
+      "nativeContextState": "running",
+      "nativeSinkId": "57618bf8feb944776fe7cc0213bbf4ef4b772e87ea672fb0ba8d34713e0feef6",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    },
+    {
+      "action": "HDMI assigned",
+      "selectedOutput": "Navi 48 HDMI/DP Audio Controller Digital Stereo (HDMI) [DELL U2518D]",
+      "outputKind": "browser",
+      "profile": {
+        "id": "aF1FDZb0fRSXluqngHaZg",
+        "name": "HDMI qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "aF1FDZb0fRSXluqngHaZg",
+      "assignmentKey": "output:8b440277-3929-41ff-a694-a0ce35660ffa",
+      "preampDb": -9,
+      "nativePreampGain": 0.3548133969306946,
+      "nativeContextState": "running",
+      "nativeSinkId": "185b2b5cbb3f5cbd31b1ecba31dc98294207093168a240bb2f47566c08b438ea",
+      "uncorkedPipeWireSinkIndices": [
+        7956
+      ]
+    },
+    {
+      "action": "USB return restores assignment",
+      "selectedOutput": "HyperX Cloud Jet Analog Stereo",
+      "outputKind": "browser",
+      "profile": {
+        "id": "07RJVuHXaK-2NikGtpLDX",
+        "name": "USB qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "07RJVuHXaK-2NikGtpLDX",
+      "assignmentKey": "output:7183c4c8-7d8b-4f38-965f-8caa20bacece",
+      "preampDb": -3,
+      "nativePreampGain": 0.7079100012779236,
+      "nativeContextState": "running",
+      "nativeSinkId": "57618bf8feb944776fe7cc0213bbf4ef4b772e87ea672fb0ba8d34713e0feef6",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    },
+    {
+      "action": "HDMI return restores assignment",
+      "selectedOutput": "Navi 48 HDMI/DP Audio Controller Digital Stereo (HDMI) [DELL U2518D]",
+      "outputKind": "browser",
+      "profile": {
+        "id": "aF1FDZb0fRSXluqngHaZg",
+        "name": "HDMI qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "aF1FDZb0fRSXluqngHaZg",
+      "assignmentKey": "output:8b440277-3929-41ff-a694-a0ce35660ffa",
+      "preampDb": -9,
+      "nativePreampGain": 0.3548375368118286,
+      "nativeContextState": "running",
+      "nativeSinkId": "185b2b5cbb3f5cbd31b1ecba31dc98294207093168a240bb2f47566c08b438ea",
+      "uncorkedPipeWireSinkIndices": [
+        7956
+      ]
+    },
+    {
+      "action": "Reload automatically restores HDMI assignment and actual route",
+      "selectedOutput": "Navi 48 HDMI/DP Audio Controller Digital Stereo (HDMI) [DELL U2518D]",
+      "outputKind": "browser",
+      "profile": {
+        "id": "aF1FDZb0fRSXluqngHaZg",
+        "name": "HDMI qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "aF1FDZb0fRSXluqngHaZg",
+      "assignmentKey": "output:8b440277-3929-41ff-a694-a0ce35660ffa",
+      "preampDb": -9,
+      "nativePreampGain": 0.3548133969306946,
+      "nativeContextState": "running",
+      "nativeSinkId": "185b2b5cbb3f5cbd31b1ecba31dc98294207093168a240bb2f47566c08b438ea",
+      "uncorkedPipeWireSinkIndices": [
+        7956
+      ]
+    },
+    {
+      "action": "After reload USB selection restores assignment",
+      "selectedOutput": "HyperX Cloud Jet Analog Stereo",
+      "outputKind": "browser",
+      "profile": {
+        "id": "07RJVuHXaK-2NikGtpLDX",
+        "name": "USB qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "07RJVuHXaK-2NikGtpLDX",
+      "assignmentKey": "output:7183c4c8-7d8b-4f38-965f-8caa20bacece",
+      "preampDb": -3,
+      "nativePreampGain": 0.7079100012779236,
+      "nativeContextState": "running",
+      "nativeSinkId": "57618bf8feb944776fe7cc0213bbf4ef4b772e87ea672fb0ba8d34713e0feef6",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    },
+    {
+      "action": "After reload HDMI selection restores assignment",
+      "selectedOutput": "Navi 48 HDMI/DP Audio Controller Digital Stereo (HDMI) [DELL U2518D]",
+      "outputKind": "browser",
+      "profile": {
+        "id": "aF1FDZb0fRSXluqngHaZg",
+        "name": "HDMI qualification 1795970501871",
+        "version": 1
+      },
+      "assignmentProfileId": "aF1FDZb0fRSXluqngHaZg",
+      "assignmentKey": "output:8b440277-3929-41ff-a694-a0ce35660ffa",
+      "preampDb": -9,
+      "nativePreampGain": 0.3548451364040375,
+      "nativeContextState": "running",
+      "nativeSinkId": "185b2b5cbb3f5cbd31b1ecba31dc98294207093168a240bb2f47566c08b438ea",
+      "uncorkedPipeWireSinkIndices": [
+        7956
+      ]
+    },
+    {
+      "action": "Manual headphones assigned on default route",
+      "selectedOutput": "Manual headphones",
+      "outputKind": "manual",
+      "profile": {
+        "id": "7apHtnQAp2JzMTU0wkkJI",
+        "name": "Manual headphones correction",
+        "version": 1
+      },
+      "assignmentProfileId": "7apHtnQAp2JzMTU0wkkJI",
+      "assignmentKey": "output:0b08f0a7-4261-4f8e-a4e5-8ea0619220a6",
+      "preampDb": -3,
+      "nativePreampGain": 0.7079100012779236,
+      "nativeContextState": "running",
+      "nativeSinkId": "",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    },
+    {
+      "action": "Manual speakers assigned on default route",
+      "selectedOutput": "Manual speakers",
+      "outputKind": "manual",
+      "profile": {
+        "id": "3e8QYnBlJhciklwGc5t-o",
+        "name": "Manual speakers correction",
+        "version": 1
+      },
+      "assignmentProfileId": "3e8QYnBlJhciklwGc5t-o",
+      "assignmentKey": "output:fa0fe179-d025-415a-abff-f151d8366fd6",
+      "preampDb": -9,
+      "nativePreampGain": 0.3548133969306946,
+      "nativeContextState": "running",
+      "nativeSinkId": "",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    },
+    {
+      "action": "Manual headphones return",
+      "selectedOutput": "Manual headphones",
+      "outputKind": "manual",
+      "profile": {
+        "id": "7apHtnQAp2JzMTU0wkkJI",
+        "name": "Manual headphones correction",
+        "version": 1
+      },
+      "assignmentProfileId": "7apHtnQAp2JzMTU0wkkJI",
+      "assignmentKey": "output:0b08f0a7-4261-4f8e-a4e5-8ea0619220a6",
+      "preampDb": -3,
+      "nativePreampGain": 0.7079100012779236,
+      "nativeContextState": "running",
+      "nativeSinkId": "",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    },
+    {
+      "action": "Manual headphones reload restoration",
+      "selectedOutput": "Manual headphones",
+      "outputKind": "manual",
+      "profile": {
+        "id": "7apHtnQAp2JzMTU0wkkJI",
+        "name": "Manual headphones correction",
+        "version": 1
+      },
+      "assignmentProfileId": "7apHtnQAp2JzMTU0wkkJI",
+      "assignmentKey": "output:0b08f0a7-4261-4f8e-a4e5-8ea0619220a6",
+      "preampDb": -3,
+      "nativePreampGain": 0.7079457640647888,
+      "nativeContextState": "running",
+      "nativeSinkId": "",
+      "uncorkedPipeWireSinkIndices": [
+        52
+      ]
+    }
+  ],
+  "outputIdentifiersStableAcrossReload": true,
+  "complete": true,
+  "defaultSinkBefore": "alsa_output.usb-HP__Inc_HyperX_Cloud_Jet_0123456789-00.analog-stereo",
+  "defaultSinkAfter": "alsa_output.usb-HP__Inc_HyperX_Cloud_Jet_0123456789-00.analog-stereo",
+  "defaultAndVolumesUnchanged": true,
+  "remainingPipeWireInputs": 0,
+  "fixtureCleanup": {
+    "complete": true,
+    "survivors": 0,
+    "ownedUsers": 0,
+    "ownedAccessTokens": 0
+  },
+  "limits": [
+    "No acoustic measurement or listening check",
+    "No physical cable unplug/replug",
+    "Only the listed Linux interfaces and Chromium version were exercised"
+  ],
+  "rotatedIdentifierRun": {
+    "observedAt": "2026-11-29T16:40:45.387Z",
+    "sourceRevision": "354102f035967d173bd567fcb4fc17861d83637f",
+    "browser": "Chromium headless shell 156.0.8078.4",
+    "outputIdentifiersRotated": true,
+    "scope": "Eight physical-route checkpoints passed. Later default-only playback setup on the same account failed; the full-Chrome run above verified that path on its own fresh account.",
+    "defaultAndVolumesUnchanged": true,
+    "steps": [
+      {
+        "action": "USB assigned",
+        "profile": {
+          "id": "xIsMSgZhUG7jCt9aEFMfr",
+          "name": "USB qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "2tlmZGB3BTOXgu-IzxvdW",
+        "assignmentKey": "output:676ebfa8-c4b7-4ecf-84bf-cd6250f9f04f",
+        "preampDb": -3,
+        "nativeSinkId": "ab892b82995521b000e168f7231a07a346eb6ba3fa640b85b975123a2b3a72d2",
+        "uncorkedPipeWireSinkIndices": [
+          52
+        ]
+      },
+      {
+        "action": "HDMI assigned",
+        "profile": {
+          "id": "ai4nAlrdRYf-LMNQIayza",
+          "name": "HDMI qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "n1Va7QpgYMOaeaokrQy_J",
+        "assignmentKey": "output:69e52f63-a805-4077-8325-4fb4f3cc83b5",
+        "preampDb": -9,
+        "nativeSinkId": "a2ccdb1642690ecefae5495e6d444594488b3c745c617353e82fb4000070cf1f",
+        "uncorkedPipeWireSinkIndices": [
+          7956
+        ]
+      },
+      {
+        "action": "USB return restores assignment",
+        "profile": {
+          "id": "xIsMSgZhUG7jCt9aEFMfr",
+          "name": "USB qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "2tlmZGB3BTOXgu-IzxvdW",
+        "assignmentKey": "output:676ebfa8-c4b7-4ecf-84bf-cd6250f9f04f",
+        "preampDb": -3,
+        "nativeSinkId": "ab892b82995521b000e168f7231a07a346eb6ba3fa640b85b975123a2b3a72d2",
+        "uncorkedPipeWireSinkIndices": [
+          52
+        ]
+      },
+      {
+        "action": "HDMI return restores assignment",
+        "profile": {
+          "id": "ai4nAlrdRYf-LMNQIayza",
+          "name": "HDMI qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "n1Va7QpgYMOaeaokrQy_J",
+        "assignmentKey": "output:69e52f63-a805-4077-8325-4fb4f3cc83b5",
+        "preampDb": -9,
+        "nativeSinkId": "a2ccdb1642690ecefae5495e6d444594488b3c745c617353e82fb4000070cf1f",
+        "uncorkedPipeWireSinkIndices": [
+          7956
+        ]
+      },
+      {
+        "action": "Explicitly rebound HyperX Cloud Jet Analog Stereo after identifier rotation",
+        "profile": {
+          "id": "xIsMSgZhUG7jCt9aEFMfr",
+          "name": "USB qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "2tlmZGB3BTOXgu-IzxvdW",
+        "assignmentKey": "output:676ebfa8-c4b7-4ecf-84bf-cd6250f9f04f",
+        "preampDb": -3,
+        "nativeSinkId": "bea3de2c41e3eb547759889a00324c8bf1e78a04dcb8e97211939082a7cff941",
+        "uncorkedPipeWireSinkIndices": [
+          52
+        ]
+      },
+      {
+        "action": "Explicitly rebound Navi 48 HDMI/DP Audio Controller Digital Stereo (HDMI) [DELL U2518D] after identifier rotation",
+        "profile": {
+          "id": "ai4nAlrdRYf-LMNQIayza",
+          "name": "HDMI qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "n1Va7QpgYMOaeaokrQy_J",
+        "assignmentKey": "output:69e52f63-a805-4077-8325-4fb4f3cc83b5",
+        "preampDb": -9,
+        "nativeSinkId": "fc8fa5fdfea97cc008fa3316b10b7af4c9a4b2109ea3b2fc3b81227415134d20",
+        "uncorkedPipeWireSinkIndices": [
+          7956
+        ]
+      },
+      {
+        "action": "After reload USB selection restores assignment",
+        "profile": {
+          "id": "xIsMSgZhUG7jCt9aEFMfr",
+          "name": "USB qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "2tlmZGB3BTOXgu-IzxvdW",
+        "assignmentKey": "output:676ebfa8-c4b7-4ecf-84bf-cd6250f9f04f",
+        "preampDb": -3,
+        "nativeSinkId": "bea3de2c41e3eb547759889a00324c8bf1e78a04dcb8e97211939082a7cff941",
+        "uncorkedPipeWireSinkIndices": [
+          52
+        ]
+      },
+      {
+        "action": "After reload HDMI selection restores assignment",
+        "profile": {
+          "id": "ai4nAlrdRYf-LMNQIayza",
+          "name": "HDMI qualification 1795970452168",
+          "version": 1
+        },
+        "assignmentPublicId": "n1Va7QpgYMOaeaokrQy_J",
+        "assignmentKey": "output:69e52f63-a805-4077-8325-4fb4f3cc83b5",
+        "preampDb": -9,
+        "nativeSinkId": "fc8fa5fdfea97cc008fa3316b10b7af4c9a4b2109ea3b2fc3b81227415134d20",
+        "uncorkedPipeWireSinkIndices": [
+          7956
+        ]
+      }
+    ]
+  }
+}
