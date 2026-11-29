@@ -20,5 +20,6 @@ final readonly class VideoSubtitleAsset
         public ?string $mimeType = null,
         /** @var list<string> */
         public array $fontKeys = [],
+        public ?string $listingRevision = null,
     ) {}
 }

@@ -42,7 +42,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             return null;
         }
         if (preg_match('/^f(0|[1-9][0-9]*)$/D', $key, $match) === 1) {
-            $revision = self::sourceRevision($source);
+            $revision = self::fileRevision($source->filePath, $source->hash);
             if ($revision === null) {
                 return null;
             }
@@ -52,6 +52,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     return new VideoSubtitleAsset(
                         $source, $key, $font['codec'], 'font', $revision,
                         streamIndex: $font['index'], mimeType: $font['mimeType'],
+                        listingRevision: $revision,
                     );
                 }
             }
@@ -74,7 +75,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         if ($source === null) {
             return null;
         }
-        $sourceRevision = $selectedKey === null ? $source->hash : self::sourceRevision($source);
+        $sourceRevision = self::fileRevision($source->filePath, $source->hash);
         if ($sourceRevision === null) {
             return null;
         }
@@ -91,12 +92,14 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     'language' => SubtitleLanguage::normalize($stream['language']),
                     'key' => $key,
                     'sourceKind' => 'embedded',
+                    'listingRevision' => $sourceRevision,
                     'isText' => $stream['isText'],
                     'fontKeys' => in_array($stream['codec'], ['ass', 'ssa'], true) ? $fontKeys : [],
                 ],
                 'asset' => new VideoSubtitleAsset(
                     $source, $key, $stream['codec'], 'embedded', $sourceRevision, $stream['index'],
                     fontKeys: in_array($stream['codec'], ['ass', 'ssa'], true) ? $fontKeys : [],
+                    listingRevision: $sourceRevision,
                 ),
             ];
         }
@@ -117,13 +120,17 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             } catch (InvalidArgumentException) {
                 continue;
             }
-            $revision = $row['hash'];
+            $listingRevision = self::fileRevision($path, $sourceRevision . ':' . $row['hash']);
+            if ($listingRevision === null) {
+                continue;
+            }
+            $revision = $listingRevision;
             if ($selectedKey !== null) {
                 $digest = self::sidecarDigest($path);
                 if ($digest === null) {
                     continue;
                 }
-                $revision = hash('sha256', $sourceRevision . ':' . $row['hash'] . ':' . $digest);
+                $revision = hash('sha256', $listingRevision . ':' . $digest);
             }
             $inventory[$key] = [
                 'track' => [
@@ -137,12 +144,14 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     'isSdh' => $parsed->isSdh,
                     'isText' => true,
                     'sourceKind' => 'sidecar',
+                    'listingRevision' => $listingRevision,
                     'fontKeys' => $parsed->codec === 'ass' ? $fontKeys : [],
                 ],
                 'asset' => new VideoSubtitleAsset(
                     $source, $key, $parsed->codec, 'sidecar', $revision,
                     libraryId: $source->libraryId, relativePath: $row['relativePath'],
                     fontKeys: $parsed->codec === 'ass' ? $fontKeys : [],
+                    listingRevision: $listingRevision,
                 ),
             ];
         }
@@ -150,16 +159,16 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         return $inventory;
     }
 
-    private static function sourceRevision(VideoSourceMetadata $source): ?string
+    private static function fileRevision(string $path, string $baseRevision): ?string
     {
-        clearstatcache(true, $source->filePath);
-        $stat = @stat($source->filePath);
+        clearstatcache(true, $path);
+        $stat = @stat($path);
         if ($stat === false) {
             return null;
         }
         $identity = [
-            $source->hash,
-            $source->filePath,
+            $baseRevision,
+            $path,
             $stat['dev'],
             $stat['ino'],
             $stat['size'],

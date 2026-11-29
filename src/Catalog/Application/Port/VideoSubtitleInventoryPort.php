@@ -13,7 +13,7 @@ interface VideoSubtitleInventoryPort
     /**
      * Null when no authorized source is available.
      * @return list<array{key: string, index: int|null, language: string, title: string, codec: string,
-     *     isDefault: bool, isForced: bool, isSdh: bool, isText: bool, sourceKind: string, fontKeys: list<string>}>|null
+     *     isDefault: bool, isForced: bool, isSdh: bool, isText: bool, sourceKind: string, fontKeys: list<string>, listingRevision: string}>|null
      */
     public function tracks(PublicId $id, LibraryReadScope $scope): ?array;
 

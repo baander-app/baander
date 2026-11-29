@@ -41,6 +41,7 @@ use OpenApi\Spec as OA;
                     'key' => new OA\Schema(type: 'string'),
                     'sourceKind' => new OA\Schema(type: 'string', enum: ['embedded', 'sidecar']),
                     'fontKeys' => new OA\Schema(type: 'array', items: new OA\Schema(type: 'string')),
+                    'listingRevision' => new OA\Schema(type: 'string'),
                     'index' => new OA\Schema(type: ['integer', 'null']),
                     'language' => new OA\Schema(type: 'string'),
                     'title' => new OA\Schema(type: 'string'),
