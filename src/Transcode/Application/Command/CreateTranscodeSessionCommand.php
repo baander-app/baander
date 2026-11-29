@@ -29,7 +29,12 @@ final readonly class CreateTranscodeSessionCommand
         public int $audioOffsetMs = 0,
         /** The presentation selected for this start before it was dispatched; the handler selects it otherwise. */
         public ?PresentationSelection $presentation = null,
+        public ?string $selectedSubtitleKey = null,
+        public int $subtitleOffsetMs = 0,
     ) {
+        if ($subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000) {
+            throw new \InvalidArgumentException('Invalid subtitle offset.');
+        }
         if (($audioStreamIndex !== null && $audioStreamIndex < 0) || $audioOffsetMs < -10000 || $audioOffsetMs > 10000) {
             throw new \InvalidArgumentException('Invalid source audio selection.');
         }

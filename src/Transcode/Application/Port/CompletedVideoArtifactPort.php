@@ -23,5 +23,8 @@ interface CompletedVideoArtifactPort
         int $videoStreamIndex,
         ?int $audioStreamIndex,
         int $audioOffsetMs = 0,
+        ?string $selectedSubtitleKey = null,
+        ?string $subtitleRevision = null,
+        int $subtitleOffsetMs = 0,
     ): array;
 }

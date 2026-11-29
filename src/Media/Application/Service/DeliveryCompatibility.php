@@ -61,9 +61,6 @@ final readonly class DeliveryCompatibility
                 'browser_rejected_source',
             );
         }
-        if ($source->hasSubtitles && array_intersect(['hls', 'dash'], $destination->transports) === []) {
-            return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_delivery_unsupported');
-        }
         $reason = $this->encodingReason($source, $destination);
         if ($reason !== null) {
             return new DeliveryDecision(
@@ -75,7 +72,6 @@ final readonly class DeliveryCompatibility
         }
         if (
             !$source->audioSelectionRequiresRemux
-            && !$source->hasSubtitles
             && in_array('file', $destination->transports, true)
             && $source->container !== null
             && in_array($source->container, $destination->containers, true)

@@ -33,11 +33,13 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
         int $videoStreamIndex,
         ?int $audioStreamIndex,
         int $audioOffsetMs = 0,
+        ?string $selectedSubtitleKey = null,
+        ?string $subtitleRevision = null,
+        int $subtitleOffsetMs = 0,
     ): array {
         $source = $this->videos->findByUuid($video);
         if (
             $source === null || $source->getHash() !== $sourceHash
-            || !array_key_exists('subtitleStreams', $source->getProbe()) || $source->getProbe()['subtitleStreams'] !== []
         ) {
             return [];
         }
@@ -52,6 +54,7 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
             $selection = $job->getPresentationSelection();
             if (
                 $selection === null || $selection->sourceHash !== $sourceHash || $selection->videoStreamIndex !== $videoStreamIndex
+                || $selection->selectedSubtitleKey !== $selectedSubtitleKey || $selection->subtitleRevision !== $subtitleRevision || $selection->subtitleOffsetMs !== $subtitleOffsetMs
                 || $selection->audioStreamIndex !== $audioStreamIndex || $selection->audioOffsetMs !== $audioOffsetMs || $selection->outputContainer !== 'mp4'
             ) {
                 continue;
@@ -134,6 +137,9 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
                     $job->getQualityTierName(),
                     $selection->audioOffsetMs,
                     $selection->mode === 'copy',
+                    $selection->selectedSubtitleKey,
+                    $selection->subtitleRevision,
+                    $selection->subtitleOffsetMs,
                 );
             } catch (Throwable) {
                 continue;

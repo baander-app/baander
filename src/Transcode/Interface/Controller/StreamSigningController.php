@@ -64,6 +64,8 @@ final class StreamSigningController
                             maximum: 10000,
                             default: 0,
                         ),
+                        'subtitleOffsetMs' => new OA\Schema(type: 'integer', minimum: -10000, maximum: 10000, default: 0),
+                        'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true),
                         'qualityTier' => new OA\Schema(
                             type: 'string',
                             nullable: true,
@@ -170,6 +172,14 @@ final class StreamSigningController
         } catch (JsonException) {
             return $this->errorResponse('Expected a JSON object.', 400);
         }
+        $subtitleOffsetMs = $data['subtitleOffsetMs'] ?? 0;
+        if (!is_int($subtitleOffsetMs) || $subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000) {
+            return $this->errorResponse('Invalid subtitle offset.', 400);
+        }
+        $selectedSubtitleKey = $data['selectedSubtitleKey'] ?? null;
+        if ($selectedSubtitleKey !== null && (!is_string($selectedSubtitleKey) || preg_match('/^(?:s[0-9]+|x[a-f0-9]+)$/D', $selectedSubtitleKey) !== 1)) {
+            return $this->errorResponse('Invalid selected subtitle key.', 400);
+        }
         $audioStreamIndex = $data['audioStreamIndex'] ?? null;
         $audioOffsetMs = array_key_exists('audioOffsetMs', $data) ? $data['audioOffsetMs'] : 0;
         if (
@@ -250,6 +260,8 @@ final class StreamSigningController
                 $audioStreamIndex,
                 $audioOffsetMs,
                 $qualityTier,
+                $selectedSubtitleKey,
+                $subtitleOffsetMs,
             );
         }
         if ($sessions === []) {

@@ -35,9 +35,18 @@ final readonly class DeliveryDestination
         public bool $sourcePlaybackFailed = false,
         public int $audioOffsetMs = 0,
         ?string $qualityTier = null,
+        public ?string $selectedSubtitleKey = null,
+        public bool $subtitleRendererSupported = true,
+        public int $subtitleOffsetMs = 0,
     ) {
+        if ($selectedSubtitleKey !== null && preg_match('/^(?:s[0-9]+|x[a-f0-9]+)$/D', $selectedSubtitleKey) !== 1) {
+            throw new \InvalidArgumentException('Invalid selected subtitle key.');
+        }
         $this->qualityTier = $qualityTier === null ? null : RequestedQuality::fromString($qualityTier)->id;
 
+        if ($subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000) {
+            throw new \InvalidArgumentException('Invalid subtitle offset.');
+        }
         if ($audioOffsetMs < -10000 || $audioOffsetMs > 10000) {
             throw new \InvalidArgumentException('Audio offset must be between -10000 and 10000 milliseconds.');
         }
@@ -65,6 +74,11 @@ final readonly class DeliveryDestination
         if ($audioStreamIndex !== null && $audioStreamIndex < 0) {
             throw new \InvalidArgumentException('Stream index cannot be negative.');
         }
+    }
+
+    public function withSubtitleBurnIn(bool $burnIn): self
+    {
+        return clone($this, ['subtitleBurnIn' => $burnIn]);
     }
 
     private static function validCapability(mixed $value): bool

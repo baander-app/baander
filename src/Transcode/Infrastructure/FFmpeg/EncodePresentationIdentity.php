@@ -9,6 +9,7 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 
 final class EncodePresentationIdentity
 {
@@ -21,7 +22,16 @@ final class EncodePresentationIdentity
         array $audioLanguages,
         SegmentEncoder $encoder,
         int $audioOffsetMs = 0,
+        ?SubtitleBurnIn $subtitleBurnIn = null,
+        ?string $selectedSubtitleKey = null,
+        ?string $subtitleRevision = null,
     ): PresentationSelection {
+        if (($subtitleBurnIn === null) !== ($selectedSubtitleKey === null) || ($selectedSubtitleKey === null) !== ($subtitleRevision === null)) {
+            throw new TranscodeStartupUnavailableException();
+        }
+        if ($subtitleBurnIn !== null) {
+            $encoder = $encoder->forSubtitleBurnIn();
+        }
         $audio = $probe->selectedAudioStream();
         if (
             $sourceHash === '' || $probe->videoStreamIndex === null
@@ -42,6 +52,7 @@ final class EncodePresentationIdentity
             sourceTimestampOrigin: $probe->sourceTimestampOrigin,
             sourceDuration: $probe->videoEnd ?? 0.0,
             audioOffsetMs: $audioOffsetMs,
+            subtitleBurnIn: $subtitleBurnIn === null ? null : new SubtitleBurnIn('/subtitle', $subtitleBurnIn->bitmap, $subtitleBurnIn->streamIndex, $subtitleBurnIn->fontsDirectory === null ? null : '/fonts', $subtitleBurnIn->offsetMs),
         );
         $fingerprint = json_encode([
             'arguments' => $arguments,
@@ -56,6 +67,9 @@ final class EncodePresentationIdentity
             'mp4',
             $fingerprint,
             $audioOffsetMs,
+            $selectedSubtitleKey,
+            $subtitleRevision,
+            $subtitleBurnIn === null ? 0 : $subtitleBurnIn->offsetMs,
         );
     }
 }

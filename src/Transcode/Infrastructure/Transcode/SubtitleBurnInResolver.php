@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Infrastructure\Transcode;
+
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
+use App\Transcode\Application\Exception\SubtitleAssetPending;
+use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
+use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
+
+final readonly class SubtitleBurnInResolver
+{
+    public function __construct(
+        private VideoSubtitleInventoryPort $inventory,
+        private SubtitleAssetPreparationPort $preparation,
+    ) {}
+
+    /** @return array{burnIn: SubtitleBurnIn, revision: string} */
+    public function resolve(PublicId $video, LibraryReadScope $scope, string $key, ?string $expectedRevision = null, int $offsetMs = 0): array
+    {
+        $asset = $this->inventory->resolve($video, $scope, $key);
+        if ($asset === null || $asset->sourceKind === 'font' || ($expectedRevision !== null && $expectedRevision !== $asset->revision)) {
+            throw new TranscodeStartupUnavailableException();
+        }
+        $bitmap = in_array($asset->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true);
+        if ($bitmap) {
+            return ['burnIn' => new SubtitleBurnIn($asset->source->filePath, true, $asset->streamIndex, offsetMs: $offsetMs), 'revision' => $asset->revision];
+        }
+        $fonts = [];
+        foreach ($asset->fontKeys as $fontKey) {
+            $fonts[] = $this->inventory->resolve($video, $scope, $fontKey) ?? throw new TranscodeStartupUnavailableException();
+        }
+        $path = $this->preparation->prepare($asset);
+        $pending = $path === null;
+        $fontDirectory = null;
+        foreach ($fonts as $font) {
+            $fontPath = $this->preparation->prepare($font);
+            if ($fontPath === null) {
+                $pending = true;
+            } else {
+                $fontDirectory = dirname($fontPath);
+            }
+        }
+        if ($pending) {
+            throw new SubtitleAssetPending('Subtitle preparation is in progress.');
+        }
+        return ['burnIn' => new SubtitleBurnIn($path, fontsDirectory: $fontDirectory, offsetMs: $offsetMs), 'revision' => $asset->revision];
+    }
+}

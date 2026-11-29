@@ -27,6 +27,8 @@ use App\Transcode\Application\DTO\CompletedVideoArtifact;
 use App\Transcode\Application\DTO\CopyPresentation;
 use App\Transcode\Application\Port\CopyPresentationPortInterface;
 use App\Transcode\Application\Port\CompletedVideoArtifactPort;
+use App\Catalog\Application\Dto\VideoSubtitleAsset;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Transcode\Application\Port\AudioRendition;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
@@ -37,6 +39,58 @@ use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DeliveryDecisionServiceTest extends TestCase
 {
+    public function testSelectedIndependentTextAndBitmapNegotiateDifferentVideoOperations(): void
+    {
+        $videos = $this->video('movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2');
+        $metadata = $videos->getSourceMetadata(new PublicId(), LibraryReadScope::unrestricted());
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $id, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset => match ($key) {
+            's2' => new VideoSubtitleAsset($metadata, 's2', 'subrip', 'embedded', 'revision', 2),
+            's3' => new VideoSubtitleAsset($metadata, 's3', 'hdmv_pgs_subtitle', 'embedded', 'revision', 3),
+            default => null,
+        });
+        $service = $this->service(videos: $videos, subtitles: $inventory, profile: new DeploymentProfile());
+        foreach ([['s2', true, DeliveryKind::Original, 'independent'], ['s2', false, DeliveryKind::Encoded, 'burn-in'], ['s3', true, DeliveryKind::Encoded, 'burn-in']] as [$key, $renderer, $kind, $mode]) {
+            $decision = $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], selectedSubtitleKey: $key, subtitleRendererSupported: $renderer));
+            self::assertSame($kind, $decision->kind);
+            self::assertSame($key, $decision->selectedSubtitleKey);
+            self::assertSame($mode, $decision->subtitleDelivery);
+            self::assertSame($mode, DeliveryResource::from($decision->withRequestId('request')->withUrl('/signed'))['subtitleDelivery']);
+        }
+        self::assertSame('subtitle_unavailable', $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], selectedSubtitleKey: 's9'))->reason);
+    }
+
+    public function testBurnedCacheRequiresTheSameTrackRevisionAndOffset(): void
+    {
+        $videos = $this->video('movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2');
+        $metadata = $videos->getSourceMetadata(new PublicId(), LibraryReadScope::unrestricted());
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $id, LibraryReadScope $scope, string $key): VideoSubtitleAsset => new VideoSubtitleAsset($metadata, $key, 'hdmv_pgs_subtitle', 'embedded', 'revision', 2));
+        $artifacts = $this->createStub(CompletedVideoArtifactPort::class);
+        $artifacts->method('findComplete')->willReturn([new CompletedVideoArtifact(
+            '/burned', 'mp4', 'h264', 'aac', 1920, 1080, 2, 0, 1, 8, false, 'hls', 'yuv420p', new PublicId(), 1,
+            selectedSubtitleKey: 's2', subtitleRevision: 'revision', subtitleOffsetMs: 500,
+        )]);
+        $service = $this->service(videos: $videos, subtitles: $inventory, artifacts: $artifacts, profile: new DeploymentProfile());
+        foreach ([['s2', 500, DeliveryKind::Cached], ['s3', 500, DeliveryKind::Encoded], ['s2', 0, DeliveryKind::Encoded]] as [$key, $offset, $kind]) {
+            $decision = $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], selectedSubtitleKey: $key, subtitleOffsetMs: $offset));
+            self::assertSame($kind, $decision->kind);
+            self::assertSame('burn-in', $decision->subtitleDelivery);
+        }
+        $off = $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']));
+        self::assertSame(DeliveryKind::Copy, $off->kind);
+        self::assertSame('off', $off->subtitleDelivery);
+    }
+
+    public function testDashOnlyEncodingSelectsTheDashManifestTransport(): void
+    {
+        $decision = $this->service(videos: $this->video('movie.mkv', 'matroska', 'hevc'), profile: new DeploymentProfile())->video(
+            new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['dash']),
+        );
+        self::assertSame(DeliveryKind::Encoded, $decision->kind);
+        self::assertSame('dash', $decision->selection?->transport);
+    }
+
     public function testDashOnlyCopyReturnsTheSelectedManifest(): void
     {
         $videos = $this->createStub(VideoPortInterface::class);
@@ -183,7 +237,7 @@ final class DeliveryDecisionServiceTest extends TestCase
         self::assertSame('audio_transcoding_disabled', $disabled->reason);
     }
 
-    public function testEmbeddedSubtitlesKeepTheirAdaptiveRenditions(): void
+    public function testIndependentSubtitlesDoNotForceAdaptiveVideoDelivery(): void
     {
         $videos = $this->createStub(VideoPortInterface::class);
         $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(
@@ -194,7 +248,7 @@ final class DeliveryDecisionServiceTest extends TestCase
             100,
             'video/mp4',
             'hash',
-            'mp4',
+            'mov,mp4,m4a,3gp,3g2,mj2',
             'h264',
             0,
             [['codec' => 'aac', 'channels' => 2, 'streamIndex' => 1, 'isDefault' => true]],
@@ -220,11 +274,9 @@ final class DeliveryDecisionServiceTest extends TestCase
                 ],
             ),
         );
-        self::assertSame(DeliveryKind::Copy, $decision->kind);
-        self::assertSame('hls', $decision->selection?->transport);
+        self::assertSame(DeliveryKind::Original, $decision->kind);
         $unsupported = $service->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac']));
-        self::assertSame(DeliveryKind::Incompatible, $unsupported->kind);
-        self::assertSame('subtitle_delivery_unsupported', $unsupported->reason);
+        self::assertSame(DeliveryKind::Original, $unsupported->kind);
     }
 
     public function testAuthorizationRunsBeforeMetadataLookup(): void
@@ -773,6 +825,7 @@ final class DeliveryDecisionServiceTest extends TestCase
         ?TrackStreamMetadata $metadata = null,
         ?CopyPresentationPortInterface $copies = null,
         bool $qualityAllowed = true,
+        ?VideoSubtitleInventoryPort $subtitles = null,
     ): DeliveryDecisionService {
         $profile ??= new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
@@ -812,6 +865,7 @@ final class DeliveryDecisionServiceTest extends TestCase
             $artifacts ?? $this->createStub(CompletedVideoArtifactPort::class),
             $copies ?? $this->createStub(CopyPresentationPortInterface::class),
             $qualityChoices,
+            $subtitles,
         );
     }
 }

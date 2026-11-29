@@ -134,7 +134,8 @@ final class CompletedVideoArtifactAdapterTest extends TestCase
             self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'changed', 3, null));
             self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'source-hash', 4, null));
             $video->updateProbe(['subtitleStreams' => [['codec' => 'subrip']]]);
-            self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'source-hash', 3, null));
+            self::assertCount(1, $lookup->findComplete($owner, $video->getId(), 'source-hash', 3, null));
+            self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'source-hash', 3, null, 0, 's2', 'source-hash'));
             $video->updateProbe(['subtitleStreams' => []]);
             $this->contained = false;
             self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'source-hash', 3, null), 'A source that left its library is not reused.');

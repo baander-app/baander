@@ -13,7 +13,9 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use PHPUnit\Framework\TestCase;
@@ -83,6 +85,20 @@ final class EncodePresentationIdentityTest extends TestCase
         self::assertSame(0, $probe->withSelectedAudioStream(7)->selectedAudioStreamOrdinal());
         $this->expectException(\InvalidArgumentException::class);
         $probe->withSelectedAudioStream(0);
+    }
+
+    public function testBurnInIdentitySeparatesOffTracksRevisionsAndIgnoresTemporaryPaths(): void
+    {
+        $derive = fn(?SubtitleBurnIn $burn = null, ?string $key = null, ?string $revision = null) => EncodePresentationIdentity::derive(
+            'source', $this->probe(), QualityTier::p720(), AudioProfile::streamingStereo(), [], $this->encoder(),
+            subtitleBurnIn: $burn, selectedSubtitleKey: $key, subtitleRevision: $revision,
+        );
+        $base = $derive(new SubtitleBurnIn('/first/path.ass'), 's2', 'v1');
+        self::assertSame($base->canonicalKey(), $derive(new SubtitleBurnIn('/second/path.ass'), 's2', 'v1')->canonicalKey());
+        foreach ([$derive(), $derive(new SubtitleBurnIn('/path.ass'), 's3', 'v1'), $derive(new SubtitleBurnIn('/path.ass'), 's2', 'v2')] as $other) {
+            self::assertNotSame($base->canonicalKey(), $other->canonicalKey());
+        }
+        self::assertSame('s2', PresentationSelection::fromArray($base->jsonSerialize())->selectedSubtitleKey);
     }
 
     public function testUnverifiedStreamIndexCannotQualifyAnArtifact(): void

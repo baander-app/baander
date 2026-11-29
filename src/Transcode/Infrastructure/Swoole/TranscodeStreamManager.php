@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Swoole;
 
+use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
+
 use App\QoL\Domain\ValueObject\EncoderWork;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Swoole\Async;
@@ -95,6 +97,7 @@ final class TranscodeStreamManager
         ?AacImplementation $aacImplementation = null,
         ?string $sourceAudioCodec = null,
         int $audioOffsetMs = 0,
+        ?SubtitleBurnIn $subtitleBurnIn = null,
     ): string {
         $tierName = is_string($tier) ? $tier : $tier->name;
         $jobId = $job->getId();
@@ -131,6 +134,7 @@ final class TranscodeStreamManager
                 aacImplementation: $aacImplementation,
                 sourceAudioCodec: $sourceAudioCodec,
                 audioOffsetMs: $audioOffsetMs,
+                subtitleBurnIn: $subtitleBurnIn,
             );
 
         $this->logger->info('Starting long-lived video stream', [

@@ -14,6 +14,9 @@ final readonly class PresentationSelection implements \JsonSerializable
         public string $outputContainer,
         public ?string $encodingFingerprint = null,
         public int $audioOffsetMs = 0,
+        public ?string $selectedSubtitleKey = null,
+        public ?string $subtitleRevision = null,
+        public int $subtitleOffsetMs = 0,
     ) {
         if (
             !in_array($mode, ['copy', 'encode'], true) || $sourceHash === '' || $outputContainer === ''
@@ -23,7 +26,10 @@ final readonly class PresentationSelection implements \JsonSerializable
             || ($mode === 'encode' && ($encodingFingerprint === null || $encodingFingerprint === ''))
             || $audioOffsetMs < -10000 || $audioOffsetMs > 10000
             || ($audioOffsetMs !== 0 && ($mode !== 'encode' || $audioStreamIndex === null))
-            || ($mode === 'copy' && $encodingFingerprint !== null)
+            || ($mode === 'copy' && ($encodingFingerprint !== null || $selectedSubtitleKey !== null))
+            || (($selectedSubtitleKey === null) !== ($subtitleRevision === null))
+            || $subtitleOffsetMs < -10000 || $subtitleOffsetMs > 10000
+            || ($selectedSubtitleKey === null && $subtitleOffsetMs !== 0)
 
         ) {
             throw new \InvalidArgumentException('Invalid media presentation selection.');
@@ -47,6 +53,9 @@ final readonly class PresentationSelection implements \JsonSerializable
             'outputContainer' => $this->outputContainer,
             'encodingFingerprint' => $this->encodingFingerprint,
             'audioOffsetMs' => $this->audioOffsetMs,
+            'selectedSubtitleKey' => $this->selectedSubtitleKey,
+            'subtitleRevision' => $this->subtitleRevision,
+            'subtitleOffsetMs' => $this->subtitleOffsetMs,
         ];
     }
 
@@ -64,10 +73,13 @@ final readonly class PresentationSelection implements \JsonSerializable
             !is_int($offset) || !is_string($mode) || !is_string($hash) || !is_string($container)
             || ($video !== null && !is_int($video)) || ($audio !== null && !is_int($audio))
             || ($fingerprint !== null && !is_string($fingerprint))
+            || (isset($data['selectedSubtitleKey']) && !is_string($data['selectedSubtitleKey']))
+            || (isset($data['subtitleRevision']) && !is_string($data['subtitleRevision']))
+            || (isset($data['subtitleOffsetMs']) && !is_int($data['subtitleOffsetMs']))
 
         ) {
             throw new \InvalidArgumentException('Invalid persisted media presentation selection.');
         }
-        return new self($mode, $hash, $video, $audio, $container, $fingerprint, $offset);
+        return new self($mode, $hash, $video, $audio, $container, $fingerprint, $offset, $data['selectedSubtitleKey'] ?? null, $data['subtitleRevision'] ?? null, $data['subtitleOffsetMs'] ?? 0);
     }
 }

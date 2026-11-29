@@ -11,6 +11,8 @@ use OpenApi\Spec as OA;
 #[OA\Schema(
     type: 'object',
     properties: [
+        'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true),
+        'subtitleDelivery' => new OA\Schema(type: 'string', enum: ['off', 'independent', 'burn-in']),
         'kind' => new OA\Schema(
             type: 'string',
             enum: ['original', 'cached', 'copy', 'encoded', 'incompatible'],
@@ -49,6 +51,8 @@ final class DeliveryResource extends AbstractResource
         }
         return [
             'kind' => $source->kind->value,
+            'selectedSubtitleKey' => $source->selectedSubtitleKey,
+            'subtitleDelivery' => $source->subtitleDelivery,
             'reason' => $source->reason,
             'url' => $source->url,
             'requestId' => $source->requestId,

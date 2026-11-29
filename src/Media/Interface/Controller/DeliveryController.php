@@ -104,6 +104,9 @@ final readonly class DeliveryController
                 $request->sourcePlaybackFailed,
                 $request->audioOffsetMs,
                 $request->qualityTier,
+                $request->selectedSubtitleKey,
+                $request->subtitleRendererSupported,
+                $request->subtitleOffsetMs,
             );
         } catch (\InvalidArgumentException $error) {
             return $this->errorResponse($error->getMessage());

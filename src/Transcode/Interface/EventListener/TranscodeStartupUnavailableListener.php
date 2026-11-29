@@ -6,6 +6,7 @@ namespace App\Transcode\Interface\EventListener;
 
 use App\Shared\Interface\DTO\ApiError;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
+use App\Transcode\Application\Exception\SubtitleAssetPending;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,11 +29,13 @@ final class TranscodeStartupUnavailableListener
             }
             $exception = reset($failures);
         }
-        if (!$exception instanceof TranscodeStartupUnavailableException) {
+        if (!$exception instanceof TranscodeStartupUnavailableException && !$exception instanceof SubtitleAssetPending) {
             return;
         }
 
-        $error = new ApiError('Transcode startup is temporarily unavailable. Please retry.', Response::HTTP_SERVICE_UNAVAILABLE);
+        $error = $exception instanceof SubtitleAssetPending
+            ? new ApiError('Subtitle preparation is in progress.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => 'subtitle_preparation_pending'])
+            : new ApiError('Transcode startup is temporarily unavailable. Please retry.', Response::HTTP_SERVICE_UNAVAILABLE);
         $event->setResponse(new JsonResponse($error->toArray(), Response::HTTP_SERVICE_UNAVAILABLE, [
             'Retry-After' => '2',
             'Cache-Control' => 'no-store',

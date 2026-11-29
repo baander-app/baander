@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\Transcode;
 
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -31,6 +32,8 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         #[Autowire(lazy: true)]
         private FFmpegPortInterface $ffmpeg,
         private TranscodeStoragePortInterface $storage,
+        private ?SubtitleBurnInResolver $subtitleBurnIn = null,
+        private ?MediaReadScopeProviderInterface $scopes = null,
     ) {
     }
 
@@ -63,6 +66,15 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
             $snapshot->profile,
             $snapshot->bitrateMultiplier,
         );
+        $subtitle = $command->selectedSubtitleKey === null ? null : $this->subtitleBurnIn?->resolve(
+            $video->getPublicId(),
+            $this->scopes?->forUser($command->getUserId())->getLibraries() ?? LibraryReadScope::none(),
+            $command->selectedSubtitleKey,
+            offsetMs: $command->subtitleOffsetMs,
+        );
+        if ($command->selectedSubtitleKey !== null && $subtitle === null) {
+            throw new TranscodeStartupUnavailableException();
+        }
         return EncodePresentationIdentity::derive(
             $video->getHash(),
             $probe,
@@ -71,6 +83,9 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
             array_values($command->getAudioLanguages()),
             $encoder,
             $command->audioOffsetMs,
+            $subtitle['burnIn'] ?? null,
+            $command->selectedSubtitleKey,
+            $subtitle['revision'] ?? null,
         );
     }
 }

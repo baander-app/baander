@@ -19,7 +19,24 @@ final readonly class DeliveryDecision
         public ?string $jobId = null,
         public ?CompletedVideoArtifact $artifact = null,
         public ?string $sessionId = null,
+        public ?string $selectedSubtitleKey = null,
+        public string $subtitleDelivery = 'off',
     ) {}
+
+    public function withSelection(DeliverySelection $selection): self
+    {
+        return clone($this, ['selection' => $selection]);
+    }
+
+    public function withReason(string $reason): self
+    {
+        return clone($this, ['reason' => $reason]);
+    }
+
+    public function withSubtitle(?string $key, string $delivery): self
+    {
+        return clone($this, ['selectedSubtitleKey' => $key, 'subtitleDelivery' => $delivery]);
+    }
 
     public function withUrl(string $url): self
     {
@@ -32,6 +49,8 @@ final readonly class DeliveryDecision
             $this->jobId,
             $this->artifact,
             $this->sessionId,
+            $this->selectedSubtitleKey,
+            $this->subtitleDelivery,
         );
     }
 
@@ -46,6 +65,8 @@ final readonly class DeliveryDecision
             $this->jobId,
             $this->artifact,
             $this->sessionId,
+            $this->selectedSubtitleKey,
+            $this->subtitleDelivery,
         );
     }
 }

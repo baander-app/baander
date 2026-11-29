@@ -42,5 +42,7 @@ interface PlaybackPortInterface extends PlaybackAccessInterface
         ?int $audioStreamIndex = null,
         int $audioOffsetMs = 0,
         ?string $qualityTier = null,
+        ?string $selectedSubtitleKey = null,
+        int $subtitleOffsetMs = 0,
     ): array;
 }

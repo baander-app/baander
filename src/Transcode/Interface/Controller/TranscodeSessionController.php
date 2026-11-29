@@ -166,6 +166,8 @@ final class TranscodeSessionController
             requestId: Uuid::fromString($payload->requestId)->toString(),
             audioStreamIndex: $payload->audioStreamIndex,
             audioOffsetMs: $payload->audioOffsetMs,
+            selectedSubtitleKey: $payload->selectedSubtitleKey,
+            subtitleOffsetMs: $payload->subtitleOffsetMs,
         ));
 
         $stamp = $envelope->last(HandledStamp::class);

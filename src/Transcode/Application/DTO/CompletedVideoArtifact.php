@@ -29,5 +29,8 @@ final readonly class CompletedVideoArtifact
         public ?string $qualityTier = null,
         public int $audioOffsetMs = 0,
         public bool $sourceCopy = false,
+        public ?string $selectedSubtitleKey = null,
+        public ?string $subtitleRevision = null,
+        public int $subtitleOffsetMs = 0,
     ) {}
 }

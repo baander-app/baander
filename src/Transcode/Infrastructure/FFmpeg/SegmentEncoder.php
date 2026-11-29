@@ -18,6 +18,7 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 
 final class SegmentEncoder
 {
@@ -47,6 +48,13 @@ final class SegmentEncoder
     public function getEncoderProfile(): EncoderProfile
     {
         return $this->encoderProfile;
+    }
+
+    public function forSubtitleBurnIn(): self
+    {
+        return $this->encoderProfile->isHardware()
+            ? new self($this->executionPolicy, $this->ffmpeg, $this->storage, EncoderProfile::software('libx264'), 1.0, $this->ffmpegPath)
+            : $this;
     }
 
     public function encodeInit(TranscodeJob $job, string $sourcePath): string
@@ -153,7 +161,11 @@ final class SegmentEncoder
         ?AacImplementation $aacImplementation = null,
         ?string $sourceAudioCodec = null,
         int $audioOffsetMs = 0,
+        ?SubtitleBurnIn $subtitleBurnIn = null,
     ): array {
+        if ($subtitleBurnIn !== null && $this->encoderProfile->isHardware()) {
+            return $this->forSubtitleBurnIn()->buildStreamArgs(...func_get_args());
+        }
         if ($audioOffsetMs < -10000 || $audioOffsetMs > 10000 || (!$hasAudio && $audioOffsetMs !== 0)) {
             throw new \InvalidArgumentException('Invalid source audio correction.');
         }
@@ -275,9 +287,15 @@ final class SegmentEncoder
             array_push($args, ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
         }
 
+        if ($subtitleBurnIn?->bitmap) {
+            // Read from the beginning: a seek may land inside a cue whose packet precedes it.
+            array_push($args, '-itsoffset', sprintf('%.6f', -(($sourceTimestampOrigin ?? 0.0) + $sourceStart) + $subtitleBurnIn->offsetMs / 1000));
+            array_push($args, ...FFmpegArguments::inputClause($subtitleBurnIn->path, FFmpegInputKind::LibraryVideo));
+        }
+
         // One encoder process produces separate video and available audio tracks.
         $args[] = '-map';
-        $args[] = sprintf('0:V:%d', $videoStreamIndex);
+        $args[] = $subtitleBurnIn?->bitmap ? '[burned]' : sprintf('0:V:%d', $videoStreamIndex);
         if ($hasAudio) {
             $args[] = '-map';
             $args[] = sprintf('1:a:%d', $audioStreamIndex);
@@ -326,9 +344,23 @@ final class SegmentEncoder
         $args[] = '-bufsize';
         $args[] = (string) $tier->bufferSize;
 
-        if ($videoFilters !== '') {
-            $args[] = '-vf';
-            $args[] = $videoFilters;
+        if ($subtitleBurnIn !== null) {
+            if ($subtitleBurnIn->bitmap) {
+                $filters = sprintf('[0:V:%d][%d:%d]overlay=eof_action=pass:shortest=0', $videoStreamIndex, $hasAudio ? 2 : 1, $subtitleBurnIn->streamIndex);
+                $filters .= ($videoFilters === '' ? '' : ',' . $videoFilters) . '[burned]';
+                array_push($args, '-filter_complex', $filters);
+            } else {
+                $subtitle = 'subtitles=filename=' . self::filterPath($subtitleBurnIn->path);
+                if ($subtitleBurnIn->fontsDirectory !== null) {
+                    $subtitle .= ':fontsdir=' . self::filterPath($subtitleBurnIn->fontsDirectory);
+                }
+                // Prepared subtitle timestamps use the source clock; each generation starts at zero.
+                $subtitle = sprintf('setpts=PTS+%.6f/TB,', $sourceStart - $subtitleBurnIn->offsetMs / 1000) . $subtitle . sprintf(',setpts=PTS-%.6f/TB', $sourceStart - $subtitleBurnIn->offsetMs / 1000);
+                $videoFilters = $subtitle . ($videoFilters === '' ? '' : ',' . $videoFilters);
+                array_push($args, '-vf', $videoFilters);
+            }
+        } elseif ($videoFilters !== '') {
+            array_push($args, '-vf', $videoFilters);
         }
 
         if ($hasAudio) {
@@ -422,6 +454,13 @@ final class SegmentEncoder
             codec: $tier->codec,
             rfc6381Codec: $tier->rfc6381Codec,
         );
+    }
+
+    private static function filterPath(string $path): string
+    {
+        // One escape layer belongs to the option parser, another to the filtergraph parser.
+        $option = str_replace(['\\', "'", ':'], ['\\\\', "\\'", '\\:'], $path);
+        return str_replace(['\\', "'", '[', ']', ',', ';'], ['\\\\', "\\'", '\\[', '\\]', '\\,', '\\;'], $option);
     }
 
     public static function getSegmentDuration(): float

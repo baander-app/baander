@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Interface\EventListener;
 
 use App\Shared\Infrastructure\EventListener\ExceptionSubscriber;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
+use App\Transcode\Application\Exception\SubtitleAssetPending;
 use App\Transcode\Interface\EventListener\TranscodeStartupUnavailableListener;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -45,6 +46,19 @@ final class TranscodeStartupUnavailableListenerTest extends TestCase
         self::assertFalse($response->headers->hasCacheControlDirective('public'));
         self::assertSame(['error' => ['message' => 'Transcode startup is temporarily unavailable. Please retry.', 'code' => 503]],
             json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR));
+    }
+
+    public function testWrappedSubtitlePreparationIsExplicitlyRetryable(): void
+    {
+        $failure = new HandlerFailedException(new Envelope(new \stdClass()), [new SubtitleAssetPending('Subtitle preparation is in progress.')]);
+        $event = $this->event($failure);
+        (new TranscodeStartupUnavailableListener())($event);
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame('2', $response->headers->get('Retry-After'));
+        self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        self::assertSame(['error' => ['message' => 'Subtitle preparation is in progress.', 'code' => 503, 'details' => ['reason' => 'subtitle_preparation_pending']]], json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR));
     }
 
     /** @return iterable<string, array{\Throwable}> */

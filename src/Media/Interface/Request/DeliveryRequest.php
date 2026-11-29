@@ -71,6 +71,9 @@ use Symfony\Component\Validator\Constraints as Assert;
             minimum: 0,
             default: null,
         ),
+        'subtitleOffsetMs' => new OA\Schema(type: 'integer', minimum: -10000, maximum: 10000, default: 0),
+        'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true, default: null),
+        'subtitleRendererSupported' => new OA\Schema(type: 'boolean', default: true),
         'subtitleBurnIn' => new OA\Schema(type: 'boolean', default: false),
         'transports' => new OA\Schema(
             type: 'array',
@@ -169,5 +172,10 @@ final readonly class DeliveryRequest
         #[Assert\Range(min: -10000, max: 10000)]
         public int $audioOffsetMs = 0,
         public ?string $qualityTier = null,
+        #[Assert\Length(max: 128)]
+        public ?string $selectedSubtitleKey = null,
+        public bool $subtitleRendererSupported = true,
+        #[Assert\Range(min: -10000, max: 10000)]
+        public int $subtitleOffsetMs = 0,
     ) {}
 }

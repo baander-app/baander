@@ -38,6 +38,8 @@ use Closure;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
+use App\Transcode\Infrastructure\Transcode\SubtitleBurnInResolver;
+use App\Shared\Domain\Model\PublicId;
 
 /** Executes one durable video claim in a dedicated media child. */
 final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
@@ -65,6 +67,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         private readonly AacImplementationProbe $aacProbe,
         private readonly LoopLockRenewalTimerInterface $renewalTimer = new SwooleLoopLockRenewalTimer(),
         private readonly ?StreamAdmissionPortInterface $admission = null,
+        private readonly ?SubtitleBurnInResolver $subtitleBurnIn = null,
     ) {
     }
 
@@ -111,7 +114,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             $tier = $copy ? 'copy' : QualityTier::fromString($job->getQualityTierName());
             if (!$copy) {
-                $profile = $this->encoder()->getEncoderProfile();
+                $profile = ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->getEncoderProfile();
                 $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, 1080, $profile->isHardware());
                 $admitted = true;
             }
@@ -133,6 +136,16 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             $video = $this->source($job->getVideoId());
             $source = $video->filePath;
+            if ($selection !== null && $selection->sourceHash !== $video->hash) {
+                throw new RuntimeException('The admitted video source identity changed.');
+            }
+            $subtitle = $selection?->selectedSubtitleKey === null ? null : $this->subtitleBurnIn?->resolve(
+                PublicId::fromString($video->publicId), LibraryReadScope::unrestricted(),
+                $selection->selectedSubtitleKey, $selection->subtitleRevision, $selection->subtitleOffsetMs,
+            );
+            if ($selection?->selectedSubtitleKey !== null && $subtitle === null) {
+                throw new RuntimeException('The admitted subtitle is unavailable.');
+            }
             if ($copy) {
                 if (
                     $job->getPresentationSelection()?->canonicalKey() !== $selection->canonicalKey()
@@ -212,13 +225,16 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         (int) floor($latest->runtime->desired->position / SegmentEncoder::getSegmentDuration()),
                     );
                     if ($generation !== $latest->runtime->generation) {
+                        if ($selection?->selectedSubtitleKey !== null) {
+                            $subtitle = $this->subtitleBurnIn?->resolve(
+                                PublicId::fromString($video->publicId), LibraryReadScope::unrestricted(),
+                                $selection->selectedSubtitleKey, $selection->subtitleRevision, $selection->subtitleOffsetMs,
+                            ) ?? throw new RuntimeException('The admitted subtitle is unavailable.');
+                        }
                         // Reap the captured process before advancing the write fence.
                         $this->streamManager->stopStream($jobId);
                         $this->processPool->shutdown();
-                        $subtitleQueue = array_filter(
-                            $probe->subtitleStreams,
-                            static fn(SubtitleTrackInfo $track): bool => $track->isText(),
-                        ) |> array_values(...);
+                        $subtitleQueue = [];
                         $subtitleActive = [];
                         $subtitleDeadline = hrtime(true) + 30_000_000_000;
                         $active = $latest;
@@ -247,6 +263,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $active->runtime->desired->audioLanguages,
                             $this->encoder(),
                             $selection->audioOffsetMs,
+                            $subtitle['burnIn'] ?? null,
+                            $selection->selectedSubtitleKey,
+                            $selection->subtitleRevision,
                         ));
                         $this->writeMetadata(
                             $output,
@@ -275,7 +294,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $fresh->updateProbeData($probe->jsonSerialize());
                             $fresh->setTotalSegments($estimated);
                         });
-                        $filters = $copy ? '' : $this->encoder()->buildVideoFilters($probe, $tier);
+                        $filters = $copy ? '' : ($subtitle === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->buildVideoFilters($probe, $tier);
                         $audioFilters = $copy ? '' : $this->encoder()->buildAudioFiltersForProfile(
                             $probe,
                             $active->runtime->desired->audioProfile,
@@ -308,6 +327,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             aacImplementation: $active->runtime->desired->aacImplementation,
                             sourceAudioCodec: $sourceAudioCodec,
                             audioOffsetMs: $selection->audioOffsetMs ?? 0,
+                            subtitleBurnIn: $subtitle['burnIn'] ?? null,
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
                         $generation = $active->runtime->generation;
@@ -757,7 +777,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     ): void {
         $selection = $claim->runtime->desired->presentationSelection;
         $copy = $selection?->mode === 'copy';
-        $encoder = $copy ? 'copy' : $this->encoder()->getEncoderProfile()->encoder;
+        $encoder = $copy ? 'copy' : ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->getEncoderProfile()->encoder;
         $codec = $copy ? $probe->videoCodec : match (true) {
             str_contains($encoder, '264') => 'h264',
             str_contains($encoder, '265'), str_contains($encoder, 'hevc') => 'hevc',

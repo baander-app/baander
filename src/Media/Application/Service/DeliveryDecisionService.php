@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Media\Application\Service;
 
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Media\Application\DTO\DeliveryDecision;
 use App\Media\Application\DTO\DeliveryDestination;
 use App\Media\Application\DTO\DeliveryKind;
@@ -46,11 +47,37 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         private CompletedVideoArtifactPort $videoArtifacts,
         private CopyPresentationPortInterface $copyPresentations,
         private VideoQualityChoicesPortInterface $qualityChoices,
+        private ?VideoSubtitleInventoryPort $subtitles = null,
     ) {}
 
     public function video(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId = null): DeliveryDecision
     {
+        $decision = $this->decideVideo($owner, $id, $destination, $requestId);
+        if ($decision->kind === DeliveryKind::Incompatible) {
+            return $decision;
+        }
+        return $decision->withSubtitle(
+            $destination->selectedSubtitleKey,
+            $destination->selectedSubtitleKey === null ? 'off'
+                : ($decision->reason === 'subtitle_burn_in_required' ? 'burn-in' : 'independent'),
+        );
+    }
+
+    private function decideVideo(Uuid $owner, PublicId $id, DeliveryDestination $destination, ?string $requestId): DeliveryDecision
+    {
         $this->access->assertVideoAccess($owner, $id);
+        $subtitle = null;
+        if ($destination->selectedSubtitleKey !== null) {
+            $subtitle = $this->subtitles?->resolve($id, $this->scopes->forUser($owner)->getLibraries(), $destination->selectedSubtitleKey);
+            if ($subtitle === null || $subtitle->sourceKind === 'font') {
+                return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_unavailable');
+            }
+            if (!$destination->subtitleRendererSupported || in_array($subtitle->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true)) {
+                $destination = $destination->withSubtitleBurnIn(true);
+            }
+        } elseif ($destination->subtitleBurnIn) {
+            return new DeliveryDecision(DeliveryKind::Incompatible, 'subtitle_selection_required');
+        }
         $source = $this->videos->getSourceMetadata($id, $this->scopes->forUser($owner)->getLibraries())
             ?? throw new ConflictException('Playback media is unavailable.');
         $defaultAudio = null;
@@ -103,9 +130,17 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             return new DeliveryDecision(DeliveryKind::Incompatible, 'requested_quality_unavailable');
         }
         $decision = $this->compatibility->decide($media, $destination);
+        if ($decision->kind === DeliveryKind::Encoded) {
+            $decision = $decision->withSelection(new DeliverySelection(
+                'mp4', $media->videoStreamIndex, $media->audioStreamIndex,
+                in_array('hls', $destination->transports, true) || !in_array('dash', $destination->transports, true) ? 'hls' : 'dash',
+            ));
+        }
+        if ($destination->subtitleBurnIn && $decision->kind === DeliveryKind::Encoded) {
+            $decision = $decision->withReason('subtitle_burn_in_required');
+        }
         if (
             $decision->kind === DeliveryKind::Original
-            || $destination->subtitleBurnIn
             || ($destination->qualityTier === null
                 && ($destination->sourcePlaybackFailed || $destination->audioOffsetMs !== 0))
         ) {
@@ -121,6 +156,9 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             $media->videoStreamIndex,
             $media->audioStreamIndex,
             $destination->audioOffsetMs,
+            $destination->subtitleBurnIn ? $destination->selectedSubtitleKey : null,
+            $destination->subtitleBurnIn ? $subtitle?->revision : null,
+            $destination->subtitleBurnIn ? $destination->subtitleOffsetMs : 0,
         );
         $requestedQuality = $destination->qualityTier === null
             ? null
@@ -128,6 +166,9 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         foreach ($artifacts as $artifact) {
             if (
                 !$this->matchesRequestedQuality($artifact, $requestedQuality, $media)
+                || $artifact->selectedSubtitleKey !== ($destination->subtitleBurnIn ? $destination->selectedSubtitleKey : null)
+                || $artifact->subtitleRevision !== ($destination->subtitleBurnIn ? $subtitle?->revision : null)
+                || $artifact->subtitleOffsetMs !== ($destination->subtitleBurnIn ? $destination->subtitleOffsetMs : 0)
                 || $artifact->audioOffsetMs !== $destination->audioOffsetMs
                 || $artifact->sourceVideoStreamIndex !== $media->videoStreamIndex
                 || $artifact->sourceAudioStreamIndex !== $media->audioStreamIndex
@@ -148,7 +189,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                 hdr: $artifact->hdr,
                 pixelFormat: $artifact->pixelFormat,
             );
-            if ($this->compatibility->isCompatible($candidate, $destination)) {
+            if ($this->compatibility->isCompatible($candidate, $destination->withSubtitleBurnIn(false))) {
                 return new DeliveryDecision(
                     DeliveryKind::Cached,
                     selection: new DeliverySelection(
@@ -159,6 +200,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                     ),
                     url: $artifact->url,
                     artifact: $artifact,
+                    reason: $destination->subtitleBurnIn ? 'subtitle_burn_in_required' : null,
                 );
             }
         }

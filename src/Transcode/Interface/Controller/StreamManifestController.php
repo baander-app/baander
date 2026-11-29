@@ -28,7 +28,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/transcode', name: 'stream_', requirements: [
     'videoId' => PublicId::PATTERN,
     'jobPublicId' => PublicId::PATTERN,
-    'language' => 's[0-9]+',
+    'language' => '(?:s[0-9]+|x[a-f0-9]{64})',
 ])]
 final class StreamManifestController
 {
@@ -365,7 +365,7 @@ final class StreamManifestController
         $expiresAt = $this->signedRequest->validate($request);
         $publicId = PublicId::fromString($jobPublicId);
         $this->ownerAccess->assertOwnerMayStream($publicId);
-        $manifest = $this->streamingService->getSubtitleManifest($publicId, $language, $request->query->getInt('generation'), $expiresAt);
+        $manifest = $this->streamingService->getSubtitleManifest($publicId, $language, $request->query->getInt('generation'), $expiresAt, $request->query->getString('revision') ?: null);
 
         return new StreamedResponse(static fn() => print $manifest, $this->available($manifest) ? 200 : 503, [
             'Cache-Control' => 'no-store',

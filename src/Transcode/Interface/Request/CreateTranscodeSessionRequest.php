@@ -59,6 +59,8 @@ use Symfony\Component\Validator\Constraints\Uuid;
             minimum: 0,
             default: null,
         ),
+        'subtitleOffsetMs' => new OA\Schema(type: 'integer', minimum: -10000, maximum: 10000, default: 0),
+        'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true, default: null),
         'audioOffsetMs' => new OA\Schema(
             description: 'Source audio correction in milliseconds; positive plays later',
             type: 'integer',
@@ -105,6 +107,10 @@ final readonly class CreateTranscodeSessionRequest
         public ?int $audioStreamIndex = null,
         #[Range(min: -10000, max: 10000)]
         public int $audioOffsetMs = 0,
+        #[Length(max: 128)]
+        public ?string $selectedSubtitleKey = null,
+        #[Range(min: -10000, max: 10000)]
+        public int $subtitleOffsetMs = 0,
     ) {
     }
 }
