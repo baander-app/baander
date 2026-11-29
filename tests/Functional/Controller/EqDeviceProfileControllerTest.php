@@ -10,6 +10,7 @@ use App\Tests\Functional\TestCase;
 use App\UserPreference\Application\Port\EqDeviceProfilePortInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
+use App\Shared\Domain\Model\Uuid;
 
 /**
  * Functional tests for EQ device profile management.
@@ -434,7 +435,7 @@ final class EqDeviceProfileControllerTest extends TestCase
     public function testRecoveryReplaySurvivesQuotaAndReportsDeletionWithoutRecreating(): void
     {
         $user = $this->createTestUser();
-        $body = ['name' => 'Recovered', 'icon' => 'headphones', 'payload' => self::completePayload(), 'recoveryKey' => new \App\Shared\Domain\Model\Uuid()->toString()];
+        $body = ['name' => 'Recovered', 'icon' => 'headphones', 'payload' => self::completePayload(), 'recoveryKey' => new Uuid()->toString()];
         $created = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, $body), 201)['data'];
         for ($index = 1; $index < 50; ++$index) {
             $this->assertJsonResponse($this->createProfile($user, 'Profile ' . $index, 'custom'), 201);
@@ -475,7 +476,7 @@ final class EqDeviceProfileControllerTest extends TestCase
             ['archivedLegacyPayload' => ['schemaVersion' => 1]],
             ['archivedLegacyPayload' => ['not-an-object']],
             ['archivedLegacyPayload' => [], 'payload' => self::completePayload()],
-            ['archivedLegacyPayload' => [], 'recoveryKey' => (new \App\Shared\Domain\Model\Uuid())->toString()],
+            ['archivedLegacyPayload' => [], 'recoveryKey' => (new Uuid())->toString()],
             ['archivedLegacyPayload' => ['big' => str_repeat('a', 16384)]],
         ] as $fields) {
             $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, [

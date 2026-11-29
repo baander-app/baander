@@ -8,6 +8,7 @@ use App\Auth\Domain\Model\User;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 
 final class EqOutputAssignmentControllerTest extends TestCase
 {
@@ -98,7 +99,7 @@ final class EqOutputAssignmentControllerTest extends TestCase
         [$device, $profile] = $this->fixtures($owner);
         [$otherDevice, $otherProfile] = $this->fixtures($other);
         $assignment = $this->createAssignment($owner, $device, $profile);
-        $this->expectException(\Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException::class);
+        $this->expectException(ForeignKeyConstraintViolationException::class);
         $replacement = $column === 'device_public_id' ? $otherDevice : $otherProfile;
         $this->entityManager->getConnection()->executeStatement('UPDATE eq_output_assignments SET '.$column.' = ? WHERE public_id = ?', [$replacement, $assignment['publicId']]);
     }

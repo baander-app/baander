@@ -18,6 +18,7 @@ use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\Mapping\UnderscoreNamingStrategy;
 use Doctrine\ORM\ORMSetup;
 use PHPUnit\Framework\TestCase;
+use App\UserPreference\Infrastructure\Doctrine\Entity\EqProfileRecoveryEntity;
 
 final class EqDeviceProfileWriteTest extends TestCase
 {
@@ -165,7 +166,7 @@ final class EqDeviceProfileWriteTest extends TestCase
         self::assertSame('uuid', $columns['recovery_key']);
         self::assertSame('jsonb', $columns['response']);
         self::assertSame('timestamp with time zone', $columns['created_at']);
-        $metadata = $this->manager->getClassMetadata(\App\UserPreference\Infrastructure\Doctrine\Entity\EqProfileRecoveryEntity::class);
+        $metadata = $this->manager->getClassMetadata(EqProfileRecoveryEntity::class);
         $mapped = $metadata->getColumnNames();
         $actual = array_keys($columns);
         sort($mapped);

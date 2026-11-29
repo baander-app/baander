@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\RouterInterface;
+use App\Tests\Fixtures\AudioPreferencePayload;
 
 final class EqSettingsOpenApiContractTest extends TestCase
 {
@@ -36,7 +37,7 @@ final class EqSettingsOpenApiContractTest extends TestCase
     {
         $schemas = $this->schemas();
         $create = $schemas->CreateEqDeviceProfileRequest->properties->payload;
-        $payload = (object) (\App\Tests\Fixtures\AudioPreferencePayload::valid() + [
+        $payload = (object) (AudioPreferencePayload::valid() + [
             'schemaVersion' => 1,
             'eqMode' => 'graphic',
             'preampDb' => 0,

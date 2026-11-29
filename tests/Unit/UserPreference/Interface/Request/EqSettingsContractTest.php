@@ -8,6 +8,7 @@ use App\Shared\Interface\Validator\EqSettings;
 use App\UserPreference\Interface\Request\SaveAudioPreferencesRequest;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Validation;
+use App\Tests\Fixtures\AudioPreferencePayload;
 
 final class EqSettingsContractTest extends TestCase
 {
@@ -24,7 +25,7 @@ final class EqSettingsContractTest extends TestCase
     public function testNonFiniteValuesAndUnversionedNewWritesAreRejected(): void
     {
         $validator = Validation::createValidator();
-        $payload = \App\Tests\Fixtures\AudioPreferencePayload::valid();
+        $payload = AudioPreferencePayload::valid();
         self::assertNotCount(0, $validator->validate($payload, new EqSettings(allowLegacy: false)));
         $payload += ['schemaVersion' => 1, 'eqMode' => 'parametric', 'preampDb' => 0, 'filters' => []];
         self::assertCount(0, $validator->validate($payload, new EqSettings(allowLegacy: false)));
