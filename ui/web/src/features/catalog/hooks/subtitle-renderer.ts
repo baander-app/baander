@@ -1,3 +1,4 @@
+import { createNativeSubtitleAppearance } from './native-subtitle-appearance'
 import { registerStandaloneSubtitleTrack } from './native-subtitle-clock'
 import { AXIOS_INSTANCE, apiOrigin } from '@/shared/api-client/axios-instance'
 import type JASSUB from 'jassub'
@@ -99,10 +100,7 @@ export function createSubtitleRenderer(
   }
   video.textTracks.addEventListener?.('change', nativeChanged)
   video.textTracks.addEventListener?.('addtrack', nativeChanged)
-  const style = document.createElement('style')
-  const styleId = `subtitle-${crypto.randomUUID()}`
-  video.dataset.subtitleStyle = styleId
-  video.parentElement?.appendChild(style)
+  const appearance = createNativeSubtitleAppearance(video)
   const clear = () => {
     loading = true
     staging?.abort()
@@ -184,16 +182,14 @@ export function createSubtitleRenderer(
     clear,
     dispose() {
       clear()
-      style.remove()
+      appearance.dispose()
       video.removeEventListener('seeked', renderCurrentTime)
       video.removeEventListener('timeupdate', renderCurrentTime)
-      delete video.dataset.subtitleStyle
       video.textTracks.removeEventListener?.('change', nativeChanged)
       video.textTracks.removeEventListener?.('addtrack', nativeChanged)
     },
     setAppearance(size: 'small' | 'normal' | 'large', background: boolean) {
-      const scale = { small: '80%', normal: '100%', large: '125%' }[size]
-      style.textContent = `video[data-subtitle-style="${styleId}"]::cue { font-size: ${scale}; background-color: ${background ? 'rgba(0, 0, 0, 0.8)' : 'transparent'}; }`
+      appearance.set(size, background)
     },
     setClock(start: number, offsetMs: number) {
       origin = start
