@@ -581,6 +581,7 @@ explain the intermittent failure.
 - U2. The player applies ordered parametric filters and preamp. Thirteen [native browser response tests](ui/web/tests/e2e/audio-graph/parametric-eq.spec.ts) exercised rendered audio, including shelf Q at 44.1 and 48 kHz.
 - U3. Profile writes return the saved revision and UTC timestamp. Assignments bind an account’s playback device and output to its profile. Four [PostgreSQL integration cases](tests/Integration/EqDeviceProfileWriteTest.php) passed with 27 assertions, including competing writes, recovery replay and owner constraints. Fresh and repeat migrations passed.
 - U4. The [player reconciler](ui/web/src/features/equalizer/components/EqProfileReconciler.tsx) applies saved revisions while the panel is closed, retains local drafts and restores the account’s working preferences. Six focused suites passed 63 tests.
+- U5. A listener can bind a named output or a confirmed browser audio route. Assigned physical routes can be restored after reload. The [output selection tests](ui/web/src/features/equalizer/services/__tests__/output-selection.test.ts) and related suites passed 33 tests.
 
 ## Bånder Audio Core in the server transcoder
 
