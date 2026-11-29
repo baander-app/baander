@@ -6,6 +6,8 @@ import { negotiateMediaDelivery } from '@/features/player/services/media-deliver
 import { attachHlsPlayback } from '../hls-playback'
 import { attachNativePlayback } from '../native-playback'
 import { useBaanderPlayer } from '../useBaanderPlayer'
+import { SubtitleRevisionError } from '../subtitle-renderer'
+import { readSubtitlePreferences, saveSeriesSubtitlePreference } from '@/features/settings/api/subtitle-preferences-api'
 import type { VideoPlaybackInformation } from '../use-video-playback-information'
 
 let subtitleInformation: VideoPlaybackInformation | undefined
@@ -22,6 +24,7 @@ vi.mock('@/features/settings/api/subtitle-preferences-api', () => ({
   saveSeriesSubtitlePreference: vi.fn(async () => ({ version: 1 }))
 }))
 vi.mock('../subtitle-renderer', () => ({
+  SubtitleRevisionError: class extends Error {},
   subtitleTrackLabel: (track: { title: string }) => track.title,
   createSubtitleRenderer: (_video: unknown, onError: (error: unknown) => void) => {
     subtitleRuntime.fail = onError
@@ -282,6 +285,8 @@ describe('useBaanderPlayer sessions and source end', () => {
 
   beforeEach(() => {
     subtitleInformation = undefined
+    vi.mocked(readSubtitlePreferences).mockReset().mockResolvedValue({ version: 0, effectiveTrackKey: null, choice: null, source: 'source' })
+    vi.mocked(saveSeriesSubtitlePreference).mockClear()
     subtitleRuntime.select.mockReset().mockResolvedValue(undefined)
     subtitleRuntime.clock.mockClear()
     server = { ...first }
@@ -347,6 +352,7 @@ describe('useBaanderPlayer sessions and source end', () => {
     element: {
       seekable?: number
       staysSeeking?: boolean
+      episodeId?: string
       canControlPresentation?: () => boolean
       onViewingTick?: (position: number, playing: boolean, videoId: string) => void
       onViewingAction?: (action: 'progress' | 'pause' | 'seek' | 'end', position: number, videoId: string) => void
@@ -358,6 +364,7 @@ describe('useBaanderPlayer sessions and source end', () => {
     const rendered = renderHook(() =>
       useBaanderPlayer({
         videoId: 'video-1',
+        episodeId: element.episodeId,
         containerRef,
         coordinated: true,
         onCompleted: completed,
@@ -2801,6 +2808,90 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(coldRequests).toBe(1)
     expect(rendered.result.current.settings.subtitle).toBe('off')
     expect(signs.at(-1)).toMatchObject({ selectedSubtitleKey: null })
+  })
+
+  const subtitleInformationFor = (codec: string): VideoPlaybackInformation => ({
+    qualityChoices: [], audioTracks: [], chapters: [],
+    preview: { state: 'unavailable', url: null, interval: 0, width: 0, height: 0, columns: 0, count: 0 },
+    subtitleTracks: [{
+      key: 's3', index: 3, codec, sourceKind: 'embedded', fontKeys: [],
+      language: 'en', title: 'Selected', isText: codec === 'ass', isDefault: false,
+      isForced: false, isSdh: false
+    }]
+  })
+
+  it('saves an explicit series choice after successful renderer-failure burn-in fallback', async () => {
+    const { rendered } = await mount({ episodeId: 'episode-1' })
+    subtitleInformation = subtitleInformationFor('ass')
+    await act(async () => { rendered.rerender() })
+    subtitleRuntime.select.mockImplementationOnce(async () => {
+      subtitleRuntime.fail?.(new Error('Canvas failed.'))
+    })
+    await act(async () => { await rendered.result.current.selectSubtitle('s3', true) })
+    expect(saveSeriesSubtitlePreference).toHaveBeenCalledWith(
+      { videoId: 'video-1', episodeId: 'episode-1' }, 's3', 0, expect.any(AbortSignal)
+    )
+    expect(rendered.result.current.settings.subtitle).toBe('s3')
+  })
+
+  it('starts a fresh preference read when the previous caller was aborted', async () => {
+    const { rendered } = await mount({ episodeId: 'episode-1' })
+    let rejectFirst!: (error: unknown) => void
+    vi.mocked(readSubtitlePreferences)
+      .mockResolvedValue({ version: 7, effectiveTrackKey: null, choice: null, source: 'source' })
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectFirst = reject }))
+    const controller = new AbortController()
+    let first!: Promise<unknown>
+    act(() => {
+      first = rendered.result.current.selectSubtitle('off', true, true, 0, controller.signal)
+        .catch((error: unknown) => error)
+    })
+    await waitFor(() => expect(rejectFirst).toBeDefined())
+    controller.abort()
+    await act(async () => { await rendered.result.current.selectSubtitle('off', true) })
+    rejectFirst(new DOMException('Preference request cancelled.', 'AbortError'))
+    await act(async () => { expect(await first).toMatchObject({ name: 'AbortError' }) })
+    expect(readSubtitlePreferences).toHaveBeenCalledTimes(2)
+    expect(saveSeriesSubtitlePreference).toHaveBeenCalledWith(
+      { videoId: 'video-1', episodeId: 'episode-1' }, null, 7, expect.any(AbortSignal)
+    )
+  })
+
+  it('lets Off replace a burn-in admission while the prior replacement has no snapshot', async () => {
+    const { rendered } = await mount()
+    subtitleInformation = subtitleInformationFor('hdmv_pgs_subtitle')
+    await act(async () => { rendered.rerender() })
+    let release!: (result: Awaited<ReturnType<typeof negotiateMediaDelivery>>) => void
+    vi.mocked(negotiateMediaDelivery).mockImplementationOnce(() => new Promise((resolve) => { release = resolve }))
+    let first!: Promise<unknown>
+    act(() => { first = rendered.result.current.selectSubtitle('s3').catch((error: unknown) => error) })
+    await waitFor(() => expect(release).toBeDefined())
+    let replacement!: Promise<void>
+    act(() => { replacement = rendered.result.current.selectSubtitle('off') })
+    await act(async () => {
+      release({ kind: 'encoded', jobId: 'old-candidate' } as never)
+      expect(await first).toMatchObject({ name: 'AbortError' })
+      await replacement
+    })
+    expect(rendered.result.current.settings.subtitle).toBe('off')
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls.at(-1)?.[0]).toMatchObject({
+      selectedSubtitleKey: null, subtitleRendererSupported: true
+    })
+  })
+
+  it('does not change the rendered clock when a delayed command carries a stale source revision', async () => {
+    const { rendered } = await mount()
+    await act(async () => { await rendered.result.current.selectSubtitle('off', false, true, 700) })
+    subtitleInformation = subtitleInformationFor('ass')
+    await act(async () => { rendered.rerender() })
+    subtitleRuntime.clock.mockClear()
+    subtitleRuntime.select.mockRejectedValueOnce(new SubtitleRevisionError())
+    await act(async () => {
+      await expect(rendered.result.current.selectSubtitle('s3', false, true, 1500, undefined, 'old-revision'))
+        .rejects.toBeInstanceOf(SubtitleRevisionError)
+    })
+    expect(rendered.result.current.settings).toMatchObject({ subtitle: 'off', subtitleOffsetMs: 700 })
+    expect(subtitleRuntime.clock).not.toHaveBeenCalledWith(expect.any(Number), 1500)
   })
 
   it('reports a failed audio change and restores the accepted presentation', async () => {

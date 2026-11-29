@@ -3,6 +3,13 @@ import { AXIOS_INSTANCE, apiOrigin } from '@/shared/api-client/axios-instance'
 import type JASSUB from 'jassub'
 import type { VideoPlaybackInformation } from './use-video-playback-information'
 
+export class SubtitleRevisionError extends Error {
+  constructor() {
+    super('The selected subtitle source has changed.')
+    this.name = 'SubtitleRevisionError'
+  }
+}
+
 export type SubtitleTrack = VideoPlaybackInformation['subtitleTracks'][number]
 
 export function subtitleTrackLabel(track: SubtitleTrack): string {
@@ -21,6 +28,7 @@ export function createSubtitleRenderer(
   onNativeChoice?: (key: string) => void
 ) {
   let pending: AbortController | null = null
+  let staging: AbortController | null = null
   let renderer: JASSUB | null = null
   let rendererReady = false
   let elements: HTMLTrackElement[] = []
@@ -70,6 +78,8 @@ export function createSubtitleRenderer(
   video.dataset.subtitleStyle = styleId
   video.parentElement?.appendChild(style)
   const clear = () => {
+    staging?.abort()
+    staging = null
     pending?.abort()
     pending = null
     rendererReady = false
@@ -87,15 +97,17 @@ export function createSubtitleRenderer(
   const signedBytes = async (
     videoId: string,
     key: string,
-    signal: AbortSignal
+    signal: AbortSignal,
+    expectedRevision?: string
   ): Promise<ArrayBuffer> => {
     for (let attempt = 0; attempt < 30; attempt++) {
       signal.throwIfAborted()
-      const signed = await AXIOS_INSTANCE.post<{ url: string }>(
+      const signed = await AXIOS_INSTANCE.post<{ url: string; revision: string }>(
         `/api/videos/${encodeURIComponent(videoId)}/subtitle-assets/${encodeURIComponent(key)}/sign`,
         {},
         { signal }
       )
+      if (expectedRevision && signed.data.revision !== expectedRevision) throw new SubtitleRevisionError()
       const url = new URL(signed.data.url, apiOrigin())
       if (url.origin !== apiOrigin()) throw new Error('Invalid subtitle asset origin.')
       const response = await fetch(url, {
@@ -118,6 +130,7 @@ export function createSubtitleRenderer(
         })
         continue
       }
+      if (expectedRevision && [403, 404, 409, 410].includes(response.status)) throw new SubtitleRevisionError()
       if (!response.ok) throw new Error('Subtitle preparation failed. Select the track to retry.')
       return response.arrayBuffer()
     }
@@ -151,9 +164,35 @@ export function createSubtitleRenderer(
       fonts: { key: string }[] = [],
       inventory: SubtitleTrack[] = track ? [track] : [],
       renderCues = true,
-      callerSignal?: AbortSignal
+      callerSignal?: AbortSignal,
+      expectedRevision?: string
     ) {
+      staging?.abort()
+      const preparing = new AbortController()
+      staging = preparing
+      const signal = callerSignal ? AbortSignal.any([preparing.signal, callerSignal]) : preparing.signal
+      let stagedBytes: ArrayBuffer | undefined
+      let stagedFonts: Uint8Array[] | undefined
+      if (expectedRevision && track && renderCues && track.isText) {
+        try {
+          const fontKeys = ['ass', 'ssa'].includes(track.codec.toLowerCase()) ? track.fontKeys : []
+          const [bytes, fontBytes] = await Promise.all([
+            signedBytes(videoId, track.key, signal, expectedRevision),
+            Promise.all(fontKeys.map(async (key) => new Uint8Array(await signedBytes(videoId, key, signal, expectedRevision))))
+          ])
+          signal.throwIfAborted()
+          stagedBytes = bytes
+          stagedFonts = fontBytes
+        } catch (error) {
+          if (staging === preparing) staging = null
+          preparing.abort()
+          throw error
+        }
+      }
+      if (staging !== preparing) throw new DOMException('Subtitle selection was replaced.', 'AbortError')
+      staging = null
       clear()
+      pending = preparing
       selectedKey = track?.key ?? null
       loading = !!track
       elements = inventory.map((item) => {
@@ -175,11 +214,8 @@ export function createSubtitleRenderer(
         loading = false
         return
       }
-      const abort = new AbortController()
-      const signal = callerSignal ? AbortSignal.any([abort.signal, callerSignal]) : abort.signal
-      pending = abort
       try {
-        const bytes = await signedBytes(videoId, track.key, signal)
+        const bytes = stagedBytes ?? await signedBytes(videoId, track.key, signal, expectedRevision)
         signal.throwIfAborted()
         if (['ass', 'ssa'].includes(track.codec.toLowerCase())) {
           const [
@@ -190,8 +226,8 @@ export function createSubtitleRenderer(
             import('jassub/dist/jassub-worker.wasm?url'),
             import('jassub/dist/jassub-worker-modern.wasm?url'),
             import('jassub/dist/default.woff2?url'),
-            Promise.all((track.fontKeys?.map((key) => ({ key })) ?? fonts).map(
-              async (font) => new Uint8Array(await signedBytes(videoId, font.key, signal))
+            stagedFonts ?? Promise.all((track.fontKeys?.map((key) => ({ key })) ?? fonts).map(
+              async (font) => new Uint8Array(await signedBytes(videoId, font.key, signal, expectedRevision))
             ))
           ])
           signal.throwIfAborted()

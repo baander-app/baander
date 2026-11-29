@@ -176,4 +176,48 @@ describe('subtitle renderer ownership', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each(['grant revision', 'asset revision'])(
+    'preserves the current rendered track when a stale command fails %s validation',
+    async (mismatch) => {
+      const fetcher = vi.fn().mockResolvedValue(new Response('WEBVTT\n'))
+      vi.stubGlobal('fetch', fetcher)
+      const video = document.createElement('video')
+      const onError = vi.fn()
+      const renderer = createSubtitleRenderer(video, onError)
+      await renderer.select('video-1', track)
+      const current = video.querySelector('track')
+      sign.mockResolvedValue({ data: { url: '/asset?sig=stale', revision: mismatch === 'grant revision' ? 'new' : 'expected' } })
+      if (mismatch === 'asset revision') fetcher.mockResolvedValue(new Response('', { status: 404 }))
+      await expect(renderer.select('video-1', { ...track, key: 's3' }, [], undefined, true, undefined, 'expected'))
+        .rejects.toMatchObject({ name: 'SubtitleRevisionError' })
+      expect(video.querySelector('track')).toBe(current)
+      expect(current?.dataset.subtitleKey).toBe('s2')
+      expect(onError).not.toHaveBeenCalled()
+      renderer.dispose()
+      vi.unstubAllGlobals()
+    }
+  )
+
+  it('does not apply delayed revision-checked bytes after Off replaces the command', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response('WEBVTT\n'))
+    vi.stubGlobal('fetch', fetcher)
+    const video = document.createElement('video')
+    const renderer = createSubtitleRenderer(video, vi.fn())
+    await renderer.select('video-1', track)
+    const current = video.querySelector('track')
+    sign.mockResolvedValue({ data: { url: '/asset?sig=expected', revision: 'expected' } })
+    let finish!: (response: Response) => void
+    fetcher.mockImplementationOnce(() => new Promise<Response>((resolve) => { finish = resolve }))
+    const pending = renderer.select('video-1', { ...track, key: 's3' }, [], undefined, true, undefined, 'expected')
+      .catch((error: unknown) => error)
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    expect(video.querySelector('track')).toBe(current)
+    await renderer.select('video-1', null)
+    finish(new Response('WEBVTT\n'))
+    expect(await pending).toMatchObject({ name: 'AbortError' })
+    expect(video.querySelectorAll('track')).toHaveLength(0)
+    renderer.dispose()
+    vi.unstubAllGlobals()
+  })
+
 })

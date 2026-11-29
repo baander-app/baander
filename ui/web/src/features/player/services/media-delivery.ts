@@ -204,6 +204,7 @@ export async function negotiateMediaDelivery(
     audioStreamIndex?: number | null
     audioOffsetMs?: number
     selectedSubtitleKey?: string | null
+    selectedSubtitleRevision?: string
     subtitleRendererSupported?: boolean
     subtitleOffsetMs?: number
     qualityTier?: DeliveryRequest['qualityTier']
@@ -227,6 +228,8 @@ export async function negotiateMediaDelivery(
   const response = await retrySubtitlePreparation(() => postStreamDelivery(
     {
       ...input.capabilities,
+      ...(input.selectedSubtitleRevision !== undefined
+        ? { selectedSubtitleRevision: input.selectedSubtitleRevision } : {}),
       ...(input.selectedSubtitleKey !== undefined
         ? { selectedSubtitleKey: input.selectedSubtitleKey } : {}),
       ...(input.subtitleOffsetMs !== undefined
