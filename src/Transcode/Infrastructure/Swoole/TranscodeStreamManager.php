@@ -139,8 +139,10 @@ final class TranscodeStreamManager
 
         $this->logger->info('Starting long-lived video stream', [
             'jobId' => $jobKey,
+            'generation' => $generation,
             'tier' => $tierName,
             'startSegment' => $startSegment,
+            'bitmapBurnIn' => $subtitleBurnIn->bitmap ?? false,
         ]);
 
         $spawned = $this->spawner->spawn($command);

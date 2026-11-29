@@ -881,9 +881,20 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(0, $this->allocations);
     }
 
-    public function testFarSeekPublishesActualGenerationTimelineOffset(): void
+    #[DataProvider('farSeekStarts')]
+    public function testFarSeekPublishesActualGenerationTimelineOffset(string $rate, bool $knownEndpoint, float $sourceStart): void
     {
-        $this->sourceDuration = 300.0;
+        $this->sourceProbeOutput = [
+            'format' => ['format_name' => 'matroska,webm', 'start_time' => '0', 'duration' => '300'],
+            'streams' => [
+                [
+                    'index' => 0, 'codec_type' => 'video', 'codec_name' => 'hevc',
+                    'width' => 3840, 'height' => 2160, 'avg_frame_rate' => $rate,
+                    'tags' => $knownEndpoint ? ['DURATION' => '00:05:00.000000000'] : [],
+                ],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'channels' => 2, 'sample_rate' => '48000'],
+            ],
+        ];
         $this->current = $this->claim(1, 1, position: 180.0);
         $this->spawner->onRunning = function (): void {
             $command = $this->spawner->commands[0];
@@ -893,10 +904,18 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertContains('ready', $this->observed);
         $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, 512, JSON_THROW_ON_ERROR);
         self::assertSame(2, $metadata['schemaVersion']);
-        self::assertSame(162.0, (float) $metadata['startTime']);
+        self::assertSame($sourceStart, (float) $metadata['startTime']);
         $command = $this->spawner->commands[0];
-        self::assertSame('162.000000', $command[array_search('-ss', $command, true) + 1]);
+        self::assertSame(sprintf('%.6f', $sourceStart), $command[array_search('-ss', $command, true) + 1]);
         self::assertNotContains('-start_number', $command);
+    }
+
+    /** @return iterable<string, array{string, bool, float}> */
+    public static function farSeekStarts(): iterable
+    {
+        yield 'dense with selected video endpoint' => ['24/1', true, 174.0];
+        yield 'dense with estimated duration' => ['24/1', false, 162.0];
+        yield 'sparse with selected video endpoint' => ['1/10', true, 162.0];
     }
 
     public function testPausedSeekContinuesUntilTheRequestedFragmentIsClosed(): void

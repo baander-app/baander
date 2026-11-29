@@ -98,6 +98,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $tier = null;
         $active = $claim;
         $nativeFailure = null;
+        $workerStartedAt = hrtime(true);
         try {
             if (!$this->processPool->isRunning() || $stopRequested() || !$local->renew(self::LEASE_SECONDS)) {
                 return;
@@ -118,6 +119,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, 1080, $profile->isHardware());
                 $admitted = true;
             }
+            $claimToAdmissionMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
             // Pool, control timer and the execution services are initialized now.
             while (!$this->ownership->observe($active, 'accepted')) {
                 $latest = $this->refresh($active, $local, $stopRequested);
@@ -155,6 +157,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 }
                 $this->verifySource($source, $selection->sourceHash, $active, $local, $stopRequested);
             }
+            $probeStartedAt = hrtime(true);
             $key = $this->processPool->probeVideo($job, $source, $active->runtime->generation);
             $deadline = hrtime(true) + 65_000_000_000;
             do {
@@ -180,6 +183,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 }
                 Async::sleep(0.1);
             } while (true);
+            $probeMs = self::elapsedMilliseconds($probeStartedAt, hrtime(true));
             $active = $this->refresh($active, $local, $stopRequested);
             if ($copyTiming !== null) {
                 $keyframes = $this->processPool->probeCopyKeyframes(
@@ -211,6 +215,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $subtitleQueue = [];
             $subtitleActive = [];
             $subtitleDeadline = 0;
+            $attemptStartedAt = null;
+            $firstPublicationMs = null;
+            $firstCoverageMs = null;
             while (true) {
                 try {
                     $latest = $this->refresh($active, $local, $stopRequested);
@@ -225,15 +232,18 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         (int) floor($latest->runtime->desired->position / SegmentEncoder::getSegmentDuration()),
                     );
                     if ($generation !== $latest->runtime->generation) {
+                        $restartStartedAt = hrtime(true);
                         if ($selection?->selectedSubtitleKey !== null) {
                             $subtitle = $this->subtitleBurnIn?->resolve(
                                 PublicId::fromString($video->publicId), LibraryReadScope::unrestricted(),
                                 $selection->selectedSubtitleKey, $selection->subtitleRevision, $selection->subtitleOffsetMs,
                             ) ?? throw new RuntimeException('The admitted subtitle is unavailable.');
                         }
+                        $subtitleResolvedAt = hrtime(true);
                         // Reap the captured process before advancing the write fence.
                         $this->streamManager->stopStream($jobId);
                         $this->processPool->shutdown();
+                        $reapedAt = hrtime(true);
                         $subtitleQueue = [];
                         $subtitleActive = [];
                         $subtitleDeadline = hrtime(true) + 30_000_000_000;
@@ -249,7 +259,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         if (!is_dir($output) && !mkdir($output, 0755, true) && !is_dir($output)) {
                             throw new RuntimeException('Unable to create generation directory.');
                         }
-                        $start = $copy ? 0 : max(0, $playbackSegment - 3);
+                        // Keep the wider preroll for held frames and the -shortest fallback.
+                        $preroll = $probe->videoEnd !== null && $probe->framerate >= 1.0 ? 1 : 3;
+                        $start = $copy ? 0 : max(0, $playbackSegment - $preroll);
                         $sourceBoundary = $copyTiming === null ? 0.0 : $copyTiming->origin;
                         if ($copyTiming !== null && $active->runtime->desired->position > 0) {
                             $sourceBoundary = $copyTiming->boundary($copyFrames, $active->runtime->desired->position);
@@ -331,6 +343,20 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
                         $generation = $active->runtime->generation;
+                        $attemptStartedAt = hrtime(true);
+                        $this->logger->debug('Video transcode attempt started', [
+                            'jobId' => $jobId->toString(),
+                            'generation' => $generation,
+                            'revision' => $active->runtime->desiredRevision,
+                            'position' => $active->runtime->desired->position,
+                            'sourceStart' => $startTime,
+                            'claimToAdmissionMs' => $claimToAdmissionMs,
+                            'probeMs' => $probeMs,
+                            'subtitleResolutionMs' => self::elapsedMilliseconds($restartStartedAt, $subtitleResolvedAt),
+                            'reapMs' => self::elapsedMilliseconds($subtitleResolvedAt, $reapedAt),
+                            'prepareAndSpawnMs' => self::elapsedMilliseconds($reapedAt, $attemptStartedAt),
+                        ]);
+                        $firstPublicationMs = $firstCoverageMs = null;
                         $paused = $throttled = $ready = $finished = false;
                         $sealedSegments = null;
                         $seen = [];
@@ -385,6 +411,14 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     }
                     $videoTrack = $publication?->track(MediaTrack::Video);
                     $cursorCovered = $publication?->covers($localPosition, $hasAudio, $remainingDuration) ?? false;
+                    if (!$ready && $attemptStartedAt !== null) {
+                        if (($videoTrack->segments ?? []) !== [] && (!$hasAudio || ($publication->track(MediaTrack::Audio)->segments ?? []) !== [])) {
+                            $firstPublicationMs ??= self::elapsedMilliseconds($attemptStartedAt, hrtime(true));
+                        }
+                        if ($cursorCovered) {
+                            $firstCoverageMs ??= self::elapsedMilliseconds($attemptStartedAt, hrtime(true));
+                        }
+                    }
                     $new = [];
                     foreach ($videoTrack->segments ?? [] as $segment) {
                         if (!isset($seen[$segment->ordinal])) {
@@ -421,6 +455,16 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         // Readiness and control acknowledgement use this immutable execution fence.
                         if (!$this->ownership->observe($active, 'ready', $output)) {
                             continue;
+                        }
+                        if (!$ready && $attemptStartedAt !== null) {
+                            $this->logger->debug('Video transcode attempt ready', [
+                                'jobId' => $jobId->toString(),
+                                'generation' => $generation,
+                                'revision' => $active->runtime->desiredRevision,
+                                'firstPublicationMs' => $firstPublicationMs,
+                                'firstCoverageMs' => $firstCoverageMs,
+                                'readyMs' => self::elapsedMilliseconds($attemptStartedAt, hrtime(true)),
+                            ]);
                         }
                         $ready = true;
                         $appliedRevision = $active->runtime->desiredRevision;
@@ -547,6 +591,11 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 throw $nativeFailure;
             }
         }
+    }
+
+    private static function elapsedMilliseconds(int $start, int $end): float
+    {
+        return ($end - $start) / 1_000_000;
     }
 
     /**
