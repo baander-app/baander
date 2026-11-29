@@ -18,6 +18,7 @@ use App\Shared\Application\Messaging\MessagePayloadCodecInterface;
 use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
 use App\Shared\Infrastructure\Messaging\OutboxMessagePayloadCodec;
 use App\Shared\Infrastructure\Messenger\JsonTransportSerializer;
+use App\Transcode\Infrastructure\Messaging\SubtitleAssetMessagePayloadCodec;
 use App\Transcode\Infrastructure\Messaging\TimelinePreviewMessagePayloadCodec;
 use App\Transcode\Infrastructure\Messaging\TranscodeMessagePayloadCodec;
 use Symfony\Component\Messenger\Transport\Serialization\SigningSerializer;
@@ -61,6 +62,7 @@ final class MessageCodecFactory
             new SchedulerMessagePayloadCodec(),
             new OutboxMessagePayloadCodec(),
             new TranscodeMessagePayloadCodec(),
+            new SubtitleAssetMessagePayloadCodec(),
             new TimelinePreviewMessagePayloadCodec(),
         ];
     }
