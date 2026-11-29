@@ -118,6 +118,8 @@ final class ScopeRouteMap
         'accent_color_index', 'accent_color_update', 'audio_preferences_index', 'audio_preferences_update',
         'audio_preferences_history', 'audio_preferences_rollback', 'eq_profiles_index', 'eq_profiles_create',
         'eq_profiles_show', 'eq_profiles_update', 'eq_profiles_delete', 'eq_profiles_activate',
+        'eq_output_assignments_index', 'eq_output_assignments_create', 'eq_output_assignments_show',
+        'eq_output_assignments_update', 'eq_output_assignments_delete',
         'layout_preferences_index', 'layout_preferences_update', 'layout_preferences_history',
         'layout_preferences_rollback', 'player_preferences_index', 'player_preferences_update',
         'player_preferences_history', 'player_preferences_rollback', 'sidebar_config_get',

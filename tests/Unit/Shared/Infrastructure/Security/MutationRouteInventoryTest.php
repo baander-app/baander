@@ -105,6 +105,9 @@ final class MutationRouteInventoryTest extends TestCase
             'transcode_session_pause', 'transcode_session_resume', 'transcode_session_position',
             'transcode_job_cleanup',
         ],
+        'output assignments, EqOutputAssignmentControllerTest' => [
+            'eq_output_assignments_create', 'eq_output_assignments_update', 'eq_output_assignments_delete',
+        ],
         'user preferences' => [
             'accent_color_update', 'audio_preferences_update', 'audio_preferences_rollback',
             'eq_profiles_create', 'eq_profiles_update', 'eq_profiles_delete', 'eq_profiles_activate',

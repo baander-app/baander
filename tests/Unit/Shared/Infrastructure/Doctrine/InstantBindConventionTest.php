@@ -24,6 +24,8 @@ final class InstantBindConventionTest extends TestCase
     private const array OUTPUT_FORMATS = [
         // The instant type's read formats: PostgreSQL's own text, with and without fraction or zone.
         'src/Shared/Infrastructure/Doctrine/Type/InstantType.php' => 3,
+        // The assignment API's createdAt and updatedAt response fields; ORM binds the DateTimeImmutable properties.
+        'src/UserPreference/Infrastructure/Doctrine/Entity/EqOutputAssignmentEntity.php' => 2,
         // The API `lastSyncAt` field, read from PostgreSQL text.
         'src/Lyrics/Infrastructure/Doctrine/Repository/LyricsAdminRepository.php' => 1,
         'src/Metadata/Infrastructure/Admin/MetadataAdminService.php' => 1,

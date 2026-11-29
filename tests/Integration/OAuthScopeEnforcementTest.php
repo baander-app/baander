@@ -123,6 +123,11 @@ final class OAuthScopeEnforcementTest extends TestCase
         yield 'device approval' => ['POST', '/api/oauth/device/approve', ['userCode' => 'BCDF-GHJK', 'decision' => 'approve']];
         yield 'client registration' => ['POST', '/api/oauth/clients/', ['name' => 'Another client']];
         yield 'WebSocket ticket' => ['POST', '/api/ws/tickets', []];
+        yield 'output assignment list' => ['GET', '/api/user/eq-output-assignments/', []];
+        yield 'output assignment read' => ['GET', '/api/user/eq-output-assignments/aaaaaaaaaaaaaaaaaaaaa', []];
+        yield 'output assignment create' => ['POST', '/api/user/eq-output-assignments/', []];
+        yield 'output assignment update' => ['PUT', '/api/user/eq-output-assignments/aaaaaaaaaaaaaaaaaaaaa', []];
+        yield 'output assignment delete' => ['DELETE', '/api/user/eq-output-assignments/aaaaaaaaaaaaaaaaaaaaa', []];
     }
 
     /**

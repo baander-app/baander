@@ -37,6 +37,10 @@ final class ScopeEnforcementListenerTest extends TestCase
         yield 'delegated token on a first-party route' => ['auth_websocket_ticket', ['library', 'playlist', 'profile', 'email'], false];
         yield 'delegated token on an admin route' => ['admin_users_list', ['library'], false];
         yield 'delegated token on a route no list names' => ['unclassified_route', ['library'], false];
+        foreach (['eq_output_assignments_index', 'eq_output_assignments_show', 'eq_output_assignments_create', 'eq_output_assignments_update', 'eq_output_assignments_delete'] as $route) {
+            yield "$route with a first-party token" => [$route, null, true];
+            yield "$route with every delegated scope" => [$route, ['library', 'playlist', 'profile', 'email'], false];
+        }
     }
 
     /** @param list<string>|null $scopes */

@@ -6,6 +6,7 @@ namespace App\UserPreference\Infrastructure\Doctrine\Entity;
 
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
@@ -33,9 +34,9 @@ class EqOutputAssignmentEntity
     private string $label;
     #[ORM\Column(name: 'profile_public_id', type: 'text')]
     private string $profilePublicId;
-    #[ORM\Column(type: 'datetimetz_immutable')]
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
-    #[ORM\Column(type: 'datetimetz_immutable')]
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $updatedAt;
 
     public function __construct(Uuid $userId, PublicId $devicePublicId, string $outputKey, string $label, PublicId $profilePublicId)
