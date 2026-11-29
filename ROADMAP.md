@@ -205,6 +205,33 @@ website Chromium checks, 76 design-token tests and 35 renderer tests passed.
 [Website CI](https://github.com/baander-app/baander/actions/runs/46170300921)
 and [published deployment](https://vercel.com/martin-juuls-projects/baander/DSrgTPnhb93TSo3CkaEHT6mYYpFJ).
 
+## Website section navigation, 2026-11-29
+
+Manuals, reference pages, Typography and Bånder Audio Core show their existing
+section links in a sticky right column at 1280 CSS pixels and wider. Narrower
+layouts keep the inline controls. The highlight follows the reading position,
+including when Back restores a scroll position. The links also work without
+JavaScript. [Plan](docs/plans/2026-11-29-2033-feat-website-section-navigation-plan.md) ·
+[Navigation template](ui/site/templates/section-navigation.php) ·
+[Scroll tracking](ui/site/assets/section-navigation.js)
+
+The generated site contains 1,503 section links across 300 pages. Both layouts
+use the same destinations, and every fragment resolves to an element on its page.
+
+The pinned Public website runner built `8501f1cde` and passed 387 of 391
+Chromium checks, including the manual and Audio Core first-paint checks. The
+Testing chapter count and Concepts search fixture were corrected in `ca8fb3ba3`.
+Both corrected checks and all 13 section navigation cases passed on rerun. The
+runner also passed 76 design-token tests, 35 rendering tests, the token drift
+check and the website typecheck. PHP and JavaScript syntax checks and
+`git diff --check` passed. [Website workflow](.github/workflows/website.yaml) ·
+[Browser coverage](ui/site/tests/website.spec.ts)
+
+The Equalizer page exceeded the font-arrival shift budget at 1440 and 390 CSS
+pixels. Both checks produced identical scores with the stylesheet from
+`984b795a4`. This remains part of the existing
+[website font-arrival work](docs/plans/2026-11-26-2023-fix-roadmap-open-items-plan.md#u29-website-font-arrival-stability).
+
 ## Website design system section, 2026-11-27
 
 The [public website](https://baander.app) publishes ten design-system pages from `ui/DESIGN.md`,
