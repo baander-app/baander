@@ -1994,15 +1994,15 @@ export const CreateEqDeviceProfileRequestPayloadChainOrderItem = {
  * Complete versioned EQ settings; at most 16,384 compact JSON bytes. Omit to preserve the existing partial-write behavior.
  */
 export type CreateEqDeviceProfileRequestPayload = {
-  schemaVersion?: CreateEqDeviceProfileRequestPayloadSchemaVersion;
-  eqMode?: CreateEqDeviceProfileRequestPayloadEqMode;
+  schemaVersion: CreateEqDeviceProfileRequestPayloadSchemaVersion;
+  eqMode: CreateEqDeviceProfileRequestPayloadEqMode;
   /**
      * @minimum -24
      * @maximum 24
      */
-  preampDb?: number;
+  preampDb: number;
   /** @maxItems 15 */
-  filters?: CreateEqDeviceProfileRequestPayloadFiltersItem[];
+  filters: CreateEqDeviceProfileRequestPayloadFiltersItem[];
   enabled: boolean;
   /**
      * @minItems 10
@@ -2105,15 +2105,15 @@ export const UpdateEqDeviceProfileRequestIcon = {
  * Complete versioned settings or an existing unversioned legacy payload; at most 16,384 compact JSON bytes.
  */
 export type UpdateEqDeviceProfileRequestPayload = {
-  schemaVersion?: 1;
-  eqMode?: 'graphic' | 'parametric';
+  schemaVersion: 1;
+  eqMode: 'graphic' | 'parametric';
   /**
      * @minimum -24
      * @maximum 24
      */
-  preampDb?: number;
+  preampDb: number;
   /** @maxItems 15 */
-  filters?: ({
+  filters: ({
   enabled: boolean;
   type: 'peaking' | 'lowshelf' | 'highshelf';
   /**
@@ -6153,15 +6153,83 @@ export interface SubtitleAssetGrantResource {
 }
 
 export type SaveAudioPreferencesRequestPayload = {
-  schemaVersion?: 1;
-  eqMode?: 'graphic' | 'parametric';
+  enabled: boolean;
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  bands: {
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 10
+     */
+  q: number;
+}[];
+  preset: 'FLAT' | 'ROCK' | 'POP' | 'JAZZ' | 'CLASSICAL' | 'BASS' | 'TREBLE' | 'VOCAL' | 'LOUDNESS';
+  compressionEnabled: boolean;
+  /**
+     * @minimum -50
+     * @maximum 0
+     */
+  compressorThreshold: number;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  compressorRatio: number;
+  /**
+     * @minimum 0
+     * @maximum 40
+     */
+  compressorKnee: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  compressorAttack: number;
+  /**
+     * @minimum 10
+     * @maximum 1000
+     */
+  compressorRelease: number;
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  masterGain: number;
+  normalizationEnabled: boolean;
+  targetLufs: number;
+  visualizerMode: 'enhanced-spectrum' | 'circular' | 'spectrogram' | 'particles' | 'spectrum' | 'meters' | 'phase';
+  stereoEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 2
+     */
+  stereoWidth: number;
+  stereoMode: 'normal' | 'mid' | 'side';
+  crossfeedEnabled: boolean;
+  crossfeedPreset: 'light' | 'normal' | 'heavy';
+  loudnessContourEnabled: boolean;
+  /**
+     * @minItems 6
+     * @maxItems 6
+     */
+  chainOrder: ('eq' | 'compressor' | 'stereo' | 'crossfeed' | 'loudness' | 'masterGain')[];
+} | {
+  schemaVersion: 1;
+  eqMode: 'graphic' | 'parametric';
   /**
      * @minimum -24
      * @maximum 24
      */
-  preampDb?: number;
+  preampDb: number;
   /** @maxItems 15 */
-  filters?: ({
+  filters: ({
   enabled: boolean;
   type: 'peaking' | 'lowshelf' | 'highshelf';
   /**
@@ -6259,15 +6327,15 @@ export interface SaveAudioPreferencesRequest {
  * Complete versioned settings for new writes; historical profiles may contain legacy or partial settings.
  */
 export type EqDeviceProfileResourcePayload = {
-  schemaVersion?: 1;
-  eqMode?: 'graphic' | 'parametric';
+  schemaVersion: 1;
+  eqMode: 'graphic' | 'parametric';
   /**
      * @minimum -24
      * @maximum 24
      */
-  preampDb?: number;
+  preampDb: number;
   /** @maxItems 15 */
-  filters?: ({
+  filters: ({
   enabled: boolean;
   type: 'peaking' | 'lowshelf' | 'highshelf';
   /**
@@ -6353,7 +6421,7 @@ export type EqDeviceProfileResourcePayload = {
      * @maxItems 6
      */
   chainOrder: ('eq' | 'compressor' | 'stereo' | 'crossfeed' | 'loudness' | 'masterGain')[];
-} | { [key: string]: unknown };
+} | { [key: string]: unknown } | unknown[];
 
 export interface EqDeviceProfileResource {
   /**

@@ -26,7 +26,7 @@ use App\Shared\Interface\Validator\EqSettingsSchema;
             type: 'string',
             nullable: true,
         ),
-        'payload' => new OA\Schema(description: 'Complete versioned settings for new writes; historical profiles may contain legacy or partial settings.', anyOf: [new EqSettingsSchema(), new OA\Schema(type: 'object')]),
+        'payload' => new OA\Schema(description: 'Complete versioned settings for new writes; historical profiles may contain legacy or partial settings.', anyOf: [new EqSettingsSchema(), new OA\Schema(type: 'object'), new OA\Schema(type: 'array', items: new OA\Schema())]),
         'isDefault' => new OA\Schema(description: 'Whether this is the default profile', type: 'boolean'),
         'sortOrder' => new OA\Schema(description: 'Sort order', type: 'integer'),
         'superseded' => new OA\Schema(description: 'On update, whether the supplied baseline revision was superseded before this save.', type: 'boolean'),

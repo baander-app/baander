@@ -12,10 +12,12 @@ final class EqSettingsSchema extends OA\Schema
     {
         if ($allowLegacy) {
             $legacy = new self();
-            foreach (['schemaVersion', 'eqMode', 'preampDb', 'filters'] as $field) {
-                unset($legacy->properties[$field]);
-            }
-            $legacy->required = array_values(array_diff($legacy->required, ['schemaVersion', 'eqMode', 'preampDb', 'filters']));
+            $versionFields = ['schemaVersion', 'eqMode', 'preampDb', 'filters'];
+            $legacy->properties = array_filter(
+                $legacy->properties ?? [],
+                static fn (OA\Property $property): bool => !in_array($property->property, $versionFields, true),
+            ) |> array_values(...);
+            $legacy->required = array_diff($legacy->required ?? [], $versionFields) |> array_values(...);
             parent::__construct(oneOf: [$legacy, new self()]);
 
             return;
@@ -50,7 +52,7 @@ final class EqSettingsSchema extends OA\Schema
                                 maximum: 10,
                             ),
                         ],
-                        required: [...($allowLegacy ? [] : ['schemaVersion', 'eqMode', 'preampDb', 'filters']),'gain', 'q'],
+                        required: ['gain', 'q'],
                         additionalProperties: false,
                     ),
                     minItems: 10,
@@ -125,6 +127,10 @@ final class EqSettingsSchema extends OA\Schema
                 ),
             ],
             required: [
+                'schemaVersion',
+                'eqMode',
+                'preampDb',
+                'filters',
                 'enabled',
                 'bands',
                 'preset',

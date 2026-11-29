@@ -32309,10 +32309,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "schemaVersion",
-                                                "eqMode",
-                                                "preampDb",
-                                                "filters",
                                                 "gain",
                                                 "q"
                                             ],
@@ -32435,6 +32431,10 @@
                                     }
                                 },
                                 "required": [
+                                    "schemaVersion",
+                                    "eqMode",
+                                    "preampDb",
+                                    "filters",
                                     "enabled",
                                     "bands",
                                     "preset",
@@ -32624,10 +32624,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "schemaVersion",
-                                                "eqMode",
-                                                "preampDb",
-                                                "filters",
                                                 "gain",
                                                 "q"
                                             ],
@@ -32750,6 +32746,10 @@
                                     }
                                 },
                                 "required": [
+                                    "schemaVersion",
+                                    "eqMode",
+                                    "preampDb",
+                                    "filters",
                                     "enabled",
                                     "bands",
                                     "preset",
@@ -38112,67 +38112,6 @@
                             {
                                 "type": "object",
                                 "properties": {
-                                    "schemaVersion": {
-                                        "type": "integer",
-                                        "enum": [
-                                            1
-                                        ]
-                                    },
-                                    "eqMode": {
-                                        "type": "string",
-                                        "enum": [
-                                            "graphic",
-                                            "parametric"
-                                        ]
-                                    },
-                                    "preampDb": {
-                                        "type": "number",
-                                        "minimum": -24,
-                                        "maximum": 24
-                                    },
-                                    "filters": {
-                                        "type": "array",
-                                        "items": {
-                                            "type": "object",
-                                            "properties": {
-                                                "enabled": {
-                                                    "type": "boolean"
-                                                },
-                                                "type": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "peaking",
-                                                        "lowshelf",
-                                                        "highshelf"
-                                                    ]
-                                                },
-                                                "frequency": {
-                                                    "type": "number",
-                                                    "minimum": 20,
-                                                    "maximum": 20000
-                                                },
-                                                "gain": {
-                                                    "type": "number",
-                                                    "minimum": -24,
-                                                    "maximum": 24
-                                                },
-                                                "q": {
-                                                    "type": "number",
-                                                    "minimum": 0.1,
-                                                    "maximum": 20
-                                                }
-                                            },
-                                            "required": [
-                                                "enabled",
-                                                "type",
-                                                "frequency",
-                                                "gain",
-                                                "q"
-                                            ],
-                                            "additionalProperties": false
-                                        },
-                                        "maxItems": 15
-                                    },
                                     "enabled": {
                                         "type": "boolean"
                                     },
@@ -38193,10 +38132,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "schemaVersion",
-                                                "eqMode",
-                                                "preampDb",
-                                                "filters",
                                                 "gain",
                                                 "q"
                                             ],
@@ -38426,10 +38361,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "schemaVersion",
-                                                "eqMode",
-                                                "preampDb",
-                                                "filters",
                                                 "gain",
                                                 "q"
                                             ],
@@ -38552,6 +38483,10 @@
                                     }
                                 },
                                 "required": [
+                                    "schemaVersion",
+                                    "eqMode",
+                                    "preampDb",
+                                    "filters",
                                     "enabled",
                                     "bands",
                                     "preset",
@@ -38698,10 +38633,6 @@
                                                 }
                                             },
                                             "required": [
-                                                "schemaVersion",
-                                                "eqMode",
-                                                "preampDb",
-                                                "filters",
                                                 "gain",
                                                 "q"
                                             ],
@@ -38824,6 +38755,10 @@
                                     }
                                 },
                                 "required": [
+                                    "schemaVersion",
+                                    "eqMode",
+                                    "preampDb",
+                                    "filters",
                                     "enabled",
                                     "bands",
                                     "preset",
@@ -38849,6 +38784,10 @@
                             },
                             {
                                 "type": "object"
+                            },
+                            {
+                                "type": "array",
+                                "items": {}
                             }
                         ]
                     },
