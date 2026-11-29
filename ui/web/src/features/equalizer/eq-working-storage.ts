@@ -18,7 +18,12 @@ export function createEqWorkingStorage<S>(): PersistStorage<S> | undefined {
       return current ?? (account === null ? storage.getItem(name) : null)
     },
     setItem(name, value) {
-      storage.setItem(scopedKey(name), value)
+      try {
+        storage.setItem(scopedKey(name), value)
+      } catch (error) {
+        // The working copy is a cache. A refused write must allow the rest of the audio chain to apply.
+        if (!(error instanceof DOMException) || !['QuotaExceededError', 'SecurityError'].includes(error.name)) throw error
+      }
     },
     removeItem(name) {
       storage.removeItem(scopedKey(name))

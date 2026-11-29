@@ -102,6 +102,19 @@ describe('processor state reapplication', () => {
     expect(audio.processor.setCompressorParams).toHaveBeenCalledWith(expect.objectContaining({ threshold: -32 }))
   })
 
+  it('applies both stores and the processor when browser storage is full', () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError')
+    })
+    try {
+      applyEqSettings({ preampDb: -4, enabled: true, masterGain: -2 })
+      expect(captureEqSettings()).toMatchObject({ preampDb: -4, masterGain: -2 })
+      expect(audio.processor.setMasterGain).toHaveBeenCalledWith(-2)
+    } finally {
+      write.mockRestore()
+    }
+  })
+
   it('skips notifications, processor calls and storage for equal detached settings', () => {
     const snapshot = captureEqSettings()
     const bandsNotify = vi.fn(), processingNotify = vi.fn()
