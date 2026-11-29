@@ -13,9 +13,24 @@ final readonly class PlaybackMedia
         public string $kind,
         public PublicId $publicId,
         public ?PlaybackViewingContext $viewing = null,
+        public ?string $selectedSubtitleKey = null,
+        public ?string $selectedSubtitleRevision = null,
+        public int $subtitleOffsetMs = 0,
     ) {
         if (!in_array($kind, ['song', 'video'], true)) {
             throw new InvalidArgumentException('Unsupported playback media kind.');
+        }
+        if (abs($subtitleOffsetMs) > 10000 || ($kind !== 'video' && $subtitleOffsetMs !== 0)) {
+            throw new InvalidArgumentException('Subtitle offset must be within ten seconds on a video.');
+        }
+        if ($selectedSubtitleKey !== null && (
+            $kind !== 'video'
+            || preg_match('/^(off|s[0-9]+|x[a-f0-9]{64})$/D', $selectedSubtitleKey) !== 1
+        )) {
+            throw new InvalidArgumentException('Invalid video subtitle selection.');
+        }
+        if ($selectedSubtitleRevision !== null && ($selectedSubtitleKey === null || $selectedSubtitleKey === 'off')) {
+            throw new InvalidArgumentException('A subtitle revision requires a selected track.');
         }
         if ($viewing !== null && $kind !== 'video') {
             throw new InvalidArgumentException('Only video playback may carry a viewing context.');
@@ -39,6 +54,14 @@ final readonly class PlaybackMedia
         if (!is_string($media['kind'] ?? null) || !is_string($media['publicId'] ?? null)) {
             throw new InvalidArgumentException('Media requires a song or video public identity.');
         }
+        foreach (['selectedSubtitleKey', 'selectedSubtitleRevision'] as $field) {
+            if (isset($media[$field]) && !is_string($media[$field])) {
+                throw new InvalidArgumentException('Subtitle selection fields must be strings.');
+            }
+        }
+        if (isset($media['subtitleOffsetMs']) && !is_int($media['subtitleOffsetMs'])) {
+            throw new InvalidArgumentException('Subtitle offset must be an integer.');
+        }
         $viewing = null;
         if (array_key_exists('viewing', $media)) {
             if (!is_array($media['viewing'])) {
@@ -47,7 +70,14 @@ final readonly class PlaybackMedia
             $viewing = PlaybackViewingContext::fromArray($media['viewing']);
         }
 
-        return new self($media['kind'], PublicId::fromString($media['publicId']), $viewing);
+        return new self(
+            $media['kind'],
+            PublicId::fromString($media['publicId']),
+            $viewing,
+            $media['selectedSubtitleKey'] ?? null,
+            $media['selectedSubtitleRevision'] ?? null,
+            $media['subtitleOffsetMs'] ?? 0,
+        );
     }
 
     public function matches(?self $other): bool
@@ -55,7 +85,7 @@ final readonly class PlaybackMedia
         return $other !== null && $this->kind === $other->kind && $this->publicId->toString() === $other->publicId->toString();
     }
 
-    /** @return array{kind:string,publicId:string,viewing?:array{titleKind:string,titleId:string}} */
+    /** @return array{kind:string,publicId:string,viewing?:array{titleKind:string,titleId:string},selectedSubtitleKey?:string,selectedSubtitleRevision?:string,subtitleOffsetMs?:int} */
     public function toArray(): array
     {
         $media = ['kind' => $this->kind, 'publicId' => $this->publicId->toString()];
@@ -63,6 +93,16 @@ final readonly class PlaybackMedia
             $media['viewing'] = $this->viewing->toArray();
         }
 
+        if ($this->selectedSubtitleKey !== null) {
+            $media['selectedSubtitleKey'] = $this->selectedSubtitleKey;
+        }
+        if ($this->selectedSubtitleRevision !== null) {
+            $media['selectedSubtitleRevision'] = $this->selectedSubtitleRevision;
+        }
+
+        if ($this->subtitleOffsetMs !== 0) {
+            $media['subtitleOffsetMs'] = $this->subtitleOffsetMs;
+        }
         return $media;
     }
 }

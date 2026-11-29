@@ -59,6 +59,8 @@ use Symfony\Component\Validator\Constraints as Assert;
                 'audio_transcoding_disabled',
                 'destination_media_unsupported',
                 'subtitle_delivery_unsupported',
+                'subtitle_unavailable',
+                'subtitle_selection_required',
                 'browser_rejected_source',
                 'media_unavailable',
                 'unknown',

@@ -495,6 +495,7 @@ export class PlaybackSessionCoordinator {
     const adapters = (['song', 'video'] as const).map(kind => getPlaybackAdapter(kind)).filter(adapter => adapter !== undefined)
     const capabilities: string[] = adapters.map(adapter => adapter.kind)
     if (adapters.length > 0 && adapters.every(adapter => adapter.supportsVolume)) capabilities.push('volume')
+    if (adapters.some(adapter => adapter.kind === 'video' && adapter.supportsSubtitles)) capabilities.push('subtitle-rendering')
     this.localQualified = !!this.localRecovery?.isEligible() && adapters.length > 0 && adapters.every(adapter => adapter.localRecovery?.eligible)
     this.rebinding = bound
     this.transport.send({ type: 'session.endpoint', deviceId: getDeviceId(), endpointId: this.localRecovery?.tabId ?? this.endpointId, name: getDeviceName(), capabilities,
@@ -760,6 +761,19 @@ export class PlaybackSessionCoordinator {
     }
     if (!this.current() || !this.ready || !this.snapshot || !this.endpoint) throw new Error('Playback connection is unavailable.')
     try {
+      if (intent.action === 'subtitle') {
+        const { expected, ...selection } = intent
+        const media = this.snapshot.media
+        if (this.snapshot.transfer || media?.kind !== 'video' ||
+          media.publicId !== expected.videoId || selection.media.publicId !== expected.videoId ||
+          (media.viewing?.titleKind ?? null) !== (expected.viewing?.titleKind ?? null) ||
+          (media.viewing?.titleId ?? null) !== (expected.viewing?.titleId ?? null) ||
+          this.snapshot.activeIncarnationId !== expected.incarnationId ||
+          this.snapshot.activeDestinationId !== expected.destinationId) {
+          throw new Error('The video subtitle target has changed.')
+        }
+        intent = selection as typeof intent
+      }
       if (intent.action === 'seek-intro') {
         const expected = intent.expected
         const media = this.snapshot.media

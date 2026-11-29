@@ -20,7 +20,7 @@ use OpenApi\Spec as OA;
         'epoch' => new OA\Schema(type: 'integer', minimum: 1),
         'type' => new OA\Schema(
             type: 'string',
-            enum: ['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance'],
+            enum: ['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle'],
         ),
         'payload' => new OA\Schema(
             type: 'object',
@@ -36,6 +36,8 @@ use OpenApi\Spec as OA;
                     type: 'string',
                     enum: ['playing', 'paused', 'stopped'],
                 ),
+                'persistSubtitlePreference' => new OA\Schema(type: 'boolean'),
+                'subtitleRendererSupported' => new OA\Schema(type: 'boolean'),
                 'sameFile' => new OA\Schema(type: 'boolean'),
                 'sourceGeneration' => new OA\Schema(type: 'string', format: 'uuid'),
                 'volume' => new OA\Schema(
@@ -73,6 +75,8 @@ final class PlaybackCommandResource extends AbstractResource
                 'currentTrackIndex' => $payload['currentTrackIndex'],
                 'position' => $payload['position'],
                 'desiredState' => $payload['desiredState'],
+                ...(isset($payload['persistSubtitlePreference']) ? ['persistSubtitlePreference' => $payload['persistSubtitlePreference']] : []),
+                ...(isset($payload['subtitleRendererSupported']) ? ['subtitleRendererSupported' => $payload['subtitleRendererSupported']] : []),
                 ...(isset($payload['volume']) ? ['volume' => $payload['volume']] : []),
                 ...(isset($payload['sameFile']) ? ['sameFile' => $payload['sameFile']] : []),
                 ...(isset($payload['sourceGeneration']) ? ['sourceGeneration' => $payload['sourceGeneration']] : []),

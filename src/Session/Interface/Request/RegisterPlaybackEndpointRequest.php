@@ -22,10 +22,10 @@ use Symfony\Component\Validator\Constraints as Assert;
             type: 'array',
             items: new OA\Schema(
                 type: 'string',
-                enum: ['song', 'video', 'volume'],
+                enum: ['song', 'video', 'volume', 'subtitle-rendering'],
             ),
             minItems: 1,
-            maxItems: 3,
+            maxItems: 4,
             default: ['song', 'video'],
         ),
         'tabId' => new OA\Schema(
@@ -56,8 +56,8 @@ final readonly class RegisterPlaybackEndpointRequest
         #[Assert\NotBlank]
         #[Assert\Length(min: 1, max: 128)]
         public string $name = 'Browser',
-        #[Assert\Count(min: 1, max: 3)]
-        #[Assert\All(constraints: [new Assert\Choice(choices: ['song', 'video', 'volume'])])]
+        #[Assert\Count(min: 1, max: 4)]
+        #[Assert\All(constraints: [new Assert\Choice(choices: ['song', 'video', 'volume', 'subtitle-rendering'])])]
         public array $capabilities = ['song', 'video'],
         #[Assert\Uuid]
         public ?string $tabId = null,

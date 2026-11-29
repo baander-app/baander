@@ -16,7 +16,7 @@ export interface PlaybackAcknowledgement {
 
 const outcomes: Record<PlaybackCommandResource['type'], string> = {
   prepare: 'prepared', quiesce: 'quiesced', start: 'started', stop: 'stopped',
-  queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', advance: 'applied', volume: 'applied', observe: 'applied',
+  queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', advance: 'applied', subtitle: 'applied', volume: 'applied', observe: 'applied',
 }
 
 export class PlaybackCommandRunner {

@@ -95,8 +95,15 @@ final class ListeningSession
         ?PlaybackState $desired,
         ?float $volume = null,
     ): void {
-        if (!in_array($action, ['load', 'play', 'pause', 'seek', 'stop', 'volume', 'queue'], true)) {
+        if (!in_array($action, ['load', 'play', 'pause', 'seek', 'stop', 'volume', 'queue', 'subtitle'], true)) {
             throw new InvalidArgumentException('Invalid playback action.');
+        }
+        if ($action === 'subtitle' && (
+            $media === null || $media->kind !== 'video' || !$media->matches($this->state->media)
+            || $media->selectedSubtitleKey === null || $queue !== null || $index !== null
+            || $position !== null || $desired !== null || $volume !== null
+        )) {
+            throw new InvalidArgumentException('Subtitle controls require the current video and cannot change playback.');
         }
         if ($action === 'volume') {
             if ($volume === null || !is_finite($volume) || $volume < 0 || $volume > 1) {
@@ -139,6 +146,19 @@ final class ListeningSession
             if ($action === 'load' && $position === null && !$media->matches($this->state->media)) {
                 // The session has one cursor and no resume position per media, so other media starts at zero.
                 $position = 0.0;
+            }
+            if ($media->matches($this->state->media)
+                && $media->viewing?->toArray() === $this->state->media?->viewing?->toArray()
+                && $media->selectedSubtitleKey === null && $this->state->media?->selectedSubtitleKey !== null
+            ) {
+                $media = new PlaybackMedia(
+                    $media->kind,
+                    $media->publicId,
+                    $media->viewing,
+                    $this->state->media->selectedSubtitleKey,
+                    $this->state->media->selectedSubtitleRevision,
+                    $this->state->media->subtitleOffsetMs,
+                );
             }
             $this->state->media = $media;
         }

@@ -9,6 +9,7 @@ export interface PlaybackObservation {
 export interface PlaybackExecutionAdapter {
   readonly kind: 'song' | 'video'
   readonly supportsVolume: boolean
+  readonly supportsSubtitles?: boolean
   readonly localRecovery?: {
     readonly eligible: boolean
     fence(): PlaybackObservation | null
@@ -69,6 +70,7 @@ export type PlaybackIntent =
   | { action: 'seek'; position: number }
   | { action: 'seek-intro'; position: number; expected: VideoIntroSeekTarget }
   | { action: 'volume'; volume: number }
+  | { action: 'subtitle'; media: PlaybackMediaResource; expected: VideoIntroSeekTarget; persistSubtitlePreference?: boolean }
 
 export type PlaybackQueueOperation =
   | { type: 'clear' }

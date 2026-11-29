@@ -15,6 +15,8 @@ use App\Session\Domain\Model\ListeningSession\ListeningSession;
 use App\Session\Domain\Model\Playback\PlaybackTransfer;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -25,13 +27,15 @@ use InvalidArgumentException;
 final readonly class PlaybackCoordinator implements PlaybackCoordinationInterface
 {
     /** Controls that can start playback on the runner that executes them. */
-    private const array STARTING_CONTROLS = ['play', 'load', 'seek', 'advance'];
+    private const array STARTING_CONTROLS = ['play', 'load', 'seek', 'advance', 'subtitle'];
 
     public function __construct(
         private PlaybackStoreInterface $store,
         private TransactionPortInterface $transactions,
         private PlaybackMediaAccessInterface $mediaAccess,
         private ?EpisodeAdvance $episodeAdvance = null,
+        private ?VideoSubtitleInventoryPort $subtitles = null,
+        private ?MediaReadScopeProviderInterface $scopes = null,
     ) {}
 
     public function execute(Uuid $userId, PlaybackOperation $operation, #[\SensitiveParameter] array $input, ?string $endpointCapability = null): array
@@ -97,6 +101,9 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         throw new ConflictException('The destination is unavailable.');
                     }
                     PlaybackTransferMedia::authorize($session, $target['capabilities'], $this->mediaAccess);
+                    if ($session->media()?->selectedSubtitleKey !== null) {
+                        $this->subtitleMedia($userId, $session->media());
+                    }
 
                     $sourceId = $session->activeIncarnationId()?->toString();
                     if ($sourceId !== null) {
@@ -158,7 +165,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     }
                     $this->expectRevision($session, $input, $refusalDetails);
                     $action = $input['action'] ?? null;
-                    if (!in_array($action, ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue'], true)) {
+                    if (!in_array($action, ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'subtitle'], true)) {
                         throw new InvalidArgumentException('Invalid playback action.');
                     }
                     $pending = $this->store->pendingControl($session->getId()->toString());
@@ -175,10 +182,19 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         // The control is then retained without a runner, as for a session nobody plays.
                         $this->releaseGoneRunner($session, $transfer);
                     }
+                    $selectedMedia = isset($input['media']) ? PlaybackMedia::fromInput($input['media']) : null;
+                    if ($selectedMedia?->selectedSubtitleKey !== null) {
+                        $selectedMedia = $this->subtitleMedia($userId, $selectedMedia);
+                    }
+                    if ($action === 'subtitle') {
+                        if ($selectedMedia === null || !$selectedMedia->matches($session->media()) || $selectedMedia->viewing?->toArray() !== $session->media()?->viewing?->toArray()) {
+                            throw new ConflictException('The video subtitle target has changed.');
+                        }
+                    }
                     $previousQueue = $session->getQueue();
                     $session->control(
                         $action,
-                        isset($input['media']) ? PlaybackMedia::fromInput($input['media']) : null,
+                        $selectedMedia,
                         $input['queue'] ?? null,
                         $input['currentTrackIndex'] ?? null,
                         array_key_exists('position', $input) ? $this->position($input) : null,
@@ -214,13 +230,15 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                             $action,
                             PlaybackRequestIdentity::digest($operation, $input),
                             $requestId,
-                            $action === 'volume' ? ['volume' => $this->volume($input)] : [],
+                            $action === 'volume' ? ['volume' => $this->volume($input)]
+                                : ($action === 'subtitle' ? ['persistSubtitlePreference' => $input['persistSubtitlePreference'] ?? true] : []),
                         );
                     } else {
                         if ($action === 'volume') {
                             throw new ConflictException('No active destination supports volume control.');
                         }
-                        $this->enqueue($session, $requestId, $requestId, null, $action, PlaybackRequestIdentity::digest($operation, $input), $requestId);
+                        $this->enqueue($session, $requestId, $requestId, null, $action, PlaybackRequestIdentity::digest($operation, $input), $requestId,
+                            $action === 'subtitle' ? ['persistSubtitlePreference' => $input['persistSubtitlePreference'] ?? true] : []);
                     }
                     break;
                 case PlaybackOperation::Advance:
@@ -832,7 +850,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             return;
         }
         $expected = match ($command['type']) {
-            'play' => 'playing','pause' => 'paused','stop' => 'stopped','seek','load','volume','queue' => 'applied', default => null,
+            'play' => 'playing','pause' => 'paused','stop' => 'stopped','seek','load','volume','queue','subtitle' => 'applied', default => null,
         };
         if ($outcome !== $expected && $outcome !== 'rejected') {
             throw new ConflictException('Unexpected command acknowledgement.');
@@ -889,7 +907,8 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             'attempt_id' => $attemptId, 'request_id' => $requestId, 'request_digest' => $requestDigest, 'incarnation_id' => $incarnationId, 'epoch' => $endpoint === null ? null : (int) $endpoint['epoch'],
             'revision' => $session->revision(), 'type' => $type,
             'payload' => $extra + ['media' => $session->media()?->toArray(), 'queue' => $session->getQueue(), 'currentTrackIndex' => (int) $session->getCurrentTrackIndex(),
-                'position' => (float) $session->getPosition(), 'desiredState' => $session->desiredState()->value]]);
+                'position' => (float) $session->getPosition(), 'desiredState' => $session->desiredState()->value,
+                'subtitleRendererSupported' => $endpoint !== null && in_array('subtitle-rendering', $endpoint['capabilities'] ?? [], true)]]);
     }
 
     /** @param array<string,mixed> $transfer */
@@ -906,6 +925,36 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         if (!isset($input['expectedRevision']) || !is_int($input['expectedRevision']) || $input['expectedRevision'] !== (int) $session->revision()) {
             throw new ConflictException('Playback revision conflict.', $refusalDetails);
         }
+    }
+
+    private function subtitleMedia(Uuid $owner, PlaybackMedia $media): PlaybackMedia
+    {
+        if ($media->selectedSubtitleKey === null) {
+            return $media;
+        }
+        if ($media->kind !== 'video') {
+            throw new InvalidArgumentException('Only video playback may select subtitles.');
+        }
+        $this->mediaAccess->assertVideoAccess($owner, $media->publicId);
+        if ($media->selectedSubtitleKey === 'off') {
+            return $media;
+        }
+        $scope = $this->scopes?->forUser($owner)->getLibraries();
+        $asset = $scope === null ? null : $this->subtitles?->resolve($media->publicId, $scope, $media->selectedSubtitleKey);
+        if ($asset === null || $asset->sourceKind === 'font') {
+            throw new ConflictException('The selected subtitle is unavailable.');
+        }
+        if ($media->selectedSubtitleRevision !== null && $media->selectedSubtitleRevision !== $asset->revision) {
+            throw new ConflictException('The selected subtitle source changed.');
+        }
+        return new PlaybackMedia(
+            $media->kind,
+            $media->publicId,
+            $media->viewing,
+            $media->selectedSubtitleKey,
+            $asset->revision,
+            $media->subtitleOffsetMs,
+        );
     }
 
     private function assertPlayable(Uuid $owner, PlaybackMedia $media): void

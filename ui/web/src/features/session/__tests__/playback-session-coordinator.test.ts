@@ -464,6 +464,34 @@ describe('browser playback coordination', () => {
     await skip
   })
 
+  it('sends a matching subtitle selection under the current revision without local guards', async () => {
+    const media = { kind: 'video' as const, publicId: 'current-video' }
+    const h = controlledServer({ media })
+    const selected = requestPlayback({
+      action: 'subtitle', media: { ...media, selectedSubtitleKey: 's2', subtitleOffsetMs: 600 },
+      persistSubtitlePreference: false,
+      expected: { videoId: media.publicId, viewing: null, destinationId: endpoint.destinationId, incarnationId: endpoint.incarnationId }
+    })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toMatchObject({
+      action: 'subtitle', expectedRevision: 1,
+      media: { ...media, selectedSubtitleKey: 's2', subtitleOffsetMs: 600 }, persistSubtitlePreference: false
+    })
+    expect(h.requests[0].payload).not.toHaveProperty('expected')
+    h.settle(0)
+    h.publish()
+    await selected
+  })
+
+  it('refuses a subtitle gesture captured for another video', async () => {
+    const h = controlledServer({ media: { kind: 'video', publicId: 'current-video' } })
+    await expect(requestPlayback({
+      action: 'subtitle', media: { kind: 'video', publicId: 'departed-video', selectedSubtitleKey: 'off' },
+      expected: { videoId: 'departed-video', viewing: null, destinationId: endpoint.destinationId, incarnationId: endpoint.incarnationId }
+    })).rejects.toThrow('subtitle target has changed')
+    expect(h.requests).toHaveLength(0)
+  })
+
   it('sends a matching intro seek as an ordinary server seek without client guard fields', async () => {
     const media = { kind: 'video' as const, publicId: 'old-video' }
     const h = controlledServer({ media })

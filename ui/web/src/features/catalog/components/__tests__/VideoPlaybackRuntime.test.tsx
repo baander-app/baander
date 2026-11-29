@@ -88,6 +88,7 @@ vi.mock('../../hooks/useBaanderPlayer', () => ({
     return {
       execution,
       presentationCommands,
+      selectSubtitle: presentationCommands.setSubtitle,
       ...playerState
     }
   }
@@ -667,12 +668,60 @@ describe('VideoPlaybackRuntime', () => {
     ])
   })
 
+  it('routes an explicit subtitle choice through the current session identity', async () => {
+    await run('prepare', 0, 'paused')
+    const commands = useVideoPresentation.getState().commands!
+    commands.setSubtitle('s2')
+    expect(request).toHaveBeenCalledWith({
+      action: 'subtitle',
+      media: { kind: 'video', publicId: 'video-1', selectedSubtitleKey: 's2', selectedSubtitleRevision: undefined, subtitleOffsetMs: 0 },
+      persistSubtitlePreference: true,
+      expected: { videoId: 'video-1', viewing: null, destinationId: 'destination', incarnationId: 'local' }
+    })
+    expect(presentationCommands.setSubtitle).not.toHaveBeenCalled()
+  })
+
+  it('applies target rendering capability before preparing a handed-off video', async () => {
+    const next = command('prepare', 0, 'paused')
+    next.payload.media = { kind: 'video', publicId: 'video-1', selectedSubtitleKey: 's2' }
+    next.payload.subtitleRendererSupported = false
+    await act(async () => {
+      render(<VideoPlaybackRuntime />)
+    })
+    const signal = AbortSignal.timeout(2000)
+    await act(async () => {
+      await adapters[0].execute(next, signal)
+    })
+    expect(presentationCommands.setSubtitle).toHaveBeenCalledWith('s2', false, false, 0, signal)
+    expect(presentationCommands.setSubtitle.mock.invocationCallOrder[0]).toBeLessThan(execution.prepare.mock.invocationCallOrder[0])
+  })
+
+  it('uses the receiver command signal while its selected subtitle is still preparing', async () => {
+    const next = command('prepare', 0, 'paused')
+    next.payload.media = { kind: 'video', publicId: 'video-1', selectedSubtitleKey: 's2' }
+    next.payload.subtitleRendererSupported = false
+    const controller = new AbortController()
+    presentationCommands.setSubtitle.mockImplementationOnce((...args: unknown[]) => new Promise<void>((_resolve, reject) => {
+      const signal = args[4] as AbortSignal
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }))
+    await act(async () => { render(<VideoPlaybackRuntime />) })
+    const preparation = adapters[0].prepare(next.payload, controller.signal)
+    const rejected = expect(preparation).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(presentationCommands.setSubtitle).toHaveBeenCalled())
+    expect(execution.prepare).not.toHaveBeenCalled()
+    controller.abort()
+    await rejected
+    expect(presentationCommands.setSubtitle).toHaveBeenCalledExactlyOnceWith('s2', false, false, 0, controller.signal)
+    expect(execution.prepare).not.toHaveBeenCalled()
+  })
+
   it('fences previously published presentation commands after local ownership changes', async () => {
     await run('prepare', 0, 'paused')
     const commands = useVideoPresentation.getState().commands!
     expect(commands).not.toBeNull()
     commands.setSubtitleOffset(100)
-    expect(presentationCommands.setSubtitleOffset).toHaveBeenCalledWith(100)
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ action: 'subtitle', persistSubtitlePreference: false, media: expect.objectContaining({ subtitleOffsetMs: 100 }) }))
     session.snapshot!.activeIncarnationId = 'remote'
     expect(() => commands.setSubtitleOffset(200)).toThrow(
       'local video destination'

@@ -44,7 +44,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
 {
     /** True while the incarnation's registration holds: neither lapsed nor retired. */
     private const string AVAILABLE = 'CASE WHEN i.expiresAt > CURRENT_TIMESTAMP() AND i.retiredAt IS NULL THEN true ELSE false END';
-    private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'advance'";
+    private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'advance', 'subtitle'";
     /** Seconds a command or a transfer step waits for its answer. */
     private const int COMMAND_LIFETIME = 20;
     /** Seconds a registration holds after the runner last reported. */
@@ -220,7 +220,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             throw new \InvalidArgumentException('Endpoint name must contain 1 to 128 characters.');
         }
         $capabilities = $input['capabilities'] ?? ['song', 'video'];
-        if (!is_array($capabilities) || !array_is_list($capabilities) || array_intersect($capabilities, ['song', 'video']) === [] || array_filter($capabilities, static fn(mixed $kind): bool => !is_string($kind)) !== [] || array_diff($capabilities, ['song', 'video', 'volume']) !== []) {
+        if (!is_array($capabilities) || !array_is_list($capabilities) || array_intersect($capabilities, ['song', 'video']) === [] || array_filter($capabilities, static fn(mixed $kind): bool => !is_string($kind)) !== [] || array_diff($capabilities, ['song', 'video', 'volume', 'subtitle-rendering']) !== []) {
             throw new \InvalidArgumentException('Endpoint capabilities require song or video and may include volume.');
         }
         $now = new \DateTimeImmutable($device['now']);

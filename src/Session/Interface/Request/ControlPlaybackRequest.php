@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         'expectedRevision' => new OA\Schema(type: 'integer', minimum: 0),
         'action' => new OA\Schema(
             type: 'string',
-            enum: ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue'],
+            enum: ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'subtitle'],
         ),
         'position' => new OA\Schema(
             type: 'number',
@@ -64,6 +64,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             maximum: 1,
             default: null,
         ),
+        'persistSubtitlePreference' => new OA\Schema(type: 'boolean', nullable: true, default: null),
         'incarnationId' => new OA\Schema(
             type: 'string',
             nullable: true,
@@ -86,7 +87,7 @@ final readonly class ControlPlaybackRequest
         public string $requestId,
         #[Assert\PositiveOrZero]
         public int $expectedRevision,
-        #[Assert\Choice(choices: ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue'])]
+        #[Assert\Choice(choices: ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'subtitle'])]
         public string $action,
         #[Assert\PositiveOrZero]
         public ?float $position = null,
@@ -104,6 +105,7 @@ final readonly class ControlPlaybackRequest
         public ?float $volume = null,
         #[Assert\Uuid]
         public ?string $incarnationId = null,
+        public ?bool $persistSubtitlePreference = null,
     ) {}
 
     /** @return array<string,mixed> */

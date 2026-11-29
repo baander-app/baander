@@ -8,6 +8,7 @@ use App\Session\Interface\Request\ControlPlaybackRequest;
 use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Validation;
+use App\Shared\Domain\Model\PublicId;
 
 final class ControlPlaybackDeliveryRequestTest extends TestCase
 {
@@ -22,4 +23,20 @@ final class ControlPlaybackDeliveryRequestTest extends TestCase
         self::assertArrayNotHasKey('incarnationId', new ControlPlaybackRequest($requestId, 5, 'pause')->toArray());
         self::assertCount(1, $validator->validate(new ControlPlaybackRequest($requestId, 5, 'pause', incarnationId: 'invalid')));
     }
+    public function testSubtitleSelectionAllowsCurrentTrackIdentityButRejectsPaths(): void
+    {
+        $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+        $video = new PublicId()->toString();
+        foreach (['off', 's2', 'x' . str_repeat('a', 64)] as $key) {
+            $request = new ControlPlaybackRequest(new Uuid()->toString(), 5, 'subtitle', media: [
+                'kind' => 'video', 'publicId' => $video, 'selectedSubtitleKey' => $key,
+            ]);
+            self::assertCount(0, $validator->validate($request));
+        }
+        $invalid = new ControlPlaybackRequest(new Uuid()->toString(), 5, 'subtitle', media: [
+            'kind' => 'video', 'publicId' => $video, 'selectedSubtitleKey' => '../captions.srt',
+        ]);
+        self::assertCount(1, $validator->validate($invalid));
+    }
+
 }

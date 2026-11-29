@@ -29,6 +29,8 @@ export function VideoPlaybackRuntime() {
   const containerRef = useRef(host)
   const parkingRef = useRef<HTMLDivElement>(null)
   const mountedVideo = useRef('')
+  const resolvedSubtitle = useRef<{ videoId: string; key: string } | null>(null)
+  const syncingSubtitle = useRef(false)
   const internalAdvance = useRef<{ generation: string; revision: number } | null>(null)
   const { snapshot, endpoint, connected } = usePlaybackSession()
   const session = useRef({ snapshot, endpoint })
@@ -74,6 +76,22 @@ export function VideoPlaybackRuntime() {
       current.media.publicId === mountedVideo.current
     )
   }, [])
+  const selectSessionSubtitle = useCallback((id: string, persistSubtitlePreference = true, subtitleOffsetMs?: number) => {
+    const { snapshot: current, endpoint: local } = session.current
+    if (!current || !local || current.transfer || current.activeIncarnationId !== local.incarnationId ||
+      current.media?.kind !== 'video' || current.media.publicId !== mountedVideo.current) {
+      return persistSubtitlePreference
+        ? Promise.reject(new Error('The video subtitle target has changed.'))
+        : Promise.resolve()
+    }
+    return requestPlayback({
+      action: 'subtitle',
+      media: { ...current.media, selectedSubtitleKey: id, selectedSubtitleRevision: undefined, subtitleOffsetMs: subtitleOffsetMs ?? current.media.subtitleOffsetMs ?? 0 },
+      persistSubtitlePreference,
+      expected: { videoId: current.media.publicId, viewing: current.media.viewing ?? null,
+        destinationId: current.activeDestinationId, incarnationId: local.incarnationId }
+    })
+  }, [])
   const titleKind = viewing?.titleKind
   const titleId = viewing?.titleId
   const canRecordViewing = useCallback(() => {
@@ -105,14 +123,30 @@ export function VideoPlaybackRuntime() {
   }, [tickViewing, videoId])
   const player = useBaanderPlayer({
     videoId,
+    episodeId: viewing?.titleKind === 'episode' ? viewing.titleId : undefined,
     containerRef,
     coordinated: true,
     onCompleted: pauseSessionAtEnd,
     onViewingTick: reportViewingTick,
     onViewingAction: reports.action,
-    canControlPresentation
+    canControlPresentation,
+    onSubtitleSelection: (id, persist) => {
+      if (!persist) resolvedSubtitle.current = { videoId, key: id }
+      selectSessionSubtitle(id, persist).catch(useVideoPresentation.getState().reportError)
+    }
   })
-  const { execution, presentationCommands } = player
+  const { execution, presentationCommands, selectSubtitle } = player
+  useEffect(() => {
+    const resolved = resolvedSubtitle.current
+    if (!resolved || resolved.videoId !== videoId || syncingSubtitle.current || !snapshot || !endpoint ||
+      snapshot.transfer || snapshot.activeIncarnationId !== endpoint.incarnationId ||
+      snapshot.media?.kind !== 'video' || snapshot.media.publicId !== videoId ||
+      snapshot.media.selectedSubtitleKey !== undefined && snapshot.media.selectedSubtitleKey !== null) return
+    syncingSubtitle.current = true
+    selectSessionSubtitle(resolved.key, false)
+      .catch(useVideoPresentation.getState().reportError)
+      .finally(() => { syncingSubtitle.current = false })
+  }, [snapshot, endpoint, videoId, selectSessionSubtitle])
   const episodeId = viewing?.titleKind === 'episode' ? viewing.titleId : undefined
   const intros = useVideoIntroSegments(videoId, episodeId)
   const autoSkip = useUserSetting(AUTO_SKIP_INTRO_KEY)
@@ -258,9 +292,17 @@ export function VideoPlaybackRuntime() {
             },
             setSubtitle: (
               id: Parameters<typeof presentationCommands.setSubtitle>[0]
-            ) => currentCommands().setSubtitle(id),
-            setSubtitleOffset: (ms: number) =>
-              currentCommands().setSubtitleOffset(ms),
+            ) => {
+              currentCommands()
+              selectSessionSubtitle(id).catch(useVideoPresentation.getState().reportError)
+            },
+            setSubtitleAppearance: (size: 'small' | 'normal' | 'large', background: boolean) =>
+              currentCommands().setSubtitleAppearance?.(size, background),
+            setSubtitleOffset: (ms: number) => {
+              currentCommands()
+              const key = session.current.snapshot?.media?.selectedSubtitleKey ?? player.settings?.subtitle ?? 'off'
+              selectSessionSubtitle(key, false, ms).catch(useVideoPresentation.getState().reportError)
+            },
             setAudio: async (index: number | null, offsetMs: number) => {
               await currentCommands().setAudio(index, offsetMs)
               if (!ownsPresentation()) {
@@ -282,7 +324,7 @@ export function VideoPlaybackRuntime() {
           .publish({ commands: null, controlsAvailable: false })
       }
     }
-  }, [videoId, snapshot, endpoint, presentationCommands])
+  }, [videoId, snapshot, endpoint, presentationCommands, selectSessionSubtitle, player.settings?.subtitle])
 
   useEffect(() => {
     let stoppedObservation: PlaybackObservation | null = null
@@ -309,6 +351,10 @@ export function VideoPlaybackRuntime() {
       }
       // The player decides how to reach the cursor: a newer target supersedes a restore it is still
       // waiting for, and playing from the source end starts again at zero.
+      if (payload.media.selectedSubtitleKey !== undefined && payload.media.selectedSubtitleKey !== null) {
+        await selectSubtitle(payload.media.selectedSubtitleKey, false, payload.subtitleRendererSupported, payload.media.subtitleOffsetMs ?? 0, signal)
+        signal.throwIfAborted()
+      }
       await execution.prepare(
         payload.position,
         payload.desiredState === 'playing',
@@ -350,6 +396,7 @@ export function VideoPlaybackRuntime() {
     const adapter: PlaybackExecutionAdapter = {
       kind: 'video',
       supportsVolume: true,
+      supportsSubtitles: true,
       prepare,
       localRecovery: execution.localRecovery,
       observe: () => stoppedObservation ?? execution.observe(),
@@ -359,6 +406,13 @@ export function VideoPlaybackRuntime() {
       },
       execute: async (command, signal) => {
         const { type, payload } = command
+        if (type === 'subtitle') {
+          if (payload.media?.kind !== 'video' || payload.media.publicId !== mountedVideo.current ||
+            !payload.media.selectedSubtitleKey) throw new Error('The video subtitle target has changed.')
+          await selectSubtitle(payload.media.selectedSubtitleKey, payload.persistSubtitlePreference ?? true, payload.subtitleRendererSupported, payload.media.subtitleOffsetMs ?? 0, signal)
+          signal.throwIfAborted()
+          return execution.observe()
+        }
         if (type === 'observe' || type === 'queue')
           return stoppedObservation ?? execution.observe()
         if (type === 'quiesce') return execution.quiesce(signal)
@@ -441,7 +495,7 @@ export function VideoPlaybackRuntime() {
       }
     }
     return registerPlaybackAdapter(adapter)
-  }, [execution, flushViewing])
+  }, [execution, flushViewing, selectSubtitle])
 
   return (
     <>

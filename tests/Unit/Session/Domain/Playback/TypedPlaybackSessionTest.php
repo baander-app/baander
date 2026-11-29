@@ -81,4 +81,32 @@ final class TypedPlaybackSessionTest extends TestCase
         self::assertSame(42.5, $session->getPosition());
     }
 
+    public function testSubtitleSelectionPersistsForTheSameVideoAndClearsForAnotherFile(): void
+    {
+        $session = ListeningSession::create(new Uuid(), [], 0, 0.0);
+        $video = new PublicId();
+        $selected = new PlaybackMedia('video', $video, selectedSubtitleKey: 's2', selectedSubtitleRevision: 'revision');
+        $session->control('load', $selected, null, null, 42.0, PlaybackState::Paused);
+        $restored = PlaybackMedia::fromArray($session->media()->toArray());
+        self::assertSame('s2', $restored->selectedSubtitleKey);
+        self::assertSame('revision', $restored->selectedSubtitleRevision);
+        $session->control('load', new PlaybackMedia('video', $video), null, null, null, null);
+        self::assertSame('s2', $session->media()->selectedSubtitleKey);
+        $session->control('load', new PlaybackMedia('video', new PublicId()), null, null, null, null);
+        self::assertNull($session->media()->selectedSubtitleKey);
+    }
+
+    public function testSubtitleControlCannotChangePlaybackOrTargetAnotherVideo(): void
+    {
+        $session = ListeningSession::create(new Uuid(), [], 0, 0.0);
+        $video = new PublicId();
+        $session->control('load', new PlaybackMedia('video', $video), null, null, 42.0, PlaybackState::Playing);
+        $session->control('subtitle', new PlaybackMedia('video', $video, selectedSubtitleKey: 'off'), null, null, null, null);
+        self::assertSame(42.0, $session->getPosition());
+        self::assertSame(PlaybackState::Playing, $session->desiredState());
+        self::assertSame('off', $session->media()->selectedSubtitleKey);
+        $this->expectException(InvalidArgumentException::class);
+        $session->control('subtitle', new PlaybackMedia('video', new PublicId(), selectedSubtitleKey: 'off'), null, null, null, null);
+    }
+
 }

@@ -20,7 +20,7 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(
                 type: 'string',
-                enum: ['song', 'video', 'volume'],
+                enum: ['song', 'video', 'volume', 'subtitle-rendering'],
             ),
         ),
         'incarnationId' => new OA\Schema(
