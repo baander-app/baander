@@ -573,6 +573,11 @@ unavailable; ordinary playback remains. A first reload failed to resume despite
 correct duration; the instrumented reload/tab-close/crash rerun passed but did not
 explain the intermittent failure.
 
+## Equalizer profiles and output assignments
+
+- [ ] Extend the account's named EQ profiles with complete, versioned processing settings, per-device output assignments, live application of saved edits, and profile import and export. The [implementation plan](docs/plans/2026-11-29-1700-feat-equalizer-profiles-and-output-assignments-plan.md) covers first-load recovery and cross-device playback in eight units.
+- Planning checkpoint, 2026-11-29. Six document reviewers returned no findings. The plan preserves the twelve requirements and seven acceptance examples. The [profile API](src/UserPreference/Interface/Controller/EqDeviceProfileController.php), [web selector](ui/web/src/features/equalizer/components/ProfileSelector.tsx) and [parametric editor](ui/web/src/features/equalizer/components/PEQPanel.tsx) establish the baseline. Implementation, CI and physical output restoration remain open.
+
 ## Bånder Audio Core in the server transcoder
 
 - Decide public distribution of `ffmpeg-baander-static`: fdk-aac requires

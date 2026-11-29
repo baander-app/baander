@@ -26,6 +26,14 @@ An optional client-defined identity for the audio output associated with an equa
 
 It does not refer to the persisted browser device resource. The profile itself has a public ID.
 
+### EQ profile
+
+A named set of audio processing settings that belongs to a listener's account. The same profile can supply the settings for headphones or speakers on several playback devices.
+
+### Output assignment
+
+The association between one audio output on one playback device and the listener's chosen EQ profile. Two playback devices can give their outputs the same name and assign different profiles to them.
+
 ### OAuth client identifier
 
 The registered OAuth client's public ID, used in authorization requests, administration and access-token claims.
