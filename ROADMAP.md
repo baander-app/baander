@@ -786,6 +786,8 @@ versioned profile requests rejected with a reason, remains needed.
 
 ## Playback investigation and evidence limits
 
+The [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playback-and-qualification-plan.md) was reviewed on 2026-11-29. Its nine implementation units cover all twelve confirmed requirements. Browser qualification requires caption-menu selection and timed, visible output on HLS and DASH. Receiver fallback requires physical AirPlay, Chromecast and DLNA playback. Both checkpoints remain open.
+
 A lost admission response can strand an allocated producer without a browser
 session ID. Reconcile by Playback client-session identity; cancellation must target
 the former admission and preserve a successor. See

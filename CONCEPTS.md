@@ -844,6 +844,10 @@ The stable identity of a source subtitle track derived from its position among a
 
 Language, title and dispositions describe the track and do not identify it; two tracks may share a language.
 
+### Series subtitle choice
+
+In the [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playback-and-qualification-plan.md), a member’s saved choice for one series is Off or a track described by its language and characteristics, such as English SDH. Each episode resolves that choice against its own tracks. A temporary substitution leaves the saved choice intact.
+
 ## Asynchronous execution
 
 ### Asynchronous workload catalog
