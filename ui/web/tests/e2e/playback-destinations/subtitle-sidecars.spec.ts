@@ -15,7 +15,7 @@ interface Track {
   isSdh: boolean
 }
 
-test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async ({ browser, baseURL }, testInfo) => {
+test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks @firefox', async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(180_000)
   if (!baseURL) throw new Error('An explicit isolated preview URL is required.')
   const fixture = FixtureClient.start('tests/Fixtures/Playback/video-fixture.php')
