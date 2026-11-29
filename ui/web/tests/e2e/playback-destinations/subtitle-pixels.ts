@@ -5,7 +5,7 @@ export interface SubtitlePixels {
   total: number
   authoredMaskOverlap: number
   bitmapMaskOverlap: number
-  tints: { yellow: number; green: number; white: number; cyan: number }
+  tints: { yellow: number; green: number; white: number; cyan: number; orange: number }
   bounds: { x: number; y: number; width: number; height: number } | null
 }
 
@@ -50,7 +50,7 @@ export async function compareSubtitleFrames(
       throw new Error('Subtitle comparison requires the same viewport.')
     }
     let changed = 0, left = a.width, top = a.height, right = -1, bottom = -1
-    const tints = { yellow: 0, green: 0, white: 0, cyan: 0 }
+    const tints = { yellow: 0, green: 0, white: 0, cyan: 0, orange: 0 }
     const masks = { authored: { intersection: 0, union: 0 }, bitmap: { intersection: 0, union: 0 } }
     // Ignore the frame perimeter; the screenshot hides only the playback chrome.
     for (let y = Math.ceil(a.height * 0.1); y < a.height; y++) {
@@ -72,6 +72,7 @@ export async function compareSubtitleFrames(
         if (red < 100 && green > 180 && blue < 100) tints.green++
         if (red > 180 && green > 180 && blue > 180) tints.white++
         if (red < 100 && green > 180 && blue > 180) tints.cyan++
+        if (red > 180 && green > 80 && green < 180 && blue < 100) tints.orange++
         changed++
         left = Math.min(left, x); right = Math.max(right, x)
         top = Math.min(top, y); bottom = Math.max(bottom, y)

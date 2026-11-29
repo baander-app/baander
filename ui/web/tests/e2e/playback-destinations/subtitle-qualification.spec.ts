@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
+import { authenticatedGet, FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
 import { captureSubtitleFrame, compareSubtitleFrames } from './subtitle-pixels'
 
 interface VideoCost { jobs: { id: string; video_operation: string | null; selected_subtitle_key: string | null; generation: number | null; session_public_id: string | null }[] }
 
 interface SubtitleManifest extends FixtureManifest {
   movie: { publicId: string }
+  video: { publicId: string }
   subtitles: { cueWindows: number[][] }
 }
 
@@ -32,10 +33,18 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       const deliveryRequests: unknown[] = []
       const deliveryDecisions: { kind: string; selectedSubtitleKey?: string | null; subtitleDelivery?: string }[] = []
       const selectedAssets: string[] = []
+      const controlRequests: unknown[] = []
       const responseReads = new Set<Promise<void>>()
+      const browserErrors: string[] = []
+      page.on('pageerror', error => browserErrors.push(error.message))
+      page.on('console', message => { if (message.type() === 'error') browserErrors.push(message.text()) })
+      page.on('response', response => {
+        if (response.status() >= 400) browserErrors.push(`${response.status()} ${new URL(response.url()).pathname}`)
+      })
       const costs: { phase: string; inspection: VideoCost }[] = []
       page.on('request', request => {
         const path = new URL(request.url()).pathname
+        if (request.method() === 'POST' && /\/api\/session\//.test(path)) controlRequests.push({ path, body: request.postDataJSON() })
         if (path === '/api/stream/delivery') deliveryRequests.push(request.postDataJSON())
         if (/\/subtitle-assets\/[^/]+\/sign$/.test(path)) selectedAssets.push(path.split('/').at(-2)!)
       })
@@ -73,6 +82,10 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         expect(manifest.subtitles.cueWindows).toEqual([[1, 3], [5, 7]])
         await login(page, manifest.users[0]!)
         await page.goto(`/movies/${manifest.movie.publicId}`)
+        const movie = await authenticatedGet<{ data: { videos: { publicId: string }[]; defaultVideoPublicId: string | null } }>(page, `/api/movies/${manifest.movie.publicId}`)
+        await testInfo.attach('movie-availability', { body: JSON.stringify(movie), contentType: 'application/json' })
+        expect(movie.data.defaultVideoPublicId).toBe(manifest.video.publicId)
+        expect(movie.data.videos.some(video => video.publicId === manifest.video.publicId)).toBe(true)
         await page.getByRole('heading', { name: `Owned playback movie ${run}`, exact: true })
           .locator('..').getByRole('button', { name: 'Play', exact: true }).click()
         const player = page.getByRole('dialog', { name: `Owned playback movie ${run}`, exact: true })
@@ -207,7 +220,11 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         failures.push(error)
       } finally {
         await Promise.all(responseReads)
+        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests }, null, 2), contentType: 'application/json' })
         await context.close().catch(error => failures.push(error))
+        await fixture.request({ op: 'inspect', run }).then(result => testInfo.attach('fixture-final-state', {
+          body: JSON.stringify(result.receipt, null, 2), contentType: 'application/json',
+        })).catch(error => failures.push(error))
         await fixture.request({ op: 'cleanup', run }).then(result => {
           expect(result.receipt.complete).toBe(true)
         }).catch(error => failures.push(error))

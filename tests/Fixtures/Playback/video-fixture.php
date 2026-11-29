@@ -121,13 +121,21 @@ final class PlaybackVideoFixture
             $manifest['subtitles'] = json_decode(
                 (string) file_get_contents($source . 'inventory.json'), true, flags: JSON_THROW_ON_ERROR,
             );
+            $manifest['subtitleSidecars'] = array_map(static fn (string $suffix): array => [
+                'id' => (string) new Uuid(), 'suffix' => $suffix,
+            ], ['en.srt', 'en.sdh.ass', 'en.forced.vtt']);
             $this->save($run, $manifest);
             if (!copy($source . 'qualification.' . $subtitleContainer, $manifest['video']['path'])) {
                 throw new RuntimeException('Cannot copy subtitle qualification media.');
             }
             foreach (['en.srt', 'en.sdh.ass', 'en.forced.vtt'] as $suffix) {
                 $sidecar = $mediaDirectory . '/owned.' . $suffix;
-                if (!copy($source . 'qualification.' . $suffix, $sidecar) || !chmod($sidecar, 0644)) {
+                $contents = file_get_contents($source . 'qualification.' . $suffix);
+                if (!is_string($contents)) {
+                    throw new RuntimeException('Cannot read subtitle qualification sidecar.');
+                }
+                $contents = str_replace(['NATIVE MARK', 'WEBVTT MARK', '&H0000FFFF'], ['SIDECAR SRT', 'SIDECAR VTT', '&H000080FF'], $contents);
+                if (file_put_contents($sidecar, $contents) !== strlen($contents) || !chmod($sidecar, 0644)) {
                     throw new RuntimeException('Cannot publish subtitle qualification sidecar.');
                 }
             }
@@ -209,6 +217,15 @@ final class PlaybackVideoFixture
                 'extension' => pathinfo($manifest['video']['path'], PATHINFO_EXTENSION),
                 'modified_at' => (int) filemtime($manifest['video']['path']), 'discovered_at' => $now,
             ]);
+            foreach ($manifest['subtitleSidecars'] ?? [] as $sidecar) {
+                $path = dirname($manifest['video']['path']) . '/owned.' . $sidecar['suffix'];
+                $this->connection->insert('library_file_index', [
+                    'id' => $sidecar['id'], 'library_id' => $manifest['library']['id'],
+                    'path' => $path, 'hash' => hash_file('xxh3', $path), 'size' => (int) filesize($path),
+                    'extension' => pathinfo($path, PATHINFO_EXTENSION),
+                    'modified_at' => (int) filemtime($path), 'discovered_at' => $now,
+                ]);
+            }
         });
         if ($directors) {
             $manifest = $this->seedDirectors($run, $manifest);
@@ -455,6 +472,14 @@ final class PlaybackVideoFixture
         return [
             'sampledAt' => (new DateTimeImmutable())->format(DateTimeInterface::RFC3339_EXTENDED),
             'sourceExists' => is_file($video['path']),
+            'catalogFiles' => $this->connection->fetchAllAssociative(<<<'SQL'
+SELECT v.public_id, v.path, v.hash AS video_hash, p.relative_path, p.library_id,
+       l.path AS library_path, i.hash AS index_hash, i.available
+FROM videos v JOIN video_placements p ON p.video_id = v.id
+JOIN libraries l ON l.id = p.library_id
+LEFT JOIN library_file_index i ON i.library_id = p.library_id AND i.path = v.path
+WHERE v.id = :video
+SQL, ['video' => $video['id']]),
             'jobs' => $this->connection->fetchAllAssociative(<<<'SQL'
 SELECT j.id, j.quality_tier_name, j.status, j.total_segments, j.completed_segments, j.fail_reason,
        j.presentation_selection->>'mode' AS video_operation,
@@ -535,6 +560,9 @@ SQL, ['video' => $videoId]);
                 );
                 if ($live > 0) {
                     throw new RuntimeException('An owned encoder reclaimed work during cleanup; manifest retained.');
+                }
+                foreach ($manifest['subtitleSidecars'] ?? [] as $sidecar) {
+                    $this->connection->delete('library_file_index', ['id' => $sidecar['id']]);
                 }
                 if (isset($manifest['videoIndexId'])) {
                     $this->connection->delete('library_file_index', ['id' => $manifest['videoIndexId']]);
