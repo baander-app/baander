@@ -168,6 +168,7 @@ export function stableRecovery(observation: RecoveryObservation, target: Recover
   let previous: RecoveryFrame | undefined
   let landed = false
   let sawSubtitle = target.subtitle !== true
+  const interruptions = observation.events.filter(({ name }) => name === 'waiting' || name === 'stalled')
   for (const frame of observation.frames) {
     const expectedSubtitle = target.subtitle === true
       && frame.sourceTime >= target.cueStart && frame.sourceTime < target.cueEnd
@@ -186,7 +187,10 @@ export function stableRecovery(observation: RecoveryObservation, target: Recover
       frame.at - previous.at > 500
       || Math.abs(frame.sourceTime - previous.sourceTime - (frame.at - previous.at) / 1000) > 0.25
     )
-    if (badFrame || discontinuous) first = undefined
+    const stableStartAt = first?.at ?? frame.at
+    if (badFrame || discontinuous || interruptions.some(({ at }) => at > stableStartAt && at <= frame.at)) {
+      first = undefined
+    }
     const latestPosition = target.continuing
       ? target.position + (frame.at - observation.startedAt) / 1000 + 0.25
       : target.position + 0.25

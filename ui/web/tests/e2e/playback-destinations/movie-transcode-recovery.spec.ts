@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 import { FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
 import { VideoDiagnostics } from './video-diagnostics'
 import {
@@ -26,6 +26,8 @@ interface SignedSource {
   ready?: boolean
   startTime?: number
   generation?: number
+  revision?: number
+  jobId?: string
   position?: number
   jobIds?: string[]
 }
@@ -87,17 +89,49 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
   const trials: object[] = []
   const signing: (SignedSource & { at: number })[] = []
   const responseReads = new Set<Promise<void>>()
+  const signingRequests = new WeakMap<Request, number>()
+  const sourceByJob = new Map<string, SignedSource>()
+  const videoPlaylists = new Map<string, { duration: number; complete: boolean }>()
+  let signingSequence = 0
+  let acceptedSigning = 0
   let currentSource: SignedSource = {}
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/stream/sign') {
+      signingRequests.set(request, ++signingSequence)
+    }
+  })
   page.on('response', response => {
-    if (!response.ok() || new URL(response.url()).pathname !== '/api/stream/sign') return
+    if (!response.ok()) return
+    const url = new URL(response.url())
+    const videoJob = url.pathname.match(/^\/api\/transcode\/([^/]+)\/tracks\/video\/media\.m3u8$/)?.[1]
+    const order = signingRequests.get(response.request())
+    if (videoJob === undefined && order === undefined) return
     const read = (async () => {
+      if (videoJob !== undefined) {
+        const playlist = await response.text()
+        const durations = Array.from(playlist.matchAll(/^#EXTINF:([0-9.]+),/gm), item => Number(item[1]))
+        if (durations.length > 0 && /^#EXT-X-MEDIA-SEQUENCE:[01]$/m.test(playlist)) {
+          videoPlaylists.set(`${videoJob}:${url.searchParams.get('generation')}`, {
+            duration: durations.reduce((total, value) => total + value, 0),
+            complete: playlist.includes('#EXT-X-ENDLIST'),
+          })
+        }
+        return
+      }
+      if (order === undefined) return
       const body = await response.json() as SignedSource & { data?: SignedSource }
       const state = body.data ?? body
-      currentSource = state
-      signing.push({
-        at: Date.now(), ready: state.ready, generation: state.generation,
+      if (order < acceptedSigning || typeof state.jobId !== 'string') return
+      const previous = sourceByJob.get(state.jobId)
+      if (previous && ((state.generation ?? 0) < (previous.generation ?? 0)
+        || (state.generation === previous.generation && (state.revision ?? 0) < (previous.revision ?? 0)))) return
+      acceptedSigning = order
+      currentSource = {
+        ready: state.ready, generation: state.generation, revision: state.revision, jobId: state.jobId,
         position: state.position, startTime: state.startTime, jobIds: state.jobIds,
-      })
+      }
+      sourceByJob.set(state.jobId, currentSource)
+      signing.push({ ...currentSource, at: Date.now() })
       if (signing.length > 500) signing.shift()
       if (state.ready && typeof state.startTime === 'number') {
         await page.evaluate(origin => {
@@ -151,11 +185,14 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
           probe.observation.committedPosition = video.currentTime + probe.origin
         }, { once: true, capture: true })
       }, event)
-      await action(commit)
-      const committed = await readRecoveryObservation(page)
-      if (committed.committedPosition === undefined) throw new Error('The control did not commit.')
-      if (expected.continuing) {
-        expected.position = committed.committedPosition
+      try {
+        await action(commit)
+        const committed = await readRecoveryObservation(page)
+        if (committed.committedPosition === undefined) throw new Error('The control did not commit.')
+        if (expected.continuing) expected.position = committed.committedPosition
+      } catch (error) {
+        trials.push({ name, expected, sourceBefore, result: null, outcome: 'action-failed' })
+        throw error
       }
       let result: ReturnType<typeof stableRecovery> = null
       try {
@@ -180,12 +217,15 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
       expect(observation.observationErrors).toEqual([])
       return result !== null
     }
-    const publishedEnd = await page.locator('video').evaluate((video, origin) => {
-      const buffered = (video as HTMLVideoElement).buffered
-      return origin + (buffered.length > 0 ? buffered.end(buffered.length - 1) : 0)
-    }, currentSource.startTime ?? 0)
+    const activePlaylist = () => videoPlaylists.get(`${currentSource.jobId}:${currentSource.generation}`)
+    await expect.poll(() => activePlaylist()?.complete, {
+      message: 'The current signed video playlist must still be growing.',
+    }).toBe(false)
+    const playlist = activePlaylist()!
+    const publishedEnd = (currentSource.startTime ?? 0) + playlist.duration
     await testInfo.attach('recovery-before-long-seek', {
-      body: JSON.stringify({ currentSource, publishedEnd }), contentType: 'application/json',
+      body: JSON.stringify({ currentSource, publishedEnd, transport: 'hls' }),
+      contentType: 'application/json',
     })
     expect(currentSource.jobIds?.length).toBeGreaterThan(0)
     expect(publishedEnd).toBeLessThan(manifest.recovery.seekTarget)
