@@ -2420,6 +2420,88 @@ describe('useBaanderPlayer sessions and source end', () => {
     }
   )
 
+  it.each([
+    { entry: 'direct', target: 120 },
+    { entry: 'execution', target: 120 },
+    { entry: 'direct', target: 0 },
+    { entry: 'execution', target: 0 },
+  ])(
+    'retains a $entry seek to $target while a quality replacement retires its session',
+    async ({ entry, target }) => {
+      const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+      state.time = 70
+      let retired!: () => void
+      vi.mocked(AXIOS_INSTANCE.delete).mockImplementationOnce(
+        () => new Promise((resolve) => {
+          retired = () => resolve({ data: {} })
+        })
+      )
+      let change!: Promise<void>
+      act(() => {
+        change = rendered.result.current.presentationCommands.setQuality('480p')
+      })
+      await waitFor(() => expect(retired).toBeDefined())
+      let seek: Promise<unknown> | undefined
+      act(() => {
+        if (entry === 'direct') rendered.result.current.seekTo(target)
+        else seek = execution.execute('seek', target, signal()).catch(error => error)
+      })
+      await waitFor(() => expect(execution.observe().position).toBe(target))
+      expect(seeks()).toEqual([])
+      await act(async () => retired())
+      await waitFor(() => expect(attachments()).toBe(2))
+      if (target > 0) expect(seeks()).toContain(target)
+      await act(async () => {
+        video.dispatchEvent(new Event('canplay'))
+        await change
+        if (seek) expect(await seek).not.toBeInstanceOf(Error)
+      })
+      expect(execution.observe().position).toBe(target)
+      expect(state.paused).toBe(true)
+      expect(rendered.result.current.settings.quality).toBe('480p')
+    }
+  )
+
+  it('retains a pause requested while the replacement signing is pending', async () => {
+    const { rendered, execution, state, video } = await mount({ seekable: 223.59 })
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    state.time = 70
+    const send = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    let signed!: () => void
+    let waiting = true
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, body?: unknown) => {
+      if (waiting && path === '/api/stream/sign') {
+        waiting = false
+        return new Promise(resolve => {
+          signed = () => resolve({ data: server })
+        })
+      }
+      return send(path, body)
+    })
+    let change!: Promise<void>
+    act(() => { change = rendered.result.current.presentationCommands.setQuality('480p') })
+    await waitFor(() => expect(signed).toBeDefined())
+    let paused = false
+    let pause!: Promise<unknown>
+    act(() => {
+      pause = execution.execute('pause', undefined, signal()).then(result => {
+        paused = true
+        return result
+      }).catch(error => error)
+    })
+    await waitFor(() => expect(paused).toBe(true))
+    await act(async () => signed())
+    await waitFor(() => expect(seeks()).toContain(70))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await change
+      expect(await pause).toMatchObject({ observedState: 'paused' })
+    })
+    expect(state.paused).toBe(true)
+    expect(server.status).toBe('paused')
+    expect(execution.observe().position).toBe(70)
+  })
+
   it('waits for group cancellation before admitting the latest merged selection', async () => {
     const { rendered, state, video } = await mount({ seekable: 223.59 })
     state.time = 70
@@ -2818,6 +2900,37 @@ describe('useBaanderPlayer sessions and source end', () => {
       language: 'en', title: 'Selected', isText: codec === 'ass', isDefault: false,
       isForced: false, isSdh: false
     }]
+  })
+
+  it('retains a pending subtitle choice when an independent quality change fails', async () => {
+    const { rendered, video } = await mount({ seekable: 223.59 })
+    subtitleInformation = subtitleInformationFor('hdmv_pgs_subtitle')
+    await act(async () => { rendered.rerender() })
+    let selected!: () => void
+    subtitleRuntime.select.mockImplementationOnce(() => new Promise<void>(resolve => {
+      selected = resolve
+    }))
+    let subtitle!: Promise<void>
+    act(() => {
+      subtitle = rendered.result.current.selectSubtitle('s3', false, false, 700)
+    })
+    await waitFor(() => expect(selected).toBeDefined())
+    vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(new Error('Quality unavailable.'))
+    await act(async () => {
+      await expect(rendered.result.current.presentationCommands.setQuality('480p'))
+        .rejects.toThrow('Quality unavailable.')
+    })
+    await act(async () => selected())
+    await waitFor(() => expect(signs.at(-1)).toMatchObject({
+      selectedSubtitleKey: 's3', subtitleOffsetMs: 700,
+    }))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await subtitle
+    })
+    expect(rendered.result.current.settings).toMatchObject({
+      quality: 'auto', subtitle: 's3', subtitleOffsetMs: 700,
+    })
   })
 
   it('saves an explicit series choice after successful renderer-failure burn-in fallback', async () => {

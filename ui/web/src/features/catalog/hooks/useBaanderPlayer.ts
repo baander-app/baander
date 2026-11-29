@@ -362,7 +362,7 @@ export function useBaanderPlayer({
         subtitleFailureRevision++
         subtitleRendererSupported = false
         subtitleRenderer.clear()
-        subtitleFallback = changePresentation({}, subtitleRequestSignal)
+        subtitleFallback = changePresentation({}, subtitleRequestSignal, subtitleSelectionRevision)
         subtitleFallback.catch((failure: unknown) => {
           if (failure instanceof DOMException && failure.name === 'AbortError') return
           setError(failure instanceof Error ? failure.message : String(failure))
@@ -1891,12 +1891,20 @@ export function useBaanderPlayer({
       if (
         !active() ||
         terminal ||
-        !snapshot ||
+        (!snapshot && !presentationRestore) ||
         !Number.isFinite(time) ||
         sourceDuration <= 0
       )
         return
       const position = Math.max(0, Math.min(sourceDuration, time))
+      if (!snapshot && presentationRestore) {
+        presentationRestore.position = position
+        if (restart) restart.position = position
+        sourceSeekPosition = position
+        setPendingSeekPosition(position)
+        return
+      }
+      if (!snapshot) return
       if (!snapshot.sessionId) {
         video.currentTime = position
         setCurrentTime(position)
@@ -1918,6 +1926,7 @@ export function useBaanderPlayer({
         return
       playbackStarted = true
       if (presentationRestore) presentationRestore.paused = false
+      if (restart) restart.paused = false
       if (canControlStatus() && desiredStatus() === 'paused') control('resume')
       if (attachmentReady) playVideo()
     }
@@ -1926,6 +1935,7 @@ export function useBaanderPlayer({
       executionPermitted = false
       playbackStarted = false
       if (presentationRestore) presentationRestore.paused = true
+      if (restart) restart.paused = true
       if (canControlStatus() && desiredStatus() === 'running') control('pause')
       video.pause()
     }
@@ -1994,10 +2004,9 @@ export function useBaanderPlayer({
         )
       }, signal)
     }
-    // Waits until a cursor can be named. A session takes one before any restore has settled, once
-    // its duration is known; that arrives with the first prepared snapshot.
+    // A replacement retains the source cursor while its new session is being admitted.
     const readyToSeek = async (signal: AbortSignal) => {
-      await waitFor(() => snapshot !== null, signal)
+      await waitFor(() => snapshot !== null || presentationRestore !== null, signal)
       // Without a transcode session the element is its own clock and has to be loaded first.
       if (snapshot?.sessionId === null) await ready(signal)
       else await waitFor(() => sourceDuration > 0, signal)
@@ -2122,8 +2131,9 @@ export function useBaanderPlayer({
         }
         // A seek names a new target, so it does not wait for a restore of the old one to settle;
         // it needs the session's duration, which arrives with the first prepared snapshot.
-        if (action !== 'seek') await ready(signal)
-        else await readyToSeek(signal)
+        if (action === 'seek') await readyToSeek(signal)
+        else if (!presentationRestore || (action !== 'play' && action !== 'pause'))
+          await ready(signal)
         const cancel = () => {
           executionEpoch++
           executionPermitted = false
@@ -2247,7 +2257,8 @@ export function useBaanderPlayer({
 
     const changePresentation = async (
       patch: Partial<AudioPresentation & { quality: QualityPreference }>,
-      requestSignal = abort.signal
+      requestSignal = abort.signal,
+      subtitleIntentRevision?: number
     ) => {
       requestSignal.throwIfAborted()
       assertPresentationAvailable()
@@ -2364,13 +2375,15 @@ export function useBaanderPlayer({
             requestedPresentation = { ...acceptedAudio, quality: acceptedQuality }
             audioSelection = acceptedAudio
             qualityPreference = acceptedQuality
-            subtitlePreference = acceptedSubtitle.preference
-            subtitleRendererSupported = acceptedSubtitle.rendererSupported
-            subtitleTimingOffset = acceptedSubtitle.offsetMs
-            subtitleSourceRevision = acceptedSubtitle.revision
-            subtitleRenderer.clear()
-            subtitleOffset.setOffset(subtitleTimingOffset)
-            subtitleRenderer.setClock(mediaStart, subtitleTimingOffset)
+            if (subtitleIntentRevision === subtitleSelectionRevision) {
+              subtitlePreference = acceptedSubtitle.preference
+              subtitleRendererSupported = acceptedSubtitle.rendererSupported
+              subtitleTimingOffset = acceptedSubtitle.offsetMs
+              subtitleSourceRevision = acceptedSubtitle.revision
+              subtitleRenderer.clear()
+              subtitleOffset.setOffset(subtitleTimingOffset)
+              subtitleRenderer.setClock(mediaStart, subtitleTimingOffset)
+            }
             const restore = presentationRestore
             if (restore && owned()) {
               const position = cursor()
@@ -2462,7 +2475,7 @@ export function useBaanderPlayer({
         if (failureRevision !== subtitleFailureRevision) {
           await subtitleFallback
         } else if (rebuildPresentation && (snapshot || pendingPresentationMutations > 0)) {
-          await changePresentation({}, requestSignal)
+          await changePresentation({}, requestSignal, selectionRevision)
         } else if (!snapshot && pendingRefreshes > 0) {
           delivery = null
           await refresh(true, undefined, requestSignal)
@@ -2556,7 +2569,8 @@ export function useBaanderPlayer({
         subtitleTimingOffset = ms
         if (subtitleRendererSupported) rememberSubtitle()
         if (!subtitleRendererSupported) {
-          changePresentation({}).catch((error: unknown) => setError(String(error)))
+          changePresentation({}, abort.signal, subtitleSelectionRevision)
+            .catch((error: unknown) => setError(String(error)))
         }
         subtitleRenderer.setClock(mediaStart, ms)
         setSettings((current) => ({ ...current, subtitleOffsetMs: ms }))
