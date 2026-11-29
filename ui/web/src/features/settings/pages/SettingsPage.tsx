@@ -10,6 +10,7 @@ import { PasskeyManagement } from '../components/PasskeyManagement';
 import { AccountManagement } from '../components/AccountManagement';
 import { AppearanceSection } from '../components/AppearanceSection';
 import { AutoSkipIntroSetting } from '../components/AutoSkipIntroSetting';
+import { SubtitleDefaults } from '../components/SubtitleDefaults';
 import { EpisodeAutoplaySetting } from '../components/EpisodeAutoplaySetting';
 import { EmailLanguageSetting } from '../components/EmailLanguageSetting';
 import { DeviceManagement } from '@/features/session/components/DeviceManagement';
@@ -152,6 +153,7 @@ export function SettingsPage() {
             <SectionTitle>Video</SectionTitle>
             <AutoSkipIntroSetting />
             <EpisodeAutoplaySetting />
+            <SubtitleDefaults />
           </Section>
 
           {/* Appearance Section */}

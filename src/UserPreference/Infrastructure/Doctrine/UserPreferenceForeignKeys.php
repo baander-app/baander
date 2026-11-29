@@ -20,10 +20,12 @@ final class UserPreferenceForeignKeys implements ForeignKeyDeclarationProviderIn
         'preference_history',
         'user_theme_moods',
         'user_settings',
+        'member_series_subtitle_preferences',
     ];
 
     public function foreignKeys(): iterable
     {
+        yield new ForeignKeyDeclaration('fk_member_series_subtitle_preferences_series_id', 'member_series_subtitle_preferences', 'series_id', 'tv_series', 'id', 'CASCADE');
         foreach (self::TABLES as $table) {
             yield new ForeignKeyDeclaration('fk_' . $table . '_user_id', $table, 'user_id', 'users', 'id', 'CASCADE');
         }

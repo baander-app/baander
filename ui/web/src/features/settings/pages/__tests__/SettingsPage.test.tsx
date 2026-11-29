@@ -107,7 +107,7 @@ describe('SettingsPage', () => {
     renderWithTheme(<SettingsPage />);
     // When normalization is off, the select should not be interactable
     // Verify the trigger element exists and has disabled attribute
-    const trigger = screen.getByRole('combobox');
+    const trigger = screen.getByRole('combobox', { name: 'Loudness target' });
     expect(trigger).toBeDisabled();
   });
 
