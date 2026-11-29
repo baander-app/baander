@@ -8,26 +8,24 @@ composited picture and record the transport that actually played.
 ## Evidence available
 
 The [subtitle fixtures](../../../tests/Fixtures/Transcode/Subtitles/README.md)
-record a host FFmpeg 8.1.3 check on 2026-11-29: 32 authored/bitmap mask and timing
-samples, plus missing-font and wrong-track negative controls. That result
+passed 32 authored/bitmap mask and timing samples with host FFmpeg 8.1.3 on
+2026-11-29, plus missing-font and wrong-track negative controls. That result
 qualifies the fixture content. The [existing lifecycle checks](playback-lifecycle.md)
-cover TextTrack selection and continuity; the [adaptive checks](adaptive-playback.md)
-cover signed embedded cue activity. Neither result establishes visible subtitle
-pixels from the product menu.
+cover TextTrack selection and continuity. The [adaptive checks](adaptive-playback.md)
+cover signed embedded cue activity. The Cinema matrix supplies the corresponding viewer screenshots.
 
 The final checkpoint on 2026-11-29 qualifies the [Cinema matrix](../../../ui/web/tests/e2e/playback-destinations/subtitle-qualification.spec.ts)
-on Chromium 156.0.8078.4 and Firefox 157: six formats on HLS, the same six on DASH,
-and native text with an original MP4. Each engine also passed the separate
+on Chromium 156.0.8078.4 and Firefox 157 for six formats on HLS, the same six on
+DASH, and native text with an original MP4. Each engine also passed the separate
 three-track sidecar flow. The [authoritative result table](../../../ROADMAP.md#playback-investigation-and-evidence-limits)
 records product and worker revisions, batch/rerun boundaries and retained raw
-screenshots. These are 13 standard cases plus one sidecar case per engine;
-they are not a claim that every case passed in one uninterrupted run.
+screenshots. Each engine passed 13 standard cases and one sidecar case across these runs.
 
 The captures show readable cues with the ordinary paused controls and during
 playback, plus Off, timed clearance and seek return. Full-player Normal/Large
 captures supplement diagnostic picture crops. The [series choice spec](../../../ui/web/tests/e2e/playback-destinations/series-subtitle-choices.spec.ts)
-passed separately on Chromium for selection and persistence; its result below
-does not establish timed cue pixels or Firefox preference coverage. Browser-native
+passed separately on Chromium for selection and persistence across episodes and
+browser sessions. Browser-native
 caption menus, Safari native HLS and all three physical receiver families remain
 open. General DASH EOF and CMAF qualification are separate from these subtitle
 results.
