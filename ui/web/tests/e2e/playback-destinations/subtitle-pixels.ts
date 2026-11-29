@@ -105,3 +105,25 @@ export async function compareSubtitleFrames(
     afterUrl: `data:image/png;base64,${after.toString('base64')}`,
   })
 }
+
+export async function inspectNativeSubtitleState(page: Page) {
+  return page.locator('video').evaluateAll(elements => elements.map(element => {
+    if (!(element instanceof HTMLVideoElement)) return null
+    return {
+      time: element.currentTime, duration: element.duration, src: element.src, currentSrc: element.currentSrc,
+      paused: element.paused, seeking: element.seeking, readyState: element.readyState,
+      tracks: Array.from(element.textTracks).map(track => {
+        const cues = Array.from(track.cues ?? [])
+        const describe = (cue: TextTrackCue) => ({
+          start: cue.startTime, end: cue.endTime, text: cue instanceof VTTCue ? cue.text : '',
+          belongsToTrack: cue.track === track, containedInCues: cues.includes(cue),
+        })
+        return { mode: track.mode, label: track.label, cues: cues.map(describe),
+          activeCues: Array.from(track.activeCues ?? []).map(describe) }
+      }),
+      trackElements: Array.from(element.querySelectorAll('track')).map(track => ({
+        key: track.dataset.subtitleKey, src: track.src, readyState: track.readyState,
+      })),
+    }
+  }))
+}

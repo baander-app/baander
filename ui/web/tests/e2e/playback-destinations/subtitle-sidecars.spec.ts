@@ -22,6 +22,29 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
   const run = `sidecars-${Date.now()}`
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
   const page = await context.newPage()
+  const network: unknown[] = []
+  page.on('response', async response => {
+    const path = new URL(response.url()).pathname
+    if (!path.startsWith('/api/')) return
+    let body: unknown
+    if (response.headers()['content-type']?.includes('json')) {
+      try { body = await response.json() } catch { body = null }
+    }
+    network.push({ path, status: response.status(), body: JSON.parse(JSON.stringify(body ?? null,
+      (key, value: unknown) => /token|password|dpop|authorization|secret|url|^sig$/i.test(key) ? '[redacted]' : value)) })
+  })
+  const socketFrames: unknown[] = []
+  page.on('websocket', socket => {
+    const record = (event: string, payload: string | Buffer) => {
+      try {
+        const packet = JSON.parse(payload.toString()) as unknown
+        socketFrames.push({ event, packet: JSON.parse(JSON.stringify(packet, (key, value: unknown) =>
+          /token|password|dpop|authorization|secret|url|^sig$/i.test(key) ? '[redacted]' : value)) })
+      } catch { /* WebSocket ping frames carry no JSON. */ }
+    }
+    socket.on('framesent', frame => record('sent', frame.payload))
+    socket.on('framereceived', frame => record('received', frame.payload))
+  })
   const signedKeys: string[] = []
   const failures: unknown[] = []
   const observations: unknown[] = []
@@ -101,6 +124,8 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
   } catch (error) {
     failures.push(error)
   } finally {
+    await testInfo.attach('sidecar-http', { body: JSON.stringify(network), contentType: 'application/json' })
+    await testInfo.attach('sidecar-protocol', { body: JSON.stringify(socketFrames), contentType: 'application/json' })
     await testInfo.attach('sidecar-choices', { body: JSON.stringify({ browser: testInfo.project.name, browserVersion: browser.version(), observations, signedKeys }, null, 2), contentType: 'application/json' })
     await context.close().catch(error => failures.push(error))
     await fixture.request({ op: 'cleanup', run }).then(result => expect(result.receipt.complete).toBe(true))

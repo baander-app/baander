@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { authenticatedGet, FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
-import { captureSubtitleFrame, compareSubtitleFrames } from './subtitle-pixels'
+import { captureSubtitleFrame, compareSubtitleFrames, inspectNativeSubtitleState } from './subtitle-pixels'
 
 interface VideoCost { jobs: { id: string; video_operation: string | null; selected_subtitle_key: string | null; generation: number | null; session_public_id: string | null }[] }
 
@@ -28,7 +28,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       const run = `subtitles-${transport}-${Date.now()}`
       const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true })
       const page = await context.newPage()
-      const wire: { url: string; status: number }[] = []
+      const wire: { url: string; status: number; method: string; atMs: number; retryAfter?: string }[] = []
       const failures: unknown[] = []
       const deliveryRequests: unknown[] = []
       const deliveryDecisions: { kind: string; selectedSubtitleKey?: string | null; subtitleDelivery?: string }[] = []
@@ -76,11 +76,14 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         responseReads.add(read)
         read.finally(() => responseReads.delete(read))
       })
+      const timingSamples: unknown[] = []
+      const signedPresentations: unknown[] = []
       let sourceStart = 0
       page.on('response', async response => {
         if (!response.ok() || new URL(response.url()).pathname !== '/api/stream/sign') return
         try {
           const body = await response.json() as { startTime?: number; data?: { startTime?: number } }
+          signedPresentations.push(JSON.parse(JSON.stringify(body, (key, value: unknown) => /token|url|signature|^sig$/i.test(key) ? '[redacted]' : value)))
           sourceStart = body.data?.startTime ?? body.startTime ?? sourceStart
         } catch {
           // Closing the context may cancel a pending response.
@@ -88,8 +91,8 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       })
       page.on('response', response => {
         const url = new URL(response.url())
-        if (url.pathname.startsWith('/api/') && /\.(m3u8|mpd|m4s|ts|vtt)$/.test(url.pathname)) {
-          wire.push({ url: url.pathname, status: response.status() })
+        if (url.pathname.startsWith('/api/') && (/\.(m3u8|mpd|m4s|ts|vtt)$/.test(url.pathname) || url.pathname.includes('/subtitle-assets/'))) {
+          wire.push({ url: url.pathname, status: response.status(), method: response.request().method(), atMs: Date.now(), retryAfter: response.headers()['retry-after'] })
         }
       })
       await page.route('**/api/stream/delivery', async route => {
@@ -157,6 +160,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
               : pixels.changed > 40 && (pixels.bounds?.y ?? 0) > 0.65
         }, { timeout: 60_000 }).toBe(true)
         const shown = await compareSubtitleFrames(page, off, on)
+        timingSamples.push({ phase: 'shown-at-source-2', sourceStart, state: await inspectNativeSubtitleState(page) })
         if (kind === 'native') {
           await expect.poll(() => page.locator('video').evaluate(video => {
             if (!(video instanceof HTMLVideoElement)) return []
@@ -210,6 +214,9 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           await frame())).changed).toBeLessThan(20)
         await select(title)
         await seek(4)
+        timingSamples.push({ phase: 'seeked-to-source-4', sourceStart, state: await inspectNativeSubtitleState(page) })
+        await page.waitForTimeout(500)
+        timingSamples.push({ phase: 'source-4-after-500ms', sourceStart, state: await inspectNativeSubtitleState(page) })
         await expect.poll(async () => (await compareSubtitleFrames(page, off,
           await frame())).changed).toBeLessThan(20)
         await seek(2)
@@ -245,10 +252,11 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
       } finally {
         await Promise.all(responseReads)
         const alerts = await page.getByRole('alert').allTextContents().catch(() => [])
+        const nativeState = await inspectNativeSubtitleState(page).catch(() => [])
         const marks = await page.evaluate(() => performance.getEntriesByType('mark')
           .filter(entry => entry.name.startsWith('baander:intent') || entry.name.includes('ensure-local'))
           .map(entry => ({ name: entry.name, detail: (entry as PerformanceMark).detail }))).catch(() => [])
-        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks }, null, 2), contentType: 'application/json' })
+        await testInfo.attach('subtitle-diagnostics', { body: JSON.stringify({ wire, costs, deliveryRequests, deliveryDecisions, selectedAssets, browserErrors, controlRequests, sockets, alerts, marks, sourceStart, nativeState, timingSamples, signedPresentations }, null, 2), contentType: 'application/json' })
         await context.close().catch(error => failures.push(error))
         await fixture.request({ op: 'inspect', run }).then(result => testInfo.attach('fixture-final-state', {
           body: JSON.stringify(result.receipt, null, 2), contentType: 'application/json',
