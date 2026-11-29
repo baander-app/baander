@@ -92,6 +92,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private float $sourceDuration = 6.0;
     /** @var array<string, mixed>|null */
     private ?array $sourceProbeOutput = null;
+    /** @var list<array{pts_time: string}> */
+    private array $localVideoPackets = [];
+    private bool $localVideoProbeTimesOut = false;
     private string $sourceFrameRate = '0/0';
     /** @var list<array<string, mixed>>|null */
     private ?array $sourceAudioStreams = null;
@@ -182,6 +185,11 @@ final class TranscodeWorkerExecutionTest extends TestCase
             }
             if (in_array('-skip_frame', array_last($this->probeCommands) ?? [], true)) {
                 return $this->keyframeListing();
+            }
+            if (in_array('packet=pts_time', array_last($this->probeCommands) ?? [], true)) {
+                return ['state' => 'exited', 'exitCode' => $this->localVideoProbeTimesOut ? 1 : 0,
+                    'stderr' => $this->localVideoProbeTimesOut ? 'Process timed out' : '', 'error' => null,
+                    'cpuSeconds' => 0.0, 'stdout' => json_encode(['packets' => $this->localVideoPackets], JSON_THROW_ON_ERROR)];
             }
             return ['state' => 'exited', 'exitCode' => 0, 'stderr' => '', 'error' => null, 'cpuSeconds' => 0.0, 'stdout' => json_encode($this->sourceProbeOutput ?? [
                 'format' => ['duration' => $this->sourceDuration + ($this->sourceTimestampOrigin ?? 0.0),
@@ -882,10 +890,14 @@ final class TranscodeWorkerExecutionTest extends TestCase
     }
 
     #[DataProvider('farSeekStarts')]
-    public function testFarSeekPublishesActualGenerationTimelineOffset(string $rate, bool $knownEndpoint, float $sourceStart): void
+    public function testFarSeekPublishesActualGenerationTimelineOffset(string $rate, bool $knownEndpoint, float $sourceStart, string $coverage = 'confirmed', float $origin = 0.0): void
     {
+        $this->localVideoPackets = $coverage === 'confirmed'
+            ? array_map(static fn(int $tick): array => ['pts_time' => sprintf('%.6f', $origin + $tick / 24)], range(174 * 24, 181 * 24))
+            : ($coverage === 'gap' ? [['pts_time' => '168'], ['pts_time' => '192']] : []);
+        $this->localVideoProbeTimesOut = $coverage === 'timeout';
         $this->sourceProbeOutput = [
-            'format' => ['format_name' => 'matroska,webm', 'start_time' => '0', 'duration' => '300'],
+            'format' => ['format_name' => 'matroska,webm', 'start_time' => (string) $origin, 'duration' => '300'],
             'streams' => [
                 [
                     'index' => 0, 'codec_type' => 'video', 'codec_name' => 'hevc',
@@ -908,14 +920,26 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $command = $this->spawner->commands[0];
         self::assertSame(sprintf('%.6f', $sourceStart), $command[array_search('-ss', $command, true) + 1]);
         self::assertNotContains('-start_number', $command);
+        $packetProbes = array_values(array_filter($this->probeCommands, static fn(array $command): bool => in_array('packet=pts_time', $command, true)));
+        [$numerator, $denominator] = explode('/', $rate);
+        if ($knownEndpoint && (float) $numerator / (float) $denominator >= 1.0) {
+            self::assertCount(1, $packetProbes);
+            self::assertContains(sprintf('%.6f%%%.6f', 174 + $origin, 181 + $origin), $packetProbes[0]);
+        } else {
+            self::assertSame([], $packetProbes);
+        }
     }
 
-    /** @return iterable<string, array{string, bool, float}> */
+    /** @return iterable<string, array{0: string, 1: bool, 2: float, 3?: string, 4?: float}> */
     public static function farSeekStarts(): iterable
     {
         yield 'dense with selected video endpoint' => ['24/1', true, 174.0];
         yield 'dense with estimated duration' => ['24/1', false, 162.0];
         yield 'sparse with selected video endpoint' => ['1/10', true, 162.0];
+        yield 'high average with a local held frame' => ['24/1', true, 162.0, 'gap'];
+        yield 'missing local packets' => ['24/1', true, 162.0, 'missing'];
+        yield 'local probe timeout' => ['24/1', true, 162.0, 'timeout'];
+        yield 'container timestamp origin' => ['24/1', true, 174.0, 'confirmed', 10.0];
     }
 
     public function testPausedSeekContinuesUntilTheRequestedFragmentIsClosed(): void

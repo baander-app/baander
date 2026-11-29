@@ -41,6 +41,24 @@ final class FFprobeArguments
         return self::videoProbe($sourcePath, FFmpegInputKind::LibraryVideo, $ffprobePath);
     }
 
+    /** @return list<string> */
+    public static function videoPackets(
+        string $sourcePath,
+        int $streamIndex,
+        float $start,
+        float $end,
+        string $ffprobePath = '/usr/bin/ffprobe',
+    ): array {
+        if ($streamIndex < 0 || !is_finite($start) || !is_finite($end) || $start < 0.0 || $end <= $start) {
+            throw new \InvalidArgumentException('Invalid video packet interval.');
+        }
+
+        return [$ffprobePath, '-threads', '1', '-v', 'error', '-print_format', 'json',
+            '-select_streams', (string) $streamIndex, '-show_entries', 'packet=pts_time',
+            '-read_intervals', sprintf('%.6f%%%.6f', $start, $end),
+            ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo)];
+    }
+
     /**
      * The probe of a worker's own `manifest.mpd`, which reads the same entries as a
      * library video probe through the DASH demuxer.

@@ -218,6 +218,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $attemptStartedAt = null;
             $firstPublicationMs = null;
             $firstCoverageMs = null;
+            $firstCoverageRevision = null;
             while (true) {
                 try {
                     $latest = $this->refresh($active, $local, $stopRequested);
@@ -259,9 +260,18 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         if (!is_dir($output) && !mkdir($output, 0755, true) && !is_dir($output)) {
                             throw new RuntimeException('Unable to create generation directory.');
                         }
-                        // Keep the wider preroll for held frames and the -shortest fallback.
-                        $preroll = $probe->videoEnd !== null && $probe->framerate >= 1.0 ? 1 : 3;
-                        $start = $copy ? 0 : max(0, $playbackSegment - $preroll);
+                        $start = $copy ? 0 : max(0, $playbackSegment - 3);
+                        $candidate = max(0, $playbackSegment - 1);
+                        // An average frame rate cannot rule out a locally held frame.
+                        if (
+                            !$copy && $candidate > $start && $probe->videoEnd !== null && $probe->framerate >= 1.0
+                            && $this->hasLocalVideoCoverage(
+                                $job, $source, $probe, $candidate * SegmentEncoder::getSegmentDuration(),
+                                $active, $local, $stopRequested,
+                            )
+                        ) {
+                            $start = $candidate;
+                        }
                         $sourceBoundary = $copyTiming === null ? 0.0 : $copyTiming->origin;
                         if ($copyTiming !== null && $active->runtime->desired->position > 0) {
                             $sourceBoundary = $copyTiming->boundary($copyFrames, $active->runtime->desired->position);
@@ -357,6 +367,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             'prepareAndSpawnMs' => self::elapsedMilliseconds($reapedAt, $attemptStartedAt),
                         ]);
                         $firstPublicationMs = $firstCoverageMs = null;
+                        $firstCoverageRevision = null;
                         $paused = $throttled = $ready = $finished = false;
                         $sealedSegments = null;
                         $seen = [];
@@ -412,11 +423,16 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     $videoTrack = $publication?->track(MediaTrack::Video);
                     $cursorCovered = $publication?->covers($localPosition, $hasAudio, $remainingDuration) ?? false;
                     if (!$ready && $attemptStartedAt !== null) {
+                        if ($firstCoverageRevision !== $active->runtime->desiredRevision) {
+                            $firstCoverageMs = null;
+                            $firstCoverageRevision = null;
+                        }
                         if (($videoTrack->segments ?? []) !== [] && (!$hasAudio || ($publication->track(MediaTrack::Audio)->segments ?? []) !== [])) {
                             $firstPublicationMs ??= self::elapsedMilliseconds($attemptStartedAt, hrtime(true));
                         }
                         if ($cursorCovered) {
                             $firstCoverageMs ??= self::elapsedMilliseconds($attemptStartedAt, hrtime(true));
+                            $firstCoverageRevision = $active->runtime->desiredRevision;
                         }
                     }
                     $new = [];
@@ -463,6 +479,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                                 'revision' => $active->runtime->desiredRevision,
                                 'firstPublicationMs' => $firstPublicationMs,
                                 'firstCoverageMs' => $firstCoverageMs,
+                                'firstCoverageRevision' => $firstCoverageRevision,
                                 'readyMs' => self::elapsedMilliseconds($attemptStartedAt, hrtime(true)),
                             ]);
                         }
@@ -596,6 +613,80 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     private static function elapsedMilliseconds(int $start, int $end): float
     {
         return ($end - $start) / 1_000_000;
+    }
+
+    /** @param callable(): bool $stopRequested */
+    private function hasLocalVideoCoverage(
+        TranscodeJob $job,
+        string $source,
+        VideoProbeResult $probe,
+        float $start,
+        TranscodeExecutionClaim $claim,
+        TranscodeLoopOwnership $local,
+        callable $stopRequested,
+    ): bool {
+        $origin = $probe->sourceTimestampOrigin ?? $probe->containerStartTime;
+        if ($origin === null || !is_finite($origin) || $origin < 0.0 || $probe->videoStreamIndex === null) {
+            return false;
+        }
+        $start += $origin;
+        $target = $claim->runtime->desired->position + $origin;
+        $this->assertCurrent($claim, $local, $stopRequested);
+        $key = $this->processPool->probeVideoPackets(
+            $job, $source, $probe->videoStreamIndex, $claim->runtime->generation, $start, $target + 1.0,
+        );
+        $deadline = hrtime(true) + 3_000_000_000;
+        do {
+            $this->assertCurrent($claim, $local, $stopRequested);
+            $result = $this->processPool->readResult($key);
+            if ($result !== null) {
+                if ($result['status'] !== 'ok') {
+                    return false;
+                }
+                try {
+                    $packets = json_decode($result['data'], true, 512, JSON_THROW_ON_ERROR)['packets'] ?? null;
+                } catch (\JsonException) {
+                    return false;
+                }
+                return self::packetsCoverInterval($packets, $start, $target);
+            }
+            if (hrtime(true) >= $deadline) {
+                // No subtitle helpers have started for this generation yet.
+                $this->processPool->shutdown();
+                return false;
+            }
+            Async::sleep(0.1);
+        } while (true);
+    }
+
+    private static function packetsCoverInterval(mixed $packets, float $start, float $target): bool
+    {
+        if (!is_array($packets) || !array_is_list($packets) || count($packets) > 2048) {
+            return false;
+        }
+        $timestamps = [];
+        foreach ($packets as $packet) {
+            $timestamp = is_array($packet) ? ($packet['pts_time'] ?? null) : null;
+            if (!is_numeric($timestamp) || !is_finite((float) $timestamp)) {
+                return false;
+            }
+            $timestamps[] = (float) $timestamp;
+        }
+        sort($timestamps, SORT_NUMERIC);
+        $covered = $start;
+        foreach ($timestamps as $timestamp) {
+            if ($timestamp < $start) {
+                continue;
+            }
+            if ($timestamp - $covered > 1.0) {
+                return false;
+            }
+            $covered = $timestamp;
+            if ($covered >= $target) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

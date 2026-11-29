@@ -57,6 +57,20 @@ final class TranscodeProcessPool
         return $key;
     }
 
+    public function probeVideoPackets(
+        TranscodeJob $job,
+        string $sourcePath,
+        int $streamIndex,
+        int $generation,
+        float $start,
+        float $end,
+    ): string {
+        $key = sprintf('video_packets:%s:%d', $job->getId()->toString(), $generation);
+        $this->submit($key, FFprobeArguments::videoPackets($sourcePath, $streamIndex, $start, $end, $this->ffprobePath), 2);
+
+        return $key;
+    }
+
     public function probeCopyKeyframes(TranscodeJob $job, string $sourcePath, int $streamIndex, int $generation): string
     {
         $key = sprintf('copy_keyframes:%s:%d', $job->getId()->toString(), $generation);
