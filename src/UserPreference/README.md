@@ -9,9 +9,11 @@ Per-user UI and playback preferences (accent color, sidebar configuration, audio
 
 The `SidebarConfig` aggregate stores a user's sidebar layout as an ordered list of `SidebarItem` models. `SidebarItemType` value object distinguishes item types. The accent color and theme mood are stored directly without a domain model: `AccentColorRepositoryInterface` and `ThemeMoodRepositoryInterface` persist them. Audio, layout and player preferences are versioned JSON payloads: `VersionedPreferencesWriter` saves them with optimistic locking and appends each version to `preference_history`, which rollback reads. `EqDeviceProfile` holds a user's named EQ profiles.
 
-User settings are scalar values described by Shared `SettingDefinition`s with user scope. `user_settings` holds one row per explicit choice, keyed by `(user_id, key)`. `UserSettingsReader` combines a stored choice with its definition into the effective value, the value after a reset (a system setting's current value for a setting that follows one) and its source. `LanguageSettingDefinitions` contributes the only user setting so far, `language`, which follows `i18n.default_language`. Both setting stores are read through DBAL, so a long-running worker sees fresh values.
+User settings are scalar values described by Shared `SettingDefinition`s with user scope. `user_settings` holds one row per explicit choice, keyed by `(user_id, key)`. `UserSettingsReader` combines a stored choice with its definition into the effective value, the value after a reset (a system setting's current value for a setting that follows one) and its source. [LanguageSettingDefinitions](Application/Settings/LanguageSettingDefinitions.php) defines `language`, which follows `i18n.default_language`. [VideoSettingDefinitions](Application/Settings/VideoSettingDefinitions.php) defines episode autoplay, automatic intro skipping, subtitle language and forced-only subtitle mode. Both setting stores are read through DBAL, so a long-running worker sees fresh values.
 
-Every controller is scoped to the signed-in user. The preference controllers resolve it through `SecurityUser` from the Auth context; `UserSettingsController` uses Auth's `AuthenticatedUserIdentityInterface`.
+Series subtitle choices are separate from account defaults. [SubtitlePreferences](Application/Service/SubtitlePreferences.php) authorizes the episode and video, then saves the selected track's language and characteristics or explicit Off for that member and series. [SubtitleResolver](Domain/Service/SubtitleResolver.php) returns the remembered choice separately from the effective episode track; a temporary same-language substitute leaves the saved SDH choice intact. [SeriesSubtitlePreferenceRepository](Infrastructure/Doctrine/Repository/SeriesSubtitlePreferenceRepository.php) checks versions and retains a versioned reset row so a stale device cannot overwrite a newer choice.
+
+Every controller is scoped to the signed-in user. The preference controllers resolve it through `SecurityUser` from the Auth context; `UserSettingsController` and `SubtitlePreferencesController` use Auth's `AuthenticatedUserIdentityInterface`.
 
 ## Ports
 
@@ -23,6 +25,7 @@ Every controller is scoped to the signed-in user. The preference controllers res
 | `AudioPreferencesPortInterface` | Versioned audio preferences, history and rollback |
 | `LayoutPreferencesPortInterface` | Versioned layout preferences, history and rollback |
 | `PlayerPreferencesPortInterface` | Versioned player preferences, history and rollback |
+| [SubtitlePreferencesPortInterface](Application/Port/SubtitlePreferencesPortInterface.php) | Authorized subtitle resolution and version-checked series choices; returns remembered intent and the effective episode track |
 | `PreferenceWriterPortInterface` | Optimistic-locking save shared by the three versioned preferences |
 | `EqDeviceProfilePortInterface` | EQ device profile CRUD and activation |
 | `UserSettingStoreInterface` | Rows of `user_settings` |
