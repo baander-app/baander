@@ -583,6 +583,7 @@ explain the intermittent failure.
 - U4. The [player reconciler](ui/web/src/features/equalizer/components/EqProfileReconciler.tsx) applies saved revisions while the panel is closed, retains local drafts and restores the account’s working preferences. Six focused suites passed 63 tests.
 - U5. A listener can bind a named output or a confirmed browser audio route. Assigned physical routes can be restored after reload. The [output selection tests](ui/web/src/features/equalizer/services/__tests__/output-selection.test.ts) and related suites passed 33 tests.
 - U6. First signed-in load offers unmatched browser settings as a new profile and retains the source until the listener decides. The [recovery tests](ui/web/src/features/equalizer/eq-recovery.test.ts) and prompt suite exercise ownership, retry and deferral.
+- U7. Complete Bånder documents round-trip the saved chain. AutoEq and Equalizer APO correction text carries preamp and supported filters. The [exchange tests](ui/web/src/features/equalizer/profile-exchange.test.ts) and controls suite passed 19 tests.
 
 ## Bånder Audio Core in the server transcoder
 
