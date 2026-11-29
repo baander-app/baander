@@ -18,6 +18,7 @@ export interface AttachmentPresentationOptions {
   onPresentationControls?: (controls: {
     setQuality(id: string): void
     refreshSubtitles(): void
+    releaseSubtitles?(): void
   }) => void
 }
 
@@ -50,6 +51,16 @@ export function attachHlsPlayback({
   let player: Hls | null = null
   let disposeSubtitleTiming: (() => void) | null = null
   let subtitles: ReturnType<typeof observeSubtitleSelection> | null = null
+  let subtitlesReleased = false
+  const releaseSubtitles = () => {
+    if (subtitlesReleased) return
+    subtitlesReleased = true
+    manageSubtitles = false
+    const previous = subtitles
+    subtitles = null
+    previous?.dispose()
+    if (player) player.subtitleDisplay = false
+  }
   const active = () => !disposed
   const dispose = () => {
     if (disposed) return
@@ -95,7 +106,8 @@ export function attachHlsPlayback({
           onQualityChoices?.([], null)
           onPresentationControls?.({
             setQuality: () => {},
-            refreshSubtitles: () => subtitles?.refresh()
+            refreshSubtitles: () => subtitles?.refresh(),
+            releaseSubtitles
           })
           video.src = url
           onReady()
@@ -144,7 +156,8 @@ export function attachHlsPlayback({
       }
       onPresentationControls?.({
         setQuality: updateQuality,
-        refreshSubtitles: () => subtitles?.refresh()
+        refreshSubtitles: () => subtitles?.refresh(),
+        releaseSubtitles
       })
       if (HlsPlayer.Events.LEVELS_UPDATED)
         instance.on(HlsPlayer.Events.LEVELS_UPDATED, updateQuality)

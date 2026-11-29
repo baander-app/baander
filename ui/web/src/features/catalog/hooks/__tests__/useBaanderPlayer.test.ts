@@ -2894,6 +2894,78 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(subtitleRuntime.clock).not.toHaveBeenCalledWith(expect.any(Number), 1500)
   })
 
+  it('releases native subtitle selection when inventory arrives after an original-video attachment', async () => {
+    const native = await vi.importActual<typeof import('../native-playback')>('../native-playback')
+    const events = new EventTarget()
+    const tracks = Object.assign([] as TextTrack[], {
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: vi.fn(events.removeEventListener.bind(events))
+    })
+    vi.mocked(attachNativePlayback).mockImplementationOnce((options) => {
+      Object.defineProperty(options.video, 'textTracks', { configurable: true, value: tracks })
+      return native.attachNativePlayback(options)
+    })
+    vi.mocked(negotiateMediaDelivery).mockResolvedValueOnce({
+      kind: 'original', url: 'https://media.baander.app/original.mp4',
+      selection: { transport: 'file' }, requestId: 'client-request', jobId: null
+    } as never)
+    const { rendered, video } = await mount()
+    expect(vi.mocked(attachNativePlayback).mock.calls.at(-1)?.[0]).toMatchObject({ manageSubtitles: true })
+    video.dispatchEvent(new Event('loadedmetadata'))
+    subtitleInformation = subtitleInformationFor('subrip')
+    await act(async () => { rendered.rerender() })
+    expect(tracks.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+    expect(tracks.removeEventListener).toHaveBeenCalledWith('addtrack', expect.any(Function))
+    const selected = { kind: 'subtitles', label: 'English (s3)', language: 'en', mode: 'showing' } as TextTrack
+    tracks.push(selected)
+    events.dispatchEvent(new Event('addtrack'))
+    events.dispatchEvent(new Event('change'))
+    expect(selected.mode).toBe('showing')
+    expect(rendered.result.current.settings.subtitle).toBe('off')
+  })
+
+  it('keeps the accepted source revision when a changed inventory rehydrates a selection', async () => {
+    const { rendered } = await mount()
+    subtitleInformation = subtitleInformationFor('ass')
+    await act(async () => { rendered.rerender() })
+    await act(async () => {
+      await rendered.result.current.selectSubtitle('s3', false, true, 0, undefined, 'accepted-revision')
+    })
+    subtitleRuntime.select.mockClear()
+    subtitleInformation = {
+      ...subtitleInformation,
+      subtitleTracks: subtitleInformation.subtitleTracks.map((track) => ({ ...track, title: 'Updated title' }))
+    }
+    await act(async () => { rendered.rerender() })
+    expect(subtitleRuntime.select).toHaveBeenCalledWith(
+      'video-1', expect.objectContaining({ key: 's3' }), undefined,
+      expect.any(Array), true, expect.any(AbortSignal), 'accepted-revision'
+    )
+  })
+
+  it('does not replace a pending selection on equivalent inventory or preview-only updates', async () => {
+    const { rendered } = await mount()
+    subtitleInformation = subtitleInformationFor('ass')
+    await act(async () => { rendered.rerender() })
+    subtitleRuntime.select.mockClear()
+    let finish!: () => void
+    subtitleRuntime.select.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve }))
+    let selection!: Promise<void>
+    act(() => {
+      selection = rendered.result.current.selectSubtitle('s3', false, true, 0, undefined, 'accepted-revision')
+    })
+    await waitFor(() => expect(finish).toBeDefined())
+    subtitleInformation = {
+      ...subtitleInformation,
+      subtitleTracks: subtitleInformation.subtitleTracks.map((track) => ({ ...track })),
+      preview: { ...subtitleInformation.preview, state: 'ready' }
+    }
+    await act(async () => { rendered.rerender() })
+    expect(subtitleRuntime.select).toHaveBeenCalledTimes(1)
+    await act(async () => { finish(); await selection })
+    expect(rendered.result.current.settings.subtitle).toBe('s3')
+  })
+
   it('reports a failed audio change and restores the accepted presentation', async () => {
     const { rendered } = await mount()
     const attached = attachments()

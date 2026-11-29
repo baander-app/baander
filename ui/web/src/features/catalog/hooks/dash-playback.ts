@@ -7,12 +7,21 @@ export function attachDashPlayback(options: AttachmentOptions): () => void {
   const { video, url, position, getSubtitlePreference, onSubtitlePreferenceChange } = options
   let disposed = false
   let instance: MediaPlayerClass | undefined
-  const subtitles = options.manageSubtitles !== false && getSubtitlePreference && onSubtitlePreferenceChange
+  let subtitles = options.manageSubtitles !== false && getSubtitlePreference && onSubtitlePreferenceChange
     ? observeSubtitleSelection({
       video, getPreference: getSubtitlePreference, onChange: onSubtitlePreferenceChange,
       onChoices: options.onSubtitleChoices
     })
     : null
+  let subtitlesReleased = false
+  const releaseSubtitles = () => {
+    if (subtitlesReleased) return
+    subtitlesReleased = true
+    const previous = subtitles
+    subtitles = null
+    previous?.dispose()
+    instance?.enableText(false)
+  }
   const stopTiming = observeNativeSubtitleTiming(video)
   const dispose = () => {
     if (disposed) return
@@ -52,7 +61,7 @@ export function attachDashPlayback(options: AttachmentOptions): () => void {
       if (disposed) return
       setQuality(options.getQualityPreference?.() ?? 'auto')
       updateChoices()
-      options.onPresentationControls?.({ setQuality, refreshSubtitles: () => subtitles?.refresh() })
+      options.onPresentationControls?.({ setQuality, refreshSubtitles: () => subtitles?.refresh(), releaseSubtitles })
       subtitles?.ready()
       options.onReady()
     })

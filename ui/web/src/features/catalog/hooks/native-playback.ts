@@ -24,7 +24,7 @@ export function attachNativePlayback({
   onQualityChoices,
   onPresentationControls
 }: NativeAttachmentOptions): () => void {
-  const subtitles =
+  let subtitles =
     manageSubtitles && getSubtitlePreference && onSubtitlePreferenceChange
       ? observeSubtitleSelection({
           video,
@@ -33,17 +33,29 @@ export function attachNativePlayback({
           onChoices: onSubtitleChoices
         })
       : null
+  let disposed = false
+  let subtitlesReleased = false
+  const releaseSubtitles = () => {
+    if (subtitlesReleased) return
+    subtitlesReleased = true
+    const previous = subtitles
+    subtitles = null
+    previous?.dispose()
+  }
   onQualityChoices?.([], null)
   onPresentationControls?.({
     setQuality: () => {},
-    refreshSubtitles: () => subtitles?.refresh()
+    refreshSubtitles: () => subtitles?.refresh(),
+    releaseSubtitles
   })
   const ready = () => subtitles?.ready()
   video.addEventListener('loadedmetadata', ready)
   video.src = url
   onReady()
   return () => {
+    if (disposed) return
+    disposed = true
     video.removeEventListener('loadedmetadata', ready)
-    subtitles?.dispose()
+    releaseSubtitles()
   }
 }

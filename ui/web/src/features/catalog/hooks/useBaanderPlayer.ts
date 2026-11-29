@@ -324,6 +324,7 @@ export function useBaanderPlayer({
     }
     let subtitleVersion = 0
     let subtitleSelectionRevision = 0
+    let subtitleInventoryIdentity: string | null = null
     let subtitleSaves: Promise<void> = Promise.resolve()
     let subtitlesPrepared: Promise<void> | null = null
     let subtitlePreparationSignal: AbortSignal | null = null
@@ -402,6 +403,7 @@ export function useBaanderPlayer({
     let attachmentControls: {
       setQuality(id: string): void
       refreshSubtitles(): void
+      releaseSubtitles?(): void
     } | null = null
     const subtitleOffset = observeSubtitleOffset(video)
     let pendingLoad: {
@@ -1052,10 +1054,12 @@ export function useBaanderPlayer({
                 setSettings((current) => ({ ...current, subtitles }))
             },
             onPresentationControls: (controls) => {
-              if (active() && attachment === attachmentRevision)
+              if (active() && attachment === attachmentRevision) {
                 attachmentControls = controls
+                if (informationRef.current?.subtitleTracks.length) controls.releaseSubtitles?.()
+              }
             },
-            getSubtitlePreference: () => informationRef.current?.subtitleTracks.length ? 'off' : subtitlePreference,
+            getSubtitlePreference: () => informationRef.current?.subtitleTracks.length ? undefined : subtitlePreference,
             onSubtitlePreferenceChange: (preference) => {
               if (
                 active() &&
@@ -2441,6 +2445,7 @@ export function useBaanderPlayer({
         subtitleSourceRevision = expectedRevision
         const track = informationRef.current?.subtitleTracks.find((item) => item.key === id)
         if (id !== 'off' && !track && informationRef.current) throw new Error('Subtitle track is unavailable.')
+        subtitleInventoryIdentity = JSON.stringify(informationRef.current?.subtitleTracks ?? [])
         subtitleRendererSupported = rendererSupported && (!track || track.isText)
         const rebuildPresentation = wasBurnedIn || !subtitleRendererSupported
         const failureRevision = subtitleFailureRevision
@@ -2506,13 +2511,22 @@ export function useBaanderPlayer({
     }
 
     hydrateSubtitlesRef.current = async () => {
-      if (!informationRef.current?.subtitleTracks.length) return
+      const inventory = informationRef.current?.subtitleTracks
+      if (!inventory?.length) return
+      attachmentControls?.releaseSubtitles?.()
+      const identity = JSON.stringify(inventory)
+      if (identity === subtitleInventoryIdentity) return
       if (subtitlePreference !== undefined) {
-        await subtitleCommandRef.current?.(subtitlePreference, false, subtitleRendererSupported, subtitleTimingOffset)
+        subtitleInventoryIdentity = identity
+        await subtitleCommandRef.current?.(
+          subtitlePreference, false, subtitleRendererSupported, subtitleTimingOffset,
+          undefined, subtitleSourceRevision
+        )
         return
       }
       const preferences = await readSubtitlePreferences({ videoId, episodeId }, abort.signal)
       if (abort.signal.aborted || subtitlePreference !== undefined) return
+      subtitleInventoryIdentity = identity
       subtitleVersion = preferences.version
       const key = preferences.effectiveTrackKey ?? 'off'
       if (callbacks.current.onSubtitleSelection) callbacks.current.onSubtitleSelection(key, false)

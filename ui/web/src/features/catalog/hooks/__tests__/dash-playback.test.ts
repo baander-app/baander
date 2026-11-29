@@ -3,6 +3,7 @@ import { attachDashPlayback } from '../dash-playback'
 
 const mock = vi.hoisted(() => ({
   initialize: vi.fn(),
+  enableText: vi.fn(),
   destroy: vi.fn(),
   callbacks: new Map<string, (event?: unknown) => void>(),
   getRepresentationsByType: vi.fn(() => [{ id: 'v1', height: 720, bandwidth: 1250000 }]),
@@ -50,4 +51,27 @@ describe('DASH playback attachment', () => {
     expect(onError).toHaveBeenCalledExactlyOnceWith('network')
     expect(mock.destroy).toHaveBeenCalledOnce()
   })
+  it('releases legacy caption selection once when catalogue ownership takes over', async () => {
+    const video = document.createElement('video')
+    const events = new EventTarget()
+    const tracks = Object.assign([], {
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: vi.fn(events.removeEventListener.bind(events))
+    })
+    Object.defineProperty(video, 'textTracks', { value: tracks })
+    let release: (() => void) | undefined
+    const stop = attachDashPlayback({
+      video, url: '/manifest.mpd', position: 0, onReady: vi.fn(), onError: vi.fn(),
+      getSubtitlePreference: () => 'off', onSubtitlePreferenceChange: vi.fn(),
+      onPresentationControls: (controls) => { release = controls.releaseSubtitles }
+    })
+    await vi.waitFor(() => expect(mock.initialize).toHaveBeenCalled())
+    mock.callbacks.get('ready')?.()
+    release?.()
+    release?.()
+    expect(mock.enableText).toHaveBeenCalledExactlyOnceWith(false)
+    expect(tracks.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+    stop()
+  })
+
 })

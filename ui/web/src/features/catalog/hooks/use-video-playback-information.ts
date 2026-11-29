@@ -28,6 +28,7 @@ export interface VideoPlaybackInformation {
     key: string
     index: number | null
     sourceKind: string
+    listingRevision?: string
     fontKeys: string[]
     isSdh: boolean
     language: string | null
