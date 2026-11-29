@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { advanceAuthorization } from '@/shared/live/ownership'
 import { ProfileExchangeControls } from '../ProfileExchangeControls'
 
 function upload(text: string, name = 'Correction.txt'): void {
@@ -16,6 +17,20 @@ describe('ProfileExchangeControls', () => {
     render(<ProfileExchangeControls profile={null} onImport={onImport} />)
     upload('Preamp: -3 dB\nFilter 1: ON PK Fc 100 Hz Gain 3 dB Q 1\nInclude: unsafe.txt')
     expect(await screen.findByRole('alert')).toHaveTextContent('Line 3:')
+    expect(onImport).not.toHaveBeenCalled()
+  })
+
+  it('drops a selected file if ownership changes before the read completes', async () => {
+    const onImport = vi.fn()
+    const file = new File([], 'Desk.txt')
+    let finishReading!: (text: string) => void
+    const reading = new Promise<string>(resolve => { finishReading = resolve })
+    Object.defineProperty(file, 'text', { value: () => reading })
+    render(<ProfileExchangeControls profile={null} onImport={onImport} />)
+    fireEvent.change(screen.getByLabelText('Profile file'), { target: { files: [file] } })
+    advanceAuthorization()
+    finishReading('Preamp: -3 dB')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import profile' })).toBeEnabled())
     expect(onImport).not.toHaveBeenCalled()
   })
 

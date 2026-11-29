@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
+import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { textRole } from '@/shared/theme'
 import type { EqProfile } from '../stores/eq-profiles-store'
 import { exportApoCorrection, exportBaanderProfile, importEqProfile, PROFILE_FILE_MAX_BYTES, type ImportedEqProfile } from '../profile-exchange'
@@ -41,14 +42,17 @@ export function ProfileExchangeControls({ profile, onImport, disabled = false }:
   const [error, setError] = useState<string | null>(null)
 
   async function importFile(file: File): Promise<void> {
+    const owner = captureOwnership()
     setPending(true)
     setError(null)
     try {
       if (file.size > PROFILE_FILE_MAX_BYTES) throw new Error('Profile file exceeds 64 KiB.')
-      const imported = importEqProfile(await file.text(), file.name.replace(/\.[^.]+$/, ''))
+      const text = await file.text()
+      if (!isCurrentOwnership(owner)) return
+      const imported = importEqProfile(text, file.name.replace(/\.[^.]+$/, ''))
       await onImport(imported)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The profile could not be imported.')
+      if (isCurrentOwnership(owner)) setError(cause instanceof Error ? cause.message : 'The profile could not be imported.')
     } finally {
       setPending(false)
     }
