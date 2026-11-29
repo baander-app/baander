@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(71, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(73, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -188,8 +188,10 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261129120100',
             'DoctrineMigrations\\Version20261129120200',
             'DoctrineMigrations\\Version20261129120300',
+            'DoctrineMigrations\\Version20261129173000',
+            'DoctrineMigrations\\Version20261129173100',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(124, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(126, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -199,6 +201,8 @@ final class InitialSchemaMigrationTest extends TestCase
             'catalog_outro_windows',
             'catalog_outro_decisions',
             'member_series_subtitle_preferences',
+            'eq_profile_recoveries',
+            'eq_output_assignments',
         ] as $table) {
             self::assertSame($table, $this->connection->fetchOne('SELECT to_regclass(?)::text', [$table]));
         }
