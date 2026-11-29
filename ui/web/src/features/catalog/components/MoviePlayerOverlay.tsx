@@ -54,6 +54,7 @@ const Overlay = styled(DialogPrimitive.Content)`
     cursor: none;
   }
   &[data-idle='true'] [data-cinema-chrome] {
+    position: absolute;
     opacity: 0;
     pointer-events: none;
   }
@@ -64,9 +65,10 @@ const Overlay = styled(DialogPrimitive.Content)`
   }
 `
 const Header = styled.header`
-  position: absolute;
+  position: relative;
   inset: 0 0 auto;
   z-index: 2;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-md);
@@ -113,9 +115,10 @@ const VideoContainer = styled.div`
   }
 `
 const Console = styled.footer`
-  position: absolute;
+  position: relative;
   inset: auto 0 0;
   z-index: 2;
+  flex-shrink: 0;
   padding: var(--space-sm) var(--space-lg);
   border-top: 1px solid var(--color-border);
   background: var(--color-card);
