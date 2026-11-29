@@ -56,6 +56,7 @@ final class PlaybackVideoFixture
                 ($command['quality'] ?? false) === true,
                 ($command['directors'] ?? false) === true,
                 ($command['departure'] ?? false) === true,
+                subtitleMatrix: ($command['subtitleMatrix'] ?? false) === true,
             ),
             'cleanup' => $this->cleanup($run),
             'inspect' => $this->inspect($run),
@@ -74,6 +75,7 @@ final class PlaybackVideoFixture
         bool $directors,
         bool $departure = false,
         ?array $scope = null,
+        bool $subtitleMatrix = false,
     ): array {
         if (!in_array($delivery, ['encoded', 'original', 'copy'], true)) {
             throw new InvalidArgumentException('Unknown fixture delivery mode.');
@@ -93,12 +95,12 @@ final class PlaybackVideoFixture
                 throw new RuntimeException('Cannot publish the successor movie directory.');
             }
         }
-        $duration = $departure ? 180 : 30;
+        $duration = $subtitleMatrix ? 8 : ($departure ? 180 : 30);
         $manifest['movie'] = [
             'id' => (string) new Uuid(),
             'publicId' => (string) new PublicId(),
         ];
-        $extension = $delivery === 'copy' || $cinema ? 'mkv' : 'mp4';
+        $extension = $delivery === 'copy' || $cinema || $subtitleMatrix ? 'mkv' : 'mp4';
         $manifest['video'] = [
             'id' => (string) new Uuid(),
             'publicId' => (string) new PublicId(),
@@ -109,7 +111,22 @@ final class PlaybackVideoFixture
         $manifest['videoIndexId'] = (string) new Uuid();
         // Persist exact ownership before creating files or rows, including failed runs.
         $this->save($run, $manifest);
-        if ($cinema) {
+        if ($subtitleMatrix) {
+            $source = dirname(__DIR__) . '/Transcode/Subtitles/media/';
+            $manifest['subtitles'] = json_decode(
+                (string) file_get_contents($source . 'inventory.json'), true, flags: JSON_THROW_ON_ERROR,
+            );
+            $this->save($run, $manifest);
+            if (!copy($source . 'qualification.mkv', $manifest['video']['path'])) {
+                throw new RuntimeException('Cannot copy subtitle qualification media.');
+            }
+            foreach (['en.srt', 'en.sdh.ass', 'en.forced.vtt'] as $suffix) {
+                $sidecar = $mediaDirectory . '/owned.' . $suffix;
+                if (!copy($source . 'qualification.' . $suffix, $sidecar) || !chmod($sidecar, 0644)) {
+                    throw new RuntimeException('Cannot publish subtitle qualification sidecar.');
+                }
+            }
+        } elseif ($cinema) {
             $this->generateCinemaSource($run, $manifest['video']['path'], $quality);
         } else {
             $this->generateSource($run, $manifest['video']['path'], $delivery, $extension, $quality, $duration);
@@ -543,6 +560,14 @@ SQL, ['video' => $videoId]);
                 throw new RuntimeException('Invalid owned video cache identity.');
             }
             $this->removeDirectory($this->convertRoot . '/' . $videoId);
+            if (isset($manifest['subtitles'])) {
+                foreach (['en.srt', 'en.sdh.ass', 'en.forced.vtt'] as $suffix) {
+                    $sidecar = $mediaDirectory . '/owned.' . $suffix;
+                    if (is_file($sidecar) && !unlink($sidecar)) {
+                        throw new RuntimeException('Cannot remove owned subtitle sidecar.');
+                    }
+                }
+            }
         }
         foreach (['cinema.srt', 'cinema.ffmetadata'] as $name) {
             $input = $this->root . '/' . $run . '/' . $name;
