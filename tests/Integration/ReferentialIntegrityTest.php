@@ -38,6 +38,7 @@ final class ReferentialIntegrityTest extends TestCase
         'domain_event_outbox_delivery.notification_id' => 'delivery deduplication key that outlives the notification',
         'episode_person_credits.provider_credit_id' => 'external TMDB credit identifier',
         'eq_device_profiles.device_id' => 'client-reported device label',
+        'eq_profile_recoveries.profile_public_id' => 'saved profile identity retained after deletion so a recovery retry cannot recreate the profile',
         'job_monitors.job_id' => 'Messenger message identifier',
         'job_monitors.job_uuid' => 'Messenger message identifier',
         'libraries.claim_id' => 'the library claim\'s own identifier, which the scan or delete holding the claim carries',

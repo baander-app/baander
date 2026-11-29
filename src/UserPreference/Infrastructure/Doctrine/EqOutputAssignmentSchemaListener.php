@@ -23,7 +23,7 @@ final class EqOutputAssignmentSchemaListener
             return;
         }
         $table = $schema->getTable('eq_output_assignments');
-        $table->addForeignKeyConstraint('devices', ['device_public_id', 'user_id'], ['public_id', 'user_id'], ['onDelete' => 'CASCADE'], 'fk_eq_output_assignments_device_user');
-        $table->addForeignKeyConstraint('eq_device_profiles', ['profile_public_id', 'user_id'], ['public_id', 'user_id'], ['onDelete' => 'CASCADE'], 'fk_eq_output_assignments_profile_user');
+        $table->addForeignKeyConstraint('devices', ['device_public_id', 'user_id'], ['public_id', 'user_id'], ['onDelete' => 'CASCADE'], 'fk_eq_output_assignments_device_public_id_user_id');
+        $table->addForeignKeyConstraint('eq_device_profiles', ['profile_public_id', 'user_id'], ['public_id', 'user_id'], ['onDelete' => 'CASCADE'], 'fk_eq_output_assignments_profile_public_id_user_id');
     }
 }

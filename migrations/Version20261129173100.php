@@ -31,17 +31,17 @@ final class Version20261129173100 extends AbstractMigration
                 created_at TIMESTAMP WITH TIME ZONE NOT NULL,
                 updated_at TIMESTAMP WITH TIME ZONE NOT NULL,
                 CONSTRAINT uniq_eq_output_assignments_public_id UNIQUE (public_id),
-                CONSTRAINT uniq_eq_output_assignments_user_device_output UNIQUE (user_id, device_public_id, output_key),
-                CONSTRAINT uniq_eq_output_assignments_user_device_label UNIQUE (user_id, device_public_id, label),
+                CONSTRAINT uniq_eq_output_assignments_user_id_device_public_id_output_key UNIQUE (user_id, device_public_id, output_key),
+                CONSTRAINT uniq_eq_output_assignments_user_id_device_public_id_label UNIQUE (user_id, device_public_id, label),
                 CONSTRAINT chk_eq_output_assignments_output_key CHECK (length(output_key) BETWEEN 1 AND 255 AND btrim(output_key) <> ''),
                 CONSTRAINT chk_eq_output_assignments_label CHECK (length(label) BETWEEN 1 AND 255 AND btrim(label) <> ''),
                 CONSTRAINT fk_eq_output_assignments_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
-                CONSTRAINT fk_eq_output_assignments_device_user FOREIGN KEY (device_public_id, user_id) REFERENCES devices (public_id, user_id) ON DELETE CASCADE,
-                CONSTRAINT fk_eq_output_assignments_profile_user FOREIGN KEY (profile_public_id, user_id) REFERENCES eq_device_profiles (public_id, user_id) ON DELETE CASCADE
+                CONSTRAINT fk_eq_output_assignments_device_public_id_user_id FOREIGN KEY (device_public_id, user_id) REFERENCES devices (public_id, user_id) ON DELETE CASCADE,
+                CONSTRAINT fk_eq_output_assignments_profile_public_id_user_id FOREIGN KEY (profile_public_id, user_id) REFERENCES eq_device_profiles (public_id, user_id) ON DELETE CASCADE
             )
             SQL);
-        $this->addSql('CREATE INDEX idx_eq_output_assignments_device_user ON eq_output_assignments (device_public_id, user_id)');
-        $this->addSql('CREATE INDEX idx_eq_output_assignments_profile_user ON eq_output_assignments (profile_public_id, user_id)');
+        $this->addSql('CREATE INDEX idx_eq_output_assignments_device_public_id_user_id ON eq_output_assignments (device_public_id, user_id)');
+        $this->addSql('CREATE INDEX idx_eq_output_assignments_profile_public_id_user_id ON eq_output_assignments (profile_public_id, user_id)');
         foreach ([
             'insert' => 'NEW TABLE AS query_new_rows',
             'update' => 'OLD TABLE AS query_old_rows NEW TABLE AS query_new_rows',

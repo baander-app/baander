@@ -12,10 +12,10 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'eq_output_assignments')]
 #[ORM\UniqueConstraint(name: 'uniq_eq_output_assignments_public_id', columns: ['public_id'])]
-#[ORM\UniqueConstraint(name: 'uniq_eq_output_assignments_user_device_output', columns: ['user_id', 'device_public_id', 'output_key'])]
-#[ORM\UniqueConstraint(name: 'uniq_eq_output_assignments_user_device_label', columns: ['user_id', 'device_public_id', 'label'])]
-#[ORM\Index(name: 'idx_eq_output_assignments_device_user', columns: ['device_public_id', 'user_id'])]
-#[ORM\Index(name: 'idx_eq_output_assignments_profile_user', columns: ['profile_public_id', 'user_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_eq_output_assignments_user_id_device_public_id_output_key', columns: ['user_id', 'device_public_id', 'output_key'])]
+#[ORM\UniqueConstraint(name: 'uniq_eq_output_assignments_user_id_device_public_id_label', columns: ['user_id', 'device_public_id', 'label'])]
+#[ORM\Index(name: 'idx_eq_output_assignments_device_public_id_user_id', columns: ['device_public_id', 'user_id'])]
+#[ORM\Index(name: 'idx_eq_output_assignments_profile_public_id_user_id', columns: ['profile_public_id', 'user_id'])]
 class EqOutputAssignmentEntity
 {
     #[ORM\Id]
