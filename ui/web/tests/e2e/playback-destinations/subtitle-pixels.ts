@@ -14,6 +14,7 @@ export async function captureSubtitleFrame(
   page: Page,
   sourceTime?: number,
   sourceOrigin: () => number = () => 0,
+  hideChrome = true,
 ): Promise<Buffer> {
   const video = page.locator('video')
   await expect.poll(async () => {
@@ -38,8 +39,9 @@ export async function captureSubtitleFrame(
   const width = size.width * scale, height = size.height * scale
   const clip = { x: box.x + (box.width-width)/2, y: box.y + (box.height-height)/2, width, height }
   return page.screenshot({
-    clip, animations: 'disabled', scale: 'css',
-    style: '[data-cinema-chrome] { visibility: hidden !important; }',
+    clip, scale: 'css',
+    ...(hideChrome ? { animations: 'disabled' as const,
+      style: '[data-cinema-chrome] { visibility: hidden !important; }' } : {}),
   })
 }
 
@@ -127,4 +129,49 @@ export async function inspectNativeSubtitleState(page: Page) {
       })),
     }
   }))
+}
+
+export async function observeAdvancingVideo(page: Page) {
+  return page.locator('video').evaluate(element => {
+    if (!(element instanceof HTMLVideoElement)) throw new Error('Expected video.')
+    return new Promise<{ first: number; second: number; presentedFrames: number }>((resolve, reject) => {
+      let first: number | null = null
+      let callback = 0
+      const timeout = window.setTimeout(() => {
+        element.cancelVideoFrameCallback(callback)
+        reject(new Error('Video did not present two advancing decoded frames.'))
+      }, 10_000)
+      const observe: VideoFrameRequestCallback = (_now, metadata) => {
+        if (first !== null && metadata.mediaTime > first) {
+          window.clearTimeout(timeout)
+          resolve({ first, second: metadata.mediaTime, presentedFrames: metadata.presentedFrames })
+        } else {
+          first = metadata.mediaTime
+          callback = element.requestVideoFrameCallback(observe)
+        }
+      }
+      callback = element.requestVideoFrameCallback(observe)
+    })
+  })
+}
+
+export async function captureViewerFrame(page: Page, sourceTime?: number, sourceOrigin: () => number = () => 0) {
+  return captureSubtitleFrame(page, sourceTime, sourceOrigin, false)
+}
+
+export async function cinemaGeometry(page: Page) {
+  return page.locator('video').evaluate(video => {
+    if (!(video instanceof HTMLVideoElement)) throw new Error('Expected video.')
+    const rect = video.getBoundingClientRect()
+    const scale = Math.min(rect.width / video.videoWidth, rect.height / video.videoHeight)
+    const width = video.videoWidth * scale, height = video.videoHeight * scale
+    const top = rect.y + (rect.height-height)/2, left = rect.x + (rect.width-width)/2
+    const root = video.closest('[role="dialog"]')!
+    const header = root.querySelector('header[data-cinema-chrome]')!
+    const footer = root.querySelector('footer[data-cinema-chrome]')!
+    return { content: { top, left, right: left+width, bottom: top+height, width, height },
+      header: header.getBoundingClientRect().toJSON(), footer: footer.getBoundingClientRect().toJSON(),
+      viewport: { width: innerWidth, height: innerHeight },
+      headerOpacity: getComputedStyle(header).opacity, footerOpacity: getComputedStyle(footer).opacity }
+  })
 }

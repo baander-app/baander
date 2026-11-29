@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { authenticatedGet, FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
-import { captureSubtitleFrame, compareSubtitleFrames } from './subtitle-pixels'
+import { captureSubtitleFrame, compareSubtitleFrames, observeAdvancingVideo, inspectNativeSubtitleState } from './subtitle-pixels'
 
 interface SidecarManifest extends FixtureManifest {
   movie: { publicId: string }
@@ -30,6 +30,10 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
     if (response.headers()['content-type']?.includes('json')) {
       try { body = await response.json() } catch { body = null }
     }
+    if (path === '/api/stream/sign' && body && typeof body === 'object') {
+      const signed = body as { startTime?: number; data?: { startTime?: number } }
+      sourceStart = signed.data?.startTime ?? signed.startTime ?? sourceStart
+    }
     network.push({ path, status: response.status(), body: JSON.parse(JSON.stringify(body ?? null,
       (key, value: unknown) => /token|password|dpop|authorization|secret|url|^sig$/i.test(key) ? '[redacted]' : value)) })
   })
@@ -48,6 +52,8 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
   const signedKeys: string[] = []
   const failures: unknown[] = []
   const observations: unknown[] = []
+  const costs: unknown[] = []
+  let sourceStart = 0
   page.on('request', request => {
     const path = new URL(request.url()).pathname
     if (/\/subtitle-assets\/[^/]+\/sign$/.test(path)) signedKeys.push(path.split('/').at(-2)!)
@@ -75,6 +81,7 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
     await expect.poll(() => page.locator('video').evaluate(video =>
       video instanceof HTMLVideoElement && video.readyState >= 2 && !video.paused,
     ), { timeout: 60_000 }).toBe(true)
+    observations.push({ phase: 'advancing-frames', frames: await observeAdvancingVideo(page) })
     await player.press('k')
     const timeline = player.getByRole('slider', { name: 'Seek video' })
     await timeline.focus()
@@ -92,8 +99,10 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
       await player.getByRole('button', { name: 'Close panel', exact: true }).click()
     }
     await select('Off')
-    const off = await captureSubtitleFrame(page)
+    const off = await captureSubtitleFrame(page, 2, () => sourceStart)
     await testInfo.attach('sidecar-off', { body: off, contentType: 'image/png' })
+    const before = (await fixture.request<{ jobs: { id: string; video_operation: string }[] }>({ op: 'inspect', run })).receipt
+    costs.push({ phase: 'off', jobs: before.jobs })
     for (const [codec, label, mark] of [
       ['srt', 'en', 'SIDECAR SRT 1'],
       ['webvtt', 'en · Forced', 'SIDECAR VTT 1'],
@@ -105,7 +114,7 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
       await expect.poll(() => signedKeys.includes(track!.key)).toBe(true)
       let displayed = off
       await expect.poll(async () => {
-        displayed = await captureSubtitleFrame(page)
+        displayed = await captureSubtitleFrame(page, 2, () => sourceStart)
         const pixels = await compareSubtitleFrames(page, off, displayed)
         return codec === 'ass' ? pixels.authoredMaskOverlap > 0.75 && pixels.tints.orange > 100 : pixels.changed > 40
       }, { timeout: 60_000 }).toBe(true)
@@ -116,18 +125,23 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks', async 
             .map(cue => cue instanceof VTTCue ? cue.text : ''))
         })).toContain(mark)
       }
-      observations.push({ codec, key: track!.key, label, mark, sourceSeconds: 2 })
+      observations.push({ codec, key: track!.key, label, mark, sourceSeconds: 2, sourceStart, state: await inspectNativeSubtitleState(page) })
       await testInfo.attach(`sidecar-${codec}`, { body: displayed, contentType: 'image/png' })
       await select('Off')
       await expect.poll(async () => (await compareSubtitleFrames(page, off,
-        await captureSubtitleFrame(page))).changed).toBeLessThan(20)
+        await captureSubtitleFrame(page, 2, () => sourceStart))).changed).toBeLessThan(20)
+      await testInfo.attach(`sidecar-${codec}-off`, { body: await captureSubtitleFrame(page, 2, () => sourceStart), contentType: 'image/png' })
     }
+    const after = (await fixture.request<{ jobs: { id: string; video_operation: string }[] }>({ op: 'inspect', run })).receipt
+    costs.push({ phase: 'after-all-sidecars', jobs: after.jobs })
+    expect(after.jobs.every(job => job.video_operation === 'copy')).toBe(true)
+    expect(after.jobs.map(job => job.id)).toEqual(before.jobs.map(job => job.id))
   } catch (error) {
     failures.push(error)
   } finally {
     await testInfo.attach('sidecar-http', { body: JSON.stringify(network), contentType: 'application/json' })
     await testInfo.attach('sidecar-protocol', { body: JSON.stringify(socketFrames), contentType: 'application/json' })
-    await testInfo.attach('sidecar-choices', { body: JSON.stringify({ browser: testInfo.project.name, browserVersion: browser.version(), observations, signedKeys }, null, 2), contentType: 'application/json' })
+    await testInfo.attach('sidecar-choices', { body: JSON.stringify({ browser: testInfo.project.name, browserVersion: browser.version(), observations, signedKeys, costs }, null, 2), contentType: 'application/json' })
     await context.close().catch(error => failures.push(error))
     await fixture.request({ op: 'cleanup', run }).then(result => expect(result.receipt.complete).toBe(true))
       .catch(error => failures.push(error))

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { authenticatedGet, FixtureClient, login, type FixtureManifest } from '../live-updates/capacity-fixtures'
-import { captureSubtitleFrame, compareSubtitleFrames, inspectNativeSubtitleState } from './subtitle-pixels'
+import { captureSubtitleFrame, compareSubtitleFrames, inspectNativeSubtitleState, observeAdvancingVideo, captureViewerFrame, cinemaGeometry } from './subtitle-pixels'
 
 interface VideoCost { jobs: { id: string; video_operation: string | null; selected_subtitle_key: string | null; generation: number | null; session_public_id: string | null }[] }
 
@@ -128,6 +128,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         await expect.poll(() => page.locator('video').evaluate(video =>
           video instanceof HTMLVideoElement && video.readyState >= 2 && !video.paused,
         ), { timeout: 60_000 }).toBe(true)
+        const advancingFrames = await observeAdvancingVideo(page)
         await player.press('k')
         const timeline = player.getByRole('slider', { name: 'Seek video' })
         let sampleTime = 2
@@ -143,7 +144,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           )).toBe(true)
           await expect.poll(() => page.locator('video').evaluate((video, origin) =>
             video instanceof HTMLVideoElement ? video.currentTime + origin : -1, sourceStart,
-          )).toBeCloseTo(second, 1)
+          ), { timeout: 60_000 }).toBeCloseTo(second, 1)
         }
         const select = async (label: string) => {
           await player.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -171,6 +172,15 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
               : pixels.changed > 40 && (pixels.bounds?.y ?? 0) > 0.65
         }, { timeout: 60_000 }).toBe(true)
         const shown = await compareSubtitleFrames(page, off, on)
+        const pausedGeometry = await cinemaGeometry(page)
+        expect(pausedGeometry.content.top).toBeGreaterThanOrEqual(pausedGeometry.header.bottom - 1)
+        expect(pausedGeometry.content.bottom).toBeLessThanOrEqual(pausedGeometry.footer.top + 1)
+        await testInfo.attach('viewer-paused-geometry', { body: JSON.stringify(pausedGeometry), contentType: 'application/json' })
+        const pausedViewer = await captureViewerFrame(page, sampleTime, () => sourceStart)
+        const pausedPixels = await compareSubtitleFrames(page, off, pausedViewer)
+        expect(pausedPixels.changed).toBeGreaterThan(40)
+        await testInfo.attach('viewer-paused-with-controls', { body: await page.screenshot({ scale: 'css' }), contentType: 'image/png' })
+        await testInfo.attach('viewer-paused-cue', { body: pausedViewer, contentType: 'image/png' })
         timingSamples.push({ phase: 'shown-at-source-2', sourceStart, state: await inspectNativeSubtitleState(page) })
         if (kind === 'native') {
           await expect.poll(() => page.locator('video').evaluate(video => {
@@ -195,7 +205,32 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
             await page.getByRole('option', { name: value, exact: true }).click()
             await player.getByRole('button', { name: 'Close panel', exact: true }).click()
           }
+          const recordAppearance = async (label: string) => {
+            const picture = await frame()
+            const geometry = await page.locator('video').evaluate(video => {
+              if (!(video instanceof HTMLVideoElement)) return null
+              const styleId = video.dataset.subtitleStyle ?? ''
+              return { rect: video.getBoundingClientRect().toJSON(), intrinsicWidth: video.videoWidth,
+                intrinsicHeight: video.videoHeight, viewport: { width: innerWidth, height: innerHeight },
+                dpr: devicePixelRatio, fontSize: getComputedStyle(video).fontSize,
+                cueFontSize: getComputedStyle(video, '::cue').fontSize,
+                css: Array.from(document.querySelectorAll('style')).map(style => style.textContent ?? '')
+                  .filter(text => styleId && text.includes(styleId)) }
+            })
+            await testInfo.attach(`appearance-${label}`, { body: picture, contentType: 'image/png' })
+            await testInfo.attach(`appearance-${label}-geometry`, { body: JSON.stringify({ geometry,
+              pixels: await compareSubtitleFrames(page, off, picture), sourceStart,
+              state: await inspectNativeSubtitleState(page) }, null, 2), contentType: 'application/json' })
+            return picture
+          }
+          const initialNormal = await recordAppearance('initial-normal')
+          await appearance('Subtitle size', 'Small')
+          await appearance('Subtitle size', 'Normal')
+          const explicitNormal = await recordAppearance('explicit-normal')
+          expect((await compareSubtitleFrames(page, initialNormal, explicitNormal)).changed).toBeLessThan(20)
           await appearance('Subtitle size', 'Large')
+          await recordAppearance('large')
+          await testInfo.attach('viewer-paused-large', { body: await page.screenshot({ scale: 'css' }), contentType: 'image/png' })
           let large = on
           await expect.poll(async () => {
             large = await frame()
@@ -237,6 +272,44 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
           await frame())).changed).toBeGreaterThan(40)
         const reentered = await frame()
         timingSamples.push({ phase: 'reentered-at-source-2', sourceStart, state: await inspectNativeSubtitleState(page) })
+        const playingFrame = async () => {
+          const pictureArea = await cinemaGeometry(page)
+          await page.mouse.click(pictureArea.content.left + pictureArea.content.width / 2, pictureArea.content.top + pictureArea.content.height / 2)
+          await player.press('k')
+          await expect(player).toHaveAttribute('data-idle', 'true')
+          await expect.poll(async () => {
+            const geometry = await cinemaGeometry(page)
+            return geometry.headerOpacity === '0' && geometry.footerOpacity === '0'
+          }).toBe(true)
+          await expect.poll(() => page.locator('video').evaluate((video, origin) => {
+            if (!(video instanceof HTMLVideoElement) || video.paused || video.seeking) return false
+            const time = video.currentTime + origin
+            return time >= 5.2 && time <= 6.5
+          }, sourceStart)).toBe(true)
+          const geometry = await cinemaGeometry(page)
+          expect(geometry.content.height).toBeGreaterThan(pausedGeometry.content.height)
+          const picture = await captureViewerFrame(page)
+          const state = await inspectNativeSubtitleState(page)
+          await player.press('k')
+          return { picture, sourceStart, geometry, state }
+        }
+        await select('Off')
+        await seek(2)
+        const viewerOff = await playingFrame()
+        await select(title)
+        await seek(2)
+        const viewerOn = await playingFrame()
+        const viewerPixels = await compareSubtitleFrames(page, viewerOff.picture, viewerOn.picture)
+        if (kind === 'native') {
+          expect(viewerPixels.changed).toBeGreaterThan(40)
+          expect(viewerPixels.bounds!.y).toBeGreaterThan(0.65)
+        } else {
+          expect(kind === 'authored' ? viewerPixels.authoredMaskOverlap : viewerPixels.bitmapMaskOverlap).toBeGreaterThan(0.75)
+          expect(viewerPixels.tints[tint]).toBeGreaterThan(100)
+        }
+        await testInfo.attach('viewer-playing-cue', { body: viewerOn.picture, contentType: 'image/png' })
+        await testInfo.attach('viewer-playing-off', { body: viewerOff.picture, contentType: 'image/png' })
+        const viewerSamples = { on: { ...viewerOn, picture: undefined }, off: { ...viewerOff, picture: undefined }, pixels: viewerPixels }
         const after = (await fixture.request<VideoCost>({ op: 'inspect', run })).receipt
         costs.push({ phase: 'selected-after-seek', inspection: after })
         if (kind !== 'bitmap') {
@@ -261,7 +334,7 @@ for (const transport of ['hls', 'dash', 'file'] as const) {
         await testInfo.attach('subtitle-seek-return', { body: reentered, contentType: 'image/png' })
         await testInfo.attach('subtitle-evidence', { body: JSON.stringify({
           browser: testInfo.project.name, browserVersion: browser.version(), transport, title, kind,
-          sourceSeconds: [2, 4, 2], shown, timingSamples, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
+          sourceSeconds: [2, 4, 2], advancingFrames, shown, pausedGeometry, viewerSamples, timingSamples, wire, costs, deliveryRequests, deliveryDecisions, selectedAssets,
           nativeChrome: 'unqualified: application combobox only',
         }, null, 2), contentType: 'application/json' })
       } catch (error) {
