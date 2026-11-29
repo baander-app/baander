@@ -19,6 +19,7 @@ use App\Scheduler\Application\Command\ExecuteScheduledOccurrenceCommand;
 use App\Tests\Fixtures\Messaging\FailureTransportProbe;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
+use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use PHPUnit\Framework\TestCase;
 
 final class MessengerRoutingTest extends TestCase
@@ -26,9 +27,9 @@ final class MessengerRoutingTest extends TestCase
     public function testProductionRoutesPreserveLyricsSynchronousDispatchAndSchedulerIsolation(): void
     {
         $config = MessengerConfiguration::messenger();
-        self::assertCount(25, $config['routing']);
+        self::assertCount(26, $config['routing']);
         self::assertSame('scheduler', $config['routing'][ExecuteScheduledOccurrenceCommand::class]);
-        self::assertCount(24, array_filter($config['routing'], static fn (string $queue): bool => $queue === 'async'));
+        self::assertCount(25, array_filter($config['routing'], static fn(string $queue): bool => $queue === 'async'));
         self::assertSame('async', $config['routing'][DrainAlbumMatchesMessage::class]);
         self::assertSame('async', $config['routing'][DrainVideoMatchesMessage::class]);
         self::assertSame('async', $config['routing'][DrainIntroAnalysisMessage::class]);
@@ -38,13 +39,14 @@ final class MessengerRoutingTest extends TestCase
         self::assertSame('async', $config['routing'][SyncArtistMessage::class]);
         self::assertSame('async', $config['routing'][SyncPeopleMessage::class]);
         self::assertSame('async', $config['routing'][PrepareTimelinePreview::class]);
+        self::assertSame('async', $config['routing'][PrepareSubtitleAsset::class]);
         self::assertSame('async', $config['routing'][SendPushToSubscriptionCommand::class]);
         self::assertArrayNotHasKey(FetchLyricsCommand::class, $config['routing']);
         self::assertArrayNotHasKey(SendWebhookCommand::class, $config['routing']);
         self::assertArrayNotHasKey(FailureTransportProbe::class, $config['routing']);
         $workloads = MessengerConfiguration::container()->getParameter('app.messenger.workloads');
-        self::assertCount(27, $workloads);
-        foreach ([DrainIntroAnalysisMessage::class, RunIntroAnalysisInlineCommand::class] as $introWorkload) {
+        self::assertCount(28, $workloads);
+        foreach ([DrainIntroAnalysisMessage::class, RunIntroAnalysisInlineCommand::class, PrepareSubtitleAsset::class] as $introWorkload) {
             self::assertSame(['transport' => 'async', 'resource_class' => 'cpu', 'default' => true], $workloads[$introWorkload]);
         }
         self::assertSame(['transport' => 'async', 'resource_class' => 'io', 'default' => false], $workloads[FetchLyricsCommand::class]);

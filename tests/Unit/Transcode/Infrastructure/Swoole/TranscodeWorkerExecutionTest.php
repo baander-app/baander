@@ -49,6 +49,9 @@ use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
+use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
+use App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker;
+use Symfony\Component\Process\Process;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use App\Transcode\Infrastructure\Swoole\LoopLockRenewalTimerInterface;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
@@ -107,7 +110,6 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private int $subtitlePolls = 0;
     private int $subtitleDelay = 0;
     private bool $subtitleFails = false;
-    private ?Closure $onSubtitlePoll = null;
     private TranscodeProcessPool $helpers;
 
     protected function setUp(): void
@@ -168,7 +170,6 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $pool->method('inspect')->willReturnCallback(function (NativeExecutionHandle $handle): array {
             if ($handle->token === str_repeat('c', 64)) {
                 ++$this->subtitlePolls;
-                ($this->onSubtitlePoll)?->__invoke();
                 if (in_array($handle->attempt, $this->subtitleStopped, true)) {
                     return ['state' => 'exited', 'exitCode' => 1, 'stderr' => 'Stopped', 'error' => null, 'stdout' => '', 'cpuSeconds' => 0.0];
                 }
@@ -186,8 +187,11 @@ final class TranscodeWorkerExecutionTest extends TestCase
                 'format' => ['duration' => $this->sourceDuration + ($this->sourceTimestampOrigin ?? 0.0),
                     'format_name' => 'matroska,webm', 'start_time' => ($this->sourceTimestampOrigin ?? 0.0) + 8.0],
                 'packets' => $this->sourceTimestampOrigin === null ? [] : [['stream_index' => 0, 'pts_time' => $this->sourceTimestampOrigin, 'flags' => 'K_']],
-                'streams' => array_merge([['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1280, 'height' => 720, 'r_frame_rate' => $this->sourceFrameRate, 'has_b_frames' => 0]],
-                    $this->sourceHasAudio ? ($this->sourceAudioStreams ?? [['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'channels' => 2, 'sample_rate' => '48000']]) : [], $this->subtitleStreams),
+                'streams' => array_merge(
+                    [['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1280, 'height' => 720, 'r_frame_rate' => $this->sourceFrameRate, 'has_b_frames' => 0]],
+                    $this->sourceHasAudio ? ($this->sourceAudioStreams ?? [['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'channels' => 2, 'sample_rate' => '48000']]) : [],
+                    $this->subtitleStreams,
+                ),
             ], JSON_THROW_ON_ERROR)];
         });
         $ffmpeg = $this->createStub(FFmpegPortInterface::class);
@@ -224,8 +228,12 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $control->method('renew')->willReturnCallback(fn(): bool => $this->renewAllowed);
         $this->timer = new VideoExecutionRenewalTimer();
         $admission = $this->createStub(StreamAdmissionPortInterface::class);
-        $admission->method('admit')->willReturnCallback(function (): void { ++$this->allocations; });
-        $admission->method('observe')->willReturnCallback(function (Uuid $jobId, EncoderWork $work): void { $this->observedWork[] = [$work->cpuSeconds, $work->outputSeconds]; });
+        $admission->method('admit')->willReturnCallback(function (): void {
+            ++$this->allocations;
+        });
+        $admission->method('observe')->willReturnCallback(function (Uuid $jobId, EncoderWork $work): void {
+            $this->observedWork[] = [$work->cpuSeconds, $work->outputSeconds];
+        });
         $admission->method('complete')->willReturnCallback(function (Uuid $jobId, string $tier, int $bitrate, int $height, string $codec, bool $hardware, EncoderWork $work): void {
             --$this->allocations;
             $this->completedWork = [$work->cpuSeconds, $work->outputSeconds];
@@ -368,7 +376,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
     {
         $worker = $this->copyWorker();
         $this->spawner->running = true;
-        $this->spawner->onRunning = function (): void { $this->current = null; };
+        $this->spawner->onRunning = function (): void {
+            $this->current = null;
+        };
         $worker->run($this->current, static fn(): bool => false);
         self::assertNotContains('failed', $this->observed);
         self::assertNotContains('complete', $this->observed);
@@ -472,7 +482,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(TranscodeStatus::Completed, $this->job->getStatus());
         self::assertSame(6.0, $this->job->getProbeData()['duration']);
         self::assertSame(1, $this->job->getTotalSegments());
-        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory().'/generation.json'), true, flags: JSON_THROW_ON_ERROR);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame(6.0, (float) $metadata['duration']);
         self::assertSame(0.0, (float) $metadata['startTime']);
     }
@@ -599,7 +609,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(0, $this->allocations);
     }
 
-    public function testVerifiedOriginReachesMediaAndSubtitlesAcrossSeekAndRecovery(): void
+    public function testVerifiedOriginReachesMediaAcrossSeekAndRecoveryWithoutEagerSubtitles(): void
     {
         $this->sourceFrameRate = '1/10';
         $this->sourceTimestampOrigin = 4.0;
@@ -608,10 +618,10 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $this->spawner->running = true;
         $phase = 0;
         $this->spawner->onRunning = function () use (&$phase): void {
-            if ($phase === 0 && count($this->subtitleCommands) >= 1) {
+            if ($phase === 0 && count($this->spawner->commands) >= 1) {
                 $phase = 1;
                 $this->current = $this->claim(2, 2, position: 24.0);
-            } elseif ($phase === 1 && count($this->subtitleCommands) >= 2) {
+            } elseif ($phase === 1 && count($this->spawner->commands) >= 2) {
                 $this->current = null;
             }
         };
@@ -619,13 +629,13 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertCount(2, $this->spawner->commands);
         $this->current = $this->claim(3, 3, position: 24.0);
         $this->spawner->onRunning = function (): void {
-            if (count($this->subtitleCommands) >= 3) {
+            if (count($this->spawner->commands) >= 3) {
                 $this->current = $this->claim(3, 4, 'cancelled', position: 24.0);
             }
         };
         $this->worker->run($this->current, static fn(): bool => false);
         self::assertCount(3, $this->spawner->commands);
-        self::assertCount(3, $this->subtitleCommands);
+        self::assertSame([], $this->subtitleCommands, 'An Off selection must not extract subtitles during seeks or recovery.');
         self::assertCount(2, $this->probeCommands);
         foreach ($this->probeCommands as $command) {
             self::assertSame(FFprobeArguments::video($this->root . '/source'), $command);
@@ -649,11 +659,6 @@ final class TranscodeWorkerExecutionTest extends TestCase
             self::assertSame($sourceStart, (float) $metadata['startTime']);
             self::assertSame(60.0, (float) $metadata['duration']);
         }
-        foreach ($this->subtitleCommands as $command) {
-            self::assertContains('-copyts', $command);
-            self::assertSame('-4.000000', $command[array_search('-itsoffset', $command, true) + 1]);
-            self::assertNotContains('-ss', $command);
-        }
         self::assertSame(4.0, $this->job->getProbeData()['sourceTimestampOrigin']);
         self::assertSame(60.0, $this->job->getProbeData()['duration']);
         self::assertNotContains('failed', $this->observed);
@@ -663,7 +668,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
     public function testLostOwnershipDuringPollingCannotPublishOrFailOrSave(): void
     {
         $this->spawner->running = true;
-        $this->spawner->onRunning = function (): void { $this->current = null; };
+        $this->spawner->onRunning = function (): void {
+            $this->current = null;
+        };
         $this->worker->run($this->current, static fn(): bool => false);
         self::assertSame(['accepted'], $this->observed);
         self::assertSame(0, $this->savesAfterLoss);
@@ -676,9 +683,15 @@ final class TranscodeWorkerExecutionTest extends TestCase
     {
         $stopped = false;
         $polled = 0;
-        $this->spawner->onSpawn = static function () use (&$stopped): void { $stopped = true; };
-        $this->spawner->onRunning = static function () use (&$polled): void { ++$polled; };
-        $this->worker->run($this->current, static function () use (&$stopped): bool { return $stopped; });
+        $this->spawner->onSpawn = static function () use (&$stopped): void {
+            $stopped = true;
+        };
+        $this->spawner->onRunning = static function () use (&$polled): void {
+            ++$polled;
+        };
+        $this->worker->run($this->current, static function () use (&$stopped): bool {
+            return $stopped;
+        });
         self::assertSame(0, $polled);
         self::assertSame(['accepted'], $this->observed);
         self::assertContains('kill:1', $this->spawner->events);
@@ -688,7 +701,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
     public function testProbeOwnershipLossCannotLaunchEncoder(): void
     {
-        $this->onDispatch = function (): void { $this->current = null; };
+        $this->onDispatch = function (): void {
+            $this->current = null;
+        };
         $this->worker->run($this->current, static fn(): bool => false);
         self::assertSame([], $this->spawner->commands);
         self::assertSame(['accepted'], $this->observed);
@@ -732,8 +747,12 @@ final class TranscodeWorkerExecutionTest extends TestCase
     public function testShutdownDuringProbeReleasesWithoutFailureOrEncoderLaunch(): void
     {
         $stop = false;
-        $this->onDispatch = static function () use (&$stop): void { $stop = true; };
-        $this->worker->run($this->current, static function () use (&$stop): bool { return $stop; });
+        $this->onDispatch = static function () use (&$stop): void {
+            $stop = true;
+        };
+        $this->worker->run($this->current, static function () use (&$stop): bool {
+            return $stop;
+        });
         self::assertSame([], $this->spawner->commands);
         self::assertSame(['accepted'], $this->observed);
         self::assertSame(1, $this->releases);
@@ -950,107 +969,124 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(0, $this->allocations);
     }
 
-    public function testSubtitleTracksQueueBehindOneHelperUntilAllTracksPublish(): void
+    public function testLazySubtitleWorkerNormalizesTheVerifiedOriginExactlyOnce(): void
+    {
+        $input = $this->root . '/origin.srt';
+        $source = $this->root . '/origin.mkv';
+        file_put_contents($input, "1\n00:00:06,000 --> 00:00:08,000\nSource timed cue\n");
+        $mux = new Process([
+            '/usr/bin/ffmpeg', '-nostdin', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=size=16x16:rate=1/10:duration=40',
+            '-i', $input, '-map', '0:v', '-map', '1:s', '-c:v', 'libx264', '-bf', '0', '-g', '1', '-c:s', 'srt', '-output_ts_offset', '4', $source,
+        ]);
+        $mux->mustRun();
+        $probeProcess = new Process(FFprobeArguments::video($source));
+        $probeProcess->mustRun();
+        $probe = VideoProbeResult::fromProbeOutput(json_decode($probeProcess->getOutput(), true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(4.0, $probe->sourceTimestampOrigin);
+        $output = $this->root . '/selected-subtitle.vtt';
+        $payload = json_encode([
+            'source' => $source, 'sourceIdentity' => SubtitleAssetPreparation::fingerprint($source),
+            'output' => $output, 'format' => 'vtt', 'codec' => 'subrip', 'sidecar' => false,
+            'streamIndex' => $probe->subtitleStreams[0]->index, 'origin' => $probe->sourceTimestampOrigin,
+        ], JSON_THROW_ON_ERROR);
+        new SubtitleAssetWorker()->handle($payload);
+        $contents = file_get_contents($output);
+        self::assertStringContainsString('00:06.000 --> 00:08.000', $contents);
+        self::assertStringContainsString('Source timed cue', $contents);
+        self::assertSame([], glob($this->root . '/*.part-*'));
+    }
+
+    public function testOffLeavesAllDiscoveredSubtitleTracksUnprepared(): void
     {
         foreach ([2, 3, 4] as $index) {
             $this->subtitleStreams[] = ['index' => $index, 'codec_type' => 'subtitle', 'codec_name' => 'subrip'];
         }
-        $this->subtitleDelay = 3;
-        $maximumActive = 0;
-        $this->onSubtitlePoll = function () use (&$maximumActive): void {
-            $active = 0;
-            foreach ($this->subtitleCommands as $arguments) {
-                $temporary = array_last($arguments);
-                if (!(substr($temporary, 0, -5) |> is_file(...))) {
-                    ++$active;
-                }
-            }
-            $maximumActive = max($maximumActive, $active);
-            self::assertNotContains('ready', $this->observed, 'Initial readiness must settle the complete subtitle queue.');
-        };
-        $this->worker->run($this->current, static fn (): bool => false);
-        self::assertSame(1, $maximumActive, 'Three video jobs must fit their encoders and subtitle helpers within the shared native budget.');
-        self::assertCount(3, $this->subtitleCommands);
+        $this->worker->run($this->current, static fn(): bool => false);
+        self::assertSame([], $this->subtitleCommands);
+        self::assertSame(0, $this->subtitlePolls);
         foreach (['s2', 's3', 's4'] as $key) {
-            self::assertFileExists($this->job->getOutputDirectory().'/subtitles/'.$key.'/full.vtt');
+            self::assertFileDoesNotExist($this->job->getOutputDirectory() . '/subtitles/' . $key . '/full.vtt');
         }
+        self::assertCount(3, $this->job->getProbeData()['subtitleStreams']);
         self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
     }
 
-    public function testSlowFailedSubtitlesKeepPauseAndCancelControlsResponsive(): void
+    public function testOffKeepsPauseAndCancelResponsiveWithoutStartingSubtitleHelpers(): void
     {
         $this->subtitleStreams = [['index' => 2, 'codec_type' => 'subtitle', 'codec_name' => 'subrip', 'tags' => ['language' => 'eng']]];
-        $this->subtitleDelay = 4;
+        $this->subtitleDelay = 1000;
         $this->subtitleFails = true;
         $this->sourceDuration = 180.0;
         $this->spawner->initialCount = 4;
         $this->spawner->running = true;
-        $readyBeforeFinished = false;
-        $this->onSubtitlePoll = function () use (&$readyBeforeFinished): void {
-            $readyBeforeFinished = $readyBeforeFinished || in_array('ready', $this->observed, true);
-            if ($this->subtitlePolls === 1) {
+        $polls = 0;
+        $this->spawner->onRunning = function () use (&$polls): void {
+            ++$polls;
+            if ($polls === 1) {
                 $this->current = $this->claim(1, 2, 'paused');
-            }
-        };
-        $this->spawner->onRunning = function (): void {
-            if (in_array('ready', $this->observed, true)) {
+            } elseif ($polls >= 4) {
                 $this->current = $this->claim(1, 3, 'cancelled');
             }
         };
-        $this->worker->run($this->current, static fn (): bool => false);
-        self::assertFalse($readyBeforeFinished);
-        self::assertGreaterThan(4, $this->subtitlePolls);
+        $this->worker->run($this->current, static fn(): bool => false);
+        self::assertSame([], $this->subtitleCommands);
+        self::assertSame(0, $this->subtitlePolls);
         self::assertContains('signal-19:1', $this->spawner->events);
-        self::assertSame(['accepted', 'ready', 'cancelled'], $this->observed);
-        self::assertFileDoesNotExist($this->job->getOutputDirectory().'/subtitles/s2/full.vtt');
-        self::assertFileDoesNotExist($this->job->getOutputDirectory().'/subtitles/s2/full.vtt.part');
+        self::assertContains('ready', $this->observed);
+        self::assertContains('cancelled', $this->observed);
+        self::assertNotContains('failed', $this->observed);
+        self::assertFileDoesNotExist($this->job->getOutputDirectory() . '/subtitles/s2/full.vtt');
         self::assertSame(0, $this->allocations);
     }
 
-    public function testSeekRetiresSlowSubtitleHelpersBeforeReplacementPublishes(): void
+    public function testSeekReplacesVideoGenerationWithoutStartingSubtitleHelpers(): void
     {
         $this->subtitleStreams = [['index' => 2, 'codec_type' => 'subtitle', 'codec_name' => 'subrip']];
-        $this->subtitleDelay = 1;
-        $this->onSubtitlePoll = function (): void {
-            if ($this->subtitlePolls === 1) {
-                $this->current = $this->claim(2, 2);
+        $this->sourceDuration = 180.0;
+        $this->spawner->running = true;
+        $phase = 0;
+        $this->spawner->onRunning = function () use (&$phase): void {
+            if ($phase === 0) {
+                $phase = 1;
+                $this->current = $this->claim(2, 2, position: 24.0);
+            } elseif (count($this->spawner->commands) === 2) {
+                $this->current = $this->claim(2, 3, 'cancelled', position: 24.0);
             }
         };
-        $this->worker->run($this->current, static fn (): bool => false);
-        self::assertSame([1], $this->subtitleStopped);
-        self::assertCount(2, $this->subtitleCommands);
-        $oldPath = array_last($this->subtitleCommands[1]);
-        self::assertStringContainsString('/generation-1/', $oldPath);
-        self::assertFileDoesNotExist($oldPath);
-        self::assertFileDoesNotExist(substr($oldPath, 0, -5));
-        self::assertFileExists($this->job->getOutputDirectory().'/subtitles/s2/full.vtt');
+        $this->worker->run($this->current, static fn(): bool => false);
+        self::assertSame([], $this->subtitleCommands);
+        self::assertSame([], $this->subtitleStopped);
+        self::assertCount(2, $this->spawner->commands);
+        self::assertContains('kill:1', $this->spawner->events);
         self::assertStringEndsWith('/generation-2', $this->job->getOutputDirectory());
-        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        self::assertContains('cancelled', $this->observed);
+        self::assertNotContains('failed', $this->observed);
+        self::assertSame(0, $this->allocations);
     }
 
     public function testExpiredSubtitleBatchRetiresHelpersAndClearsQueuedTracks(): void
     {
         $track = SubtitleTrackInfo::fromProbeStream(['index' => 2, 'codec_name' => 'subrip']);
-        $path = $this->root.'/subtitles/s2/full.vtt';
-        $key = $this->helpers->extractSubtitles($this->job, $this->root.'/source', 2, $path, 1);
-        file_put_contents($path.'.part', 'unfinished');
+        $path = $this->root . '/subtitles/s2/full.vtt';
+        $key = $this->helpers->extractSubtitles($this->job, $this->root . '/source', 2, $path, 1);
+        file_put_contents($path . '.part', 'unfinished');
         $queue = [$track];
         $active = [$key => $track];
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
-        $arguments = [$this->current, $this->job, $this->root.'/source', $storage, 0.0, null, &$queue, &$active, hrtime(true) - 1];
+        $arguments = [$this->current, $this->job, $this->root . '/source', $storage, 0.0, null, &$queue, &$active, hrtime(true) - 1];
         new \ReflectionMethod(TranscodeSessionSubscriber::class, 'pollSubtitles')->invokeArgs($this->worker, $arguments);
         self::assertSame([], $queue);
         self::assertSame([], $active);
         self::assertSame([1], $this->subtitleStopped);
         self::assertFileDoesNotExist($path);
-        self::assertFileDoesNotExist($path.'.part');
+        self::assertFileDoesNotExist($path . '.part');
     }
 
     public function testVideoOnlyGenerationDoesNotAdvertiseOrMapAudio(): void
     {
         $this->sourceHasAudio = false;
-        $this->worker->run($this->current, static fn (): bool => false);
-        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory().'/generation.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->worker->run($this->current, static fn(): bool => false);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertNull($metadata['audioCodec']);
         self::assertNotContains('-c:a', $this->spawner->commands[0]);
         self::assertNotContains('1:a:0', $this->spawner->commands[0]);
@@ -1061,7 +1097,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     public function testRequiredAudioAbsenceCannotAcknowledgeReadiness(): void
     {
         $this->spawner->publishAudio = false;
-        $this->worker->run($this->current, static fn (): bool => false);
+        $this->worker->run($this->current, static fn(): bool => false);
         self::assertSame(['accepted', 'failed'], $this->observed);
         self::assertSame(TranscodeStatus::Failed, $this->job->getStatus());
     }
@@ -1098,7 +1134,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             }
             $xml->save($path);
         };
-        $this->worker->run($this->current, static fn (): bool => false);
+        $this->worker->run($this->current, static fn(): bool => false);
         if ($fullAudioTail) {
             self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
             self::assertSame(TranscodeStatus::Completed, $this->job->getStatus());
@@ -1121,7 +1157,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     public function testCompletionSettlesTheActualGenerationLocalCount(): void
     {
         $this->sourceDuration = 6.01;
-        $this->worker->run($this->current, static fn (): bool => false);
+        $this->worker->run($this->current, static fn(): bool => false);
         self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
         self::assertSame(1, $this->job->getTotalSegments());
         self::assertSame(1, $this->job->getCompletedSegments());
@@ -1145,7 +1181,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             $point->setAttribute('d', '5989');
             $xml->save($path);
         };
-        $this->worker->run($this->current, static fn (): bool => false);
+        $this->worker->run($this->current, static fn(): bool => false);
         self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
         self::assertSame(6.0, $this->current->runtime->desired->position);
     }
@@ -1159,7 +1195,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
                 $this->current = $this->claim(1, 2, 'cancelled');
             }
         };
-        $this->worker->run($this->current, static fn (): bool => false);
+        $this->worker->run($this->current, static fn(): bool => false);
         $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('2026-10-22T00:00:00Z', $metadata['nativeAvailabilityStartTime']);
         self::assertSame(['accepted', 'ready', 'cancelled'], $this->observed);
@@ -1207,9 +1243,23 @@ final class TranscodeWorkerExecutionTest extends TestCase
 
     private function claim(int $generation, int $revision, string $status = 'running', ?AudioProfile $profile = null, float $position = 0.0, ?AacImplementation $implementation = null): TranscodeExecutionClaim
     {
-        return new TranscodeExecutionClaim(new TranscodeRuntimeSnapshot($this->job->getId(), $this->session->getId(), 'request',
-            new DesiredTranscodeState($profile ?? AudioProfile::streamingStereo(), $status, $position, presentationSelection: $this->job->getPresentationSelection(), aacImplementation: $implementation), $revision, 0, $generation, 'pending', null, null, true),
-            new MediaWorkerIdentity('test', str_repeat('a', 32), 'media', 1), str_repeat('b', 64));
+        return new TranscodeExecutionClaim(
+            new TranscodeRuntimeSnapshot(
+                $this->job->getId(),
+                $this->session->getId(),
+                'request',
+                new DesiredTranscodeState($profile ?? AudioProfile::streamingStereo(), $status, $position, presentationSelection: $this->job->getPresentationSelection(), aacImplementation: $implementation),
+                $revision,
+                0,
+                $generation,
+                'pending',
+                null,
+                null,
+                true,
+            ),
+            new MediaWorkerIdentity('test', str_repeat('a', 32), 'media', 1),
+            str_repeat('b', 64),
+        );
     }
 
     /** The stored path stays in the library but becomes a link to a file outside it. */
@@ -1257,18 +1307,32 @@ final class VideoExecutionSpawner implements ProcessSpawnerInterface
     {
         $command = array_last($this->commands);
         $directory = array_last($command) |> dirname(...);
-        PublishedPresentationFixture::write($directory, $count, $this->publishAudio ?? array_any($command, static fn (string $argument): bool => preg_match('/^1:a:[0-9]+$/D', $argument) === 1), $complete ?? !$this->running);
+        PublishedPresentationFixture::write($directory, $count, $this->publishAudio ?? array_any($command, static fn(string $argument): bool => preg_match('/^1:a:[0-9]+$/D', $argument) === 1), $complete ?? !$this->running);
         file_put_contents($directory . '/init-0.mp4', $this->initBytes);
     }
-    public function status(mixed $handle): array { ($this->onRunning)?->__invoke(); return ['state' => $this->running ? 'running' : 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '', 'error' => null, 'cpuSeconds' => $this->cpuSeconds]; }
-    public function signal(mixed $pid, string $signal): void { $this->events[] = ($signal === 'stop' ? 'kill:' : 'signal-' . ($signal === 'pause' ? '19' : '18') . ':') . $pid; }
-    public function close(mixed $resource): float { $this->events[] = 'close:' . $resource; return $this->cpuSeconds; }
+    public function status(mixed $handle): array
+    {
+        ($this->onRunning)?->__invoke();
+        return ['state' => $this->running ? 'running' : 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '', 'error' => null, 'cpuSeconds' => $this->cpuSeconds];
+    }
+    public function signal(mixed $pid, string $signal): void
+    {
+        $this->events[] = ($signal === 'stop' ? 'kill:' : 'signal-' . ($signal === 'pause' ? '19' : '18') . ':') . $pid;
+    }
+    public function close(mixed $resource): float
+    {
+        $this->events[] = 'close:' . $resource;
+        return $this->cpuSeconds;
+    }
 }
 
 final class VideoExecutionRenewalTimer implements LoopLockRenewalTimerInterface
 {
     public bool $throwOnClear = false;
-    public function tick(int $intervalMs, Closure $callback): int { return 1; }
+    public function tick(int $intervalMs, Closure $callback): int
+    {
+        return 1;
+    }
     public function clear(int $id): void
     {
         if ($this->throwOnClear) {
