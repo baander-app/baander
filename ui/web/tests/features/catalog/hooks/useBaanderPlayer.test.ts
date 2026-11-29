@@ -28,6 +28,9 @@ const { post, attachments, loader, clientIdentity, negotiate, detect } =
     loader: { ready: true },
     attachments: [] as TestAttachment[]
   }))
+vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
+  useVideoPlaybackInformation: () => ({ data: undefined })
+}))
 vi.mock('@/features/player/services/media-delivery', async (importOriginal) => ({
   detectDestinationCapabilities: detect,
   negotiateMediaDelivery: negotiate,
@@ -141,7 +144,8 @@ describe('useBaanderPlayer authorization', () => {
       expect.objectContaining({
         requestId: 'f8bf4989-7537-46ac-9fb6-910ea8e1d465'
       }),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      expect.any(Function)
     )
   })
 
@@ -197,7 +201,8 @@ describe('useBaanderPlayer authorization', () => {
       await act(async () => change)
       expect(negotiate).toHaveBeenLastCalledWith(
         expect.objectContaining({ qualityTier: '480p' }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        expect.any(Function)
       )
       expect(result.current.settings).toMatchObject({
         quality: '480p',
@@ -430,7 +435,9 @@ describe('useBaanderPlayer authorization', () => {
         jobIds: ['copy-job'],
         requestId: 'f8bf4989-7537-46ac-9fb6-910ea8e1d465',
         audioStreamIndex: null,
-        audioOffsetMs: 0
+        audioOffsetMs: 0,
+        selectedSubtitleKey: null,
+        subtitleOffsetMs: 0
       },
       expect.any(Object)
     )
@@ -490,7 +497,9 @@ describe('useBaanderPlayer authorization', () => {
       path: '/api/transcode/video/master.m3u8',
       requestId: '81b42c41-c2bb-47f2-b0b6-f2eeed3d14fe',
       audioStreamIndex: null,
-      audioOffsetMs: 0
+      audioOffsetMs: 0,
+      selectedSubtitleKey: null,
+      subtitleOffsetMs: 0
     })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
@@ -503,7 +512,9 @@ describe('useBaanderPlayer authorization', () => {
       jobIds: ['low', 'high'],
       attachedSet: 'set',
       audioStreamIndex: null,
-      audioOffsetMs: 0
+      audioOffsetMs: 0,
+      selectedSubtitleKey: null,
+      subtitleOffsetMs: 0
     })
     unmount()
   })
@@ -2268,7 +2279,9 @@ describe('useBaanderPlayer authorization', () => {
         path: '/api/transcode/video/master.m3u8',
         requestId: 'f8bf4989-7537-46ac-9fb6-910ea8e1d465',
         audioStreamIndex: null,
-        audioOffsetMs: 0
+        audioOffsetMs: 0,
+        selectedSubtitleKey: null,
+        subtitleOffsetMs: 0
       },
       { signal: expect.any(AbortSignal), timeout: 5000 }
     )
@@ -2651,7 +2664,9 @@ describe('useBaanderPlayer authorization', () => {
       refresh: true,
       jobIds: ['job'],
       audioStreamIndex: null,
-      audioOffsetMs: 0
+      audioOffsetMs: 0,
+      selectedSubtitleKey: null,
+      subtitleOffsetMs: 0
     })
     unmount()
     vi.useRealTimers()

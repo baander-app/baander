@@ -25,6 +25,7 @@ const EXCEPTION_RULE: Record<CensusExceptionKind, CensusRule> = {
   chip: 'dense-size',
   canvas: 'canvas-font',
   'svg-viewbox': 'svg-font-size',
+  'subtitle-cue': 'font-size',
 }
 
 const LIGHT_WEIGHT = /(?<![\w.-])[123]00(?![\w.])|\blighter\b/
@@ -53,7 +54,7 @@ const DECLARATIONS: readonly DeclarationCheck[] = [
   { pattern: new RegExp(String.raw`(?<![\w-])font-family${CSS_VALUE}`, 'g'), rule: 'font-family', violates: (value) => !ROLE_FAMILY.test(declaredValue(value)) },
   { pattern: new RegExp(String.raw`\bfontFamily${OBJECT_VALUE}`, 'g'), rule: 'font-family', violates: (value) => !ROLE_FAMILY.test(declaredValue(value)) },
   // The `font` shorthand sets the family too, so it never reads a role.
-  { pattern: new RegExp(String.raw`(?<![\w.-])font${CSS_VALUE}`, 'g'), rule: 'font-family', violates: () => true },
+  { pattern: new RegExp(String.raw`(?<![\w.-])font${CSS_VALUE}`, 'g'), rule: 'font-family', violates: isFontShorthand },
   { pattern: /\.font\s*=\s*([^;\n]*)/g, rule: 'canvas-font', violates: () => true },
   { pattern: /--text-dense-size/g, rule: 'dense-size', violates: () => true },
   { pattern: /\btextRole\([^)]*\bdense\s*:\s*true\b/g, rule: 'dense-size', violates: () => true },
@@ -61,6 +62,12 @@ const DECLARATIONS: readonly DeclarationCheck[] = [
 
 function declaredValue(value: string): string {
   return value.replace(/!important/, '').trim()
+}
+
+function isFontShorthand(value: string): boolean {
+  const identifier = /^(['"])([a-z][\w-]*)\1\s*,?\s*$/.exec(declaredValue(value))
+  if (!identifier) return true
+  return /^(?:caption|icon|menu|message-box|small-caption|status-bar|inherit|initial|revert|revert-layer|unset)$/.test(identifier[2])
 }
 
 /** Blanks comments while keeping every offset and line number in place. */
@@ -162,13 +169,38 @@ function isCensused(file: string): boolean {
 
 function unallowed(findings: readonly CensusFinding[], allowlist: readonly CensusException[]): string[] {
   return findings
-    .filter((finding) => !allowlist.some((entry) => entry.file === finding.file && EXCEPTION_RULE[entry.kind] === finding.rule))
+    .filter((finding) => !allowlist.some((entry) => entry.file === finding.file
+      && EXCEPTION_RULE[entry.kind] === finding.rule
+      && (entry.kind !== 'subtitle-cue' || /::cue\s*\{\s*font-size:/.test(finding.text))))
     .map((finding) => `${finding.file}:${finding.line} ${finding.rule}: ${finding.text}`)
 }
 
 const census = (file: string, source: string) => unallowed(scanTypography(file, source), TYPOGRAPHY_ALLOWLIST)
 
 describe('typography census scanner', () => {
+  it('distinguishes enum font values from CSS font shorthands', () => {
+    expect(scanTypography('src/shared/api-client/gen/endpoints/index.ts', [
+      "font: 'font',",
+      'font: "attachment",',
+      "font: 'menu',",
+      "font: '12px serif',",
+      'font: configuredFont,',
+    ].join('\n')).map(({ line, rule }) => [line, rule])).toEqual([
+      [3, 'font-family'], [4, 'font-family'], [5, 'font-family'],
+    ])
+  })
+
+  it('allows viewer-adjustable subtitle cues but retains other typography checks', () => {
+    const file = 'src/features/catalog/hooks/subtitle-renderer.ts'
+    expect(census(file, [
+      'style.textContent = `video[data-subtitle-style="${styleId}"]::cue { font-size: ${scale}; }`',
+    ].join('\n'))).toEqual([])
+    expect(scanTypography(file, 'const Label = styled.p`font-size: 12px;`')).toHaveLength(1)
+    expect(census(file, 'const Label = styled.p`font-size: 12px;`')).toHaveLength(1)
+    expect(census(file, 'style.textContent = `video::cue { font-size: 125%; font-family: serif; }`'))
+      .toHaveLength(1)
+  })
+
   it('rejects a literal font size in a feature file with its file and line', () => {
     expect(census('src/features/catalog/components/NewCard.tsx', [
       "import styled from 'styled-components'",

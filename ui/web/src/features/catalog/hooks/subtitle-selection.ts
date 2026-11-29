@@ -1,4 +1,4 @@
-export type SubtitlePreference = 'off' | `s${number}`
+export type SubtitlePreference = string
 
 type SelectionOptions = {
   video: HTMLVideoElement
@@ -12,8 +12,11 @@ type SelectionOptions = {
   ) => void
 }
 
-export const sourceKey = (track: TextTrack): SubtitlePreference | undefined => {
-  const match = /\((s\d+)\)$/.exec(track.label)
+export const sourceKey = (track: TextTrack, video?: HTMLVideoElement): SubtitlePreference | undefined => {
+  const element = video && Array.from(video.querySelectorAll('track'))
+    .find((candidate) => candidate.track === track)
+  if (element?.dataset.subtitleKey) return element.dataset.subtitleKey
+  const match = /\((s\d+|x[a-f0-9]{64})\)$/.exec(track.label)
   return match?.[1] as SubtitlePreference | undefined
 }
 
@@ -69,7 +72,7 @@ function subtitleLabel(track: TextTrack): string {
   } catch {
     // Unrecognized source language identifiers remain visible as supplied.
   }
-  const title = track.label.replace(/\s*\(s\d+\)$/, '').trim()
+  const title = track.label.replace(/\s*\((?:s\d+|x[a-f0-9]{64})\)$/, '').trim()
   if (
     title &&
     language &&
@@ -93,24 +96,24 @@ export function observeSubtitleSelection({
   let previousSelection: SubtitlePreference | undefined
   const tracks = () =>
     Array.from(list).filter(
-      (track) => track.kind === 'subtitles' && sourceKey(track)
+      (track) => track.kind === 'subtitles' && sourceKey(track, video)
     )
   const selection = (current: TextTrack[]): SubtitlePreference => {
     const showing = current.find((track) => track.mode === 'showing')
-    return showing ? sourceKey(showing)! : 'off'
+    return showing ? sourceKey(showing, video)! : 'off'
   }
   const reconcile = () => {
     const current = tracks()
     onChoices?.(
       current.map((track) => ({
-        id: sourceKey(track)!,
+        id: sourceKey(track, video)!,
         label: subtitleLabel(track)
       }))
     )
     const preference = getPreference()
     if (preference !== undefined) {
       for (const track of current) {
-        const mode = sourceKey(track) === preference ? 'showing' : 'disabled'
+        const mode = sourceKey(track, video) === preference ? 'showing' : 'disabled'
         if (track.mode !== mode) track.mode = mode
       }
     }

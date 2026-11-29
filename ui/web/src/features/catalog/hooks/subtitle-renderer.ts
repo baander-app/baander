@@ -1,0 +1,261 @@
+import { registerStandaloneSubtitleTrack } from './native-subtitle-clock'
+import { AXIOS_INSTANCE, apiOrigin } from '@/shared/api-client/axios-instance'
+import type JASSUB from 'jassub'
+import type { VideoPlaybackInformation } from './use-video-playback-information'
+
+export type SubtitleTrack = VideoPlaybackInformation['subtitleTracks'][number]
+
+export function subtitleTrackLabel(track: SubtitleTrack): string {
+  return [
+    track.title,
+    track.language && track.language !== track.title ? track.language : '',
+    track.isForced ? 'Forced' : '',
+    track.isSdh ? 'SDH' : ''
+  ].filter(Boolean).join(' · ') || 'Subtitles'
+}
+
+/** Each replacement cancels preparation before releasing the previous renderer. */
+export function createSubtitleRenderer(
+  video: HTMLVideoElement,
+  onError: (error: unknown) => void,
+  onNativeChoice?: (key: string) => void
+) {
+  let pending: AbortController | null = null
+  let renderer: JASSUB | null = null
+  let rendererReady = false
+  let elements: HTMLTrackElement[] = []
+  let blobUrl: string | null = null
+  let origin = 0
+  let offset = 0
+  let selectedKey: string | null = null
+  let loading = false
+  const cueBaselines = new Map<TextTrackCue, { start: number; end: number }>()
+  const refreshNativeClock = () => {
+    for (const element of elements) {
+      for (const cue of Array.from(element.track.cues ?? [])) {
+        let baseline = cueBaselines.get(cue)
+        if (!baseline) {
+          baseline = { start: cue.startTime, end: cue.endTime }
+          cueBaselines.set(cue, baseline)
+        }
+        const start = baseline.start - origin + offset / 1000
+        const end = baseline.end - origin + offset / 1000
+        if (cue.startTime !== start) cue.startTime = start
+        if (cue.endTime !== end) cue.endTime = end
+      }
+    }
+  }
+  const renderCurrentTime = () => {
+    if (rendererReady && renderer && video.paused)
+      renderer.setCurrentTime(true, video.currentTime + origin - offset / 1000, video.playbackRate)
+  }
+  video.addEventListener('seeked', renderCurrentTime)
+  video.addEventListener('timeupdate', renderCurrentTime)
+  const nativeChanged = () => {
+    for (const track of Array.from(video.textTracks)) {
+      if ((track.kind === 'subtitles' || track.kind === 'captions')
+        && !elements.some((element) => element.track === track)
+        && track.mode !== 'disabled')
+        track.mode = 'disabled'
+    }
+    if (loading || !elements.length) return
+    const showing = elements.find((element) => element.track.mode === 'showing')
+    const key = showing?.dataset.subtitleKey ?? 'off'
+    if (key !== (selectedKey ?? 'off')) onNativeChoice?.(key)
+  }
+  video.textTracks.addEventListener?.('change', nativeChanged)
+  video.textTracks.addEventListener?.('addtrack', nativeChanged)
+  const style = document.createElement('style')
+  const styleId = `subtitle-${crypto.randomUUID()}`
+  video.dataset.subtitleStyle = styleId
+  video.parentElement?.appendChild(style)
+  const clear = () => {
+    pending?.abort()
+    pending = null
+    rendererReady = false
+    renderer?.destroy()
+    renderer = null
+    for (const element of elements) {
+      element.track.removeEventListener?.('cuechange', refreshNativeClock)
+      element.remove()
+    }
+    elements = []
+    cueBaselines.clear()
+    if (blobUrl) URL.revokeObjectURL(blobUrl)
+    blobUrl = null
+  }
+  const signedBytes = async (
+    videoId: string,
+    key: string,
+    signal: AbortSignal
+  ): Promise<ArrayBuffer> => {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      signal.throwIfAborted()
+      const signed = await AXIOS_INSTANCE.post<{ url: string }>(
+        `/api/videos/${encodeURIComponent(videoId)}/subtitle-assets/${encodeURIComponent(key)}/sign`,
+        {},
+        { signal }
+      )
+      const url = new URL(signed.data.url, apiOrigin())
+      if (url.origin !== apiOrigin()) throw new Error('Invalid subtitle asset origin.')
+      const response = await fetch(url, {
+        signal,
+        credentials: 'omit',
+        redirect: 'error'
+      })
+      if (response.status === 503) {
+        await new Promise<void>((resolve, reject) => {
+          const timer = window.setTimeout(done, 1000)
+          function done() {
+            signal.removeEventListener('abort', cancelled)
+            resolve()
+          }
+          function cancelled() {
+            window.clearTimeout(timer)
+            reject(signal.reason)
+          }
+          signal.addEventListener('abort', cancelled, { once: true })
+        })
+        continue
+      }
+      if (!response.ok) throw new Error('Subtitle preparation failed. Select the track to retry.')
+      return response.arrayBuffer()
+    }
+    throw new Error('Subtitle preparation timed out. Select the track to retry.')
+  }
+  return {
+    clear,
+    dispose() {
+      clear()
+      style.remove()
+      video.removeEventListener('seeked', renderCurrentTime)
+      video.removeEventListener('timeupdate', renderCurrentTime)
+      delete video.dataset.subtitleStyle
+      video.textTracks.removeEventListener?.('change', nativeChanged)
+      video.textTracks.removeEventListener?.('addtrack', nativeChanged)
+    },
+    setAppearance(size: 'small' | 'normal' | 'large', background: boolean) {
+      const scale = { small: '80%', normal: '100%', large: '125%' }[size]
+      style.textContent = `video[data-subtitle-style="${styleId}"]::cue { font-size: ${scale}; background-color: ${background ? 'rgba(0, 0, 0, 0.8)' : 'transparent'}; }`
+    },
+    setClock(start: number, offsetMs: number) {
+      origin = start
+      offset = offsetMs
+      if (renderer) Object.assign(renderer, { timeOffset: origin - offset / 1000 })
+      renderCurrentTime()
+      refreshNativeClock()
+    },
+    async select(
+      videoId: string,
+      track: SubtitleTrack | null,
+      fonts: { key: string }[] = [],
+      inventory: SubtitleTrack[] = track ? [track] : [],
+      renderCues = true
+    ) {
+      clear()
+      selectedKey = track?.key ?? null
+      loading = !!track
+      elements = inventory.map((item) => {
+        const element = document.createElement('track')
+        element.kind = 'subtitles'
+        element.label = subtitleTrackLabel(item)
+        element.srclang = item.language || 'und'
+        element.dataset.subtitleKey = item.key
+        video.appendChild(element)
+        element.track.mode = 'disabled'
+        registerStandaloneSubtitleTrack(element.track)
+        element.track.addEventListener?.('cuechange', refreshNativeClock)
+        return element
+      })
+      if (!track) return
+      const selected = elements.find((element) => element.dataset.subtitleKey === track.key)
+      if (selected) selected.track.mode = 'showing'
+      if (!track.isText || !renderCues) {
+        loading = false
+        return
+      }
+      const abort = new AbortController()
+      pending = abort
+      try {
+        const bytes = await signedBytes(videoId, track.key, abort.signal)
+        abort.signal.throwIfAborted()
+        if (['ass', 'ssa'].includes(track.codec.toLowerCase())) {
+          const [
+            { default: Subtitles }, worker, wasm, modern, fallback, fontBytes
+          ] = await Promise.all([
+            import('jassub'),
+            import('jassub/dist/jassub-worker.js?url'),
+            import('jassub/dist/jassub-worker.wasm?url'),
+            import('jassub/dist/jassub-worker-modern.wasm?url'),
+            import('jassub/dist/default.woff2?url'),
+            Promise.all((track.fontKeys?.map((key) => ({ key })) ?? fonts).map(
+              async (font) => new Uint8Array(await signedBytes(videoId, font.key, abort.signal))
+            ))
+          ])
+          abort.signal.throwIfAborted()
+          renderer = new Subtitles({
+            video,
+            subContent: new TextDecoder().decode(bytes),
+            fonts: fontBytes,
+            workerUrl: worker.default,
+            wasmUrl: wasm.default,
+            modernWasmUrl: modern.default,
+            availableFonts: { 'liberation sans': fallback.default },
+            useLocalFonts: false,
+            timeOffset: origin - offset / 1000
+          })
+          const instance = renderer
+          await new Promise<void>((resolve, reject) => {
+            const timer = window.setTimeout(
+              () => finish(new Error('Subtitle renderer did not initialize.')),
+              10000
+            )
+            const ready = () => finish()
+            const failed = () => finish(new Error('Subtitle renderer failed.'))
+            const cancelled = () => finish(abort.signal.reason)
+            function finish(error?: unknown) {
+              window.clearTimeout(timer)
+              instance.removeEventListener('ready', ready)
+              instance.removeEventListener('error', failed)
+              abort.signal.removeEventListener('abort', cancelled)
+              if (error) reject(error)
+              else resolve()
+            }
+            instance.addEventListener('ready', ready, { once: true })
+            instance.addEventListener('error', failed, { once: true })
+            abort.signal.addEventListener('abort', cancelled, { once: true })
+          })
+          abort.signal.throwIfAborted()
+          instance.addEventListener('error', () => {
+            if (abort.signal.aborted) return
+            clear()
+            onError(new Error('Subtitle renderer failed.'))
+          }, { once: true })
+          rendererReady = true
+          instance.setCurrentTime(video.paused, video.currentTime + origin - offset / 1000, video.playbackRate)
+          loading = false
+        } else {
+          const element = elements.find((item) => item.dataset.subtitleKey === track.key)!
+          blobUrl = URL.createObjectURL(new Blob([bytes], { type: 'text/vtt' }))
+          element.src = blobUrl
+          element.track.mode = 'showing'
+          loading = false
+          element.addEventListener('load', () => {
+            if (abort.signal.aborted) return
+            refreshNativeClock()
+          }, { once: true })
+          element.addEventListener('error', () => {
+            if (abort.signal.aborted) return
+            clear()
+            onError(new Error('Subtitle cues could not be loaded.'))
+          }, { once: true })
+        }
+      } catch (error) {
+        if (!abort.signal.aborted) {
+          clear()
+          onError(error)
+        }
+      }
+    }
+  }
+}

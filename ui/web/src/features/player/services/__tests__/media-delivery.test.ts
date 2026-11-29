@@ -375,3 +375,23 @@ describe('media delivery negotiation', () => {
     )
   })
 })
+
+
+describe('subtitle delivery negotiation', () => {
+  it('carries the selected source identity, renderer support and source-time delay', async () => {
+    deliver.mockResolvedValue({
+      kind: 'encoded', requestId, jobId: 'job-subtitles', selection, reason: null
+    })
+    await negotiateMediaDelivery({
+      ...video,
+      selectedSubtitleKey: 's4',
+      subtitleRendererSupported: false,
+      subtitleOffsetMs: 750
+    }, new AbortController().signal)
+    expect(deliver).toHaveBeenCalledWith(expect.objectContaining({
+      selectedSubtitleKey: 's4',
+      subtitleRendererSupported: false,
+      subtitleOffsetMs: 750
+    }), expect.anything())
+  })
+})

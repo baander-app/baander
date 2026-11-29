@@ -6,7 +6,34 @@ import { negotiateMediaDelivery } from '@/features/player/services/media-deliver
 import { attachHlsPlayback } from '../hls-playback'
 import { attachNativePlayback } from '../native-playback'
 import { useBaanderPlayer } from '../useBaanderPlayer'
+import type { VideoPlaybackInformation } from '../use-video-playback-information'
 
+let subtitleInformation: VideoPlaybackInformation | undefined
+const subtitleRuntime = vi.hoisted(() => ({
+  fail: null as ((error: unknown) => void) | null,
+  select: vi.fn(async () => {}),
+  clock: vi.fn()
+}))
+vi.mock('../use-video-playback-information', () => ({
+  useVideoPlaybackInformation: () => ({ data: subtitleInformation })
+}))
+vi.mock('@/features/settings/api/subtitle-preferences-api', () => ({
+  readSubtitlePreferences: vi.fn(async () => ({ version: 0, effectiveTrackKey: null })),
+  saveSeriesSubtitlePreference: vi.fn(async () => ({ version: 1 }))
+}))
+vi.mock('../subtitle-renderer', () => ({
+  subtitleTrackLabel: (track: { title: string }) => track.title,
+  createSubtitleRenderer: (_video: unknown, onError: (error: unknown) => void) => {
+    subtitleRuntime.fail = onError
+    return {
+      clear: vi.fn(),
+      dispose: vi.fn(),
+      select: subtitleRuntime.select,
+      setClock: subtitleRuntime.clock,
+      setAppearance: vi.fn()
+    }
+  }
+}))
 vi.mock('@/shared/api-client/axios-instance', () => ({
   AXIOS_INSTANCE: {
     post: vi.fn(),
@@ -254,6 +281,9 @@ describe('useBaanderPlayer sessions and source end', () => {
   }
 
   beforeEach(() => {
+    subtitleInformation = undefined
+    subtitleRuntime.select.mockReset().mockResolvedValue(undefined)
+    subtitleRuntime.clock.mockClear()
     server = { ...first }
     vi.mocked(AXIOS_INSTANCE.delete).mockReset().mockResolvedValue({ data: {} })
     signs = []
@@ -1856,7 +1886,8 @@ describe('useBaanderPlayer sessions and source end', () => {
     })
     expect(negotiateMediaDelivery).toHaveBeenCalledWith(
       expect.objectContaining({ qualityTier: '480p' }),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      expect.any(Function)
     )
     expect(rendered.result.current.settings).toMatchObject({
       quality: 'auto',
@@ -1914,7 +1945,8 @@ describe('useBaanderPlayer sessions and source end', () => {
       )
       expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
         expect.objectContaining({ qualityTier: '480p' }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        expect.any(Function)
       )
     }
   )
@@ -1961,7 +1993,8 @@ describe('useBaanderPlayer sessions and source end', () => {
           audioStreamIndex: 3,
           audioOffsetMs: 600
         }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        expect.any(Function)
       )
       await act(async () => {
         video.dispatchEvent(new Event('canplay'))
@@ -2079,7 +2112,8 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(negotiateMediaDelivery).toHaveBeenCalledTimes(2)
     expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ qualityTier: expect.anything() }),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      expect.any(Function)
     )
     expect(rendered.result.current.settings.quality).toBe('auto')
     expect(execution.observe().position).toBe(70)
@@ -2256,7 +2290,8 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(negotiateMediaDelivery).toHaveBeenCalledTimes(3)
       expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ qualityTier: expect.anything() }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        expect.any(Function)
       )
       expect(rendered.result.current.settings.quality).toBe('auto')
       expect(execution.observe().position).toBe(70)
@@ -2413,7 +2448,8 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(negotiateMediaDelivery).toHaveBeenCalledTimes(2)
     expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
       expect.objectContaining({ qualityTier: '360p' }),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      expect.any(Function)
     )
     expect(AXIOS_INSTANCE.delete).toHaveBeenCalledTimes(1)
     expect(rendered.result.current.settings.quality).toBe('360p')
@@ -2558,7 +2594,8 @@ describe('useBaanderPlayer sessions and source end', () => {
       })
       expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ qualityTier: expect.anything() }),
-        expect.any(AbortSignal)
+        expect.any(AbortSignal),
+        expect.any(Function)
       )
       expect(rendered.result.current.settings).toMatchObject({
         quality: 'auto',
@@ -2672,6 +2709,56 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(rendered.result.current.settings.quality).toBe('auto')
     expect(rendered.result.current.error).toBeNull()
     expect(attachments()).toBe(1)
+  })
+
+  it.each([
+    { failure: 'bitmap', previous: 'off' },
+    { failure: 'bitmap', previous: 's2' },
+    { failure: 'renderer failure', previous: 'off' },
+    { failure: 'renderer failure', previous: 's2' }
+  ])('restores $previous and timing when $failure burn-in admission fails', async ({ failure, previous }) => {
+    const { rendered } = await mount()
+    const attached = attachments()
+    const nativeTrack = {
+      key: 's2', index: 2, codec: 'subrip', sourceKind: 'embedded', fontKeys: [],
+      language: 'en', title: 'Previous', isText: true, isDefault: false,
+      isForced: false, isSdh: false
+    }
+    subtitleInformation = {
+      qualityChoices: [], audioTracks: [], chapters: [],
+      preview: { state: 'unavailable', url: null, interval: 0, width: 0, height: 0, columns: 0, count: 0 },
+      subtitleTracks: [nativeTrack, {
+        ...nativeTrack, key: 's3', index: 3, title: 'Selected',
+        codec: failure === 'bitmap' ? 'hdmv_pgs_subtitle' : 'ass',
+        isText: failure !== 'bitmap'
+      }]
+    } as VideoPlaybackInformation
+    await act(async () => { rendered.rerender() })
+    await act(async () => {
+      await rendered.result.current.selectSubtitle(previous, false, true, 700)
+    })
+    vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(new Error('No subtitle slot.'))
+    if (failure === 'renderer failure') {
+      subtitleRuntime.select.mockImplementationOnce(async () => {
+        subtitleRuntime.fail?.(new Error('Canvas initialization failed.'))
+      })
+    }
+    await act(async () => {
+      await expect(rendered.result.current.selectSubtitle('s3', false, true, 1500))
+        .rejects.toThrow('No subtitle slot.')
+    })
+    expect(rendered.result.current.settings).toMatchObject({
+      subtitle: previous, subtitleOffsetMs: 700
+    })
+    expect(subtitleRuntime.clock).toHaveBeenLastCalledWith(expect.any(Number), 700)
+    expect(attachments()).toBe(attached + 1)
+    expect(signs.at(-1)).toMatchObject({ selectedSubtitleKey: null, subtitleOffsetMs: 700 })
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls.at(-1)?.[0]).toMatchObject({
+      selectedSubtitleKey: previous === 'off' ? null : previous,
+      subtitleRendererSupported: true,
+      subtitleOffsetMs: 700
+    })
+    expect(rendered.result.current.error).toBe('No subtitle slot.')
   })
 
   it('reports a failed audio change and restores the accepted presentation', async () => {

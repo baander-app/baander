@@ -1,3 +1,4 @@
+import { isStandaloneSubtitleTrack } from './native-subtitle-clock'
 import { assertTimingOffset } from './video-presentation'
 
 /** Cue times always derive from their original baseline, including cues arriving later. */
@@ -16,6 +17,7 @@ export function observeSubtitleOffset(
   const refresh = () => {
     if (disposed) return
     for (const track of Array.from(video.textTracks)) {
+      if (isStandaloneSubtitleTrack(track)) continue
       if (track.kind !== 'subtitles' && track.kind !== 'captions') continue
       if (!tracks.has(track)) {
         tracks.add(track)

@@ -328,6 +328,27 @@ export const catalogLiveCoverage = [
     }
   },
   {
+    id: 'catalog.subtitle-assets',
+    family: 'catalog',
+    policy: {
+      kind: 'demand',
+      reason: 'The player fetches revision-bound subtitle and font bytes for the current track selection.'
+    },
+    audiences: ['library'],
+    sourceTables: ['videos'],
+    deploymentTables: [],
+    sources: ['/api/videos/{videoPublicId}/subtitle-assets/{key}'],
+    keyVariants: [],
+    dependentFamilies: [],
+    mirrors: ['native cues and the current libass renderer'],
+    responseCaches: [],
+    consumers: ['src/features/catalog/hooks/subtitle-renderer.ts#fetch:url'],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: ['src/features/catalog/hooks/__tests__/subtitle-renderer.test.ts']
+    }
+  },
+  {
     id: 'catalog.lyrics',
     family: 'lyrics',
     policy: {

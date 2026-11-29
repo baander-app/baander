@@ -1,5 +1,6 @@
+import { retrySubtitlePreparation } from '@/features/player/services/subtitle-preparation'
 import type { ViewingAction } from '../services/video-viewing-reporter'
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
 import { isAxiosError, isCancel } from 'axios'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { apiPath } from '@/shared/api-client/api-path'
@@ -10,6 +11,10 @@ import {
   type AudioPresentation
 } from './video-presentation'
 import { observeSubtitleOffset } from './subtitle-offset'
+import { readSubtitlePreferences, saveSeriesSubtitlePreference } from '@/features/settings/api/subtitle-preferences-api'
+import { createSubtitleRenderer, subtitleTrackLabel } from './subtitle-renderer'
+import { useVideoPlaybackInformation } from './use-video-playback-information'
+import { attachDashPlayback } from './dash-playback'
 import { attachNativePlayback } from './native-playback'
 import { attachHlsPlayback, type SubtitlePreference } from './hls-playback'
 import type { PlaybackObservation } from '@/features/session/services/playback-execution'
@@ -35,6 +40,7 @@ function isQualityPreference(id: string): id is QualityPreference {
 
 interface UseBaanderPlayerOptions {
   videoId: string
+  episodeId?: string
   containerRef: React.RefObject<HTMLDivElement | null>
   autoPlay?: boolean
   coordinated?: boolean
@@ -45,6 +51,7 @@ interface UseBaanderPlayerOptions {
   onError?: (error: MediaError | null) => void
   /** The video played to its end. Called once per end, and again only after it was played again. */
   onCompleted?: () => void
+  onSubtitleSelection?: (id: string, persist: boolean) => void
   canControlPresentation?: () => boolean
 }
 
@@ -182,6 +189,7 @@ function supportsLocalVideoRecovery(): boolean {
 
 export function useBaanderPlayer({
   videoId,
+  episodeId,
   containerRef,
   autoPlay = false,
   coordinated = false,
@@ -191,8 +199,14 @@ export function useBaanderPlayer({
   onStateChange,
   onError,
   onCompleted,
+  onSubtitleSelection,
   canControlPresentation
 }: UseBaanderPlayerOptions) {
+  const information = useVideoPlaybackInformation(videoId)
+  const informationRef = useRef(information.data)
+  useEffect(() => {
+    informationRef.current = information.data
+  }, [information.data])
   const recoveryFenced = useRef(false)
   const [recoverySupported] = useState(supportsLocalVideoRecovery)
   const executionRef = useRef<VideoExecution | null>(null)
@@ -208,6 +222,7 @@ export function useBaanderPlayer({
     onStateChange,
     onError,
     onCompleted,
+    onSubtitleSelection,
     canControlPresentation
   })
   useEffect(() => {
@@ -218,6 +233,7 @@ export function useBaanderPlayer({
       onStateChange,
       onError,
       onCompleted,
+      onSubtitleSelection,
       canControlPresentation
     }
   }, [
@@ -227,8 +243,16 @@ export function useBaanderPlayer({
     onStateChange,
     onError,
     onCompleted,
+    onSubtitleSelection,
     canControlPresentation
   ])
+  const hydrateSubtitlesRef = useRef<(() => Promise<void>) | null>(null)
+  const subtitleCommandRef = useRef<((
+    id: string,
+    persist: boolean,
+    rendererSupported?: boolean,
+    offsetMs?: number
+  ) => Promise<void>) | null>(null)
   const presentationRef = useRef<VideoPresentationCommands | null>(null)
   const [settings, setSettings] = useState(initialVideoSettings)
   const [state, setState] = useState<string | null>(null)
@@ -276,6 +300,49 @@ export function useBaanderPlayer({
     } | null = null
     let restartUnproven = false
     let subtitlePreference: SubtitlePreference | undefined
+    let subtitleRendererSupported = true
+    let subtitleTimingOffset = 0
+    let acceptedSubtitle = {
+      preference: undefined as SubtitlePreference | undefined,
+      rendererSupported: true,
+      offsetMs: 0
+    }
+    let subtitleFailureRevision = 0
+    let subtitleFallback: Promise<void> | null = null
+    const rememberSubtitle = () => {
+      acceptedSubtitle = {
+        preference: subtitlePreference,
+        rendererSupported: subtitleRendererSupported,
+        offsetMs: subtitleTimingOffset
+      }
+    }
+    let subtitleVersion = 0
+    let subtitleSelectionRevision = 0
+    let subtitleSaves: Promise<void> = Promise.resolve()
+    let subtitlesPrepared: Promise<void> | null = null
+    const subtitleFields = () => ({
+      selectedSubtitleKey: subtitlePreference === 'off' ? null : subtitlePreference,
+      subtitleRendererSupported,
+      subtitleOffsetMs: subtitleTimingOffset
+    })
+    const subtitleRenderer = createSubtitleRenderer(video, (error) => {
+      if (abort.signal.aborted) return
+      if (subtitleRendererSupported && subtitlePreference && subtitlePreference !== 'off') {
+        subtitleFailureRevision++
+        subtitleRendererSupported = false
+        subtitleRenderer.clear()
+        subtitleFallback = changePresentation({})
+        subtitleFallback.catch((failure: unknown) => {
+          setError(failure instanceof Error ? failure.message : String(failure))
+        })
+      } else setError(error instanceof Error ? error.message : 'Subtitle rendering failed.')
+    }, (key) => {
+      if (callbacks.current.onSubtitleSelection) {
+        callbacks.current.onSubtitleSelection(key, true)
+        return
+      }
+      subtitleCommandRef.current?.(key, true).catch((error: unknown) => setError(String(error)))
+    })
     let qualityPreference: QualityPreference = 'auto'
     let audioSelection: AudioPresentation = {
       audioStreamIndex: null,
@@ -545,14 +612,28 @@ export function useBaanderPlayer({
     }
 
     const refresh = async (initial = false, presentation?: number) => {
+      if (informationRef.current?.subtitleTracks.length) {
+        subtitlesPrepared ??= readSubtitlePreferences({ videoId, episodeId }, abort.signal).then((preferences) => {
+          subtitleVersion = preferences.version
+          if (subtitlePreference === undefined) {
+            subtitlePreference = preferences.effectiveTrackKey ?? 'off'
+            rememberSubtitle()
+            setSettings((current) => ({ ...current, subtitle: subtitlePreference! }))
+            callbacks.current.onSubtitleSelection?.(subtitlePreference, false)
+          }
+        })
+        await subtitlesPrepared
+      }
       if (!active() || terminal || recoveryFenced.current || stopping) return
       if (!initial && snapshot === null) return
       const revision = ++requestRevision
+      const selectedRevision = subtitleSelectionRevision
       const superseded = () =>
         !active() ||
         terminal ||
         stopping ||
         revision < appliedRequest ||
+        selectedRevision !== subtitleSelectionRevision ||
         (presentation !== undefined && presentation !== presentationRevision)
       const rememberSession = (sessionId: string | null | undefined) => {
         if (active() && revision >= appliedRequest && sessionId) {
@@ -602,11 +683,13 @@ export function useBaanderPlayer({
               capabilities,
               requestId,
               ...audioSelection,
+              ...subtitleFields(),
               ...(qualityPreference === 'auto'
                 ? {}
                 : { qualityTier: qualityPreference })
             },
-            abort.signal
+            abort.signal,
+            () => !superseded()
           )
           if (decision.kind === 'copy') rememberSession(decision.sessionId)
           if (superseded()) return
@@ -631,16 +714,21 @@ export function useBaanderPlayer({
             duration: sourceDuration || video.duration || 0
           }
         } else {
-          const result = await AXIOS_INSTANCE.post<PlaybackSnapshot>(
+          const signingDelivery = delivery
+          const result = await retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
             '/api/stream/sign',
             {
-              path: apiPath`/api/transcode/${videoId}/master.m3u8`,
+              path: signingDelivery.selection?.transport === 'dash'
+                ? apiPath`/api/transcode/${videoId}/manifest.mpd`
+                : apiPath`/api/transcode/${videoId}/master.m3u8`,
               requestId,
               ...audioSelection,
+              selectedSubtitleKey: subtitleRendererSupported ? null : (subtitlePreference === 'off' ? null : subtitlePreference),
+              subtitleOffsetMs: subtitleTimingOffset,
               ...(qualityPreference === 'auto'
                 ? {}
                 : { qualityTier: qualityPreference }),
-              ...(delivery.kind === 'encoded' &&
+              ...(signingDelivery.kind === 'encoded' &&
               (initial || snapshot === null || snapshot.sessionId === null)
                 ? {}
                 : {
@@ -648,7 +736,7 @@ export function useBaanderPlayer({
                     jobIds:
                       snapshot && snapshot.sessionId !== null
                         ? snapshot.jobIds
-                        : [delivery.jobId!],
+                        : [signingDelivery.jobId!],
                     // An attached rendition stays in the signed set on a smaller lead than one that has to join.
                     ...(disposeAttachment !== null && loadedSet
                       ? { attachedSet: loadedSet }
@@ -656,7 +744,7 @@ export function useBaanderPlayer({
                   })
             },
             { signal: abort.signal, timeout: 5000 }
-          )
+          ), abort.signal, () => !superseded())
           data = result.data
         }
         rememberSession(data.sessionId)
@@ -904,6 +992,7 @@ export function useBaanderPlayer({
           retiringPlayback = null
           attachmentReady = false
           disposeAttachment?.()
+          subtitleRenderer.clear()
           const attachment = ++attachmentRevision
           // A restore into the tail lands before its target first. Playback waits for the restore
           // to settle: the landing is a step on the way, not a place to play from.
@@ -912,9 +1001,11 @@ export function useBaanderPlayer({
           video.removeAttribute('src')
           video.load()
           disposeAttachment = (
-            delivery.kind === 'original'
+            delivery.kind === 'original' || delivery.selection?.transport === 'file'
               ? attachNativePlayback
-              : attachHlsPlayback
+              : delivery.selection?.transport === 'dash'
+                ? attachDashPlayback
+                : attachHlsPlayback
           )({
             video,
             url: new URL(
@@ -923,6 +1014,7 @@ export function useBaanderPlayer({
             ).href,
             // A restore into the tail starts loading at its landing.
             position: tailLanding(pendingLoad.position) ?? pendingLoad.position,
+            manageSubtitles: !informationRef.current?.subtitleTracks.length,
             getQualityPreference: () => 'auto',
             onQualityChoices: (_qualities, currentQuality) => {
               if (active() && attachment === attachmentRevision)
@@ -932,17 +1024,18 @@ export function useBaanderPlayer({
                 }))
             },
             onSubtitleChoices: (subtitles) => {
-              if (active() && attachment === attachmentRevision)
+              if (active() && attachment === attachmentRevision && !informationRef.current?.subtitleTracks.length)
                 setSettings((current) => ({ ...current, subtitles }))
             },
             onPresentationControls: (controls) => {
               if (active() && attachment === attachmentRevision)
                 attachmentControls = controls
             },
-            getSubtitlePreference: () => subtitlePreference,
+            getSubtitlePreference: () => informationRef.current?.subtitleTracks.length ? 'off' : subtitlePreference,
             onSubtitlePreferenceChange: (preference) => {
               if (
                 active() &&
+                !informationRef.current?.subtitleTracks.length &&
                 !terminal &&
                 attachment === attachmentRevision &&
                 snapshot?.jobId === data.jobId &&
@@ -956,6 +1049,9 @@ export function useBaanderPlayer({
               if (active() && !terminal && attachment === attachmentRevision) {
                 attachmentReady = true
                 subtitleOffset.refresh()
+                subtitleRenderer.setClock(mediaStart, subtitleTimingOffset)
+                const track = informationRef.current?.subtitleTracks.find((item) => item.key === subtitlePreference)
+                subtitleRenderer.select(videoId, track ?? null, informationRef.current?.subtitleFonts, informationRef.current?.subtitleTracks, subtitleRendererSupported).catch((error: unknown) => setError(String(error)))
                 applyPlayback()
               }
             },
@@ -2182,11 +2278,13 @@ export function useBaanderPlayer({
               capabilities,
               requestId,
               ...audio,
+              ...subtitleFields(),
               ...(selection.quality === 'auto'
                 ? {}
                 : { qualityTier: selection.quality })
             },
-            abort.signal
+            abort.signal,
+            owned
           )
           if (decision.kind === 'copy' && decision.sessionId) {
             presentationSessionId = decision.sessionId
@@ -2215,6 +2313,7 @@ export function useBaanderPlayer({
           assertOwned()
           acceptedAudio = audio
           acceptedQuality = selection.quality
+          rememberSubtitle()
           presentationRestore = null
           setSettings((current) => ({
             ...current,
@@ -2228,6 +2327,12 @@ export function useBaanderPlayer({
             requestedPresentation = { ...acceptedAudio, quality: acceptedQuality }
             audioSelection = acceptedAudio
             qualityPreference = acceptedQuality
+            subtitlePreference = acceptedSubtitle.preference
+            subtitleRendererSupported = acceptedSubtitle.rendererSupported
+            subtitleTimingOffset = acceptedSubtitle.offsetMs
+            subtitleRenderer.clear()
+            subtitleOffset.setOffset(subtitleTimingOffset)
+            subtitleRenderer.setClock(mediaStart, subtitleTimingOffset)
             const restore = presentationRestore
             if (restore && owned()) {
               const position = cursor()
@@ -2238,7 +2343,9 @@ export function useBaanderPlayer({
             setSettings((current) => ({
               ...current,
               pendingAudio: null,
-              pendingQuality: null
+              pendingQuality: null,
+              subtitle: subtitlePreference ?? 'off',
+              subtitleOffsetMs: subtitleTimingOffset
             }))
             if (owned()) {
               const failure = transcodeSessionLimitError(error) ?? error
@@ -2281,6 +2388,68 @@ export function useBaanderPlayer({
       await enqueuePresentationMutation(mutate)
     }
 
+    subtitleCommandRef.current = async (id, persist, rendererSupported = true, offsetMs = subtitleTimingOffset) => {
+      assertTimingOffset(offsetMs)
+      subtitleTimingOffset = offsetMs
+      subtitleOffset.setOffset(offsetMs)
+      subtitleRenderer.setClock(mediaStart, offsetMs)
+      if (persist) assertPresentationAvailable()
+      const selectionRevision = ++subtitleSelectionRevision
+      setSettings((current) => ({ ...current, subtitle: id, subtitleOffsetMs: subtitleTimingOffset }))
+      const wasBurnedIn = !subtitleRendererSupported
+      subtitlePreference = id
+      const track = informationRef.current?.subtitleTracks.find((item) => item.key === id)
+      if (id !== 'off' && !track && informationRef.current) throw new Error('Subtitle track is unavailable.')
+      subtitleRendererSupported = rendererSupported && (!track || track.isText)
+      const rebuildPresentation = wasBurnedIn || !subtitleRendererSupported
+      const failureRevision = subtitleFailureRevision
+      await subtitleRenderer.select(videoId, track ?? null, informationRef.current?.subtitleFonts, informationRef.current?.subtitleTracks, subtitleRendererSupported)
+      if (selectionRevision !== subtitleSelectionRevision || abort.signal.aborted) return
+      if (failureRevision !== subtitleFailureRevision) {
+        await subtitleFallback
+        return
+      }
+      if (snapshot && rebuildPresentation) {
+        await changePresentation({})
+      } else if (!snapshot && pendingRefreshes > 0) {
+        delivery = null
+        await refresh(true)
+      }
+      rememberSubtitle()
+      if (persist && episodeId) {
+        subtitlesPrepared ??= readSubtitlePreferences({ videoId, episodeId }, abort.signal)
+          .then((preferences) => { subtitleVersion = preferences.version })
+        await subtitlesPrepared
+        subtitleSaves = subtitleSaves.then(async () => {
+          if (selectionRevision !== subtitleSelectionRevision || abort.signal.aborted) return
+          const saved = await saveSeriesSubtitlePreference(
+            { videoId, episodeId }, id === 'off' ? null : id, subtitleVersion, abort.signal
+          )
+          subtitleVersion = saved.version
+        }).catch((error: unknown) => {
+          if (!abort.signal.aborted) setError(error instanceof Error ? error.message : 'Subtitle preference could not be saved.')
+        })
+        await subtitleSaves
+      }
+      attachmentControls?.refreshSubtitles()
+      subtitleOffset.refresh()
+      setSettings((current) => ({ ...current, subtitle: id, subtitleOffsetMs: subtitleTimingOffset }))
+    }
+
+    hydrateSubtitlesRef.current = async () => {
+      if (!informationRef.current?.subtitleTracks.length) return
+      if (subtitlePreference !== undefined) {
+        await subtitleCommandRef.current?.(subtitlePreference, false, subtitleRendererSupported, subtitleTimingOffset)
+        return
+      }
+      const preferences = await readSubtitlePreferences({ videoId, episodeId }, abort.signal)
+      if (abort.signal.aborted || subtitlePreference !== undefined) return
+      subtitleVersion = preferences.version
+      const key = preferences.effectiveTrackKey ?? 'off'
+      if (callbacks.current.onSubtitleSelection) callbacks.current.onSubtitleSelection(key, false)
+      else await subtitleCommandRef.current?.(key, false)
+    }
+
     presentationRef.current = {
       setQuality: async (id) => {
         if (!isQualityPreference(id)) {
@@ -2289,15 +2458,23 @@ export function useBaanderPlayer({
         await changePresentation({ quality: id })
       },
       setSubtitle: (id) => {
-        assertPresentationAvailable()
-        subtitlePreference = id
-        attachmentControls?.refreshSubtitles()
-        subtitleOffset.refresh()
-        setSettings((current) => ({ ...current, subtitle: id }))
+        subtitleCommandRef.current?.(id, true).catch((error: unknown) => {
+          if (!abort.signal.aborted) setError(error instanceof Error ? error.message : String(error))
+        })
+      },
+      setSubtitleAppearance: (size, background) => {
+        subtitleRenderer.setAppearance(size, background)
+        setSettings((current) => ({ ...current, subtitleSize: size, subtitleBackground: background }))
       },
       setSubtitleOffset: (ms) => {
         assertPresentationAvailable()
         subtitleOffset.setOffset(ms)
+        subtitleTimingOffset = ms
+        if (subtitleRendererSupported) rememberSubtitle()
+        if (!subtitleRendererSupported) {
+          changePresentation({}).catch((error: unknown) => setError(String(error)))
+        }
+        subtitleRenderer.setClock(mediaStart, ms)
         setSettings((current) => ({ ...current, subtitleOffsetMs: ms }))
       },
       setAudio: async (index, offsetMs) => {
@@ -2360,7 +2537,10 @@ export function useBaanderPlayer({
       seekChain = null
       clearSourceSeek()
       presentationRevision++
+      subtitleRenderer.dispose()
       subtitleOffset.dispose()
+      hydrateSubtitlesRef.current = null
+      subtitleCommandRef.current = null
       presentationRef.current = null
       abort.abort()
       attachmentRevision++
@@ -2378,7 +2558,23 @@ export function useBaanderPlayer({
     }
     cleanupRef.current = cleanup
     return cleanup
-  }, [videoId, containerRef, autoPlay, coordinated, recoverySupported])
+  }, [videoId, episodeId, containerRef, autoPlay, coordinated, recoverySupported])
+
+  useEffect(() => {
+    if (!information.data) return
+    hydrateSubtitlesRef.current?.().catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === 'AbortError'))
+        setError(error instanceof Error ? error.message : 'Subtitle preferences could not be loaded.')
+    })
+  }, [information.data])
+
+  const selectSubtitle = useCallback((
+    id: string,
+    persist = false,
+    rendererSupported = true,
+    offsetMs?: number
+  ) => subtitleCommandRef.current?.(id, persist, rendererSupported, offsetMs)
+    ?? Promise.reject(new Error('Video presentation is unavailable.')), [])
 
   const play = useCallback(() => {
     playRef.current?.()
@@ -2442,9 +2638,17 @@ export function useBaanderPlayer({
       setQuality: (id) => current().setQuality(id),
       setSubtitle: (id) => current().setSubtitle(id),
       setSubtitleOffset: (ms) => current().setSubtitleOffset(ms),
+      setSubtitleAppearance: (size, background) => current().setSubtitleAppearance?.(size, background),
       setAudio: (index, offsetMs) => current().setAudio(index, offsetMs)
     }
   })
+  const resolvedSettings = useMemo(() => information.data ? {
+    ...settings,
+    subtitles: information.data.subtitleTracks.map((track) => ({
+        id: track.key,
+        label: subtitleTrackLabel(track)
+      }))
+  } : settings, [information.data, settings])
   return {
     execution,
     play,
@@ -2456,7 +2660,8 @@ export function useBaanderPlayer({
     duration,
     currentTime,
     pendingSeekPosition,
-    settings,
-    presentationCommands
+    settings: resolvedSettings,
+    presentationCommands,
+    selectSubtitle
   }
 }

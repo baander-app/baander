@@ -1,3 +1,5 @@
+import { retrySubtitlePreparation } from './subtitle-preparation'
+import { supportsDashPlayback } from './dash-capability'
 import { isAxiosError } from 'axios'
 import i18n from 'i18next'
 import {
@@ -22,6 +24,8 @@ export interface MediaDeliverySelection {
 }
 
 interface DeliveryIdentity {
+  selectedSubtitleKey?: string | null
+  subtitleDelivery?: 'off' | 'independent' | 'burn-in'
   selection: MediaDeliverySelection | null
   requestId: string | null
   jobId: string | null
@@ -142,6 +146,7 @@ export async function detectDestinationCapabilities(
       hlsSupported = Hls.isSupported()
     }
     if (hlsSupported) transports.push('hls')
+    if (supportsDashPlayback()) transports.push('dash')
   }
   return {
     containers: [
@@ -198,9 +203,13 @@ export async function negotiateMediaDelivery(
     requestId?: string
     audioStreamIndex?: number | null
     audioOffsetMs?: number
+    selectedSubtitleKey?: string | null
+    subtitleRendererSupported?: boolean
+    subtitleOffsetMs?: number
     qualityTier?: DeliveryRequest['qualityTier']
   },
-  signal: AbortSignal
+  signal: AbortSignal,
+  isCurrent?: () => boolean
 ): Promise<NegotiatedDelivery> {
   signal.throwIfAborted()
   if (input.kind === 'video' && !input.requestId)
@@ -215,9 +224,15 @@ export async function negotiateMediaDelivery(
       jobId: null
     }
   }
-  const response = await postStreamDelivery(
+  const response = await retrySubtitlePreparation(() => postStreamDelivery(
     {
       ...input.capabilities,
+      ...(input.selectedSubtitleKey !== undefined
+        ? { selectedSubtitleKey: input.selectedSubtitleKey } : {}),
+      ...(input.subtitleOffsetMs !== undefined
+        ? { subtitleOffsetMs: input.subtitleOffsetMs } : {}),
+      ...(input.subtitleRendererSupported !== undefined
+        ? { subtitleRendererSupported: input.subtitleRendererSupported } : {}),
       ...(input.audioStreamIndex !== undefined
         ? { audioStreamIndex: input.audioStreamIndex }
         : {}),
@@ -232,7 +247,7 @@ export async function negotiateMediaDelivery(
       ...(input.requestId ? { requestId: input.requestId } : {})
     },
     { signal }
-  ).catch((error: unknown) => {
+  ), signal, isCurrent).catch((error: unknown) => {
     throw deliveryRefusal(error) ?? error
   })
   signal.throwIfAborted()
@@ -243,6 +258,10 @@ export async function negotiateMediaDelivery(
     return invalidResponse()
   const selection = readSelection(response.selection)
   const identity: DeliveryIdentity = {
+    ...(response.selectedSubtitleKey !== undefined
+      ? { selectedSubtitleKey: response.selectedSubtitleKey } : {}),
+    ...(response.subtitleDelivery !== undefined
+      ? { subtitleDelivery: response.subtitleDelivery } : {}),
     selection,
     requestId: response.requestId ?? null,
     jobId: response.jobId ?? null

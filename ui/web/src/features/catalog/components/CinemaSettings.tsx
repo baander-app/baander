@@ -94,6 +94,8 @@ export function CinemaSettings({
   const currentQuality = useVideoPresentation((state) => state.currentQuality)
   const subtitles = useVideoPresentation((state) => state.subtitles)
   const subtitle = useVideoPresentation((state) => state.subtitle)
+  const subtitleSize = useVideoPresentation((state) => state.subtitleSize ?? 'normal')
+  const subtitleBackground = useVideoPresentation((state) => state.subtitleBackground ?? true)
   const subtitleOffset = useVideoPresentation((state) => state.subtitleOffsetMs)
   const audioIndex = useVideoPresentation((state) => state.audioStreamIndex)
   const audioOffset = useVideoPresentation((state) => state.audioOffsetMs)
@@ -108,6 +110,9 @@ export function CinemaSettings({
       ? audioTrackLabel(acceptedAudioTrack)
       : `Track ${audioIndex + 1}`
   const enabled = local && available && !!commands
+  const selectedSubtitle = information?.subtitleTracks.find((track) => track.key === subtitle)
+  const appearanceEnabled = enabled && subtitle !== 'off'
+    && !['ass', 'ssa'].includes(selectedSubtitle?.codec.toLowerCase() ?? '')
   const reportPresentationError = (error: unknown) => {
     if (
       (error instanceof Error || error instanceof DOMException) &&
@@ -228,8 +233,7 @@ export function CinemaSettings({
           value={subtitle ?? 'off'}
           disabled={!enabled || !subtitles?.length}
           onValueChange={(id) => {
-            if (id === 'off' || /^s\d+$/.test(id))
-              commands?.setSubtitle(id as 'off' | `s${number}`)
+            commands?.setSubtitle(id)
           }}
         >
           <SelectTrigger aria-label="Subtitles">
@@ -247,10 +251,45 @@ export function CinemaSettings({
       </label>
       {!subtitles?.length ? (
         <p>
-          No selectable subtitles are available. Only supported text tracks can
-          be selected.
+          No selectable subtitles are available.
         </p>
       ) : null}
+      <label>
+        Subtitle size
+        <Select
+          value={subtitleSize}
+          disabled={!appearanceEnabled}
+          onValueChange={(size) => {
+            if (size === 'small' || size === 'normal' || size === 'large')
+              commands?.setSubtitleAppearance?.(size, subtitleBackground)
+          }}
+        >
+          <SelectTrigger aria-label="Subtitle size">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="small">Small</SelectItem>
+            <SelectItem value="normal">Normal</SelectItem>
+            <SelectItem value="large">Large</SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
+      <label>
+        Subtitle background
+        <Select
+          value={subtitleBackground ? 'on' : 'off'}
+          disabled={!appearanceEnabled}
+          onValueChange={(value) => commands?.setSubtitleAppearance?.(subtitleSize, value === 'on')}
+        >
+          <SelectTrigger aria-label="Subtitle background">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="on">On</SelectItem>
+            <SelectItem value="off">Off</SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
       <CinemaTiming
         label="Subtitle timing"
         value={subtitleOffset ?? 0}

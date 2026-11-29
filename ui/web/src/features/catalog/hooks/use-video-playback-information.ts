@@ -25,7 +25,11 @@ export interface VideoPlaybackInformation {
   qualityChoices: VideoQualityChoice[]
   audioTracks: VideoAudioTrack[]
   subtitleTracks: {
-    index: number
+    key: string
+    index: number | null
+    sourceKind: string
+    fontKeys: string[]
+    isSdh: boolean
     language: string | null
     title: string | null
     codec: string
@@ -33,6 +37,7 @@ export interface VideoPlaybackInformation {
     isForced: boolean
     isText: boolean
   }[]
+  subtitleFonts?: { key: string }[]
   chapters: VideoChapter[]
   preview: {
     state: 'pending' | 'ready' | 'failed' | 'unavailable'

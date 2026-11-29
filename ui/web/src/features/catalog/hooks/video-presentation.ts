@@ -14,6 +14,7 @@ export interface VideoPresentationCommands {
   setQuality(id: string): Promise<void>
   setSubtitle(id: SubtitlePreference): void
   setSubtitleOffset(ms: number): void
+  setSubtitleAppearance?(size: 'small' | 'normal' | 'large', background: boolean): void
   setAudio(index: number | null, offsetMs: number): Promise<void>
 }
 
@@ -28,6 +29,8 @@ export interface VideoPresentationSettings extends AudioPresentation {
   subtitles: PresentationChoice[]
   subtitle: SubtitlePreference
   subtitleOffsetMs: number
+  subtitleSize?: 'small' | 'normal' | 'large'
+  subtitleBackground?: boolean
   pendingAudio: AudioPresentation | null
   bufferedUntil: number
 }
@@ -40,6 +43,8 @@ export const initialVideoSettings = (): VideoPresentationSettings => ({
   subtitles: [],
   subtitle: 'off',
   subtitleOffsetMs: 0,
+  subtitleSize: 'normal',
+  subtitleBackground: true,
   audioStreamIndex: null,
   audioOffsetMs: 0,
   pendingAudio: null,

@@ -83,6 +83,7 @@ __metadata:
     hls.js: "npm:1.7.4"
     i18next: "npm:^26.5.12"
     i18next-browser-languagedetector: "npm:^8.2.4"
+    jassub: "npm:1.8.8"
     jsdom: "npm:^30.1.3"
     libpgs: "npm:^0.9.0"
     lucide: "npm:^1.66.0"
@@ -4805,6 +4806,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"jassub@npm:1.8.8":
+  version: 1.8.8
+  resolution: "jassub@npm:1.8.8"
+  dependencies:
+    rvfc-polyfill: "npm:^1.0.7"
+  checksum: 10c0/5c30fdd7d17e65cac635171d7e134d483c06071161631aa504e6f490de1d026d1e20455c86d8973105ac609930d08d4482a05cd63bc8728f27c1342903fded7e
+  languageName: node
+  linkType: hard
+
 "jiti@npm:^2.6.1":
   version: 2.7.0
   resolution: "jiti@npm:2.7.0"
@@ -5924,6 +5934,13 @@ __metadata:
   dependencies:
     queue-microtask: "npm:^1.2.2"
   checksum: 10c0/200b5ab25b5b8b7113f9901bfe3afc347e19bb7475b267d55ad0eb86a62a46d77510cb0f232507c9e5d497ebda569a08a9867d0d14f57a82ad5564d991588b39
+  languageName: node
+  linkType: hard
+
+"rvfc-polyfill@npm:^1.0.7":
+  version: 1.0.8
+  resolution: "rvfc-polyfill@npm:1.0.8"
+  checksum: 10c0/39161ad07a0b670941df6f02a594187ff0611ef589c603ebc6a930a6aa50bec1308acce402bbc98d3b96e05f5f8d5c1826db3ae70f129057fecafe08f13c5710
   languageName: node
   linkType: hard
 

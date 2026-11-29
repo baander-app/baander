@@ -5,6 +5,7 @@ import {
 } from './subtitle-selection'
 
 interface NativeAttachmentOptions extends AttachmentPresentationOptions {
+  manageSubtitles?: boolean
   video: HTMLVideoElement
   url: string
   onReady: () => void
@@ -17,13 +18,14 @@ export function attachNativePlayback({
   url,
   onReady,
   getSubtitlePreference,
+  manageSubtitles = true,
   onSubtitlePreferenceChange,
   onSubtitleChoices,
   onQualityChoices,
   onPresentationControls
 }: NativeAttachmentOptions): () => void {
   const subtitles =
-    getSubtitlePreference && onSubtitlePreferenceChange
+    manageSubtitles && getSubtitlePreference && onSubtitlePreferenceChange
       ? observeSubtitleSelection({
           video,
           getPreference: getSubtitlePreference,

@@ -21,7 +21,8 @@ export interface AttachmentPresentationOptions {
   }) => void
 }
 
-interface AttachmentOptions extends AttachmentPresentationOptions {
+export interface AttachmentOptions extends AttachmentPresentationOptions {
+  manageSubtitles?: boolean
   video: HTMLVideoElement
   url: string
   position: number
@@ -38,6 +39,7 @@ export function attachHlsPlayback({
   onError,
   onReady,
   getSubtitlePreference,
+  manageSubtitles = true,
   onSubtitlePreferenceChange,
   getQualityPreference,
   onQualityChoices,
@@ -80,7 +82,7 @@ export function attachHlsPlayback({
   import('hls.js')
     .then(({ default: HlsPlayer }) => {
       if (!active()) return
-      if (getSubtitlePreference && onSubtitlePreferenceChange) {
+      if (manageSubtitles && getSubtitlePreference && onSubtitlePreferenceChange) {
         subtitles = observeSubtitleSelection({
           video,
           getPreference: getSubtitlePreference,
@@ -115,6 +117,7 @@ export function attachHlsPlayback({
         lowLatencyMode: false
       })
       player = instance
+      if (!manageSubtitles) instance.subtitleDisplay = false
       const levelKey = (level: Hls['levels'][number]) =>
         `${level.width}x${level.height}:${level.bitrate}`
       const updateQuality = () => {
