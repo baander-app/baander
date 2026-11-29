@@ -10,4 +10,5 @@ enum SettingValueType: string
     case Integer = 'integer';
     case Enum = 'enum';
     case String = 'string';
+    case Document = 'document';
 }

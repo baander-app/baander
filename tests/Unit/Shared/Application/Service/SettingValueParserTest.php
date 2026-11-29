@@ -20,6 +20,14 @@ final class SettingValueParserTest extends TestCase
         $this->parser = new SettingValueParser();
     }
 
+    public function testDocumentsAreRejectedByTheGenericScalarParser(): void
+    {
+        $definition = new SettingDefinition(key: 'test.document', type: SettingValueType::Document, scope: SettingScope::User, label: 'Document', description: '', group: 'Test', featureManaged: true);
+        foreach ([[], ['enabled' => true], '{}', 'value', null] as $input) {
+            $this->assertFalse($this->parser->parse($definition, $input)->isValid());
+        }
+    }
+
     /**
      * @return iterable<string, array{mixed, bool}>
      */

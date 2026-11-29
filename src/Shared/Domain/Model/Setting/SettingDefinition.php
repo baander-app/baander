@@ -40,6 +40,9 @@ final readonly class SettingDefinition
         public bool $userVisible = false,
         public bool $enforced = true,
         public ?string $fallbackKey = null,
+        public bool $featureManaged = false,
+        public ?int $minLength = null,
+        public ?int $maxLength = null,
     ) {
         if (preg_match(self::KEY_PATTERN, $key) !== 1) {
             throw new InvalidArgumentException(sprintf('Setting key "%s" must be dot-separated lowercase words.', $key));
@@ -70,7 +73,8 @@ final readonly class SettingDefinition
                 && ($this->min === null || $value >= $this->min)
                 && ($this->max === null || $value <= $this->max),
             SettingValueType::Enum => in_array($value, $this->allowedValues, true),
-            SettingValueType::String => is_string($value),
+            SettingValueType::String => $this->allowsString($value),
+            SettingValueType::Document => is_array($value),
         };
     }
 
@@ -100,8 +104,40 @@ final readonly class SettingDefinition
         return $this->scope === SettingScope::User && $this->editRole === self::ROLE_USER;
     }
 
+    private function allowsString(mixed $value): bool
+    {
+        if (!is_string($value)) {
+            return false;
+        }
+        if ($this->minLength === null && $this->maxLength === null) {
+            return true;
+        }
+        if (!mb_check_encoding($value, 'UTF-8')) {
+            return false;
+        }
+
+        $length = mb_strlen($value, 'UTF-8');
+
+        return ($this->minLength === null || $length >= $this->minLength)
+            && ($this->maxLength === null || $length <= $this->maxLength);
+    }
+
     private function assertValueContract(): void
     {
+        if ($this->type === SettingValueType::Document && ($this->scope !== SettingScope::User || !$this->featureManaged)) {
+            throw new InvalidArgumentException(sprintf('Document setting "%s" must be feature-managed and user-scoped.', $this->key));
+        }
+        if ($this->featureManaged && $this->scope !== SettingScope::User) {
+            throw new InvalidArgumentException(sprintf('Feature-managed setting "%s" must be user-scoped.', $this->key));
+        }
+        if (($this->minLength !== null || $this->maxLength !== null) && $this->type !== SettingValueType::String) {
+            throw new InvalidArgumentException(sprintf('Only string settings have length bounds; "%s" is %s.', $this->key, $this->type->value));
+        }
+        if (($this->minLength !== null && $this->minLength < 0) || ($this->maxLength !== null && $this->maxLength < 0)
+            || ($this->minLength !== null && $this->maxLength !== null && $this->minLength > $this->maxLength)) {
+            throw new InvalidArgumentException(sprintf('Setting "%s" has invalid length bounds.', $this->key));
+        }
+
         if ($this->type === SettingValueType::Enum) {
             if ($this->allowedValues === []) {
                 throw new InvalidArgumentException(sprintf('Enum setting "%s" needs allowed values.', $this->key));
@@ -126,6 +162,14 @@ final readonly class SettingDefinition
 
     private function assertDefault(): void
     {
+        if ($this->type === SettingValueType::Document) {
+            if ($this->default !== null || $this->fallbackKey !== null) {
+                throw new InvalidArgumentException(sprintf('Document setting "%s" cannot have a default or fallback.', $this->key));
+            }
+
+            return;
+        }
+
         if ($this->fallbackKey !== null) {
             if ($this->scope !== SettingScope::User) {
                 throw new InvalidArgumentException(sprintf('Only user settings can follow a system setting; "%s" is a system setting.', $this->key));

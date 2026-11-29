@@ -7,11 +7,22 @@ namespace App\Tests\Functional\Controller;
 use App\Auth\Domain\Model\User;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Tests\Functional\TestCase;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Response;
 
 final class SystemSettingsControllerTest extends TestCase
 {
+    public function testDefinitionDiscoveryOmitsFeatureManagedPreferences(): void
+    {
+        $response = $this->authenticatedRequest('GET', '/api/admin/settings/definitions', $this->createSuperAdminUser());
+        $definitions = array_column($this->assertJsonResponse($response, 200, 'data')['data'], null, 'key');
+        foreach ((new AccountPreferenceDefinitions())->definitions() as $definition) {
+            $this->assertArrayNotHasKey($definition->key, $definitions);
+        }
+        $this->assertArrayHasKey('i18n.default_language', $definitions);
+    }
+
     public function testGetReturnsEveryDefinedSettingWithItsDefault(): void
     {
         $superAdmin = $this->createSuperAdminUser();

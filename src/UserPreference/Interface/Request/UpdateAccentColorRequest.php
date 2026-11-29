@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserPreference\Interface\Request;
 
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -12,7 +13,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     properties: [
         'color' => new OA\Schema(
             type: 'string',
-            maxLength: 32,
+            maxLength: AccountPreferenceDefinitions::ACCENT_COLOR_MAX_LENGTH,
             example: 'violet',
             default: '',
         ),
@@ -24,7 +25,7 @@ final readonly class UpdateAccentColorRequest
 {
     public function __construct(
         #[Assert\NotBlank(message: 'Color is required.')]
-        #[Assert\Length(max: 32)]
+        #[Assert\Length(max: AccountPreferenceDefinitions::ACCENT_COLOR_MAX_LENGTH)]
         public string $color = '',
     ) {
     }

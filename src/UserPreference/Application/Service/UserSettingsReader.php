@@ -35,10 +35,11 @@ final readonly class UserSettingsReader
     public function entries(Uuid $userId): array
     {
         $stored = $this->store->findAll($userId);
+        $definitions = array_filter($this->definitions->forScope(SettingScope::User), static fn (SettingDefinition $definition): bool => !$definition->featureManaged);
 
         return array_map(
             fn (SettingDefinition $definition): UserSettingEntry => $this->build($definition, $stored[$definition->key] ?? null),
-            $this->definitions->forScope(SettingScope::User),
+            array_values($definitions),
         );
     }
 
@@ -55,7 +56,12 @@ final readonly class UserSettingsReader
      */
     public function definition(string $key): SettingDefinition
     {
-        return $this->definitions->require($key, SettingScope::User);
+        $definition = $this->definitions->require($key, SettingScope::User);
+        if ($definition->featureManaged) {
+            throw new UnknownSettingException($key);
+        }
+
+        return $definition;
     }
 
     private function build(SettingDefinition $definition, mixed $storedValue): UserSettingEntry

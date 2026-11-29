@@ -14,6 +14,7 @@ use App\Tests\Fixtures\Settings\TestUserSettingDefinitions;
 use App\UserPreference\Application\DTO\UserSettingSource;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
 use App\UserPreference\Application\Service\UserSettingsReader;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use PHPUnit\Framework\TestCase;
 
 final class UserSettingsReaderTest extends TestCase
@@ -30,7 +31,7 @@ final class UserSettingsReaderTest extends TestCase
     protected function setUp(): void
     {
         $this->userId = Uuid::generate();
-        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new TestUserSettingDefinitions()]);
+        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new TestUserSettingDefinitions(), new AccountPreferenceDefinitions()]);
         $this->reader = new UserSettingsReader($registry, $this->userStore(), new SystemSettings($registry, $this->systemStore()));
     }
 

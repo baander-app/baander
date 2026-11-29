@@ -9,9 +9,10 @@ use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Tests\Fixtures\Settings\TestUserSettingDefinitions;
 use App\Tests\Functional\TestCase;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use Monolog\Handler\TestHandler;
-use Monolog\Logger;
 use Monolog\LogRecord;
+use Monolog\Logger;
 
 final class AdminUserSettingsControllerTest extends TestCase
 {
@@ -27,6 +28,19 @@ final class AdminUserSettingsControllerTest extends TestCase
         $this->assertInstanceOf(Logger::class, $logger);
         $this->logs = new TestHandler();
         $logger->pushHandler($this->logs);
+    }
+
+    public function testSuperAdminsCannotAccessFeatureManagedPreferencesThroughGenericSettings(): void
+    {
+        $admin = $this->createSuperAdminUser();
+        $user = $this->createTestUser('alice@baander.app');
+        $listed = $this->adminSettings($admin, $user);
+        foreach ((new AccountPreferenceDefinitions())->definitions() as $definition) {
+            $this->assertArrayNotHasKey($definition->key, $listed);
+            $this->assertSame(404, $this->authenticatedRequest('PUT', $this->url($user, $definition->key), $admin, ['value' => 'dark'])->getStatusCode());
+            $this->assertSame(404, $this->authenticatedRequest('DELETE', $this->url($user, $definition->key), $admin)->getStatusCode());
+        }
+        $this->assertSame([], $this->changeRecords());
     }
 
     public function testAnAdminCanReadButNotChangeAUsersSettings(): void

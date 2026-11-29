@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Interface\Console;
 
 use App\Shared\Application\Service\SettingDefinitionRegistry;
+use App\Shared\Domain\Model\Setting\SettingDefinition;
 use App\Shared\Domain\Model\Setting\SettingScope;
 use App\Shared\Interface\Resource\SettingDefinitionResource;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -50,6 +51,8 @@ final class SettingsDefinitionsCommand extends Command
             }
             $definitions = $this->definitions->forScope($scope);
         }
+
+        $definitions = array_filter($definitions, static fn (SettingDefinition $definition): bool => !$definition->featureManaged);
 
         return AdminCommandSupport::list(
             $input,

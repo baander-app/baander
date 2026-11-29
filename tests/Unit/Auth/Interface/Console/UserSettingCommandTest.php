@@ -21,6 +21,7 @@ use App\UserPreference\Application\CommandHandler\ResetUserSettingHandler;
 use App\UserPreference\Application\CommandHandler\SetUserSettingHandler;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
 use App\UserPreference\Application\Service\UserSettingsReader;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use App\UserPreference\Application\Settings\LanguageSettingDefinitions;
 use App\UserPreference\Infrastructure\UserSettingsContract;
 use Monolog\Handler\TestHandler;
@@ -42,7 +43,7 @@ final class UserSettingCommandTest extends TestCase
     protected function setUp(): void
     {
         $this->alice = User::register(new Email('alice@baander.app'), 'hash', 'Alice');
-        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new LanguageSettingDefinitions()]);
+        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new LanguageSettingDefinitions(), new AccountPreferenceDefinitions()]);
         $userStore = $this->userStore();
         $reader = new UserSettingsReader($registry, $userStore, new SystemSettings($registry, $this->systemStore()));
         $contract = new UserSettingsContract(
@@ -55,6 +56,22 @@ final class UserSettingCommandTest extends TestCase
         $this->tester = new CommandTester(new UserSettingCommand(
             new AdminUserSettings(new UserLookup($this->users()), $contract, new Logger('auth', [$this->logs])),
         ));
+    }
+
+    public function testFeatureManagedPreferencesAreUnavailableToTheGenericCommand(): void
+    {
+        foreach ((new AccountPreferenceDefinitions())->definitions() as $definition) {
+            foreach (['get', 'set', 'reset'] as $action) {
+                $arguments = ['action' => $action, 'identifier' => 'alice@baander.app', 'key' => $definition->key];
+                if ($action === 'set') {
+                    $arguments['value'] = 'dark';
+                }
+                $this->assertSame(Command::FAILURE, $this->tester->execute($arguments));
+                $this->assertStringContainsString('Unknown setting', $this->tester->getDisplay());
+            }
+        }
+        $this->assertSame([], $this->stored);
+        $this->assertSame([], $this->logs->getRecords());
     }
 
     public function testSetStoresTheLanguageAndLogsTheChangeAsMadeByTheCli(): void

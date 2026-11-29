@@ -8,6 +8,7 @@ use App\Auth\Domain\Model\User;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Tests\Fixtures\Settings\TestUserSettingDefinitions;
 use App\Tests\Functional\TestCase;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 
 final class UserSettingsControllerTest extends TestCase
 {
@@ -116,6 +117,18 @@ final class UserSettingsControllerTest extends TestCase
         $this->assertSame('th', $this->settings($alice)[self::LANGUAGE]['value']);
         $this->assertSame('en', $this->settings($bob)[self::LANGUAGE]['value']);
         $this->assertSame('server_default', $this->settings($bob)[self::LANGUAGE]['source']);
+    }
+
+    public function testFeatureManagedPreferencesStayOutsideTheGenericUserApi(): void
+    {
+        $user = $this->createTestUser();
+        $listed = $this->settings($user);
+        foreach ((new AccountPreferenceDefinitions())->definitions() as $definition) {
+            $this->assertArrayNotHasKey($definition->key, $listed);
+            $url = '/api/user/settings/' . $definition->key;
+            $this->assertSame(404, $this->authenticatedRequest('PUT', $url, $user, ['value' => 'dark'])->getStatusCode());
+            $this->assertSame(404, $this->authenticatedRequest('DELETE', $url, $user)->getStatusCode());
+        }
     }
 
     private function serverDefaultLanguage(string $language): void

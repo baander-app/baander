@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\UserPreference\Infrastructure;
 
 use App\Shared\Application\Exception\InvalidSettingValuesException;
+use App\Shared\Application\Exception\UnknownSettingException;
 use App\Shared\Application\Port\SystemSettingStoreInterface;
 use App\Shared\Application\Service\SettingDefinitionRegistry;
 use App\Shared\Application\Service\SettingValueParser;
@@ -15,6 +16,7 @@ use App\UserPreference\Application\CommandHandler\ResetUserSettingHandler;
 use App\UserPreference\Application\CommandHandler\SetUserSettingHandler;
 use App\UserPreference\Application\Port\UserSettingStoreInterface;
 use App\UserPreference\Application\Service\UserSettingsReader;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use App\UserPreference\Application\Settings\LanguageSettingDefinitions;
 use App\UserPreference\Infrastructure\UserSettingsContract;
 use PHPUnit\Framework\TestCase;
@@ -31,7 +33,7 @@ final class UserSettingsContractTest extends TestCase
     protected function setUp(): void
     {
         $this->alice = Uuid::generate()->toString();
-        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new LanguageSettingDefinitions()]);
+        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new LanguageSettingDefinitions(), new AccountPreferenceDefinitions()]);
         $userStore = $this->userStore();
         $reader = new UserSettingsReader($registry, $userStore, new SystemSettings($registry, $this->systemStore()));
         $this->contract = new UserSettingsContract(
@@ -39,6 +41,26 @@ final class UserSettingsContractTest extends TestCase
             new SetUserSettingHandler($reader, new SettingValueParser(), $userStore),
             new ResetUserSettingHandler($reader, $userStore),
         );
+    }
+
+    public function testFeatureManagedPreferencesCannotBeAccessedThroughTheGenericContract(): void
+    {
+        foreach ((new AccountPreferenceDefinitions())->definitions() as $definition) {
+            foreach (['setting', 'set', 'reset'] as $operation) {
+                try {
+                    match ($operation) {
+                        'setting' => $this->contract->setting($this->alice, $definition->key),
+                        'set' => $this->contract->set($this->alice, $definition->key, 'dark'),
+                        'reset' => $this->contract->reset($this->alice, $definition->key),
+                    };
+                    $this->fail($operation . ' accepted ' . $definition->key);
+                } catch (UnknownSettingException $exception) {
+                    $this->assertSame($definition->key, $exception->key);
+                }
+            }
+        }
+        $this->assertSame([], $this->user);
+        $this->assertSame(['language'], array_column($this->contract->settings($this->alice), 'key'));
     }
 
     public function testWithoutAChoiceTheServerDefaultApplies(): void

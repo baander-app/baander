@@ -21,6 +21,7 @@ final class SettingValueParser
             SettingValueType::Integer => $this->toInteger($input),
             SettingValueType::Enum => $this->toEnumMember($definition, $input),
             SettingValueType::String => is_string($input) ? $input : null,
+            SettingValueType::Document => null,
         };
 
         if ($value === null || !$definition->allows($value)) {
@@ -73,6 +74,7 @@ final class SettingValueParser
             },
             SettingValueType::Enum => sprintf('Must be one of: %s.', implode(', ', $definition->allowedValues)),
             SettingValueType::String => 'Must be text.',
+            SettingValueType::Document => 'Use the dedicated preference endpoint.',
         };
     }
 }

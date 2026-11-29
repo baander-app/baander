@@ -9,6 +9,7 @@ use App\Shared\Application\Settings\SharedSettingDefinitions;
 use App\Shared\Interface\Console\SettingsDefinitionsCommand;
 use App\Shared\Interface\Resource\SettingDefinitionResource;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
+use App\UserPreference\Application\Settings\AccountPreferenceDefinitions;
 use App\UserPreference\Application\Settings\LanguageSettingDefinitions;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -27,6 +28,22 @@ final class SettingsDefinitionsCommandTest extends TestCase
             new LanguageSettingDefinitions(),
         ]);
         $this->tester = new CommandTester(new SettingsDefinitionsCommand($this->definitions));
+    }
+
+    public function testFeatureManagedDefinitionsAreInternallyRegisteredButNeverListed(): void
+    {
+        $registry = new SettingDefinitionRegistry([new SharedSettingDefinitions(), new LanguageSettingDefinitions(), new AccountPreferenceDefinitions()]);
+        $this->assertNotNull($registry->get(AccountPreferenceDefinitions::THEME_MOOD));
+        $tester = new CommandTester(new SettingsDefinitionsCommand($registry));
+        foreach ([[], ['--scope' => 'user']] as $options) {
+            $this->assertSame(Command::SUCCESS, $tester->execute($options + ['--json' => true]));
+            $listed = json_decode($tester->getDisplay(), true, 32, JSON_THROW_ON_ERROR);
+            $keys = array_column($listed, 'key');
+            $this->assertContains('language', $keys);
+            foreach ((new AccountPreferenceDefinitions())->definitions() as $definition) {
+                $this->assertNotContains($definition->key, $keys);
+            }
+        }
     }
 
     public function testJsonIsTheDataTheDefinitionsEndpointReturns(): void

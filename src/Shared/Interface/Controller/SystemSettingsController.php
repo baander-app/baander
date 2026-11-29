@@ -10,6 +10,7 @@ use App\Shared\Application\Exception\InvalidSettingValuesException;
 use App\Shared\Application\Exception\UnknownSettingException;
 use App\Shared\Application\Service\SettingDefinitionRegistry;
 use App\Shared\Application\Service\SystemSettings;
+use App\Shared\Domain\Model\Setting\SettingDefinition;
 use App\Shared\Interface\Attribute\CliCounterpart;
 use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\DTO\ValidationError;
@@ -107,7 +108,9 @@ final class SystemSettingsController
     #[CliCounterpart('app:settings:definitions')]
     public function definitions(): JsonResponse
     {
-        return $this->successResponse(SettingDefinitionResource::collection($this->definitions->all()));
+        $definitions = array_filter($this->definitions->all(), static fn (SettingDefinition $definition): bool => !$definition->featureManaged);
+
+        return $this->successResponse(SettingDefinitionResource::collection($definitions));
     }
 
     #[OA\Operation\Patch(

@@ -162,6 +162,65 @@ final class SettingDefinitionTest extends TestCase
         $this->assertFalse($bitrate->allows('192'));
     }
 
+    public function testDocumentsRequireFeatureManagedUserScope(): void
+    {
+        foreach ([[SettingScope::System, true], [SettingScope::User, false]] as [$scope, $featureManaged]) {
+            try {
+                new SettingDefinition(key: 'test.document', type: SettingValueType::Document, scope: $scope, label: 'Document', description: '', group: 'Test', featureManaged: $featureManaged);
+                $this->fail('An externally managed document was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('feature-managed and user-scoped', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testFeatureManagedScalarRequiresUserScope(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('must be user-scoped');
+
+        new SettingDefinition(
+            key: 'test.feature',
+            type: SettingValueType::String,
+            scope: SettingScope::System,
+            label: 'Feature',
+            description: '',
+            group: 'Test',
+            default: 'default',
+            featureManaged: true,
+        );
+    }
+
+    public function testDocumentsCannotHaveDefaultsOrFallbacks(): void
+    {
+        foreach ([['default' => 'value'], ['fallbackKey' => 'test.scalar']] as $arguments) {
+            try {
+                new SettingDefinition(...($arguments + ['key' => 'test.document', 'type' => SettingValueType::Document, 'scope' => SettingScope::User, 'label' => 'Document', 'description' => '', 'group' => 'Test', 'featureManaged' => true]));
+                $this->fail('A document default or fallback was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('cannot have a default or fallback', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testStringLengthBoundsMustBeOrderedNonnegativeAndStringOnly(): void
+    {
+        $common = ['key' => 'test.bounded', 'scope' => SettingScope::User, 'label' => 'Bounded', 'description' => '', 'group' => 'Test'];
+        foreach ([
+            ['type' => SettingValueType::String, 'default' => 'a', 'minLength' => -1],
+            ['type' => SettingValueType::String, 'default' => 'a', 'maxLength' => -1],
+            ['type' => SettingValueType::String, 'default' => 'a', 'minLength' => 2, 'maxLength' => 1],
+            ['type' => SettingValueType::Integer, 'default' => 1, 'maxLength' => 32],
+        ] as $arguments) {
+            try {
+                new SettingDefinition(...($arguments + $common));
+                $this->fail('Invalid string bounds were accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('length bounds', $exception->getMessage());
+            }
+        }
+    }
+
     /**
      * @param array<string, string> $valueLabels
      */

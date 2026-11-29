@@ -228,7 +228,7 @@ final class UserSettingsController
     private function denyUnlessEditable(string $key): ?JsonResponse
     {
         $definition = $this->definitions->get($key);
-        if ($definition === null) {
+        if ($definition === null || $definition->featureManaged) {
             return $this->notFound(sprintf('Unknown setting "%s".', $key));
         }
 
