@@ -160,8 +160,8 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
     await diagnostics.instrument(page)
     await selectQuality(page, player, '720p')
     await expect.poll(() => page.locator('video').evaluate(video =>
-      video instanceof HTMLVideoElement ? video.videoHeight : 0,
-    ), { timeout: 90_000 }).toBe(720)
+      video instanceof HTMLVideoElement && video.videoHeight === 720 && !video.paused && video.readyState >= 2,
+    ), { timeout: 90_000 }).toBe(true)
     await installRecoveryObserver(page)
     if (typeof currentSource.startTime === 'number') {
       await page.evaluate(origin => {
@@ -173,6 +173,15 @@ test('long movie controls recover to sustained picture and audio @firefox', asyn
     })
     const measure = async (name: string, expected: RecoveryTarget, action: (commit: BeforeCommit) => Promise<void>) => {
       const sourceBefore = { ...currentSource }
+      const playback = await page.locator('video').evaluate(video => {
+        if (!(video instanceof HTMLVideoElement)) throw new Error('Movie playback element disappeared.')
+        return { paused: video.paused, position: video.currentTime }
+      })
+      const remaining = manifest.recovery.duration - playback.position - (sourceBefore.startTime ?? 0)
+      if (playback.paused || (expected.continuing && remaining <= 12)) {
+        trials.push({ name, expected, sourceBefore, result: null, outcome: 'blocked-by-playback-state' })
+        throw new Error(`${name} requires a playing source with enough movie remaining for the observation window.`)
+      }
       const sourceIdentity = (source: SignedSource) => JSON.stringify([
         source.jobIds, source.generation, source.startTime,
       ])
