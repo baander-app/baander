@@ -796,6 +796,8 @@ At `991647543`, the account and series preference unit suite passed 99 tests wit
 
 The signed Matroska HLS checks passed on Chromium 156.0.8078.80 with hls.js 1.7.4, both at startup (`ec6e8b459`) and after a six-second seek (`b14e3303a`). The [adaptive playback runner](scripts/test-transcode-adaptive-browser.sh) checks active cue timing on that path. The CI image passed 50 worker and message-routing tests with 359 assertions at `1e0b08534`, including a four-second source origin. At `fdcaed876`, the capture inventory passed six tests with 1,979 assertions. Two PostgreSQL tests with 461 assertions checked that committed series preference changes reach only the owning member, including deletion and rollback.
 
+Chromium passed the Cinema HLS SRT case after the snapshot decoder began accepting subtitle-capable destinations (`0dfbd68f9`). At source second 2 the player showed [NATIVE MARK 1](docs/verification/subtitles/chromium-hls-srt-on.png). [Off](docs/verification/subtitles/chromium-hls-srt-off.png) cleared it at the same position. The cue cleared at second 4 and returned after seeking back to second 2. The test also changed native size and background, selected the attached-font ASS track, and returned to SRT while retaining the same stream-copy video job.
+
 The [coordinated video runtime](ui/web/src/features/catalog/components/VideoPlaybackRuntime.tsx) mounts the Cinema controls for every shipped web route. Qualification of the browser’s own caption menu remains open because no route exposes its native controls. The [qualification guide](docs-book/part-2-developer-guide/testing/subtitles.md) tracks this separately from visible Cinema captions and Safari native HLS.
 
 A lost admission response can strand an allocated producer without a browser
