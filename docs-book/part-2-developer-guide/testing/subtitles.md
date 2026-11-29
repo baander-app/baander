@@ -15,14 +15,22 @@ cover TextTrack selection and continuity; the [adaptive checks](adaptive-playbac
 cover signed embedded cue activity. Neither result establishes visible subtitle
 pixels from the product menu.
 
-The [application matrix](../../../ui/web/tests/e2e/playback-destinations/subtitle-qualification.spec.ts)
-now exercises the Cinema menu for SRT, WebVTT, attached-font ASS, SSA, PGS and
-VobSub, separately over HLS and DASH, plus SRT alongside a directly delivered
-MP4. The [series choice spec](../../../ui/web/tests/e2e/playback-destinations/series-subtitle-choices.spec.ts)
-checks remembered intent across devices and episodes. Their presence is not a
-passing browser receipt. Record completed runs in [the roadmap](../../../ROADMAP.md), with the
-revision, engine and case counts. Browser-native caption menus, Safari native HLS
-and the three physical receiver families remain independent checkpoints.
+The final checkpoint on 2026-11-29 qualifies the [Cinema matrix](../../../ui/web/tests/e2e/playback-destinations/subtitle-qualification.spec.ts)
+on Chromium 156.0.8078.4 and Firefox 157: six formats on HLS, the same six on DASH,
+and native text with an original MP4. Each engine also passed the separate
+three-track sidecar flow. The [authoritative result table](../../../ROADMAP.md#playback-investigation-and-evidence-limits)
+records product and worker revisions, batch/rerun boundaries and retained raw
+screenshots. These are 13 standard cases plus one sidecar case per engine;
+they are not a claim that every case passed in one uninterrupted run.
+
+The captures show readable cues with the ordinary paused controls and during
+playback, plus Off, timed clearance and seek return. Full-player Normal/Large
+captures supplement diagnostic picture crops. The [series choice spec](../../../ui/web/tests/e2e/playback-destinations/series-subtitle-choices.spec.ts)
+passed separately on Chromium for selection and persistence; its result below
+does not establish timed cue pixels or Firefox preference coverage. Browser-native
+caption menus, Safari native HLS and all three physical receiver families remain
+open. General DASH EOF and CMAF qualification are separate from these subtitle
+results.
 
 ## Run the application matrix
 
