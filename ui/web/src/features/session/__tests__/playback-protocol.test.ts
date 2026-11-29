@@ -28,6 +28,20 @@ const snapshot = {
 }
 
 describe('playback wire snapshots', () => {
+  it('accepts a subtitle-capable browser and its selected video track in the same snapshot', () => {
+    const media = { kind: 'video', publicId: 'selectedVideo00000001', selectedSubtitleKey: 's2', selectedSubtitleRevision: 'source-revision' }
+    const destination = {
+      destinationId: snapshot.activeDestinationId, name: 'Cinema', kind: 'browser',
+      capabilities: ['video', 'volume', 'subtitle-rendering'], incarnationId: snapshot.activeIncarnationId,
+      epoch: 1, observedState: 'paused', position: 24, observedVolume: 1, available: true,
+    }
+    const command = { ...snapshot.commands[0], type: 'subtitle', payload: { ...snapshot.commands[0].payload, media } }
+    const value = { ...snapshot, media, destinations: [destination], commands: [command] }
+    expect(parsePlaybackSnapshot(value)).toEqual(value)
+    expect(parsePlaybackSnapshot({ ...value, destinations: [{ ...destination, capabilities: ['unknown'] }] })).toBeNull()
+    expect(parsePlaybackSnapshot({ ...value, commands: [{ ...command, type: 'unknown' }] })).toBeNull()
+  })
+
   it('retains separate desired and observed state and complete command authority', () => {
     expect(parsePlaybackSnapshot(snapshot)).toEqual(snapshot)
   })
