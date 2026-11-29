@@ -24,7 +24,7 @@ screenshots. Each engine passed 13 standard cases and one sidecar case across th
 The captures show readable cues with the ordinary paused controls and during
 playback, plus Off, timed clearance and seek return. Full-player Normal/Large
 captures supplement diagnostic picture crops. The [series choice spec](../../../ui/web/tests/e2e/playback-destinations/series-subtitle-choices.spec.ts)
-passed separately on Chromium for selection and persistence across episodes and
+passed separately on Chromium and Firefox for selection and persistence across episodes and
 browser sessions. Browser-native
 caption menus, Safari native HLS and all three physical receiver families remain
 open. General DASH EOF and CMAF qualification are separate from these subtitle
@@ -101,7 +101,7 @@ Safari run on macOS or iOS; Linux WebKit cannot close that checkpoint.
 ## Check indexed sidecars separately
 
 The [sidecar spec](../../../ui/web/tests/e2e/playback-destinations/subtitle-sidecars.spec.ts)
-adds one independent Chromium case. It discovers the three adjacent SRT, WebVTT
+adds one case per engine. It discovers the three adjacent SRT, WebVTT
 and ASS variants from the fixture's filenames, checks their English language
 metadata, and selects the ordinary, forced and SDH labels through the Cinema
 menu. Run it separately from the 13-case matrix:
@@ -109,7 +109,7 @@ menu. Run it separately from the 13-case matrix:
 ```bash
 E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless \
   tests/e2e/playback-destinations/subtitle-sidecars.spec.ts \
-  --project=chromium
+  --project=chromium --project=firefox --workers=1
 ```
 
 Each selected asset must use the sidecar's opaque `x` key, followed by 64 lowercase
@@ -118,8 +118,7 @@ or `SIDECAR VTT 1`; the ASS sidecar shows an orange staircase. The test checks
 visible pixels, the native cue words or ASS shape and color, and the matching
 signed asset key. Selecting Off after each track must clear the picture. Retain
 its `sidecar-choices` JSON and `sidecar-srt`, `sidecar-webvtt` and `sidecar-ass`
-screenshots. This HLS case supplies separate sidecar evidence; its presence does
-not establish a passing run or Firefox sidecar coverage. The [series choice
+screenshots. Both engines passed this HLS sidecar case. The [series choice
 spec](../../../ui/web/tests/e2e/playback-destinations/series-subtitle-choices.spec.ts)
 checks remembered intent separately, as described below.
 
@@ -194,7 +193,9 @@ On 2026-11-29, Chromium 156.0.8078.4 on Linux passed this case in 2.9 minutes
 with the fresh-load correction in `32a3df050`. The run used the isolated preview,
 the original-delivery TV fixture and the command above with `--project=chromium`,
 `--workers=1 --retries=0 --trace=on`. It finished with one passed case and no
-failed or skipped cases; fixture and browser-device cleanup completed.
+failed or skipped cases. Firefox 157 on Linux passed the same case in 2.3 minutes
+at `15edf5157`. Both runs verified the choices below and cleaned up their fixtures
+and browser devices.
 
 | Step | Saved choice and version | Effective track | Result |
 |---|---|---|---|
@@ -209,8 +210,7 @@ failed or skipped cases; fixture and browser-device cleanup completed.
 Each transition stopped through the Cinema Back button, recorded the stopped
 snapshot, reloaded the page and waited for the server to release its active
 incarnation before starting again. The assertions checked the menu label and
-loaded, showing native track, or no showing track for Off. These are selection
-and persistence results; timed cue pixels and Firefox remain separate checks.
+loaded, showing native track, or no showing track for Off. The format matrix checks timed cue pixels.
 
 The run exposed a fresh-load defect: the preference API returned Off, but a new
 Load for the stopped video inherited its previous subtitle. The correction
