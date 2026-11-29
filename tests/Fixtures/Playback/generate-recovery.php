@@ -136,8 +136,10 @@ function recoveryBitmapCue(): string
     $result .= recoveryPgsSegment(0x17, pack('CCnnnn', 1, 0, 384, 216, 576, 288), 904);
     $result .= recoveryPgsSegment(0x14, "\x00\x00\x00\x10\x80\x80\x00\x01\xeb\x80\x80\xff", 904);
     $data = pack('nn', 576, 288) . $bitmap;
+    $length = strlen($data);
+    $encodedLength = pack('N', $length);
     $result .= recoveryPgsSegment(0x15, pack('nCC', 0, 0, 0x80)
-        . substr(pack('N', strlen($data)), 1) . substr($data, 0, 60_000), 904);
+        . substr($encodedLength, 1) . substr($data, 0, 60_000), 904);
     $remaining = substr($data, 60_000);
     // PGS object data may span multiple segments with a 16-bit payload length.
     while (strlen($remaining) > 60_000) {
@@ -151,7 +153,10 @@ function recoveryBitmapCue(): string
     return $result . recoveryPgsSegment(0x80, '', 930);
 }
 
-if ($argc !== 3) {
+$arguments = $_SERVER['argv'] ?? [];
+if (count($arguments) !== 3) {
     throw new InvalidArgumentException('Usage: php generate-recovery.php OUTPUT SCRATCH');
 }
-echo json_encode(generateRecoveryMovie($argv[1], $argv[2]), JSON_THROW_ON_ERROR) . "\n";
+[, $output, $scratch] = $arguments;
+$recovery = generateRecoveryMovie($output, $scratch);
+echo json_encode($recovery, JSON_THROW_ON_ERROR) . "\n";
