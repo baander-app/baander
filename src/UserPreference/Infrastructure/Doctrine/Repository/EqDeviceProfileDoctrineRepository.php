@@ -8,6 +8,8 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Domain\Model\EqDeviceProfile;
 use App\UserPreference\Domain\Model\EqDeviceProfileState;
+use App\UserPreference\Domain\Model\EqProfileRecovery;
+use App\UserPreference\Infrastructure\Doctrine\Entity\EqProfileRecoveryEntity;
 use App\UserPreference\Domain\Repository\EqDeviceProfileRepositoryInterface;
 use App\UserPreference\Infrastructure\Doctrine\Entity\EqDeviceProfileEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,15 +18,14 @@ final class EqDeviceProfileDoctrineRepository implements EqDeviceProfileReposito
 {
     /**
      * Seed of hashtextextended(<user id>, seed) for the lock that serializes a user's profile
-     * creations. Its own seed keeps it apart from the application's other advisory locks; a hash
+     * mutations. Its own seed keeps it apart from the application's other advisory locks; a hash
      * collision only makes unrelated work wait.
      */
     private const int USER_PROFILES_LOCK_SEED = 20261125141100;
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-    ) {
-    }
+    ) {}
 
     /**
      * @return EqDeviceProfile[]
@@ -35,7 +36,7 @@ final class EqDeviceProfileDoctrineRepository implements EqDeviceProfileReposito
             ->getRepository(EqDeviceProfileEntity::class)
             ->findBy(['userId' => $userId], ['sortOrder' => 'ASC']);
 
-        return array_map(fn (EqDeviceProfileEntity $entity) => $this->toDomain($entity), $entities);
+        return array_map(fn(EqDeviceProfileEntity $entity) => $this->toDomain($entity), $entities);
     }
 
     public function findById(Uuid $id): ?EqDeviceProfile
@@ -51,6 +52,10 @@ final class EqDeviceProfileDoctrineRepository implements EqDeviceProfileReposito
     {
         $entity = $this->entityManager->getRepository(EqDeviceProfileEntity::class)
             ->findOneBy(['publicId' => $publicId->toString()]);
+
+        if ($entity !== null) {
+            $this->entityManager->refresh($entity);
+        }
 
         return $entity !== null ? $this->toDomain($entity) : null;
     }
@@ -86,7 +91,7 @@ final class EqDeviceProfileDoctrineRepository implements EqDeviceProfileReposito
         $connection = $this->entityManager->getConnection();
         if (!$connection->isTransactionActive()) {
             // Outside a transaction the lock would end with its own statement and serialize nothing.
-            throw new \LogicException('Lock a user\'s EQ profiles inside the transaction that creates the profile.');
+            throw new \LogicException('Lock a user\'s EQ profiles inside the transaction that mutates the profile.');
         }
 
         // SQL because DQL has no advisory lock.
@@ -94,6 +99,18 @@ final class EqDeviceProfileDoctrineRepository implements EqDeviceProfileReposito
             'SELECT pg_advisory_xact_lock(hashtextextended(:user, ' . self::USER_PROFILES_LOCK_SEED . '))',
             ['user' => $userId->toString()],
         )->free();
+    }
+
+    public function findRecovery(Uuid $userId, Uuid $recoveryKey): ?EqProfileRecovery
+    {
+        return $this->entityManager->getRepository(EqProfileRecoveryEntity::class)
+            ->findOneBy(['userId' => $userId, 'recoveryKey' => $recoveryKey])?->toRecovery();
+    }
+
+    public function saveRecovery(Uuid $userId, Uuid $recoveryKey, EqProfileRecovery $recovery): void
+    {
+        $this->entityManager->persist(new EqProfileRecoveryEntity($userId, $recoveryKey, $recovery));
+        $this->entityManager->flush();
     }
 
     public function delete(EqDeviceProfile $model): void
@@ -152,5 +169,7 @@ final class EqDeviceProfileDoctrineRepository implements EqDeviceProfileReposito
         $entity->setIsDefault($model->isDefault());
         $entity->setSortOrder($model->getSortOrder());
         $entity->setVersion($model->getVersion());
+        $entity->setCreatedAt($model->getCreatedAt());
+        $entity->setUpdatedAt($model->getUpdatedAt());
     }
 }

@@ -579,6 +579,7 @@ explain the intermittent failure.
 - Planning checkpoint, 2026-11-29. Six document reviewers returned no findings. The plan preserves the twelve requirements and seven acceptance examples. The [profile API](src/UserPreference/Interface/Controller/EqDeviceProfileController.php), [web selector](ui/web/src/features/equalizer/components/ProfileSelector.tsx) and [parametric editor](ui/web/src/features/equalizer/components/PEQPanel.tsx) establish the baseline. Implementation, CI and physical output restoration remain open.
 - U1. A shared versioned snapshot records both EQ modes and the full processing chain. Historical settings retain their stored fields. The [contract fixtures](tests/Fixtures/Equalizer/snapshots.json) passed in PHP (2 tests, 12 assertions) and the web decoder.
 - U2. The player applies ordered parametric filters and preamp. Thirteen [native browser response tests](ui/web/tests/e2e/audio-graph/parametric-eq.spec.ts) exercised rendered audio, including shelf Q at 44.1 and 48 kHz.
+- U3. Profile writes return the saved revision and UTC timestamp. Assignments bind an account’s playback device and output to its profile. Four [PostgreSQL integration cases](tests/Integration/EqDeviceProfileWriteTest.php) passed with 27 assertions, including competing writes, recovery replay and owner constraints. Fresh and repeat migrations passed.
 
 ## Bånder Audio Core in the server transcoder
 

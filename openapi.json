@@ -27199,33 +27199,24 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "profiles": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "publicId": {
-                                                        "type": "string"
-                                                    },
-                                                    "name": {
-                                                        "type": "string"
-                                                    },
-                                                    "icon": {
-                                                        "type": "string"
-                                                    },
-                                                    "isDefault": {
-                                                        "type": "boolean"
-                                                    },
-                                                    "sortOrder": {
-                                                        "type": "integer"
-                                                    },
-                                                    "version": {
-                                                        "type": "integer"
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "profiles": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/EqDeviceProfileResource"
                                                     }
                                                 }
-                                            }
+                                            },
+                                            "required": [
+                                                "profiles"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -27260,7 +27251,22 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Profile created"
+                        "description": "Profile created or original recovery result replayed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/EqDeviceProfileResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
                     },
                     "400": {
                         "description": "The body is not a JSON object",
@@ -27283,7 +27289,7 @@
                         }
                     },
                     "409": {
-                        "description": "The user already keeps the most profiles a user may keep (reason eq_profile_limit)",
+                        "description": "Profile limit, duplicate name, reused recovery key with different settings, or recovered profile deleted (reasons eq_profile_limit, eq_profile_name_conflict, eq_recovery_conflict, eq_recovery_deleted)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27333,7 +27339,10 @@
                                         "data": {
                                             "$ref": "#/components/schemas/EqDeviceProfileResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -27397,7 +27406,10 @@
                                         "data": {
                                             "$ref": "#/components/schemas/EqDeviceProfileResource"
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -27424,6 +27436,16 @@
                     },
                     "404": {
                         "description": "Profile not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A profile with this name already exists.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27474,9 +27496,15 @@
                                                 "deleted": {
                                                     "type": "boolean"
                                                 }
-                                            }
+                                            },
+                                            "required": [
+                                                "deleted"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -27540,9 +27568,20 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "$ref": "#/components/schemas/EqDeviceProfileResource"
+                                            "type": "object",
+                                            "properties": {
+                                                "activeProfileId": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "activeProfileId"
+                                            ]
                                         }
-                                    }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
                                 }
                             }
                         }
@@ -27566,6 +27605,253 @@
                                 }
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/api/user/eq-output-assignments/": {
+            "get": {
+                "tags": [
+                    "EQ Output Assignments"
+                ],
+                "summary": "List output assignments",
+                "operationId": "get_eq_output_assignments_index",
+                "responses": {
+                    "200": {
+                        "description": "Account assignments",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "assignments": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/EqOutputAssignmentResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "assignments"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "EQ Output Assignments"
+                ],
+                "summary": "Assign a profile to an output",
+                "operationId": "post_eq_output_assignments_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateEqOutputAssignmentRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Assignment created",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/EqOutputAssignmentResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "404": {
+                        "description": "Device or profile not found"
+                    },
+                    "409": {
+                        "description": "Duplicate output key or label"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    }
+                }
+            }
+        },
+        "/api/user/eq-output-assignments/{id}": {
+            "get": {
+                "tags": [
+                    "EQ Output Assignments"
+                ],
+                "summary": "Read an output assignment",
+                "operationId": "get_eq_output_assignments_show",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Assignment",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/EqOutputAssignmentResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "404": {
+                        "description": "Assignment not found"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "EQ Output Assignments"
+                ],
+                "summary": "Update an output assignment",
+                "operationId": "put_eq_output_assignments_update",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UpdateEqOutputAssignmentRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Assignment updated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/EqOutputAssignmentResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "404": {
+                        "description": "Assignment or profile not found"
+                    },
+                    "409": {
+                        "description": "Duplicate output label"
+                    },
+                    "422": {
+                        "description": "Invalid input"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "EQ Output Assignments"
+                ],
+                "summary": "Delete an output assignment",
+                "operationId": "delete_eq_output_assignments_delete",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Assignment deleted",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "deleted": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "deleted"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated"
+                    },
+                    "404": {
+                        "description": "Assignment not found"
                     }
                 }
             }
@@ -31935,6 +32221,275 @@
                         "default": "custom",
                         "example": "headphones"
                     },
+                    "payload": {
+                        "description": "Complete versioned EQ settings; at most 16,384 compact JSON bytes. Omit to preserve the existing partial-write behavior.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "schemaVersion": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1
+                                        ]
+                                    },
+                                    "eqMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "graphic",
+                                            "parametric"
+                                        ]
+                                    },
+                                    "preampDb": {
+                                        "type": "number",
+                                        "minimum": -24,
+                                        "maximum": 24
+                                    },
+                                    "filters": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "enabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "peaking",
+                                                        "lowshelf",
+                                                        "highshelf"
+                                                    ]
+                                                },
+                                                "frequency": {
+                                                    "type": "number",
+                                                    "minimum": 20,
+                                                    "maximum": 20000
+                                                },
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -24,
+                                                    "maximum": 24
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 20
+                                                }
+                                            },
+                                            "required": [
+                                                "enabled",
+                                                "type",
+                                                "frequency",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "maxItems": 15
+                                    },
+                                    "enabled": {
+                                        "type": "boolean"
+                                    },
+                                    "bands": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -12,
+                                                    "maximum": 12
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 10
+                                                }
+                                            },
+                                            "required": [
+                                                "schemaVersion",
+                                                "eqMode",
+                                                "preampDb",
+                                                "filters",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "minItems": 10,
+                                        "maxItems": 10
+                                    },
+                                    "preset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "FLAT",
+                                            "ROCK",
+                                            "POP",
+                                            "JAZZ",
+                                            "CLASSICAL",
+                                            "BASS",
+                                            "TREBLE",
+                                            "VOCAL",
+                                            "LOUDNESS"
+                                        ]
+                                    },
+                                    "compressionEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "compressorThreshold": {
+                                        "type": "number",
+                                        "minimum": -50,
+                                        "maximum": 0
+                                    },
+                                    "compressorRatio": {
+                                        "type": "number",
+                                        "minimum": 1,
+                                        "maximum": 20
+                                    },
+                                    "compressorKnee": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 40
+                                    },
+                                    "compressorAttack": {
+                                        "type": "number",
+                                        "minimum": 0.1,
+                                        "maximum": 100
+                                    },
+                                    "compressorRelease": {
+                                        "type": "number",
+                                        "minimum": 10,
+                                        "maximum": 1000
+                                    },
+                                    "masterGain": {
+                                        "type": "number",
+                                        "minimum": -12,
+                                        "maximum": 12
+                                    },
+                                    "normalizationEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "targetLufs": {
+                                        "type": "number"
+                                    },
+                                    "visualizerMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enhanced-spectrum",
+                                            "circular",
+                                            "spectrogram",
+                                            "particles",
+                                            "spectrum",
+                                            "meters",
+                                            "phase"
+                                        ]
+                                    },
+                                    "stereoEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "stereoWidth": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "stereoMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "normal",
+                                            "mid",
+                                            "side"
+                                        ]
+                                    },
+                                    "crossfeedEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "crossfeedPreset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "light",
+                                            "normal",
+                                            "heavy"
+                                        ]
+                                    },
+                                    "loudnessContourEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "chainOrder": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "eq",
+                                                "compressor",
+                                                "stereo",
+                                                "crossfeed",
+                                                "loudness",
+                                                "masterGain"
+                                            ]
+                                        },
+                                        "minItems": 6,
+                                        "maxItems": 6,
+                                        "uniqueItems": true
+                                    }
+                                },
+                                "required": [
+                                    "enabled",
+                                    "bands",
+                                    "preset",
+                                    "compressionEnabled",
+                                    "compressorThreshold",
+                                    "compressorRatio",
+                                    "compressorKnee",
+                                    "compressorAttack",
+                                    "compressorRelease",
+                                    "masterGain",
+                                    "normalizationEnabled",
+                                    "targetLufs",
+                                    "visualizerMode",
+                                    "stereoEnabled",
+                                    "stereoWidth",
+                                    "stereoMode",
+                                    "crossfeedEnabled",
+                                    "crossfeedPreset",
+                                    "loudnessContourEnabled",
+                                    "chainOrder"
+                                ],
+                                "additionalProperties": false
+                            }
+                        ]
+                    },
+                    "archivedLegacyPayload": {
+                        "description": "Explicitly archive a historical unversioned profile object or empty array. Mutually exclusive with payload and recoveryKey; schemaVersion is forbidden.",
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "not": {
+                                    "required": [
+                                        "schemaVersion"
+                                    ]
+                                }
+                            },
+                            {
+                                "type": "array",
+                                "items": {},
+                                "maxItems": 0
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "recoveryKey": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
                     "deviceId": {
                         "type": "string",
                         "description": "Client audio-output token, independent of database identity",
@@ -31983,16 +32538,329 @@
                         "default": null
                     },
                     "payload": {
-                        "type": "object",
-                        "description": "Client EQ settings; at most 16384 bytes as compact JSON",
+                        "description": "Complete versioned settings or an existing unversioned legacy payload; at most 16,384 compact JSON bytes.",
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "schemaVersion": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1
+                                        ]
+                                    },
+                                    "eqMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "graphic",
+                                            "parametric"
+                                        ]
+                                    },
+                                    "preampDb": {
+                                        "type": "number",
+                                        "minimum": -24,
+                                        "maximum": 24
+                                    },
+                                    "filters": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "enabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "peaking",
+                                                        "lowshelf",
+                                                        "highshelf"
+                                                    ]
+                                                },
+                                                "frequency": {
+                                                    "type": "number",
+                                                    "minimum": 20,
+                                                    "maximum": 20000
+                                                },
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -24,
+                                                    "maximum": 24
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 20
+                                                }
+                                            },
+                                            "required": [
+                                                "enabled",
+                                                "type",
+                                                "frequency",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "maxItems": 15
+                                    },
+                                    "enabled": {
+                                        "type": "boolean"
+                                    },
+                                    "bands": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -12,
+                                                    "maximum": 12
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 10
+                                                }
+                                            },
+                                            "required": [
+                                                "schemaVersion",
+                                                "eqMode",
+                                                "preampDb",
+                                                "filters",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "minItems": 10,
+                                        "maxItems": 10
+                                    },
+                                    "preset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "FLAT",
+                                            "ROCK",
+                                            "POP",
+                                            "JAZZ",
+                                            "CLASSICAL",
+                                            "BASS",
+                                            "TREBLE",
+                                            "VOCAL",
+                                            "LOUDNESS"
+                                        ]
+                                    },
+                                    "compressionEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "compressorThreshold": {
+                                        "type": "number",
+                                        "minimum": -50,
+                                        "maximum": 0
+                                    },
+                                    "compressorRatio": {
+                                        "type": "number",
+                                        "minimum": 1,
+                                        "maximum": 20
+                                    },
+                                    "compressorKnee": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 40
+                                    },
+                                    "compressorAttack": {
+                                        "type": "number",
+                                        "minimum": 0.1,
+                                        "maximum": 100
+                                    },
+                                    "compressorRelease": {
+                                        "type": "number",
+                                        "minimum": 10,
+                                        "maximum": 1000
+                                    },
+                                    "masterGain": {
+                                        "type": "number",
+                                        "minimum": -12,
+                                        "maximum": 12
+                                    },
+                                    "normalizationEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "targetLufs": {
+                                        "type": "number"
+                                    },
+                                    "visualizerMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enhanced-spectrum",
+                                            "circular",
+                                            "spectrogram",
+                                            "particles",
+                                            "spectrum",
+                                            "meters",
+                                            "phase"
+                                        ]
+                                    },
+                                    "stereoEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "stereoWidth": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "stereoMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "normal",
+                                            "mid",
+                                            "side"
+                                        ]
+                                    },
+                                    "crossfeedEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "crossfeedPreset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "light",
+                                            "normal",
+                                            "heavy"
+                                        ]
+                                    },
+                                    "loudnessContourEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "chainOrder": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "eq",
+                                                "compressor",
+                                                "stereo",
+                                                "crossfeed",
+                                                "loudness",
+                                                "masterGain"
+                                            ]
+                                        },
+                                        "minItems": 6,
+                                        "maxItems": 6,
+                                        "uniqueItems": true
+                                    }
+                                },
+                                "required": [
+                                    "enabled",
+                                    "bands",
+                                    "preset",
+                                    "compressionEnabled",
+                                    "compressorThreshold",
+                                    "compressorRatio",
+                                    "compressorKnee",
+                                    "compressorAttack",
+                                    "compressorRelease",
+                                    "masterGain",
+                                    "normalizationEnabled",
+                                    "targetLufs",
+                                    "visualizerMode",
+                                    "stereoEnabled",
+                                    "stereoWidth",
+                                    "stereoMode",
+                                    "crossfeedEnabled",
+                                    "crossfeedPreset",
+                                    "loudnessContourEnabled",
+                                    "chainOrder"
+                                ],
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": "object",
+                                "not": {
+                                    "required": [
+                                        "schemaVersion"
+                                    ]
+                                }
+                            },
+                            {
+                                "type": "array",
+                                "items": {}
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "baselineRevision": {
+                        "type": "integer",
                         "nullable": true,
-                        "default": null
+                        "minimum": 1
                     },
                     "sortOrder": {
                         "type": "integer",
                         "nullable": true,
                         "default": null,
                         "example": 0
+                    }
+                }
+            },
+            "CreateEqOutputAssignmentRequest": {
+                "type": "object",
+                "properties": {
+                    "devicePublicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "outputKey": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "profilePublicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "devicePublicId",
+                    "outputKey",
+                    "label",
+                    "profilePublicId"
+                ]
+            },
+            "UpdateEqOutputAssignmentRequest": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "nullable": true,
+                        "minLength": 1,
+                        "maxLength": 255
+                    },
+                    "profilePublicId": {
+                        "type": "string",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "outputKey": {
+                        "type": "string",
+                        "nullable": true,
+                        "minLength": 1,
+                        "maxLength": 255
                     }
                 }
             },
@@ -37240,172 +38108,474 @@
                 "type": "object",
                 "properties": {
                     "payload": {
-                        "type": "object",
-                        "properties": {
-                            "enabled": {
-                                "type": "boolean"
-                            },
-                            "bands": {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "gain": {
-                                            "type": "number",
-                                            "minimum": -12,
-                                            "maximum": 12
-                                        },
-                                        "q": {
-                                            "type": "number",
-                                            "minimum": 0.1,
-                                            "maximum": 10
-                                        }
+                        "oneOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "schemaVersion": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1
+                                        ]
                                     },
-                                    "required": [
-                                        "gain",
-                                        "q"
-                                    ],
-                                    "additionalProperties": false
+                                    "eqMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "graphic",
+                                            "parametric"
+                                        ]
+                                    },
+                                    "preampDb": {
+                                        "type": "number",
+                                        "minimum": -24,
+                                        "maximum": 24
+                                    },
+                                    "filters": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "enabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "peaking",
+                                                        "lowshelf",
+                                                        "highshelf"
+                                                    ]
+                                                },
+                                                "frequency": {
+                                                    "type": "number",
+                                                    "minimum": 20,
+                                                    "maximum": 20000
+                                                },
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -24,
+                                                    "maximum": 24
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 20
+                                                }
+                                            },
+                                            "required": [
+                                                "enabled",
+                                                "type",
+                                                "frequency",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "maxItems": 15
+                                    },
+                                    "enabled": {
+                                        "type": "boolean"
+                                    },
+                                    "bands": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -12,
+                                                    "maximum": 12
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 10
+                                                }
+                                            },
+                                            "required": [
+                                                "schemaVersion",
+                                                "eqMode",
+                                                "preampDb",
+                                                "filters",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "minItems": 10,
+                                        "maxItems": 10
+                                    },
+                                    "preset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "FLAT",
+                                            "ROCK",
+                                            "POP",
+                                            "JAZZ",
+                                            "CLASSICAL",
+                                            "BASS",
+                                            "TREBLE",
+                                            "VOCAL",
+                                            "LOUDNESS"
+                                        ]
+                                    },
+                                    "compressionEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "compressorThreshold": {
+                                        "type": "number",
+                                        "minimum": -50,
+                                        "maximum": 0
+                                    },
+                                    "compressorRatio": {
+                                        "type": "number",
+                                        "minimum": 1,
+                                        "maximum": 20
+                                    },
+                                    "compressorKnee": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 40
+                                    },
+                                    "compressorAttack": {
+                                        "type": "number",
+                                        "minimum": 0.1,
+                                        "maximum": 100
+                                    },
+                                    "compressorRelease": {
+                                        "type": "number",
+                                        "minimum": 10,
+                                        "maximum": 1000
+                                    },
+                                    "masterGain": {
+                                        "type": "number",
+                                        "minimum": -12,
+                                        "maximum": 12
+                                    },
+                                    "normalizationEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "targetLufs": {
+                                        "type": "number"
+                                    },
+                                    "visualizerMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enhanced-spectrum",
+                                            "circular",
+                                            "spectrogram",
+                                            "particles",
+                                            "spectrum",
+                                            "meters",
+                                            "phase"
+                                        ]
+                                    },
+                                    "stereoEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "stereoWidth": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "stereoMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "normal",
+                                            "mid",
+                                            "side"
+                                        ]
+                                    },
+                                    "crossfeedEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "crossfeedPreset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "light",
+                                            "normal",
+                                            "heavy"
+                                        ]
+                                    },
+                                    "loudnessContourEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "chainOrder": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "eq",
+                                                "compressor",
+                                                "stereo",
+                                                "crossfeed",
+                                                "loudness",
+                                                "masterGain"
+                                            ]
+                                        },
+                                        "minItems": 6,
+                                        "maxItems": 6,
+                                        "uniqueItems": true
+                                    }
                                 },
-                                "minItems": 10,
-                                "maxItems": 10
+                                "required": [
+                                    "enabled",
+                                    "bands",
+                                    "preset",
+                                    "compressionEnabled",
+                                    "compressorThreshold",
+                                    "compressorRatio",
+                                    "compressorKnee",
+                                    "compressorAttack",
+                                    "compressorRelease",
+                                    "masterGain",
+                                    "normalizationEnabled",
+                                    "targetLufs",
+                                    "visualizerMode",
+                                    "stereoEnabled",
+                                    "stereoWidth",
+                                    "stereoMode",
+                                    "crossfeedEnabled",
+                                    "crossfeedPreset",
+                                    "loudnessContourEnabled",
+                                    "chainOrder"
+                                ],
+                                "additionalProperties": false
                             },
-                            "preset": {
-                                "type": "string",
-                                "enum": [
-                                    "FLAT",
-                                    "ROCK",
-                                    "POP",
-                                    "JAZZ",
-                                    "CLASSICAL",
-                                    "BASS",
-                                    "TREBLE",
-                                    "VOCAL",
-                                    "LOUDNESS"
-                                ]
-                            },
-                            "compressionEnabled": {
-                                "type": "boolean"
-                            },
-                            "compressorThreshold": {
-                                "type": "number",
-                                "minimum": -50,
-                                "maximum": 0
-                            },
-                            "compressorRatio": {
-                                "type": "number",
-                                "minimum": 1,
-                                "maximum": 20
-                            },
-                            "compressorKnee": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 40
-                            },
-                            "compressorAttack": {
-                                "type": "number",
-                                "minimum": 0.1,
-                                "maximum": 100
-                            },
-                            "compressorRelease": {
-                                "type": "number",
-                                "minimum": 10,
-                                "maximum": 1000
-                            },
-                            "masterGain": {
-                                "type": "number",
-                                "minimum": -12,
-                                "maximum": 12
-                            },
-                            "normalizationEnabled": {
-                                "type": "boolean"
-                            },
-                            "targetLufs": {
-                                "type": "number"
-                            },
-                            "visualizerMode": {
-                                "type": "string",
-                                "enum": [
-                                    "enhanced-spectrum",
-                                    "circular",
-                                    "spectrogram",
-                                    "particles",
-                                    "spectrum",
-                                    "meters",
-                                    "phase"
-                                ]
-                            },
-                            "stereoEnabled": {
-                                "type": "boolean"
-                            },
-                            "stereoWidth": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 2
-                            },
-                            "stereoMode": {
-                                "type": "string",
-                                "enum": [
-                                    "normal",
-                                    "mid",
-                                    "side"
-                                ]
-                            },
-                            "crossfeedEnabled": {
-                                "type": "boolean"
-                            },
-                            "crossfeedPreset": {
-                                "type": "string",
-                                "enum": [
-                                    "light",
-                                    "normal",
-                                    "heavy"
-                                ]
-                            },
-                            "loudnessContourEnabled": {
-                                "type": "boolean"
-                            },
-                            "chainOrder": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string",
-                                    "enum": [
-                                        "eq",
-                                        "compressor",
-                                        "stereo",
-                                        "crossfeed",
-                                        "loudness",
-                                        "masterGain"
-                                    ]
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "schemaVersion": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1
+                                        ]
+                                    },
+                                    "eqMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "graphic",
+                                            "parametric"
+                                        ]
+                                    },
+                                    "preampDb": {
+                                        "type": "number",
+                                        "minimum": -24,
+                                        "maximum": 24
+                                    },
+                                    "filters": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "enabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "peaking",
+                                                        "lowshelf",
+                                                        "highshelf"
+                                                    ]
+                                                },
+                                                "frequency": {
+                                                    "type": "number",
+                                                    "minimum": 20,
+                                                    "maximum": 20000
+                                                },
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -24,
+                                                    "maximum": 24
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 20
+                                                }
+                                            },
+                                            "required": [
+                                                "enabled",
+                                                "type",
+                                                "frequency",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "maxItems": 15
+                                    },
+                                    "enabled": {
+                                        "type": "boolean"
+                                    },
+                                    "bands": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -12,
+                                                    "maximum": 12
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 10
+                                                }
+                                            },
+                                            "required": [
+                                                "schemaVersion",
+                                                "eqMode",
+                                                "preampDb",
+                                                "filters",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "minItems": 10,
+                                        "maxItems": 10
+                                    },
+                                    "preset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "FLAT",
+                                            "ROCK",
+                                            "POP",
+                                            "JAZZ",
+                                            "CLASSICAL",
+                                            "BASS",
+                                            "TREBLE",
+                                            "VOCAL",
+                                            "LOUDNESS"
+                                        ]
+                                    },
+                                    "compressionEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "compressorThreshold": {
+                                        "type": "number",
+                                        "minimum": -50,
+                                        "maximum": 0
+                                    },
+                                    "compressorRatio": {
+                                        "type": "number",
+                                        "minimum": 1,
+                                        "maximum": 20
+                                    },
+                                    "compressorKnee": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 40
+                                    },
+                                    "compressorAttack": {
+                                        "type": "number",
+                                        "minimum": 0.1,
+                                        "maximum": 100
+                                    },
+                                    "compressorRelease": {
+                                        "type": "number",
+                                        "minimum": 10,
+                                        "maximum": 1000
+                                    },
+                                    "masterGain": {
+                                        "type": "number",
+                                        "minimum": -12,
+                                        "maximum": 12
+                                    },
+                                    "normalizationEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "targetLufs": {
+                                        "type": "number"
+                                    },
+                                    "visualizerMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enhanced-spectrum",
+                                            "circular",
+                                            "spectrogram",
+                                            "particles",
+                                            "spectrum",
+                                            "meters",
+                                            "phase"
+                                        ]
+                                    },
+                                    "stereoEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "stereoWidth": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "stereoMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "normal",
+                                            "mid",
+                                            "side"
+                                        ]
+                                    },
+                                    "crossfeedEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "crossfeedPreset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "light",
+                                            "normal",
+                                            "heavy"
+                                        ]
+                                    },
+                                    "loudnessContourEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "chainOrder": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "eq",
+                                                "compressor",
+                                                "stereo",
+                                                "crossfeed",
+                                                "loudness",
+                                                "masterGain"
+                                            ]
+                                        },
+                                        "minItems": 6,
+                                        "maxItems": 6,
+                                        "uniqueItems": true
+                                    }
                                 },
-                                "minItems": 6,
-                                "maxItems": 6,
-                                "uniqueItems": true
+                                "required": [
+                                    "enabled",
+                                    "bands",
+                                    "preset",
+                                    "compressionEnabled",
+                                    "compressorThreshold",
+                                    "compressorRatio",
+                                    "compressorKnee",
+                                    "compressorAttack",
+                                    "compressorRelease",
+                                    "masterGain",
+                                    "normalizationEnabled",
+                                    "targetLufs",
+                                    "visualizerMode",
+                                    "stereoEnabled",
+                                    "stereoWidth",
+                                    "stereoMode",
+                                    "crossfeedEnabled",
+                                    "crossfeedPreset",
+                                    "loudnessContourEnabled",
+                                    "chainOrder"
+                                ],
+                                "additionalProperties": false
                             }
-                        },
-                        "required": [
-                            "enabled",
-                            "bands",
-                            "preset",
-                            "compressionEnabled",
-                            "compressorThreshold",
-                            "compressorRatio",
-                            "compressorKnee",
-                            "compressorAttack",
-                            "compressorRelease",
-                            "masterGain",
-                            "normalizationEnabled",
-                            "targetLufs",
-                            "visualizerMode",
-                            "stereoEnabled",
-                            "stereoWidth",
-                            "stereoMode",
-                            "crossfeedEnabled",
-                            "crossfeedPreset",
-                            "loudnessContourEnabled",
-                            "chainOrder"
-                        ],
-                        "additionalProperties": false
+                        ]
                     },
                     "version": {
                         "type": "integer",
@@ -37442,8 +38612,245 @@
                         "nullable": true
                     },
                     "payload": {
-                        "type": "object",
-                        "description": "EQ configuration payload"
+                        "description": "Complete versioned settings for new writes; historical profiles may contain legacy or partial settings.",
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "properties": {
+                                    "schemaVersion": {
+                                        "type": "integer",
+                                        "enum": [
+                                            1
+                                        ]
+                                    },
+                                    "eqMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "graphic",
+                                            "parametric"
+                                        ]
+                                    },
+                                    "preampDb": {
+                                        "type": "number",
+                                        "minimum": -24,
+                                        "maximum": 24
+                                    },
+                                    "filters": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "enabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "type": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "peaking",
+                                                        "lowshelf",
+                                                        "highshelf"
+                                                    ]
+                                                },
+                                                "frequency": {
+                                                    "type": "number",
+                                                    "minimum": 20,
+                                                    "maximum": 20000
+                                                },
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -24,
+                                                    "maximum": 24
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 20
+                                                }
+                                            },
+                                            "required": [
+                                                "enabled",
+                                                "type",
+                                                "frequency",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "maxItems": 15
+                                    },
+                                    "enabled": {
+                                        "type": "boolean"
+                                    },
+                                    "bands": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "gain": {
+                                                    "type": "number",
+                                                    "minimum": -12,
+                                                    "maximum": 12
+                                                },
+                                                "q": {
+                                                    "type": "number",
+                                                    "minimum": 0.1,
+                                                    "maximum": 10
+                                                }
+                                            },
+                                            "required": [
+                                                "schemaVersion",
+                                                "eqMode",
+                                                "preampDb",
+                                                "filters",
+                                                "gain",
+                                                "q"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "minItems": 10,
+                                        "maxItems": 10
+                                    },
+                                    "preset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "FLAT",
+                                            "ROCK",
+                                            "POP",
+                                            "JAZZ",
+                                            "CLASSICAL",
+                                            "BASS",
+                                            "TREBLE",
+                                            "VOCAL",
+                                            "LOUDNESS"
+                                        ]
+                                    },
+                                    "compressionEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "compressorThreshold": {
+                                        "type": "number",
+                                        "minimum": -50,
+                                        "maximum": 0
+                                    },
+                                    "compressorRatio": {
+                                        "type": "number",
+                                        "minimum": 1,
+                                        "maximum": 20
+                                    },
+                                    "compressorKnee": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 40
+                                    },
+                                    "compressorAttack": {
+                                        "type": "number",
+                                        "minimum": 0.1,
+                                        "maximum": 100
+                                    },
+                                    "compressorRelease": {
+                                        "type": "number",
+                                        "minimum": 10,
+                                        "maximum": 1000
+                                    },
+                                    "masterGain": {
+                                        "type": "number",
+                                        "minimum": -12,
+                                        "maximum": 12
+                                    },
+                                    "normalizationEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "targetLufs": {
+                                        "type": "number"
+                                    },
+                                    "visualizerMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "enhanced-spectrum",
+                                            "circular",
+                                            "spectrogram",
+                                            "particles",
+                                            "spectrum",
+                                            "meters",
+                                            "phase"
+                                        ]
+                                    },
+                                    "stereoEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "stereoWidth": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 2
+                                    },
+                                    "stereoMode": {
+                                        "type": "string",
+                                        "enum": [
+                                            "normal",
+                                            "mid",
+                                            "side"
+                                        ]
+                                    },
+                                    "crossfeedEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "crossfeedPreset": {
+                                        "type": "string",
+                                        "enum": [
+                                            "light",
+                                            "normal",
+                                            "heavy"
+                                        ]
+                                    },
+                                    "loudnessContourEnabled": {
+                                        "type": "boolean"
+                                    },
+                                    "chainOrder": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "enum": [
+                                                "eq",
+                                                "compressor",
+                                                "stereo",
+                                                "crossfeed",
+                                                "loudness",
+                                                "masterGain"
+                                            ]
+                                        },
+                                        "minItems": 6,
+                                        "maxItems": 6,
+                                        "uniqueItems": true
+                                    }
+                                },
+                                "required": [
+                                    "enabled",
+                                    "bands",
+                                    "preset",
+                                    "compressionEnabled",
+                                    "compressorThreshold",
+                                    "compressorRatio",
+                                    "compressorKnee",
+                                    "compressorAttack",
+                                    "compressorRelease",
+                                    "masterGain",
+                                    "normalizationEnabled",
+                                    "targetLufs",
+                                    "visualizerMode",
+                                    "stereoEnabled",
+                                    "stereoWidth",
+                                    "stereoMode",
+                                    "crossfeedEnabled",
+                                    "crossfeedPreset",
+                                    "loudnessContourEnabled",
+                                    "chainOrder"
+                                ],
+                                "additionalProperties": false
+                            },
+                            {
+                                "type": "object"
+                            }
+                        ]
                     },
                     "isDefault": {
                         "type": "boolean",
@@ -37453,9 +38860,14 @@
                         "type": "integer",
                         "description": "Sort order"
                     },
+                    "superseded": {
+                        "type": "boolean",
+                        "description": "On update, whether the supplied baseline revision was superseded before this save."
+                    },
                     "version": {
                         "type": "integer",
-                        "description": "Profile version"
+                        "description": "Monotonically increasing edit revision, independent of payload schemaVersion.",
+                        "minimum": 1
                     },
                     "createdAt": {
                         "type": "string",
@@ -37472,10 +38884,48 @@
                     "publicId",
                     "name",
                     "icon",
+                    "deviceId",
                     "payload",
                     "isDefault",
                     "sortOrder",
                     "version",
+                    "createdAt",
+                    "updatedAt"
+                ]
+            },
+            "EqOutputAssignmentResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string"
+                    },
+                    "devicePublicId": {
+                        "type": "string"
+                    },
+                    "outputKey": {
+                        "type": "string"
+                    },
+                    "label": {
+                        "type": "string"
+                    },
+                    "profilePublicId": {
+                        "type": "string"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "devicePublicId",
+                    "outputKey",
+                    "label",
+                    "profilePublicId",
                     "createdAt",
                     "updatedAt"
                 ]
@@ -39499,6 +40949,10 @@
         {
             "name": "EQ Device Profiles",
             "description": "Named device EQ profile management"
+        },
+        {
+            "name": "EQ Output Assignments",
+            "description": "Playback device output profile assignments"
         }
     ]
 }

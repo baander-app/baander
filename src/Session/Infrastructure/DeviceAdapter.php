@@ -6,14 +6,20 @@ namespace App\Session\Infrastructure;
 
 use App\Session\Application\Exception\DeviceNotFound;
 use App\Session\Application\Port\DevicePortInterface;
+use App\Session\Application\Port\DeviceOwnershipInterface;
 use App\Session\Domain\Model\Device\Device;
 use App\Session\Domain\Repository\Device\DeviceRepositoryInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
-final readonly class DeviceAdapter implements DevicePortInterface
+final readonly class DeviceAdapter implements DevicePortInterface, DeviceOwnershipInterface
 {
     public function __construct(private DeviceRepositoryInterface $deviceRepository) {}
+
+    public function ownsDevice(Uuid $userId, PublicId $deviceId): bool
+    {
+        return $this->deviceRepository->findByUserAndPublicId($userId, $deviceId) !== null;
+    }
 
     public function registerDevice(Uuid $userId, Uuid $deviceId, string $name): void
     {

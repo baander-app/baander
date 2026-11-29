@@ -7,6 +7,7 @@ namespace App\UserPreference\Interface\Resource;
 use App\Shared\Domain\Model\PublicId;
 use App\UserPreference\Domain\Model\EqDeviceProfile;
 use OpenApi\Spec as OA;
+use App\Shared\Interface\Validator\EqSettingsSchema;
 
 #[OA\Schema(
     type: 'object',
@@ -25,10 +26,11 @@ use OpenApi\Spec as OA;
             type: 'string',
             nullable: true,
         ),
-        'payload' => new OA\Schema(description: 'EQ configuration payload', type: 'object'),
+        'payload' => new OA\Schema(description: 'Complete versioned settings for new writes; historical profiles may contain legacy or partial settings.', anyOf: [new EqSettingsSchema(), new OA\Schema(type: 'object')]),
         'isDefault' => new OA\Schema(description: 'Whether this is the default profile', type: 'boolean'),
         'sortOrder' => new OA\Schema(description: 'Sort order', type: 'integer'),
-        'version' => new OA\Schema(description: 'Profile version', type: 'integer'),
+        'superseded' => new OA\Schema(description: 'On update, whether the supplied baseline revision was superseded before this save.', type: 'boolean'),
+        'version' => new OA\Schema(description: 'Monotonically increasing edit revision, independent of payload schemaVersion.', type: 'integer', minimum: 1),
         'createdAt' => new OA\Schema(
             description: 'Creation timestamp',
             type: 'string',
@@ -40,7 +42,7 @@ use OpenApi\Spec as OA;
             format: 'date-time',
         ),
     ],
-    required: ['publicId', 'name', 'icon', 'payload', 'isDefault', 'sortOrder', 'version', 'createdAt', 'updatedAt'],
+    required: ['publicId', 'name', 'icon', 'deviceId', 'payload', 'isDefault', 'sortOrder', 'version', 'createdAt', 'updatedAt'],
     component: 'EqDeviceProfileResource',
 )]
 final class EqDeviceProfileResource
@@ -59,8 +61,8 @@ final class EqDeviceProfileResource
             'isDefault' => $model->isDefault(),
             'sortOrder' => $model->getSortOrder(),
             'version' => $model->getVersion(),
-            'createdAt' => $model->getCreatedAt()->format(\DATE_ATOM),
-            'updatedAt' => $model->getUpdatedAt()->format(\DATE_ATOM),
+            'createdAt' => $model->getCreatedAt()->format('Y-m-d\\TH:i:s.uP'),
+            'updatedAt' => $model->getUpdatedAt()->format('Y-m-d\\TH:i:s.uP'),
         ];
     }
 }

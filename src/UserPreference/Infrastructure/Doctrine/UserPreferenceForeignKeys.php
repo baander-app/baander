@@ -17,6 +17,8 @@ final class UserPreferenceForeignKeys implements ForeignKeyDeclarationProviderIn
         'user_sidebar_configs',
         'user_accent_colors',
         'eq_device_profiles',
+        'eq_output_assignments',
+        'eq_profile_recoveries',
         'preference_history',
         'user_theme_moods',
         'user_settings',

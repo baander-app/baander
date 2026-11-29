@@ -399,6 +399,34 @@
     },
     {
       "parent": "users",
+      "child": "eq_output_assignments",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "devices",
+      "child": "eq_output_assignments",
+      "foreign_key": "device_public_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "eq_device_profiles",
+      "child": "eq_output_assignments",
+      "foreign_key": "profile_public_id,user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "eq_profile_recoveries",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
       "child": "eq_device_profiles",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -1198,6 +1226,12 @@
   ],
   "sources": [
     {
+      "table": "eq_profile_recoveries",
+      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/EqProfileRecoveryEntity.php",
+      "classification": "excluded",
+      "reason": "Immutable idempotency receipts are read only when replaying profile creation; profile rows publish the visible change."
+    },
+    {
       "table": "catalog_outro_windows",
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/OutroAnalysisWindowEntity.php",
       "classification": "excluded",
@@ -1388,6 +1422,18 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/EpisodePersonCreditEntity.php",
       "classification": "excluded",
       "reason": "Episode cast, guest and crew credits; the library-scoped TV and People views refresh them by 30-second visible sampling and catalog hints, without capture."
+    },
+    {
+      "table": "eq_output_assignments",
+      "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/EqOutputAssignmentEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "user_id", "device_public_id", "output_key", "label", "profile_public_id", "created_at", "updated_at"],
+      "excluded_columns": [],
+      "families": ["preferences"],
+      "scope_routes": ["user"],
+      "readers": ["src/UserPreference/Infrastructure/EqOutputAssignmentAdapter.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "eq_device_profiles",

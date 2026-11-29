@@ -12,8 +12,7 @@ final class EqDeviceProfile
 {
     private function __construct(
         private EqDeviceProfileState $state,
-    ) {
-    }
+    ) {}
 
     /** @param array<array-key, mixed> $payload */
     public static function create(
@@ -25,7 +24,7 @@ final class EqDeviceProfile
         bool $isDefault = false,
         int $sortOrder = 0,
     ): self {
-        $now = new DateTimeImmutable();
+        $now = new DateTimeImmutable('now', new \DateTimeZone('UTC'));
 
         return new self(new EqDeviceProfileState(
             id: Uuid::generate(),
@@ -50,7 +49,7 @@ final class EqDeviceProfile
 
     /**
      * Partial update. Passing null for a field leaves it unchanged.
-     * Changing the payload bumps the version.
+     * Every accepted edit advances the revision.
      */
     /** @param array<array-key, mixed>|null $payload */
     public function updateDetails(
@@ -71,13 +70,13 @@ final class EqDeviceProfile
         }
         if ($payload !== null) {
             $this->state->payload = $payload;
-            $this->state->version++;
         }
         if ($sortOrder !== null) {
             $this->state->sortOrder = $sortOrder;
         }
 
-        $this->state->updatedAt = new DateTimeImmutable();
+        $this->state->version++;
+        $this->state->updatedAt = new DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     public function getId(): Uuid

@@ -56,9 +56,9 @@ class EqDeviceProfileEntity
     public function __construct(Uuid $id)
     {
         $this->id = $id;
-        $this->publicId = (new PublicId())->toString();
+        $this->publicId = new PublicId()->toString();
         $this->createdAt = new \DateTimeImmutable();
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->updatedAt = $this->createdAt;
     }
 
     public function getId(): Uuid
@@ -94,7 +94,6 @@ class EqDeviceProfileEntity
     public function setName(string $name): void
     {
         $this->name = $name;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getIcon(): string
@@ -105,7 +104,6 @@ class EqDeviceProfileEntity
     public function setIcon(string $icon): void
     {
         $this->icon = $icon;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getDeviceId(): ?string
@@ -116,7 +114,6 @@ class EqDeviceProfileEntity
     public function setDeviceId(?string $deviceId): void
     {
         $this->deviceId = $deviceId;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     /** @return array<array-key, mixed> */
@@ -129,7 +126,6 @@ class EqDeviceProfileEntity
     public function setPayload(array $payload): void
     {
         $this->payload = $payload;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function isDefault(): bool
@@ -140,7 +136,6 @@ class EqDeviceProfileEntity
     public function setIsDefault(bool $isDefault): void
     {
         $this->isDefault = $isDefault;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getSortOrder(): int
@@ -151,7 +146,6 @@ class EqDeviceProfileEntity
     public function setSortOrder(int $sortOrder): void
     {
         $this->sortOrder = $sortOrder;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getVersion(): int
@@ -162,12 +156,21 @@ class EqDeviceProfileEntity
     public function setVersion(int $version): void
     {
         $this->version = $version;
-        $this->updatedAt = new \DateTimeImmutable();
     }
 
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function setCreatedAt(\DateTimeImmutable $createdAt): void
+    {
+        $this->createdAt = $createdAt;
+    }
+
+    public function setUpdatedAt(\DateTimeImmutable $updatedAt): void
+    {
+        $this->updatedAt = $updatedAt;
     }
 
     public function getUpdatedAt(): \DateTimeImmutable

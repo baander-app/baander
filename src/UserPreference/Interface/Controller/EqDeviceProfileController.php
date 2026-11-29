@@ -11,6 +11,7 @@ use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\DTO\ValidationError;
 use App\UserPreference\Application\Exception\EqDeviceProfileNotFound;
+use App\UserPreference\Application\Exception\EqDefaultProfileProtected;
 use App\UserPreference\Application\Port\EqDeviceProfilePortInterface;
 use App\UserPreference\Interface\Request\CreateEqDeviceProfileRequest;
 use App\UserPreference\Interface\Request\UpdateEqDeviceProfileRequest;
@@ -33,8 +34,7 @@ final class EqDeviceProfileController
     public function __construct(
         private readonly EqDeviceProfilePortInterface $profilePort,
         private readonly Security $security,
-    ) {
-    }
+    ) {}
 
     #[OA\Operation\Get(
         path: '/api/user/eq-profiles/',
@@ -47,21 +47,13 @@ final class EqDeviceProfileController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'profiles' => new OA\Schema(
-                                type: 'array',
-                                items: new OA\Schema(
-                                    type: 'object',
-                                    properties: [
-                                        'publicId' => new OA\Schema(type: 'string'),
-                                        'name' => new OA\Schema(type: 'string'),
-                                        'icon' => new OA\Schema(type: 'string'),
-                                        'isDefault' => new OA\Schema(type: 'boolean'),
-                                        'sortOrder' => new OA\Schema(type: 'integer'),
-                                        'version' => new OA\Schema(type: 'integer'),
-                                    ],
-                                ),
+                            'data' => new OA\Schema(
+                                type: 'object',
+                                properties: ['profiles' => new OA\Schema(type: 'array', items: new OA\Schema(ref: EqDeviceProfileResource::class))],
+                                required: ['profiles'],
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -95,7 +87,15 @@ final class EqDeviceProfileController
             ),
         ),
         responses: [
-            new OA\Response(response: '201', description: 'Profile created'),
+            new OA\Response(
+                response: '201',
+                description: 'Profile created or original recovery result replayed',
+                content: new OA\MediaType\Json(schema: new OA\Schema(
+                    type: 'object',
+                    properties: ['data' => new OA\Schema(ref: EqDeviceProfileResource::class)],
+                    required: ['data'],
+                )),
+            ),
             new OA\Response(
                 response: '400',
                 description: 'The body is not a JSON object',
@@ -112,7 +112,7 @@ final class EqDeviceProfileController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The user already keeps the most profiles a user may keep (reason eq_profile_limit)',
+                description: 'Profile limit, duplicate name, reused recovery key with different settings, or recovered profile deleted (reasons eq_profile_limit, eq_profile_name_conflict, eq_recovery_conflict, eq_recovery_deleted)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -135,7 +135,8 @@ final class EqDeviceProfileController
             $dto->name,
             $dto->icon,
             $dto->deviceId,
-            [],
+            $dto->archivedLegacyPayload ?? $dto->payload ?? [],
+            recoveryKey: $dto->recoveryKey !== null ? Uuid::fromString($dto->recoveryKey) : null,
         );
 
         return $this->successResponse($profile, 201);
@@ -154,6 +155,7 @@ final class EqDeviceProfileController
                         properties: [
                             'data' => new OA\Schema(ref: EqDeviceProfileResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -206,6 +208,7 @@ final class EqDeviceProfileController
                         properties: [
                             'data' => new OA\Schema(ref: EqDeviceProfileResource::class),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -230,6 +233,7 @@ final class EqDeviceProfileController
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
+            new OA\Response(response: '409', description: 'A profile with this name already exists.', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class))),
             new OA\Response(
                 response: '422',
                 description: 'Invalid input',
@@ -252,6 +256,7 @@ final class EqDeviceProfileController
                 $dto->deviceId,
                 $dto->payload,
                 $dto->sortOrder,
+                $dto->baselineRevision,
             );
         } catch (EqDeviceProfileNotFound) {
             return $this->notFound();
@@ -276,8 +281,10 @@ final class EqDeviceProfileController
                                 properties: [
                                     'deleted' => new OA\Schema(type: 'boolean'),
                                 ],
+                                required: ['deleted'],
                             ),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),
@@ -312,7 +319,7 @@ final class EqDeviceProfileController
             $this->profilePort->deleteProfile($this->getUserId(), $this->profileId($id));
         } catch (EqDeviceProfileNotFound) {
             return $this->notFound();
-        } catch (\RuntimeException $e) {
+        } catch (EqDefaultProfileProtected $e) {
             return $this->errorResponse($e->getMessage(), 422);
         }
 
@@ -330,8 +337,9 @@ final class EqDeviceProfileController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(ref: EqDeviceProfileResource::class),
+                            'data' => new OA\Schema(type: 'object', properties: ['activeProfileId' => new OA\Schema(type: 'string')], required: ['activeProfileId']),
                         ],
+                        required: ['data'],
                     ),
                 ),
             ),

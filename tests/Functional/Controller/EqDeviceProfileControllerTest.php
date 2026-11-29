@@ -213,7 +213,7 @@ final class EqDeviceProfileControllerTest extends TestCase
 
         $data = $this->assertJsonResponse(
             $this->authenticatedRequest('PUT', '/api/user/eq-profiles/' . $created['data']['publicId'], $user, [
-                'payload' => ['bands' => [1, 2, 3]],
+                'payload' => self::completePayload(),
             ]),
             200,
             'data',
@@ -284,7 +284,7 @@ final class EqDeviceProfileControllerTest extends TestCase
     public static function profileOperations(): iterable
     {
         yield 'show' => ['GET', '', []];
-        yield 'update' => ['PUT', '', ['name' => 'Hacked', 'payload' => ['bands' => [12]]]];
+        yield 'update' => ['PUT', '', ['name' => 'Hacked', 'payload' => self::completePayload()]];
         yield 'delete' => ['DELETE', '', []];
         yield 'activate' => ['POST', '/activate', []];
     }
@@ -407,4 +407,103 @@ final class EqDeviceProfileControllerTest extends TestCase
     {
         return '00000000-0000-0000-0000-000000000000';
     }
+    public function testCompleteCreateAndMetadataSaveReturnPersistedRevisionAndInstant(): void
+    {
+        $user = $this->createTestUser();
+        $created = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, [
+            'name' => 'Whole chain', 'icon' => 'headphones', 'payload' => self::completePayload(),
+        ]), 201)['data'];
+        $uri = '/api/user/eq-profiles/' . $created['publicId'];
+        $saved = $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri, $user, [
+            'name' => 'Renamed chain', 'baselineRevision' => $created['version'],
+        ]), 200)['data'];
+        self::assertSame(2, $saved['version']);
+        self::assertFalse($saved['superseded']);
+        self::assertEquals(self::completePayload(), $saved['payload']);
+        $this->entityManager->clear();
+        $persisted = $this->assertJsonResponse($this->authenticatedRequest('GET', $uri, $user), 200)['data'];
+        self::assertSame($saved['updatedAt'], $persisted['updatedAt']);
+        self::assertSame($created['createdAt'], $persisted['createdAt']);
+        $later = $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri, $user, [
+            'icon' => 'speakers', 'baselineRevision' => $created['version'],
+        ]), 200)['data'];
+        self::assertSame(3, $later['version']);
+        self::assertTrue($later['superseded']);
+    }
+
+    public function testRecoveryReplaySurvivesQuotaAndReportsDeletionWithoutRecreating(): void
+    {
+        $user = $this->createTestUser();
+        $body = ['name' => 'Recovered', 'icon' => 'headphones', 'payload' => self::completePayload(), 'recoveryKey' => new \App\Shared\Domain\Model\Uuid()->toString()];
+        $created = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, $body), 201)['data'];
+        for ($index = 1; $index < 50; ++$index) {
+            $this->assertJsonResponse($this->createProfile($user, 'Profile ' . $index, 'custom'), 201);
+        }
+        self::assertEquals($created, $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, $body), 201)['data']);
+        $changed = [...$body, 'name' => 'Different'];
+        $conflict = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, $changed), 409);
+        self::assertSame('eq_recovery_conflict', $conflict['error']['details']['reason']);
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', '/api/user/eq-profiles/' . $created['publicId'], $user), 200);
+        $deleted = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, $body), 409);
+        self::assertSame('eq_recovery_deleted', $deleted['error']['details']['reason']);
+        self::assertSame(49, count($this->assertJsonResponse($this->authenticatedRequest('GET', '/api/user/eq-profiles/', $user), 200)['data']['profiles']));
+    }
+
+    public function testCreateRejectsPartialPayloadAndInvalidRecoveryKey(): void
+    {
+        $user = $this->createTestUser();
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, [
+            'name' => 'Invalid', 'icon' => 'custom', 'payload' => ['schemaVersion' => 1],
+        ]), 422);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, [
+            'name' => 'Invalid', 'icon' => 'custom', 'recoveryKey' => 'not-a-uuid',
+        ]), 422);
+    }
+
+    public function testExplicitLegacyArchivePreservesSettingsAndCannotBypassVersionValidation(): void
+    {
+        $user = $this->createTestUser();
+        foreach ([[], ['legacy' => ['gain' => 4], 'unknown' => true]] as $index => $legacy) {
+            $created = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, [
+                'name' => 'Archive ' . $index, 'icon' => 'custom', 'archivedLegacyPayload' => $legacy,
+            ]), 201)['data'];
+            $stored = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/user/eq-profiles/' . $created['publicId'], $user), 200)['data'];
+            self::assertEquals($legacy, $stored['payload']);
+        }
+        foreach ([
+            ['archivedLegacyPayload' => ['schemaVersion' => 99]],
+            ['archivedLegacyPayload' => ['schemaVersion' => 1]],
+            ['archivedLegacyPayload' => ['not-an-object']],
+            ['archivedLegacyPayload' => [], 'payload' => self::completePayload()],
+            ['archivedLegacyPayload' => [], 'recoveryKey' => (new \App\Shared\Domain\Model\Uuid())->toString()],
+            ['archivedLegacyPayload' => ['big' => str_repeat('a', 16384)]],
+        ] as $fields) {
+            $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/user/eq-profiles/', $user, [
+                'name' => 'Rejected archive', 'icon' => 'custom', ...$fields,
+            ]), 422);
+        }
+    }
+
+    public function testHistoricalUpdateStillAcceptsOpaqueSettingsWhileRejectingMalformedVersionedSettings(): void
+    {
+        $user = $this->createTestUser();
+        $created = $this->assertJsonResponse($this->createProfile($user, 'Legacy API', 'custom'), 201)['data'];
+        $uri = '/api/user/eq-profiles/' . $created['publicId'];
+        $updated = $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri, $user, ['payload' => ['gain' => 6]]), 200)['data'];
+        self::assertSame(['gain' => 6], $updated['payload']);
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', $uri, $user, ['payload' => ['schemaVersion' => 1, 'gain' => 6]]), 422);
+    }
+
+    /** @return array<string, mixed> */
+    private static function completePayload(): array
+    {
+        $fixtures = json_decode(file_get_contents(__DIR__ . '/../../Fixtures/Equalizer/snapshots.json'), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($fixtures as $fixture) {
+            if (($fixture['value']['schemaVersion'] ?? null) === 1 && $fixture['complete']) {
+                return $fixture['value'];
+            }
+        }
+        throw new \LogicException('A complete EQ fixture is required.');
+    }
+
 }

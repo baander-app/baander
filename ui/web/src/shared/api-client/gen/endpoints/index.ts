@@ -1875,10 +1875,207 @@ export const CreateEqDeviceProfileRequestIcon = {
   custom: 'custom',
 } as const;
 
+export type CreateEqDeviceProfileRequestPayloadSchemaVersion = typeof CreateEqDeviceProfileRequestPayloadSchemaVersion[keyof typeof CreateEqDeviceProfileRequestPayloadSchemaVersion];
+
+
+export const CreateEqDeviceProfileRequestPayloadSchemaVersion = {
+  NUMBER_1: 1,
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadEqMode = typeof CreateEqDeviceProfileRequestPayloadEqMode[keyof typeof CreateEqDeviceProfileRequestPayloadEqMode];
+
+
+export const CreateEqDeviceProfileRequestPayloadEqMode = {
+  graphic: 'graphic',
+  parametric: 'parametric',
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadFiltersItemType = typeof CreateEqDeviceProfileRequestPayloadFiltersItemType[keyof typeof CreateEqDeviceProfileRequestPayloadFiltersItemType];
+
+
+export const CreateEqDeviceProfileRequestPayloadFiltersItemType = {
+  peaking: 'peaking',
+  lowshelf: 'lowshelf',
+  highshelf: 'highshelf',
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadFiltersItem = {
+  enabled: boolean;
+  type: CreateEqDeviceProfileRequestPayloadFiltersItemType;
+  /**
+     * @minimum 20
+     * @maximum 20000
+     */
+  frequency: number;
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 20
+     */
+  q: number;
+};
+
+export type CreateEqDeviceProfileRequestPayloadBandsItem = {
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 10
+     */
+  q: number;
+};
+
+export type CreateEqDeviceProfileRequestPayloadPreset = typeof CreateEqDeviceProfileRequestPayloadPreset[keyof typeof CreateEqDeviceProfileRequestPayloadPreset];
+
+
+export const CreateEqDeviceProfileRequestPayloadPreset = {
+  FLAT: 'FLAT',
+  ROCK: 'ROCK',
+  POP: 'POP',
+  JAZZ: 'JAZZ',
+  CLASSICAL: 'CLASSICAL',
+  BASS: 'BASS',
+  TREBLE: 'TREBLE',
+  VOCAL: 'VOCAL',
+  LOUDNESS: 'LOUDNESS',
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadVisualizerMode = typeof CreateEqDeviceProfileRequestPayloadVisualizerMode[keyof typeof CreateEqDeviceProfileRequestPayloadVisualizerMode];
+
+
+export const CreateEqDeviceProfileRequestPayloadVisualizerMode = {
+  'enhanced-spectrum': 'enhanced-spectrum',
+  circular: 'circular',
+  spectrogram: 'spectrogram',
+  particles: 'particles',
+  spectrum: 'spectrum',
+  meters: 'meters',
+  phase: 'phase',
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadStereoMode = typeof CreateEqDeviceProfileRequestPayloadStereoMode[keyof typeof CreateEqDeviceProfileRequestPayloadStereoMode];
+
+
+export const CreateEqDeviceProfileRequestPayloadStereoMode = {
+  normal: 'normal',
+  mid: 'mid',
+  side: 'side',
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadCrossfeedPreset = typeof CreateEqDeviceProfileRequestPayloadCrossfeedPreset[keyof typeof CreateEqDeviceProfileRequestPayloadCrossfeedPreset];
+
+
+export const CreateEqDeviceProfileRequestPayloadCrossfeedPreset = {
+  light: 'light',
+  normal: 'normal',
+  heavy: 'heavy',
+} as const;
+
+export type CreateEqDeviceProfileRequestPayloadChainOrderItem = typeof CreateEqDeviceProfileRequestPayloadChainOrderItem[keyof typeof CreateEqDeviceProfileRequestPayloadChainOrderItem];
+
+
+export const CreateEqDeviceProfileRequestPayloadChainOrderItem = {
+  eq: 'eq',
+  compressor: 'compressor',
+  stereo: 'stereo',
+  crossfeed: 'crossfeed',
+  loudness: 'loudness',
+  masterGain: 'masterGain',
+} as const;
+
+/**
+ * Complete versioned EQ settings; at most 16,384 compact JSON bytes. Omit to preserve the existing partial-write behavior.
+ */
+export type CreateEqDeviceProfileRequestPayload = {
+  schemaVersion?: CreateEqDeviceProfileRequestPayloadSchemaVersion;
+  eqMode?: CreateEqDeviceProfileRequestPayloadEqMode;
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  preampDb?: number;
+  /** @maxItems 15 */
+  filters?: CreateEqDeviceProfileRequestPayloadFiltersItem[];
+  enabled: boolean;
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  bands: CreateEqDeviceProfileRequestPayloadBandsItem[];
+  preset: CreateEqDeviceProfileRequestPayloadPreset;
+  compressionEnabled: boolean;
+  /**
+     * @minimum -50
+     * @maximum 0
+     */
+  compressorThreshold: number;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  compressorRatio: number;
+  /**
+     * @minimum 0
+     * @maximum 40
+     */
+  compressorKnee: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  compressorAttack: number;
+  /**
+     * @minimum 10
+     * @maximum 1000
+     */
+  compressorRelease: number;
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  masterGain: number;
+  normalizationEnabled: boolean;
+  targetLufs: number;
+  visualizerMode: CreateEqDeviceProfileRequestPayloadVisualizerMode;
+  stereoEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 2
+     */
+  stereoWidth: number;
+  stereoMode: CreateEqDeviceProfileRequestPayloadStereoMode;
+  crossfeedEnabled: boolean;
+  crossfeedPreset: CreateEqDeviceProfileRequestPayloadCrossfeedPreset;
+  loudnessContourEnabled: boolean;
+  /**
+     * @minItems 6
+     * @maxItems 6
+     */
+  chainOrder: CreateEqDeviceProfileRequestPayloadChainOrderItem[];
+} | null;
+
+/**
+ * Explicitly archive a historical unversioned profile object or empty array. Mutually exclusive with payload and recoveryKey; schemaVersion is forbidden.
+ */
+export type CreateEqDeviceProfileRequestArchivedLegacyPayload = { [key: string]: unknown } | unknown[] | null;
+
 export interface CreateEqDeviceProfileRequest {
   /** @maxLength 255 */
   name: string;
   icon: CreateEqDeviceProfileRequestIcon;
+  /** Complete versioned EQ settings; at most 16,384 compact JSON bytes. Omit to preserve the existing partial-write behavior. */
+  payload?: CreateEqDeviceProfileRequestPayload;
+  /** Explicitly archive a historical unversioned profile object or empty array. Mutually exclusive with payload and recoveryKey; schemaVersion is forbidden. */
+  archivedLegacyPayload?: CreateEqDeviceProfileRequestArchivedLegacyPayload;
+  /** @nullable */
+  recoveryKey?: string | null;
   /**
      * Client audio-output token, independent of database identity
      * @maxLength 255
@@ -1905,10 +2102,104 @@ export const UpdateEqDeviceProfileRequestIcon = {
 } as const;
 
 /**
- * Client EQ settings; at most 16384 bytes as compact JSON
- * @nullable
+ * Complete versioned settings or an existing unversioned legacy payload; at most 16,384 compact JSON bytes.
  */
-export type UpdateEqDeviceProfileRequestPayload = { [key: string]: unknown } | null;
+export type UpdateEqDeviceProfileRequestPayload = {
+  schemaVersion?: 1;
+  eqMode?: 'graphic' | 'parametric';
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  preampDb?: number;
+  /** @maxItems 15 */
+  filters?: ({
+  enabled: boolean;
+  type: 'peaking' | 'lowshelf' | 'highshelf';
+  /**
+     * @minimum 20
+     * @maximum 20000
+     */
+  frequency: number;
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 20
+     */
+  q: number;
+})[];
+  enabled: boolean;
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  bands: {
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 10
+     */
+  q: number;
+}[];
+  preset: 'FLAT' | 'ROCK' | 'POP' | 'JAZZ' | 'CLASSICAL' | 'BASS' | 'TREBLE' | 'VOCAL' | 'LOUDNESS';
+  compressionEnabled: boolean;
+  /**
+     * @minimum -50
+     * @maximum 0
+     */
+  compressorThreshold: number;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  compressorRatio: number;
+  /**
+     * @minimum 0
+     * @maximum 40
+     */
+  compressorKnee: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  compressorAttack: number;
+  /**
+     * @minimum 10
+     * @maximum 1000
+     */
+  compressorRelease: number;
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  masterGain: number;
+  normalizationEnabled: boolean;
+  targetLufs: number;
+  visualizerMode: 'enhanced-spectrum' | 'circular' | 'spectrogram' | 'particles' | 'spectrum' | 'meters' | 'phase';
+  stereoEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 2
+     */
+  stereoWidth: number;
+  stereoMode: 'normal' | 'mid' | 'side';
+  crossfeedEnabled: boolean;
+  crossfeedPreset: 'light' | 'normal' | 'heavy';
+  loudnessContourEnabled: boolean;
+  /**
+     * @minItems 6
+     * @maxItems 6
+     */
+  chainOrder: ('eq' | 'compressor' | 'stereo' | 'crossfeed' | 'loudness' | 'masterGain')[];
+} | { [key: string]: unknown } | unknown[] | null;
 
 export interface UpdateEqDeviceProfileRequest {
   /**
@@ -1924,13 +2215,62 @@ export interface UpdateEqDeviceProfileRequest {
      * @nullable
      */
   deviceId?: string | null;
+  /** Complete versioned settings or an existing unversioned legacy payload; at most 16,384 compact JSON bytes. */
+  payload?: UpdateEqDeviceProfileRequestPayload;
   /**
-     * Client EQ settings; at most 16384 bytes as compact JSON
+     * @minimum 1
      * @nullable
      */
-  payload?: UpdateEqDeviceProfileRequestPayload;
+  baselineRevision?: number | null;
   /** @nullable */
   sortOrder?: number | null;
+}
+
+export interface CreateEqOutputAssignmentRequest {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  devicePublicId: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  outputKey: string;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  label: string;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  profilePublicId: string;
+}
+
+export interface UpdateEqOutputAssignmentRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     * @nullable
+     */
+  label?: string | null;
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  profilePublicId?: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 255
+     * @nullable
+     */
+  outputKey?: string | null;
 }
 
 export type UpdateSidebarSectionsRequestSectionsItemItemsItemType = typeof UpdateSidebarSectionsRequestSectionsItemItemsItemType[keyof typeof UpdateSidebarSectionsRequestSectionsItemItemsItemType];
@@ -5812,7 +6152,40 @@ export interface SubtitleAssetGrantResource {
   mimeType: string;
 }
 
-export type SaveAudioPreferencesRequestPayloadBandsItem = {
+export type SaveAudioPreferencesRequestPayload = {
+  schemaVersion?: 1;
+  eqMode?: 'graphic' | 'parametric';
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  preampDb?: number;
+  /** @maxItems 15 */
+  filters?: ({
+  enabled: boolean;
+  type: 'peaking' | 'lowshelf' | 'highshelf';
+  /**
+     * @minimum 20
+     * @maximum 20000
+     */
+  frequency: number;
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 20
+     */
+  q: number;
+})[];
+  enabled: boolean;
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  bands: {
   /**
      * @minimum -12
      * @maximum 12
@@ -5823,74 +6196,8 @@ export type SaveAudioPreferencesRequestPayloadBandsItem = {
      * @maximum 10
      */
   q: number;
-};
-
-export type SaveAudioPreferencesRequestPayloadPreset = typeof SaveAudioPreferencesRequestPayloadPreset[keyof typeof SaveAudioPreferencesRequestPayloadPreset];
-
-
-export const SaveAudioPreferencesRequestPayloadPreset = {
-  FLAT: 'FLAT',
-  ROCK: 'ROCK',
-  POP: 'POP',
-  JAZZ: 'JAZZ',
-  CLASSICAL: 'CLASSICAL',
-  BASS: 'BASS',
-  TREBLE: 'TREBLE',
-  VOCAL: 'VOCAL',
-  LOUDNESS: 'LOUDNESS',
-} as const;
-
-export type SaveAudioPreferencesRequestPayloadVisualizerMode = typeof SaveAudioPreferencesRequestPayloadVisualizerMode[keyof typeof SaveAudioPreferencesRequestPayloadVisualizerMode];
-
-
-export const SaveAudioPreferencesRequestPayloadVisualizerMode = {
-  'enhanced-spectrum': 'enhanced-spectrum',
-  circular: 'circular',
-  spectrogram: 'spectrogram',
-  particles: 'particles',
-  spectrum: 'spectrum',
-  meters: 'meters',
-  phase: 'phase',
-} as const;
-
-export type SaveAudioPreferencesRequestPayloadStereoMode = typeof SaveAudioPreferencesRequestPayloadStereoMode[keyof typeof SaveAudioPreferencesRequestPayloadStereoMode];
-
-
-export const SaveAudioPreferencesRequestPayloadStereoMode = {
-  normal: 'normal',
-  mid: 'mid',
-  side: 'side',
-} as const;
-
-export type SaveAudioPreferencesRequestPayloadCrossfeedPreset = typeof SaveAudioPreferencesRequestPayloadCrossfeedPreset[keyof typeof SaveAudioPreferencesRequestPayloadCrossfeedPreset];
-
-
-export const SaveAudioPreferencesRequestPayloadCrossfeedPreset = {
-  light: 'light',
-  normal: 'normal',
-  heavy: 'heavy',
-} as const;
-
-export type SaveAudioPreferencesRequestPayloadChainOrderItem = typeof SaveAudioPreferencesRequestPayloadChainOrderItem[keyof typeof SaveAudioPreferencesRequestPayloadChainOrderItem];
-
-
-export const SaveAudioPreferencesRequestPayloadChainOrderItem = {
-  eq: 'eq',
-  compressor: 'compressor',
-  stereo: 'stereo',
-  crossfeed: 'crossfeed',
-  loudness: 'loudness',
-  masterGain: 'masterGain',
-} as const;
-
-export type SaveAudioPreferencesRequestPayload = {
-  enabled: boolean;
-  /**
-     * @minItems 10
-     * @maxItems 10
-     */
-  bands: SaveAudioPreferencesRequestPayloadBandsItem[];
-  preset: SaveAudioPreferencesRequestPayloadPreset;
+}[];
+  preset: 'FLAT' | 'ROCK' | 'POP' | 'JAZZ' | 'CLASSICAL' | 'BASS' | 'TREBLE' | 'VOCAL' | 'LOUDNESS';
   compressionEnabled: boolean;
   /**
      * @minimum -50
@@ -5924,22 +6231,22 @@ export type SaveAudioPreferencesRequestPayload = {
   masterGain: number;
   normalizationEnabled: boolean;
   targetLufs: number;
-  visualizerMode: SaveAudioPreferencesRequestPayloadVisualizerMode;
+  visualizerMode: 'enhanced-spectrum' | 'circular' | 'spectrogram' | 'particles' | 'spectrum' | 'meters' | 'phase';
   stereoEnabled: boolean;
   /**
      * @minimum 0
      * @maximum 2
      */
   stereoWidth: number;
-  stereoMode: SaveAudioPreferencesRequestPayloadStereoMode;
+  stereoMode: 'normal' | 'mid' | 'side';
   crossfeedEnabled: boolean;
-  crossfeedPreset: SaveAudioPreferencesRequestPayloadCrossfeedPreset;
+  crossfeedPreset: 'light' | 'normal' | 'heavy';
   loudnessContourEnabled: boolean;
   /**
      * @minItems 6
      * @maxItems 6
      */
-  chainOrder: SaveAudioPreferencesRequestPayloadChainOrderItem[];
+  chainOrder: ('eq' | 'compressor' | 'stereo' | 'crossfeed' | 'loudness' | 'masterGain')[];
 };
 
 export interface SaveAudioPreferencesRequest {
@@ -5949,9 +6256,104 @@ export interface SaveAudioPreferencesRequest {
 }
 
 /**
- * EQ configuration payload
+ * Complete versioned settings for new writes; historical profiles may contain legacy or partial settings.
  */
-export type EqDeviceProfileResourcePayload = { [key: string]: unknown };
+export type EqDeviceProfileResourcePayload = {
+  schemaVersion?: 1;
+  eqMode?: 'graphic' | 'parametric';
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  preampDb?: number;
+  /** @maxItems 15 */
+  filters?: ({
+  enabled: boolean;
+  type: 'peaking' | 'lowshelf' | 'highshelf';
+  /**
+     * @minimum 20
+     * @maximum 20000
+     */
+  frequency: number;
+  /**
+     * @minimum -24
+     * @maximum 24
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 20
+     */
+  q: number;
+})[];
+  enabled: boolean;
+  /**
+     * @minItems 10
+     * @maxItems 10
+     */
+  bands: {
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  gain: number;
+  /**
+     * @minimum 0.1
+     * @maximum 10
+     */
+  q: number;
+}[];
+  preset: 'FLAT' | 'ROCK' | 'POP' | 'JAZZ' | 'CLASSICAL' | 'BASS' | 'TREBLE' | 'VOCAL' | 'LOUDNESS';
+  compressionEnabled: boolean;
+  /**
+     * @minimum -50
+     * @maximum 0
+     */
+  compressorThreshold: number;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  compressorRatio: number;
+  /**
+     * @minimum 0
+     * @maximum 40
+     */
+  compressorKnee: number;
+  /**
+     * @minimum 0.1
+     * @maximum 100
+     */
+  compressorAttack: number;
+  /**
+     * @minimum 10
+     * @maximum 1000
+     */
+  compressorRelease: number;
+  /**
+     * @minimum -12
+     * @maximum 12
+     */
+  masterGain: number;
+  normalizationEnabled: boolean;
+  targetLufs: number;
+  visualizerMode: 'enhanced-spectrum' | 'circular' | 'spectrogram' | 'particles' | 'spectrum' | 'meters' | 'phase';
+  stereoEnabled: boolean;
+  /**
+     * @minimum 0
+     * @maximum 2
+     */
+  stereoWidth: number;
+  stereoMode: 'normal' | 'mid' | 'side';
+  crossfeedEnabled: boolean;
+  crossfeedPreset: 'light' | 'normal' | 'heavy';
+  loudnessContourEnabled: boolean;
+  /**
+     * @minItems 6
+     * @maxItems 6
+     */
+  chainOrder: ('eq' | 'compressor' | 'stereo' | 'crossfeed' | 'loudness' | 'masterGain')[];
+} | { [key: string]: unknown };
 
 export interface EqDeviceProfileResource {
   /**
@@ -5969,18 +6371,33 @@ export interface EqDeviceProfileResource {
      * Client audio-output token, independent of database identity
      * @nullable
      */
-  deviceId?: string | null;
-  /** EQ configuration payload */
+  deviceId: string | null;
+  /** Complete versioned settings for new writes; historical profiles may contain legacy or partial settings. */
   payload: EqDeviceProfileResourcePayload;
   /** Whether this is the default profile */
   isDefault: boolean;
   /** Sort order */
   sortOrder: number;
-  /** Profile version */
+  /** On update, whether the supplied baseline revision was superseded before this save. */
+  superseded?: boolean;
+  /**
+     * Monotonically increasing edit revision, independent of payload schemaVersion.
+     * @minimum 1
+     */
   version: number;
   /** Creation timestamp */
   createdAt: string;
   /** Last update timestamp */
+  updatedAt: string;
+}
+
+export interface EqOutputAssignmentResource {
+  publicId: string;
+  devicePublicId: string;
+  outputKey: string;
+  label: string;
+  profilePublicId: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -11076,37 +11493,68 @@ export type PostAudioPreferencesRollback200 = {
   version?: number;
 };
 
-export type GetEqProfilesIndex200ProfilesItem = {
-  publicId?: string;
-  name?: string;
-  icon?: string;
-  isDefault?: boolean;
-  sortOrder?: number;
-  version?: number;
+export type GetEqProfilesIndex200Data = {
+  profiles: EqDeviceProfileResource[];
 };
 
 export type GetEqProfilesIndex200 = {
-  profiles?: GetEqProfilesIndex200ProfilesItem[];
+  data: GetEqProfilesIndex200Data;
+};
+
+export type PostEqProfilesCreate201 = {
+  data: EqDeviceProfileResource;
 };
 
 export type GetEqProfilesShow200 = {
-  data?: EqDeviceProfileResource;
+  data: EqDeviceProfileResource;
 };
 
 export type PutEqProfilesUpdate200 = {
-  data?: EqDeviceProfileResource;
+  data: EqDeviceProfileResource;
 };
 
 export type DeleteEqProfilesDelete200Data = {
-  deleted?: boolean;
+  deleted: boolean;
 };
 
 export type DeleteEqProfilesDelete200 = {
-  data?: DeleteEqProfilesDelete200Data;
+  data: DeleteEqProfilesDelete200Data;
+};
+
+export type PostEqProfilesActivate200Data = {
+  activeProfileId: string;
 };
 
 export type PostEqProfilesActivate200 = {
-  data?: EqDeviceProfileResource;
+  data: PostEqProfilesActivate200Data;
+};
+
+export type GetEqOutputAssignmentsIndex200Data = {
+  assignments: EqOutputAssignmentResource[];
+};
+
+export type GetEqOutputAssignmentsIndex200 = {
+  data: GetEqOutputAssignmentsIndex200Data;
+};
+
+export type PostEqOutputAssignmentsCreate201 = {
+  data: EqOutputAssignmentResource;
+};
+
+export type GetEqOutputAssignmentsShow200 = {
+  data: EqOutputAssignmentResource;
+};
+
+export type PutEqOutputAssignmentsUpdate200 = {
+  data: EqOutputAssignmentResource;
+};
+
+export type DeleteEqOutputAssignmentsDelete200Data = {
+  deleted: boolean;
+};
+
+export type DeleteEqOutputAssignmentsDelete200 = {
+  data: DeleteEqOutputAssignmentsDelete200Data;
 };
 
 export type GetLayoutPreferencesIndex200Payload = {
@@ -44109,9 +44557,9 @@ export const getPostEqProfilesCreateUrl = () => {
 /**
  * @summary Create a new EQ device profile
  */
-export const postEqProfilesCreate = async (createEqDeviceProfileRequest: CreateEqDeviceProfileRequest, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const postEqProfilesCreate = async (createEqDeviceProfileRequest: CreateEqDeviceProfileRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostEqProfilesCreate201> => {
 
-  return customInstance<void>(getPostEqProfilesCreateUrl(),
+  return customInstance<PostEqProfilesCreate201>(getPostEqProfilesCreateUrl(),
   {
     ...options,
     method: 'POST',
@@ -44486,6 +44934,425 @@ export const usePostEqProfilesActivate = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPostEqProfilesActivateMutationOptions(options), queryClient);
+    }
+
+export const getGetEqOutputAssignmentsIndexUrl = () => {
+
+
+
+
+  return `/api/user/eq-output-assignments/`
+}
+
+/**
+ * @summary List output assignments
+ */
+export const getEqOutputAssignmentsIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetEqOutputAssignmentsIndex200> => {
+
+  return customInstance<GetEqOutputAssignmentsIndex200>(getGetEqOutputAssignmentsIndexUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEqOutputAssignmentsIndexQueryKey = () => {
+    return [
+    `/api/user/eq-output-assignments/`
+    ] as const;
+    }
+
+
+export const getGetEqOutputAssignmentsIndexQueryOptions = <TData = Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEqOutputAssignmentsIndexQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>> = ({ signal }) => getEqOutputAssignmentsIndex({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetEqOutputAssignmentsIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>>
+export type GetEqOutputAssignmentsIndexQueryError = ErrorType<void>
+
+
+/** @summary List output assignments */
+export function useGetEqOutputAssignmentsIndex<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List output assignments */
+export function useGetEqOutputAssignmentsIndex<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List output assignments */
+export function useGetEqOutputAssignmentsIndex<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List output assignments */
+export function useGetEqOutputAssignmentsIndex<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetEqOutputAssignmentsIndexQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostEqOutputAssignmentsCreateUrl = () => {
+
+
+
+
+  return `/api/user/eq-output-assignments/`
+}
+
+/**
+ * @summary Assign a profile to an output
+ */
+export const postEqOutputAssignmentsCreate = async (createEqOutputAssignmentRequest: CreateEqOutputAssignmentRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostEqOutputAssignmentsCreate201> => {
+
+  return customInstance<PostEqOutputAssignmentsCreate201>(getPostEqOutputAssignmentsCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createEqOutputAssignmentRequest)
+  }
+);}
+
+
+
+
+
+export const getPostEqOutputAssignmentsCreateMutationKey = () => ['postEqOutputAssignmentsCreate'] as const;
+
+export const getPostEqOutputAssignmentsCreateMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postEqOutputAssignmentsCreate>>, TError,PostEqOutputAssignmentsCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postEqOutputAssignmentsCreate>>, TError,PostEqOutputAssignmentsCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostEqOutputAssignmentsCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postEqOutputAssignmentsCreate>>, PostEqOutputAssignmentsCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postEqOutputAssignmentsCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostEqOutputAssignmentsCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postEqOutputAssignmentsCreate>>>
+    export type PostEqOutputAssignmentsCreateMutationBody = BodyType<CreateEqOutputAssignmentRequest>
+    export type PostEqOutputAssignmentsCreateMutationError = ErrorType<void>
+    export type PostEqOutputAssignmentsCreateMutationVariables = {data: BodyType<CreateEqOutputAssignmentRequest>}
+
+    /** @summary Assign a profile to an output */
+export const usePostEqOutputAssignmentsCreate = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postEqOutputAssignmentsCreate>>, TError,PostEqOutputAssignmentsCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postEqOutputAssignmentsCreate>>,
+        TError,
+        PostEqOutputAssignmentsCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostEqOutputAssignmentsCreateMutationOptions(options), queryClient);
+    }
+
+export const getGetEqOutputAssignmentsShowUrl = (id: string,) => {
+
+
+
+
+  return `/api/user/eq-output-assignments/${encodeURIComponent(String(id))}`
+}
+
+/**
+ * @summary Read an output assignment
+ */
+export const getEqOutputAssignmentsShow = async (id: string, options?: Parameters<typeof customInstance>[1]): Promise<GetEqOutputAssignmentsShow200> => {
+
+  return customInstance<GetEqOutputAssignmentsShow200>(getGetEqOutputAssignmentsShowUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetEqOutputAssignmentsShowQueryKey = (id: string,) => {
+    return [
+    `/api/user/eq-output-assignments/${id}`
+    ] as const;
+    }
+
+
+export const getGetEqOutputAssignmentsShowQueryOptions = <TData = Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError = ErrorType<void>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetEqOutputAssignmentsShowQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>> = ({ signal }) => getEqOutputAssignmentsShow(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetEqOutputAssignmentsShowQueryResult = NonNullable<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>>
+export type GetEqOutputAssignmentsShowQueryError = ErrorType<void>
+
+
+/** @summary Read an output assignment */
+export function useGetEqOutputAssignmentsShow<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError = ErrorType<void>>(
+ id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>,
+          TError,
+          Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read an output assignment */
+export function useGetEqOutputAssignmentsShow<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>,
+          TError,
+          Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read an output assignment */
+export function useGetEqOutputAssignmentsShow<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Read an output assignment */
+export function useGetEqOutputAssignmentsShow<TData = Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError = ErrorType<void>>(
+ id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getEqOutputAssignmentsShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetEqOutputAssignmentsShowQueryOptions(id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPutEqOutputAssignmentsUpdateUrl = (id: string,) => {
+
+
+
+
+  return `/api/user/eq-output-assignments/${encodeURIComponent(String(id))}`
+}
+
+/**
+ * @summary Update an output assignment
+ */
+export const putEqOutputAssignmentsUpdate = async (id: string,
+    updateEqOutputAssignmentRequest: UpdateEqOutputAssignmentRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutEqOutputAssignmentsUpdate200> => {
+
+  return customInstance<PutEqOutputAssignmentsUpdate200>(getPutEqOutputAssignmentsUpdateUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateEqOutputAssignmentRequest)
+  }
+);}
+
+
+
+
+
+export const getPutEqOutputAssignmentsUpdateMutationKey = () => ['putEqOutputAssignmentsUpdate'] as const;
+
+export const getPutEqOutputAssignmentsUpdateMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putEqOutputAssignmentsUpdate>>, TError,PutEqOutputAssignmentsUpdateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putEqOutputAssignmentsUpdate>>, TError,PutEqOutputAssignmentsUpdateMutationVariables, TContext> => {
+
+const mutationKey = getPutEqOutputAssignmentsUpdateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putEqOutputAssignmentsUpdate>>, PutEqOutputAssignmentsUpdateMutationVariables> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  putEqOutputAssignmentsUpdate(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutEqOutputAssignmentsUpdateMutationResult = NonNullable<Awaited<ReturnType<typeof putEqOutputAssignmentsUpdate>>>
+    export type PutEqOutputAssignmentsUpdateMutationBody = BodyType<UpdateEqOutputAssignmentRequest>
+    export type PutEqOutputAssignmentsUpdateMutationError = ErrorType<void>
+    export type PutEqOutputAssignmentsUpdateMutationVariables = {id: string;data: BodyType<UpdateEqOutputAssignmentRequest>}
+
+    /** @summary Update an output assignment */
+export const usePutEqOutputAssignmentsUpdate = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putEqOutputAssignmentsUpdate>>, TError,PutEqOutputAssignmentsUpdateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putEqOutputAssignmentsUpdate>>,
+        TError,
+        PutEqOutputAssignmentsUpdateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutEqOutputAssignmentsUpdateMutationOptions(options), queryClient);
+    }
+
+export const getDeleteEqOutputAssignmentsDeleteUrl = (id: string,) => {
+
+
+
+
+  return `/api/user/eq-output-assignments/${encodeURIComponent(String(id))}`
+}
+
+/**
+ * @summary Delete an output assignment
+ */
+export const deleteEqOutputAssignmentsDelete = async (id: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteEqOutputAssignmentsDelete200> => {
+
+  return customInstance<DeleteEqOutputAssignmentsDelete200>(getDeleteEqOutputAssignmentsDeleteUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteEqOutputAssignmentsDeleteMutationKey = () => ['deleteEqOutputAssignmentsDelete'] as const;
+
+export const getDeleteEqOutputAssignmentsDeleteMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEqOutputAssignmentsDelete>>, TError,DeleteEqOutputAssignmentsDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteEqOutputAssignmentsDelete>>, TError,DeleteEqOutputAssignmentsDeleteMutationVariables, TContext> => {
+
+const mutationKey = getDeleteEqOutputAssignmentsDeleteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteEqOutputAssignmentsDelete>>, DeleteEqOutputAssignmentsDeleteMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteEqOutputAssignmentsDelete(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteEqOutputAssignmentsDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteEqOutputAssignmentsDelete>>>
+
+    export type DeleteEqOutputAssignmentsDeleteMutationError = ErrorType<void>
+    export type DeleteEqOutputAssignmentsDeleteMutationVariables = {id: string}
+
+    /** @summary Delete an output assignment */
+export const useDeleteEqOutputAssignmentsDelete = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteEqOutputAssignmentsDelete>>, TError,DeleteEqOutputAssignmentsDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteEqOutputAssignmentsDelete>>,
+        TError,
+        DeleteEqOutputAssignmentsDeleteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteEqOutputAssignmentsDeleteMutationOptions(options), queryClient);
     }
 
 export const getGetLayoutPreferencesIndexUrl = () => {
