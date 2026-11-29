@@ -19,6 +19,11 @@ use App\Tests\Fixtures\Session\PlaybackPersistenceFixture;
 use App\Tests\Fixtures\Session\PlaybackStatementLog;
 use App\Tests\Support\FinalSchemaBootstrap;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
+use DoctrineMigrations\Version20261126213944;
+use DoctrineMigrations\Version20261129120300;
+use Psr\Log\NullLogger;
 use Doctrine\ORM\EntityManager;
 use PHPUnit\Framework\TestCase;
 
@@ -846,6 +851,45 @@ final class PlaybackStoreContractTest extends TestCase
 
             self::assertSame($reason, $this->observer->fetchOne('SELECT rejection_reason FROM playback_commands WHERE id=?', [$command['id']]));
         }
+    }
+
+    public function testSubtitleReasonUpgradePreservesAcknowledgementsAndTransferResults(): void
+    {
+        $account = $this->account();
+        $this->applyRejectionMigration(new Version20261126213944($this->connection, new NullLogger()));
+        $subtitleReasons = ['subtitle_unavailable', 'subtitle_selection_required'];
+        foreach (array_diff(PlaybackRejectionReason::VALUES, $subtitleReasons) as $reason) {
+            $command = $this->command($account, ['type' => 'play']);
+            $this->store->insertCommand($command);
+            $this->store->acknowledgeCommand($command['id'], 'rejected', $reason);
+        }
+        $before = $this->observer->fetchAllAssociative('SELECT * FROM playback_commands ORDER BY id');
+
+        $this->applyRejectionMigration(new Version20261129120300($this->connection, new NullLogger()));
+
+        self::assertSame($before, $this->observer->fetchAllAssociative('SELECT * FROM playback_commands ORDER BY id'));
+        foreach ($subtitleReasons as $reason) {
+            $transfer = $this->transfer($account, ['state' => 'failed']);
+            $this->store->saveTransfer($transfer);
+            $command = $this->command($account, [
+                'type' => 'prepare',
+                'attempt_id' => $transfer['id'],
+                'request_id' => $transfer['request_id'],
+            ]);
+            $this->store->insertCommand($command);
+            $this->store->acknowledgeCommand($command['id'], 'rejected', $reason);
+            self::assertSame($reason, $this->store->requestedTransfer($account['session'], $transfer['request_id'])['rejection_reason']);
+        }
+    }
+
+    private function applyRejectionMigration(AbstractMigration $migration): void
+    {
+        $this->connection->transactional(static function (Connection $connection) use ($migration): void {
+            $migration->up(new Schema());
+            foreach ($migration->getSql() as $query) {
+                $connection->executeStatement($query->getStatement(), $query->getParameters(), $query->getTypes());
+            }
+        });
     }
 
     public function testClosingAnAttemptsCommandsLeavesItsAnsweredOnesAndOtherAttemptsAlone(): void

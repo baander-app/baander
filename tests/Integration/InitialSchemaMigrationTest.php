@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(67, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(71, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -184,8 +184,12 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261128230000',
             'DoctrineMigrations\\Version20261128231000',
             'DoctrineMigrations\\Version20261128232000',
+            'DoctrineMigrations\\Version20261129120000',
+            'DoctrineMigrations\\Version20261129120100',
+            'DoctrineMigrations\\Version20261129120200',
+            'DoctrineMigrations\\Version20261129120300',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(123, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(124, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -194,6 +198,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'catalog_outro_runs',
             'catalog_outro_windows',
             'catalog_outro_decisions',
+            'member_series_subtitle_preferences',
         ] as $table) {
             self::assertSame($table, $this->connection->fetchOne('SELECT to_regclass(?)::text', [$table]));
         }
@@ -209,13 +214,13 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
 
         $failure = $this->refused($this->factory(), '0');
-        self::assertStringContainsString('Removing outro decisions would discard analyzed episode evidence.', $failure);
+        self::assertStringContainsString('Removing subtitle rejection reasons would discard recorded playback outcomes.', $failure);
         self::assertSame($catalog, $this->catalog('public'));
         self::assertSame($seeds, $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'));
         self::assertSame($history, $this->connection->fetchAllAssociative('SELECT * FROM doctrine_migration_versions'));
 
         self::assertSame(0, $this->migrate($this->factory(true)));
-        self::assertSame(68, (int) $this->connection->fetchOne('SELECT count(*) FROM doctrine_migration_versions'));
+        self::assertSame(72, (int) $this->connection->fetchOne('SELECT count(*) FROM doctrine_migration_versions'));
         self::assertSame('future_migration_probe', $this->connection->fetchOne("SELECT to_regclass('future_migration_probe')::text"));
     }
 
