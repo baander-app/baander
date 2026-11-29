@@ -184,6 +184,36 @@ another member and a missing forced track. Keep its
 selection and saved/effective preference responses; it does not add a timed
 subtitle-pixel assertion for those series steps.
 
+On 2026-11-29, Chromium 156.0.8078.4 on Linux passed this case in 2.9 minutes
+with the fresh-load correction in `32a3df050`. The run used the isolated preview,
+the original-delivery TV fixture and the command above with `--project=chromium`,
+`--workers=1 --retries=0 --trace=on`. It finished with one passed case and no
+failed or skipped cases; fixture and browser-device cleanup completed.
+
+| Step | Saved choice and version | Effective track | Result |
+|---|---|---|---|
+| Select English SDH in episode 1 | English SDH, version 1 | `s3` | Series choice saved through the Cinema menu |
+| Open episode 2 in another authenticated browser context | English SDH, version 1 | `s2` | Ordinary English substituted without changing the choice |
+| Open episode 3 with reordered streams | English SDH, version 1 | `s4` | SDH restored at its new stream index |
+| Open another series | No series choice, version 0 | Off | The member's French default had no matching track |
+| Save Off and reopen episode 1 in another browser context | Off, version 2 | Off | Explicit Off survived the new playback session |
+| Open episode 1 as another member | No series choice, version 0 | `s2` | That member retained the source default |
+| Enable forced-only for that member, then reopen episode 1 | No series choice, version 0 | Off | Both the preference API and player selected Off |
+
+Each transition stopped through the Cinema Back button, recorded the stopped
+snapshot, reloaded the page and waited for the server to release its active
+incarnation before starting again. The assertions checked the menu label and
+loaded, showing native track, or no showing track for Off. These are selection
+and persistence results; timed cue pixels and Firefox remain separate checks.
+
+The run exposed a fresh-load defect: the preference API returned Off, but a new
+Load for the stopped video inherited its previous subtitle. The correction
+preserves selections for live continuation and explicit Load choices, while a
+fresh Load after Stop or endpoint release resolves current preferences. The
+[Session regression suite](../../../tests/Unit/Session/) passed 236 tests with
+1,325 assertions, including [production-coordinator cases](../../../tests/Unit/Session/Application/Service/SubtitleCoordinationTest.php)
+for stopped, released and live loads, explicit choices, Play and Seek.
+
 The [operator subtitle guide](../../part-1-operator-guide/media/transcoding.md#subtitles)
 describes filenames, defaults and rendering behavior. Backend checks for
 inventory, authorization and preference persistence remain separate from visible
