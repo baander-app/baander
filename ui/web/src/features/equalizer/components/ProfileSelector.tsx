@@ -125,12 +125,19 @@ const ProfileList = styled.div`
 
 const ProfileItem = styled.div<{ $active: boolean }>`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: 0.5rem;
   padding: 0.375rem 0.5rem;
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: none;
+
+  & > button {
+    order: 3;
+    flex: 0 0 auto;
+  }
 
   ${(p) => p.$active
     ? css`
@@ -146,24 +153,32 @@ const ProfileItem = styled.div<{ $active: boolean }>`
 `
 
 const ProfileIcon = styled.span`
+  flex: 0 0 auto;
   ${textRole('body-sm')}
 `
 
 const ProfileName = styled(ContentText)`
   min-width: 0;
   font-weight: 500;
-  flex: 1;
+  order: 1;
+  flex: 1 1 12rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 `
 
 const ProfileStatus = styled.span`
+  order: 2;
+  flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   ${textRole('caption')}
   color: var(--color-muted-foreground);
 `
 
 const DefaultLabel = styled.span`
+  order: 1;
+  flex: 0 0 auto;
   ${textRole('label')}
   color: var(--color-muted-foreground);
 `
