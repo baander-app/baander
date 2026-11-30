@@ -476,6 +476,14 @@ a library they can access. When a drive goes offline, its titles retain their
 matches, file assignments and member state. They return when the files are
 available again. See the [operator guide to video matching](docs-book/part-1-operator-guide/media/video-matching.md).
 
+### Disc backup
+
+A stored DVD-Video or Blu-ray disc represented as an ISO image or a directory with
+its authored structure intact. That structure describes title playback order,
+tracks and chapters, and supplies the disc's authored menus when present.
+See the [DVD-Video format notes](https://ffmpeg.org/ffmpeg-formats.html#dvdvideo)
+and [VideoLAN's Blu-ray navigation description](https://images.videolan.org/developers/libbluray.html).
+
 ### Provider order
 
 The order in which a library tries its metadata providers. A new TV library tries
