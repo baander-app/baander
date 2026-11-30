@@ -456,6 +456,7 @@ final class MovieRepository implements MovieRepositoryInterface
             originalLanguage: $entity->getOriginalLanguage(),
             tmdbCollectionId: $entity->getTmdbCollectionId(),
             collectionName: $entity->getCollectionName(),
+            releaseDate: $entity->getReleaseDate()?->format('Y-m-d'),
             videoIds: $videoIds,
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
@@ -497,6 +498,7 @@ final class MovieRepository implements MovieRepositoryInterface
         $entity->setOriginalLanguage($movie->getOriginalLanguage());
         $entity->setTmdbCollectionId($movie->getTmdbCollectionId());
         $entity->setCollectionName($movie->getCollectionName());
+        $entity->setReleaseDate($movie->getReleaseDate() === null ? null : new \DateTimeImmutable($movie->getReleaseDate()));
     }
 
     private function syncMovieVideos(Movie $movie, MovieEntity $movieEntity): void

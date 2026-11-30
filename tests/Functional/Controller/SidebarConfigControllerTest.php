@@ -45,6 +45,34 @@ final class SidebarConfigControllerTest extends TestCase
         $this->assertNotEmpty($data['data']['sections']);
     }
 
+    public function testMovieDefaultsLinkToTheMoviesDestinations(): void
+    {
+        $user = $this->createTestUser();
+        $body = $this->assertJsonResponse(
+            $this->authenticatedRequest('GET', '/api/user/sidebar-config/movies', $user),
+            200,
+            'data',
+        );
+        $links = [];
+        foreach ($body['data']['sections'] as $section) {
+            foreach ($section['items'] as $item) {
+                $links[$section['id']][$item['label']] = $item['config']['route'];
+            }
+        }
+
+        self::assertSame([
+            'movies-quick-jump' => ['Home' => '/movies', 'Browse' => '/movies/browse'],
+            'movies-library' => [
+                'All Movies' => '/movies/browse',
+                'People' => '/movies/people',
+                'Directors' => '/movies/directors',
+                'Genres' => '/movies/genres',
+            ],
+            'movies-collections' => ['Collections' => '/movies/collections', 'Favorites' => '/movies/favorites'],
+            'movies-discover' => ['Recently Watched' => '/movies/recent'],
+        ], $links);
+    }
+
     public function testGetWithInvalidMediaTypeReturns422(): void
     {
         $user = $this->createTestUser();

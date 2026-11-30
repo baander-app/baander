@@ -121,6 +121,7 @@ final readonly class ApplyVideoMatchHandler
             originalLanguage: self::fill($movie->getOriginalLanguage(), $metadata->originalLanguage, $force),
             tmdbCollectionId: self::fill($movie->getTmdbCollectionId(), $metadata->collectionId, $force),
             collectionName: self::fill($movie->getCollectionName(), $metadata->collectionName, $force),
+            releaseDate: self::fill($movie->getReleaseDate(), $metadata->releaseDate, $force),
         );
         $ids = $metadata->entry->externalIds;
         $tmdbId = $ids['tmdb'] ?? ($provider === VideoProviderId::Tmdb ? $metadata->entry->id : null);

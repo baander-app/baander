@@ -11,6 +11,16 @@ use PHPUnit\Framework\TestCase;
 
 final class MovieTest extends TestCase
 {
+    public function testKnownReleaseDateSurvivesReconstitutionAndPartialMetadata(): void
+    {
+        $movie = Movie::create(Uuid::v7(), 'Night Signal', 2025);
+        $movie->updateMetadata(releaseDate: '2025-08-17');
+        $restored = Movie::reconstitute(clone $movie->getState());
+        $restored->updateMetadata(overview: 'A new synopsis');
+
+        self::assertSame('2025-08-17', $restored->getReleaseDate());
+    }
+
     public function testAdminEditsLockEverySuppliedField(): void
     {
         $movie = Movie::create(Uuid::v7(), 'Original', 1995, 'Original summary');

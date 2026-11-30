@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Doctrine\Repository;
 
 use App\Catalog\Application\Port\PeopleReadPortInterface;
+use App\Catalog\Application\Port\MoviePeopleReadInterface;
 use App\Catalog\Application\Port\PersonPortraitAccessPortInterface;
 use App\Catalog\Domain\ValueObject\PersonDate;
 use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
@@ -25,7 +26,7 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
 
-final readonly class PeopleReadRepository implements PeopleReadPortInterface, PersonPortraitAccessPortInterface
+final readonly class PeopleReadRepository implements PeopleReadPortInterface, MoviePeopleReadInterface, PersonPortraitAccessPortInterface
 {
     private const int AVAILABILITY_BATCH_SIZE = 250;
 
@@ -53,6 +54,62 @@ final readonly class PeopleReadRepository implements PeopleReadPortInterface, Pe
         );
 
         return SearchResult::create(array_map(self::person(...), $rows), $total);
+    }
+
+    public function searchMovies(SearchOptions $options, LibraryReadScope $scope): SearchResult
+    {
+        [$cte, $parameters, $types] = $this->visibleCredits($scope, workKind: 'movie', includeWorkIdentity: true);
+        $parameters['query'] = $options->getQuery();
+        $sql = $cte . <<<'SQL'
+            SELECT DISTINCT p.*, portrait.public_id AS portrait_public_id,
+                credit.kind, credit.work_id, credit.library_id, lower(p.name) AS sort_name
+            FROM people p
+            JOIN visible_credits credit ON credit.person_id = p.id
+            LEFT JOIN images portrait ON portrait.id = p.image_id
+            WHERE strpos(lower(p.name), lower(:query)) > 0
+                OR EXISTS (
+                    SELECT 1 FROM jsonb_array_elements_text(p.aliases) alias(name)
+                    WHERE strpos(lower(alias.name), lower(:query)) > 0
+                )
+            ORDER BY sort_name, p.public_id, credit.work_id
+            SQL;
+        $items = [];
+        $total = 0;
+        $person = null;
+        $movieCount = 0;
+        foreach (AvailabilityReadCursor::batches($this->connection, $sql, $parameters, $types, self::AVAILABILITY_BATCH_SIZE) as $batch) {
+            foreach ($this->visibleCreditRows($batch) as $row) {
+                if ($person !== null && $person['public_id'] !== $row['public_id']) {
+                    self::appendMoviePerson($person, $movieCount, $options, $items, $total);
+                    $movieCount = 0;
+                }
+                $person = $row;
+                ++$movieCount;
+            }
+        }
+        if ($person !== null) {
+            self::appendMoviePerson($person, $movieCount, $options, $items, $total);
+        }
+
+        return SearchResult::create($items, $total);
+    }
+
+    /**
+     * @param array<string, mixed> $person
+     * @param list<array<string, mixed>> $items
+     */
+    private static function appendMoviePerson(array $person, int $movieCount, SearchOptions $options, array &$items, int &$total): void
+    {
+        if ($total >= $options->getOffset() && count($items) < $options->getLimit()) {
+            $items[] = self::person($person + [
+                'movie_count' => $movieCount,
+                'series_count' => 0,
+                'episode_count' => 0,
+                'song_count' => 0,
+                'album_count' => 0,
+            ]);
+        }
+        ++$total;
     }
 
     public function profile(PublicId $id, LibraryReadScope $scope): ?array

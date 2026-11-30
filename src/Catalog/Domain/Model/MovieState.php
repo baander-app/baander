@@ -49,6 +49,7 @@ final class MovieState
         public ?string $providerId = null,
         public array $externalIds = [],
         public bool $handMatched = false,
+        public ?string $releaseDate = null,
     ) {
     }
 }

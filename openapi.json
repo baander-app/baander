@@ -6,6 +6,915 @@
         "version": "2.0.0"
     },
     "paths": {
+        "/api/user/movies/loved": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "List the member\u2019s available favorite movies",
+                "operationId": "getLovedMovies",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Favorite movies",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MovieResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "400": {
+                        "description": "Invalid page or limit"
+                    }
+                }
+            }
+        },
+        "/api/user/movies/loved/state": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Get favorite state for a page of available movies",
+                "operationId": "getMovieLoveState",
+                "parameters": [
+                    {
+                        "name": "movieIds",
+                        "in": "query",
+                        "description": "A comma-separated list of up to 100 movie public IDs.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2199
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Movie public IDs mapped to favorite state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "boolean"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid movie public IDs"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/user/movies/loved/{publicId}": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Favorite a movie",
+                "operationId": "setMovieLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Movie favorite saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "moviePublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "moviePublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Movie unavailable"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Remove a movie favorite",
+                "operationId": "deleteMovieLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Movie favorite removed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "moviePublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "moviePublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    },
+                    "404": {
+                        "description": "Movie unavailable"
+                    }
+                }
+            }
+        },
+        "/api/movies/discovery": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Browse movie discovery rows",
+                "operationId": "get_movie_discovery_home",
+                "responses": {
+                    "200": {
+                        "description": "Movie discovery",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MovieDiscoveryResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/movies/genres": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Browse genres with accessible movies",
+                "operationId": "get_movie_discovery_genres",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated movie genres",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MovieGroupResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/movies/franchises": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Browse franchises with accessible movies",
+                "operationId": "get_movie_discovery_franchises",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated franchises",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/MovieGroupResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/movies/franchises/{collectionId}": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Browse accessible movies in franchise release order",
+                "operationId": "get_movie_discovery_franchise",
+                "parameters": [
+                    {
+                        "name": "collectionId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "[1-9][0-9]*",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Franchise and movie page",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MovieFranchiseResource"
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Franchise not found"
+                    }
+                }
+            }
+        },
+        "/api/movies/search": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Search accessible movies, movie credits, franchises and personal movie collections",
+                "operationId": "movieSearch",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Up to eight accessible results in each movie search group",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MovieSearchResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameter"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/movies/search/people": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Search people credited on accessible, available movies",
+                "operationId": "movieSearchPeople",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "People whose matching movie credits are visible to the member",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PersonResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameter"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
+        "/api/movies/collections": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "List personal movie collections",
+                "operationId": "get_movie_collection_index",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "List personal movie collections",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PersonalMovieCollectionSummaryResource"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Create a personal movie collection",
+                "operationId": "post_movie_collection_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PersonalMovieCollectionNameRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Create a personal movie collection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PersonalMovieCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/movies/collections/{publicId}": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Get a personal movie collection",
+                "operationId": "get_movie_collection_show",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Get a personal movie collection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PersonalMovieCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Rename a personal movie collection",
+                "operationId": "patch_movie_collection_rename",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PersonalMovieCollectionNameRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Rename a personal movie collection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PersonalMovieCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Delete a personal movie collection",
+                "operationId": "delete_movie_collection_delete",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Delete a personal movie collection"
+                    }
+                }
+            }
+        },
+        "/api/movies/collections/{publicId}/movies/{moviePublicId}": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Add a movie in a personal collection",
+                "operationId": "put_movie_collection_add_movie",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "moviePublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Add a movie in a personal collection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PersonalMovieCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Remove a movie in a personal collection",
+                "operationId": "delete_movie_collection_remove_movie",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    },
+                    {
+                        "name": "moviePublicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Remove a movie in a personal collection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PersonalMovieCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/movies/collections/{publicId}/order": {
+            "put": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Reorder visible movies in a personal collection",
+                "operationId": "put_movie_collection_reorder",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-zA-Z_-]{21}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReorderPersonalMovieCollectionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Reorder visible movies in a personal collection",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PersonalMovieCollectionResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Collection revision or visible membership has changed"
+                    }
+                }
+            }
+        },
         "/api/movies/directors": {
             "get": {
                 "tags": [
@@ -9480,6 +10389,72 @@
                 }
             }
         },
+        "/api/user/movies/recent": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "List the member\u2019s available recently watched movies",
+                "operationId": "getRecentMovies",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Recently watched movies",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MovieResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit"
+                    },
+                    "401": {
+                        "description": "Authentication required"
+                    }
+                }
+            }
+        },
         "/api/user/continue-watching": {
             "get": {
                 "tags": [
@@ -9693,6 +10668,51 @@
                         "description": "Search query",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "genre",
+                        "in": "query",
+                        "description": "Movie genre slug",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "year",
+                        "in": "query",
+                        "description": "Release year",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9999
+                        }
+                    },
+                    {
+                        "name": "watched",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "watched",
+                                "unwatched"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "title_asc",
+                                "title_desc",
+                                "year_asc",
+                                "year_desc",
+                                "rating_desc",
+                                "added_desc"
+                            ]
                         }
                     }
                 ],
@@ -29213,6 +30233,39 @@
     },
     "components": {
         "schemas": {
+            "PersonalMovieCollectionNameRequest": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
+            "ReorderPersonalMovieCollectionRequest": {
+                "type": "object",
+                "properties": {
+                    "revision": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "movieIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                },
+                "required": [
+                    "revision",
+                    "movieIds"
+                ]
+            },
             "PlayActivityRequest": {
                 "type": "object",
                 "properties": {
@@ -33020,64 +34073,6 @@
                     "meta"
                 ]
             },
-            "DirectorResource": {
-                "type": "object",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "tmdbId": {
-                        "type": "integer"
-                    },
-                    "profileUrl": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "movieCount": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "name",
-                    "tmdbId",
-                    "profileUrl",
-                    "movieCount"
-                ]
-            },
-            "ApiError": {
-                "type": "object",
-                "properties": {
-                    "error": {
-                        "type": "object",
-                        "properties": {
-                            "message": {
-                                "type": "string"
-                            },
-                            "code": {
-                                "type": "integer"
-                            },
-                            "details": {
-                                "type": "object",
-                                "description": "Additional error details, omitted when empty"
-                            }
-                        },
-                        "required": [
-                            "message",
-                            "code"
-                        ]
-                    }
-                },
-                "required": [
-                    "error"
-                ]
-            },
             "MovieResource": {
                 "type": "object",
                 "properties": {
@@ -33095,6 +34090,12 @@
                     "year": {
                         "type": "integer",
                         "description": "Release year",
+                        "nullable": true
+                    },
+                    "releaseDate": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "Release date when known",
                         "nullable": true
                     },
                     "summary": {
@@ -33177,7 +34178,19 @@
                         "type": "array",
                         "description": "Genre list",
                         "items": {
-                            "type": "object"
+                            "type": "object",
+                            "properties": {
+                                "slug": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "slug",
+                                "name"
+                            ]
                         }
                     },
                     "videos": {
@@ -33236,6 +34249,374 @@
                     "videos",
                     "createdAt",
                     "updatedAt"
+                ]
+            },
+            "MovieDiscoveryResource": {
+                "type": "object",
+                "properties": {
+                    "featured": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/MovieResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    },
+                    "recentlyAdded": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MovieResource"
+                        }
+                    },
+                    "genres": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MovieGroupResource"
+                        }
+                    },
+                    "franchises": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MovieGroupResource"
+                        }
+                    }
+                },
+                "required": [
+                    "featured",
+                    "recentlyAdded",
+                    "genres",
+                    "franchises"
+                ]
+            },
+            "MovieGroupResource": {
+                "type": "object",
+                "properties": {
+                    "collectionId": {
+                        "type": "integer"
+                    },
+                    "slug": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "posterUrl": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "name",
+                    "count",
+                    "posterUrl"
+                ]
+            },
+            "MovieFranchiseResource": {
+                "type": "object",
+                "properties": {
+                    "collectionId": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "posterUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "movies": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MovieResource"
+                        }
+                    }
+                },
+                "required": [
+                    "collectionId",
+                    "name",
+                    "count",
+                    "posterUrl",
+                    "movies"
+                ]
+            },
+            "MovieSearchResource": {
+                "type": "object",
+                "properties": {
+                    "movies": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MovieResource"
+                        }
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonResource"
+                        }
+                    },
+                    "franchises": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "collectionId": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "count": {
+                                    "type": "integer"
+                                },
+                                "posterUrl": {
+                                    "type": "string",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "collectionId",
+                                "name",
+                                "count",
+                                "posterUrl"
+                            ]
+                        }
+                    },
+                    "collections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PersonalMovieCollectionSummaryResource"
+                        }
+                    }
+                },
+                "required": [
+                    "movies",
+                    "people",
+                    "franchises",
+                    "collections"
+                ]
+            },
+            "PersonResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "profileUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "biography": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "aliases": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "birthDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "deathDate": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "birthplace": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sex": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "gender": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "age": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "isDeceased": {
+                        "type": "boolean"
+                    },
+                    "movieCount": {
+                        "type": "integer"
+                    },
+                    "seriesCount": {
+                        "type": "integer"
+                    },
+                    "episodeCount": {
+                        "type": "integer"
+                    },
+                    "songCount": {
+                        "type": "integer"
+                    },
+                    "albumCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "profileUrl",
+                    "biography",
+                    "aliases",
+                    "birthDate",
+                    "deathDate",
+                    "birthplace",
+                    "sex",
+                    "gender",
+                    "age",
+                    "isDeceased",
+                    "movieCount",
+                    "seriesCount",
+                    "episodeCount",
+                    "songCount",
+                    "albumCount"
+                ]
+            },
+            "PersonalMovieCollectionSummaryResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "revision": {
+                        "type": "integer"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "posterUrl": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "revision",
+                    "count",
+                    "posterUrl"
+                ]
+            },
+            "PersonalMovieCollectionResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "revision": {
+                        "type": "integer"
+                    },
+                    "count": {
+                        "type": "integer"
+                    },
+                    "posterUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "movies": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MovieResource"
+                        }
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "revision",
+                    "count",
+                    "posterUrl",
+                    "movies"
+                ]
+            },
+            "DirectorResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "tmdbId": {
+                        "type": "integer"
+                    },
+                    "profileUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "movieCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "name",
+                    "tmdbId",
+                    "profileUrl",
+                    "movieCount"
+                ]
+            },
+            "ApiError": {
+                "type": "object",
+                "properties": {
+                    "error": {
+                        "type": "object",
+                        "properties": {
+                            "message": {
+                                "type": "string"
+                            },
+                            "code": {
+                                "type": "integer"
+                            },
+                            "details": {
+                                "type": "object",
+                                "description": "Additional error details, omitted when empty"
+                            }
+                        },
+                        "required": [
+                            "message",
+                            "code"
+                        ]
+                    }
+                },
+                "required": [
+                    "error"
                 ]
             },
             "TranscodeMetricsResource": {
@@ -35389,95 +36770,6 @@
                     "songsChanged",
                     "mergedArtists",
                     "removedArtists"
-                ]
-            },
-            "PersonResource": {
-                "type": "object",
-                "properties": {
-                    "publicId": {
-                        "type": "string",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "profileUrl": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "biography": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "aliases": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
-                        }
-                    },
-                    "birthDate": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "deathDate": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "birthplace": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "sex": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "gender": {
-                        "type": "string",
-                        "nullable": true
-                    },
-                    "age": {
-                        "type": "integer",
-                        "nullable": true
-                    },
-                    "isDeceased": {
-                        "type": "boolean"
-                    },
-                    "movieCount": {
-                        "type": "integer"
-                    },
-                    "seriesCount": {
-                        "type": "integer"
-                    },
-                    "episodeCount": {
-                        "type": "integer"
-                    },
-                    "songCount": {
-                        "type": "integer"
-                    },
-                    "albumCount": {
-                        "type": "integer"
-                    }
-                },
-                "required": [
-                    "publicId",
-                    "name",
-                    "profileUrl",
-                    "biography",
-                    "aliases",
-                    "birthDate",
-                    "deathDate",
-                    "birthplace",
-                    "sex",
-                    "gender",
-                    "age",
-                    "isDeceased",
-                    "movieCount",
-                    "seriesCount",
-                    "episodeCount",
-                    "songCount",
-                    "albumCount"
                 ]
             },
             "PersonWorkResource": {

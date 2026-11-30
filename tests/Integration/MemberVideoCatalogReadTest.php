@@ -19,6 +19,7 @@ use App\Catalog\Infrastructure\Doctrine\Repository\MovieRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\TvCatalogRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
 use App\Catalog\Infrastructure\VideoAvailability;
+use App\Catalog\Interface\Resource\MovieResource;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
@@ -35,6 +36,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Filesystem\Filesystem;
+use App\Shared\Domain\Model\PublicId;
 
 final class MemberVideoCatalogReadTest extends TestCase
 {
@@ -59,7 +61,7 @@ final class MemberVideoCatalogReadTest extends TestCase
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         foreach ([
-            'libraries', 'library_file_index', 'movies', 'movie_video', 'tv_series', 'tv_seasons', 'tv_episodes',
+            'libraries', 'library_file_index', 'movies', 'movie_video', 'genres', 'genre_movie', 'tv_series', 'tv_seasons', 'tv_episodes',
             'videos', 'video_placements', 'video_placement_episode', 'watched_marks', 'resume_positions',
         ] as $table) {
             ArtistImportIdentityRace::copyTableWithoutPgroonga($this->connection, $table);
@@ -173,6 +175,102 @@ final class MemberVideoCatalogReadTest extends TestCase
             $this->connection->executeStatement('RESET enable_seqscan');
         }
         self::assertFalse($this->connection->isTransactionActive());
+    }
+
+    public function testDiscoveryFindsOlderArtworkAndGroupsOnlyVisibleMovies(): void
+    {
+        $library = $this->library('discovery', 'movie');
+        $other = $this->library('discovery-other', 'movie');
+        $featured = $this->movie($library, 'Older feature');
+        $featured->updateMetadata(posterUrl: 'https://images.baander.app/older.jpg', tmdbCollectionId: 24, collectionName: 'Night Signal');
+        $this->movies->saveMetadata($featured);
+        $this->connection->update('movies', ['created_at' => '2020-01-01 00:00:00+00'], ['id' => $featured->getId()->toString()]);
+        $video = $this->video('older');
+        $this->place($library, $video, 'older/feature.mp4', $featured, indexHash: 'older');
+        for ($index = 0; $index < 13; ++$index) {
+            $movie = $this->movie($library, 'New ' . $index);
+            $video = $this->video('new-' . $index);
+            $this->place($library, $video, 'new-' . $index . '/feature.mp4', $movie, indexHash: $video->getHash());
+        }
+        $hidden = $this->movie($other, 'Hidden feature');
+        $hidden->updateMetadata(posterUrl: 'https://images.baander.app/hidden.jpg', tmdbCollectionId: 42, collectionName: 'Hidden franchise');
+        $this->movies->saveMetadata($hidden);
+        $hiddenVideo = $this->video('hidden-feature');
+        $this->place($other, $hiddenVideo, 'hidden/feature.mp4', $hidden, indexHash: 'hidden-feature');
+        $scope = LibraryReadScope::restricted([$library->getId()]);
+        $discovery = $this->query->discovery($scope, null);
+        self::assertSame($featured->getPublicId()->toString(), $discovery['featured']['movie']->getPublicId()->toString());
+        self::assertCount(12, $discovery['recentlyAdded']);
+        self::assertSame([['collectionId' => 24, 'name' => 'Night Signal', 'count' => 1, 'posterUrl' => 'https://images.baander.app/older.jpg']], $discovery['franchises']);
+        self::assertNull($this->query->franchise(42, SearchOptions::create(''), $scope, null));
+        $ordered = $this->query->moviesByPublicIds([$hidden->getPublicId(), $featured->getPublicId()], $scope, null);
+        self::assertCount(1, $ordered);
+        self::assertEquals($featured->getPublicId(), $ordered[0]['movie']->getPublicId());
+    }
+
+    public function testMovieProjectionIncludesNamedGenreLinksFromEligibleTitles(): void
+    {
+        $library = $this->library('genre-projection', 'movie');
+        $hiddenLibrary = $this->library('genre-projection-hidden', 'movie');
+        $movie = $this->movie($library, 'Visible movie');
+        $hidden = $this->movie($hiddenLibrary, 'Hidden movie');
+        foreach ([$movie, $hidden] as $index => $title) {
+            $video = $this->video('genre-projection-' . $index);
+            $owner = $index === 0 ? $library : $hiddenLibrary;
+            $this->place($owner, $video, 'movie/feature.mp4', $title, indexHash: $video->getHash());
+        }
+        foreach ([[$movie, 'science-fiction', 'Science Fiction'], [$movie, 'adventure', 'Adventure'], [$hidden, 'hidden-genre', 'Hidden genre']] as [$title, $slug, $name]) {
+            $genreId = Uuid::v7()->toString();
+            $this->connection->insert('genres', [
+                'id' => $genreId,
+                'public_id' => new PublicId()->toString(),
+                'name' => $name,
+                'slug' => $slug,
+                'created_at' => '2026-11-30 00:00:00+00',
+                'updated_at' => '2026-11-30 00:00:00+00',
+            ]);
+            $this->connection->insert('genre_movie', [
+                'id' => Uuid::v7()->toString(),
+                'genre_id' => $genreId,
+                'movie_id' => $title->getId()->toString(),
+            ]);
+        }
+        $scope = LibraryReadScope::restricted([$library->getId()]);
+        $rows = $this->query->moviesByPublicIds([$hidden->getPublicId(), $movie->getPublicId()], $scope, null);
+        self::assertCount(1, $rows);
+        $expected = [['slug' => 'adventure', 'name' => 'Adventure'], ['slug' => 'science-fiction', 'name' => 'Science Fiction']];
+        self::assertSame($expected, $rows[0]['genres']);
+        self::assertSame($expected, MovieResource::from($rows[0])['genres']);
+        $detail = $this->query->movieDetail($movie->getPublicId(), $scope, null);
+        self::assertNotNull($detail);
+        self::assertSame($expected, $detail['genres']);
+        self::assertSame(['Adventure', 'Science Fiction'], array_column($this->query->genres(SearchOptions::create(''), $scope)->getItems(), 'name'));
+    }
+
+    public function testMovieFiltersUseMemberMarksAndSortBeforeVisiblePaging(): void
+    {
+        $library = $this->library('filters', 'movie');
+        $member = Uuid::v7();
+        $first = $this->movie($library, 'Alpha');
+        $second = $this->movie($library, 'Beta');
+        foreach ([$first, $second] as $index => $movie) {
+            $movie->updateMetadata(year: 2025, rating: 5.0 + $index);
+            $this->movies->saveMetadata($movie);
+            $video = $this->video('filter-' . $index);
+            $this->place($library, $video, 'filter-' . $index . '/feature.mp4', $movie, indexHash: $video->getHash());
+        }
+        $this->watch($member, $first);
+        $options = SearchOptions::create('', limit: 1)->withSort('rating', 'desc')->withFilters([
+            ['field' => 'year', 'operator' => '=', 'value' => 2025],
+            ['field' => 'watched', 'operator' => '=', 'value' => false],
+        ]);
+        $scope = LibraryReadScope::restricted([$library->getId()]);
+        $page = $this->query->movies($options, $scope, $member);
+        self::assertSame(1, $page->getTotal());
+        self::assertEquals($second->getPublicId(), $page->getItems()[0]['movie']->getPublicId());
+        $otherMember = $this->query->movies($options, $scope, Uuid::v7());
+        self::assertSame(2, $otherMember->getTotal());
+        self::assertEquals($second->getPublicId(), $otherMember->getItems()[0]['movie']->getPublicId());
     }
 
     public function testSeriesCountsSeasonlessAndParticularFileStateUseOnlyAvailableOwnedEpisodes(): void

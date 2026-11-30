@@ -85,7 +85,7 @@ final class MovieControllerTest extends TestCase
     {
         $this->read->expects(self::never())->method('movies');
         $user = $this->createTestUser();
-        foreach (['limit=0', 'limit=101', 'page=0'] as $query) {
+        foreach (['limit=0', 'limit=101', 'page=0', 'year=0', 'year=bad', 'watched=other', 'sort=other'] as $query) {
             $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/movies/?' . $query, $user), 400);
         }
         $this->client->request('GET', '/api/movies/');

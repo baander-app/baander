@@ -10,11 +10,11 @@ use App\Catalog\Application\Port\MemberVideoCatalogReadInterface;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use App\Catalog\Interface\Request\UpdateMovieRequest;
+use App\Catalog\Interface\Request\MovieSearchParameters;
 use App\Catalog\Interface\Resource\CatalogDeletionResource;
 use App\Catalog\Interface\Resource\MovieResource;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Shared\Domain\Model\PublicId;
-use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Attribute\CliCounterpart;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
@@ -91,14 +91,16 @@ final class MovieController
         description: 'Search query',
         schema: new ParameterSchema(type: 'string'),
     )]
+    #[Parameter(name: 'genre', in: 'query', description: 'Movie genre slug', schema: new ParameterSchema(type: 'string'))]
+    #[Parameter(name: 'year', in: 'query', description: 'Release year', schema: new ParameterSchema(type: 'integer', minimum: 1, maximum: 9999))]
+    #[Parameter(name: 'watched', in: 'query', schema: new ParameterSchema(type: 'string', enum: ['all', 'watched', 'unwatched']))]
+    #[Parameter(name: 'sort', in: 'query', schema: new ParameterSchema(type: 'string', enum: ['title_asc', 'title_desc', 'year_asc', 'year_desc', 'rating_desc', 'added_desc']))]
     #[Route('/', name: 'index', methods: ['GET'])]
     public function index(Request $request): JsonResponse
     {
         $scope = $this->libraryReadScopeProvider->current();
         $pagination = QueryParameters::page($request->query);
-        $query = (string) $request->query->get('q', '');
-
-        $options = SearchOptions::create($query, $pagination->limit, $pagination->offset);
+        $options = MovieSearchParameters::options($request->query);
         $searchResult = $this->videos->movies($options, $scope, $this->memberId());
 
         $results = MovieResource::collection($searchResult->getItems());

@@ -15,6 +15,7 @@ use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 /**
  * Pure domain repository for media activities.
@@ -36,9 +37,12 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
 
     public function findByUuid(Uuid $uuid): ?MediaActivity
     {
-        $entity = $this->entityManager
-            ->getRepository(MediaActivityEntity::class)
-            ->find($uuid);
+        $entity = $this->entityManager->createQuery(
+            'SELECT activity FROM ' . MediaActivityEntity::class . ' activity WHERE activity.id = :id',
+        )
+            ->setParameter('id', $uuid, 'uuid')
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
 
         return $entity !== null ? $this->toDomain($entity) : null;
     }
@@ -94,9 +98,16 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
 
     public function findForMovie(Uuid $userId, Uuid $movieId): ?MediaActivity
     {
-        $entity = $this->entityManager
-            ->getRepository(MediaActivityEntity::class)
-            ->findOneBy(['user' => $userId, 'movie' => $movieId]);
+        $entity = $this->entityManager->createQuery(
+            'SELECT activity FROM ' . MediaActivityEntity::class . ' activity
+             WHERE activity.user = :member AND activity.movie = :movie
+             ORDER BY activity.createdAt, activity.id',
+        )
+            ->setParameter('member', $userId, 'uuid')
+            ->setParameter('movie', $movieId, 'uuid')
+            ->setHint(Query::HINT_REFRESH, true)
+            ->setMaxResults(1)
+            ->getOneOrNullResult();
 
         return $entity !== null ? $this->toDomain($entity) : null;
     }

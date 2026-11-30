@@ -186,8 +186,18 @@ final readonly class TmdbVideoMetadata implements VideoProviderAdapter
             originalLanguage: self::text($record['original_language'] ?? null),
             collectionId: is_int($collection['id'] ?? null) ? $collection['id'] : null,
             collectionName: self::text($collection['name'] ?? null),
+            releaseDate: self::date($record['release_date'] ?? null),
             genres: self::genres($record['genres'] ?? []),
         );
+    }
+
+    private static function date(mixed $value): ?string
+    {
+        if (!is_string($value) || preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})\z/', $value, $parts) !== 1) {
+            return null;
+        }
+
+        return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $value : null;
     }
 
     /** @param array<string, mixed> $record */

@@ -84,6 +84,11 @@ final class MutationRouteInventoryTest extends TestCase
             'party_invitation_invite', 'party_invitation_revoke',
         ],
         'favorites' => ['favorites_add', 'favorites_remove'],
+        'member movie collections, PersonalMovieCollectionControllerTest' => [
+            'movie_collection_create', 'movie_collection_rename', 'movie_collection_delete',
+            'movie_collection_add_movie', 'movie_collection_remove_movie', 'movie_collection_reorder',
+        ],
+        'member movie Love, MemberMovieLoveControllerTest' => ['member_movie_love_set', 'member_movie_love_remove'],
         'activity' => ['activity_play', 'activity_love'],
         'member viewing state, WatchedControllerTest' => ['activity_video_progress', 'activity_watched_update'],
         'notifications, push subscriptions and webhooks' => [

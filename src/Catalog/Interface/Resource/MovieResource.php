@@ -25,6 +25,7 @@ use OpenApi\Spec as OA;
             type: 'integer',
             nullable: true,
         ),
+        'releaseDate' => new OA\Schema(description: 'Release date when known', type: 'string', format: 'date', nullable: true),
         'summary' => new OA\Schema(
             description: 'Plot summary',
             type: 'string',
@@ -104,7 +105,14 @@ use OpenApi\Spec as OA;
         'genres' => new OA\Schema(
             description: 'Genre list',
             type: 'array',
-            items: new OA\Schema(type: 'object'),
+            items: new OA\Schema(
+                type: 'object',
+                properties: [
+                    'slug' => new OA\Schema(type: 'string'),
+                    'name' => new OA\Schema(type: 'string'),
+                ],
+                required: ['slug', 'name'],
+            ),
         ),
         'videos' => new OA\Schema(type: 'array', items: new OA\Schema(ref: VideoVersionResource::class)),
         'extras' => new OA\Schema(type: 'array', items: new OA\Schema(ref: VideoExtraResource::class)),
@@ -152,6 +160,7 @@ final class MovieResource extends AbstractResource
             'imdbId' => $source->getImdbId(),
             'tmdbCollectionId' => $source->getTmdbCollectionId(),
             'collectionName' => $source->getCollectionName(),
+            'releaseDate' => $source->getReleaseDate(),
             'videoIds' => $source->getVideoPublicIds(),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'updatedAt' => $source->getUpdatedAt()->format(\DateTimeInterface::ATOM),
@@ -169,6 +178,7 @@ final class MovieResource extends AbstractResource
         $data = self::fromWithPoster(
             $movie,
             $movie->getPosterUrl() === null ? null : ['url' => $movie->getPosterUrl()],
+            genres: $source['genres'] ?? [],
             videos: $videos,
         );
         $data['videoIds'] = array_column($videos, 'publicId');

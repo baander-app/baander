@@ -27,6 +27,21 @@ import type {
 import { customInstance } from '../../axios-instance';
 import type { ErrorType , BodyType } from '../../axios-instance';
 import { blobInstance } from '../../axios-instance';
+export interface PersonalMovieCollectionNameRequest {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  name: string;
+}
+
+export interface ReorderPersonalMovieCollectionRequest {
+  /** @minimum 1 */
+  revision: number;
+  /** @items.pattern ^[0-9a-zA-Z_-]{21}$ */
+  movieIds: string[];
+}
+
 export interface PlayActivityRequest {
   /**
      * Public ID of the song being played
@@ -2340,43 +2355,16 @@ export interface PaginatedResponse {
   meta: PaginatedResponseMeta;
 }
 
-export interface DirectorResource {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  name: string;
-  tmdbId: number;
-  /** @nullable */
-  profileUrl: string | null;
-  movieCount: number;
-}
-
-/**
- * Additional error details, omitted when empty
- */
-export type ApiErrorErrorDetails = { [key: string]: unknown };
-
-export type ApiErrorError = {
-  message: string;
-  code: number;
-  /** Additional error details, omitted when empty */
-  details?: ApiErrorErrorDetails;
-};
-
-export interface ApiError {
-  error: ApiErrorError;
-}
-
 /**
  * Poster image data
  * @nullable
  */
 export type MovieResourcePosterImage = { [key: string]: unknown } | null;
 
-export type MovieResourceGenresItem = { [key: string]: unknown };
+export type MovieResourceGenresItem = {
+  slug: string;
+  name: string;
+};
 
 /**
  * @nullable
@@ -2479,6 +2467,11 @@ export interface MovieResource {
      */
   year?: number | null;
   /**
+     * Release date when known
+     * @nullable
+     */
+  releaseDate?: string | null;
+  /**
      * Plot summary
      * @nullable
      */
@@ -2570,6 +2563,130 @@ export interface MovieResource {
   createdAt: string;
   /** Update timestamp */
   updatedAt: string;
+}
+
+export interface MovieGroupResource {
+  collectionId?: number;
+  slug?: string;
+  name: string;
+  count: number;
+  /** @nullable */
+  posterUrl: string | null;
+}
+
+export interface MovieDiscoveryResource {
+  featured: MovieResource | null;
+  recentlyAdded: MovieResource[];
+  genres: MovieGroupResource[];
+  franchises: MovieGroupResource[];
+}
+
+export interface MovieFranchiseResource {
+  collectionId: number;
+  name: string;
+  count: number;
+  /** @nullable */
+  posterUrl: string | null;
+  movies: MovieResource[];
+}
+
+export type MovieSearchResourceFranchisesItem = {
+  collectionId: number;
+  name: string;
+  count: number;
+  /** @nullable */
+  posterUrl: string | null;
+};
+
+export interface PersonResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  name: string;
+  /** @nullable */
+  profileUrl: string | null;
+  /** @nullable */
+  biography: string | null;
+  aliases: string[];
+  /** @nullable */
+  birthDate: string | null;
+  /** @nullable */
+  deathDate: string | null;
+  /** @nullable */
+  birthplace: string | null;
+  /** @nullable */
+  sex: string | null;
+  /** @nullable */
+  gender: string | null;
+  /** @nullable */
+  age: number | null;
+  isDeceased: boolean;
+  movieCount: number;
+  seriesCount: number;
+  episodeCount: number;
+  songCount: number;
+  albumCount: number;
+}
+
+export interface PersonalMovieCollectionSummaryResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  name: string;
+  revision: number;
+  count: number;
+  /** @nullable */
+  posterUrl: string | null;
+}
+
+export interface MovieSearchResource {
+  movies: MovieResource[];
+  people: PersonResource[];
+  franchises: MovieSearchResourceFranchisesItem[];
+  collections: PersonalMovieCollectionSummaryResource[];
+}
+
+export interface PersonalMovieCollectionResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  name: string;
+  revision: number;
+  count: number;
+  /** @nullable */
+  posterUrl: string | null;
+  movies: MovieResource[];
+}
+
+export interface DirectorResource {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  name: string;
+  tmdbId: number;
+  /** @nullable */
+  profileUrl: string | null;
+  movieCount: number;
+}
+
+/**
+ * Additional error details, omitted when empty
+ */
+export type ApiErrorErrorDetails = { [key: string]: unknown };
+
+export type ApiErrorError = {
+  message: string;
+  code: number;
+  /** Additional error details, omitted when empty */
+  details?: ApiErrorErrorDetails;
+};
+
+export interface ApiError {
+  error: ApiErrorError;
 }
 
 export interface TranscodeMetricsResource {
@@ -4339,39 +4456,6 @@ export interface MatchApplyResultResource {
   mergedArtists: string[];
   /** The public IDs of the artists removed */
   removedArtists: string[];
-}
-
-export interface PersonResource {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId: string;
-  name: string;
-  /** @nullable */
-  profileUrl: string | null;
-  /** @nullable */
-  biography: string | null;
-  aliases: string[];
-  /** @nullable */
-  birthDate: string | null;
-  /** @nullable */
-  deathDate: string | null;
-  /** @nullable */
-  birthplace: string | null;
-  /** @nullable */
-  sex: string | null;
-  /** @nullable */
-  gender: string | null;
-  /** @nullable */
-  age: number | null;
-  isDeceased: boolean;
-  movieCount: number;
-  seriesCount: number;
-  episodeCount: number;
-  songCount: number;
-  albumCount: number;
 }
 
 export type PersonWorkResourceKind = typeof PersonWorkResourceKind[keyof typeof PersonWorkResourceKind];
@@ -6616,6 +6700,174 @@ export interface UserSettingResource {
  */
 export type AcceptLanguageParameter = string;
 
+export type GetLovedMoviesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetLovedMovies200 = PaginatedResponse & {
+  data: MovieResource[];
+};
+
+export type GetMovieLoveStateParams = {
+  /**
+   * A comma-separated list of up to 100 movie public IDs.
+   * @maxLength 2199
+   */
+  movieIds?: string;
+};
+
+export type GetMovieLoveState200Data = {[key: string]: boolean};
+
+export type GetMovieLoveState200 = {
+  data: GetMovieLoveState200Data;
+};
+
+export type SetMovieLove200Data = {
+  moviePublicId: string;
+  favorited: boolean;
+};
+
+export type SetMovieLove200 = {
+  data: SetMovieLove200Data;
+};
+
+export type DeleteMovieLove200Data = {
+  moviePublicId: string;
+  favorited: boolean;
+};
+
+export type DeleteMovieLove200 = {
+  data: DeleteMovieLove200Data;
+};
+
+export type GetMovieDiscoveryHome200 = {
+  data?: MovieDiscoveryResource;
+};
+
+export type GetMovieDiscoveryGenresParams = {
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetMovieDiscoveryGenres200Meta = { [key: string]: unknown };
+
+export type GetMovieDiscoveryGenres200 = {
+  data?: MovieGroupResource[];
+  meta?: GetMovieDiscoveryGenres200Meta;
+};
+
+export type GetMovieDiscoveryFranchisesParams = {
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetMovieDiscoveryFranchises200Meta = { [key: string]: unknown };
+
+export type GetMovieDiscoveryFranchises200 = {
+  data?: MovieGroupResource[];
+  meta?: GetMovieDiscoveryFranchises200Meta;
+};
+
+export type GetMovieDiscoveryFranchiseParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetMovieDiscoveryFranchise200Meta = { [key: string]: unknown };
+
+export type GetMovieDiscoveryFranchise200 = {
+  data?: MovieFranchiseResource;
+  meta?: GetMovieDiscoveryFranchise200Meta;
+};
+
+export type MovieSearchParams = {
+  q?: string;
+};
+
+export type MovieSearch200 = {
+  data: MovieSearchResource;
+};
+
+export type MovieSearchPeopleParams = {
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type MovieSearchPeople200 = PaginatedResponse & {
+  data: PersonResource[];
+};
+
+export type GetMovieCollectionIndexParams = {
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetMovieCollectionIndex200Meta = { [key: string]: unknown };
+
+export type GetMovieCollectionIndex200 = {
+  data: PersonalMovieCollectionSummaryResource[];
+  meta?: GetMovieCollectionIndex200Meta;
+};
+
+export type PostMovieCollectionCreate201 = {
+  data: PersonalMovieCollectionResource;
+};
+
+export type GetMovieCollectionShow200 = {
+  data: PersonalMovieCollectionResource;
+};
+
+export type PatchMovieCollectionRename200 = {
+  data: PersonalMovieCollectionResource;
+};
+
+export type PutMovieCollectionAddMovie200 = {
+  data: PersonalMovieCollectionResource;
+};
+
+export type DeleteMovieCollectionRemoveMovie200 = {
+  data: PersonalMovieCollectionResource;
+};
+
+export type PutMovieCollectionReorder200 = {
+  data: PersonalMovieCollectionResource;
+};
+
 export type GetMovieDirectorIndexParams = {
   /** @minimum 1 */
   page?: number;
@@ -8162,6 +8414,20 @@ export type PutAdminIntroCorrect200 = {
   data: IntroDecisionResource;
 };
 
+export type GetRecentMoviesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetRecentMovies200 = PaginatedResponse & {
+  data: MovieResource[];
+};
+
 export type GetContinueWatchingParams = {
   kind?: GetContinueWatchingKind;
   /** @minimum 0 */
@@ -8217,7 +8483,38 @@ export type GetMovieIndexParams = {
   limit?: number;
   /** Search query */
   q?: string;
+  /** Movie genre slug */
+  genre?: string;
+  /**
+   * Release year
+   * @minimum 1
+   * @maximum 9999
+   */
+  year?: number;
+  watched?: GetMovieIndexWatched;
+  sort?: GetMovieIndexSort;
 };
+
+export type GetMovieIndexWatched = typeof GetMovieIndexWatched[keyof typeof GetMovieIndexWatched];
+
+
+export const GetMovieIndexWatched = {
+  all: 'all',
+  watched: 'watched',
+  unwatched: 'unwatched',
+} as const;
+
+export type GetMovieIndexSort = typeof GetMovieIndexSort[keyof typeof GetMovieIndexSort];
+
+
+export const GetMovieIndexSort = {
+  title_asc: 'title_asc',
+  title_desc: 'title_desc',
+  year_asc: 'year_asc',
+  year_desc: 'year_desc',
+  rating_desc: 'rating_desc',
+  added_desc: 'added_desc',
+} as const;
 
 export type GetMovieIndex200 = PaginatedResponse & {
   data: MovieResource[];
@@ -11885,6 +12182,1662 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetLovedMoviesUrl = (params?: GetLovedMoviesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/movies/loved?${stringifiedParams}` : `/api/user/movies/loved`
+}
+
+/**
+ * @summary List the member’s available favorite movies
+ */
+export const getLovedMovies = async (params?: GetLovedMoviesParams, options?: Parameters<typeof customInstance>[1]): Promise<GetLovedMovies200> => {
+
+  return customInstance<GetLovedMovies200>(getGetLovedMoviesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetLovedMoviesQueryKey = (params?: GetLovedMoviesParams,) => {
+    return [
+    `/api/user/movies/loved`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetLovedMoviesQueryOptions = <TData = Awaited<ReturnType<typeof getLovedMovies>>, TError = ErrorType<void>>(params?: GetLovedMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedMovies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetLovedMoviesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getLovedMovies>>> = ({ signal }) => getLovedMovies(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getLovedMovies>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetLovedMoviesQueryResult = NonNullable<Awaited<ReturnType<typeof getLovedMovies>>>
+export type GetLovedMoviesQueryError = ErrorType<void>
+
+
+/** @summary List the member’s available favorite movies */
+export function useGetLovedMovies<TData = Awaited<ReturnType<typeof getLovedMovies>>, TError = ErrorType<void>>(
+ params: undefined |  GetLovedMoviesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedMovies>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedMovies>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedMovies>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the member’s available favorite movies */
+export function useGetLovedMovies<TData = Awaited<ReturnType<typeof getLovedMovies>>, TError = ErrorType<void>>(
+ params?: GetLovedMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedMovies>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getLovedMovies>>,
+          TError,
+          Awaited<ReturnType<typeof getLovedMovies>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the member’s available favorite movies */
+export function useGetLovedMovies<TData = Awaited<ReturnType<typeof getLovedMovies>>, TError = ErrorType<void>>(
+ params?: GetLovedMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedMovies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the member’s available favorite movies */
+export function useGetLovedMovies<TData = Awaited<ReturnType<typeof getLovedMovies>>, TError = ErrorType<void>>(
+ params?: GetLovedMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getLovedMovies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetLovedMoviesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMovieLoveStateUrl = (params?: GetMovieLoveStateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/movies/loved/state?${stringifiedParams}` : `/api/user/movies/loved/state`
+}
+
+/**
+ * @summary Get favorite state for a page of available movies
+ */
+export const getMovieLoveState = async (params?: GetMovieLoveStateParams, options?: Parameters<typeof customInstance>[1]): Promise<GetMovieLoveState200> => {
+
+  return customInstance<GetMovieLoveState200>(getGetMovieLoveStateUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieLoveStateQueryKey = (params?: GetMovieLoveStateParams,) => {
+    return [
+    `/api/user/movies/loved/state`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMovieLoveStateQueryOptions = <TData = Awaited<ReturnType<typeof getMovieLoveState>>, TError = ErrorType<void>>(params?: GetMovieLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieLoveStateQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieLoveState>>> = ({ signal }) => getMovieLoveState(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieLoveState>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieLoveStateQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieLoveState>>>
+export type GetMovieLoveStateQueryError = ErrorType<void>
+
+
+/** @summary Get favorite state for a page of available movies */
+export function useGetMovieLoveState<TData = Awaited<ReturnType<typeof getMovieLoveState>>, TError = ErrorType<void>>(
+ params: undefined |  GetMovieLoveStateParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieLoveState>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get favorite state for a page of available movies */
+export function useGetMovieLoveState<TData = Awaited<ReturnType<typeof getMovieLoveState>>, TError = ErrorType<void>>(
+ params?: GetMovieLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieLoveState>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieLoveState>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieLoveState>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get favorite state for a page of available movies */
+export function useGetMovieLoveState<TData = Awaited<ReturnType<typeof getMovieLoveState>>, TError = ErrorType<void>>(
+ params?: GetMovieLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get favorite state for a page of available movies */
+export function useGetMovieLoveState<TData = Awaited<ReturnType<typeof getMovieLoveState>>, TError = ErrorType<void>>(
+ params?: GetMovieLoveStateParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieLoveState>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieLoveStateQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSetMovieLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/movies/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Favorite a movie
+ */
+export const setMovieLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<SetMovieLove200> => {
+
+  return customInstance<SetMovieLove200>(getSetMovieLoveUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetMovieLoveMutationKey = () => ['setMovieLove'] as const;
+
+export const getSetMovieLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setMovieLove>>, TError,SetMovieLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof setMovieLove>>, TError,SetMovieLoveMutationVariables, TContext> => {
+
+const mutationKey = getSetMovieLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setMovieLove>>, SetMovieLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  setMovieLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetMovieLoveMutationResult = NonNullable<Awaited<ReturnType<typeof setMovieLove>>>
+
+    export type SetMovieLoveMutationError = ErrorType<void>
+    export type SetMovieLoveMutationVariables = {publicId: string}
+
+    /** @summary Favorite a movie */
+export const useSetMovieLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setMovieLove>>, TError,SetMovieLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setMovieLove>>,
+        TError,
+        SetMovieLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetMovieLoveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteMovieLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/movies/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Remove a movie favorite
+ */
+export const deleteMovieLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteMovieLove200> => {
+
+  return customInstance<DeleteMovieLove200>(getDeleteMovieLoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMovieLoveMutationKey = () => ['deleteMovieLove'] as const;
+
+export const getDeleteMovieLoveMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieLove>>, TError,DeleteMovieLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMovieLove>>, TError,DeleteMovieLoveMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMovieLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMovieLove>>, DeleteMovieLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteMovieLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMovieLoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMovieLove>>>
+
+    export type DeleteMovieLoveMutationError = ErrorType<void>
+    export type DeleteMovieLoveMutationVariables = {publicId: string}
+
+    /** @summary Remove a movie favorite */
+export const useDeleteMovieLove = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieLove>>, TError,DeleteMovieLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMovieLove>>,
+        TError,
+        DeleteMovieLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMovieLoveMutationOptions(options), queryClient);
+    }
+
+export const getGetMovieDiscoveryHomeUrl = () => {
+
+
+
+
+  return `/api/movies/discovery`
+}
+
+/**
+ * @summary Browse movie discovery rows
+ */
+export const getMovieDiscoveryHome = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetMovieDiscoveryHome200> => {
+
+  return customInstance<GetMovieDiscoveryHome200>(getGetMovieDiscoveryHomeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieDiscoveryHomeQueryKey = () => {
+    return [
+    `/api/movies/discovery`
+    ] as const;
+    }
+
+
+export const getGetMovieDiscoveryHomeQueryOptions = <TData = Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieDiscoveryHomeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieDiscoveryHome>>> = ({ signal }) => getMovieDiscoveryHome({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieDiscoveryHomeQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieDiscoveryHome>>>
+export type GetMovieDiscoveryHomeQueryError = ErrorType<unknown>
+
+
+/** @summary Browse movie discovery rows */
+export function useGetMovieDiscoveryHome<TData = Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryHome>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryHome>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse movie discovery rows */
+export function useGetMovieDiscoveryHome<TData = Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryHome>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryHome>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse movie discovery rows */
+export function useGetMovieDiscoveryHome<TData = Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse movie discovery rows */
+export function useGetMovieDiscoveryHome<TData = Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryHome>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieDiscoveryHomeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMovieDiscoveryGenresUrl = (params?: GetMovieDiscoveryGenresParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/movies/genres?${stringifiedParams}` : `/api/movies/genres`
+}
+
+/**
+ * @summary Browse genres with accessible movies
+ */
+export const getMovieDiscoveryGenres = async (params?: GetMovieDiscoveryGenresParams, options?: Parameters<typeof customInstance>[1]): Promise<GetMovieDiscoveryGenres200> => {
+
+  return customInstance<GetMovieDiscoveryGenres200>(getGetMovieDiscoveryGenresUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieDiscoveryGenresQueryKey = (params?: GetMovieDiscoveryGenresParams,) => {
+    return [
+    `/api/movies/genres`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMovieDiscoveryGenresQueryOptions = <TData = Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError = ErrorType<unknown>>(params?: GetMovieDiscoveryGenresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieDiscoveryGenresQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>> = ({ signal }) => getMovieDiscoveryGenres(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieDiscoveryGenresQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>>
+export type GetMovieDiscoveryGenresQueryError = ErrorType<unknown>
+
+
+/** @summary Browse genres with accessible movies */
+export function useGetMovieDiscoveryGenres<TData = Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetMovieDiscoveryGenresParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryGenres>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryGenres>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse genres with accessible movies */
+export function useGetMovieDiscoveryGenres<TData = Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError = ErrorType<unknown>>(
+ params?: GetMovieDiscoveryGenresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryGenres>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryGenres>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse genres with accessible movies */
+export function useGetMovieDiscoveryGenres<TData = Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError = ErrorType<unknown>>(
+ params?: GetMovieDiscoveryGenresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse genres with accessible movies */
+export function useGetMovieDiscoveryGenres<TData = Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError = ErrorType<unknown>>(
+ params?: GetMovieDiscoveryGenresParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryGenres>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieDiscoveryGenresQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMovieDiscoveryFranchisesUrl = (params?: GetMovieDiscoveryFranchisesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/movies/franchises?${stringifiedParams}` : `/api/movies/franchises`
+}
+
+/**
+ * @summary Browse franchises with accessible movies
+ */
+export const getMovieDiscoveryFranchises = async (params?: GetMovieDiscoveryFranchisesParams, options?: Parameters<typeof customInstance>[1]): Promise<GetMovieDiscoveryFranchises200> => {
+
+  return customInstance<GetMovieDiscoveryFranchises200>(getGetMovieDiscoveryFranchisesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieDiscoveryFranchisesQueryKey = (params?: GetMovieDiscoveryFranchisesParams,) => {
+    return [
+    `/api/movies/franchises`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMovieDiscoveryFranchisesQueryOptions = <TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError = ErrorType<unknown>>(params?: GetMovieDiscoveryFranchisesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieDiscoveryFranchisesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>> = ({ signal }) => getMovieDiscoveryFranchises(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieDiscoveryFranchisesQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>>
+export type GetMovieDiscoveryFranchisesQueryError = ErrorType<unknown>
+
+
+/** @summary Browse franchises with accessible movies */
+export function useGetMovieDiscoveryFranchises<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetMovieDiscoveryFranchisesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse franchises with accessible movies */
+export function useGetMovieDiscoveryFranchises<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError = ErrorType<unknown>>(
+ params?: GetMovieDiscoveryFranchisesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse franchises with accessible movies */
+export function useGetMovieDiscoveryFranchises<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError = ErrorType<unknown>>(
+ params?: GetMovieDiscoveryFranchisesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse franchises with accessible movies */
+export function useGetMovieDiscoveryFranchises<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError = ErrorType<unknown>>(
+ params?: GetMovieDiscoveryFranchisesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchises>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieDiscoveryFranchisesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMovieDiscoveryFranchiseUrl = (collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/movies/franchises/${encodeURIComponent(String(collectionId))}?${stringifiedParams}` : `/api/movies/franchises/${encodeURIComponent(String(collectionId))}`
+}
+
+/**
+ * @summary Browse accessible movies in franchise release order
+ */
+export const getMovieDiscoveryFranchise = async (collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams, options?: Parameters<typeof customInstance>[1]): Promise<GetMovieDiscoveryFranchise200> => {
+
+  return customInstance<GetMovieDiscoveryFranchise200>(getGetMovieDiscoveryFranchiseUrl(collectionId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieDiscoveryFranchiseQueryKey = (collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams,) => {
+    return [
+    `/api/movies/franchises/${collectionId}`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMovieDiscoveryFranchiseQueryOptions = <TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError = ErrorType<void>>(collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieDiscoveryFranchiseQueryKey(collectionId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>> = ({ signal }) => getMovieDiscoveryFranchise(collectionId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: collectionId !== null && collectionId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieDiscoveryFranchiseQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>>
+export type GetMovieDiscoveryFranchiseQueryError = ErrorType<void>
+
+
+/** @summary Browse accessible movies in franchise release order */
+export function useGetMovieDiscoveryFranchise<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError = ErrorType<void>>(
+ collectionId: number,
+    params: undefined |  GetMovieDiscoveryFranchiseParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse accessible movies in franchise release order */
+export function useGetMovieDiscoveryFranchise<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError = ErrorType<void>>(
+ collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse accessible movies in franchise release order */
+export function useGetMovieDiscoveryFranchise<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError = ErrorType<void>>(
+ collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Browse accessible movies in franchise release order */
+export function useGetMovieDiscoveryFranchise<TData = Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError = ErrorType<void>>(
+ collectionId: number,
+    params?: GetMovieDiscoveryFranchiseParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieDiscoveryFranchise>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieDiscoveryFranchiseQueryOptions(collectionId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMovieSearchUrl = (params?: MovieSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/movies/search?${stringifiedParams}` : `/api/movies/search`
+}
+
+/**
+ * @summary Search accessible movies, movie credits, franchises and personal movie collections
+ */
+export const movieSearch = async (params?: MovieSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<MovieSearch200> => {
+
+  return customInstance<MovieSearch200>(getMovieSearchUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getMovieSearchQueryKey = (params?: MovieSearchParams,) => {
+    return [
+    `/api/movies/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getMovieSearchQueryOptions = <TData = Awaited<ReturnType<typeof movieSearch>>, TError = ErrorType<void>>(params?: MovieSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMovieSearchQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof movieSearch>>> = ({ signal }) => movieSearch(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof movieSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MovieSearchQueryResult = NonNullable<Awaited<ReturnType<typeof movieSearch>>>
+export type MovieSearchQueryError = ErrorType<void>
+
+
+/** @summary Search accessible movies, movie credits, franchises and personal movie collections */
+export function useMovieSearch<TData = Awaited<ReturnType<typeof movieSearch>>, TError = ErrorType<void>>(
+ params: undefined |  MovieSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof movieSearch>>,
+          TError,
+          Awaited<ReturnType<typeof movieSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search accessible movies, movie credits, franchises and personal movie collections */
+export function useMovieSearch<TData = Awaited<ReturnType<typeof movieSearch>>, TError = ErrorType<void>>(
+ params?: MovieSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof movieSearch>>,
+          TError,
+          Awaited<ReturnType<typeof movieSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search accessible movies, movie credits, franchises and personal movie collections */
+export function useMovieSearch<TData = Awaited<ReturnType<typeof movieSearch>>, TError = ErrorType<void>>(
+ params?: MovieSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search accessible movies, movie credits, franchises and personal movie collections */
+export function useMovieSearch<TData = Awaited<ReturnType<typeof movieSearch>>, TError = ErrorType<void>>(
+ params?: MovieSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMovieSearchQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMovieSearchPeopleUrl = (params?: MovieSearchPeopleParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/movies/search/people?${stringifiedParams}` : `/api/movies/search/people`
+}
+
+/**
+ * @summary Search people credited on accessible, available movies
+ */
+export const movieSearchPeople = async (params?: MovieSearchPeopleParams, options?: Parameters<typeof customInstance>[1]): Promise<MovieSearchPeople200> => {
+
+  return customInstance<MovieSearchPeople200>(getMovieSearchPeopleUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getMovieSearchPeopleQueryKey = (params?: MovieSearchPeopleParams,) => {
+    return [
+    `/api/movies/search/people`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getMovieSearchPeopleQueryOptions = <TData = Awaited<ReturnType<typeof movieSearchPeople>>, TError = ErrorType<void>>(params?: MovieSearchPeopleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearchPeople>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getMovieSearchPeopleQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof movieSearchPeople>>> = ({ signal }) => movieSearchPeople(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof movieSearchPeople>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type MovieSearchPeopleQueryResult = NonNullable<Awaited<ReturnType<typeof movieSearchPeople>>>
+export type MovieSearchPeopleQueryError = ErrorType<void>
+
+
+/** @summary Search people credited on accessible, available movies */
+export function useMovieSearchPeople<TData = Awaited<ReturnType<typeof movieSearchPeople>>, TError = ErrorType<void>>(
+ params: undefined |  MovieSearchPeopleParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearchPeople>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof movieSearchPeople>>,
+          TError,
+          Awaited<ReturnType<typeof movieSearchPeople>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search people credited on accessible, available movies */
+export function useMovieSearchPeople<TData = Awaited<ReturnType<typeof movieSearchPeople>>, TError = ErrorType<void>>(
+ params?: MovieSearchPeopleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearchPeople>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof movieSearchPeople>>,
+          TError,
+          Awaited<ReturnType<typeof movieSearchPeople>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search people credited on accessible, available movies */
+export function useMovieSearchPeople<TData = Awaited<ReturnType<typeof movieSearchPeople>>, TError = ErrorType<void>>(
+ params?: MovieSearchPeopleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearchPeople>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Search people credited on accessible, available movies */
+export function useMovieSearchPeople<TData = Awaited<ReturnType<typeof movieSearchPeople>>, TError = ErrorType<void>>(
+ params?: MovieSearchPeopleParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof movieSearchPeople>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getMovieSearchPeopleQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetMovieCollectionIndexUrl = (params?: GetMovieCollectionIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/movies/collections?${stringifiedParams}` : `/api/movies/collections`
+}
+
+/**
+ * @summary List personal movie collections
+ */
+export const getMovieCollectionIndex = async (params?: GetMovieCollectionIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<GetMovieCollectionIndex200> => {
+
+  return customInstance<GetMovieCollectionIndex200>(getGetMovieCollectionIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieCollectionIndexQueryKey = (params?: GetMovieCollectionIndexParams,) => {
+    return [
+    `/api/movies/collections`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetMovieCollectionIndexQueryOptions = <TData = Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError = ErrorType<unknown>>(params?: GetMovieCollectionIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieCollectionIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieCollectionIndex>>> = ({ signal }) => getMovieCollectionIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieCollectionIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieCollectionIndex>>>
+export type GetMovieCollectionIndexQueryError = ErrorType<unknown>
+
+
+/** @summary List personal movie collections */
+export function useGetMovieCollectionIndex<TData = Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError = ErrorType<unknown>>(
+ params: undefined |  GetMovieCollectionIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieCollectionIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieCollectionIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List personal movie collections */
+export function useGetMovieCollectionIndex<TData = Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError = ErrorType<unknown>>(
+ params?: GetMovieCollectionIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieCollectionIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieCollectionIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List personal movie collections */
+export function useGetMovieCollectionIndex<TData = Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError = ErrorType<unknown>>(
+ params?: GetMovieCollectionIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List personal movie collections */
+export function useGetMovieCollectionIndex<TData = Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError = ErrorType<unknown>>(
+ params?: GetMovieCollectionIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieCollectionIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPostMovieCollectionCreateUrl = () => {
+
+
+
+
+  return `/api/movies/collections`
+}
+
+/**
+ * @summary Create a personal movie collection
+ */
+export const postMovieCollectionCreate = async (personalMovieCollectionNameRequest: PersonalMovieCollectionNameRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostMovieCollectionCreate201> => {
+
+  return customInstance<PostMovieCollectionCreate201>(getPostMovieCollectionCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(personalMovieCollectionNameRequest)
+  }
+);}
+
+
+
+
+
+export const getPostMovieCollectionCreateMutationKey = () => ['postMovieCollectionCreate'] as const;
+
+export const getPostMovieCollectionCreateMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postMovieCollectionCreate>>, TError,PostMovieCollectionCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postMovieCollectionCreate>>, TError,PostMovieCollectionCreateMutationVariables, TContext> => {
+
+const mutationKey = getPostMovieCollectionCreateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postMovieCollectionCreate>>, PostMovieCollectionCreateMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  postMovieCollectionCreate(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostMovieCollectionCreateMutationResult = NonNullable<Awaited<ReturnType<typeof postMovieCollectionCreate>>>
+    export type PostMovieCollectionCreateMutationBody = BodyType<PersonalMovieCollectionNameRequest>
+    export type PostMovieCollectionCreateMutationError = ErrorType<unknown>
+    export type PostMovieCollectionCreateMutationVariables = {data: BodyType<PersonalMovieCollectionNameRequest>}
+
+    /** @summary Create a personal movie collection */
+export const usePostMovieCollectionCreate = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postMovieCollectionCreate>>, TError,PostMovieCollectionCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postMovieCollectionCreate>>,
+        TError,
+        PostMovieCollectionCreateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostMovieCollectionCreateMutationOptions(options), queryClient);
+    }
+
+export const getGetMovieCollectionShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/movies/collections/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get a personal movie collection
+ */
+export const getMovieCollectionShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetMovieCollectionShow200> => {
+
+  return customInstance<GetMovieCollectionShow200>(getGetMovieCollectionShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMovieCollectionShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/movies/collections/${publicId}`
+    ] as const;
+    }
+
+
+export const getGetMovieCollectionShowQueryOptions = <TData = Awaited<ReturnType<typeof getMovieCollectionShow>>, TError = ErrorType<unknown>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMovieCollectionShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMovieCollectionShow>>> = ({ signal }) => getMovieCollectionShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetMovieCollectionShowQueryResult = NonNullable<Awaited<ReturnType<typeof getMovieCollectionShow>>>
+export type GetMovieCollectionShowQueryError = ErrorType<unknown>
+
+
+/** @summary Get a personal movie collection */
+export function useGetMovieCollectionShow<TData = Awaited<ReturnType<typeof getMovieCollectionShow>>, TError = ErrorType<unknown>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieCollectionShow>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieCollectionShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a personal movie collection */
+export function useGetMovieCollectionShow<TData = Awaited<ReturnType<typeof getMovieCollectionShow>>, TError = ErrorType<unknown>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getMovieCollectionShow>>,
+          TError,
+          Awaited<ReturnType<typeof getMovieCollectionShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a personal movie collection */
+export function useGetMovieCollectionShow<TData = Awaited<ReturnType<typeof getMovieCollectionShow>>, TError = ErrorType<unknown>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a personal movie collection */
+export function useGetMovieCollectionShow<TData = Awaited<ReturnType<typeof getMovieCollectionShow>>, TError = ErrorType<unknown>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getMovieCollectionShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetMovieCollectionShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPatchMovieCollectionRenameUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/movies/collections/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Rename a personal movie collection
+ */
+export const patchMovieCollectionRename = async (publicId: string,
+    personalMovieCollectionNameRequest: PersonalMovieCollectionNameRequest, options?: Parameters<typeof customInstance>[1]): Promise<PatchMovieCollectionRename200> => {
+
+  return customInstance<PatchMovieCollectionRename200>(getPatchMovieCollectionRenameUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(personalMovieCollectionNameRequest)
+  }
+);}
+
+
+
+
+
+export const getPatchMovieCollectionRenameMutationKey = () => ['patchMovieCollectionRename'] as const;
+
+export const getPatchMovieCollectionRenameMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchMovieCollectionRename>>, TError,PatchMovieCollectionRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof patchMovieCollectionRename>>, TError,PatchMovieCollectionRenameMutationVariables, TContext> => {
+
+const mutationKey = getPatchMovieCollectionRenameMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof patchMovieCollectionRename>>, PatchMovieCollectionRenameMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  patchMovieCollectionRename(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PatchMovieCollectionRenameMutationResult = NonNullable<Awaited<ReturnType<typeof patchMovieCollectionRename>>>
+    export type PatchMovieCollectionRenameMutationBody = BodyType<PersonalMovieCollectionNameRequest>
+    export type PatchMovieCollectionRenameMutationError = ErrorType<unknown>
+    export type PatchMovieCollectionRenameMutationVariables = {publicId: string;data: BodyType<PersonalMovieCollectionNameRequest>}
+
+    /** @summary Rename a personal movie collection */
+export const usePatchMovieCollectionRename = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof patchMovieCollectionRename>>, TError,PatchMovieCollectionRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof patchMovieCollectionRename>>,
+        TError,
+        PatchMovieCollectionRenameMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPatchMovieCollectionRenameMutationOptions(options), queryClient);
+    }
+
+export const getDeleteMovieCollectionDeleteUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/movies/collections/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Delete a personal movie collection
+ */
+export const deleteMovieCollectionDelete = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeleteMovieCollectionDeleteUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMovieCollectionDeleteMutationKey = () => ['deleteMovieCollectionDelete'] as const;
+
+export const getDeleteMovieCollectionDeleteMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieCollectionDelete>>, TError,DeleteMovieCollectionDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMovieCollectionDelete>>, TError,DeleteMovieCollectionDeleteMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMovieCollectionDeleteMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMovieCollectionDelete>>, DeleteMovieCollectionDeleteMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteMovieCollectionDelete(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMovieCollectionDeleteMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMovieCollectionDelete>>>
+
+    export type DeleteMovieCollectionDeleteMutationError = ErrorType<unknown>
+    export type DeleteMovieCollectionDeleteMutationVariables = {publicId: string}
+
+    /** @summary Delete a personal movie collection */
+export const useDeleteMovieCollectionDelete = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieCollectionDelete>>, TError,DeleteMovieCollectionDeleteMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMovieCollectionDelete>>,
+        TError,
+        DeleteMovieCollectionDeleteMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMovieCollectionDeleteMutationOptions(options), queryClient);
+    }
+
+export const getPutMovieCollectionAddMovieUrl = (publicId: string,
+    moviePublicId: string,) => {
+
+
+
+
+  return `/api/movies/collections/${encodeURIComponent(String(publicId))}/movies/${encodeURIComponent(String(moviePublicId))}`
+}
+
+/**
+ * @summary Add a movie in a personal collection
+ */
+export const putMovieCollectionAddMovie = async (publicId: string,
+    moviePublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PutMovieCollectionAddMovie200> => {
+
+  return customInstance<PutMovieCollectionAddMovie200>(getPutMovieCollectionAddMovieUrl(publicId,moviePublicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getPutMovieCollectionAddMovieMutationKey = () => ['putMovieCollectionAddMovie'] as const;
+
+export const getPutMovieCollectionAddMovieMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putMovieCollectionAddMovie>>, TError,PutMovieCollectionAddMovieMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putMovieCollectionAddMovie>>, TError,PutMovieCollectionAddMovieMutationVariables, TContext> => {
+
+const mutationKey = getPutMovieCollectionAddMovieMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putMovieCollectionAddMovie>>, PutMovieCollectionAddMovieMutationVariables> = (props) => {
+          const {publicId,moviePublicId} = props ?? {};
+
+          return  putMovieCollectionAddMovie(publicId,moviePublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutMovieCollectionAddMovieMutationResult = NonNullable<Awaited<ReturnType<typeof putMovieCollectionAddMovie>>>
+
+    export type PutMovieCollectionAddMovieMutationError = ErrorType<unknown>
+    export type PutMovieCollectionAddMovieMutationVariables = {publicId: string;moviePublicId: string}
+
+    /** @summary Add a movie in a personal collection */
+export const usePutMovieCollectionAddMovie = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putMovieCollectionAddMovie>>, TError,PutMovieCollectionAddMovieMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putMovieCollectionAddMovie>>,
+        TError,
+        PutMovieCollectionAddMovieMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutMovieCollectionAddMovieMutationOptions(options), queryClient);
+    }
+
+export const getDeleteMovieCollectionRemoveMovieUrl = (publicId: string,
+    moviePublicId: string,) => {
+
+
+
+
+  return `/api/movies/collections/${encodeURIComponent(String(publicId))}/movies/${encodeURIComponent(String(moviePublicId))}`
+}
+
+/**
+ * @summary Remove a movie in a personal collection
+ */
+export const deleteMovieCollectionRemoveMovie = async (publicId: string,
+    moviePublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteMovieCollectionRemoveMovie200> => {
+
+  return customInstance<DeleteMovieCollectionRemoveMovie200>(getDeleteMovieCollectionRemoveMovieUrl(publicId,moviePublicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteMovieCollectionRemoveMovieMutationKey = () => ['deleteMovieCollectionRemoveMovie'] as const;
+
+export const getDeleteMovieCollectionRemoveMovieMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieCollectionRemoveMovie>>, TError,DeleteMovieCollectionRemoveMovieMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteMovieCollectionRemoveMovie>>, TError,DeleteMovieCollectionRemoveMovieMutationVariables, TContext> => {
+
+const mutationKey = getDeleteMovieCollectionRemoveMovieMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteMovieCollectionRemoveMovie>>, DeleteMovieCollectionRemoveMovieMutationVariables> = (props) => {
+          const {publicId,moviePublicId} = props ?? {};
+
+          return  deleteMovieCollectionRemoveMovie(publicId,moviePublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteMovieCollectionRemoveMovieMutationResult = NonNullable<Awaited<ReturnType<typeof deleteMovieCollectionRemoveMovie>>>
+
+    export type DeleteMovieCollectionRemoveMovieMutationError = ErrorType<unknown>
+    export type DeleteMovieCollectionRemoveMovieMutationVariables = {publicId: string;moviePublicId: string}
+
+    /** @summary Remove a movie in a personal collection */
+export const useDeleteMovieCollectionRemoveMovie = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteMovieCollectionRemoveMovie>>, TError,DeleteMovieCollectionRemoveMovieMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteMovieCollectionRemoveMovie>>,
+        TError,
+        DeleteMovieCollectionRemoveMovieMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteMovieCollectionRemoveMovieMutationOptions(options), queryClient);
+    }
+
+export const getPutMovieCollectionReorderUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/movies/collections/${encodeURIComponent(String(publicId))}/order`
+}
+
+/**
+ * @summary Reorder visible movies in a personal collection
+ */
+export const putMovieCollectionReorder = async (publicId: string,
+    reorderPersonalMovieCollectionRequest: ReorderPersonalMovieCollectionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PutMovieCollectionReorder200> => {
+
+  return customInstance<PutMovieCollectionReorder200>(getPutMovieCollectionReorderUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reorderPersonalMovieCollectionRequest)
+  }
+);}
+
+
+
+
+
+export const getPutMovieCollectionReorderMutationKey = () => ['putMovieCollectionReorder'] as const;
+
+export const getPutMovieCollectionReorderMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putMovieCollectionReorder>>, TError,PutMovieCollectionReorderMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof putMovieCollectionReorder>>, TError,PutMovieCollectionReorderMutationVariables, TContext> => {
+
+const mutationKey = getPutMovieCollectionReorderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof putMovieCollectionReorder>>, PutMovieCollectionReorderMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  putMovieCollectionReorder(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PutMovieCollectionReorderMutationResult = NonNullable<Awaited<ReturnType<typeof putMovieCollectionReorder>>>
+    export type PutMovieCollectionReorderMutationBody = BodyType<ReorderPersonalMovieCollectionRequest>
+    export type PutMovieCollectionReorderMutationError = ErrorType<void>
+    export type PutMovieCollectionReorderMutationVariables = {publicId: string;data: BodyType<ReorderPersonalMovieCollectionRequest>}
+
+    /** @summary Reorder visible movies in a personal collection */
+export const usePutMovieCollectionReorder = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof putMovieCollectionReorder>>, TError,PutMovieCollectionReorderMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof putMovieCollectionReorder>>,
+        TError,
+        PutMovieCollectionReorderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPutMovieCollectionReorderMutationOptions(options), queryClient);
+    }
 
 export const getGetMovieDirectorIndexUrl = (params?: GetMovieDirectorIndexParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -22745,6 +24698,114 @@ export const usePutAdminIntroCorrect = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getPutAdminIntroCorrectMutationOptions(options), queryClient);
     }
+
+export const getGetRecentMoviesUrl = (params?: GetRecentMoviesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/movies/recent?${stringifiedParams}` : `/api/user/movies/recent`
+}
+
+/**
+ * @summary List the member’s available recently watched movies
+ */
+export const getRecentMovies = async (params?: GetRecentMoviesParams, options?: Parameters<typeof customInstance>[1]): Promise<GetRecentMovies200> => {
+
+  return customInstance<GetRecentMovies200>(getGetRecentMoviesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRecentMoviesQueryKey = (params?: GetRecentMoviesParams,) => {
+    return [
+    `/api/user/movies/recent`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetRecentMoviesQueryOptions = <TData = Awaited<ReturnType<typeof getRecentMovies>>, TError = ErrorType<void>>(params?: GetRecentMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecentMovies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRecentMoviesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRecentMovies>>> = ({ signal }) => getRecentMovies(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRecentMovies>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetRecentMoviesQueryResult = NonNullable<Awaited<ReturnType<typeof getRecentMovies>>>
+export type GetRecentMoviesQueryError = ErrorType<void>
+
+
+/** @summary List the member’s available recently watched movies */
+export function useGetRecentMovies<TData = Awaited<ReturnType<typeof getRecentMovies>>, TError = ErrorType<void>>(
+ params: undefined |  GetRecentMoviesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecentMovies>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRecentMovies>>,
+          TError,
+          Awaited<ReturnType<typeof getRecentMovies>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the member’s available recently watched movies */
+export function useGetRecentMovies<TData = Awaited<ReturnType<typeof getRecentMovies>>, TError = ErrorType<void>>(
+ params?: GetRecentMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecentMovies>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getRecentMovies>>,
+          TError,
+          Awaited<ReturnType<typeof getRecentMovies>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the member’s available recently watched movies */
+export function useGetRecentMovies<TData = Awaited<ReturnType<typeof getRecentMovies>>, TError = ErrorType<void>>(
+ params?: GetRecentMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecentMovies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the member’s available recently watched movies */
+export function useGetRecentMovies<TData = Awaited<ReturnType<typeof getRecentMovies>>, TError = ErrorType<void>>(
+ params?: GetRecentMoviesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getRecentMovies>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetRecentMoviesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetContinueWatchingUrl = (params?: GetContinueWatchingParams,) => {
   const normalizedParams = new URLSearchParams();

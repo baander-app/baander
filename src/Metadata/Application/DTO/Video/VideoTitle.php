@@ -29,6 +29,7 @@ final readonly class VideoTitle
         public ?int $collectionId = null,
         public ?string $collectionName = null,
         public array $genres = [],
+        public ?string $releaseDate = null,
     ) {}
 
     public function hasOrdering(string $id): bool

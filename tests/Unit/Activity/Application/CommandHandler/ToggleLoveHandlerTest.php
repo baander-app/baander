@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Activity\Application\CommandHandler;
 
 use App\Activity\Application\Command\ToggleLoveCommand;
 use App\Activity\Application\CommandHandler\ToggleLoveHandler;
+use App\Activity\Application\Port\MovieActivityWritePortInterface;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Domain\Repository\MediaActivityRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
@@ -21,7 +22,9 @@ final class ToggleLoveHandlerTest extends TestCase
     protected function setUp(): void
     {
         $this->repository = $this->createMock(MediaActivityRepositoryInterface::class);
-        $this->handler = new ToggleLoveHandler($this->repository);
+        $writes = $this->createStub(MovieActivityWritePortInterface::class);
+        $writes->method('run')->willReturnCallback(static fn (Uuid $member, Uuid $movie, callable $operation): mixed => $operation());
+        $this->handler = new ToggleLoveHandler($this->repository, $writes);
     }
 
     public function testTogglesLoveFromFalseToTrue(): void

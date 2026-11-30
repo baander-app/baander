@@ -330,6 +330,8 @@ final class SidebarConfigController
         // Use a simple mapping based on known patterns
         return match (true) {
             str_ends_with($itemId, '-home') || str_ends_with($itemId, '-browse') => "{$mediaType}-quick-jump",
+            $itemId === 'movies-people' => "{$mediaType}-library",
+            $itemId === 'movies-collections-page' => "{$mediaType}-collections",
             str_ends_with($itemId, '-items') || str_ends_with($itemId, '-albums') || str_ends_with($itemId, '-artists') || str_ends_with($itemId, '-songs') || str_ends_with($itemId, '-genres') || str_ends_with($itemId, '-directors') || str_ends_with($itemId, '-shows') || str_ends_with($itemId, '-networks') || str_ends_with($itemId, '-episodes') || str_ends_with($itemId, '-venues') || str_ends_with($itemId, '-authors') || str_ends_with($itemId, '-series') || str_ends_with($itemId, '-books') => "{$mediaType}-library",
             str_ends_with($itemId, '-playlists') || str_ends_with($itemId, '-favorites') || str_ends_with($itemId, '-watchlists') || str_ends_with($itemId, '-subscriptions') || str_ends_with($itemId, '-shelves') || str_ends_with($itemId, '-reading-lists') => "{$mediaType}-collections",
             default => "{$mediaType}-discover",

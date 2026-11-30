@@ -34,12 +34,13 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
         'movies' => [
             ['id' => 'movies-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/movies']],
             ['id' => 'movies-browse', 'type' => 'page_link', 'label' => 'Browse', 'icon' => 'disc', 'config' => ['route' => '/movies/browse']],
-            ['id' => 'movies-items', 'type' => 'page_link', 'label' => 'Movies', 'icon' => 'disc', 'config' => ['route' => '/movies']],
+            ['id' => 'movies-items', 'type' => 'page_link', 'label' => 'All Movies', 'icon' => 'disc', 'config' => ['route' => '/movies/browse']],
+            ['id' => 'movies-people', 'type' => 'page_link', 'label' => 'People', 'icon' => 'mic-2', 'config' => ['route' => '/movies/people']],
             ['id' => 'movies-directors', 'type' => 'page_link', 'label' => 'Directors', 'icon' => 'mic-2', 'config' => ['route' => '/movies/directors']],
             ['id' => 'movies-genres', 'type' => 'page_link', 'label' => 'Genres', 'icon' => 'tag', 'config' => ['route' => '/movies/genres']],
-            ['id' => 'movies-watchlists', 'type' => 'page_link', 'label' => 'Watchlists', 'icon' => 'list-music', 'config' => ['route' => '/movies/watchlists']],
+            ['id' => 'movies-collections-page', 'type' => 'page_link', 'label' => 'Collections', 'icon' => 'list-music', 'config' => ['route' => '/movies/collections']],
             ['id' => 'movies-favorites', 'type' => 'page_link', 'label' => 'Favorites', 'icon' => 'star', 'config' => ['route' => '/movies/favorites']],
-            ['id' => 'movies-recommended', 'type' => 'page_link', 'label' => 'Recommended', 'icon' => 'sparkles', 'config' => ['route' => '/movies/recommended']],
+            ['id' => 'movies-recently-watched', 'type' => 'page_link', 'label' => 'Recently Watched', 'icon' => 'clock', 'config' => ['route' => '/movies/recent']],
         ],
         'tv' => [
             ['id' => 'tv-home', 'type' => 'page_link', 'label' => 'Home', 'icon' => 'home', 'config' => ['route' => '/tv']],

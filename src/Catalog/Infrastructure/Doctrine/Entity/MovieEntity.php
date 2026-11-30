@@ -34,6 +34,9 @@ class MovieEntity
     #[ORM\Column(type: 'integer', nullable: true)]
     private ?int $year = null;
 
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    private ?\DateTimeImmutable $releaseDate = null;
+
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $summary = null;
 
@@ -150,6 +153,8 @@ class MovieEntity
     public function setOriginalLanguage(?string $originalLanguage): void { $this->originalLanguage = $originalLanguage; $this->updatedAt = new \DateTimeImmutable(); }
     public function getTmdbCollectionId(): ?int { return $this->tmdbCollectionId; }
     public function setTmdbCollectionId(?int $tmdbCollectionId): void { $this->tmdbCollectionId = $tmdbCollectionId; $this->updatedAt = new \DateTimeImmutable(); }
+    public function getReleaseDate(): ?\DateTimeImmutable { return $this->releaseDate; }
+    public function setReleaseDate(?\DateTimeImmutable $releaseDate): void { $this->releaseDate = $releaseDate; }
     public function getCollectionName(): ?string { return $this->collectionName; }
     public function setCollectionName(?string $collectionName): void { $this->collectionName = $collectionName; $this->updatedAt = new \DateTimeImmutable(); }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }

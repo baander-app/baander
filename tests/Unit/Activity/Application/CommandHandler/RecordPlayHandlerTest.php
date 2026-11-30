@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Activity\Application\CommandHandler;
 
 use App\Activity\Application\Command\RecordPlayCommand;
 use App\Activity\Application\CommandHandler\RecordPlayHandler;
+use App\Activity\Application\Port\MovieActivityWritePortInterface;
 use App\Activity\Domain\Model\MediaActivity;
 use App\Activity\Domain\Repository\MediaActivityRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
@@ -20,7 +21,9 @@ final class RecordPlayHandlerTest extends TestCase
     protected function setUp(): void
     {
         $this->repository = $this->createMock(MediaActivityRepositoryInterface::class);
-        $this->handler = new RecordPlayHandler($this->repository);
+        $writes = $this->createStub(MovieActivityWritePortInterface::class);
+        $writes->method('run')->willReturnCallback(static fn (Uuid $member, Uuid $movie, callable $operation): mixed => $operation());
+        $this->handler = new RecordPlayHandler($this->repository, $writes);
     }
 
     public function testCreatesNewActivityWhenNoExistingSongActivity(): void

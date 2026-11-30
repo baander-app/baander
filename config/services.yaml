@@ -766,6 +766,18 @@ services:
         alias: App\Catalog\Infrastructure\Doctrine\DbalOutroAnalysisRuns
     App\Catalog\Application\Port\MemberVideoCatalogReadInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Query\MemberVideoCatalogReadQuery
+    App\Catalog\Application\Port\MovieDiscoveryReadInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Query\MemberVideoCatalogReadQuery
+    App\Catalog\Application\Port\MovieSearchReadInterface:
+        alias: App\Catalog\Infrastructure\MovieSearchService
+    App\Catalog\Application\Port\MoviePeopleReadInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Repository\PeopleReadRepository
+    App\Catalog\Application\Port\PersonalMovieCollectionPortInterface:
+        alias: App\Catalog\Infrastructure\PersonalMovieCollectionService
+    App\Catalog\Domain\Repository\PersonalMovieCollectionRepositoryInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Repository\PersonalMovieCollectionRepository
+    App\Catalog\Application\Port\MemberMovieHistoryReadInterface:
+        alias: App\Catalog\Infrastructure\MemberMovieHistory
     App\Catalog\Application\Port\WatchableTitlePortInterface:
         alias: App\Catalog\Infrastructure\Doctrine\WatchableTitleLookup
     App\Catalog\Domain\Repository\MovieRepositoryInterface:
@@ -992,6 +1004,8 @@ services:
     App\Activity\Application\Port\ActivityPortInterface:
         alias: App\Activity\Infrastructure\ActivityService
 
+    App\Activity\Application\Port\MovieHistoryReadInterface:
+        alias: App\Activity\Infrastructure\Doctrine\Query\MovieHistoryReadQuery
     App\Activity\Application\Port\ActivityAnalyticsPortInterface:
         alias: App\Activity\Infrastructure\Doctrine\Repository\ActivityAnalyticsRepository
 
@@ -1958,6 +1972,15 @@ services:
 
     App\Recommendation\Application\Port\RecommendationPublicIdentityInterface:
         alias: App\Recommendation\Infrastructure\Projection\RecommendationPublicIdentity
+
+    App\Activity\Application\Port\MovieLovePortInterface:
+        alias: App\Activity\Infrastructure\Doctrine\MovieLove
+
+    App\Catalog\Application\Port\MemberMovieLoveInterface:
+        alias: App\Catalog\Infrastructure\MemberMovieLove
+
+    App\Activity\Application\Port\MovieActivityWritePortInterface:
+        alias: App\Activity\Infrastructure\Doctrine\MovieActivityWrite
 
 when@dev:
     parameters:

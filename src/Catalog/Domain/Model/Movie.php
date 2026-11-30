@@ -122,6 +122,7 @@ final class Movie
         ?string $originalLanguage = null,
         ?int $tmdbCollectionId = null,
         ?string $collectionName = null,
+        ?string $releaseDate = null,
     ): void {
         if ($title !== null && !$this->isFieldLocked('title')) {
             if (trim($title) === '') {
@@ -145,6 +146,7 @@ final class Movie
         $this->state->originalLanguage = $originalLanguage ?? $this->state->originalLanguage;
         $this->state->tmdbCollectionId = $tmdbCollectionId ?? $this->state->tmdbCollectionId;
         $this->state->collectionName = $collectionName ?? $this->state->collectionName;
+        $this->state->releaseDate = $releaseDate ?? $this->state->releaseDate;
         $this->state->updatedAt = new DateTimeImmutable();
     }
 
@@ -194,6 +196,7 @@ final class Movie
     public function getTmdbId(): ?int { return $this->state->tmdbId; }
     public function getImdbId(): ?string { return $this->state->imdbId; }
     public function getTmdbCollectionId(): ?int { return $this->state->tmdbCollectionId; }
+    public function getReleaseDate(): ?string { return $this->state->releaseDate; }
     public function getCollectionName(): ?string { return $this->state->collectionName; }
     /** @return string[] */
     public function getVideoIds(): array { return $this->state->videoIds; }

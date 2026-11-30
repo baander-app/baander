@@ -108,6 +108,57 @@ final class PeopleReadRepositoryTest extends TestCase
         self::assertFalse($this->connection->isTransactionActive());
     }
 
+    public function testMoviePeopleSearchCountsAvailableMovieCreditsBeforePaging(): void
+    {
+        $visible = $this->movie('Visible film', $this->library);
+        $missing = $this->movie('Missing film', $this->library, available: false);
+        $hidden = $this->movie('Hidden film', $this->hiddenLibrary);
+        foreach ([$visible, $missing, $hidden] as $movie) {
+            $this->credit('movie', $movie, 'actor');
+        }
+        $this->credit('movie', $visible, 'director');
+        $this->music();
+        $musicOnly = Uuid::v7()->toString();
+        $this->connection->insert('people', [
+            'id' => $musicOnly,
+            'public_id' => (string) new PublicId(),
+            'name' => 'A Shared Musician',
+            'aliases' => '[]',
+            'profile_overrides' => '{}',
+            'is_deceased' => false,
+        ], ['is_deceased' => ParameterType::BOOLEAN]);
+        $this->connection->executeStatement('UPDATE person_artist_links SET person_id = :person', ['person' => $musicOnly]);
+        $unavailableOnly = Uuid::v7()->toString();
+        $this->connection->insert('people', [
+            'id' => $unavailableOnly,
+            'public_id' => (string) new PublicId(),
+            'name' => 'B Shared Missing Performer',
+            'aliases' => '[]',
+            'profile_overrides' => '{}',
+            'is_deceased' => false,
+        ], ['is_deceased' => ParameterType::BOOLEAN]);
+        $this->connection->insert('movie_person_credits', [
+            'id' => Uuid::v7()->toString(),
+            'movie_id' => $missing,
+            'person_id' => $unavailableOnly,
+            'category' => 'cast',
+            'role' => 'actor',
+            'job' => 'Actor',
+        ]);
+
+        $page = $this->reads->searchMovies(SearchOptions::create('Shared', 1), $this->scope());
+
+        self::assertSame(1, $page->getTotal());
+        self::assertCount(1, $page->getItems());
+        self::assertSame($this->personPublicId->toString(), $page->getItems()[0]['publicId']);
+        self::assertSame(1, $page->getItems()[0]['movieCount']);
+        self::assertSame(0, $page->getItems()[0]['songCount']);
+        self::assertSame(0, $page->getItems()[0]['albumCount']);
+        self::assertSame(1, $this->reads->searchMovies(SearchOptions::create('Stage Name'), $this->scope())->getTotal());
+        self::assertSame(0, $this->reads->searchMovies(SearchOptions::create('Shared'), LibraryReadScope::none())->getTotal());
+        self::assertFalse($this->connection->isTransactionActive());
+    }
+
     public function testScopeFiltersBeforeGroupingAndCountsAcrossMusicAndMovies(): void
     {
         $visible = $this->movie('A visible movie', $this->library);

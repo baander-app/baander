@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Infrastructure\Doctrine\Query;
 
 use App\Catalog\Application\Port\MemberVideoCatalogReadInterface;
+use App\Catalog\Application\Port\MovieDiscoveryReadInterface;
 use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
@@ -16,17 +17,21 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 
 /**
+ * @phpstan-import-type GenreGroup from MovieDiscoveryReadInterface
+ * @phpstan-import-type FranchiseGroup from MovieDiscoveryReadInterface
+ * @phpstan-type MovieCandidate array{id:string,library_id:string,library_public_id:string,public_id:string,title:string,poster_url:?string,backdrop_url:?string,tmdb_collection_id:?int,collection_name:?string}
  * @phpstan-import-type WorkKind from VideoWorkAvailability
  * @phpstan-import-type SeriesRow from MemberVideoCatalogReadInterface
  * @phpstan-import-type EpisodeRow from MemberVideoCatalogReadInterface
  * @phpstan-import-type MovieRow from MemberVideoCatalogReadInterface
+ * @phpstan-import-type MovieGenre from MemberVideoCatalogReadInterface
  * @phpstan-import-type SeasonRow from MemberVideoCatalogReadInterface
  * @phpstan-type WorkRow array{id:string, library_id:string, matches?:bool, season_id?:?string, ...}
  * @phpstan-type RawSeries array{id:string, library_id:string, public_id:string, library_public_id:string, name:string, overview:?string, poster_url:?string, matched_provider:?string}
  * @phpstan-type RawEpisode array{id:string, library_id:string, public_id:string, name:string, overview:?string, still_url:?string, air_date:?string, season_public_id:?string, season_number:?int, episode_number:?int, absolute_number:?int, series_public_id:string, series_name:string, library_public_id:string, matched_provider:?string, matches:bool}
  * @phpstan-type RawMovie array{id:string, library_id:string, library_public_id:string}
  */
-final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogReadInterface
+final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogReadInterface, MovieDiscoveryReadInterface
 {
     private const int BATCH_SIZE = 100;
 
@@ -126,6 +131,7 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
     public function movies(SearchOptions $options, LibraryReadScope $scope, ?Uuid $memberId): SearchResult
     {
         $query = $this->movieQuery($scope, $options);
+        $this->filterMovies($query, $options, $memberId);
         if ($options->hasQuery()) {
             $query->andWhere('s.title &@~ :query')
                 ->setParameter('query', $options->getQuery())
@@ -134,6 +140,18 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
         } else {
             $query->orderBy('s.title');
         }
+        if ($options->hasSort()) {
+            $field = match ($options->getSortField()) {
+                'title' => 's.title',
+                'year' => 's.year',
+                'rating' => 's.rating',
+                'added' => 's.created_at',
+                'release' => "COALESCE(s.release_date, make_date(s.year, 1, 1))",
+                default => throw new \InvalidArgumentException('Unsupported movie sort.'),
+            };
+            $direction = $options->getSortOrder() === 'desc' ? 'DESC' : 'ASC';
+            $query->orderBy($field, $direction . ' NULLS LAST');
+        }
         $query->addOrderBy('s.id');
         $page = $this->page($query, 'movie', $options);
 
@@ -141,6 +159,233 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
             $this->movieRows($page['items'], $scope, $memberId),
             $page['total'],
         );
+    }
+
+    /**
+     * @param list<PublicId> $ids
+     * @return list<MovieRow>
+     */
+    public function moviesByPublicIds(array $ids, LibraryReadScope $scope, ?Uuid $memberId): array
+    {
+        $result = [];
+        foreach (array_chunk($ids, self::BATCH_SIZE) as $batch) {
+            $orderedIds = array_map(static fn (PublicId $id): string => $id->toString(), $batch);
+            $query = $this->movieQuery($scope, SearchOptions::create(''))
+                ->andWhere('s.public_id IN (:requested_movies)')
+                ->setParameter('requested_movies', $orderedIds, ArrayParameterType::STRING);
+            /** @var list<RawMovie> $rows */
+            $rows = $query->fetchAllAssociative();
+            $visible = $this->visibleIds('movie', $rows);
+            $rows = array_values(array_filter($rows, static fn (array $row): bool => isset($visible[$row['id']])));
+            $projected = [];
+            foreach ($this->movieRows($rows, $scope, $memberId) as $movie) {
+                $projected[$movie['movie']->getPublicId()->toString()] = $movie;
+            }
+            foreach ($orderedIds as $id) {
+                if (isset($projected[$id])) {
+                    $result[] = $projected[$id];
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    public function visibleMoviePosters(array $publicIds, LibraryReadScope $scope): array
+    {
+        $posters = [];
+        foreach (array_chunk($publicIds, self::BATCH_SIZE) as $batch) {
+            /** @var list<array{id:string,library_id:string,public_id:string,poster_url:?string}> $rows */
+            $rows = $this->movieQuery($scope, SearchOptions::create(''))
+                ->addSelect('s.public_id', 's.poster_url')
+                ->andWhere('s.public_id IN (:requested_movies)')
+                ->setParameter('requested_movies', $batch, ArrayParameterType::STRING)
+                ->fetchAllAssociative();
+            $visible = $this->visibleIds('movie', $rows);
+            foreach ($rows as $row) {
+                if (isset($visible[$row['id']])) {
+                    $posters[$row['public_id']] = $row['poster_url'];
+                }
+            }
+        }
+        return $posters;
+    }
+
+    public function discovery(LibraryReadScope $scope, ?Uuid $memberId): array
+    {
+        $rows = $this->visibleMovieCandidates($scope);
+        $recent = $this->movieRows(array_slice($rows, 0, 12), $scope, $memberId);
+        $featured = null;
+        foreach (array_chunk($rows, self::BATCH_SIZE) as $batch) {
+            $artwork = array_values(array_filter($batch, static fn (array $row): bool =>
+                trim($row['backdrop_url'] ?? '') !== '' || trim($row['poster_url'] ?? '') !== '',
+            ));
+            foreach ($this->movieRows($artwork, $scope, $memberId) as $candidate) {
+                if ($candidate['defaultVideoPublicId'] !== null) {
+                    $featured = $candidate;
+                    break 2;
+                }
+            }
+        }
+
+        return [
+            'featured' => $featured,
+            'recentlyAdded' => $recent,
+            'genres' => $this->genreGroups($rows),
+            'franchises' => $this->franchiseGroups($rows),
+        ];
+    }
+
+    public function genres(SearchOptions $options, LibraryReadScope $scope): SearchResult
+    {
+        return $this->groupPage($this->genreGroups($this->visibleMovieCandidates($scope)), $options);
+    }
+
+    public function franchises(SearchOptions $options, LibraryReadScope $scope): SearchResult
+    {
+        return $this->groupPage($this->franchiseGroups($this->visibleMovieCandidates($scope)), $options);
+    }
+
+    public function franchise(int $collectionId, SearchOptions $options, LibraryReadScope $scope, ?Uuid $memberId): ?array
+    {
+        $groups = $this->franchiseGroups($this->visibleMovieCandidates($scope));
+        foreach ($groups as $group) {
+            if ($group['collectionId'] === $collectionId) {
+                $filters = [...$options->getFilters(), ['field' => 'collection', 'operator' => '=', 'value' => $collectionId]];
+                return [
+                    'franchise' => $group,
+                    'movies' => $this->movies($options->withFilters($filters)->withSort('release'), $scope, $memberId),
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    private function filterMovies(QueryBuilder $query, SearchOptions $options, ?Uuid $memberId): void
+    {
+        foreach ($options->getFilters() as $index => $filter) {
+            $parameter = 'movie_filter_' . $index;
+            switch ($filter['field']) {
+                case 'genre':
+                    $query->andWhere('EXISTS (SELECT 1 FROM genre_movie gm JOIN genres genre ON genre.id = gm.genre_id WHERE gm.movie_id = s.id AND genre.slug = :' . $parameter . ')');
+                    break;
+                case 'year':
+                    $query->andWhere('s.year = :' . $parameter);
+                    break;
+                case 'collection':
+                    $query->andWhere('s.tmdb_collection_id = :' . $parameter);
+                    break;
+                case 'watched':
+                    if ($memberId === null) {
+                        if ($filter['value']) {
+                            $query->andWhere('FALSE');
+                        }
+                        continue 2;
+                    }
+                    $query->andWhere(($filter['value'] ? '' : 'NOT ') . 'EXISTS (SELECT 1 FROM watched_marks mark WHERE mark.movie_id = s.id AND mark.user_id = :movie_member)')
+                        ->setParameter('movie_member', $memberId->toString());
+                    continue 2;
+                default:
+                    throw new \InvalidArgumentException('Unsupported movie filter.');
+            }
+            $query->setParameter($parameter, $filter['value']);
+        }
+    }
+
+    /** @return list<MovieCandidate> */
+    private function visibleMovieCandidates(LibraryReadScope $scope): array
+    {
+        $query = $this->movieQuery($scope, SearchOptions::create(''))
+            ->addSelect('s.public_id', 's.title', 's.poster_url', 's.backdrop_url', 's.tmdb_collection_id', 's.collection_name')
+            ->orderBy('s.created_at', 'DESC')->addOrderBy('s.id');
+        $result = [];
+        foreach ($this->batches($query) as $rows) {
+            /** @var list<MovieCandidate> $rows */
+            $visible = $this->visibleIds('movie', $rows);
+            foreach ($rows as $row) {
+                if (isset($visible[$row['id']])) {
+                    $result[] = $row;
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param list<MovieCandidate> $rows
+     * @return list<FranchiseGroup>
+     */
+    private function franchiseGroups(array $rows): array
+    {
+        $groups = [];
+        foreach ($rows as $row) {
+            if ($row['tmdb_collection_id'] === null) {
+                continue;
+            }
+            $id = (int) $row['tmdb_collection_id'];
+            $groups[$id] ??= ['collectionId' => $id, 'name' => $row['collection_name'] ?? $row['title'], 'count' => 0, 'posterUrl' => $row['poster_url']];
+            ++$groups[$id]['count'];
+            $groups[$id]['posterUrl'] ??= $row['poster_url'];
+        }
+        $result = array_values($groups);
+        usort($result, static fn (array $left, array $right): int => strnatcasecmp($left['name'], $right['name']) ?: $left['collectionId'] <=> $right['collectionId']);
+
+        return $result;
+    }
+
+    /**
+     * @param list<MovieCandidate> $rows
+     * @return list<GenreGroup>
+     */
+    private function genreGroups(array $rows): array
+    {
+        $groups = [];
+        $posters = array_column($rows, 'poster_url', 'id');
+        foreach ($this->movieGenres(array_keys($posters)) as $movieId => $genres) {
+            foreach ($genres as $genre) {
+                $slug = $genre['slug'];
+                $groups[$slug] ??= ['slug' => $slug, 'name' => $genre['name'], 'count' => 0, 'posterUrl' => null];
+                ++$groups[$slug]['count'];
+                $groups[$slug]['posterUrl'] ??= $posters[$movieId];
+            }
+        }
+        $result = array_values($groups);
+        usort($result, static fn (array $left, array $right): int => strnatcasecmp($left['name'], $right['name']) ?: strcmp($left['slug'], $right['slug']));
+
+        return $result;
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return array<string,list<MovieGenre>>
+     */
+    private function movieGenres(array $ids): array
+    {
+        $result = [];
+        foreach (array_chunk($ids, self::BATCH_SIZE) as $batch) {
+            /** @var list<array{movie_id:string,slug:string,name:string}> $genres */
+            $genres = $this->connection->fetchAllAssociative(
+                'SELECT gm.movie_id, genre.slug, genre.name FROM genre_movie gm JOIN genres genre ON genre.id = gm.genre_id WHERE gm.movie_id IN (:movies) ORDER BY genre.name, genre.slug, gm.movie_id',
+                ['movies' => $batch],
+                ['movies' => ArrayParameterType::STRING],
+            );
+            foreach ($genres as $genre) {
+                $result[$genre['movie_id']][] = ['slug' => $genre['slug'], 'name' => $genre['name']];
+            }
+        }
+
+        return $result;
+    }
+
+    /** @param list<GenreGroup|FranchiseGroup> $groups */
+    private function groupPage(array $groups, SearchOptions $options): SearchResult
+    {
+        $query = mb_strtolower($options->getQuery());
+        $matching = array_values(array_filter($groups, static fn (array $group): bool => str_contains(mb_strtolower($group['name']), $query)));
+
+        return SearchResult::create(array_slice($matching, $options->getOffset(), $options->getLimit()), count($matching));
     }
 
     public function movieDetail(PublicId $id, LibraryReadScope $scope, ?Uuid $memberId): ?array
@@ -360,6 +605,7 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
         $ids = array_values(array_intersect(array_keys($rows), array_keys($files)));
         $state = $this->viewing->state($memberId, [], $ids, $files);
         $watched = self::uuidSet($state->watchedMovieIds);
+        $genres = $this->movieGenres($ids);
         $result = [];
         foreach ($this->movieRepository->findVisibleByUuids(array_map(Uuid::fromString(...), $ids), $scope) as $movie) {
             $id = $movie->getId()->toString();
@@ -368,6 +614,7 @@ final readonly class MemberVideoCatalogReadQuery implements MemberVideoCatalogRe
                 'libraryPublicId' => $rows[$id]['library_public_id'],
                 'metadataSource' => $movie->getMatchedProvider(),
                 'extras' => $this->viewing->extras($files[$id], $state),
+                'genres' => $genres[$id] ?? [],
             ] + $this->viewing->title($files[$id], $state, isset($watched[$id]));
         }
 

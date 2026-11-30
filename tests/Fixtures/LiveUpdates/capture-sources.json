@@ -153,6 +153,27 @@
   ],
   "parent_cascades": [
     {
+      "parent": "movies",
+      "child": "personal_movie_collection_items",
+      "foreign_key": "movie_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "personal_movie_collections",
+      "child": "personal_movie_collection_items",
+      "foreign_key": "collection_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "personal_movie_collections",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "users",
       "child": "member_series_subtitle_preferences",
       "foreign_key": "user_id",
@@ -1612,7 +1633,7 @@
       "excluded_columns": ["updated_at"],
       "families": ["activity", "recommendations", "admin-metadata"],
       "scope_routes": ["user"],
-      "readers": ["src/Activity/Infrastructure/Doctrine/Repository/ActivityAnalyticsRepository.php"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/Repository/ActivityAnalyticsRepository.php", "src/Activity/Infrastructure/Doctrine/MovieLove.php", "src/Activity/Infrastructure/Doctrine/Query/MovieHistoryReadQuery.php"],
       "response_cache": "authoritative-read"
     },
     {
@@ -1702,7 +1723,7 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/MovieEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "library_id", "title", "year", "summary", "tmdb_id", "imdb_id", "overview", "tagline", "poster_url", "backdrop_url", "runtime", "rating", "original_language", "tmdb_collection_id", "collection_name", "locked_fields", "created_at", "matched_provider", "provider_id", "external_ids", "hand_matched"],
+      "relevant_columns": ["id", "public_id", "library_id", "title", "year", "summary", "tmdb_id", "imdb_id", "overview", "tagline", "poster_url", "backdrop_url", "runtime", "rating", "original_language", "tmdb_collection_id", "collection_name", "locked_fields", "created_at", "matched_provider", "provider_id", "external_ids", "hand_matched", "release_date"],
       "excluded_columns": ["updated_at"],
       "families": ["catalog", "libraries", "activity", "recommendations", "admin-media", "admin-metadata"],
       "scope_routes": ["library"],
@@ -1864,6 +1885,24 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/PersonEntity.php",
       "classification": "excluded",
       "reason": "Person profiles; the library-scoped People, TV and director views refresh them by 30-second visible sampling and catalog hints, without capture."
+    },
+    {
+      "table": "personal_movie_collection_items",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/PersonalMovieCollectionItemEntity.php",
+      "classification": "excluded",
+      "reason": "Collection membership writes advance the owner-scoped parent revision in the same transaction. A movie deletion also invalidates the movie catalog."
+    },
+    {
+      "table": "personal_movie_collections",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/PersonalMovieCollectionEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "user_id", "name", "revision"],
+      "excluded_columns": ["created_at", "updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["user"],
+      "readers": ["src/Catalog/Infrastructure/PersonalMovieCollectionService.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "person_artist_links",
