@@ -118,7 +118,7 @@ final class OpenApiSpecTest extends KernelTestCase
     {
         $spec = $this->getSpec();
         $operations = [
-            ['/api/movies/', 'get', ['page', 'limit', 'q']],
+            ['/api/movies/', 'get', ['page', 'limit', 'q', 'genre', 'year', 'watched', 'sort']],
             ['/api/movies/{publicId}', 'get', ['publicId']],
             ['/api/movies/{publicId}', 'patch', ['publicId']],
             ['/api/movies/{publicId}', 'delete', ['publicId']],
@@ -129,6 +129,10 @@ final class OpenApiSpecTest extends KernelTestCase
         foreach ($operations as [$path, $method, $names]) {
             $parameters = $spec['paths'][$path][$method]['parameters'];
             self::assertSame($names, array_column($parameters, 'name'), $method . ' ' . $path);
+        }
+        foreach ($spec['paths']['/api/movies/']['get']['parameters'] as $parameter) {
+            self::assertSame('query', $parameter['in']);
+            self::assertFalse($parameter['required'] ?? false, $parameter['name']);
         }
         $published = json_decode(file_get_contents(dirname(__DIR__, 2) . '/openapi.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame(self::normalizedContract($published), self::normalizedContract($spec));

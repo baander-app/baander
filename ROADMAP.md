@@ -62,6 +62,11 @@ Deptrac, Symfony container lint, and the OpenAPI specification check passed.
 [Committed live updates](tests/Integration/LiveUpdates/CommittedCaptureTest.php),
 [Navigation defaults](tests/Functional/Controller/SidebarConfigControllerTest.php).
 
+The OpenAPI contract rerun passed two tests with 24 assertions. It checks
+that all seven movie browse parameters are optional and that the native
+export matches the published specification.
+[OpenAPI contract tests](tests/Integration/OpenApiSpecTest.php).
+
 The disposable PostgreSQL fixture held 1,200 movie rows, including 720 in the
 accessible library. The title index returned 360 scoped results. The genre and
 unwatched read returned 240 ordered candidates, including 24 on the second
