@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Ellipsis } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
@@ -28,35 +28,15 @@ interface VideoAction {
   disabled?: boolean
 }
 
-interface VideoActionMenuProps {
-  label: string
+interface ActionOptions {
   actions: VideoAction[]
-  children: ReactNode
-  className?: string
+  onOpenChange?: (open: boolean) => void
 }
 
-export function VideoActionMenu({ label, actions, children, className }: VideoActionMenuProps) {
+export function VideoContextActions({ actions, children, onOpenChange }: ActionOptions & { children: ReactElement }) {
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <Target className={className}>
-          {children}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" aria-label={label} variant="ghost" size="icon">
-                <Ellipsis size={18} aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {actions.map(action => (
-                <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.run}>
-                  {action.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </Target>
-      </ContextMenuTrigger>
+    <ContextMenu onOpenChange={onOpenChange}>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
         {actions.map(action => (
           <ContextMenuItem key={action.label} disabled={action.disabled} onSelect={action.run}>
@@ -65,5 +45,41 @@ export function VideoActionMenu({ label, actions, children, className }: VideoAc
         ))}
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+export function VideoMoreActions({ label, actions, onOpenChange }: ActionOptions & { label: string }) {
+  return (
+    <DropdownMenu onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" aria-label={label} variant="ghost" size="icon">
+          <Ellipsis size={18} aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {actions.map(action => (
+          <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.run}>
+            {action.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+interface VideoActionMenuProps extends ActionOptions {
+  label: string
+  children: ReactNode
+  className?: string
+}
+
+export function VideoActionMenu({ label, actions, children, className, onOpenChange }: VideoActionMenuProps) {
+  return (
+    <VideoContextActions actions={actions} onOpenChange={onOpenChange}>
+      <Target className={className}>
+        {children}
+        <VideoMoreActions label={label} actions={actions} onOpenChange={onOpenChange} />
+      </Target>
+    </VideoContextActions>
   )
 }

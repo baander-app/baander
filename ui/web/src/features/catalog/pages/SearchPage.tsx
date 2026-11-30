@@ -1,8 +1,12 @@
+import { useRef, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { SearchResults } from '../components/SearchResults'
+import { MoviesSearchResults } from '@/features/movies/components/MoviesSearchResults'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
+import { Button } from '@/shared/components/ui/button'
+import { Input } from '@/shared/components/ui/input'
 import { textRole } from '@/shared/theme'
 
 const PageContainer = styled.div`
@@ -10,61 +14,70 @@ const PageContainer = styled.div`
   height: 100%;
   flex-direction: column;
 `
-
-const TopBar = styled.div`
+const TopBar = styled.header`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 1.5rem;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  padding: var(--space-lg);
 `
-
 const Title = styled.h1`
   ${textRole('title-lg')}
 `
-
-const ScopeToggle = styled.button`
-  ${textRole('caption')}
-  color: var(--color-muted-foreground);
-  transition: color var(--duration-hover) ease-out;
-  background: none;
-  border: none;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--color-foreground);
-  }
+const SearchForm = styled.form`
+  display: flex;
+  flex: 1;
+  gap: var(--space-sm);
+  max-width: 32rem;
 `
-
 const ContentArea = styled.div`
   flex: 1;
   overflow-y: auto;
-  padding: 0 1.5rem 1.5rem;
+  padding: 0 var(--space-lg) var(--space-lg);
+  display: grid;
+  align-content: start;
+  gap: var(--space-xl);
 `
-
 const EmptyState = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
-  padding: 5rem 0;
+  gap: var(--space-md);
+  padding: var(--space-xl) 0;
+  color: var(--color-muted-foreground);
 `
-
 const EmptyText = styled.p`
   ${textRole('body')}
-  color: var(--color-muted-foreground);
 `
 
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
-  const scope = searchParams.get('scope') ?? 'all'
-  const activeMedia = useMediaModeStore((s) => s.activeMedia)
+  const activeMedia = useMediaModeStore(state => state.activeMedia)
+  const scope = searchParams.get('scope') ?? (activeMedia === 'movies' ? 'movies' : 'all')
+  const content = useRef<HTMLDivElement>(null)
+  const includesMovies = scope === 'movies' || scope === 'all'
+  const includesMusic = scope !== 'movies'
 
-  const toggleScope = () => {
-    setSearchParams((prev) => {
-      prev.set('scope', scope === 'all' ? activeMedia : 'all')
-      return prev
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const next = new URLSearchParams(searchParams)
+    const nextQuery = String(form.get('q') ?? '').trim()
+    if (nextQuery) next.set('q', nextQuery)
+    else next.delete('q')
+    next.set('scope', scope)
+    setSearchParams(next)
+    if (content.current) content.current.scrollTop = 0
+  }
+
+  function toggleScope() {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.set('scope', scope === 'all' ? activeMedia : 'all')
+      return next
     })
   }
 
@@ -72,23 +85,27 @@ export function SearchPage() {
     <PageContainer>
       <TopBar>
         <Title>Search</Title>
-        {query && (
-          <ScopeToggle type="button" onClick={toggleScope}>
-            {scope === 'all' ? 'All' : scope.charAt(0).toUpperCase() + scope.slice(1)}
-            {' · '}
-            {scope === 'all' ? `Switch to ${activeMedia}` : 'Switch to all'}
-          </ScopeToggle>
-        )}
+        <SearchForm key={query} role="search" aria-label="Search library" onSubmit={search}>
+          <Input name="q" defaultValue={query} aria-label={scope === 'movies' ? 'Search movies' : 'Search library'} />
+          <Button type="submit" variant="secondary"><Search size={16} aria-hidden="true" /> Search</Button>
+        </SearchForm>
+        <Button type="button" variant="ghost" onClick={toggleScope}>
+          {scope === 'all' ? 'All media' : scope.charAt(0).toUpperCase() + scope.slice(1)}
+          {' · '}
+          {scope === 'all' ? `Switch to ${activeMedia}` : 'Switch to all'}
+        </Button>
       </TopBar>
-
-      <ContentArea>
+      <ContentArea ref={content}>
         {!query ? (
           <EmptyState>
-            <Search size={32} strokeWidth={1.5} style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 20%, transparent)' }} />
-            <EmptyText>Search for albums, artists, or songs</EmptyText>
+            <Search size={32} strokeWidth={1.5} aria-hidden="true" />
+            <EmptyText>{scope === 'movies' ? 'Search movies, people, franchises, and your collections.' : 'Search your library.'}</EmptyText>
           </EmptyState>
         ) : (
-          <SearchResults query={query} />
+          <>
+            {includesMovies ? <MoviesSearchResults query={query} containerRef={content} /> : null}
+            {includesMusic ? <SearchResults query={query} /> : null}
+          </>
         )}
       </ContentArea>
     </PageContainer>

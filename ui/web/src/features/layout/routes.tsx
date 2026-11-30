@@ -20,6 +20,13 @@ import { CatalogShell } from '../catalog/CatalogShell'
 import { GenresPage } from '../catalog/pages/GenresPage'
 import { SearchPage } from '../catalog/pages/SearchPage'
 import { HomePage } from '../catalog/pages/HomePage'
+import { MoviesPeoplePage } from '../movies/pages/MoviesPeoplePage'
+import { MovieGenresPage } from '../movies/pages/MovieGenresPage'
+import { MoviesCollectionsPage } from '../movies/pages/MoviesCollectionsPage'
+import { MovieCollectionPage } from '../movies/pages/MovieCollectionPage'
+import { MovieFranchisePage } from '../movies/pages/MovieFranchisePage'
+import { MovieFavoritesPage } from '../movies/pages/MovieFavoritesPage'
+import { MoviesRecentlyWatchedPage } from '../movies/pages/MoviesRecentlyWatchedPage'
 import { MoviesHomePage } from '../movies/pages/MoviesHomePage'
 import { MoviesBrowsePage } from '../catalog/pages/MoviesBrowsePage'
 import { MovieDetailPage } from '../catalog/pages/MovieDetailPage'
@@ -84,6 +91,13 @@ export const protectedRoutes: RouteObject[] = [
           // -- Movies routes --
           { path: '/movies', element: <MoviesHomePage /> },
           { path: '/movies/browse', element: <MoviesBrowsePage /> },
+          { path: '/movies/genres', element: <MovieGenresPage /> },
+          { path: '/movies/people', element: <MoviesPeoplePage /> },
+          { path: '/movies/collections', element: <MoviesCollectionsPage /> },
+          { path: '/movies/collections/:publicId', element: <MovieCollectionPage /> },
+          { path: '/movies/franchises/:collectionId', element: <MovieFranchisePage /> },
+          { path: '/movies/favorites', element: <MovieFavoritesPage /> },
+          { path: '/movies/recent', element: <MoviesRecentlyWatchedPage /> },
           { path: '/movies/directors', element: <DirectorsPage /> },
           { path: '/movies/directors/:publicId', element: <DirectorDetailPage /> },
           { path: '/movies/:publicId', element: <MovieDetailPage /> },

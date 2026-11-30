@@ -1,7 +1,7 @@
 import { NotificationReader } from '@/features/notification/components/NotificationReader'
 import styled from 'styled-components'
-import { useState, useCallback } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useState, useCallback, useLayoutEffect } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { SidebarEditor } from './SidebarEditor'
 import { ContextPanel } from './ContextPanel'
@@ -20,7 +20,9 @@ import { useMediaShortcuts } from '../hooks/use-media-shortcuts'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
 import { MediatorDevPanel } from '@/shared/components/mediator-dev-panel'
 import { TitleBar } from './TitleBar'
+import { MovieActionProvider } from '@/features/movies/components/MovieActionProvider'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
+import { MEDIA_TYPES, useMediaModeStore } from '../stores/media-mode-store'
 
 const Shell = styled.div`
   display: flex;
@@ -44,6 +46,12 @@ const MainContent = styled.main`
 
 export function AppShell() {
   const [helpOpen, setHelpOpen] = useState(false)
+  const { pathname } = useLocation()
+
+  useLayoutEffect(() => {
+    const media = MEDIA_TYPES.find(type => pathname === `/${type}` || pathname.startsWith(`/${type}/`))
+    if (media) useMediaModeStore.getState().setActiveMedia(media)
+  }, [pathname])
 
   useAudioPlayback()
   useRadioAudio()
@@ -62,26 +70,28 @@ export function AppShell() {
 
   return (
     <NotificationReader>
-      <Shell>
-        <PlaybackSessionRuntime />
-        <VideoPlaybackRuntime />
-        {window.BaanderElectron && <TitleBar />}
-        <ShellRow>
-          <Sidebar />
-          <MainContent>
-            <ErrorBoundary>
-              <Outlet />
-            </ErrorBoundary>
-          </MainContent>
-          <ContextPanel />
-        </ShellRow>
-        <NowPlayingBar />
-        <SidebarEditor />
-        <LyricsFullscreenOverlay />
-        <SpotlightOverlay />
-        <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
-        <MediatorDevPanel />
-      </Shell>
+      <MovieActionProvider>
+        <Shell>
+          <PlaybackSessionRuntime />
+          <VideoPlaybackRuntime />
+          {window.BaanderElectron && <TitleBar />}
+          <ShellRow>
+            <Sidebar />
+            <MainContent>
+              <ErrorBoundary>
+                <Outlet />
+              </ErrorBoundary>
+            </MainContent>
+            <ContextPanel />
+          </ShellRow>
+          <NowPlayingBar />
+          <SidebarEditor />
+          <LyricsFullscreenOverlay />
+          <SpotlightOverlay />
+          <KeyboardShortcutsHelp open={helpOpen} onOpenChange={setHelpOpen} />
+          <MediatorDevPanel />
+        </Shell>
+      </MovieActionProvider>
     </NotificationReader>
   )
 }

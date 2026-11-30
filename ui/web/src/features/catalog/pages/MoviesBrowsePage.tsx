@@ -1,303 +1,269 @@
-import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useRef, type FormEvent } from 'react'
+import { Navigate, useSearchParams } from 'react-router-dom'
+import { LayoutGrid, List } from 'lucide-react'
 import styled from 'styled-components'
-import type { PaginatedResponse } from '@/shared/api-client/gen/endpoints'
-import { useGetMovieIndex } from '@/shared/api-client/gen/endpoints'
 import { MovieGridItem } from '../components/MovieGridItem'
 import { MovieListItem } from '../components/MovieListItem'
-import { asMovies } from '../utils/api-adapters'
-import type { MovieSummary } from '../types'
 import { Button } from '@/shared/components/ui/button'
+import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { SortSelect, type SortOption } from '@/shared/components/ui/sort-select'
-import { textRole } from '@/shared/theme'
+import { PaginatedGrid } from '../components/PaginatedGrid'
+import { useAllMovies, useMovieGenreOptions, type MovieBrowseCriteria } from '@/features/movies/api/browse-api'
+import { useMovieBrowseOrigin } from '@/features/movies/hooks/use-movie-browse-origin'
+import { focusVisibleRing, textRole } from '@/shared/theme'
 
-const PageContainer = styled.div`
-  display: flex;
+const Page = styled.section`
   height: 100%;
-  flex-direction: column;
+  overflow-y: auto;
+  padding: var(--space-lg);
 `
-
-const TopBar = styled.div`
+const Header = styled.header`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 1rem 1.5rem;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
 `
-
 const Title = styled.h1`
   ${textRole('title-lg')}
+  margin: 0;
 `
-
-const TopActions = styled.div`
+const Actions = styled.div`
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-sm);
 `
-
-const ContentArea = styled.div`
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 1.5rem 1.5rem;
+const Filters = styled.form`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
 `
-
-const MovieGrid = styled.div`
+const Field = styled.label`
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
-
-  @media (min-width: 640px) {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  @media (min-width: 768px) {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  @media (min-width: 1024px) {
-    grid-template-columns: repeat(5, 1fr);
-  }
-  @media (min-width: 1280px) {
-    grid-template-columns: repeat(6, 1fr);
-  }
-  @media (min-width: 1536px) {
-    grid-template-columns: repeat(7, 1fr);
-  }
-`
-
-const StyledTable = styled.table`
-  width: 100%;
-`
-
-const TableHead = styled.thead``
-
-const HeadRow = styled.tr`
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
+  gap: var(--space-xs);
+  min-width: 8rem;
   ${textRole('caption')}
   color: var(--color-muted-foreground);
-`
-
-const HeadCell = styled.th`
-  padding: 0.5rem;
 
   &:first-child {
-    width: 2.5rem;
+    flex: 1;
+    min-width: min(100%, 15rem);
   }
 `
+const Select = styled.select`
+  min-height: 2.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background);
+  color: var(--color-foreground);
+  padding: var(--space-sm);
+  ${textRole('body')}
+  ${focusVisibleRing}
+`
+const Table = styled.table`
+  width: 100%;
+  border-collapse: collapse;
 
-const PaginationRow = styled.div`
-  margin-top: 1.5rem;
+  th {
+    padding: var(--space-sm);
+    text-align: left;
+    ${textRole('caption')}
+    color: var(--color-muted-foreground);
+    border-bottom: 1px solid var(--color-border);
+  }
+`
+const Message = styled.div`
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
+  padding-block: var(--space-xl);
+  ${textRole('body')}
+  color: var(--color-muted-foreground);
+`
+const Pagination = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-`
-
-const PageInfo = styled.span`
+  gap: var(--space-md);
+  margin-top: var(--space-lg);
   ${textRole('caption')}
-  color: var(--color-muted-foreground);
 `
 
-const CenterMessage = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-  padding: 5rem 0;
-`
+const SORT_OPTIONS = [
+  ['title_asc', 'Title (A–Z)'],
+  ['title_desc', 'Title (Z–A)'],
+  ['year_desc', 'Newest releases'],
+  ['year_asc', 'Oldest releases'],
+  ['rating_desc', 'Highest rated'],
+  ['added_desc', 'Recently added'],
+] as const
 
-const ErrorText = styled.p`
-  ${textRole('body')}
-  color: var(--color-destructive);
-`
-
-const EmptyText = styled.p`
-  ${textRole('body')}
-  color: var(--color-muted-foreground);
-`
-
-const EmptySubText = styled.p`
-  ${textRole('caption')}
-  color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
-`
-
-const SkeletonCell = styled.td`
-  padding: 0.5rem;
-`
-
-type ViewMode = 'grid' | 'list'
-
-const SORT_OPTIONS: SortOption[] = [
-  { value: 'title_asc', label: 'Title (A-Z)' },
-  { value: 'title_desc', label: 'Title (Z-A)' },
-  { value: 'year_desc', label: 'Year (Newest)' },
-  { value: 'year_asc', label: 'Year (Oldest)' },
-  { value: 'rating_desc', label: 'Rating (Highest)' },
-]
-
-function getPersistedView(): ViewMode {
-  try {
-    return (localStorage.getItem('movies-view') as ViewMode) || 'grid'
-  } catch {
-    return 'grid'
-  }
+function positiveInteger(value: string | null): number | undefined {
+  if (!value) return undefined
+  const number = Number(value)
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined
 }
 
 export function MoviesBrowsePage() {
-  const [searchParams, setSearchParams] = useSearchParams()
-  const [page, setPage] = useState(1)
-  const [viewMode, setViewMode] = useState<ViewMode>(getPersistedView)
-
-  const sortBy = searchParams.get('sort') ?? 'title_asc'
-
-  const limit = 24
-  const { data, isPending: isLoading, isError, refetch } = useGetMovieIndex({
+  const [params, setParams] = useSearchParams()
+  const content = useRef<HTMLElement>(null)
+  const page = positiveInteger(params.get('page')) ?? 1
+  const requestedSort = params.get('sort') ?? ''
+  const sort = SORT_OPTIONS.some(([value]) => value === requestedSort) ? requestedSort : 'title_asc'
+  const watchedValue = params.get('watched')
+  const watched = watchedValue === 'watched' || watchedValue === 'unwatched' ? watchedValue : 'all'
+  const view = params.get('view') === 'list' ? 'list' : 'grid'
+  const query = params.get('q') ?? ''
+  const genre = params.get('genre') ?? ''
+  const requestedYear = positiveInteger(params.get('year'))
+  const year = requestedYear && requestedYear <= 9999 ? requestedYear : undefined
+  const criteria: MovieBrowseCriteria = {
+    ...(query ? { q: query } : {}),
+    ...(genre ? { genre } : {}),
+    ...(year ? { year } : {}),
+    watched,
+    sort,
     page,
-    limit,
-  })
+    limit: 24,
+  }
+  const movies = useAllMovies(criteria)
+  const genres = useMovieGenreOptions()
+  const { rememberMovie } = useMovieBrowseOrigin(content, !movies.isPending && !movies.isError)
+  const items = movies.data?.data ?? []
+  const meta = movies.data?.meta
 
-  const response = data as unknown as PaginatedResponse | undefined
-  const items: MovieSummary[] = asMovies(response)
-
-  function toggleView() {
-    setViewMode((prev) => {
-      const next = prev === 'grid' ? 'list' : 'grid'
-      try { localStorage.setItem('movies-view', next) } catch { /* Storage can be unavailable; keep the view in memory. */ }
+  function change(name: string, value: string) {
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete('page')
+      if (value) next.set(name, value)
+      else next.delete(name)
       return next
-    })
+    }, { flushSync: true })
+    if (content.current) content.current.scrollTop = 0
   }
 
-  function handleSortChange(value: string) {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('sort', value)
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete('page')
+      for (const name of ['q', 'genre', 'year', 'watched']) {
+        const value = String(data.get(name) ?? '').trim()
+        if (value && value !== 'all') next.set(name, value)
+        else next.delete(name)
+      }
       return next
-    })
-    setPage(1)
+    }, { flushSync: true })
+    if (content.current) content.current.scrollTop = 0
+  }
+
+  function setPage(nextPage: number) {
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.set('page', String(nextPage))
+      return next
+    }, { flushSync: true })
+    if (content.current) content.current.scrollTop = 0
+  }
+
+  if (meta && !movies.isPending && page > Math.max(1, meta.last_page)) {
+    const next = new URLSearchParams(params)
+    next.set('page', String(Math.max(1, meta.last_page)))
+    return <Navigate to={{ search: next.toString() }} replace />
   }
 
   return (
-    <PageContainer>
-      <TopBar>
-        <Title>Movies</Title>
-        <TopActions>
-          <SortSelect options={SORT_OPTIONS} value={sortBy} onChange={handleSortChange} />
+    <Page ref={content}>
+      <Header>
+        <Title>All Movies</Title>
+        <Actions>
+          <Select aria-label="Sort movies" value={sort} onChange={event => change('sort', event.target.value)}>
+            {SORT_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={toggleView}
-            aria-label={`Switch to ${viewMode === 'grid' ? 'list' : 'grid'} view`}
+            aria-label={`Switch to ${view === 'grid' ? 'list' : 'grid'} view`}
+            onClick={() => change('view', view === 'grid' ? 'list' : 'grid')}
           >
-            {viewMode === 'grid' ? <List size={16} /> : <LayoutGrid size={16} />}
+            {view === 'grid' ? <List size={16} /> : <LayoutGrid size={16} />}
           </Button>
-        </TopActions>
-      </TopBar>
-
-      <ContentArea>
-        {isError ? (
-          <CenterMessage>
-            <ErrorText>Failed to load movies</ErrorText>
-            <Button variant="ghost" size="sm" onClick={() => refetch()}>Retry</Button>
-          </CenterMessage>
-        ) : isLoading ? (
-          viewMode === 'grid' ? <MovieGridSkeleton /> : <MovieListSkeleton />
-        ) : !items?.length ? (
-          <EmptyMoviesState />
-        ) : (
-          <>
-            {viewMode === 'grid' ? (
-              <MovieGrid>
-                {items.map((movie) => (
-                  <MovieGridItem key={movie.publicId} movie={movie} />
-                ))}
-              </MovieGrid>
-            ) : (
-              <StyledTable>
-                <TableHead>
-                  <HeadRow>
-                    <HeadCell></HeadCell>
-                    <HeadCell>Title</HeadCell>
-                    <HeadCell>Year</HeadCell>
-                    <HeadCell>Rating</HeadCell>
-                  </HeadRow>
-                </TableHead>
-                <tbody>
-                  {items.map((movie) => (
-                    <MovieListItem key={movie.publicId} movie={movie} />
-                  ))}
-                </tbody>
-              </StyledTable>
-            )}
-
-            {response && response.meta.last_page > 1 && (
-              <PaginationRow>
-                <Button variant="ghost" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={response.meta.current_page <= 1}>
-                  <ChevronLeft size={14} /> Previous
-                </Button>
-                <PageInfo>{response.meta.current_page} / {response.meta.last_page}</PageInfo>
-                <Button variant="ghost" size="sm" onClick={() => setPage((p) => p + 1)} disabled={response.meta.current_page >= response.meta.last_page}>
-                  Next <ChevronRight size={14} />
-                </Button>
-              </PaginationRow>
-            )}
-          </>
-        )}
-      </ContentArea>
-    </PageContainer>
-  )
-}
-
-function MovieGridSkeleton() {
-  return (
-    <MovieGrid>
-      {Array.from({ length: 14 }).map((_, i) => (
-        <div key={i}>
-          <Skeleton style={{ aspectRatio: '2/3', borderRadius: '0.5rem' }} />
-          <Skeleton style={{ marginTop: '0.5rem', height: '1rem', width: '75%' }} />
-          <Skeleton style={{ marginTop: '0.25rem', height: '0.75rem', width: '50%' }} />
-        </div>
-      ))}
-    </MovieGrid>
-  )
-}
-
-function MovieListSkeleton() {
-  return (
-    <StyledTable>
-      <TableHead>
-        <HeadRow>
-          <HeadCell></HeadCell>
-          <HeadCell>Title</HeadCell>
-          <HeadCell>Year</HeadCell>
-          <HeadCell>Rating</HeadCell>
-        </HeadRow>
-      </TableHead>
-      <tbody>
-        {Array.from({ length: 10 }).map((_, i) => (
-          <tr key={i}>
-            <SkeletonCell><Skeleton style={{ height: '4rem', width: '2.75rem', borderRadius: '0.25rem' }} /></SkeletonCell>
-            <SkeletonCell><Skeleton style={{ height: '1rem', width: '12rem' }} /></SkeletonCell>
-            <SkeletonCell><Skeleton style={{ height: '1rem', width: '2.5rem' }} /></SkeletonCell>
-            <SkeletonCell><Skeleton style={{ height: '1rem', width: '3rem' }} /></SkeletonCell>
-          </tr>
-        ))}
-      </tbody>
-    </StyledTable>
-  )
-}
-
-function EmptyMoviesState() {
-  return (
-    <CenterMessage>
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 30%, transparent)' }}>
-        <rect x="2" y="2" width="20" height="20" rx="2" ry="2" />
-        <line x1="7" y1="2" x2="7" y2="22" />
-        <line x1="17" y1="2" x2="17" y2="22" />
-        <line x1="2" y1="12" x2="22" y2="12" />
-      </svg>
-      <EmptyText>No movies yet</EmptyText>
-      <EmptySubText>Add a movie library and scan to get started</EmptySubText>
-    </CenterMessage>
+        </Actions>
+      </Header>
+      <Filters key={`${query}|${genre}|${year}|${watched}`} onSubmit={search} role="search" aria-label="Filter movies">
+        <Field>
+          Search movies
+          <Input name="q" defaultValue={query} placeholder="Find a title" />
+        </Field>
+        <Field>
+          Genre
+          <Select aria-label="Genre" name="genre" defaultValue={genre}>
+            <option value="">All genres</option>
+            {genre && !genres.data?.some(item => item.slug === genre) ? <option value={genre}>{genre}</option> : null}
+            {genres.data?.map(item => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+          </Select>
+        </Field>
+        <Field>
+          Release year
+          <Input name="year" type="number" min={1} max={9999} defaultValue={year ?? ''} placeholder="Any year" />
+        </Field>
+        <Field>
+          Watched
+          <Select aria-label="Watched state" name="watched" defaultValue={watched}>
+            <option value="all">All movies</option>
+            <option value="watched">Watched</option>
+            <option value="unwatched">Unwatched</option>
+          </Select>
+        </Field>
+        <Button type="submit" variant="secondary">Apply</Button>
+        {query || genre || year || watched !== 'all' ? (
+          <Button type="button" variant="ghost" onClick={() => setParams({ sort, view }, { flushSync: true })}>Clear filters</Button>
+        ) : null}
+      </Filters>
+      {genres.isError ? (
+        <Message role="alert">
+          <p>Could not load genre filters.</p>
+          <Button variant="ghost" size="sm" onClick={() => genres.refetch()}>Retry genres</Button>
+        </Message>
+      ) : null}
+      {movies.isError ? (
+        <Message role="alert">
+          <p>Could not load movies.</p>
+          <Button variant="secondary" onClick={() => movies.refetch()}>Retry</Button>
+        </Message>
+      ) : movies.isPending ? (
+        <div role="status" aria-label="Loading movies"><Skeleton style={{ width: '100%', height: '16rem' }} /></div>
+      ) : items.length === 0 ? (
+        <Message role="status">
+          <p>{query || genre || year || watched !== 'all' ? 'No movies match these filters.' : 'Your movie library is empty.'}</p>
+        </Message>
+      ) : view === 'grid' ? (
+        <PaginatedGrid
+          pagination={{ currentPage: meta?.current_page ?? page, lastPage: meta?.last_page ?? 1, total: meta?.total ?? items.length }}
+          onPageChange={setPage}
+        >
+          {items.map(movie => <MovieGridItem key={movie.publicId} movie={movie} onOpen={rememberMovie} />)}
+        </PaginatedGrid>
+      ) : (
+        <>
+          <Table>
+            <thead><tr><th aria-label="Poster" /><th>Title</th><th>Year</th><th>Rating</th></tr></thead>
+            <tbody>{items.map(movie => <MovieListItem key={movie.publicId} movie={movie} onOpen={rememberMovie} />)}</tbody>
+          </Table>
+          {meta && meta.last_page > 1 ? (
+            <Pagination>
+              <Button variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+              <span>{page} / {meta.last_page}</span>
+              <Button variant="ghost" disabled={page >= meta.last_page} onClick={() => setPage(page + 1)}>Next</Button>
+            </Pagination>
+          ) : null}
+        </>
+      )}
+    </Page>
   )
 }

@@ -13,6 +13,9 @@ function matches(key: readonly unknown[]) {
 }
 
 const handwrittenVariants: readonly [LiveFamily, readonly unknown[]][] = [
+  ['activity', ['/api/user/movies/loved', { page: 1, limit: 24 }, 1]],
+  ['activity', ['/api/user/movies/loved/state', 'movie-a']],
+  ['activity', ['/api/activity/loved']],
   ['activity', ['admin', 'activity', 'summary', 'week']],
   ['activity', ['admin', 'activity', 'top-tracks', 'month']],
   ['activity', ['admin', 'activity', 'top-artists', 'month']],

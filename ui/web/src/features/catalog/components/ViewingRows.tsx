@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState, type ReactElement } from 'react'
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import styled from 'styled-components'
+import { MovieActionContext } from '@/features/movies/movie-action-context'
+import { useMovieItemActions } from '@/features/movies/hooks/use-movie-item-actions'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { PLAYBACK_SESSION_KEY } from '@/features/session/services/playback-session-coordinator'
@@ -14,6 +16,7 @@ import { textRole } from '@/shared/theme'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { requestVideoPlayback } from '../services/video-playback'
 import { VideoArtwork } from './VideoArtwork'
+import { VideoContextActions, VideoMoreActions } from './VideoActionMenu'
 import { MoviePlayerOverlay } from './MoviePlayerOverlay'
 
 type ViewingItem = Awaited<ReturnType<typeof getContinueWatching>>['data']['items'][number]
@@ -120,7 +123,25 @@ interface ViewingCardProps {
   onOpened: (item: ViewingItem) => void
 }
 
+function MovieViewingActions({ item, children, play }: { item: ViewingItem; children: ReactElement; play: () => void }) {
+  const menu = useMovieItemActions({
+    movie: { publicId: item.titleId, title: item.title, defaultVideoPublicId: item.videoId },
+    onPlay: play,
+    playLabel: 'Resume',
+  })
+
+  return (
+    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+      <div>
+        {children}
+        <VideoMoreActions label={`Options for ${item.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+      </div>
+    </VideoContextActions>
+  )
+}
+
 function ViewingCard({ item, resume, onOpened }: ViewingCardProps) {
+  const movieActions = useContext(MovieActionContext)
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
   const episode = item.seasonNumber !== null && item.episodeNumber !== null
@@ -144,7 +165,7 @@ function ViewingCard({ item, resume, onOpened }: ViewingCardProps) {
     }
   }
 
-  return (
+  const card = (
     <div>
       <Card
         variant="ghost"
@@ -162,6 +183,10 @@ function ViewingCard({ item, resume, onOpened }: ViewingCardProps) {
       {failed && <Message role="alert">Unable to start playback. Try again.</Message>}
     </div>
   )
+
+  return item.titleKind === 'movie' && movieActions
+    ? <MovieViewingActions item={item} play={open}>{card}</MovieViewingActions>
+    : card
 }
 
 interface ViewingRowProps {

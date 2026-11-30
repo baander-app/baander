@@ -390,7 +390,7 @@ Selection is a first-class concept. The selected item is:
 - Visually distinct (accent-colored left border or background tint, NOT full-row highlight)
 
 ### Context menus
-Native right-click only. No "..." buttons. No visible affordance for menus.
+Right-click opens the context menu. Movie cards and rows also show a More button with the same actions for keyboard and touch.
 
 Menu structure per item type is defined in `docs/brainstorms/2026-05-14-catalog-redesign-requirements.md` → Context Menus section.
 
@@ -550,7 +550,7 @@ View mode preference persists across sessions (Zustand + localStorage).
 | Gradients on surfaces | Flat colors except the surface that holds the well |
 | Drop shadows on cards | No shadows except overlays and the well's shallow inset edge and faint lower lip |
 | Bounce/spring animations | ease-out only, 120ms or less |
-| "..." menu buttons on items | Native right-click only |
+| Visible item menu buttons beyond Movies | Right-click opens item menus. Movie cards and rows also offer More for keyboard and touch. |
 | Full-page reloads for navigation | React Router `<Link>` / `useNavigate()` |
 | Client-side filtering on paginated data | Server-side filtering via API params |
 | Inline component definitions in pages | Extract to `components/` |

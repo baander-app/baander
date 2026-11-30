@@ -169,7 +169,6 @@ export const catalogLiveCoverage = [
       'src/features/catalog/pages/GenresPage.tsx#useGetGenreIndex:generated',
       'src/features/catalog/pages/HomePage.tsx#useGetAlbumIndex:generated',
       'src/features/catalog/pages/MovieDetailPage.tsx#useGetMovieShow:generated',
-      'src/features/catalog/pages/MoviesBrowsePage.tsx#useGetMovieIndex:generated',
       'src/features/catalog/views/GridView.tsx#useGetAlbumIndex:generated'
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
@@ -181,6 +180,64 @@ export const catalogLiveCoverage = [
         'src/features/catalog/components/metadata/__tests__/InfoPanel.test.tsx',
         'src/features/catalog/components/metadata/__tests__/use-metadata-form.test.tsx',
         'src/shared/drafts/__tests__/use-draft.test.tsx'
+      ]
+    }
+  },
+  {
+    id: 'catalog.movies',
+    family: 'catalog',
+    policy: {
+      kind: 'sampled',
+      intervalMs: 30000,
+      reason: 'Movie search samples uncaptured people and availability changes. Collection mutations invalidate the owner’s views through committed catalog hints.'
+    },
+    audiences: ['library', 'user'],
+    sourceTables: [
+      'movies', 'genres', 'genre_movie', 'movie_collections', 'videos', 'movie_video',
+      'watched_marks', 'resume_positions', 'media_activities', 'user_library_access',
+      'personal_movie_collections'
+    ],
+    deploymentTables: [],
+    sources: [
+      '/api/movies/', '/api/movies/discovery', '/api/movies/genres', '/api/movies/search',
+      '/api/movies/search/people', '/api/movies/franchises', '/api/movies/collections',
+      '/api/user/movies/recent'
+    ],
+    keyVariants: [
+      "['/api/movies/',criteria]",
+      "['/api/movies/genres',{page,limit}]",
+      "['/api/movies/genres','all']",
+      "['/api/movies/search',{q:query}]",
+      "['/api/movies/search/people',{q:query,page,limit:50}]",
+      '[path,params,ownership.generation]',
+      "['/api/movies/collections',{page,limit:20}]",
+      '[ `/api/movies/${publicId}` ]'
+    ],
+    dependentFamilies: ['activity'],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      "src/features/movies/api/browse-api.ts#useQuery:['/api/movies/',criteria]",
+      "src/features/movies/api/browse-api.ts#AXIOS_INSTANCE.get:'/api/movies/'",
+      "src/features/movies/api/browse-api.ts#useQuery:['/api/movies/genres',{page,limit}]",
+      "src/features/movies/api/browse-api.ts#useQuery:['/api/movies/genres','all']",
+      "src/features/movies/api/browse-api.ts#AXIOS_INSTANCE.get:'/api/movies/genres'",
+      "src/features/movies/api/browse-api.ts#useQuery:['/api/movies/search',{q:query}]",
+      "src/features/movies/api/browse-api.ts#AXIOS_INSTANCE.get:'/api/movies/search'",
+      "src/features/movies/api/browse-api.ts#useQuery:['/api/movies/search/people',{q:query,page,limit:50}]",
+      "src/features/movies/api/browse-api.ts#AXIOS_INSTANCE.get:'/api/movies/search/people'",
+      'src/features/movies/api/movies-api.ts#useQuery:[path,params,ownership.generation]',
+      'src/features/movies/api/movies-api.ts#AXIOS_INSTANCE.get:path',
+      "src/features/movies/components/MovieActionProvider.tsx#useQuery:['/api/movies/collections',{page,limit:20}]",
+      "src/features/movies/components/MovieActionProvider.tsx#AXIOS_INSTANCE.get:'/api/movies/collections'",
+      'src/features/movies/components/MovieActionProvider.tsx#getMovieShow:generated',
+      'src/features/movies/components/MoviePreviewPanel.tsx#useGetMovieShow:generated'
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: [
+        'src/features/catalog/pages/__tests__/MoviesBrowsePage.test.tsx',
+        'src/features/movies/pages/__tests__/movie-destinations.test.tsx'
       ]
     }
   },
@@ -476,7 +533,7 @@ export const catalogLiveCoverage = [
     policy: {
       kind: 'stored',
       reason:
-        'Playback records and catalog metadata affect mounted Recents and paginated activity ordering.'
+        'Playback records, Love state and catalog metadata affect mounted Recents, Favorites and paginated activity ordering.'
     },
     audiences: ['user', 'library'],
     sourceTables: [
@@ -488,10 +545,15 @@ export const catalogLiveCoverage = [
       'user_favorites'
     ],
     deploymentTables: [],
-    sources: ['[ `/api/activity/history`, ...(params ? [params] : []) ]'],
+    sources: [
+      '[ `/api/activity/history`, ...(params ? [params] : []) ]',
+      '/api/user/movies/loved',
+      '/api/user/movies/loved/state'
+    ],
     keyVariants: [
       "[...getGetActivityHistoryQueryKey({limit}),'infinite']",
-      '[ `/api/activity/history`, ...(params ? [params] : []) ]'
+      '[ `/api/activity/history`, ...(params ? [params] : []) ]',
+      "['/api/user/movies/loved/state',movie.publicId]"
     ],
     dependentFamilies: ['recommendations'],
     mirrors: ['Recents component state'],
@@ -499,14 +561,17 @@ export const catalogLiveCoverage = [
     consumers: [
       "src/features/catalog/hooks/use-activity-view-model.ts#useInfiniteQuery:[...getGetActivityHistoryQueryKey({limit}),'infinite']",
       'src/features/catalog/hooks/use-activity-view-model.ts#getActivityHistory:generated',
-      'src/features/catalog/pages/HomePage.tsx#useGetActivityHistory:generated'
+      'src/features/catalog/pages/HomePage.tsx#useGetActivityHistory:generated',
+      "src/features/movies/hooks/use-movie-item-actions.ts#useQuery:['/api/user/movies/loved/state',movie.publicId]",
+      "src/features/movies/hooks/use-movie-item-actions.ts#AXIOS_INSTANCE.get:'/api/user/movies/loved/state'"
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {
       unitProofs: [
         'tests/features/layout/hooks/use-recent-items.test.tsx',
         'tests/features/player/services/activity-service.test.ts',
-        'src/features/catalog/hooks/__tests__/use-activity-view-model.test.tsx'
+        'src/features/catalog/hooks/__tests__/use-activity-view-model.test.tsx',
+        'src/features/movies/hooks/__tests__/use-movie-item-actions.test.tsx'
       ]
     }
   },

@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { invalidateMovieViews } from '@/features/movies/movie-queries'
+import { captureOwnership, isCurrentOwnership, type OwnershipStamp } from '@/shared/live/ownership'
 import { toast } from 'sonner'
 import {
-  getGetMovieShowQueryKey,
   getTvEpisodeShowQueryKey,
   getTvSeriesEpisodesQueryKey,
   getTvSeriesShowQueryKey,
@@ -13,13 +14,15 @@ export type WatchedTarget = Pick<PutActivityWatchedUpdateMutationVariables, 'kin
 
 export function useVideoWatched(seriesId?: string) {
   const queryClient = useQueryClient()
-  const mutation = usePutActivityWatchedUpdate({
+  const mutation = usePutActivityWatchedUpdate<unknown, OwnershipStamp>({
     mutation: {
-      onSuccess: async (_, { kind, publicId }) => {
+      onMutate: () => captureOwnership(),
+      onSuccess: async (_, { kind, publicId }, owner) => {
+        if (!owner || !isCurrentOwnership(owner)) return
         await Promise.all([
           seriesId ? queryClient.invalidateQueries({ queryKey: getTvSeriesShowQueryKey(seriesId) }) : undefined,
           seriesId ? queryClient.invalidateQueries({ queryKey: getTvSeriesEpisodesQueryKey(seriesId) }) : undefined,
-          kind === 'movie' ? queryClient.invalidateQueries({ queryKey: getGetMovieShowQueryKey(publicId) }) : undefined,
+          kind === 'movie' ? invalidateMovieViews(queryClient) : undefined,
           kind === 'episode'
             ? queryClient.invalidateQueries({ queryKey: getTvEpisodeShowQueryKey(publicId) })
             : kind === 'season' || kind === 'series'
@@ -29,7 +32,8 @@ export function useVideoWatched(seriesId?: string) {
               : undefined,
         ])
       },
-      onError: () => {
+      onError: (_, __, owner) => {
+        if (owner && !isCurrentOwnership(owner)) return
         toast.error('Could not update the watched state. Try again.')
       },
     },

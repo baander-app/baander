@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { useGetMovieShow, type MovieResource } from '@/shared/api-client/gen/endpoints'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -15,7 +15,7 @@ import { ExtrasRow } from '../components/ExtrasRow'
 import { MetadataAttribution } from '../components/MetadataAttribution'
 import { VideoActionMenu } from '../components/VideoActionMenu'
 import { useVideoDetailPlayback } from '../components/use-video-detail-playback'
-import { useVideoWatched } from '../components/use-video-watched'
+import { useMovieItemActions } from '@/features/movies/hooks/use-movie-item-actions'
 
 const CenterMessage = styled.div`
   display: flex;
@@ -61,6 +61,17 @@ const DetailSection = styled.div`
   padding: 0 var(--space-lg) var(--space-lg);
 `
 
+const DiscoveryLinks = styled.nav`
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  ${textRole('body-sm')}
+
+  a {
+    color: var(--color-foreground);
+  }
+`
+
 const Watched = styled.p`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
@@ -68,44 +79,60 @@ const Watched = styled.p`
 
 function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string }) {
   const playback = useVideoDetailPlayback()
-  const watched = useVideoWatched()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
   const movie = asMovieFromData({ data })
 
-  if (!movie) return null
-
   const video = data.videos.find(item => item.publicId === data.defaultVideoPublicId)
-  const isWatched = watched.pending?.data.watched ?? data.watched
-  const actions = watched.actions({ kind: 'movie', publicId }, !video)
+
+  function play() {
+    if (!video) return
+    playback.play({
+      titleKind: 'movie',
+      titleId: publicId,
+      videoId: video.publicId,
+      startSeconds: video.positionSeconds ?? 0,
+      title: data.title,
+      duration: video.duration,
+    })
+  }
+
+  const menu = useMovieItemActions({ movie: data, inDetail: true, onPlay: play })
+  const isWatched = menu.watched.pending?.data.watched ?? data.watched
+
+  if (!movie) return null
 
   return (
     <>
       <PageContainer>
-        <HeaderActions label={`Options for ${movie.title}`} actions={actions}>
+        <HeaderActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen}>
           <MovieHeader
             movie={{
               ...movie,
               posterUrl: data.posterUrl?.startsWith('/api/') ? poster.src : movie.posterUrl,
               backdropUrl: data.backdropUrl?.startsWith('/api/') ? backdrop.src : movie.backdropUrl,
             }}
-            onPlay={() => {
-              if (!video) return
-              playback.play({
-                titleKind: 'movie',
-                titleId: publicId,
-                videoId: video.publicId,
-                startSeconds: video.positionSeconds ?? 0,
-                title: movie.title,
-                duration: video.duration,
-              })
-            }}
+            onPlay={play}
           />
         </HeaderActions>
         <DetailSection>
           {playback.error ? <ErrorText role="alert">{playback.error}</ErrorText> : null}
           {isWatched ? <Watched>Watched</Watched> : data.progress ? <ProgressBar value={data.progress * 100} label="Progress" /> : null}
           <MetadataAttribution provider={data.metadataSource} />
+          {(data.tmdbCollectionId != null || data.genres?.some(genre => genre.slug)) && (
+            <DiscoveryLinks aria-label="Explore this movie">
+              {data.tmdbCollectionId != null && (
+                <Link to={`/movies/franchises/${data.tmdbCollectionId}`}>{data.collectionName || 'View franchise'}</Link>
+              )}
+              {data.genres?.map(genre => (
+                typeof genre.slug === 'string' && typeof genre.name === 'string' ? (
+                  <Link key={genre.slug} to={`/movies/browse?genre=${encodeURIComponent(genre.slug)}`}>
+                    {genre.name}
+                  </Link>
+                ) : null
+              ))}
+            </DiscoveryLinks>
+          )}
           <ExtrasRow extras={data.extras ?? []} onPlay={playback.play} />
         </DetailSection>
         <MovieMetadata movie={movie} />

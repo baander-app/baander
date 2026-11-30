@@ -1,127 +1,124 @@
-import { Button } from '@/shared/components/ui/button'
+import { Film } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import styled from 'styled-components'
-import { useNavigate } from 'react-router-dom'
+import { useMovieItemActions, type MovieItemProps } from '@/features/movies/hooks/use-movie-item-actions'
+import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { VideoContextActions, VideoMoreActions } from './VideoActionMenu'
 
-const CardButton = styled(Button).attrs({ variant: 'ghost' })`
-  height: auto;
-  display: block;
-  &:hover, &:active { background-color: var(--color-card); transform: none; }
-  position: relative;
-  aspect-ratio: 2/3;
+const Card = styled.article`
+  min-width: 0;
   overflow: hidden;
+  background: var(--color-card);
   border-radius: var(--radius-lg);
-  background-color: var(--color-card);
-  transition: opacity 60ms ease-out, transform 60ms ease-out;
-  text-align: left;
+  border-inline-start: 3px solid transparent;
+
+  &[data-selected='true'] {
+    border-inline-start-color: var(--color-primary);
+  }
+`
+
+const Poster = styled.button`
+  position: relative;
+  display: grid;
+  place-items: center;
   width: 100%;
-  border: none;
-  cursor: pointer;
+  aspect-ratio: 2 / 3;
   padding: 0;
+  border: 0;
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+  cursor: pointer;
 
-
-  &:focus {
+  &:focus-visible {
+    z-index: 1;
     outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
   }
 `
 
 const PosterImage = styled.img`
-  height: 100%;
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   object-fit: cover;
 `
 
-const PosterPlaceholder = styled.div`
+const Caption = styled.div`
   display: flex;
-  height: 100%;
   align-items: center;
-  justify-content: center;
-  background-color: var(--color-muted);
+  justify-content: space-between;
+  gap: var(--space-xs);
+  min-width: 0;
+  padding: var(--space-xs) var(--space-sm);
+
+  > div {
+    min-width: 0;
+  }
 `
 
-const PlaceholderIcon = styled.svg`
-  height: 3rem;
-  width: 3rem;
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
-`
-
-const CaptionPanel = styled.div`
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  background-color: var(--color-card);
-  padding: 0.75rem;
-`
-
-const MovieTitle = styled(ContentText)`
-  font-weight: 500;
+const Title = styled(Link)`
+  ${textRole('body-sm')}
+  display: block;
   color: var(--color-foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-decoration: none;
+
+  span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    text-decoration: underline;
+  }
 `
 
-const MetaRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+const Metadata = styled.div`
   ${textRole('caption')}
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
   color: var(--color-muted-foreground);
 `
 
-const StarIcon = styled.svg`
-  height: 0.75rem;
-  width: 0.75rem;
-`
-
-const StarSpan = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-`
-
-interface MovieGridItemProps {
-  movie: {
-    publicId: string
-    title: string
-    year?: number | null
-    posterUrl?: string | null
-    rating?: number | null
-  }
-}
-
-export function MovieGridItem({ movie }: MovieGridItemProps) {
-  const navigate = useNavigate()
+export function MovieGridItem({ movie, ...props }: MovieItemProps) {
+  const menu = useMovieItemActions({ movie, ...props })
+  const importedImage = useImageBlob(movie.posterUrl?.startsWith('/api/') ? movie.posterUrl : null)
+  const image = movie.posterUrl?.startsWith('/api/') ? importedImage.src : movie.posterUrl
 
   return (
-    <CardButton onClick={() => navigate(`/movies/${movie.publicId}`)}>
-      {movie.posterUrl ? (
-        <PosterImage src={movie.posterUrl} alt={movie.title} loading="lazy" />
-      ) : (
-        <PosterPlaceholder>
-          <PlaceholderIcon viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-            <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
-            <line x1="7" y1="2" x2="7" y2="22" />
-            <line x1="17" y1="2" x2="17" y2="22" />
-            <line x1="2" y1="12" x2="22" y2="12" />
-          </PlaceholderIcon>
-        </PosterPlaceholder>
-      )}
-      <CaptionPanel>
-        <MovieTitle textRole="body-sm" text={movie.title} element="h3" />
-        <MetaRow>
-          {movie.year && <span>{movie.year}</span>}
-          {movie.rating && (
-            <StarSpan>
-              <StarIcon viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-              </StarIcon>
-              {movie.rating.toFixed(1)}
-            </StarSpan>
-          )}
-        </MetaRow>
-      </CaptionPanel>
-    </CardButton>
+    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+      <Card data-selected={menu.selected}>
+        <Poster
+          type="button"
+          data-movie-id={movie.publicId}
+          aria-label={`Preview ${movie.title}`}
+          aria-pressed={menu.selected}
+          onClick={menu.selectMovie}
+          onKeyDown={menu.handlePreviewKey}
+        >
+          {image ? <PosterImage src={image} alt="" loading="lazy" /> : <Film size={28} aria-hidden />}
+        </Poster>
+        <Caption>
+          <div>
+            <Title
+              to={menu.detailUrl}
+              onClick={menu.captureDetailLink}
+            >
+              <ContentText textRole="body-sm" text={movie.title} language={movie.originalLanguage} />
+            </Title>
+            <Metadata>
+              {movie.year != null && <span>{movie.year}</span>}
+              {movie.rating != null && <span>{movie.rating.toFixed(1)}</span>}
+            </Metadata>
+          </div>
+          <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+        </Caption>
+      </Card>
+    </VideoContextActions>
   )
 }

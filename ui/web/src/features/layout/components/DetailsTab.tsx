@@ -4,6 +4,7 @@ import { AlbumDetailsPanel } from './panels/AlbumDetailsPanel'
 import { ArtistDetailsPanel } from './panels/ArtistDetailsPanel'
 import { SongPreviewPanel } from '@/features/catalog/components/panels/SongPreviewPanel'
 import { InfoPanel } from '@/features/catalog/components/metadata/InfoPanel'
+import { MoviePreviewPanel } from '@/features/movies/components/MoviePreviewPanel'
 import { textRole } from '@/shared/theme'
 
 const EmptyState = styled.div`
@@ -42,7 +43,7 @@ export function DetailsTab() {
           <path d="M12 8h.01" />
         </EmptyIcon>
         <EmptyTitle>Nothing selected</EmptyTitle>
-        <EmptySubtitle>Click an album, artist, or song to see details</EmptySubtitle>
+        <EmptySubtitle>Select an item to see details</EmptySubtitle>
       </EmptyState>
     )
   }
@@ -60,13 +61,17 @@ export function DetailsTab() {
     return <ArtistDetailsPanel publicId={selectedItem.publicId} />
   }
 
+  if (selectedItem.type === 'movie') {
+    return <MoviePreviewPanel publicId={selectedItem.publicId} />
+  }
+
   if (selectedItem.type === 'song') {
     return <SongPreviewPanel publicId={selectedItem.publicId} />
   }
 
   return (
     <EmptyState>
-      <EmptyTitle>Select an album, artist, or song to see details</EmptyTitle>
+      <EmptyTitle>Select an item to see details</EmptyTitle>
     </EmptyState>
   )
 }

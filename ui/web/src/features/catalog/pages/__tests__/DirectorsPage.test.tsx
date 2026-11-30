@@ -1,3 +1,5 @@
+import { useState, type PropsWithChildren } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -12,7 +14,8 @@ const hooks = vi.hoisted(() => ({
   retry: vi.fn(),
 }))
 
-vi.mock('@/shared/api-client/gen/endpoints', () => ({
+vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
+  ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
   useGetMovieDirectorIndex: hooks.index,
   useGetMovieDirectorShow: hooks.show,
   useGetMovieDirectorMovies: hooks.movies,
@@ -46,16 +49,23 @@ function renderDirectors(path = '/movies/directors') {
   return render(directorRoutes(path))
 }
 
+function MovieQueries({ children }: PropsWithChildren) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+}
+
 function directorRoutes(path: string) {
   return (
-    <MemoryRouter initialEntries={[path]}>
-      <Location />
-      <Routes>
-        <Route path="/movies/directors" element={<DirectorsPage />} />
-        <Route path="/movies/directors/:publicId" element={<DirectorDetailPage />} />
-        <Route path="/movies/:publicId" element={<p>Movie details</p>} />
-      </Routes>
-    </MemoryRouter>
+    <MovieQueries>
+      <MemoryRouter initialEntries={[path]}>
+        <Location />
+        <Routes>
+          <Route path="/movies/directors" element={<DirectorsPage />} />
+          <Route path="/movies/directors/:publicId" element={<DirectorDetailPage />} />
+          <Route path="/movies/:publicId" element={<p>Movie details</p>} />
+        </Routes>
+      </MemoryRouter>
+    </MovieQueries>
   )
 }
 
@@ -81,7 +91,7 @@ describe('director browsing', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Agnès Varda' })).toBeVisible()
     expect(hooks.show).toHaveBeenLastCalledWith('director-public-id')
     expect(hooks.movies).toHaveBeenLastCalledWith('director-public-id', { page: 1, limit: 50 })
-    fireEvent.click(screen.getByRole('button', { name: /Cléo from 5 to 7/ }))
+    fireEvent.click(screen.getByRole('link', { name: 'Cléo from 5 to 7' }))
     expect(screen.getByText('Movie details')).toBeVisible()
   })
 

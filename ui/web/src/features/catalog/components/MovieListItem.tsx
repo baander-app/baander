@@ -1,124 +1,102 @@
+import { Film } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import styled from 'styled-components'
-import { useNavigate } from 'react-router-dom'
+import { useMovieItemActions, type MovieItemProps } from '@/features/movies/hooks/use-movie-item-actions'
+import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { interactiveTransition, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { VideoContextActions, VideoMoreActions } from './VideoActionMenu'
 
 const Row = styled.tr`
-  cursor: pointer;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
-  ${interactiveTransition(['color', 'background-color'])}
+  border-bottom: 1px solid var(--color-border);
+  ${interactiveTransition(['background-color'])}
+
+  &[data-selected='true'] > :first-child {
+    border-inline-start-color: var(--color-primary);
+  }
 
   &:hover {
-    background-color: color-mix(in srgb, var(--color-highlight) 30%, transparent);
+    background-color: color-mix(in srgb, var(--color-highlight) 25%, transparent);
   }
 `
 
-const PosterCell = styled.td`
-  padding: 0.5rem;
-`
-
-const PosterImage = styled.img`
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-`
-
-const PosterPlaceholder = styled.div`
-  display: flex;
-  height: 66px;
-  width: 44px;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-muted);
-`
-
-const PlaceholderIcon = styled.svg`
-  height: 1rem;
-  width: 1rem;
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
-`
-
-const TitleCell = styled.td`
-  padding: 0.5rem;
-`
-
-const MovieTitle = styled(ContentText)`
-  display: block;
-  font-weight: 500;
-`
-
-const RuntimeText = styled.div`
-  ${textRole('caption')}
-  color: var(--color-muted-foreground);
-`
-
-const YearCell = styled.td`
-  padding: 0.5rem;
+const Cell = styled.td`
   ${textRole('body-sm')}
+  padding: var(--space-sm);
   color: var(--color-muted-foreground);
-`
 
-const RatingCell = styled.td`
-  padding: 0.5rem;
-  ${textRole('body-sm')}
-`
-
-const StarIcon = styled.svg`
-  height: 0.875rem;
-  width: 0.875rem;
-  color: var(--color-warning);
-`
-
-const StarSpan = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-`
-
-const DashText = styled.span``
-
-interface MovieListItemProps {
-  movie: {
-    publicId: string
-    title: string
-    year?: number | null
-    posterUrl?: string | null
-    rating?: number | null
-    runtime?: number | null
+  &:first-child {
+    border-inline-start: 3px solid transparent;
   }
-}
+`
 
-export function MovieListItem({ movie }: MovieListItemProps) {
-  const navigate = useNavigate()
+const Poster = styled.button`
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-muted);
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+  }
+`
+
+const MovieLink = styled(Link)`
+  color: var(--color-foreground);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+`
+
+export function MovieListItem({ movie, ...props }: MovieItemProps) {
+  const menu = useMovieItemActions({ movie, ...props })
+  const importedImage = useImageBlob(movie.posterUrl?.startsWith('/api/') ? movie.posterUrl : null)
+  const image = movie.posterUrl?.startsWith('/api/') ? importedImage.src : movie.posterUrl
 
   return (
-    <Row onClick={() => navigate(`/movies/${movie.publicId}`)}>
-      <PosterCell>
-        {movie.posterUrl ? (
-          <PosterImage src={movie.posterUrl} alt="" width={44} height={66} loading="lazy" />
-        ) : (
-          <PosterPlaceholder>
-            <PlaceholderIcon viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-              <rect x="2" y="2" width="20" height="20" rx="2" />
-            </PlaceholderIcon>
-          </PosterPlaceholder>
-        )}
-      </PosterCell>
-      <TitleCell>
-        <MovieTitle textRole="body-sm" text={movie.title} />
-        {movie.runtime && <RuntimeText>{Math.floor(movie.runtime / 60)}h {movie.runtime % 60}m</RuntimeText>}
-      </TitleCell>
-      <YearCell>{movie.year ?? '\u2014'}</YearCell>
-      <RatingCell>
-        {movie.rating ? (
-          <StarSpan>
-            <StarIcon viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-            </StarIcon>
-            {movie.rating.toFixed(1)}
-          </StarSpan>
-        ) : <DashText>—</DashText>}
-      </RatingCell>
-    </Row>
+    <VideoContextActions actions={menu.actions} onOpenChange={menu.setMenuOpen}>
+      <Row data-selected={menu.selected}>
+        <Cell>
+          <Poster
+            type="button"
+            data-movie-id={movie.publicId}
+            aria-label={`Preview ${movie.title}`}
+            aria-pressed={menu.selected}
+            onClick={menu.selectMovie}
+            onKeyDown={menu.handlePreviewKey}
+          >
+            {image ? <img src={image} alt="" loading="lazy" /> : <Film size={16} aria-hidden />}
+          </Poster>
+        </Cell>
+        <Cell>
+          <MovieLink
+            to={menu.detailUrl}
+            onClick={menu.captureDetailLink}
+          >
+            <ContentText textRole="body-sm" text={movie.title} language={movie.originalLanguage} />
+          </MovieLink>
+        </Cell>
+        <Cell>{movie.year ?? '—'}</Cell>
+        <Cell>{movie.rating?.toFixed(1) ?? '—'}</Cell>
+        <Cell>
+          <VideoMoreActions label={`Options for ${movie.title}`} actions={menu.actions} onOpenChange={menu.setMenuOpen} />
+        </Cell>
+      </Row>
+    </VideoContextActions>
   )
 }

@@ -12,7 +12,7 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {
     family: 'catalog',
     matches: (key) =>
-      !firstKeyMatches(key, directorQueryPath) && (
+      !firstKeyMatches(key, directorQueryPath) && !keyStartsWith(key, '/api/movies/search') && (
         keyStartsWith(key, 'catalog', 'binary-image') ||
         keyStartsWith(key, 'album-duplicates') ||
         keyStartsWith(key, 'catalog', 'timeline') ||
@@ -35,6 +35,20 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
     sampleIntervalMs: 5000,
     matches: (key) => keyStartsWith(key, 'catalog', 'video-playback-information') ||
       keyStartsWith(key, 'catalog', 'video-intro-segments')
+  },
+  {
+    family: 'catalog',
+    matches: (key) => firstKeyMatches(
+      key,
+      /^\/api\/movies\/(?:collections|franchises)(?:\/[^/]+)?$/
+    )
+  },
+  {
+    family: 'catalog',
+    refreshPolicy: 'sampled',
+    sampleIntervalMs: 30000,
+    matches: (key) => keyStartsWith(key, '/api/movies/search')
+      || keyStartsWith(key, '/api/movies/search/people')
   },
   {
     family: 'lyrics',
@@ -66,7 +80,11 @@ export const catalogLiveDescriptors: readonly LiveQueryDescriptor[] = [
     family: 'activity',
     matches: (key) =>
       keyStartsWith(key, '/api/activity/history') ||
-      keyStartsWith(key, '/api/user/recent')
+      keyStartsWith(key, '/api/user/recent') ||
+      keyStartsWith(key, '/api/user/movies/recent') ||
+      keyStartsWith(key, '/api/user/movies/loved') ||
+      keyStartsWith(key, '/api/user/movies/loved/state') ||
+      keyStartsWith(key, '/api/activity/loved')
   },
   {
     family: 'recommendations',

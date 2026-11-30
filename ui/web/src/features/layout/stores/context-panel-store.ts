@@ -6,7 +6,7 @@ import { persist } from 'zustand/middleware'
 
 export type ContextPanelMode = 'compact' | 'expanded'
 export type ContextPanelTab = 'queue' | 'lyrics' | 'details' | 'info'
-export type SelectedItemType = 'album' | 'artist' | 'song' | 'genre' | 'playlist' | null
+export type SelectedItemType = 'album' | 'artist' | 'song' | 'genre' | 'movie' | 'playlist' | null
 
 export interface ContextPanelState {
   mode: ContextPanelMode

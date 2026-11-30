@@ -48,7 +48,9 @@ async function expectAdvancingFrames(player: Locator) {
 
 async function openMovie(page: Page, manifest: MovieSource, waitForPlayer = true) {
   const title = `Owned playback movie ${manifest.run}`
-  await page.getByRole('button', { name: title, exact: true }).click()
+  const poster = page.getByRole('button', { name: `Preview ${title}`, exact: true })
+  await poster.click()
+  await poster.press('Enter')
   await expect(page).toHaveURL(new RegExp(`/movies/${manifest.movie.publicId}$`))
   await launchButton(page, title).click()
   const player = page.getByRole('dialog', { name: title, exact: true })

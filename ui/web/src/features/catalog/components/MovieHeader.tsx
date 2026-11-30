@@ -26,7 +26,7 @@ const BackdropScrim = styled.div`
   position: absolute;
   inset: 0;
   background-color: var(--color-background);
-  opacity: 0.95;
+  opacity: 0.18;
 `
 
 const Content = styled.div`
@@ -70,7 +70,9 @@ const MetaArea = styled.div`
   flex-direction: column;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 1rem 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-background) 94%, transparent);
 `
 
 const MetaRow = styled.div`
@@ -98,7 +100,7 @@ const Tagline = styled.p`
 `
 
 interface MovieHeaderProps {
-  movie: Pick<MovieDetail, 'title' | 'year' | 'tagline' | 'runtime' | 'rating' | 'posterUrl' | 'backdropUrl' | 'videos'>
+  movie: Pick<MovieDetail, 'title' | 'year' | 'tagline' | 'runtime' | 'rating' | 'posterUrl' | 'backdropUrl' | 'videos' | 'originalLanguage'>
   onPlay: () => void
 }
 
@@ -149,7 +151,7 @@ export function MovieHeader({ movie, onPlay }: MovieHeaderProps) {
             )}
           </MetaRow>
 
-          <ContentText textRole="title-lg" text={movie.title} element="h1" />
+          <ContentText textRole="title-lg" text={movie.title} language={movie.originalLanguage} element="h1" />
 
           {movie.tagline && (
             <Tagline>&ldquo;<ContentText textRole="body" text={movie.tagline} />&rdquo;</Tagline>

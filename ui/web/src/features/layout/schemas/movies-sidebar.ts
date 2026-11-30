@@ -17,8 +17,8 @@ export const moviesSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'movies-items', type: 'page_link', label: 'Movies', icon: '_disc', config: { route: '/movies' } },
-        { id: 'movies-people', type: 'page_link', label: 'People', icon: 'mic-2', config: { route: '/people' } },
+        { id: 'movies-items', type: 'page_link', label: 'All Movies', icon: '_disc', config: { route: '/movies/browse' } },
+        { id: 'movies-people', type: 'page_link', label: 'People', icon: 'mic-2', config: { route: '/movies/people' } },
         { id: 'movies-directors', type: 'page_link', label: 'Directors', icon: 'mic-2', config: { route: '/movies/directors' } },
         { id: 'movies-genres', type: 'page_link', label: 'Genres', icon: 'tag', config: { route: '/movies/genres' } },
       ],
@@ -28,7 +28,7 @@ export const moviesSidebar: MediaSidebarSchema = {
       label: 'Collections',
       type: 'navigation',
       items: [
-        { id: 'movies-watchlists', type: 'page_link', label: 'Watchlists', icon: 'list-music', config: { route: '/movies/watchlists' } },
+        { id: 'movies-collections-page', type: 'page_link', label: 'Collections', icon: 'list-music', config: { route: '/movies/collections' } },
         { id: 'movies-favorites', type: 'page_link', label: 'Favorites', icon: 'star', config: { route: '/movies/favorites' } },
       ],
     },
@@ -37,7 +37,6 @@ export const moviesSidebar: MediaSidebarSchema = {
       label: 'Discover',
       type: 'navigation',
       items: [
-        { id: 'movies-recommended', type: 'page_link', label: 'Recommended', icon: 'sparkles', config: { route: '/movies/recommended' } },
         { id: 'movies-recently-watched', type: 'page_link', label: 'Recently Watched', icon: 'clock', config: { route: '/movies/recent' } },
       ],
     },
