@@ -22,6 +22,16 @@ Theme mood, accent color, player, audio, and layout preferences use user-scoped 
 
 **Verification.** The backend container run passed 544 of 545 selected tests. The fresh-install inventory test still expected the old migration and table counts. The final 28-test rerun passed after the fixture update and covered fresh installation, a populated upgrade, migration collision rollback, definition validation, and repository isolation. The web live-update coverage suite passed 12 tests. PHPStan, Deptrac, Symfony container lint, PHP import formatting, and ESLint on the changed TypeScript files passed. [Fresh-install test](tests/Integration/InitialSchemaMigrationTest.php), [upgrade test](tests/Integration/AccountPreferenceConsolidationMigrationTest.php), [live-update integration test](tests/Integration/LiveUpdates/CommittedCaptureTest.php).
 
+## Movies in Baander Web
+
+The confirmed requirements cover an artwork-led Movies Home, All Movies with
+search and filters, franchises, private named collections, Favorites, Recently
+Watched, and right-click movie actions. The reviewed implementation plan maps
+seven units to 22 requirements and six acceptance examples. Document review
+corrected featured movie selection and aligned the Movies menu with the design
+rules. Implementation and browser acceptance are open.
+[Movies plan](docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md).
+
 ## Episodic viewing
 
 TV Home shows resumable episodes and one Up Next entry per active series. Movies

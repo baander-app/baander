@@ -336,6 +336,19 @@ enrichment fills missing credits. Forced refresh replaces complete provider
 sets, including successful empty results. Unavailable sets keep their stored
 credits. [Library guide](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits).
 
+### Movie franchise
+
+A group of movies identified by their provider's collection metadata. In the
+planned Movies experience, a member can browse the movies in a franchise that
+their libraries let them see. [Movies plan](docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md#requirements).
+
+### Personal movie collection
+
+A named, ordered group of movies that a member makes for themselves. A movie
+can appear in several of the member's collections. The member's library access
+governs which movies they can see in each collection.
+[Movies plan](docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md#requirements).
+
 ### Artist credit
 
 The link between a song or album and one artist, with a role such as primary. The
