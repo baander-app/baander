@@ -24,13 +24,75 @@ Theme mood, accent color, player, audio, and layout preferences use user-scoped 
 
 ## Movies in Baander Web
 
-The confirmed requirements cover an artwork-led Movies Home, All Movies with
-search and filters, franchises, private named collections, Favorites, Recently
-Watched, and right-click movie actions. The reviewed implementation plan maps
-seven units to 22 requirements and six acceptance examples. Document review
-corrected featured movie selection and aligned the Movies menu with the design
-rules. Implementation and browser acceptance are open.
+Movies Home features a playable movie with artwork and offers Continue Watching,
+Recently Added, Recently Watched, genre discovery, franchises, and personal
+collections. Browse opens All Movies in a poster grid with a list option. The
+URL holds the title query, genre, year, watched filter, sort, and page. Back
+restores the browse position and selection. Movies search finds titles, people with eligible movie
+credits, franchises, and the signed-in member's collections.
+[Movies Home](ui/web/src/features/movies/pages/MoviesHomePage.tsx),
+[All Movies](ui/web/src/features/catalog/pages/MoviesBrowsePage.tsx),
+[Movies search](src/Catalog/Infrastructure/MovieSearchService.php),
+[Sidebar defaults](src/UserPreference/Infrastructure/SidebarConfigAdapter.php).
+
+Right-click and More share movie actions for playback, details, watched state,
+Favorites, and personal collections. Members can create, rename, reorder, and
+delete their collections. Franchises show eligible movies in release order.
+Favorites reads Activity Love. That list and Recently Watched use the member's
+library access and movie availability. The collection API checks ownership and detects stale ordering
+before it applies a write.
+[Movie actions](ui/web/src/features/movies/hooks/use-movie-item-actions.ts),
+[Collections](src/Catalog/Infrastructure/PersonalMovieCollectionService.php),
+[Activity Love](src/Activity/Infrastructure/Doctrine/MovieLove.php),
+[Movie history](src/Catalog/Infrastructure/MemberMovieHistory.php),
 [Movies plan](docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md).
+
+### Verification
+
+The focused backend run passed 185 tests with 4,188 assertions across four
+lanes. It covered fresh installs, the default Movies navigation, route and
+capture inventories, access checks, and movie state persistence. The Love
+regressions also covered first playback, retries, and the general Activity
+toggle. In a separate two-connection test, the first Love write waited behind
+the first play and its retry preserved both in one Activity row. PHPStan,
+Deptrac, Symfony container lint, and the OpenAPI specification check passed.
+[Movie catalog integration](tests/Integration/MemberVideoCatalogReadTest.php),
+[Member movie state](tests/Integration/MemberMovieFeaturesPersistenceTest.php),
+[Collection persistence](tests/Integration/PersonalMovieCollectionPersistenceTest.php),
+[Committed live updates](tests/Integration/LiveUpdates/CommittedCaptureTest.php),
+[Navigation defaults](tests/Functional/Controller/SidebarConfigControllerTest.php).
+
+The disposable PostgreSQL fixture held 1,200 movie rows, including 720 in the
+accessible library. The title index returned 360 scoped results. The genre and
+unwatched read returned 240 ordered candidates, including 24 on the second
+page. `EXPLAIN (ANALYZE, BUFFERS)` measured 42.988 ms for this SQL read before
+file availability checks. The owner-filtered collection lookup returned one
+collection in 0.057 ms. Its membership join returned 240 rows in 2.965 ms,
+with 144 in the accessible library. The data was rolled back after measurement.
+The catalog reads check availability in batches and test stable paging beyond
+the first batch.
+[Catalog queries](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCatalogReadQuery.php),
+[Collection queries](src/Catalog/Infrastructure/Doctrine/Repository/PersonalMovieCollectionRepository.php),
+[Batch-boundary coverage](tests/Integration/MemberVideoCatalogReadTest.php).
+
+The focused web run passed 133 tests across 11 files. TypeScript, the
+production build and generated-client checks passed. ESLint reported zero
+errors and 11 existing warnings. The full web run passed 4,299 of 4,315 tests.
+Its 16 failures all came from the playback hook suite and reproduced on the
+base checkout.
+[Browse tests](ui/web/src/features/catalog/pages/__tests__/MoviesBrowsePage.test.tsx),
+[Destination tests](ui/web/src/features/movies/pages/__tests__/movie-destinations.test.tsx),
+[Live coverage](ui/web/tests/live-updates/coverage.test.ts),
+[Playback hook tests](ui/web/tests/features/catalog/hooks/useBaanderPlayer.test.ts).
+
+Both Chromium scenarios passed on the fresh preview. The Movies scenario
+resumed from Home, restored the filtered browse position, used the movie menus
+with mouse, keyboard, and touch, and checked Favorites and collection privacy
+with a second account. The encoded playback scenario released the first movie
+before playing the next. Doctrine validated the mappings and schema on that
+preview.
+[Movies browser test](ui/web/tests/e2e/movies/movie-experience.spec.ts),
+[Playback departure test](ui/web/tests/e2e/playback-destinations/movie-departure.spec.ts).
 
 ## Episodic viewing
 

@@ -338,9 +338,15 @@ credits. [Library guide](docs-book/part-1-operator-guide/media/library-managemen
 
 ### Movie franchise
 
-A group of movies identified by their provider's collection metadata. In the
-planned Movies experience, a member can browse the movies in a franchise that
-their libraries let them see. [Movies plan](docs/plans/2026-11-30-1729-feat-web-movies-experience-plan.md#requirements).
+A group of movies identified by their provider's collection metadata. In
+Baander Web, a franchise shows the movies the member can access, in release
+order. [Franchise query](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCatalogReadQuery.php).
+
+### Movie Love
+
+A member's Love flag on a movie activity. Movies Web calls the resulting list
+Favorites. A member can love a movie without starting playback, and removing Love
+leaves its viewing history intact. [Movie Love](src/Activity/Infrastructure/Doctrine/MovieLove.php).
 
 ### Personal movie collection
 
