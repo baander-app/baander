@@ -1,0 +1,320 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
+
+use App\Catalog\Application\Port\DiscTitleSource;
+use App\Library\Application\Port\LibraryReadScopeProviderInterface;
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
+use App\Transcode\Application\Service\MediaExecutionPolicy;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Filesystem\Filesystem;
+
+final class DiscMenuExecutorTest extends TestCase
+{
+    private const array READY = ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']];
+
+    private string $directory;
+    private InMemoryDiscMenuSessionStore $sessions;
+    private TemporaryDiscMenuFiles $files;
+    private RecordingPresentationEncoder $encoder;
+    private DiscMenuSessionClaim $claim;
+    private Uuid $backupId;
+    private Uuid $libraryId;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/baander-disc-menu-executor-' . bin2hex(random_bytes(6));
+        mkdir($this->directory . '/library/Film', 0700, true);
+        $this->sessions = new InMemoryDiscMenuSessionStore();
+        $this->files = new TemporaryDiscMenuFiles($this->directory . '/sessions');
+        $this->encoder = new RecordingPresentationEncoder();
+        $this->claim = new DiscMenuSessionClaim(Uuid::generate(), 'media-token', Uuid::generate(), new PublicId());
+        $this->backupId = Uuid::generate();
+        $this->libraryId = Uuid::generate();
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->directory);
+    }
+
+    public function testAMenuSessionEncodesPresentationsForwardsInputsAndHandsTheTitleBack(): void
+    {
+        $featurette = new PublicId();
+        $overlays = [];
+        $this->sessions->onPublish(function (DiscMenuStatus $status, DiscMenuState $state) use (&$overlays): void {
+            if ($state->overlay !== null) {
+                $overlays[$state->overlay->revision] = file_get_contents($this->files->overlayPath($this->claim->sessionId, $state->overlay->revision));
+            }
+        });
+        $firstMenuReady = static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1, 2];
+        $this->sessions->queue(1, 'key down', $firstMenuReady);
+        $this->sessions->queue(2, 'stop', $firstMenuReady);
+        $this->sessions->queue(3, 'key enter', $firstMenuReady);
+        $this->sessions->queue(4, 'activate 50 60', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [3]);
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'cell-one-a'],
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'cell-one-b'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'once', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]],
+            ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => 'cell-two'],
+            ['send' => ['type' => 'presentation', 'sequence' => 2, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '16:9', 'cells' => [2]]],
+            self::overlay(2, 1, 'first'),
+            ['await' => 1],
+            self::overlay(2, 2, 'second'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            ['send' => ['type' => 'cell', 'cell' => 3], 'payload' => 'cell-three'],
+            ['send' => ['type' => 'presentation', 'sequence' => 3, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 576, 'aspect' => '16:9', 'cells' => [3]]],
+            self::overlay(3, 1, 'third'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:2', 'title' => 2, 'chapter' => 3, 'seconds' => 0.0, 'audio' => 1, 'audioLanguage' => 'fr', 'subtitle' => -1, 'subtitleLanguage' => null]],
+        ]);
+        $events = $this->directory . '/events';
+        // A regression that never reaches the title ends as an interrupted session instead of hanging.
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId), $this->title(2, $featurette, [0.0, 100.5, 200.25])], events: $events)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Content, $this->sessions->finished['status'] ?? null);
+        $title = $this->sessions->finished['state']->title;
+        self::assertNotNull($title);
+        self::assertTrue($title->videoPublicId->equals($featurette));
+        self::assertSame([3, 200.25, 'fr', null], [$title->chapter, $title->startSeconds, $title->audioLanguage, $title->subtitleLanguage]);
+        self::assertSame(
+            [[1, ['cell-one-acell-one-b']], [2, ['cell-two']], [3, ['cell-three']]],
+            array_map(static fn (array $encode): array => [$encode['sequence'], $encode['cells']], $this->encoder->encodes),
+        );
+        self::assertSame(
+            [
+                [DiscMenuStatus::Preparing, [[1, false]], null],
+                [DiscMenuStatus::Preparing, [[1, false], [2, false]], null],
+                [DiscMenuStatus::Menu, [[1, false], [2, false]], [1, 2, 1]],
+                [DiscMenuStatus::Menu, [[1, true], [2, false]], [1, 2, 1]],
+                [DiscMenuStatus::Menu, [[1, true], [2, true]], [1, 2, 1]],
+                [DiscMenuStatus::Menu, [[1, true], [2, true]], [2, 2, 2]],
+                [DiscMenuStatus::Menu, [[3, false]], null],
+                [DiscMenuStatus::Menu, [[3, false]], [3, 3, 1]],
+                [DiscMenuStatus::Menu, [[3, true]], [3, 3, 1]],
+            ],
+            array_map(static fn (array $publish): array => [
+                $publish['status'],
+                array_map(static fn (DiscMenuPresentation $presentation): array => [$presentation->sequence, $presentation->ready], $publish['state']->presentations),
+                $publish['state']->overlay === null ? null : [$publish['state']->overlay->revision, $publish['state']->overlay->presentation, $publish['state']->overlay->button],
+            ], $this->sessions->published),
+        );
+        self::assertSame([1 => self::png('first'), 2 => self::png('second'), 3 => self::png('third')], $overlays);
+        self::assertSame(3, $this->sessions->published[5]['forwarded'], 'The overlay after the first key records the forwarded inputs.');
+        self::assertCount(2, $this->sessions->published[2]['state']->overlay?->buttons ?? []);
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(
+            [['command' => 'key down'], ['command' => 'key enter'], ['command' => 'activate 50 60'], ['command' => 'stop']],
+            array_slice($log, 1),
+        );
+        self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
+        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+        $recorded = array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($events, FILE_IGNORE_NEW_LINES) ?: []);
+        self::assertSame(
+            [
+                ['disc_menu_presentation_ready', 'open'],
+                ['disc_menu_input_refused', null],
+                ['disc_menu_overlay_published', null],
+                ['disc_menu_presentation_ready', 'activate'],
+            ],
+            array_map(static fn (array $event): array => [$event['event'], $event['trigger'] ?? null], $recorded),
+        );
+    }
+
+    public function testLosingTheLeaseStopsTheRuntimeWithoutFinishing(): void
+    {
+        $this->sessions->renewal = false;
+        $scenario = $this->scenario([self::READY, ['await' => 1]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertNull($this->sessions->finished);
+        self::assertSame(1, $this->sessions->renewals);
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null);
+        self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
+        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+    }
+
+    public function testARejectedPublishEndsTheSessionWithoutFinishing(): void
+    {
+        $this->sessions->publishAccepted = false;
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'cell'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]],
+            ['await' => 1],
+        ]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertNull($this->sessions->finished);
+        self::assertCount(1, $this->sessions->published);
+        self::assertSame([], $this->encoder->encodes);
+        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    #[DataProvider('runtimeEndings')]
+    public function testTheRuntimeEndingDecidesTheSessionOutcome(array $steps, DiscMenuStatus $status, ?string $error): void
+    {
+        $scenario = $this->scenario([self::READY, ...$steps]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertSame($status, $this->sessions->finished['status'] ?? null);
+        self::assertSame($error, $this->sessions->finished['state']->error ?? null);
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
+        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, DiscMenuStatus, ?string}> */
+    public static function runtimeEndings(): iterable
+    {
+        yield 'end of navigation' => [[['send' => ['type' => 'stopped']]], DiscMenuStatus::Closed, null];
+        yield 'runtime error' => [
+            [['send' => ['type' => 'error', 'message' => 'navigation exceeded its read budget before a stable menu']]],
+            DiscMenuStatus::Failed,
+            'The disc menu failed: navigation exceeded its read budget before a stable menu',
+        ];
+        yield 'unexpected exit' => [[['exit' => 3]], DiscMenuStatus::Failed, 'The disc menu stopped unexpectedly.'];
+        yield 'protocol violation' => [[['raw' => "not json\n"]], DiscMenuStatus::Failed, 'The disc menu sent an invalid message.'];
+        yield 'title without a bound video' => [
+            [['send' => ['type' => 'title', 'titleKey' => 'dvd:title:9', 'title' => 9, 'chapter' => 1, 'seconds' => 0.0, 'audio' => 0, 'audioLanguage' => null, 'subtitle' => -1, 'subtitleLanguage' => null]]],
+            DiscMenuStatus::Failed,
+            'The selected title is not available.',
+        ];
+    }
+
+    public function testAStopRequestFailsTheSessionAndStopsTheRuntime(): void
+    {
+        $scenario = $this->scenario([self::READY, ['await' => 1]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => true);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu was interrupted.', $this->sessions->finished['state']->error ?? null);
+        self::assertSame(['command' => 'stop'], DiscMenuRuntimeProcessTest::log($scenario)[1] ?? null);
+    }
+
+    #[DataProvider('unavailableDiscs')]
+    public function testAnUnavailableDiscFailsWithoutStartingTheRuntime(string $case, string $error): void
+    {
+        $scenario = $this->scenario([self::READY]);
+        $titles = match ($case) {
+            'unbound' => [],
+            default => [$this->title(1, $this->claim->videoPublicId, format: $case === 'blu-ray' ? DiscFormat::Bluray : DiscFormat::Dvd)],
+        };
+        $scope = $case === 'foreign library' ? LibraryReadScope::restricted([Uuid::generate()]) : LibraryReadScope::unrestricted();
+        $profile = $case === 'remux deployment' ? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2) : new DeploymentProfile();
+
+        $this->executor($scenario, $titles, $scope, $profile)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame($error, $this->sessions->finished['state']->error ?? null);
+        self::assertSame([], DiscMenuRuntimeProcessTest::log($scenario));
+        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unavailableDiscs(): iterable
+    {
+        yield 'unbound' => ['unbound', 'This disc is not available.'];
+        yield 'foreign library' => ['foreign library', 'This disc is not available.'];
+        yield 'blu-ray' => ['blu-ray', 'Menus are not available for this disc format yet.'];
+        yield 'remux deployment' => ['remux deployment', 'This server does not encode video, which disc menus need.'];
+    }
+
+    /**
+     * @param list<DiscTitleSource> $titles
+     */
+    private function executor(
+        string $scenario,
+        array $titles,
+        ?LibraryReadScope $scope = null,
+        ?DeploymentProfile $profile = null,
+        string $events = '/dev/null',
+    ): DiscMenuExecutor {
+        $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
+        $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
+
+        return new DiscMenuExecutor(
+            $this->sessions,
+            $this->files,
+            new InMemoryDiscTitleVideoLookup(...$titles),
+            $scopes,
+            new MediaExecutionPolicy($profile ?? new DeploymentProfile()),
+            $this->encoder,
+            new NullLogger(),
+            DiscMenuRuntimeProcessTest::command(),
+            $events,
+        );
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    private function scenario(array $steps): string
+    {
+        return DiscMenuRuntimeProcessTest::scenario($this->directory . '/library/Film', $steps);
+    }
+
+    /** @param list<float> $chapterStarts */
+    private function title(int $number, PublicId $video, array $chapterStarts = [0.0], DiscFormat $format = DiscFormat::Dvd): DiscTitleSource
+    {
+        return new DiscTitleSource(
+            $this->backupId,
+            $this->libraryId,
+            'Film/Film Disc.iso',
+            $this->directory . '/library/Film/Film Disc.iso',
+            $format,
+            'dvd:title:' . $number,
+            $number,
+            $video,
+            $chapterStarts,
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private static function overlay(int $presentation, int $button, string $pixels): array
+    {
+        return [
+            'send' => [
+                'type' => 'overlay',
+                'presentation' => $presentation,
+                'button' => $button,
+                'buttons' => [
+                    ['number' => 1, 'x1' => 10, 'y1' => 20, 'x2' => 110, 'y2' => 60],
+                    ['number' => 2, 'x1' => 10, 'y1' => 80, 'x2' => 110, 'y2' => 120],
+                ],
+                'width' => 720,
+                'height' => 480,
+            ],
+            'payload64' => base64_encode(self::png($pixels)),
+        ];
+    }
+
+    private static function png(string $pixels): string
+    {
+        return "\x89PNG\r\n\x1a\n" . $pixels;
+    }
+}

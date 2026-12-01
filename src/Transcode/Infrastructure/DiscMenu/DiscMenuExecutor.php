@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Infrastructure\DiscMenu;
+
+use App\Catalog\Application\Port\DiscTitleSource;
+use App\Catalog\Application\Port\DiscTitleVideoLookupInterface;
+use App\Library\Application\Port\LibraryReadScopeProviderInterface;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
+use App\Transcode\Application\DTO\MediaOperation;
+use App\Transcode\Application\Exception\MediaEncodingProhibitedException;
+use App\Transcode\Application\Port\DiscMenuFilesInterface;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Service\MediaExecutionPolicy;
+use Closure;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+/**
+ * Runs one claimed disc menu session in the media job: it authorizes and resolves the backup
+ * again, starts the confined runtime and records how the session ended. Every failure of the
+ * session itself ends it as failed, so the job exits normally; only an uncertain native
+ * execution outcome or a failing session store escapes to the worker.
+ */
+final readonly class DiscMenuExecutor
+{
+    /** @param list<string> $runtimeCommand */
+    public function __construct(
+        private DiscMenuSessionStoreInterface $sessions,
+        private DiscMenuFilesInterface $files,
+        private DiscTitleVideoLookupInterface $titles,
+        private LibraryReadScopeProviderInterface $scopes,
+        private MediaExecutionPolicy $executionPolicy,
+        private DiscMenuPresentationEncoderInterface $encoder,
+        private LoggerInterface $logger,
+        private array $runtimeCommand = [DiscMenuRuntimeProcess::EXECUTABLE],
+        private string $eventStream = 'php://fd/3',
+    ) {
+    }
+
+    /** @param callable(): bool $stopRequested */
+    public function run(DiscMenuSessionClaim $claim, callable $stopRequested): void
+    {
+        $runtime = null;
+        $events = @fopen($this->eventStream, 'a');
+        try {
+            $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
+            $source = $this->resolve($claim);
+            $this->files->directory($claim->sessionId);
+            $runtime = DiscMenuRuntimeProcess::start($this->runtimeCommand, $source->backupPath);
+            new DiscMenuSessionRun(
+                $claim,
+                $source,
+                $runtime,
+                $this->sessions,
+                $this->files,
+                $this->titles,
+                $this->encoder,
+                self::eventWriter($events),
+                $stopRequested(...),
+            )->execute();
+        } catch (MediaEncodingProhibitedException $refusal) {
+            $this->fail($claim, 'This server does not encode video, which disc menus need.', $refusal->getMessage(), $runtime);
+        } catch (DiscMenuFailure $failure) {
+            $this->fail($claim, $failure->getMessage(), $failure->diagnostics, $runtime);
+        } catch (NativeExecutionException $error) {
+            if ($error->uncertain) {
+                throw $error;
+            }
+            $this->fail($claim, 'A disc menu video could not be prepared.', $error->getMessage(), $runtime);
+        } catch (Throwable $error) {
+            $this->fail($claim, 'The disc menu failed.', $error::class . ': ' . $error->getMessage(), $runtime);
+        } finally {
+            $runtime?->stop();
+            $this->files->remove($claim->sessionId);
+            if (is_resource($events)) {
+                fclose($events);
+            }
+        }
+    }
+
+    /** The backup again, as the worker sees it now: still bound, still in a library the owner may read, and a DVD. */
+    private function resolve(DiscMenuSessionClaim $claim): DiscTitleSource
+    {
+        $source = $this->titles->discSourceForVideo($claim->videoPublicId);
+        if ($source === null || !$this->scopes->forUser($claim->ownerId)->allows($source->libraryId)) {
+            throw new DiscMenuFailure('This disc is not available.');
+        }
+        if ($source->format !== DiscFormat::Dvd) {
+            throw new DiscMenuFailure('Menus are not available for this disc format yet.');
+        }
+
+        return $source;
+    }
+
+    private function fail(DiscMenuSessionClaim $claim, string $message, string $diagnostics, ?DiscMenuRuntimeProcess $runtime): void
+    {
+        $this->logger->warning('Disc menu session failed: {message}', [
+            'message' => $message,
+            'session' => $claim->sessionId->toString(),
+            'diagnostics' => $diagnostics,
+            'runtimeErrors' => $runtime?->errorTail() ?? '',
+        ]);
+        $this->sessions->finish($claim, DiscMenuStatus::Failed, new DiscMenuState(error: $message));
+    }
+
+    /**
+     * Structured worker events on the job's diagnostic descriptor, one JSON object per line.
+     *
+     * @param resource|false $events
+     *
+     * @return Closure(array<string, mixed>): void
+     */
+    private static function eventWriter($events): Closure
+    {
+        return static function (array $event) use ($events): void {
+            if (is_resource($events)) {
+                fwrite($events, json_encode($event, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE) . "\n");
+            }
+        };
+    }
+}

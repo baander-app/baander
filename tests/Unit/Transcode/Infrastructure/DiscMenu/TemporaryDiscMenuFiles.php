@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
+
+use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\Port\DiscMenuFilesInterface;
+use Symfony\Component\Filesystem\Filesystem;
+
+final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
+{
+    /** @var list<string> */
+    public array $removed = [];
+
+    public function __construct(public readonly string $root)
+    {
+    }
+
+    public function directory(Uuid $sessionId): string
+    {
+        $directory = $this->root . '/' . $sessionId->toString();
+        if (!is_dir($directory)) {
+            mkdir($directory, 0700, true);
+        }
+
+        return $directory;
+    }
+
+    public function cellPath(Uuid $sessionId, int $cell): string
+    {
+        return $this->directory($sessionId) . '/cell-' . $cell . '.mpg';
+    }
+
+    public function presentationPath(Uuid $sessionId, int $sequence): string
+    {
+        return $this->directory($sessionId) . '/presentation-' . $sequence . '.mp4';
+    }
+
+    public function overlayPath(Uuid $sessionId, int $revision): string
+    {
+        return $this->directory($sessionId) . '/overlay-' . $revision . '.png';
+    }
+
+    public function remove(Uuid $sessionId): void
+    {
+        $this->removed[] = $sessionId->toString();
+        new Filesystem()->remove($this->root . '/' . $sessionId->toString());
+    }
+}
