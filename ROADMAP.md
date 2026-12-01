@@ -65,12 +65,20 @@ mounted ISO and reads from a neighboring fixture. Chromium still rendered the
 menu and played the selected title with the JVM temp directory inside the
 player's scratch directory.
 
+The supplied *Harry Potter and the Sorcerer's Stone* Disc 2 ISO was discovered
+as one candidate in the movie library. The read-only DVD runtime displayed the
+authored menu in Chromium. Right followed by Enter opened the interactive tour
+as VLC title 34. The prototype had buffered about 16 seconds ahead of its playback
+position. Chromium displayed the tour after a seek near the end of the buffer.
+Feature chapter selection and authored track changes still need verification in
+Baander.
+[Acceptance plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
 Open work includes content probing for ISO candidates, durable backup and title
 observations, browser transport with synchronized audio, worker session containment
 and ownership, and movie page playback. Two containers can read the same generated
 fixture through their separate read-only mounts. Parallel Chromium probes can still
-stall before the initial menu or highlight appears. The Harry Potter scene-selection
-check needs the readable DVD edition for acceptance.
+stall before the initial menu or highlight appears.
 
 Movie Details now offers a version menu when the movie has multiple available
 videos. Play uses the selected Video ID and its saved position through the existing
