@@ -1,8 +1,17 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ChevronDown } from 'lucide-react'
 import styled from 'styled-components'
 import { useGetMovieShow, type MovieResource } from '@/shared/api-client/gen/endpoints'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/shared/components/ui/dropdown-menu'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
@@ -78,12 +87,23 @@ const Watched = styled.p`
 `
 
 function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string }) {
+  const [selectedVersionId, setSelectedVersionId] = useState<string>()
   const playback = useVideoDetailPlayback()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
   const movie = asMovieFromData({ data })
 
-  const video = data.videos.find(item => item.publicId === data.defaultVideoPublicId)
+  const versions = data.videos.map((version, index) => {
+    const name = `Version ${index + 1}`
+    const { width, height } = version
+
+    return {
+      ...version,
+      label: width && height ? `${name} · ${width} × ${height}` : name,
+    }
+  })
+  const video = versions.find(item => item.publicId === selectedVersionId)
+    ?? versions.find(item => item.publicId === data.defaultVideoPublicId)
 
   function play() {
     if (!video) return
@@ -113,6 +133,30 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
               backdropUrl: data.backdropUrl?.startsWith('/api/') ? backdrop.src : movie.backdropUrl,
             }}
             onPlay={play}
+            versionControl={versions.length > 1 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    aria-label="Movie version"
+                    aria-description={video?.label}
+                  >
+                    {video?.label ?? 'Choose version'}
+                    <ChevronDown size={16} aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuRadioGroup value={video?.publicId ?? ''} onValueChange={setSelectedVersionId}>
+                    {versions.map(version => (
+                      <DropdownMenuRadioItem key={version.publicId} value={version.publicId}>
+                        {version.label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           />
         </HeaderActions>
         <DetailSection>

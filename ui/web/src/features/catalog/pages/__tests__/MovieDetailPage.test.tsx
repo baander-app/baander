@@ -27,8 +27,20 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
         defaultVideoPublicId: 'last-video',
         metadataSource: 'tmdb',
         videos: [
-          { publicId: 'first-video', duration: 180, positionSeconds: 0 },
-          { publicId: 'last-video', duration: 180, positionSeconds: 32 },
+          {
+            publicId: 'first-video',
+            width: 1280,
+            height: 720,
+            duration: 180,
+            positionSeconds: 18,
+          },
+          {
+            publicId: 'last-video',
+            width: 1920,
+            height: 1080,
+            duration: 180,
+            positionSeconds: 32,
+          },
         ],
         extras: [{
           placementPublicId: 'extra-placement',
@@ -164,6 +176,32 @@ describe('movie player launcher', () => {
         viewing: { titleKind: 'movie', titleId: 'movie' },
       },
       position: 32,
+      desiredState: 'playing',
+    })
+  })
+
+  it('uses the chosen version and its saved position for Play', async () => {
+    playingVideo.publicId = 'unrelated-video'
+    renderMovie()
+
+    const versionMenu = screen.getByRole('button', { name: 'Movie version' })
+    expect(versionMenu).toHaveTextContent('Version 2 · 1920 × 1080')
+    fireEvent.keyDown(versionMenu, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · 1280 × 720' }))
+
+    expect(versionMenu).toHaveTextContent('Version 1 · 1280 × 720')
+    expect(request).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
+    expect(request).toHaveBeenCalledExactlyOnceWith({
+      action: 'load',
+      media: {
+        kind: 'video',
+        publicId: 'first-video',
+        viewing: { titleKind: 'movie', titleId: 'movie' },
+      },
+      position: 18,
       desiredState: 'playing',
     })
   })

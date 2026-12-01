@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import styled from 'styled-components'
 import { Play } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
@@ -99,12 +100,21 @@ const Tagline = styled.p`
   color: var(--color-muted-foreground);
 `
 
+const PlaybackActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-block-start: var(--space-sm);
+`
+
 interface MovieHeaderProps {
   movie: Pick<MovieDetail, 'title' | 'year' | 'tagline' | 'runtime' | 'rating' | 'posterUrl' | 'backdropUrl' | 'videos' | 'originalLanguage'>
   onPlay: () => void
+  versionControl?: ReactNode
 }
 
-export function MovieHeader({ movie, onPlay }: MovieHeaderProps) {
+export function MovieHeader({ movie, onPlay, versionControl }: MovieHeaderProps) {
   const hasVideo = movie.videos && movie.videos.length > 0
   const runtime = movie.runtime
     ? `${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m`
@@ -158,14 +168,13 @@ export function MovieHeader({ movie, onPlay }: MovieHeaderProps) {
           )}
 
           {hasVideo && (
-            <Button
-              onClick={onPlay}
-              style={{ marginTop: '0.75rem', width: 'fit-content', gap: '0.5rem' }}
-              size="lg"
-            >
-              <Play size={18} fill="currentColor" />
-              Play
-            </Button>
+            <PlaybackActions>
+              <Button onClick={onPlay} size="lg">
+                <Play size={18} fill="currentColor" />
+                Play
+              </Button>
+              {versionControl}
+            </PlaybackActions>
           )}
         </MetaArea>
       </Content>

@@ -72,6 +72,14 @@ fixture through their separate read-only mounts. Parallel Chromium probes can st
 stall before the initial menu or highlight appears. The Harry Potter scene-selection
 check needs the readable DVD edition for acceptance.
 
+Movie Details now offers a version menu when the movie has multiple available
+videos. Play uses the selected Video ID and its saved position through the existing
+Session request. The Catalog default remains selected until the viewer makes a choice.
+The focused Movie Details and player overlay suite passed 26 tests. Type checking
+and scoped ESLint passed.
+[Movie Details](ui/web/src/features/catalog/pages/MovieDetailPage.tsx) ·
+[Selection and resume checks](ui/web/src/features/catalog/pages/__tests__/MovieDetailPage.test.tsx)
+
 ## Account preference consolidation
 
 Theme mood, accent color, player, audio, and layout preferences use user-scoped definitions backed by `user_settings`. The forward migration transfers saved choices and current revisions, keeps `preference_history`, and retires five dedicated tables. The signed-in preference endpoints keep their request and response contracts. They use the same revision check for a save or rollback, and live updates still go to the account that owns the preference. [Plan](docs/plans/2026-11-29-2209-refactor-consolidate-account-preferences-plan.md), [migration](migrations/Version20261129221500.php), [context guide](docs-book/part-2-developer-guide/contexts/user-preference.md#moving-preferences-onto-user-settings).
