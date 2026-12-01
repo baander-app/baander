@@ -101,9 +101,17 @@ Remaining work:
 8. **Disc 2.** One title failed its probe and is unplayable.
 9. **Copy playback from the start.** On the persistent instance, copy delivery
    from position 0 never reaches `ready` when the audio track starts 0.261 s after
-   the video. The coverage check requires both tracks at the cursor, and the lead
-   throttle then pauses FFmpeg. A worker is fixing the shared coverage check.
-   Copy jobs also spend about 70 s hashing a 3 GB source before FFmpeg starts.
+   the video. The coverage check required both tracks at the cursor, and the lead
+   throttle then paused FFmpeg. Commit `62864e286` lets a track that starts less
+   than 0.5 s after the cursor count as covered. In the preview, a copy job for
+   *Kampen Om Næsbygaard* from position 0 then reached `ready` with 12 segments.
+   The browser player still did not open there. The page reported "The playback
+   transfer failed or was superseded.", also from a fresh device, and the cause
+   is not yet known. Copy jobs also spend about 70 s hashing a 3 GB source
+   before FFmpeg starts.
+10. **Commit claims guard.** Run `prose-fix` on the new skill and hook README.
+   The hook cannot judge whether a passing run is stale or tested a different
+   artifact.
 
 The commit messages on this work overstated verification three times; the
 [record](docs/model-behavior/2026-12-01-unverified-claims-in-commit-messages.md)
