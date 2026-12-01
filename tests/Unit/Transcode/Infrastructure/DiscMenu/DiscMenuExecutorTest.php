@@ -120,7 +120,7 @@ final class DiscMenuExecutorTest extends TestCase
         );
         self::assertSame([1 => self::png('first'), 2 => self::png('second'), 3 => self::png('third')], $overlays);
         self::assertSame(3, $this->sessions->published[5]['forwarded'], 'The overlay after the first key records the forwarded inputs.');
-        self::assertCount(2, $this->sessions->published[2]['state']->overlay?->buttons ?? []);
+        self::assertCount(2, $this->sessions->published[2]['state']->overlay->buttons ?? []);
         $log = DiscMenuRuntimeProcessTest::log($scenario);
         self::assertSame(
             [['command' => 'key down'], ['command' => 'key enter'], ['command' => 'activate 50 60'], ['command' => 'stop']],

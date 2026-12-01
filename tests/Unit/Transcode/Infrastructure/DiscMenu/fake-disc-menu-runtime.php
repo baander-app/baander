@@ -8,7 +8,7 @@ declare(strict_types=1);
  * hang. Every received command, end of input and the process's start goes to "<scenario>.log".
  */
 
-[, $format, $root, $backup] = $argv;
+[, $format, $root, $backup] = $_SERVER['argv'];
 $scenario = $root . '/' . $backup;
 $record = static function (array $entry) use ($scenario): void {
     file_put_contents($scenario . '.log', json_encode($entry, JSON_THROW_ON_ERROR) . "\n", FILE_APPEND | LOCK_EX);

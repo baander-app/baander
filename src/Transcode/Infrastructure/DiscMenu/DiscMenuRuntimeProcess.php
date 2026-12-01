@@ -183,6 +183,7 @@ final class DiscMenuRuntimeProcess
         $this->exitCode ??= $code;
     }
 
+    /** @phpstan-impure */
     private function running(): bool
     {
         if ($this->exitCode !== null) {
@@ -312,7 +313,7 @@ final class DiscMenuRuntimeProcess
             'ignored' => is_string($fields['command'] ?? null),
             'error' => is_string($fields['message'] ?? null),
             'stopped' => true,
-            default => throw self::invalid(sprintf('The message type %s is unknown.', substr($type, 0, 64))),
+            default => throw self::invalid('The message type ' . substr($type, 0, 64) . ' is unknown.'),
         };
         if (!$valid || (array_key_exists('bytes', $fields) && !in_array($type, ['cell', 'overlay'], true))) {
             throw self::invalid(sprintf('A %s message has invalid fields.', $type));
