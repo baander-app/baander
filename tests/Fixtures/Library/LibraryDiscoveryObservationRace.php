@@ -30,6 +30,11 @@ final class LibraryDiscoveryObservationRace
             {
                 return array_map(static fn(string $file): MediaFile => new MediaFile($file, basename($file), pathinfo($file, PATHINFO_EXTENSION), (int) filesize($file), (int) filemtime($file)), $this->paths);
             }
+
+            public function scanSources(LibraryPath $path, ?\Closure $checkpoint = null, bool $unreadableRootIsEmpty = false): array
+            {
+                return $this->scan($path, $checkpoint, $unreadableRootIsEmpty);
+            }
         };
         $cancellation = new class implements JobCancellationCheckpointInterface {
             public function check(): void {}

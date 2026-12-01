@@ -51,7 +51,7 @@ final class ScannerAvailabilityTest extends TestCase
         $index->expects(self::never())->method('removeByPaths');
         $index->expects(self::once())->method('markUnavailableByPaths')->with($library->getId(), [$path]);
         $directory = $this->createStub(DirectoryScannerPortInterface::class);
-        $directory->method('scan')->willReturn([]);
+        $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([]);
 
         $result = (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(), new PassThroughTransaction()))->scan($library, $rescan);
 
@@ -66,7 +66,7 @@ final class ScannerAvailabilityTest extends TestCase
         $index->method('findIndexedPathsByLibrary')->willReturn(['/media/missing.' . $extension]);
         $index->expects(self::never())->method('markUnavailableByPaths');
         $directory = $this->createStub(DirectoryScannerPortInterface::class);
-        $directory->method('scan')->willReturn([]);
+        $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([]);
 
         $this->expectException(JobCancelledException::class);
         (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(0), new PassThroughTransaction()))->scan($this->library($type), $rescan);
@@ -79,7 +79,7 @@ final class ScannerAvailabilityTest extends TestCase
         $index = $this->createMock(LibraryFileIndexRepositoryInterface::class);
         $index->expects(self::never())->method('markUnavailableByPaths');
         $directory = $this->createStub(DirectoryScannerPortInterface::class);
-        $directory->method('scan')->willThrowException(new RuntimeException('Directory cannot be read'));
+        $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willThrowException(new RuntimeException('Directory cannot be read'));
 
         $this->expectExceptionMessage('Directory cannot be read');
         (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(), new PassThroughTransaction()))->scan($this->library($type), $rescan);
@@ -102,7 +102,7 @@ final class ScannerAvailabilityTest extends TestCase
             });
             $index->expects(self::never())->method('markUnavailableByPaths');
             $directory = $this->createStub(DirectoryScannerPortInterface::class);
-            $directory->method('scan')->willReturn([new MediaFile($path, basename($path), $extension, 15, time())]);
+            $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([new MediaFile($path, basename($path), $extension, 15, time())]);
 
             $result = (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(), new PassThroughTransaction()))->scan(
                 $this->library($type), $rescan, static function () use ($events): void { self::assertSame(['indexed'], $events->getArrayCopy()); },
@@ -126,7 +126,7 @@ final class ScannerAvailabilityTest extends TestCase
             $index->expects(self::never())->method('markUnavailableByPaths');
             $index->expects(self::once())->method('upsert');
             $directory = $this->createStub(DirectoryScannerPortInterface::class);
-            $directory->method('scan')->willReturn([new MediaFile($path, basename($path), $extension, 5, time())]);
+            $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([new MediaFile($path, basename($path), $extension, 5, time())]);
             $this->expectExceptionMessage('Capture failed');
             (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(), new PassThroughTransaction()))->scan(
                 $this->library($type), $rescan, static function (): void { throw new RuntimeException('Capture failed'); },
@@ -148,7 +148,7 @@ final class ScannerAvailabilityTest extends TestCase
         $index->expects(self::once())->method('markUnavailableByPaths')->with($library->getId(), [$missing]);
         $index->expects(self::never())->method('upsert');
         $directory = $this->createStub(DirectoryScannerPortInterface::class);
-        $directory->method('scan')->willReturn([new MediaFile($path, basename($path), $extension, 5, time())]);
+        $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([new MediaFile($path, basename($path), $extension, 5, time())]);
         set_error_handler(static fn (): bool => true);
         try {
             $result = (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(), new PassThroughTransaction()))->scan($library, $rescan);
@@ -182,7 +182,7 @@ final class ScannerAvailabilityTest extends TestCase
                 array_push($recorded, ...$batch);
             });
         $directory = $this->createStub(DirectoryScannerPortInterface::class);
-        $directory->method('scan')->willReturn([]);
+        $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([]);
 
         (new $scannerClass($directory, $index, new NullLogger(), new CancelAtCheckpoint(), $transaction))->scan($library, $rescan, lease: $lease);
 
@@ -223,7 +223,7 @@ final class ScannerAvailabilityTest extends TestCase
             $index->expects(self::never())->method('upsert');
             $index->expects(self::never())->method('markUnavailableByPaths');
             $directory = $this->createStub(DirectoryScannerPortInterface::class);
-            $directory->method('scan')->willReturn([new MediaFile($path, basename($path), $extension, 5, 1792584000)]);
+            $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([new MediaFile($path, basename($path), $extension, 5, 1792584000)]);
             $captured = [];
             try {
                 (new $scannerClass($directory, $index, new NullLogger(), $cancellation, new PassThroughTransaction()))->scan(
@@ -259,7 +259,7 @@ final class ScannerAvailabilityTest extends TestCase
         $index->method('markUnavailableByPaths')->willReturnCallback(static function () use (&$available): void { $available = false; });
         $index->expects(self::never())->method('upsert');
         $directory = $this->createStub(DirectoryScannerPortInterface::class);
-        $directory->method('scan')->willReturn([]);
+        $directory->method($type === LibraryType::Movie ? 'scanSources' : 'scan')->willReturn([]);
         $captured = [];
         try {
             (new $scannerClass($directory, $index, new NullLogger(), $cancellation, new PassThroughTransaction()))->scan(

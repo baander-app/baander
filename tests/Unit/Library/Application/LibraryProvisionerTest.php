@@ -22,6 +22,8 @@ use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Application\DTO\MediaFile;
+use App\Library\Application\DTO\DiscCandidate;
+use App\Library\Application\DTO\DiscCandidateKind;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Library\InMemoryLibraryRepository;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
@@ -58,7 +60,7 @@ final class LibraryProvisionerTest extends TestCase
             throw new \RuntimeException('Creation observed before scan');
         });
         $directoryScanner = $this->createMock(DirectoryScannerPortInterface::class);
-        $directoryScanner->expects($this->never())->method('scan');
+        $directoryScanner->expects($this->never())->method('scanSources');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Creation observed before scan');
@@ -108,7 +110,7 @@ final class LibraryProvisionerTest extends TestCase
         $libraries = $this->createStub(LibraryRepositoryInterface::class);
         $libraries->method('findBySlug')->willReturn(null);
         $directoryScanner = $this->createMock(DirectoryScannerPortInterface::class);
-        $directoryScanner->expects($this->never())->method('scan');
+        $directoryScanner->expects($this->never())->method('scanSources');
 
         self::assertNull($this->provisioner($libraries, $directoryScanner)->scanExistingLibrary('e2e-test-movies'));
     }
@@ -145,8 +147,9 @@ final class LibraryProvisionerTest extends TestCase
     {
         $path = $this->directory . '/Fixture Movie/clip.mp4';
         $scanner = $this->createStub(DirectoryScannerPortInterface::class);
-        $scanner->method('scan')->willReturn([
+        $scanner->method('scanSources')->willReturn([
             new MediaFile($path, 'Fixture Movie/clip.mp4', 'mp4', (int) filesize($path), (int) filemtime($path)),
+            new DiscCandidate($this->directory . '/Fixture Movie/disc.iso', 'Fixture Movie/disc.iso', DiscCandidateKind::IsoImage),
         ]);
 
         return $scanner;

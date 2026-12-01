@@ -138,6 +138,13 @@ final class LibraryScanCommandTest extends KernelTestCase
 
                 return new DirectoryScanner(new NullLogger())->scan($path, $checkpoint, $unreadableRootIsEmpty);
             }
+
+            public function scanSources(LibraryPath $path, ?\Closure $checkpoint = null, bool $unreadableRootIsEmpty = false): array
+            {
+                ($this->beforeScan)();
+
+                return new DirectoryScanner(new NullLogger())->scanSources($path, $checkpoint, $unreadableRootIsEmpty);
+            }
         });
 
         try {

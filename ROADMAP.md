@@ -16,6 +16,39 @@ verification, [CONCEPTS.md](CONCEPTS.md) defines project terms, and
 [historical checkpoint](#completed-work-and-evidence) contains the full delivery
 records and suite counts.
 
+## Disc backup streaming and menus
+
+Movie scans report ISO candidates awaiting content inspection and group structurally
+recognized `VIDEO_TS` and `BDMV` folders into one candidate each. Recognition checks
+disc headers and related members inside the selected backup. The movie scan sends
+ordinary media through the existing file import. [Plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md) ·
+[Scanner tests](tests/Unit/Library/Infrastructure/Scanner/DirectoryScannerTest.php)
+
+The discovery checkpoint passed 443 unit tests with 1,390 assertions, two console
+tests with 20 assertions and 15 observation integration tests with 186 assertions
+in disposable CI containers. Targeted PHPStan and import formatting passed.
+[Console tests](tests/Functional/Console/LibraryScanCommandTest.php) ·
+[Observation tests](tests/Integration/Library/LibraryDiscoveryObservationTest.php)
+
+Synthetic runtime trials selected an authored DVD title from both a folder and an
+ISO in Chromium. A local DVD trial also carried audible audio with the selected
+video. Chromium displayed an original BD-J menu and started the selected title
+from both representations using VLC 3.0.24, libbluray 1.5.0 and Java 17 with AWT.
+Native libbluray advanced the HDMV pop-up scene choice on both representations.
+The browser proof displayed the pop-up and chapter picker, and its ISO scene check
+still reported chapter zero after activation.
+
+A disposable image derived from the release worker also rendered DVD and BD-J
+ISO menus in Chromium and started the selected titles. It used the Debian VLC
+3.0.24 and libbluray 1.3.4 packages with Java 21. The container used a read-only
+disc mount, dropped capabilities, and had no external network. The production
+worker still needs to enforce those restrictions for each admitted session.
+
+Open work includes content probing for ISO candidates, durable backup and title
+observations, verified worker containment and ownership, and movie page playback.
+The Harry Potter scene-selection check needs the readable DVD edition that will be
+used for acceptance.
+
 ## Account preference consolidation
 
 Theme mood, accent color, player, audio, and layout preferences use user-scoped definitions backed by `user_settings`. The forward migration transfers saved choices and current revisions, keeps `preference_history`, and retires five dedicated tables. The signed-in preference endpoints keep their request and response contracts. They use the same revision check for a save or rollback, and live updates still go to the account that owns the preference. [Plan](docs/plans/2026-11-29-2209-refactor-consolidate-account-preferences-plan.md), [migration](migrations/Version20261129221500.php), [context guide](docs-book/part-2-developer-guide/contexts/user-preference.md#moving-preferences-onto-user-settings).

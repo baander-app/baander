@@ -255,7 +255,7 @@ final class ScanLibraryHandlerTest extends TestCase
             return $event;
         });
         $directoryScanner = $this->createStub(DirectoryScannerPortInterface::class);
-        $directoryScanner->method('scan')->willReturn(array_map(function (string $relativePath): MediaFile {
+        $directoryScanner->method('scanSources')->willReturn(array_map(function (string $relativePath): MediaFile {
             $path = $this->directory . '/' . $relativePath;
 
             return new MediaFile($path, $relativePath, 'mp4', (int) filesize($path), (int) filemtime($path));

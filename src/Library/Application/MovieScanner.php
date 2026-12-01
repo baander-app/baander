@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Library\Application;
 
+use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
-use App\Library\Application\DTO\MediaFile;
+use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -46,17 +47,29 @@ final class MovieScanner
         $filesProcessed = 0;
         $filesSkipped = 0;
 
-        $mediaFiles = $this->directoryScanner->scan($library->getPath(), static function () use ($lease): void {
+        $checkpoint = static function () use ($lease): void {
             $lease?->renew();
-        }, unreadableRootIsEmpty: true);
+        };
+        $sources = $library->getType() === LibraryType::Movie
+            ? $this->directoryScanner->scanSources($library->getPath(), $checkpoint, unreadableRootIsEmpty: true)
+            : $this->directoryScanner->scan($library->getPath(), $checkpoint, unreadableRootIsEmpty: true);
         $lease?->renew();
-        $videoAndSidecarFiles = array_filter($mediaFiles, fn (MediaFile $f) => $f->isVideo() || $f->isVideoSidecar());
+        $videoAndSidecarFiles = [];
+        $discCandidates = 0;
+        foreach ($sources as $source) {
+            if ($source instanceof DiscCandidate) {
+                $discCandidates++;
+            } elseif ($source->isVideo() || $source->isVideoSidecar()) {
+                $videoAndSidecarFiles[] = $source;
+            }
+        }
         $filesDiscovered = count($videoAndSidecarFiles);
 
         $this->logger->info('Starting video library scan', [
             'library' => $library->getSlug()->toString(),
             'type' => $library->getType()->value,
             'discovered' => $filesDiscovered,
+            'disc_candidates_awaiting_probe' => $discCandidates,
         ]);
 
         // Full rescans still reconcile every previously indexed path.
