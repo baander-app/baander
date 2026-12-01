@@ -63,7 +63,7 @@ final class SegmentFileResolver
 
         return array_values(array_filter(
             $this->childDirectories($this->basePath),
-            static fn (string $entry): bool => $entry !== self::AUDIO_RENDITION_DIRECTORY,
+            static fn (string $entry): bool => !in_array($entry, [self::AUDIO_RENDITION_DIRECTORY, DiscMenuFiles::DIRECTORY], true),
         ));
     }
 
