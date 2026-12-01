@@ -677,5 +677,31 @@ export const catalogLiveCoverage = [
         'src/features/catalog/hooks/__tests__/use-timeline-view-model.test.ts'
       ]
     }
+  },
+  {
+    id: 'catalog.disc-menu-session',
+    family: 'sessions',
+    policy: {
+      kind: 'demand',
+      reason:
+        'An open disc menu polls its own private session and reads the presentation videos and highlight images that session names; nothing outlives the overlay, so there is nothing to refresh.'
+    },
+    audiences: ['user'],
+    sourceTables: [],
+    deploymentTables: [],
+    sources: [
+      '/api/disc-menus/{id}',
+      '/api/disc-menus/{id}/presentations/{sequence}',
+      '/api/disc-menus/{id}/overlays/{revision}'
+    ],
+    keyVariants: [],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: ['src/features/catalog/api/disc-menu-api.ts#AXIOS_INSTANCE.get:path'],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: {
+      unitProofs: ['src/features/catalog/components/__tests__/DiscMenuOverlay.test.tsx']
+    }
   }
 ] as const satisfies readonly LiveCoverageDescriptor[]

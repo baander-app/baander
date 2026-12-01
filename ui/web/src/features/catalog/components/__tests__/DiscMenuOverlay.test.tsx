@@ -1,0 +1,660 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import MockAdapter from 'axios-mock-adapter'
+import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { render } from '../../../../../tests/test-utils'
+import type {
+  DiscMenuOverlay as DiscMenuOverlayState,
+  DiscMenuPresentation,
+  DiscMenuSession
+} from '../../api/disc-menu-api'
+import { DiscMenuOverlay } from '../DiscMenuOverlay'
+
+vi.mock('@/features/auth/stores/auth-store', () => ({
+  useAuthStore: { getState: () => ({ accessToken: null, refreshToken: null }) }
+}))
+vi.mock('@/shared/crypto/dpop-store', () => ({
+  getDpopKeyPair: () => null,
+  getDpopNonce: () => null,
+  setDpopNonce: vi.fn()
+}))
+vi.mock('@/shared/crypto/dpop-proof', () => ({ createDpopProof: vi.fn() }))
+
+const SESSION_PATH = '/api/disc-menus/menu-1'
+const INPUT_PATH = '/api/disc-menus/menu-1/input'
+const MEDIA_PATH = /^\/api\/disc-menus\/menu-1\/(presentations|overlays)\/\d+$/
+
+const BUTTONS = [
+  { number: 1, x1: 100, y1: 100, x2: 299, y2: 199 },
+  { number: 2, x1: 400, y1: 100, x2: 599, y2: 199 }
+]
+
+const TITLE = {
+  videoPublicId: 'feature-video',
+  chapter: 3,
+  startSeconds: 912.5,
+  audioLanguage: 'en',
+  subtitleLanguage: null
+}
+
+type Reply = [number, unknown]
+
+let api: MockAdapter
+let server: DiscMenuSession
+let revokedUrls: string[]
+let play: ReturnType<typeof vi.fn<() => Promise<void>>>
+let heldMedia: Map<string, Promise<void>>
+const blobSources = new WeakMap<Blob, string>()
+
+function presentation(
+  sequence: number,
+  mode: DiscMenuPresentation['mode'],
+  ready = true
+): DiscMenuPresentation {
+  return { sequence, mode, aspect: '4:3', width: 720, height: 480, ready }
+}
+
+function overlay(changes: Partial<DiscMenuOverlayState> = {}): DiscMenuOverlayState {
+  return { revision: 1, presentation: 1, button: 1, buttons: BUTTONS, ...changes }
+}
+
+function menuSession(changes: Partial<DiscMenuSession> = {}): DiscMenuSession {
+  return {
+    id: 'menu-1',
+    status: 'menu',
+    revision: 1,
+    presentations: [presentation(1, 'loop')],
+    overlay: null,
+    title: null,
+    error: null,
+    ...changes
+  }
+}
+
+function deferred(): { reply: Promise<Reply>; resolve: (reply: Reply) => void } {
+  let resolve: (reply: Reply) => void = () => undefined
+  const reply = new Promise<Reply>(settle => {
+    resolve = settle
+  })
+
+  return { reply, resolve }
+}
+
+function hold(path: string): () => void {
+  let release: () => void = () => undefined
+  heldMedia.set(path, new Promise<void>(open => {
+    release = open
+  }))
+
+  return release
+}
+
+function serve(initial: DiscMenuSession) {
+  server = initial
+  api.onPost('/api/disc-menus').reply(() => [201, { data: server }])
+  api.onGet(SESSION_PATH).reply(() => [200, { data: server }])
+  api.onPost(INPUT_PATH).reply(() => [202, { data: server }])
+  api.onDelete(SESSION_PATH).reply(204)
+}
+
+function renderMenu(props: { onPlayFeature?: () => void } = {}) {
+  const onClose = vi.fn()
+  const onTitle = vi.fn()
+  const view = render(
+    <DiscMenuOverlay
+      open
+      videoPublicId="disc-video"
+      title="Fixture movie"
+      onClose={onClose}
+      onTitle={onTitle}
+      {...props}
+    />
+  )
+
+  return { ...view, onClose, onTitle }
+}
+
+async function flush() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+}
+
+async function nextPoll() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(250)
+  })
+}
+
+function sessionReads() {
+  return api.history.get.filter(request => request.url === SESSION_PATH).length
+}
+
+function sentInputs() {
+  return api.history.post
+    .filter(request => request.url === INPUT_PATH)
+    .map(request => JSON.parse(request.data))
+}
+
+function deletes() {
+  return api.history.delete.filter(request => request.url === SESSION_PATH).length
+}
+
+function video() {
+  const element = document.querySelector('video')
+
+  if (!element) {
+    throw new Error('No disc menu video is shown')
+  }
+
+  return element
+}
+
+/** The media path behind the shown video, such as `/api/disc-menus/menu-1/presentations/2`. */
+function shownSource(element: HTMLElement | null) {
+  return element?.getAttribute('src')?.replace(/^blob:/, '').replace(/#\d+$/, '') ?? null
+}
+
+function highlight() {
+  return document.querySelector('img')
+}
+
+function frameAt(left: number, top: number, width: number, height: number) {
+  const frame = video().parentElement as HTMLElement
+  vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({
+    x: left,
+    y: top,
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({})
+  })
+
+  return frame
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+  api = new MockAdapter(AXIOS_INSTANCE, { onNoMatch: 'throwException' })
+  heldMedia = new Map()
+  api.onGet(MEDIA_PATH).reply(async config => {
+    const path = config.url ?? ''
+    await heldMedia.get(path)
+    const blob = new Blob([path])
+    blobSources.set(blob, path)
+
+    return [200, blob]
+  })
+
+  revokedUrls = []
+  let count = 0
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: (blob: Blob) => `blob:${blobSources.get(blob) ?? 'unknown'}#${++count}`
+  })
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    value: (url: string) => {
+      revokedUrls.push(url)
+    }
+  })
+
+  play = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play)
+})
+
+afterEach(() => {
+  cleanup()
+  api.restore()
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  Reflect.deleteProperty(URL, 'createObjectURL')
+  Reflect.deleteProperty(URL, 'revokeObjectURL')
+})
+
+describe('DiscMenuOverlay session', () => {
+  it('creates a session for the source and applies only newer polled revisions', async () => {
+    serve(menuSession({ status: 'preparing', presentations: [] }))
+    renderMenu()
+    await flush()
+
+    expect(JSON.parse(api.history.post[0].data)).toEqual({ videoPublicId: 'disc-video' })
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing the disc menu…')
+
+    server = menuSession({ revision: 3 })
+    await nextPoll()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/1')
+    expect(screen.getByRole('button', { name: 'Up', hidden: true })).toBeEnabled()
+
+    server = menuSession({ status: 'preparing', revision: 2, presentations: [] })
+    await nextPoll()
+
+    expect(sessionReads()).toBe(2)
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/1')
+    expect(screen.getByRole('button', { name: 'Up', hidden: true })).toBeEnabled()
+  })
+
+  it('hands the started title to the player once and closes without releasing the ended session', async () => {
+    serve(menuSession())
+    const { onClose, onTitle, unmount } = renderMenu()
+    await flush()
+
+    server = menuSession({ status: 'content', revision: 2, title: TITLE })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter' })
+    await flush()
+    await nextPoll()
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onTitle).toHaveBeenCalledTimes(1)
+    expect(onTitle).toHaveBeenCalledWith(TITLE)
+
+    unmount()
+    await flush()
+
+    expect(deletes()).toBe(0)
+  })
+
+  it('stops polling, releases the session once and revokes object URLs when closed', async () => {
+    serve(menuSession({ overlay: overlay() }))
+    const { onClose, rerender } = renderMenu()
+    await flush()
+    const shown = [video().getAttribute('src'), highlight()?.getAttribute('src')]
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close disc menu' }))
+    await flush()
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(deletes()).toBe(1)
+
+    rerender(
+      <DiscMenuOverlay
+        open={false}
+        videoPublicId="disc-video"
+        title="Fixture movie"
+        onClose={onClose}
+        onTitle={vi.fn()}
+      />
+    )
+    const reads = sessionReads()
+    await nextPoll()
+    await nextPoll()
+
+    expect(sessionReads()).toBe(reads)
+    expect(deletes()).toBe(1)
+    expect(revokedUrls).toEqual(expect.arrayContaining(shown))
+    expect(document.querySelector('video')).toBeNull()
+  })
+
+  it('closes on Escape', async () => {
+    serve(menuSession())
+    const { onClose } = renderMenu()
+    await flush()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await flush()
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(deletes()).toBe(1)
+  })
+
+  it('releases a session whose create answers after the overlay closed', async () => {
+    const create = deferred()
+    serve(menuSession())
+    api.onPost('/api/disc-menus').reply(() => create.reply)
+    const { unmount } = renderMenu()
+    await flush()
+
+    unmount()
+    create.resolve([201, { data: menuSession() }])
+    await flush()
+    await nextPoll()
+
+    expect(deletes()).toBe(1)
+    expect(sessionReads()).toBe(0)
+  })
+})
+
+describe('DiscMenuOverlay presentations', () => {
+  it('plays a once presentation and holds its last frame until the next one is ready', async () => {
+    serve(menuSession({ presentations: [presentation(1, 'once')] }))
+    renderMenu()
+    await flush()
+    const first = video().getAttribute('src')
+
+    expect(video().loop).toBe(false)
+    expect(play).toHaveBeenCalled()
+
+    fireEvent.ended(video())
+    await flush()
+
+    expect(video().getAttribute('src')).toBe(first)
+
+    server = menuSession({
+      revision: 2,
+      presentations: [presentation(1, 'once'), presentation(2, 'loop', false)]
+    })
+    await nextPoll()
+
+    expect(video().getAttribute('src')).toBe(first)
+
+    server = menuSession({
+      revision: 3,
+      presentations: [presentation(1, 'once'), presentation(2, 'loop')]
+    })
+    await nextPoll()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/2')
+    expect(video().loop).toBe(true)
+    expect(revokedUrls).toContain(first)
+  })
+
+  it('skips to the last ready presentation and holds a still at its end', async () => {
+    serve(menuSession({
+      presentations: [presentation(1, 'once'), presentation(2, 'once'), presentation(3, 'still')]
+    }))
+    renderMenu()
+    await flush()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip to menu' }))
+    await flush()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/3')
+    expect(video().loop).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Skip to menu' })).toBeNull()
+
+    const still = video().getAttribute('src')
+    fireEvent.ended(video())
+    await flush()
+
+    expect(video().getAttribute('src')).toBe(still)
+  })
+
+  it('keeps a skip when the intro on screen ends while the menu video loads', async () => {
+    serve(menuSession({
+      presentations: [presentation(1, 'once'), presentation(2, 'once'), presentation(3, 'still')]
+    }))
+    renderMenu()
+    await flush()
+    const release = hold('/api/disc-menus/menu-1/presentations/3')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip to menu' }))
+    await flush()
+    fireEvent.ended(video())
+    await flush()
+    release()
+    await flush()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/3')
+    expect(api.history.get.map(request => request.url)).not.toContain(
+      '/api/disc-menus/menu-1/presentations/2'
+    )
+  })
+
+  it('holds a still presentation at its end even when another one is ready', async () => {
+    serve(menuSession({ presentations: [presentation(1, 'still'), presentation(2, 'loop')] }))
+    renderMenu()
+    await flush()
+    const still = video().getAttribute('src')
+
+    expect(video().loop).toBe(false)
+
+    fireEvent.ended(video())
+    await flush()
+
+    expect(video().getAttribute('src')).toBe(still)
+  })
+
+  it('switches to the new first presentation when the list restarts', async () => {
+    serve(menuSession({ presentations: [presentation(1, 'once'), presentation(2, 'loop')] }))
+    renderMenu()
+    await flush()
+    fireEvent.ended(video())
+    await flush()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/2')
+
+    server = menuSession({
+      revision: 2,
+      presentations: [presentation(7, 'once'), presentation(8, 'loop')]
+    })
+    await nextPoll()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/7')
+  })
+
+  it('draws the overlay only while its presentation is shown', async () => {
+    serve(menuSession({
+      presentations: [presentation(1, 'once'), presentation(2, 'loop')],
+      overlay: overlay({ presentation: 2 })
+    }))
+    renderMenu()
+    await flush()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/1')
+    expect(highlight()).toBeNull()
+
+    fireEvent.ended(video())
+    await flush()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/2')
+    expect(shownSource(highlight())).toBe('/api/disc-menus/menu-1/overlays/1')
+  })
+
+  it('keeps the previous presentation highlight off the next presentation while its own image loads', async () => {
+    serve(menuSession({ overlay: overlay() }))
+    renderMenu()
+    await flush()
+
+    expect(shownSource(highlight())).toBe('/api/disc-menus/menu-1/overlays/1')
+
+    const release = hold('/api/disc-menus/menu-1/overlays/2')
+    server = menuSession({
+      revision: 2,
+      presentations: [presentation(2, 'loop')],
+      overlay: overlay({ revision: 2, presentation: 2 })
+    })
+    await nextPoll()
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/2')
+    expect(highlight()).toBeNull()
+
+    release()
+    await flush()
+
+    expect(shownSource(highlight())).toBe('/api/disc-menus/menu-1/overlays/2')
+  })
+
+  it('starts muted when autoplay with sound is refused and offers Unmute', async () => {
+    play.mockRejectedValueOnce(new DOMException('Autoplay refused', 'NotAllowedError'))
+    serve(menuSession())
+    renderMenu()
+    await flush()
+
+    expect(video().muted).toBe(true)
+    expect(play).toHaveBeenCalledTimes(2)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute' }))
+
+    expect(video().muted).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Unmute' })).toBeNull()
+  })
+})
+
+describe('DiscMenuOverlay input', () => {
+  it('sends keys in order, one at a time, and refreshes after each answer', async () => {
+    const answers: ((reply: Reply) => void)[] = []
+    serve(menuSession())
+    api.onPost(INPUT_PATH).reply(() => {
+      const answer = deferred()
+      answers.push(answer.resolve)
+
+      return answer.reply
+    })
+    renderMenu()
+    await flush()
+    const target = document.activeElement ?? document.body
+
+    fireEvent.keyDown(target, { key: 'ArrowDown' })
+    fireEvent.keyDown(target, { key: 'ArrowRight' })
+    fireEvent.keyDown(target, { key: ' ' })
+    await flush()
+
+    expect(sentInputs()).toEqual([{ kind: 'key', key: 'down' }])
+
+    const reads = sessionReads()
+    answers[0]([202, { data: menuSession({ revision: 2 }) }])
+    await flush()
+
+    expect(sessionReads()).toBe(reads + 1)
+    expect(sentInputs()).toHaveLength(2)
+
+    answers[1]([202, { data: menuSession({ revision: 3 }) }])
+    await flush()
+    answers[2]([202, { data: menuSession({ revision: 4 }) }])
+    await flush()
+
+    expect(sentInputs()).toEqual([
+      { kind: 'key', key: 'down' },
+      { kind: 'key', key: 'right' },
+      { kind: 'key', key: 'enter' }
+    ])
+  })
+
+  it('leaves Enter and Space to a focused button while arrows still reach the disc', async () => {
+    serve(menuSession())
+    renderMenu()
+    await flush()
+    const close = screen.getByRole('button', { name: 'Close disc menu' })
+
+    fireEvent.keyDown(close, { key: 'Enter' })
+    fireEvent.keyDown(close, { key: ' ' })
+    fireEvent.keyDown(close, { key: 'ArrowLeft' })
+    await flush()
+
+    expect(sentInputs()).toEqual([{ kind: 'key', key: 'left' }])
+  })
+
+  it('sends the on-screen direction and select controls', async () => {
+    serve(menuSession())
+    renderMenu()
+    await flush()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Up', hidden: true }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Select', hidden: true }))
+    await flush()
+
+    expect(sentInputs()).toEqual([
+      { kind: 'key', key: 'up' },
+      { kind: 'key', key: 'enter' }
+    ])
+  })
+
+  it('ignores input while the menu is not accepting it', async () => {
+    serve(menuSession({ status: 'preparing', overlay: overlay() }))
+    renderMenu()
+    await flush()
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter' })
+    const frame = frameAt(10, 20, 360, 240)
+    fireEvent.pointerMove(frame, { clientX: 260, clientY: 95 })
+    fireEvent.click(frame, { clientX: 260, clientY: 95 })
+    await flush()
+
+    expect(sentInputs()).toEqual([])
+    expect(screen.getByRole('button', { name: 'Up', hidden: true })).toBeDisabled()
+  })
+
+  it('selects buttons under the pointer in coded frame coordinates once per button and activates on click', async () => {
+    serve(menuSession({ overlay: overlay() }))
+    renderMenu()
+    await flush()
+    const frame = frameAt(10, 20, 360, 240)
+
+    fireEvent.pointerMove(frame, { clientX: 110, clientY: 95 })
+    await flush()
+
+    expect(sentInputs()).toEqual([])
+
+    fireEvent.pointerMove(frame, { clientX: 260, clientY: 95 })
+    fireEvent.pointerMove(frame, { clientX: 270, clientY: 100 })
+    await flush()
+
+    expect(sentInputs()).toEqual([{ kind: 'pointer', x: 500, y: 150 }])
+
+    fireEvent.click(frame, { clientX: 270, clientY: 100 })
+    await flush()
+
+    expect(sentInputs()).toEqual([
+      { kind: 'pointer', x: 500, y: 150 },
+      { kind: 'activate', x: 520, y: 160 }
+    ])
+  })
+})
+
+describe('DiscMenuOverlay failures', () => {
+  it.each([
+    [404, {}, 'This disc backup could not be found. Return to the movie and try again.'],
+    [
+      409,
+      { error: { code: 'disc_menu_unavailable', message: 'This disc has no menu.' } },
+      'This disc has no menu.'
+    ],
+    [409, {}, 'The disc menu is not available for this source.'],
+    [503, {}, 'The server has no room to open a disc menu right now. Try again in a few minutes.']
+  ])('explains a %i create answer and offers Play', async (status, body, message) => {
+    const onPlayFeature = vi.fn()
+    api.onPost('/api/disc-menus').reply(status, body)
+    const { onClose } = renderMenu({ onPlayFeature })
+    await flush()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onPlayFeature).toHaveBeenCalledTimes(1)
+    expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(onPlayFeature.mock.invocationCallOrder[0])
+    expect(deletes()).toBe(0)
+  })
+
+  it('offers only Close when the page has no feature to play', async () => {
+    api.onPost('/api/disc-menus').reply(503)
+    const { onClose } = renderMenu()
+    await flush()
+
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a failed session with its error, stops polling and releases it', async () => {
+    serve(menuSession())
+    renderMenu({ onPlayFeature: vi.fn() })
+    await flush()
+
+    server = menuSession({
+      status: 'failed',
+      revision: 2,
+      error: 'The menu runtime stopped. Play the movie instead.'
+    })
+    await nextPoll()
+    const reads = sessionReads()
+    await nextPoll()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The menu runtime stopped. Play the movie instead.')
+    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument()
+    expect(sessionReads()).toBe(reads)
+    expect(deletes()).toBe(1)
+  })
+})
