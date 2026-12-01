@@ -3,6 +3,8 @@
 ## Resume here
 
 Choose work from the [retained plans](docs/plans/) and the open items below.
+The [disc playback checkpoint](#disc-playback-checkpoint-2026-12-01) records
+where to resume the first interactive DVD preview.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -23,6 +25,35 @@ adapter. VLC trials supply comparison captures. The built worker's package
 inventory contained no VLC or libVLC packages. The Baander developer reviews
 menu artwork, highlights and navigation in the browser preview before release.
 [Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+### Disc playback checkpoint (2026-12-01)
+
+The disc changes through `cd5330d92` cover metadata scanning, native DVD and
+BD-J fixture checks, and the FFmpeg changes for DVD and Blu-ray title input.
+An isolated FFmpeg 8.1 build passed the DVD chapter seek and short Blu-ray
+playlist checks. The full codec image build was stopped while compiling its
+dependencies, before the image was exported. [FFmpeg image](docker/ffmpeg/Dockerfile) ·
+[Native fixture checks](tests/Fixtures/DiscMenus/native/README.md)
+
+1. Restart the local FFmpeg image build. Verify the DVD demuxer and Blu-ray
+   input protocol in the new image, run the selected-title fixture check, and
+   use that image to qualify playback in the worker.
+   [Disc capabilities](docker/ffmpeg/disc/expected-capabilities.txt) ·
+   [Selected-title fixture](tests/Fixtures/DiscMenus/bluray/README.md)
+2. Continue U3 by binding disc titles to stable Catalog Videos. Verify that Play
+   starts the selected title and that seeking uses its disc chapter timeline.
+   [Title binding and playback](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md#u3-bind-playable-disc-titles-and-stream-the-selected-title)
+3. Make the first interactive Movie Details preview a DVD. Compose the original
+   menu and highlights, route input through the private menu session, and play
+   the chosen scene with synchronized audio. Use Harry Potter Disc 1 for the
+   developer's browser review of the scene menu and chapter 17. Keep HDMV and
+   BD-J in scope for the rest of the feature and VLC in the comparison fixtures.
+   [Menu sessions and player integration](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md#u4-admit-and-control-private-menu-sessions)
+
+```sh
+docker -H unix:///var/run/docker.sock buildx build --load --progress plain \
+  --file docker/ffmpeg/Dockerfile --tag baander-ffmpeg:disc-title-check .
+```
 
 Movie scans discover ISO candidates and group structurally recognized `VIDEO_TS`
 and `BDMV` folders into one candidate each. Recognition checks disc headers and
