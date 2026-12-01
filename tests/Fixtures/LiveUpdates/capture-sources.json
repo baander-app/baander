@@ -469,6 +469,20 @@
     },
     {
       "parent": "users",
+      "child": "disc_menu_sessions",
+      "foreign_key": "owner_user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "videos",
+      "child": "disc_menu_sessions",
+      "foreign_key": "video_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
       "child": "eq_device_profiles",
       "foreign_key": "user_id",
       "action": "CASCADE",
@@ -1278,6 +1292,12 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/VideoDiscTitleEntity.php",
       "classification": "excluded",
       "reason": "Bindings from disc titles to Videos change only during disc ingest, which also writes the Video and placement rows that publish the visible change."
+    },
+    {
+      "table": "disc_menu_sessions",
+      "mapping": "src/Transcode/Infrastructure/Doctrine/Entity/DiscMenuSessionEntity.php",
+      "classification": "excluded",
+      "reason": "A private disc menu session is read only by its owner's player, which polls it, and by the media worker that holds its claim."
     },
     {
       "table": "eq_profile_recoveries",

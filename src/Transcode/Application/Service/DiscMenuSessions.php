@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Application\Service;
+
+use App\Catalog\Application\Port\DiscTitleVideoLookupInterface;
+use App\Shared\Application\Exception\ConflictException;
+use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
+use App\Transcode\Application\Port\DiscMenuFilesInterface;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\PlaybackAccessInterface;
+use App\Transcode\Application\Port\TranscodePublicViewInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+
+/**
+ * A member's private disc menu sessions. Opening one checks the viewer's playback access and the
+ * disc's menu support before any session or capacity is taken; every later call answers only the
+ * session's owner, and another owner's session looks like an unknown one.
+ */
+final readonly class DiscMenuSessions
+{
+    public function __construct(
+        private DiscMenuSessionStoreInterface $store,
+        private DiscMenuFilesInterface $files,
+        private DiscTitleVideoLookupInterface $titles,
+        private PlaybackAccessInterface $access,
+        private TranscodePublicViewInterface $publicView,
+    ) {
+    }
+
+    /**
+     * @throws NotFoundException when the video is unknown or the viewer may not play it
+     * @throws ConflictException when the video is no disc title or its disc has no supported menu
+     */
+    public function open(Uuid $ownerId, PublicId $videoPublicId): DiscMenuSessionView
+    {
+        $videoId = $this->publicView->videoId($videoPublicId) ?? throw self::videoNotFound();
+        try {
+            $this->access->assertAccess($videoId);
+        } catch (AccessDeniedException) {
+            throw self::videoNotFound();
+        }
+        $source = $this->titles->discSourceForVideo($videoPublicId)
+            ?? throw new ConflictException('This video does not come from a disc backup with a menu.', ['reason' => 'disc_menu_unavailable']);
+        if ($source->format !== DiscFormat::Dvd) {
+            throw new ConflictException('Menus of this disc format are not supported yet.', ['reason' => 'disc_menu_unsupported']);
+        }
+
+        return $this->store->open(new Uuid(), $ownerId, $videoPublicId);
+    }
+
+    /** @throws NotFoundException for an unknown or another owner's session */
+    public function read(Uuid $sessionId, Uuid $ownerId): DiscMenuSessionView
+    {
+        return $this->store->read($sessionId, $ownerId) ?? throw self::sessionNotFound();
+    }
+
+    /**
+     * @throws NotFoundException for an unknown or another owner's session
+     * @throws ConflictException when the session is not showing a menu
+     */
+    public function input(Uuid $sessionId, Uuid $ownerId, DiscMenuControl $control): DiscMenuSessionView
+    {
+        return $this->store->queueInput($sessionId, $ownerId, $control->command) ?? throw self::sessionNotFound();
+    }
+
+    public function close(Uuid $sessionId, Uuid $ownerId): void
+    {
+        $this->store->close($sessionId, $ownerId);
+    }
+
+    /**
+     * Where the presentation's video is or will be written.
+     *
+     * @throws NotFoundException for an unknown or another owner's session
+     */
+    public function presentationPath(Uuid $sessionId, Uuid $ownerId, int $sequence): string
+    {
+        $this->read($sessionId, $ownerId);
+
+        return $this->files->presentationPath($sessionId, $sequence);
+    }
+
+    /**
+     * Where the overlay image of the revision is or will be written.
+     *
+     * @throws NotFoundException for an unknown or another owner's session
+     */
+    public function overlayPath(Uuid $sessionId, Uuid $ownerId, int $revision): string
+    {
+        $this->read($sessionId, $ownerId);
+
+        return $this->files->overlayPath($sessionId, $revision);
+    }
+
+    private static function videoNotFound(): NotFoundException
+    {
+        return new NotFoundException('Video not found.');
+    }
+
+    private static function sessionNotFound(): NotFoundException
+    {
+        return new NotFoundException('Disc menu session not found.');
+    }
+}
