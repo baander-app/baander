@@ -170,7 +170,7 @@ export function MovieMetadata({ movie }: MovieMetadataProps) {
                 {movie.videos.map((video, idx: number) => (
                   <VersionRow key={video.publicId ?? idx}>
                     <VersionLabel>Version {idx + 1}</VersionLabel>
-                    <VersionValue>{video.width}\u00d7{video.height}</VersionValue>
+                    <VersionValue>{`${video.width} × ${video.height}`}</VersionValue>
                     {video.duration && (
                       <VersionDuration>
                         {Math.floor(video.duration / 60)}:{String(Math.floor(video.duration % 60)).padStart(2, '0')}
