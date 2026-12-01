@@ -332,7 +332,7 @@ deptrac:
     - name: 'Catalog Video Contract'
       collectors:
         - type: classLike
-          value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort|DiscTitleVideoLookupInterface|DiscTitleSource)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
+          value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
 
     - name: 'Catalog Video Refresh Contract'
       collectors:
@@ -392,7 +392,7 @@ deptrac:
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\VideoMatchRefreshInterface$'
             - type: classLike
-              value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort|DiscTitleVideoLookupInterface|DiscTitleSource)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
+              value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\SongAvailabilityPortInterface$'
             - type: classLike
