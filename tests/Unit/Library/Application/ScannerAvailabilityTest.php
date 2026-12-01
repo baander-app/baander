@@ -14,6 +14,7 @@ use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Clock\MockClock;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
@@ -49,12 +50,22 @@ final class ScannerAvailabilityTest extends TestCase
         $transaction = new PassThroughTransaction();
         $backups = $this->createMock(DiscBackupObservationPortInterface::class);
         $backups->expects($discFound ? self::never() : self::once())->method('hasPresent')->with($library->getId())->willReturn(true);
-        $backups->expects(self::once())->method('reconcile')->with($library->getId(), $candidates)
+        $probe = $this->createMock(DiscProbePortInterface::class);
+        $metadata = ['format' => 'dvd', 'titles' => []];
+        $probe->expects($discFound ? self::once() : self::never())->method('probe')
+            ->with('/media', $disc->relativePath, null)
+            ->willReturnCallback(static function () use ($metadata, $transaction): array {
+                self::assertFalse($transaction->active);
+
+                return $metadata;
+            });
+        $backups->expects(self::once())->method('reconcile')
+            ->with($library->getId(), $candidates, $discFound ? [$disc->relativePath => $metadata] : [])
             ->willReturnCallback(static function () use ($transaction): void {
                 self::assertTrue($transaction->active);
             });
 
-        $result = new MovieScanner($directory, $index, new NullLogger(), new CancelAtCheckpoint(), $transaction, $backups)
+        $result = new MovieScanner($directory, $index, new NullLogger(), new CancelAtCheckpoint(), $transaction, $backups, $probe)
             ->scan($library);
 
         self::assertSame(0, $result->filesProcessed);
@@ -339,7 +350,15 @@ final class ScannerAvailabilityTest extends TestCase
 
         return $scannerClass === MusicScanner::class
             ? new MusicScanner($directory, $index, $logger, $cancellation, $transaction)
-            : new MovieScanner($directory, $index, $logger, $cancellation, $transaction, $this->createStub(DiscBackupObservationPortInterface::class));
+            : new MovieScanner(
+                $directory,
+                $index,
+                $logger,
+                $cancellation,
+                $transaction,
+                $this->createStub(DiscBackupObservationPortInterface::class),
+                $this->createStub(DiscProbePortInterface::class),
+            );
     }
 
     private function library(LibraryType $type): Library

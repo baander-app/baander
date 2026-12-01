@@ -43,9 +43,10 @@ final class ProcessExecutor
      *
      * @param string|list<string> $command
      * @param null|callable(): bool $continue
+     * @param array<string, string>|null $localEnvironment replaces the inherited environment for local commands
      * @return array{code: int, output: string, error: string}
      */
-    public static function exec(string|array $command, int $timeoutSeconds = 300, ?callable $continue = null): array
+    public static function exec(string|array $command, int $timeoutSeconds = 300, ?callable $continue = null, ?array $localEnvironment = null): array
     {
         if (self::$nativeExecution !== null) {
             if (!is_array($command)) {
@@ -56,7 +57,7 @@ final class ProcessExecutor
         if (self::$nativeRequired) {
             throw new RuntimeException('The worker native execution client is unavailable.');
         }
-        return self::execWithProcOpen($command, $timeoutSeconds, $continue);
+        return self::execWithProcOpen($command, $timeoutSeconds, $continue, $localEnvironment);
     }
 
     /**
@@ -115,9 +116,10 @@ final class ProcessExecutor
 
     /**
      * @param string|list<string> $command
+     * @param array<string, string>|null $environment
      * @return array{code: int, output: string, error: string}
      */
-    private static function execWithProcOpen(string|array $command, int $timeoutSeconds, ?callable $continue): array
+    private static function execWithProcOpen(string|array $command, int $timeoutSeconds, ?callable $continue, ?array $environment): array
     {
         $descriptors = [
             0 => ['pipe', 'r'],
@@ -125,7 +127,7 @@ final class ProcessExecutor
             2 => ['pipe', 'w'],
         ];
 
-        $process = proc_open($command, $descriptors, $pipes);
+        $process = proc_open($command, $descriptors, $pipes, env_vars: $environment);
 
         if ($process === false) {
             throw new RuntimeException('Failed to start media process.');
@@ -161,7 +163,7 @@ final class ProcessExecutor
                 if ((hrtime(true) - $startTime) >= $timeoutSeconds * 1_000_000_000) {
                     proc_terminate($process, 9);
 
-                    throw new RuntimeException(sprintf('Media process timed out after %d seconds.', $timeoutSeconds));
+                    throw new LocalProcessTimeoutException(sprintf('Media process timed out after %d seconds.', $timeoutSeconds));
                 }
 
                 $read = [$pipes[1], $pipes[2]];

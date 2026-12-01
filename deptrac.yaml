@@ -941,6 +941,11 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
 
+    - name: 'Transcode Disc Probe Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
+
     - name: 'Transcode Timeline Preview Contract'
       collectors:
         - type: classLike
@@ -979,6 +984,8 @@ deptrac:
               value: '^App\\Transcode\\Application\\(Port\\(MediaExecutionPolicyInterface|CompletedVideoArtifactPort|CompletedVideoDeliveryPort|CopyPresentationPortInterface|StreamAuthPortInterface)|DTO\\(MediaOperation|MediaTrack|CompletedVideoArtifact|CopyPresentation|CopyPresentationInput)|Exception\\MediaEncodingProhibitedException)$'
             - type: classLike
               value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
+            - type: classLike
+              value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
 
     - name: 'Transcode Infrastructure'
       collectors:
@@ -1773,6 +1780,7 @@ deptrac:
       - 'Shared Application'
     'Library Application':
       - 'Library Intro Settings Contract'
+      - 'Transcode Disc Probe Contract'
       - Core
       - 'Library Type Contract'
       - 'Auth User Identifier Contract'
@@ -2127,6 +2135,7 @@ deptrac:
       - Core
       - 'Transcode Domain'
       - 'Shared Domain'
+    'Transcode Disc Probe Contract': []
     'Transcode Domain':
       - Core
       - 'Shared Domain'
@@ -2152,6 +2161,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Transcode Infrastructure':
+      - 'Transcode Disc Probe Contract'
       - 'Library Media Files Contract'
       - 'Library Read Scope Contract'
       - 'Transcode Credit Frames Contract'

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Application;
 
 use App\Library\Application\DTO\DiscCandidate;
+use App\Library\Application\DTO\DiscCandidateKind;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
@@ -16,6 +17,7 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use Closure;
 use Psr\Log\LoggerInterface;
 
@@ -28,6 +30,7 @@ final class MovieScanner
         private readonly JobCancellationCheckpointInterface $cancellation,
         private readonly TransactionPortInterface $transaction,
         private readonly DiscBackupObservationPortInterface $discBackups,
+        private readonly DiscProbePortInterface $discProbe,
     ) {
     }
 
@@ -72,7 +75,7 @@ final class MovieScanner
             'library' => $library->getSlug()->toString(),
             'type' => $library->getType()->value,
             'discovered' => $filesDiscovered,
-            'disc_candidates_awaiting_probe' => count($discCandidates),
+            'disc_candidates' => count($discCandidates),
         ]);
 
         // Full rescans still reconcile every previously indexed path.
@@ -158,10 +161,32 @@ final class MovieScanner
         }
 
         if ($isMovieLibrary && ($discCandidates !== [] || $this->discBackups->hasPresent($library->getId()))) {
+            $metadata = [];
+            foreach ($discCandidates as $candidate) {
+                $this->cancellation->check();
+                $lease?->renew();
+                $probe = $this->discProbe->probe(
+                    $library->getPath()->toString(),
+                    $candidate->relativePath,
+                    match ($candidate->kind) {
+                        DiscCandidateKind::DvdFolder => 'dvd',
+                        DiscCandidateKind::BlurayFolder => 'bluray',
+                        DiscCandidateKind::IsoImage => null,
+                    },
+                );
+                if ($probe === null) {
+                    $this->logger->warning('Unable to inspect disc backup', [
+                        'library' => $library->getSlug()->toString(),
+                        'relative_path' => $candidate->relativePath,
+                    ]);
+                    continue;
+                }
+                $metadata[$candidate->relativePath] = $probe;
+            }
             $this->cancellation->check();
-            $this->transaction->run(function () use ($library, $discCandidates, $lease): void {
+            $this->transaction->run(function () use ($library, $discCandidates, $metadata, $lease): void {
                 $lease?->guardWrite();
-                $this->discBackups->reconcile($library->getId(), $discCandidates);
+                $this->discBackups->reconcile($library->getId(), $discCandidates, $metadata);
             });
         }
 

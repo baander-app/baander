@@ -11,6 +11,7 @@ use App\Library\Application\LibraryDiscovery;
 use App\Library\Application\LibraryProvisioner;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
@@ -127,6 +128,7 @@ final class LibraryProvisionerTest extends TestCase
             new CancelAtCheckpoint(),
             new PassThroughTransaction(),
             $this->createStub(DiscBackupObservationPortInterface::class),
+            $this->createStub(DiscProbePortInterface::class),
         );
         $events = $this->createStub(EventDispatcherInterface::class);
         $events->method('dispatch')->willReturnArgument(0);

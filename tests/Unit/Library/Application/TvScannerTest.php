@@ -8,6 +8,7 @@ use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Application\TvScanner;
@@ -102,6 +103,7 @@ final class TvScannerTest extends TestCase
             new CancelAtCheckpoint(),
             new PassThroughTransaction(),
             $this->createStub(DiscBackupObservationPortInterface::class),
+            $this->createStub(DiscProbePortInterface::class),
         );
         $music = new MusicScanner($directory, $musicIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction());
 
@@ -155,6 +157,7 @@ final class TvScannerTest extends TestCase
             new CancelAtCheckpoint(),
             $transaction ?? new PassThroughTransaction(),
             $this->createStub(DiscBackupObservationPortInterface::class),
+            $this->createStub(DiscProbePortInterface::class),
         ));
     }
 

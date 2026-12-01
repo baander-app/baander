@@ -14,8 +14,10 @@ interface DiscBackupObservationPortInterface
     /**
      * Reconciles a completed scan inside its lease-guarded transaction.
      * Presence records discovery and requires a separate content probe for playback.
+     * Metadata is retained only for paths confirmed by this scan.
      *
      * @param list<DiscCandidate> $candidates
+     * @param array<string, array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>}>}> $probeMetadataByPath
      */
-    public function reconcile(Uuid $libraryId, array $candidates): void;
+    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): void;
 }

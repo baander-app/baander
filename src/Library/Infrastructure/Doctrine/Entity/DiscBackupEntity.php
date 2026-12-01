@@ -31,6 +31,10 @@ class DiscBackupEntity
 
         #[ORM\Column(type: 'boolean', options: ['default' => true])]
         private bool $observedPresent = true,
+
+        /** @var array<string, mixed>|null */
+        #[ORM\Column(type: 'jsonb', nullable: true)]
+        private ?array $probeMetadata = null,
     ) {
     }
 
@@ -39,9 +43,11 @@ class DiscBackupEntity
         return $this->relativePath;
     }
 
-    public function observe(?DiscCandidateKind $kind): void
+    /** @param array<string, mixed>|null $probeMetadata */
+    public function observe(?DiscCandidateKind $kind, ?array $probeMetadata = null): void
     {
         $this->observedPresent = $kind !== null;
+        $this->probeMetadata = $kind === null ? null : $probeMetadata;
         if ($kind !== null) {
             $this->candidateKind = $kind;
         }

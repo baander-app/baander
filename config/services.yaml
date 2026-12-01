@@ -1362,6 +1362,9 @@ services:
     App\Transcode\Application\Port\VideoProbePortInterface:
         alias: App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter
 
+    App\Transcode\Application\Port\DiscProbePortInterface:
+        alias: App\Transcode\Infrastructure\Disc\NativeDiscProbe
+
     App\Metadata\Application\Port\VideoMetadataPortInterface:
         alias: App\Metadata\Infrastructure\Video\VideoMetadataProviders
 

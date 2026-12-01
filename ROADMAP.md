@@ -18,10 +18,10 @@ records and suite counts.
 
 ## Disc backup streaming and menus
 
-Movie scans report ISO candidates awaiting content inspection and group structurally
-recognized `VIDEO_TS` and `BDMV` folders into one candidate each. Recognition checks
-disc headers and related members inside the selected backup. The movie scan sends
-ordinary media through the existing file import. [Plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md) ·
+Movie scans discover ISO candidates and group structurally recognized `VIDEO_TS`
+and `BDMV` folders into one candidate each. Recognition checks disc headers and
+related members inside the selected backup. The movie scan sends ordinary media
+through the existing file import. [Plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md) ·
 [Scanner tests](tests/Unit/Library/Infrastructure/Scanner/DirectoryScannerTest.php)
 
 The discovery checkpoint passed 443 unit tests with 1,390 assertions, two console
@@ -31,14 +31,32 @@ in disposable CI containers. Targeted PHPStan and import formatting passed.
 [Observation tests](tests/Integration/Library/LibraryDiscoveryObservationTest.php)
 
 Completed movie scans now write each disc candidate to `library_disc_backups`.
-The observation keeps its UUID when the backup disappears and returns. Its presence
-records discovery, pending content probing and binding to a playable title. The
-discovery and existing movie ingest suite passed 445 tests with 1,403 assertions.
+The observation keeps its UUID when the backup disappears and returns. The
+discovery checkpoint and existing movie ingest suite passed 445 tests with
+1,403 assertions.
 The PostgreSQL persistence, schema, naming and migration checks passed 31 tests
 with 538 assertions. The movie and TV scan integration checks passed 61 tests
 with 1,115 assertions. [Scan integration](src/Library/Application/MovieScanner.php) ·
 [Persistence checks](tests/Integration/Library/DiscBackupObservationTest.php) ·
 [Movie scan checks](tests/Integration/VideoLibraryScanAvailabilityTest.php)
+
+Movie scans now run the native reader before the observation transaction and
+store confirmed title and chapter metadata with the backup. A scan clears the
+metadata when it cannot confirm the source. The I/O worker starts the reader
+with a fresh environment. The reader pins one library-relative backup and
+confines its filesystem reads before opening disc metadata. The application
+image builds the helper against libdvdread 6.1.3 and libbluray 1.3.4 and runs its
+arithmetic and confinement checks. The built worker produced matching PHP
+metadata for the DVD, HDMV, BD-J and pop-up folders and their ISOs in a read-only
+container with no network. The CI image passed 459 tests with 1,450
+assertions for library scanning, probe parsing and process execution.
+The packaged helper also passed 61 scan integration tests with 1,115
+assertions. PostgreSQL 18.7 passed 31 persistence and migration tests with
+549 assertions.
+Targeted PHPStan, import formatting, Deptrac and Symfony container lint passed.
+[Movie scan](src/Library/Application/MovieScanner.php) ·
+[Probe confinement](packages/baander-disc-runtime/README.md) ·
+[Metadata persistence checks](tests/Integration/Library/DiscBackupObservationTest.php)
 
 Synthetic runtime trials selected an authored DVD title from both a folder and an
 ISO in Chromium. A local DVD trial also carried audible audio with the selected
@@ -118,14 +136,20 @@ its highlight over a black background in both VLC's native output and Chromium.
 That return path and the track selection still need verification in Baander.
 [Acceptance plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
 
-Open work includes running the probe on observed backups, binding disc titles to
-Catalog Videos, production browser transport with synchronized audio, worker
-session containment and ownership, and movie page playback. The FFmpeg 8.1
-binary in `baander-worker:u37` rejected both `-h demuxer=dvdvideo` and
-`-h protocol=bluray`. Selected-title playback still needs a qualified disc input
-in the worker. Two containers can read the same generated fixture through their
-separate read-only mounts. Parallel Chromium probes can still stall before the
-initial menu or highlight appears.
+In an isolated FFmpeg 8.1 build with DVD input enabled, seeking to the native
+chapter 17 start at 3,819.673333 seconds on Harry Potter Disc 1 produced the same
+first frame as explicitly opening chapter 17. DVD folder and ISO inputs also
+produced the same decoded chapter 2 frame from the synthetic disc. FFmpeg's
+Blu-ray protocol rejected the short fixture's explicitly selected playlist
+because automatic playlist discovery requires a playlist of at least 180 seconds.
+
+Open work includes binding disc titles to Catalog Videos, selected-title playback
+in the production worker, synchronized browser audio and video, menu session
+ownership, and the Movie Details controls. The FFmpeg 8.1 binary in
+`baander-worker:u37` rejected both `-h demuxer=dvdvideo` and `-h protocol=bluray`.
+Two containers can read the same generated fixture through separate read-only
+mounts. Parallel Chromium probes can still stall before the initial menu or
+highlight appears.
 [Worker image](Dockerfile) · [FFmpeg capability checks](docker/ffmpeg/expected-capabilities.txt)
 
 Movie Details now offers a version menu when the movie has multiple available

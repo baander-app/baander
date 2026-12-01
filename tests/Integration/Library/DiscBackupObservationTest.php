@@ -76,8 +76,88 @@ final class DiscBackupObservationTest extends TestCase
             new DiscCandidate('/media/movies/VIDEO_TS', 'VIDEO_TS', DiscCandidateKind::DvdFolder),
         ]);
         $this->assertSchemaComparisonIsClean(['library_disc_backups']);
+        self::assertSame('jsonb', $this->manager->getConnection()->fetchOne(
+            "SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'library_disc_backups' AND column_name = 'probe_metadata'",
+        ));
         $this->manager->getConnection()->executeStatement('DELETE FROM libraries WHERE id = ?', [$library->toString()]);
         self::assertSame([], $this->observations($library));
+    }
+
+    public function testConfirmedMetadataIsReplacedAndClearedWhenTheNextScanCannotConfirmIt(): void
+    {
+        $library = $this->createLibrary();
+        $other = $this->createLibrary();
+        $candidate = new DiscCandidate('/media/movies/Disc 1.iso', 'Disc 1.iso', DiscCandidateKind::IsoImage);
+        $repository = new DiscBackupObservation($this->manager);
+        $metadata = $this->metadata();
+
+        $repository->reconcile($library, [$candidate], [$candidate->relativePath => $metadata]);
+        $repository->reconcile($other, [$candidate], [$candidate->relativePath => $metadata]);
+        $original = $this->observations($library);
+        self::assertEquals($metadata, $this->storedMetadata($library));
+
+        $replacement = $metadata;
+        $replacement['titles'][0]['duration'] = 1.75;
+        $replacement['titles'][0]['chapters'][0]['end'] = 1.75;
+        $repository->reconcile($library, [$candidate], [$candidate->relativePath => $replacement]);
+        self::assertEquals($replacement, $this->storedMetadata($library));
+        self::assertSame($original, $this->observations($library));
+
+        $repository->reconcile($library, [$candidate]);
+        self::assertNull($this->storedMetadata($library));
+        self::assertSame($original, $this->observations($library));
+        self::assertEquals($metadata, $this->storedMetadata($other));
+    }
+
+    public function testMissingBackupClearsItsMetadataAndRollbackRestoresTheInspectedObservation(): void
+    {
+        $library = $this->createLibrary();
+        $candidate = new DiscCandidate('/media/movies/Disc 1.iso', 'Disc 1.iso', DiscCandidateKind::IsoImage);
+        $repository = new DiscBackupObservation($this->manager);
+        $metadata = $this->metadata();
+        $repository->reconcile($library, [$candidate], [$candidate->relativePath => $metadata]);
+        $original = $this->observations($library);
+        $connection = $this->manager->getConnection();
+        $connection->createSavepoint('disc_metadata');
+
+        $repository->reconcile($library, []);
+        self::assertNull($this->storedMetadata($library));
+        self::assertFalse($this->observations($library)[0]['observed_present']);
+
+        $connection->rollbackSavepoint('disc_metadata');
+        $this->manager->clear();
+        self::assertEquals($metadata, $this->storedMetadata($library));
+        self::assertSame($original, $this->observations($library));
+
+        $repository->reconcile($library, []);
+        $repository->reconcile($library, [$candidate]);
+        self::assertNull($this->storedMetadata($library));
+        self::assertSame($original, $this->observations($library));
+    }
+
+    /** @return array{format: 'dvd', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>}>} */
+    private function metadata(): array
+    {
+        return [
+            'format' => 'dvd',
+            'titles' => [[
+                'key' => 'dvd:title:1',
+                'number' => 1,
+                'duration' => 1.25,
+                'chapters' => [['number' => 1, 'start' => 0.125, 'end' => 1.25]],
+            ]],
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function storedMetadata(Uuid $libraryId): ?array
+    {
+        $stored = $this->manager->getConnection()->fetchOne(
+            'SELECT probe_metadata FROM library_disc_backups WHERE library_id = ?',
+            [$libraryId->toString()],
+        );
+
+        return $stored === null ? null : json_decode($stored, true, flags: JSON_THROW_ON_ERROR);
     }
 
     private function createLibrary(): Uuid

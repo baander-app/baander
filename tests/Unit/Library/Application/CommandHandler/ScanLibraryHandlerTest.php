@@ -13,6 +13,7 @@ use App\Library\Application\LibraryDiscovery;
 use App\Library\Domain\Event\LibraryDirectoryIndexed;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
@@ -271,6 +272,7 @@ final class ScanLibraryHandlerTest extends TestCase
             $cancellation,
             new PassThroughTransaction(),
             $this->createStub(DiscBackupObservationPortInterface::class),
+            $this->createStub(DiscProbePortInterface::class),
         );
 
         return new ScanLibraryHandler(

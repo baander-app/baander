@@ -9,6 +9,7 @@ use App\Library\Application\LibraryDiscovery;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Application\TvScanner;
@@ -78,6 +79,7 @@ final class TvLibraryScanTest extends TestCase
             $cancellation,
             $transaction,
             $this->createStub(DiscBackupObservationPortInterface::class),
+            $this->createStub(DiscProbePortInterface::class),
         );
         $this->discovery = new LibraryDiscovery(
             new MusicScanner($directory, $this->index, $logger, $cancellation, $transaction),

@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
-use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Shared\Infrastructure\Worker\OutputTail;
+use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
+use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use PHPUnit\Framework\TestCase;
 
 final class ProcessExecutorTest extends TestCase
@@ -104,6 +105,22 @@ final class ProcessExecutorTest extends TestCase
         } finally {
             unlink($pidFile);
         }
+    }
+
+    public function testLocalTimeoutHasADistinctException(): void
+    {
+        $this->expectException(LocalProcessTimeoutException::class);
+        ProcessExecutor::exec([PHP_BINARY, '-r', 'sleep(10);'], 1);
+    }
+
+    public function testLocalEnvironmentReplacesInheritedVariables(): void
+    {
+        $result = ProcessExecutor::exec(
+            [PHP_BINARY, '-r', 'echo json_encode(getenv());'],
+            localEnvironment: ['BAANDER_TEST_MARKER' => 'disc-probe'],
+        );
+
+        self::assertSame(['code' => 0, 'output' => '{"BAANDER_TEST_MARKER":"disc-probe"}', 'error' => ''], $result);
     }
 
     public function testLocalContinuationExceptionStillTerminatesTheChild(): void

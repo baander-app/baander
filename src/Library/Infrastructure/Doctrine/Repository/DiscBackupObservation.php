@@ -34,7 +34,7 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
             ->getOneOrNullResult() !== null;
     }
 
-    public function reconcile(Uuid $libraryId, array $candidates): void
+    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): void
     {
         if (!$this->entityManager->getConnection()->isTransactionActive()) {
             throw new LogicException('Disc observation reconciliation requires a transaction.');
@@ -64,7 +64,7 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
         foreach ($candidates as $candidate) {
             $path = $candidate->relativePath;
             $observation = $byPath[$path] ?? new DiscBackupEntity(new Uuid(), $library, $path, $candidate->kind);
-            $observation->observe($candidate->kind);
+            $observation->observe($candidate->kind, $probeMetadataByPath[$path] ?? null);
             $this->entityManager->persist($observation);
             $byPath[$path] = $observation;
             $present[$path] = true;

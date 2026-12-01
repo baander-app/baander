@@ -7,6 +7,7 @@ namespace App\Tests\Fixtures\Library;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\ValueObject\LibraryPath;
@@ -53,12 +54,19 @@ final class LibraryDiscoveryObservationRace
                 return false;
             }
 
-            public function reconcile(Uuid $libraryId, array $candidates): void
+            public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): void
             {
             }
         };
 
-        return new MovieScanner(...[...$arguments, $discBackups]);
+        $discProbe = new class implements DiscProbePortInterface {
+            public function probe(string $libraryRoot, string $relativePath, ?string $format): ?array
+            {
+                return null;
+            }
+        };
+
+        return new MovieScanner(...[...$arguments, $discBackups, $discProbe]);
     }
 
     /** @param array<string, mixed> $payload
