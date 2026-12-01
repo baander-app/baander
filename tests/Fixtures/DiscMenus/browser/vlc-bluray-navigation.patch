@@ -1,0 +1,89 @@
+--- a/modules/access/bluray.c
++++ b/modules/access/bluray.c
+@@ -1617,10 +1617,28 @@
+     return VLC_SUCCESS;
+ }
+
+-static int sendKeyEvent(demux_sys_t *p_sys, unsigned int key)
+-{
+-    if (bd_user_input(p_sys->bluray, -1, key) < 0)
++static void blurayHandleEvent(demux_t *p_demux, const BD_EVENT *e, bool b_delayed);
++
++static int sendKeyEvent(demux_t *p_demux, unsigned int key)
++{
++    demux_sys_t *p_sys = p_demux->p_sys;
++    int result = bd_user_input(p_sys->bluray, -1, key);
++    if (result < 0)
+         return VLC_EGENERIC;
++    if (!result)
++        return VLC_SUCCESS;
++
++    /* Execute HDMV commands while the previous playlist is draining. */
++    for (unsigned i = 0; i < 32; i++) {
++        BD_EVENT event = { 0 };
++        if (bd_read_ext(p_sys->bluray, NULL, 0, &event) < 0)
++            return VLC_EGENERIC;
++        if (event.event == BD_EVENT_NONE)
++            break;
++        if (event.event == BD_EVENT_PLAYLIST || event.event == BD_EVENT_SEEK)
++            p_sys->b_draining = false;
++        blurayHandleEvent(p_demux, &event, false);
++    }
+
+     return VLC_SUCCESS;
+ }
+@@ -2380,7 +2398,7 @@
+     {
+         int64_t *pi_time = va_arg(args, int64_t *);
+         if( p_demux->info.i_title < (int) p_sys->i_title &&
+-           (CURRENT_TITLE->i_flags & INPUT_TITLE_INTERACTIVE))
++           (CURRENT_TITLE->i_flags & INPUT_TITLE_INTERACTIVE) && p_sys->b_menu_open)
+                 return VLC_EGENERIC;
+         *pi_time = FROM_SCALE_NZ(bd_tell_time(p_sys->bluray));
+         return VLC_SUCCESS;
+@@ -2470,19 +2488,19 @@
+
+     case DEMUX_NAV_ACTIVATE:
+         if (p_sys->b_popup_available && !p_sys->b_menu_open) {
+-            return sendKeyEvent(p_sys, BD_VK_POPUP);
+-        }
+-        return sendKeyEvent(p_sys, BD_VK_ENTER);
++            return sendKeyEvent(p_demux, BD_VK_POPUP);
++        }
++        return sendKeyEvent(p_demux, BD_VK_ENTER);
+     case DEMUX_NAV_UP:
+-        return sendKeyEvent(p_sys, BD_VK_UP);
++        return sendKeyEvent(p_demux, BD_VK_UP);
+     case DEMUX_NAV_DOWN:
+-        return sendKeyEvent(p_sys, BD_VK_DOWN);
++        return sendKeyEvent(p_demux, BD_VK_DOWN);
+     case DEMUX_NAV_LEFT:
+-        return sendKeyEvent(p_sys, BD_VK_LEFT);
++        return sendKeyEvent(p_demux, BD_VK_LEFT);
+     case DEMUX_NAV_RIGHT:
+-        return sendKeyEvent(p_sys, BD_VK_RIGHT);
++        return sendKeyEvent(p_demux, BD_VK_RIGHT);
+     case DEMUX_NAV_POPUP:
+-        return sendKeyEvent(p_sys, BD_VK_POPUP);
++        return sendKeyEvent(p_demux, BD_VK_POPUP);
+     case DEMUX_NAV_MENU:
+         if (p_sys->b_menu) {
+             if (bd_menu_call(p_sys->bluray, -1) == 1) {
+@@ -2490,7 +2508,7 @@
+                 return VLC_SUCCESS;
+             }
+             msg_Err(p_demux, "Can't select Top Menu title");
+-            return sendKeyEvent(p_sys, BD_VK_POPUP);
++            return sendKeyEvent(p_demux, BD_VK_POPUP);
+         }
+         return VLC_EGENERIC;
+
+@@ -2801,6 +2819,8 @@
+         blurayRestartParser(p_demux, true, true);
+         notifyDiscontinuityToParser(p_sys);
+         es_out_Control(p_sys->p_out, ES_OUT_RESET_PCR);
++        p_demux->info.i_seekpoint = bd_get_current_chapter(p_sys->bluray);
++        p_demux->info.i_update |= INPUT_UPDATE_SEEKPOINT;
+         break;
+ #if BLURAY_VERSION >= BLURAY_VERSION_CODE(0,8,1)
+     case BD_EVENT_UO_MASK_CHANGED:

@@ -51,6 +51,15 @@ because the authoring tools write timestamps.
 
 The HDMV fixture has a 12-second test-pattern title, a colour-bars extra, chapters
 at 0, 4 and 8 seconds, German and English sine-tone audio, and English subtitles.
+A solid box on the main test pattern spans source coordinates (96, 72) to
+(288, 180). Its colour identifies the chapter: red before 4 seconds, green from
+4 to 8 seconds, and blue from 8 seconds onward. At a 640×360 capture, pixel
+(64, 42) falls inside the box. Sample that pixel to verify a scene change from
+decoded video independently of the player's reported chapter or time. The existing
+regular keyframes are preserved; a seek can first decode a preceding access point
+before the marker reaches the selected chapter's colour. These markers are encoded
+by `generate_media` and carried into the pop-up fixture. [Marker encoding](generate.py)
+
 The generator runs OpenBDAuth's navigation simulator for both television modes,
 checks that both titles are reachable, and verifies all three chapter targets and
 the language menu's audio and subtitle selections. `validate_hdmv` writes the

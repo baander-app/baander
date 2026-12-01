@@ -37,9 +37,19 @@ def generate_media(root):
         run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args)
 
     for name, pattern in (("main", "testsrc2"), ("bonus", "smptebars")):
+        marker = []
+        if name == "main":
+            marker = ["-vf", ",".join(
+                f"drawbox=x=96:y=72:w=192:h=108:color={color}:t=fill:enable='{when}'"
+                for color, when in (
+                    ("0xff0000", "lt(t,4)"),
+                    ("0x00ff00", "gte(t,4)*lt(t,8)"),
+                    ("0x0000ff", "gte(t,8)"),
+                )
+            )]
         ffmpeg(
             "-f", "lavfi", "-i", f"{pattern}=size=1920x1080:rate=24000/1001",
-            "-t", "12", "-c:v", "libx264", "-preset", "ultrafast",
+            "-t", "12", *marker, "-c:v", "libx264", "-preset", "ultrafast",
             "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p",
             "-x264-params", "keyint=24:min-keyint=1:bframes=0",
             "-f", "h264", media / f"{name}.264",

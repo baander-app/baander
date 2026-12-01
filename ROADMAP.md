@@ -40,10 +40,21 @@ from both representations using VLC 3.0.24, libbluray 1.5.0 and Java 17 with AWT
 Four native libbluray checks passed on freshly generated Blu-ray folders and ISOs.
 The HDMV menu selected title 2 and emitted identical transport bytes from the
 folder and ISO. FFmpeg decoded a frame from those bytes. The pop-up selected the
-second chapter and continued the feature in both representations. The VLC browser
-proof rendered the menus but timed out waiting for the selected title frame. Its
-ISO pop-up trial showed the chapter picker and stayed at chapter zero after activation.
+second chapter and continued the feature in both representations.
 [Native checks](scripts/test-disc-menu-runtime.sh)
+
+In stock VLC 3.0.24, libbluray queued the title command while VLC drained the
+menu playlist. Four folder and ISO runs measured 3.6–10.0 seconds before the
+command executed. The pop-up seek played the selected scene, while VLC kept
+reporting chapter and time zero. The proof image now polls libbluray for events
+after a navigation command and updates the chapter from libbluray on a seek.
+Chromium checks sample the rendered title and chapter markers alongside the
+reported playback state. All four serial checks passed on the patched
+release-worker-derived image. After activation, the selected title appeared in
+406 ms from ISO and 463 ms from folder. The pop-up reached the third chapter and
+reported 7–8 seconds across the runs. Stock VLC failed both ISO regression checks.
+[Browser checks](tests/Fixtures/DiscMenus/browser/README.md) ·
+[VLC patch](tests/Fixtures/DiscMenus/browser/vlc-bluray-navigation.patch)
 
 A disposable image derived from the release worker also rendered DVD and BD-J
 ISO menus in Chromium and started the selected titles. It used the Debian VLC
@@ -54,10 +65,12 @@ mounted ISO and reads from a neighboring fixture. Chromium still rendered the
 menu and played the selected title with the JVM temp directory inside the
 player's scratch directory.
 
-Open work includes HDMV title and scene transitions in the browser, content
-probing for ISO candidates, durable backup and title observations, worker session
-containment and ownership, and movie page playback. The Harry Potter
-scene-selection check needs the readable DVD edition for acceptance.
+Open work includes content probing for ISO candidates, durable backup and title
+observations, browser transport with synchronized audio, worker session containment
+and ownership, and movie page playback. Two containers can read the same generated
+fixture through their separate read-only mounts. Parallel Chromium probes can still
+stall before the initial menu or highlight appears. The Harry Potter scene-selection
+check needs the readable DVD edition for acceptance.
 
 ## Account preference consolidation
 
