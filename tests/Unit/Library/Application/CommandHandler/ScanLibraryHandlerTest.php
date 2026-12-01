@@ -11,6 +11,9 @@ use App\Library\Application\Exception\LibraryBusyException;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\LibraryDiscovery;
 use App\Library\Domain\Event\LibraryDirectoryIndexed;
+use App\Library\Domain\Event\LibraryDiscBackupObserved;
+use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Transcode\Application\Port\DiscProbePortInterface;
@@ -81,6 +84,31 @@ final class ScanLibraryHandlerTest extends TestCase
         ], $this->libraries->log);
         self::assertSame('completed', $this->library->getDiscoveryStatus());
         self::assertNull($this->libraries->claimOf($this->library));
+    }
+
+    public function testPublishesEachReconciledDiscBackupBeforeMarkingTheScanCompleted(): void
+    {
+        $claim = $this->claims()->claim('movies');
+        $backup = new Uuid();
+        $discBackups = $this->createStub(DiscBackupObservationPortInterface::class);
+        $discBackups->method('hasPresent')->willReturn(true);
+        $discBackups->method('reconcile')->willReturn([
+            new DiscBackupObserved($backup, $this->library->getId(), 'Heat (1995)/Heat.iso', DiscCandidateKind::IsoImage, false, null),
+        ]);
+        $published = [];
+
+        ($this->handler(discBackups: $discBackups, publishedDiscs: $published))(new ScanLibraryCommand(new LibrarySlug('movies'), claimId: $claim->claimId));
+
+        self::assertEquals([new LibraryDiscBackupObserved(
+            $backup->toString(),
+            $this->library->getId()->toString(),
+            'Heat (1995)/Heat.iso',
+            'iso_image',
+            false,
+            null,
+            $published[0]->occurredAt,
+        )], $published);
+        self::assertSame(['published disc Heat (1995)/Heat.iso', 'completed movies', 'event completed'], array_slice($this->libraries->log, -3));
     }
 
     public function testACancelledScanStopsBeforeItsNextDirectoryAndEndsItsClaim(): void
@@ -239,12 +267,22 @@ final class ScanLibraryHandlerTest extends TestCase
         return new LibraryScanClaims(new LibraryLookup($this->libraries), $this->libraries, $this->clock);
     }
 
-    /** @param (Closure(LibraryDirectoryIndexed): void)|null $publish runs as each directory is published */
-    private function handler(?Closure $publish = null, CancelAtCheckpoint $cancellation = new CancelAtCheckpoint()): ScanLibraryHandler
-    {
+    /**
+     * @param (Closure(LibraryDirectoryIndexed): void)|null $publish        runs as each directory is published
+     * @param list<LibraryDiscBackupObserved>               $publishedDiscs receives each published disc backup event
+     */
+    private function handler(
+        ?Closure $publish = null,
+        CancelAtCheckpoint $cancellation = new CancelAtCheckpoint(),
+        ?DiscBackupObservationPortInterface $discBackups = null,
+        array &$publishedDiscs = [],
+    ): ScanLibraryHandler {
         $events = $this->createStub(EventDispatcherInterface::class);
-        $events->method('dispatch')->willReturnCallback(function (object $event) use ($publish): object {
-            if ($event instanceof LibraryDirectoryIndexed) {
+        $events->method('dispatch')->willReturnCallback(function (object $event) use ($publish, &$publishedDiscs): object {
+            if ($event instanceof LibraryDiscBackupObserved) {
+                $publishedDiscs[] = $event;
+                $this->libraries->log[] = 'published disc ' . $event->relativePath;
+            } elseif ($event instanceof LibraryDirectoryIndexed) {
                 if ($publish !== null) {
                     $publish($event);
                 }
@@ -271,7 +309,7 @@ final class ScanLibraryHandlerTest extends TestCase
             $logger,
             $cancellation,
             new PassThroughTransaction(),
-            $this->createStub(DiscBackupObservationPortInterface::class),
+            $discBackups ?? $this->createStub(DiscBackupObservationPortInterface::class),
             $this->createStub(DiscProbePortInterface::class),
         );
 

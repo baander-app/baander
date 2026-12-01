@@ -20,6 +20,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -44,9 +45,8 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         // Every session start selects its presentation here, before anything is admitted. A file
         // that no longer resolves inside one of the video's libraries, such as a link retargeted
         // after import, is refused as delivery refuses it; the caller checked the viewer's access.
-        if ($this->videos->getSourceMetadata($video->getPublicId(), LibraryReadScope::unrestricted()) === null) {
-            throw new ConflictException('Playback media is unavailable.');
-        }
+        $source = $this->videos->getSourceMetadata($video->getPublicId(), LibraryReadScope::unrestricted())
+            ?? throw new ConflictException('Playback media is unavailable.');
         $snapshot = $this->snapshots->read();
         if ($snapshot === null || $video->getProbe() === []) {
             throw new TranscodeStartupUnavailableException();
@@ -76,8 +76,11 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         if ($command->selectedSubtitleKey !== null && $subtitle === null) {
             throw new TranscodeStartupUnavailableException();
         }
+        // The source's own identity, not the stored video hash: a disc title keeps its video while a
+        // changed disc revision must not reuse what an earlier revision produced.
         return EncodePresentationIdentity::derive(
-            $video->getHash(),
+            VideoSourceInput::of($source),
+            $source->hash,
             $probe,
             QualityTier::fromString($command->getQualityTier()->name),
             $command->getAudioProfile(),

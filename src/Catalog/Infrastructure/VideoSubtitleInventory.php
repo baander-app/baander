@@ -38,7 +38,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
     public function resolve(PublicId $id, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset
     {
         $source = $this->videos->getSourceMetadata($id, $scope);
-        if ($source === null) {
+        if ($source === null || $source->discTitle !== null) {
             return null;
         }
         if (preg_match('/^f(0|[1-9][0-9]*)$/D', $key, $match) === 1) {
@@ -77,6 +77,10 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         $source ??= $this->videos->getSourceMetadata($id, $scope);
         if ($source === null) {
             return null;
+        }
+        // Subtitle extraction and burn-in open the source as a file, so a disc title lists no tracks.
+        if ($source->discTitle !== null) {
+            return [];
         }
         $sourceObservation = self::fileObservation($source->filePath, $source->hash);
         if ($sourceObservation === null) {

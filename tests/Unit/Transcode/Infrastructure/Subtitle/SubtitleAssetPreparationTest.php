@@ -21,6 +21,8 @@ use Symfony\Component\Clock\MockClock;
 use Psr\Log\NullLogger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Command\PrepareSubtitleAsset;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker;
@@ -489,6 +491,20 @@ final class SubtitleAssetPreparationTest extends TestCase
             self::assertSame([], glob($this->directory . '/cache/*/*.input-*'));
             self::assertSame([], glob($this->directory . '/cache/*/*.pending'));
         }
+    }
+
+    public function testADiscTitleSubtitleIsNeverExtractedFromTheBackup(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        mkdir($this->directory . '/VIDEO_TS');
+        $source = new VideoSourceMetadata(new Uuid(), '123456789012345678901', $this->directory . '/VIDEO_TS', 'VIDEO_TS', 0,
+            'application/octet-stream', str_repeat('a', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0,
+            discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $preparation = new SubtitleAssetPreparation($bus, $this->createStub(LibraryMediaFilesInterface::class), $this->directory . '/cache');
+
+        $this->expectExceptionObject(new \RuntimeException('A disc title has no subtitle to prepare.'));
+        $preparation->prepare(new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'revision', 3));
     }
 
     private function actualLibraryFiles(string $root): LibraryMediaFiles

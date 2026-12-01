@@ -34,6 +34,7 @@ use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\CopySourceTiming;
 use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use Closure;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -137,7 +138,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 $active = $latest;
             }
             $video = $this->source($job->getVideoId());
-            $source = $video->filePath;
+            $source = VideoSourceInput::of($video);
+            if ($source->isDisc() && $copy) {
+                throw new RuntimeException('A disc title is always encoded, never copied.');
+            }
+            if ($source->isDisc() && $selection?->selectedSubtitleKey !== null) {
+                throw new RuntimeException('A disc title has no subtitle to burn in.');
+            }
             if ($selection !== null && $selection->sourceHash !== $video->hash) {
                 throw new RuntimeException('The admitted video source identity changed.');
             }
@@ -155,7 +162,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 ) {
                     throw new RuntimeException('The admitted copy source identity changed.');
                 }
-                $this->verifySource($source, $selection->sourceHash, $active, $local, $stopRequested);
+                $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
             }
             $probeStartedAt = hrtime(true);
             $key = $this->processPool->probeVideo($job, $source, $active->runtime->generation);
@@ -174,7 +181,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     $rawProbe = json_decode($result['data'], true, 512, JSON_THROW_ON_ERROR);
                     $probe = VideoProbeResult::fromProbeOutput($rawProbe)->withSelectedAudioStream($selection?->audioStreamIndex);
                     $copyTiming = $copy ? CopySourceTiming::fromProbe($rawProbe, $selection) : null;
-                    $duration = $copyTiming === null ? $probe->duration : $copyTiming->duration;
+                    $duration = $copyTiming === null ? self::sourceDuration($video, $probe) : $copyTiming->duration;
                     $hasAudio = $copy ? $selection->audioStreamIndex !== null : $probe->hasAudio();
                     break;
                 }
@@ -278,6 +285,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         }
                         $startTime = $copyTiming === null ? $start * SegmentEncoder::getSegmentDuration() : $sourceBoundary - $copyTiming->origin;
                         $actualSelection = $copy ? $selection : ($selection === null ? null : EncodePresentationIdentity::derive(
+                            $source,
                             $video->hash,
                             $probe,
                             $tier,
@@ -297,7 +305,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $duration,
                             $targetDuration,
                             $actualSelection,
-                            $source,
+                            $source->path,
                         );
                         $estimated = (int) ceil(($duration - $startTime) / SegmentEncoder::getSegmentDuration());
                         $this->persist($active, function (TranscodeJob $fresh) use ($output, $probe, $estimated): void {
@@ -615,10 +623,18 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         return ($end - $start) / 1_000_000;
     }
 
+    /** A disc demuxer estimates a title's length from its streams, while the disc's navigation tables state it. */
+    private static function sourceDuration(VideoSourceMetadata $video, VideoProbeResult $probe): float
+    {
+        $stated = $video->discTitle === null ? null : $video->duration;
+
+        return $stated !== null && is_finite($stated) && $stated > 0.0 ? $stated : $probe->duration;
+    }
+
     /** @param callable(): bool $stopRequested */
     private function hasLocalVideoCoverage(
         TranscodeJob $job,
-        string $source,
+        VideoSourceInput $source,
         VideoProbeResult $probe,
         float $start,
         TranscodeExecutionClaim $claim,
@@ -1004,7 +1020,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     private function pollSubtitles(
         TranscodeExecutionClaim $claim,
         TranscodeJob $job,
-        string $source,
+        VideoSourceInput $source,
         TranscodeStoragePortInterface $storage,
         float $startTime,
         ?float $sourceTimestampOrigin,

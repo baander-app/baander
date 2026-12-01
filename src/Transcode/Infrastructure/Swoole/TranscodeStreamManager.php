@@ -21,6 +21,7 @@ use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use Closure;
 use Psr\Log\LoggerInterface;
@@ -79,7 +80,7 @@ final class TranscodeStreamManager
      */
     public function startStream(
         TranscodeJob $job,
-        string $sourcePath,
+        VideoSourceInput $source,
         QualityTier|string $tier,
         string $videoFilters,
         ?int $startSegment = null,
@@ -117,9 +118,9 @@ final class TranscodeStreamManager
         }
 
         $command = $presentationSelection?->mode === 'copy'
-            ? $this->copyArguments->build($sourcePath, $presentationSelection, $outputDir, $sourceBoundary)
+            ? $this->copyArguments->build($source, $presentationSelection, $outputDir, $sourceBoundary)
             : $this->encoder()->buildStreamArgs(
-                $sourcePath,
+                $source,
                 $tier,
                 $videoFilters,
                 $outputDir,

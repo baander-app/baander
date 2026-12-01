@@ -38,17 +38,14 @@ final readonly class CompletedVideoArtifactAdapter implements CompletedVideoArti
         int $subtitleOffsetMs = 0,
     ): array {
         $source = $this->videos->findByUuid($video);
-        if (
-            $source === null || $source->getHash() !== $sourceHash
-        ) {
+        // The artifact must still match a source inside one of the video's libraries, and that source's
+        // own identity: a disc title's changes with each disc revision while its video's stored hash
+        // stays. The caller checked the viewer's access, so the scope is unrestricted.
+        $metadata = $source === null ? null : $this->videos->getSourceMetadata($source->getPublicId(), LibraryReadScope::unrestricted());
+        if ($metadata === null || $metadata->hash !== $sourceHash) {
             return [];
         }
-        // The artifact must still match a file inside one of the video's libraries; the caller
-        // checked the viewer's access, so the scope is unrestricted.
-        $file = $this->videos->getSourceMetadata($source->getPublicId(), LibraryReadScope::unrestricted())?->filePath;
-        if ($file === null) {
-            return [];
-        }
+        $file = $metadata->filePath;
         $artifacts = [];
         foreach ($this->jobs->findActiveByOwnerAndVideo($owner, $video) as $job) {
             $selection = $job->getPresentationSelection();

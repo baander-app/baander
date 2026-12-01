@@ -523,8 +523,10 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "Usage: %s dvd ABSOLUTE_LIBRARY_ROOT RELATIVE_BACKUP\n", argv[0]);
         return 2;
     }
-    /* The worker job owns this process: it must not outlive its parent. */
-    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() == 1) return 1;
+    /* The worker job owns this process: it must not outlive its parent. A parent
+     * that exited before the death signal was set leaves a different parent id. */
+    const pid_t parent = getppid();
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) return 1;
     if (syscall(SYS_close_range, 3U, UINT_MAX, 0) != 0) {
         std::fprintf(stderr, "Disc menu failed: cannot close inherited descriptors\n");
         return 1;

@@ -12,6 +12,8 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
@@ -120,14 +122,45 @@ final class EncodePresentationAdapterTest extends TestCase
         ));
     }
 
-    private function adapter(Video $video, WorkerEncoderCapabilitiesSnapshotStore $snapshots, bool $contained = true): EncodePresentationAdapter
+    public function testADiscTitleIsIdentifiedByItsSourceRevisionAndTitleAndNotByTheStoredVideoHash(): void
     {
+        $video = $this->video();
+        $snapshots = new WorkerEncoderCapabilitiesSnapshotStore($this->snapshotPath);
+        $snapshots->publish(EncoderProfile::software(), 1.0, 'worker');
+        $command = new CreateTranscodeSessionCommand(
+            Uuid::generate(),
+            $video->getId(),
+            QualityTier::p720(),
+            AudioProfile::streamingStereo(),
+        );
+        $title = new DiscTitle(DiscFormat::Dvd, 2);
+        $revision = str_repeat('a', 64);
+
+        $selection = $this->adapter($video, $snapshots, hash: $revision, title: $title)->select($command);
+
+        self::assertSame($revision, $selection->sourceHash);
+        $changedRevision = $this->adapter($video, $snapshots, hash: str_repeat('b', 64), title: $title)->select($command);
+        self::assertSame(str_repeat('b', 64), $changedRevision->sourceHash);
+        self::assertNotSame($selection->canonicalKey(), $changedRevision->canonicalKey());
+        $otherTitle = $this->adapter($video, $snapshots, hash: $revision, title: new DiscTitle(DiscFormat::Dvd, 3))->select($command);
+        self::assertNotSame($selection->encodingFingerprint, $otherTitle->encodingFingerprint);
+    }
+
+    /** @param ?string $hash the source identity the metadata reports, the stored video hash when null */
+    private function adapter(
+        Video $video,
+        WorkerEncoderCapabilitiesSnapshotStore $snapshots,
+        bool $contained = true,
+        ?string $hash = null,
+        ?DiscTitle $title = null,
+    ): EncodePresentationAdapter {
         $videos = $this->createStub(VideoPortInterface::class);
         $videos->method('findByUuid')->willReturn($video);
         $videos->method('getSourceMetadata')->willReturnCallback(
             static fn(PublicId $publicId, LibraryReadScope $scope): ?VideoSourceMetadata => $contained && $scope->isUnrestricted()
                 ? new VideoSourceMetadata($video->getId(), $publicId->toString(), $video->getPath(), basename($video->getPath()), 1,
-                    'video/x-matroska', $video->getHash(), 'matroska,webm', 'h264', 3, [], 1920, 1080, 24.0, 12.0)
+                    'video/x-matroska', $hash ?? $video->getHash(), 'matroska,webm', 'h264', 3, [], 1920, 1080, 24.0, 12.0,
+                    discTitle: $title)
                 : null,
         );
         return new EncodePresentationAdapter(

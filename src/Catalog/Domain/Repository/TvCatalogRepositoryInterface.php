@@ -70,5 +70,8 @@ interface TvCatalogRepositoryInterface
 
     public function savePlacement(VideoPlacement $placement): void;
 
+    /** Removes a placement on the next flush; a resume position keeps its Video and loses only the placement it started from. */
+    public function removePlacement(VideoPlacement $placement): void;
+
     public function flush(): void;
 }

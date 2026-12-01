@@ -19,6 +19,7 @@ use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\WebVttTimeline;
 use PHPUnit\Framework\MockObject\Generator\Generator;
 use Symfony\Component\Process\Process;
@@ -107,7 +108,7 @@ if ($shortAudio) {
             : 'testsrc2=size=1280x720:rate=24', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
         '-t', $sparse ? '30' : '144', '-c:v', 'libx264', '-threads', '2', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '24', '-c:a', 'aac', $source]);
 }
-$probeArguments = FFprobeArguments::video($source);
+$probeArguments = FFprobeArguments::video(VideoSourceInput::file($source));
 $rawProbe = json_decode($run($probeArguments), true, 512, JSON_THROW_ON_ERROR);
 AdaptiveBrowserFixture::writeJson($directory . '/source-probe.json', $rawProbe);
 AdaptiveBrowserFixture::writeJson($directory . '/source-probe-command.json', $probeArguments);
@@ -209,7 +210,7 @@ foreach (['low' => QualityTier::p360(), 'high' => QualityTier::p720()] as $label
         'videoCodec' => 'h264', 'videoEncoder' => 'libx264', 'audioCodec' => $audioProfile->codec,
         'audioProfile' => $audioProfile->jsonSerialize(), 'duration' => $probe->duration,
         'startTime' => $sourceStartTime, 'nativeAvailabilityStartTime' => gmdate('Y-m-d\TH:i:s\Z')]);
-    $arguments = $encoder->buildStreamArgs($source, $tier, $encoder->buildVideoFilters($probe, $tier), $output,
+    $arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier), $output,
         startSegment: $sourceStartTime > 0 ? 1 : null, audioStreamIndex: $selectedAudioOrdinal, audioProfile: $audioProfile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $audioProfile), hasAudio: true,
         sourceFrameRate: $probe->framerate, sourceTimestampOrigin: $probe->sourceTimestampOrigin,
         sourceDuration: $probe->videoEnd ?? 0.0, aacImplementation: $aacImplementation, sourceAudioCodec: $probe->selectedAudioStream()->codec);
@@ -218,7 +219,7 @@ foreach (['low' => QualityTier::p360(), 'high' => QualityTier::p720()] as $label
         $subtitleDirectory = $output . '/subtitles/' . $track->trackKey();
         mkdir($subtitleDirectory, 0750, true);
         $extracted = $directory . '/subtitle-source-' . $tier->name . '.vtt';
-        $subtitleArguments = FFmpegArguments::subtitleExtraction($source, $track->index, $extracted, $probe->sourceTimestampOrigin);
+        $subtitleArguments = FFmpegArguments::subtitleExtraction(VideoSourceInput::file($source), $track->index, $extracted, $probe->sourceTimestampOrigin);
         $run($subtitleArguments);
         (new WebVttTimeline())->rebase($extracted, $subtitleDirectory . '/full.vtt', $sourceStartTime);
         AdaptiveBrowserFixture::writeJson($directory . '/subtitle-command-' . $tier->name . '.json', $subtitleArguments);

@@ -24,6 +24,7 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Application\DTO\MediaFile;
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\ValueObject\FilesystemType;
@@ -38,7 +39,7 @@ final class ScannerAvailabilityTest extends TestCase
 {
     #[TestWith([true])]
     #[TestWith([false])]
-    public function testMovieScanReconcilesDiscCandidatesInsideATransaction(bool $discFound): void
+    public function testMovieScanReconcilesAndPublishesDiscCandidatesInsideATransaction(bool $discFound): void
     {
         $library = $this->library(LibraryType::Movie);
         $disc = new DiscCandidate('/media/Feature/Disc 2.iso', 'Feature/Disc 2.iso', DiscCandidateKind::IsoImage);
@@ -59,16 +60,32 @@ final class ScannerAvailabilityTest extends TestCase
 
                 return $metadata;
             });
+        $observation = new DiscBackupObserved(
+            new Uuid(),
+            $library->getId(),
+            $disc->relativePath,
+            $disc->kind,
+            $discFound,
+            $discFound ? $metadata : null,
+        );
         $backups->expects(self::once())->method('reconcile')
             ->with($library->getId(), $candidates, $discFound ? [$disc->relativePath => $metadata] : [])
-            ->willReturnCallback(static function () use ($transaction): void {
+            ->willReturnCallback(static function () use ($transaction, $observation): array {
                 self::assertTrue($transaction->active);
+
+                return [$observation];
             });
+        $published = [];
+        $publish = static function (DiscBackupObserved $observed) use ($transaction, &$published): void {
+            self::assertTrue($transaction->active);
+            $published[] = $observed;
+        };
 
         $result = new MovieScanner($directory, $index, new NullLogger(), new CancelAtCheckpoint(), $transaction, $backups, $probe)
-            ->scan($library);
+            ->scan($library, publishDiscBackup: $publish);
 
         self::assertSame(0, $result->filesProcessed);
+        self::assertSame([$observation], $published);
     }
 
     /** @return iterable<string, array{class-string<MusicScanner|MovieScanner>, LibraryType, string, bool}> */

@@ -786,6 +786,10 @@ services:
         alias: App\Catalog\Infrastructure\Doctrine\Repository\DirectorRepository
     App\Catalog\Domain\Repository\VideoRepositoryInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository
+    App\Catalog\Domain\Repository\DiscTitleBindingRepositoryInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Repository\DiscTitleBindingRepository
+    App\Catalog\Application\Port\DiscTitleVideoLookupInterface:
+        alias: App\Catalog\Infrastructure\DiscTitleVideoLookup
     App\Catalog\Domain\Repository\AlbumMatchStateRepositoryInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Repository\AlbumMatchStateRepository
     App\Catalog\Domain\Repository\LibraryProviderOrderRepositoryInterface:
@@ -895,6 +899,9 @@ services:
 
     App\Library\Application\Port\DiscBackupObservationPortInterface:
         alias: App\Library\Infrastructure\Doctrine\Repository\DiscBackupObservation
+
+    App\Library\Application\Port\LibraryDiscBackupsInterface:
+        alias: App\Library\Infrastructure\LibraryDiscBackups
 
     App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface:
         alias: App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository
@@ -1342,6 +1349,16 @@ services:
 
     App\Transcode\Application\Port\AudioRenditionRuntimePort:
         alias: App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime
+
+    App\Transcode\Application\Port\DiscMenuSessionStoreInterface:
+        alias: App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore
+
+    App\Transcode\Application\Port\DiscMenuFilesInterface:
+        alias: App\Transcode\Infrastructure\Storage\DiscMenuFiles
+
+    App\Transcode\Infrastructure\Storage\DiscMenuFiles:
+        arguments:
+            $basePath: '%env(CONVERT_STORAGE_PATH)%'
 
     # --- Transcode Infrastructure ---
     App\Transcode\Infrastructure\Storage\SegmentFileResolver:
@@ -1816,6 +1833,10 @@ services:
         decorates: App\Shared\Domain\Event\Outbox\OutboxEventDispatcherInterface
         arguments:
             $inner: '@App\Library\Infrastructure\Messaging\LibraryDirectoryOutboxEventDispatcher.inner'
+    App\Library\Infrastructure\Messaging\LibraryDiscBackupOutboxEventDispatcher:
+        decorates: App\Shared\Domain\Event\Outbox\OutboxEventDispatcherInterface
+        arguments:
+            $inner: '@App\Library\Infrastructure\Messaging\LibraryDiscBackupOutboxEventDispatcher.inner'
     App\Shared\Infrastructure\Event\OutboxEventDispatcher:
         arguments:
             $dispatcher: '@App\Shared\Infrastructure\Event\NotificationReplayDispatcher'
@@ -2041,3 +2062,8 @@ when@test:
         test.scheduler_occurrence_relay:
             alias: App\Scheduler\Application\Service\SchedulerOccurrenceRelay
             public: true
+        # Disc titles that the disc menu API tests declare.
+        App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup:
+            public: true
+        App\Catalog\Application\Port\DiscTitleVideoLookupInterface:
+            alias: App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup

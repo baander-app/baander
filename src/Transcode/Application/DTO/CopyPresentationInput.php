@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Application\DTO;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 #[Exclude]
@@ -20,6 +21,8 @@ final readonly class CopyPresentationInput
         public int $width,
         public int $height,
         public string $requestId,
+        /** The source's disc title, which a copy refuses: a disc title is always encoded. */
+        public ?DiscTitle $discTitle = null,
     ) {
     }
 }

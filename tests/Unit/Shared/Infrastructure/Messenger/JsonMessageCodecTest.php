@@ -10,6 +10,8 @@ use App\Catalog\Application\Message\DrainVideoMatchesMessage;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
 use App\Library\Application\Command\ScanLibraryCommand;
 use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Lyrics\Application\Command\FetchLyricsCommand;
@@ -69,6 +71,10 @@ final class JsonMessageCodecTest extends TestCase
         yield [new RefreshVideoMatchMessage(VideoKind::Movie, $id, Uuid::v7(), new \DateTimeImmutable('2026-11-28T12:00:00Z'))];
         yield [new ScanLibraryCommand(new LibrarySlug('music'), true)];
         yield [new FilesDiscovered($id, 'music', '/music', [new DiscoveredFile('/music/a.flac', 'a.flac', 'flac', 100, 12345, 'abc')])];
+        yield [new DiscBackupObserved($id, $id, 'Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder, true, ['format' => 'dvd', 'titles' => [
+            ['key' => 'dvd:title:1', 'number' => 1, 'duration' => 60.5, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 60.5]]],
+        ]])];
+        yield [new DiscBackupObserved($id, $id, 'Heat.iso', DiscCandidateKind::IsoImage, false, null)];
         yield [new ExtractAlbumCoverCommand($id)];
         yield [new FetchLyricsCommand($id)];
         yield [new SyncSongMessage($id, true)];

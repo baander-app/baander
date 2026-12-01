@@ -307,6 +307,14 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
         $this->manager->persist($entity);
     }
 
+    public function removePlacement(VideoPlacement $placement): void
+    {
+        $entity = $this->manager->find(VideoPlacementEntity::class, $placement->getId());
+        if ($entity !== null) {
+            $this->manager->remove($entity);
+        }
+    }
+
     public function flush(): void
     {
         $this->manager->flush();

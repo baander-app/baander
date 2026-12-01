@@ -10,6 +10,8 @@ use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
 use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
@@ -58,5 +60,23 @@ final class SubtitleBurnInResolverTest extends TestCase
         self::assertSame('/cache/movie', $result['burnIn']->fontsDirectory);
         self::assertSame(750, $result['burnIn']->offsetMs);
         self::assertSame('revision', $result['revision']);
+    }
+
+    public function testADiscTitleSubtitleIsNeverBurnedIn(): void
+    {
+        $id = new PublicId();
+        $source = new VideoSourceMetadata(new Uuid(), $id->toString(), '/library/Heat/VIDEO_TS', 'VIDEO_TS', 0, 'application/octet-stream',
+            str_repeat('a', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturn(new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'revision', 3));
+        $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
+        $preparation->expects(self::never())->method('prepare');
+
+        try {
+            new SubtitleBurnInResolver($inventory, $preparation)->resolve($id, LibraryReadScope::unrestricted(), 's3');
+            self::fail('A disc title subtitle resolved for burn-in.');
+        } catch (ConflictException $error) {
+            self::assertSame('subtitle_unavailable', $error->details['reason']);
+        }
     }
 }

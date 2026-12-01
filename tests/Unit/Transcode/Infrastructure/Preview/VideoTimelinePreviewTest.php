@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Preview;
 
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Command\PrepareTimelinePreview;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Messaging\TimelinePreviewMessagePayloadCodec;
@@ -30,7 +32,7 @@ final class VideoTimelinePreviewTest extends TestCase
         }
         rmdir($this->directory);
     }
-    private function source(string $hash = 'hash', ?float $duration = 120.0): VideoSourceMetadata
+    private function source(string $hash = 'hash', ?float $duration = 120.0, ?DiscTitle $discTitle = null): VideoSourceMetadata
     {
         return new VideoSourceMetadata(
             new Uuid(),
@@ -48,7 +50,24 @@ final class VideoTimelinePreviewTest extends TestCase
             1080,
             24.0,
             $duration,
+            discTitle: $discTitle,
         );
+    }
+    public function testADiscTitleHasNoTimelinePreviewAndQueuesNoPreparation(): void
+    {
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $previews = new VideoTimelinePreview($bus, $this->directory);
+        $title = $this->source(discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+
+        $description = $previews->describe($title);
+
+        self::assertSame('unavailable', $description['state']);
+        self::assertNull($description['url']);
+        self::assertSame(0, $description['count']);
+        file_put_contents($this->directory . '/' . VideoTimelinePreview::cacheIdentity($title) . '.jpg', 'image');
+        self::assertNull($previews->image($title));
+        self::assertSame([], glob($this->directory . '/*.pending') ?: []);
     }
     public function testRequestsShareOneQueuedPreparationAndNeverExposePartialFiles(): void
     {

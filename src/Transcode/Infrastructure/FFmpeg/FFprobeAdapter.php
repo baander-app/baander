@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg;
 
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaKind;
 use App\Transcode\Application\Exception\UnsupportedMediaContainerException;
@@ -31,8 +32,26 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
         return VideoProbeResult::fromProbeOutput($this->probe(
             $sourcePath,
             MediaKind::Video,
-            FFprobeArguments::video($sourcePath, $this->ffprobePath),
+            FFprobeArguments::video(VideoSourceInput::file($sourcePath), $this->ffprobePath),
         ));
+    }
+
+    /**
+     * Reads the same entries through the same input clause as the worker's runtime probe of the title,
+     * so a presentation derived from the stored probe matches the one the worker derives. The disc
+     * demuxers report formats such as `dvdvideo` under a backup name the container table does not
+     * know, so the result is not checked against that table.
+     */
+    public function probeDiscTitle(string $sourcePath, DiscTitle $title): VideoProbeResult
+    {
+        $probe = FFprobeArguments::video(VideoSourceInput::disc($sourcePath, $title), $this->ffprobePath)
+            |> (fn(array $arguments): array => $this->execute($sourcePath, $arguments))
+            |> VideoProbeResult::fromProbeOutput(...);
+        if ($probe->videoStreamIndex === null) {
+            throw new RuntimeException(sprintf('Disc title %s has no video stream.', $title->key()));
+        }
+
+        return $probe;
     }
 
     public function probeAudio(string $sourcePath): AudioProbeResult
@@ -45,14 +64,31 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
     }
 
     /**
-     * FFmpeg refuses a demuxer outside the input's whitelist before ffprobe prints anything, and
-     * names the refused demuxer in its error line. A probe that succeeds is checked against the
-     * container table as well, so the whitelist is not the only barrier.
+     * A probe that succeeds is checked against the container table as well, so the whitelist is not
+     * the only barrier.
      *
      * @param list<string> $arguments
      * @return array<string, mixed>
      */
     private function probe(string $sourcePath, MediaKind $kind, array $arguments): array
+    {
+        $probe = $this->execute($sourcePath, $arguments);
+        $format = $probe['format']['format_name'] ?? null;
+        if (!is_string($format) || MediaContainer::identify($kind, $format, pathinfo($sourcePath, PATHINFO_EXTENSION)) === null) {
+            throw new UnsupportedMediaContainerException(is_string($format) ? $format : null);
+        }
+
+        return $probe;
+    }
+
+    /**
+     * FFmpeg refuses a demuxer outside the input's whitelist before ffprobe prints anything, and
+     * names the refused demuxer in its error line.
+     *
+     * @param list<string> $arguments
+     * @return array<string, mixed>
+     */
+    private function execute(string $sourcePath, array $arguments): array
     {
         if (!file_exists($sourcePath)) {
             throw new InvalidArgumentException(sprintf('Source file does not exist: %s', $sourcePath));
@@ -74,12 +110,6 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
             ));
         }
 
-        $probe = $this->jsonEncoder->decode($result['output'], 'json');
-        $format = $probe['format']['format_name'] ?? null;
-        if (!is_string($format) || MediaContainer::identify($kind, $format, pathinfo($sourcePath, PATHINFO_EXTENSION)) === null) {
-            throw new UnsupportedMediaContainerException(is_string($format) ? $format : null);
-        }
-
-        return $probe;
+        return $this->jsonEncoder->decode($result['output'], 'json');
     }
 }

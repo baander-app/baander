@@ -13,6 +13,7 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -52,7 +53,7 @@ final class SegmentEncoderSourceSelectionMediaTest extends TestCase
         $encoder = $this->encoder();
         $output = $this->directory.'/output';
         mkdir($output);
-        $this->runMedia($encoder->buildStreamArgs($source, $this->tier(),
+        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $this->tier(),
             $encoder->buildVideoFilters($probe, $this->tier()), $output, $start, hasAudio: $probe->hasAudio(),
             sourceDuration: $probe->videoEnd ?? 0.0));
 
@@ -117,7 +118,7 @@ final class SegmentEncoderSourceSelectionMediaTest extends TestCase
         $encoder = $this->encoder();
         $output = $this->directory.'/output';
         mkdir($output);
-        $process = $this->process($encoder->buildStreamArgs($source, $this->tier(),
+        $process = $this->process($encoder->buildStreamArgs(VideoSourceInput::file($source), $this->tier(),
             $encoder->buildVideoFilters($probe, $this->tier()), $output, hasAudio: false));
         self::assertFalse($process->isSuccessful(), 'Required movie mapping must refuse an attached-picture-only source.');
         self::assertSame(0, $probe->width);

@@ -36,8 +36,8 @@ const pilot: TvEpisodeResource = {
   progress: 0.3,
   defaultVideoPublicId: 'watched-version',
   videos: [
-    { publicId: 'first-version', duration: 100, width: 1920, height: 1080, videoBitrate: null, positionSeconds: null, lastPlayedAt: null },
-    { publicId: 'watched-version', duration: 100, width: 1920, height: 1080, videoBitrate: null, positionSeconds: 30, lastPlayedAt: '2026-11-28T12:00:00Z' },
+    { publicId: 'first-version', duration: 100, width: 1920, height: 1080, videoBitrate: null, positionSeconds: null, lastPlayedAt: null, source: { kind: 'file', format: null, menu: false } },
+    { publicId: 'watched-version', duration: 100, width: 1920, height: 1080, videoBitrate: null, positionSeconds: 30, lastPlayedAt: '2026-11-28T12:00:00Z', source: { kind: 'file', format: null, menu: false } },
   ],
 }
 const finished = { ...pilot, publicId: 'finished', name: 'Finished episode', episodeNumber: 2, watched: true, progress: null }

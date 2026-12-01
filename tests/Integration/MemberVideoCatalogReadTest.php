@@ -32,6 +32,7 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
+use App\Tests\Fixtures\Catalog\NoDiscTitles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\NativeClock;
@@ -40,6 +41,8 @@ use App\Shared\Domain\Model\PublicId;
 
 final class MemberVideoCatalogReadTest extends TestCase
 {
+    use NoDiscTitles;
+
     private Connection $connection;
     private EntityManager $manager;
     private TvCatalogRepository $catalog;
@@ -75,7 +78,7 @@ final class MemberVideoCatalogReadTest extends TestCase
         $files = new LibraryMediaFiles(new LibraryRepository($this->manager, $clock), $this->index, new MediaFileGuard(), $this->manager, $clock, new NullLogger());
         $this->query = new MemberVideoCatalogReadQuery(
             $this->connection,
-            new VideoWorkAvailability($this->connection, new VideoAvailability($this->videos, $files)),
+            new VideoWorkAvailability($this->connection, new VideoAvailability($this->videos, $files, $this->noDiscTitles())),
             new VideoViewingProjection(new ViewingState($this->manager)),
             $this->movies,
         );

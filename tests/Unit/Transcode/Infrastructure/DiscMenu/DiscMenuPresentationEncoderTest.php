@@ -19,7 +19,7 @@ final class DiscMenuPresentationEncoderTest extends TestCase
             [
                 '/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-loglevel', 'error', '-y',
                 '-threads', '2', '-filter_threads', '1', '-filter_complex_threads', '1',
-                '-f', 'concat', '-safe', '0', '-format_whitelist', 'concat,mpeg', '-protocol_whitelist', 'file',
+                '-format_whitelist', 'concat,mpeg', '-protocol_whitelist', 'file', '-f', 'concat', '-safe', '0',
                 '-i', '/convert/menus/session/presentation-1.ffconcat',
                 '-map', '0:v:0', '-map', '0:a:0?',
                 '-vf', 'yadif=deint=interlaced,scale=854:480,setsar=1',

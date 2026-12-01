@@ -21,6 +21,8 @@ use Baander\RedisRateLimiter\Exception\RateLimiterUnavailableException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaReadScope;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
@@ -134,6 +136,18 @@ final class OriginalMediaControllerTest extends TestCase
         $access = $this->createMock(PlaybackMediaAccessInterface::class);
         $access->expects(self::once())->method('assertVideoAccess')->with($this->owner, $this->video)->willThrowException(new ConflictException('revoked'));
         self::assertSame(403, $this->controller($access)->video(Request::create($this->url()))->getStatusCode());
+    }
+
+    /** A disc image is an ordinary file on disk, so the refusal rests on the disc title, not on the path. */
+    public function testADiscTitleIsNeverServedAsTheOriginalEvenWhenItsImageIsAFile(): void
+    {
+        foreach (['GET', 'HEAD'] as $method) {
+            $response = $this->controller(discTitle: new DiscTitle(DiscFormat::Dvd, 1))->video(Request::create($this->url(), $method));
+
+            self::assertSame(404, $response->getStatusCode());
+            self::assertStringNotContainsString('0123456789', (string) $response->getContent());
+        }
+        self::assertSame(200, $this->controller()->video(Request::create($this->url()))->getStatusCode());
     }
 
     /** @return iterable<string, array{string, string, bool}> */
@@ -267,13 +281,16 @@ final class OriginalMediaControllerTest extends TestCase
         return $this->signatures->signUrl('/api/stream/video?' . http_build_query(['id' => $this->video->toString(), 'owner' => $this->owner->toString()]))['url'];
     }
 
-    private function controller(?PlaybackMediaAccessInterface $access = null, ?AudioRenditionPortInterface $audio = null): OriginalMediaController
-    {
+    private function controller(
+        ?PlaybackMediaAccessInterface $access = null,
+        ?AudioRenditionPortInterface $audio = null,
+        ?DiscTitle $discTitle = null,
+    ): OriginalMediaController {
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::none());
         $scopes->method('forUser')->willReturn(MediaReadScope::authenticated($this->owner, LibraryReadScope::unrestricted()));
         $videos = $this->createStub(VideoPortInterface::class);
-        $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(new Uuid(), $this->video->toString(), $this->file, 'video.mp4', 10, 'video/mp4', 'hash', 'mov,mp4', 'h264', 0, [], 1920, 1080, 24.0, 10.0));
+        $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(new Uuid(), $this->video->toString(), $this->file, 'video.mp4', 10, 'video/mp4', 'hash', 'mov,mp4', 'h264', 0, [], 1920, 1080, 24.0, 10.0, discTitle: $discTitle));
         $tracks = $this->createStub(StreamPortInterface::class);
         $tracks->method('getTrackMetadata')->willReturn(new TrackStreamMetadata(
             $this->video->toString(),

@@ -15,6 +15,7 @@ use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -61,7 +62,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         ?float $audioOffset,
     ): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: $start, audioStreamIndex: 2, sourceFrameRate: $rate, sourceTimestampOrigin: $origin);
         self::assertCount(2, array_keys($args, '-i', true));
         $video = self::inputArguments($args, 0);
@@ -138,7 +139,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testSoftwareEncoderBoundsItsInternalWorkerPool(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/video/source.mkv', QualityTier::p720(), '', '/output');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/video/source.mkv'), QualityTier::p720(), '', '/output');
         self::assertSame('6', $args[array_search('-threads:v', $args, true) + 1]);
         $parameters = $args[array_search('-x265-params', $args, true) + 1];
         self::assertStringContainsString('pools=6', $parameters);
@@ -147,7 +148,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testDashMp4UsesSignedCompositionOffsetsWithoutDisablingEditLists(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/videos/source.mkv', QualityTier::p720(), '', '/output');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/videos/source.mkv'), QualityTier::p720(), '', '/output');
         $option = array_search('-format_options', $args, true);
         self::assertNotFalse($option);
         self::assertSame('movflags=+negative_cts_offsets', $args[$option + 1]);
@@ -158,7 +159,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testBuildStreamArgsProducesSeparateNativeDashTracksAndHlsIndexes(): void
     {
         $args = $this->encoder()->buildStreamArgs(
-            '/videos/source.mkv',
+            VideoSourceInput::file('/videos/source.mkv'),
             QualityTier::p720(),
             '',
             '/out/p720',
@@ -185,7 +186,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     #[DataProvider('audioProfiles')]
     public function testAudioProfileUsesItsEncoderAndSettingsWithMp4Dash(AudioProfile $profile, string $encoder): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             audioProfile: $profile, audioFilters: 'volume=0.5', sourceFrameRate: 25.0);
 
         self::assertSame(1, array_keys($args, '-shortest', true) |> count(...));
@@ -218,7 +219,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testVideoOrdinalCountsOnlyNonAttachedVideoStreams(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mp4', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mp4'), QualityTier::p720(), '', '/output',
             videoStreamIndex: 1, audioStreamIndex: 2);
         $maps = [];
         foreach ($args as $index => $argument) {
@@ -232,7 +233,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testBuildStreamArgsIncludesBitrateFlagsFromTier(): void
     {
         $tier = QualityTier::p720();
-        $args = $this->encoder()->buildStreamArgs('/src.mkv', $tier, '', '/out');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/src.mkv'), $tier, '', '/out');
 
         self::assertContains('-b:v', $args);
         self::assertContains((string) $tier->videoBitrate, $args);
@@ -245,7 +246,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testBuildStreamArgsIncludesVideoFiltersWhenProvided(): void
     {
         $args = $this->encoder()->buildStreamArgs(
-            '/src.mkv',
+            VideoSourceInput::file('/src.mkv'),
             QualityTier::p720(),
             'scale=-2:720',
             '/out',
@@ -258,7 +259,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testBuildStreamArgsOmitsSeekFlagsWhenStartSegmentNull(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/src.mkv', QualityTier::p720(), '', '/out');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', '/out');
 
         self::assertNotContains('-ss', $args);
         self::assertNotContains('-start_number', $args);
@@ -270,7 +271,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         $startSegment = 30;
         $expectedStart = sprintf('%.6f', $startSegment * SegmentEncoder::getSegmentDuration());
 
-        $args = $this->encoder()->buildStreamArgs('/src.mkv', QualityTier::p720(), '', '/out', $startSegment);
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', '/out', $startSegment);
 
         $ssIndex = array_search('-ss', $args, true);
         self::assertNotFalse($ssIndex);
@@ -281,7 +282,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testBuildStreamArgsReturnsArrayNotString(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source dir/track;literal.mkv', QualityTier::p720(), '', '/out');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source dir/track;literal.mkv'), QualityTier::p720(), '', '/out');
         // Exercise argv delivery rather than reasserting the declared PHP type.
         $process = new Process([PHP_BINARY, '-r',
             'echo json_encode(array_slice($argv, 1), JSON_THROW_ON_ERROR);', '--', ...$args]);
@@ -303,7 +304,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     {
         $malicious = '/videos/$(rm -rf /).mkv';
 
-        $args = $this->encoder()->buildStreamArgs($malicious, QualityTier::p720(), '', '/out');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file($malicious), QualityTier::p720(), '', '/out');
 
         // The malicious path appears as a single, intact argument value.
         $iIndex = array_search('-i', $args, true);
@@ -320,7 +321,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testBuildStreamArgsCarriesEncoderFlagsForH265(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/src.mkv', QualityTier::p720(), '', '/out');
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', '/out');
 
         // libx265 flags from VideoProcessingRules::codecFlags('libx265')
         self::assertContains('-c:v', $args);
@@ -333,7 +334,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         $profile = new EncoderProfile(HardwareAccelerator::Vaapi, 'hevc_vaapi', 'h264', 'vaapi',
             '/dev/dri/device with spaces', 'vaapi');
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), $profile);
-        $args = $encoder->buildStreamArgs('/source.mp4', QualityTier::p720(), '', '/output');
+        $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mp4'), QualityTier::p720(), '', '/output');
         self::assertSame('/dev/dri/device with spaces', $args[array_search('-hwaccel_device', $args, true) + 1]);
         $video = self::inputArguments($args, 0);
         $audio = self::inputArguments($args, 1);
@@ -350,9 +351,9 @@ final class SegmentEncoderStreamArgsTest extends TestCase
             '/dev/dri/device with spaces', 'vaapi');
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), $profile);
         foreach ([null, 4.0] as $origin) {
-            $args = $encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+            $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
                 startSegment: 4, audioStreamIndex: 2, sourceFrameRate: 0.1, sourceTimestampOrigin: $origin);
-            $videoOnly = $encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+            $videoOnly = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
                 startSegment: 4, hasAudio: false, sourceFrameRate: 0.1, sourceTimestampOrigin: $origin);
             self::assertSame(self::inputArguments($videoOnly, 0), self::inputArguments($args, 0));
             self::assertCount(1, array_keys($videoOnly, '-i', true));
@@ -369,7 +370,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testVideoOnlyOutputOmitsAudioMappingAndFilters(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mp4', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mp4'), QualityTier::p720(), '', '/output',
             audioFilters: 'aformat=channel_layouts=stereo', hasAudio: false);
         self::assertNotContains('1:a:0', $args);
         self::assertNotContains('-c:a', $args);
@@ -385,7 +386,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     #[DataProvider('audioProfiles')]
     public function testSparseSeekRetainsAudioEncoderSettings(AudioProfile $profile, string $encoder): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: 1, audioProfile: $profile, audioFilters: 'volume=0.5', sourceFrameRate: 0.1);
         self::assertSame(1, array_keys($args, '-shortest', true) |> count(...));
         self::assertLessThan(array_search('-f', $args, true), array_search('-shortest', $args, true));
@@ -407,9 +408,9 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testOrdinaryAndUnknownFrameRatesPreserveArguments(float $rate): void
     {
         $encoder = $this->encoder();
-        $args = $encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), 'scale=-2:720,fps=30', '/output',
+        $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), 'scale=-2:720,fps=30', '/output',
             startSegment: 1, audioFilters: 'aformat=channel_layouts=stereo', sourceFrameRate: $rate);
-        self::assertSame($encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), 'scale=-2:720,fps=30', '/output',
+        self::assertSame($encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), 'scale=-2:720,fps=30', '/output',
             startSegment: 1, audioFilters: 'aformat=channel_layouts=stereo'), $args);
     }
 
@@ -435,7 +436,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         string $audioFilters,
         bool $hasAudio,
     ): void {
-        $args = $this->encoder(codec: $codec)->buildStreamArgs('/source.mkv', QualityTier::p720(), $videoFilters, '/output',
+        $args = $this->encoder(codec: $codec)->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), $videoFilters, '/output',
             startSegment: $start, audioFilters: $audioFilters, hasAudio: $hasAudio, sourceFrameRate: $rate);
         self::assertSame(($videoFilters === '' ? '' : $videoFilters . ',') . 'fps=1:start_time=0:round=up',
             $args[array_search('-vf', $args, true) + 1]);
@@ -481,7 +482,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     #[DataProvider('sparseEncoderCodecs')]
     public function testSparseLookaheadSettingsStayWithinTheirSoftwareEncoder(string $codec): void
     {
-        $args = $this->encoder(codec: $codec)->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder(codec: $codec)->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             sourceFrameRate: 0.1);
         if ($codec === 'libx264') {
             $lookahead = array_search('-rc-lookahead:v', $args, true);
@@ -514,7 +515,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testExplicitOriginKeepsFreshAndSeekPresentationSourceRelative(): void
     {
         foreach ([0, 1, 4] as $start) {
-            $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+            $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
                 startSegment: $start, sourceFrameRate: 0.1, sourceTimestampOrigin: 4.0);
             $input = array_search('-i', $args, true);
             self::assertLessThan($input, array_search('-copyts', $args, true));
@@ -534,7 +535,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     #[DataProvider('originSeekBoundaries')]
     public function testVerifiedOriginSeeksOnlyAfterFirstFrameInterval(?float $origin, float $rate, int $start, bool $inputSeek): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: $start, sourceFrameRate: $rate, sourceTimestampOrigin: $origin);
         $videoInput = self::inputArguments($args, 0);
         if ($inputSeek) {
@@ -574,7 +575,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         $filters = 'loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=-21.0:measured_TP=-5.0:measured_LRA=2.0:measured_thresh=-31.0:offset=0.0:linear=true,aformat=channel_layouts=stereo';
         foreach ([0.0, 4.0] as $origin) {
             foreach ([0, 1] as $start) {
-                $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+                $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
                     startSegment: $start, audioProfile: $profile, audioFilters: $filters,
                     sourceFrameRate: 0.1, sourceTimestampOrigin: $origin);
                 self::assertSame(($start === 0 ? '' : 'atrim=start=0,') . $filters . ',aresample=first_pts=0,apad=packet_size=1024',
@@ -587,13 +588,13 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testAnchoredAudioCreatesSilenceFilterWithEmptyChainAndOmitsItWithoutAudio(): void
     {
-        $fresh = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $fresh = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             sourceFrameRate: 0.1, sourceTimestampOrigin: 0.0);
         self::assertSame('aresample=first_pts=0,apad=packet_size=1024', $fresh[array_search('-af', $fresh, true) + 1]);
-        $seek = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $seek = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: 1, sourceFrameRate: 0.1, sourceTimestampOrigin: 4.0);
         self::assertSame('atrim=start=0,aresample=first_pts=0,apad=packet_size=1024', $seek[array_search('-af', $seek, true) + 1]);
-        $videoOnly = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $videoOnly = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: 1, audioFilters: 'aformat=channel_layouts=stereo', hasAudio: false,
             sourceFrameRate: 0.1, sourceTimestampOrigin: 4.0);
         self::assertNotContains('-af', $videoOnly);
@@ -603,7 +604,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     #[DataProvider('ordinaryAudioChains')]
     public function testOrdinaryAudioPadsLeadingSilenceWithoutAddingSourceOriginOptions(int $start, string $filters, bool $hasAudio): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mov', QualityTier::p720(), 'scale=-2:720', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mov'), QualityTier::p720(), 'scale=-2:720', '/output',
             startSegment: $start, audioFilters: $filters, hasAudio: $hasAudio, sourceFrameRate: 25.0);
         if ($hasAudio) {
             self::assertContains('-shortest', $args);
@@ -642,8 +643,8 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testAbsentOriginPreservesSparseArgumentsAndExplicitZeroDoesNot(): void
     {
         $encoder = $this->encoder();
-        $args = $encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', startSegment: 1, sourceFrameRate: 0.1);
-        self::assertSame($args, $encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', startSegment: 1, sourceFrameRate: 0.1);
+        self::assertSame($args, $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: 1, sourceFrameRate: 0.1, sourceTimestampOrigin: null));
         self::assertNotContains('-copyts', $args);
         self::assertNotContains('-itsoffset', self::inputArguments($args, 0));
@@ -651,7 +652,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         self::assertNotContains('-ss', $audio);
         self::assertSame('-6.000000', $audio[array_search('-itsoffset', $audio, true) + 1]);
         self::assertNotContains('-seek_timestamp', $args);
-        $zero = $encoder->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $zero = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             startSegment: 1, sourceFrameRate: 0.1, sourceTimestampOrigin: 0.0);
         self::assertContains('-copyts', $zero);
         self::assertSame('-6.000000', $zero[array_search('-itsoffset', $zero, true) + 1]);
@@ -661,7 +662,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testKnownVideoEndPadsAndTrimsAudioInsteadOfShortest(?int $startSegment, string $audioEnd, string $prefix): void
     {
         foreach ([AudioProfile::streamingStereo(), AudioProfile::fromString('opus_stereo')] as $profile) {
-            $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', $startSegment,
+            $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', $startSegment,
                 audioProfile: $profile, sourceFrameRate: $prefix === '' ? 25.0 : 0.1, sourceDuration: 30.0);
 
             self::assertNotContains('-shortest', $args);
@@ -691,7 +692,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
             ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'time_base' => '1/12800', ...$video],
             ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'duration' => '18.000000'],
         ]]);
-        $args = $this->encoder()->buildStreamArgs('/source', QualityTier::p720(), '', '/output', sourceDuration: $probe->videoEnd ?? 0.0);
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source'), QualityTier::p720(), '', '/output', sourceDuration: $probe->videoEnd ?? 0.0);
         $audioFilters = $args[array_search('-af', $args, true) + 1];
 
         self::assertSame($streamEnd ? 14.0 : 18.0, $probe->duration);
@@ -713,7 +714,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testVideoEndAtOrBeforeTheSeekFallsBackToShortest(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', 5, sourceDuration: 30.0);
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', 5, sourceDuration: 30.0);
 
         self::assertContains('-shortest', $args);
         self::assertSame('aresample=first_pts=0,apad=packet_size=1024', $args[array_search('-af', $args, true) + 1]);
@@ -721,16 +722,16 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testKnownVideoEndLeavesVideoOnlyEncodesAlone(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', hasAudio: false, sourceDuration: 30.0);
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', hasAudio: false, sourceDuration: 30.0);
 
-        self::assertSame($this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', hasAudio: false), $args);
+        self::assertSame($this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', hasAudio: false), $args);
     }
 
     #[DataProvider('invalidSourceDurations')]
     public function testInvalidSourceDurationIsRejected(float $duration): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', sourceDuration: $duration);
+        $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', sourceDuration: $duration);
     }
 
     /** @return iterable<string, array{float}> */
@@ -745,7 +746,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testInvalidExplicitOriginIsRejected(float $origin): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output', sourceTimestampOrigin: $origin);
+        $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output', sourceTimestampOrigin: $origin);
     }
 
     /** @return iterable<string, array{float}> */
@@ -777,7 +778,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     public function testTheSelectedAacImplementationNamesTheEncoderAndDecodesOnlyAacSources(): void
     {
         foreach ([[AacImplementation::Bac, 'libbac'], [AacImplementation::FdkAac, 'libfdk_aac'], [AacImplementation::Ffmpeg, 'aac']] as [$implementation, $codec]) {
-            $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+            $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
                 audioStreamIndex: 2, audioProfile: AudioProfile::streamingStereo(), aacImplementation: $implementation, sourceAudioCodec: 'aac');
             $decoder = array_search('-c:a:2', $args, true);
             self::assertNotFalse($decoder, $implementation->value);
@@ -793,7 +794,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
     #[DataProvider('undecodedSources')]
     public function testOnlyAnAacSourceGetsTheForcedDecoder(?string $sourceCodec): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             audioProfile: AudioProfile::streamingStereo(), aacImplementation: AacImplementation::Bac, sourceAudioCodec: $sourceCodec);
         self::assertNotContains('-c:a:0', $args);
         self::assertSame('libbac', $args[array_search('-c:a', $args, true) + 1]);
@@ -809,9 +810,9 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testWithoutAnImplementationTheBuiltInEncoderIsNamedAndTheRestIsIdentical(): void
     {
-        $builtIn = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $builtIn = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             audioProfile: AudioProfile::streamingStereo(), sourceDuration: 14.0);
-        $selected = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $selected = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             audioProfile: AudioProfile::streamingStereo(), sourceDuration: 14.0, aacImplementation: AacImplementation::Bac, sourceAudioCodec: 'aac');
         self::assertSame('aac', $builtIn[array_search('-c:a', $builtIn, true) + 1]);
         $normalise = static function (array $args): array {
@@ -830,7 +831,7 @@ final class SegmentEncoderStreamArgsTest extends TestCase
 
     public function testAnOpusProfileIgnoresTheAacImplementation(): void
     {
-        $args = $this->encoder()->buildStreamArgs('/source.mkv', QualityTier::p720(), '', '/output',
+        $args = $this->encoder()->buildStreamArgs(VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '', '/output',
             audioProfile: AudioProfile::opusStereo(), aacImplementation: AacImplementation::Bac, sourceAudioCodec: 'aac');
         self::assertSame('libopus', $args[array_search('-c:a', $args, true) + 1]);
         self::assertSame('libbac', $args[array_search('-c:a:0', $args, true) + 1], 'an AAC source is still decoded by the selected implementation');

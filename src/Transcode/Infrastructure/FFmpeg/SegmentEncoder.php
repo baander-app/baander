@@ -133,7 +133,7 @@ final class SegmentEncoder
      * The native index publishes actual track timing after closed media files
      * are renamed. Initialization files are validated before readiness.
      *
-     * @param string $sourcePath Path to the source video file
+     * @param VideoSourceInput $source The library video source; the video and audio inputs both open it
      * @param QualityTier $tier Target quality tier
      * @param string $videoFilters FFmpeg video filter chain (-vf), may be empty
      * @param string $outputDir Directory for segment output
@@ -145,7 +145,7 @@ final class SegmentEncoder
      * @return list<string> FFmpeg argument array (bypasses shell entirely via proc_open array form)
      */
     public function buildStreamArgs(
-        string $sourcePath,
+        VideoSourceInput $source,
         QualityTier $tier,
         string $videoFilters,
         string $outputDir,
@@ -163,6 +163,11 @@ final class SegmentEncoder
         int $audioOffsetMs = 0,
         ?SubtitleBurnIn $subtitleBurnIn = null,
     ): array {
+        // The subtitle inventory lists no subtitle for a disc title, and a bitmap burn-in reopens
+        // its input as a library file.
+        if ($subtitleBurnIn !== null && $source->isDisc()) {
+            throw new \InvalidArgumentException('A disc title has no subtitle to burn in.');
+        }
         if ($subtitleBurnIn !== null && $this->encoderProfile->isHardware()) {
             return $this->forSubtitleBurnIn()->buildStreamArgs(...func_get_args());
         }
@@ -247,7 +252,7 @@ final class SegmentEncoder
             }
         }
 
-        array_push($args, ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
+        array_push($args, ...FFmpegArguments::videoSourceClause($source));
 
         // Independent audio EOF lets silence publish before video ends. Sparse
         // video cues can follow newer audio packets, so retain one frame interval
@@ -284,7 +289,7 @@ final class SegmentEncoder
             if ($aacImplementation !== null && $sourceAudioCodec === 'aac') {
                 array_push($args, sprintf('-c:a:%d', $audioStreamIndex), $aacImplementation->decoderName());
             }
-            array_push($args, ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
+            array_push($args, ...FFmpegArguments::videoSourceClause($source));
         }
 
         if ($subtitleBurnIn?->bitmap) {

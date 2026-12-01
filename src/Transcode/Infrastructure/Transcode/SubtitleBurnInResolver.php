@@ -24,7 +24,8 @@ final readonly class SubtitleBurnInResolver
     public function resolve(PublicId $video, LibraryReadScope $scope, string $key, ?string $expectedRevision = null, int $offsetMs = 0): array
     {
         $asset = $this->inventory->resolve($video, $scope, $key);
-        if ($asset === null || $asset->sourceKind === 'font') {
+        // A bitmap burn-in reopens the source as a library file, which a disc title is not.
+        if ($asset === null || $asset->sourceKind === 'font' || $asset->source->discTitle !== null) {
             throw new ConflictException('The selected subtitle is unavailable.', ['reason' => 'subtitle_unavailable']);
         }
         if ($expectedRevision !== null && $expectedRevision !== $asset->revision) {

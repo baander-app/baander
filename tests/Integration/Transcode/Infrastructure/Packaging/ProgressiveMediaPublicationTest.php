@@ -14,6 +14,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -56,9 +57,9 @@ final class ProgressiveMediaPublicationTest extends TestCase
             '-g', '24', '-c:a', 'aac', $source]);
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software('libx264'));
         $tier = new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000, 'avc1', 'avc1.64000a');
-        $probe = new Process(FFprobeArguments::video($source));
+        $probe = new Process(FFprobeArguments::video(VideoSourceInput::file($source)));
         $probe->mustRun();
-        $arguments = $encoder->buildStreamArgs($source, $tier, '', $this->directory,
+        $arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, '', $this->directory,
             audioFilters: 'aformat=channel_layouts=stereo', hasAudio: true,
             sourceDuration: VideoProbeResult::fromProbeOutput(json_decode($probe->getOutput(), true, 512, JSON_THROW_ON_ERROR))->videoEnd ?? 0.0);
         $input = array_search('-i', $arguments, true);

@@ -28,10 +28,13 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\NoActiveTransaction;
 use Doctrine\ORM\EntityManager;
+use App\Tests\Fixtures\Catalog\NoDiscTitles;
 use PHPUnit\Framework\TestCase;
 
 final class WatchableTitleLookupTest extends TestCase
 {
+    use NoDiscTitles;
+
     private Connection $connection;
     private EntityManager $manager;
     private TvCatalogRepository $catalog;
@@ -79,7 +82,7 @@ final class WatchableTitleLookupTest extends TestCase
             $this->fileReads[] = ['library' => $library->toString(), 'paths' => $paths];
             return array_intersect_key($this->hashes[$library->toString()] ?? [], array_fill_keys($paths, true));
         });
-        $this->lookup = new WatchableTitleLookup($this->connection, $scopes, new VideoAvailability(new VideoRepository($this->manager), $files));
+        $this->lookup = new WatchableTitleLookup($this->connection, $scopes, new VideoAvailability(new VideoRepository($this->manager), $files, $this->noDiscTitles()));
     }
 
     protected function tearDown(): void

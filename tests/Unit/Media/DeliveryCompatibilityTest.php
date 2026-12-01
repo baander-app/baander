@@ -9,6 +9,8 @@ use App\Media\Application\DTO\DeliveryKind;
 use App\Media\Application\DTO\DeliverySource;
 use App\Media\Application\Service\DeliveryCompatibility;
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use PHPUnit\Framework\TestCase;
 
@@ -151,6 +153,36 @@ final class DeliveryCompatibilityTest extends TestCase
             );
             self::assertSame(DeliveryKind::Incompatible, $decision->kind);
         }
+    }
+
+    public function testADiscTitleIsEncodedEvenWhenItsStreamsCouldBeDeliveredOrCopied(): void
+    {
+        $title = new DeliverySource('mp4', 'h264', 4, 'aac', 7, 2, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Bluray, 800));
+        $encoding = $this->service(new DeploymentProfile());
+
+        foreach ([
+            new DeliveryDestination(['mp4'], ['h264'], ['aac']),
+            new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']),
+            new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: '1080p'),
+        ] as $destination) {
+            $decision = $encoding->decide($title, $destination);
+            self::assertSame(DeliveryKind::Encoded, $decision->kind);
+            self::assertSame('disc_title_requires_encoding', $decision->reason);
+        }
+        self::assertSame(DeliveryKind::Original, $encoding->decide($this->source(), new DeliveryDestination(['mp4'], ['h264'], ['aac']))->kind);
+    }
+
+    public function testADiscTitleIsIncompatibleWhereOnlyCopiesRun(): void
+    {
+        $title = new DeliverySource(null, 'h264', 4, 'aac', 7, 2, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Bluray, 800));
+
+        $decision = $this->service()->decide($title, new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']));
+
+        self::assertSame(DeliveryKind::Incompatible, $decision->kind);
+        self::assertSame('disc_title_requires_encoding', $decision->reason);
+        self::assertSame(DeliveryKind::Copy, $this->service()->decide($this->source('matroska'), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']))->kind);
     }
 
     private function service(?DeploymentProfile $profile = null): DeliveryCompatibility

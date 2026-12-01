@@ -16,6 +16,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\HLS\WebVttTimeline;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
@@ -74,7 +75,7 @@ final class SegmentEncoderTimestampOriginMediaTest extends TestCase
             self::assertLessThanOrEqual(128, $firstMovieOrdinal);
             $this->observation(['firstMoviePacketOrdinal' => $firstMovieOrdinal, 'packetPrefixCount' => count($prefix)]);
         }
-        $raw = json_decode($this->runMedia(FFprobeArguments::video($source)), true, 512, JSON_THROW_ON_ERROR);
+        $raw = json_decode($this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source))), true, 512, JSON_THROW_ON_ERROR);
         file_put_contents($this->directory.'/production-probe.json', json_encode($raw, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
         $videoPackets = $this->packets($source, 'V:0');
         self::assertCount(3, $videoPackets);
@@ -108,7 +109,7 @@ final class SegmentEncoderTimestampOriginMediaTest extends TestCase
         $profile = AudioProfile::fromString($audioProfile);
         $output = $this->directory.'/output';
         mkdir($output);
-        $this->runMedia($encoder->buildStreamArgs($source, $tier, $encoder->buildVideoFilters($probe, $tier),
+        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier),
             $output, $startSegment, audioProfile: $profile,
             audioFilters: $encoder->buildAudioFiltersForProfile($probe, $profile),
             hasAudio: $probe->hasAudio(), sourceFrameRate: $probe->framerate, sourceTimestampOrigin: $probe->sourceTimestampOrigin,
@@ -275,7 +276,7 @@ final class SegmentEncoderTimestampOriginMediaTest extends TestCase
     private function assertSubtitles(string $source, ?float $origin): void
     {
         $extracted = $this->directory.'/extracted.vtt';
-        $this->runMedia(FFmpegArguments::subtitleExtraction($source, 2, $extracted, $origin));
+        $this->runMedia(FFmpegArguments::subtitleExtraction(VideoSourceInput::file($source), 2, $extracted, $origin));
         $vtt = file_get_contents($extracted);
         self::assertNotFalse($vtt);
         self::assertStringContainsString('00:02.000 --> 00:04.000', $vtt);

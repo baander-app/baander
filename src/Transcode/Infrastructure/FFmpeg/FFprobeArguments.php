@@ -36,14 +36,14 @@ final class FFprobeArguments
     }
 
     /** @return list<string> */
-    public static function video(string $sourcePath, string $ffprobePath = '/usr/bin/ffprobe'): array
+    public static function video(VideoSourceInput $source, string $ffprobePath = '/usr/bin/ffprobe'): array
     {
-        return self::videoProbe($sourcePath, FFmpegInputKind::LibraryVideo, $ffprobePath);
+        return self::videoProbe(FFmpegArguments::videoSourceClause($source), $ffprobePath);
     }
 
     /** @return list<string> */
     public static function videoPackets(
-        string $sourcePath,
+        VideoSourceInput $source,
         int $streamIndex,
         float $start,
         float $end,
@@ -56,7 +56,7 @@ final class FFprobeArguments
         return [$ffprobePath, '-threads', '1', '-v', 'error', '-print_format', 'json',
             '-select_streams', (string) $streamIndex, '-show_entries', 'packet=pts_time',
             '-read_intervals', sprintf('%.6f%%%.6f', $start, $end),
-            ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo)];
+            ...FFmpegArguments::videoSourceClause($source)];
     }
 
     /**
@@ -67,13 +67,16 @@ final class FFprobeArguments
      */
     public static function publishedPresentation(string $manifestPath, string $ffprobePath = '/usr/bin/ffprobe'): array
     {
-        return self::videoProbe($manifestPath, FFmpegInputKind::PublishedPresentation, $ffprobePath);
+        return self::videoProbe(FFmpegArguments::inputClause($manifestPath, FFmpegInputKind::PublishedPresentation), $ffprobePath);
     }
 
-    /** @return list<string> */
-    private static function videoProbe(string $path, FFmpegInputKind $kind, string $ffprobePath): array
+    /**
+     * @param list<string> $input the clause that opens the probed input
+     * @return list<string>
+     */
+    private static function videoProbe(array $input, string $ffprobePath): array
     {
         return [$ffprobePath, '-threads', '2', '-v', 'error', '-print_format', 'json',
-            '-show_entries', self::VIDEO_ENTRIES, '-read_intervals', '%+#128', ...FFmpegArguments::inputClause($path, $kind)];
+            '-show_entries', self::VIDEO_ENTRIES, '-read_intervals', '%+#128', ...$input];
     }
 }

@@ -11,6 +11,7 @@ use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -47,7 +48,7 @@ final class SegmentEncoderPublicationTest extends TestCase
         mkdir($output);
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software('libx264'));
         $tier = new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000, 'avc1', 'avc1.64001f');
-        $args = $encoder->buildStreamArgs($source, $tier, '', $output, $startSegment);
+        $args = $encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, '', $output, $startSegment);
         $watch = inotify_init();
         stream_set_blocking($watch, false);
         try {

@@ -10,7 +10,9 @@ use App\Library\Application\Exception\LibraryNotFoundException;
 use App\Library\Application\Exception\LibraryBusyException;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\LibraryDiscovery;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Domain\Event\LibraryDiscBackupObserved;
 use App\Library\Domain\Event\LibraryDirectoryIndexed;
 use App\Library\Application\Service\LibraryScanClaims;
 use App\Library\Domain\Model\Library;
@@ -45,21 +47,27 @@ final class ScanLibraryHandler
         $library = $this->library($command, $claimId);
         $lease = $this->claims->acquire($library, $claimId);
 
-        $result = $this->discovery->discover($library, $command->isRescan(), $lease, function (string $directory, array $files) use ($library): void {
-            $this->eventDispatcher->dispatch(new LibraryDirectoryIndexed(
-                libraryId: $library->getId()->toString(),
-                libraryType: $library->getType()->value,
-                directory: $directory,
-                files: array_map(static fn (DiscoveredFile $file): array => [
-                    'absolute_path' => $file->absolutePath,
-                    'relative_path' => $file->relativePath,
-                    'extension' => $file->extension,
-                    'size' => $file->size,
-                    'modified_at' => $file->modifiedAt,
-                    'hash' => $file->hash,
-                ], $files),
-            ));
-        });
+        $result = $this->discovery->discover(
+            $library,
+            $command->isRescan(),
+            $lease,
+            function (string $directory, array $files) use ($library): void {
+                $this->eventDispatcher->dispatch(new LibraryDirectoryIndexed(
+                    libraryId: $library->getId()->toString(),
+                    libraryType: $library->getType()->value,
+                    directory: $directory,
+                    files: array_map(static fn (DiscoveredFile $file): array => [
+                        'absolute_path' => $file->absolutePath,
+                        'relative_path' => $file->relativePath,
+                        'extension' => $file->extension,
+                        'size' => $file->size,
+                        'modified_at' => $file->modifiedAt,
+                        'hash' => $file->hash,
+                    ], $files),
+                ));
+            },
+            $this->publishDiscBackup(...),
+        );
 
         return new LibraryScanSummary(
             libraryId: $library->getId()->toString(),
@@ -70,6 +78,18 @@ final class ScanLibraryHandler
             filesSkipped: $result->filesSkipped,
             directoriesQueued: count($result->directories),
         );
+    }
+
+    private function publishDiscBackup(DiscBackupObserved $observation): void
+    {
+        $this->eventDispatcher->dispatch(new LibraryDiscBackupObserved(
+            backupId: $observation->backupId->toString(),
+            libraryId: $observation->libraryId->toString(),
+            relativePath: $observation->relativePath,
+            kind: $observation->kind->value,
+            present: $observation->present,
+            metadata: $observation->metadata,
+        ));
     }
 
     /** @throws LibraryNotFoundException */

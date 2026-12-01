@@ -15,6 +15,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -60,7 +61,7 @@ final class SegmentEncoderAudioDelayMediaTest extends TestCase
             $encodedSourceAudio ? 'source-aac' : 'source-pcm',
         );
         $source = $this->createSource($audioDelay, $encodedSourceAudio);
-        $json = $this->runMedia(FFprobeArguments::video($source));
+        $json = $this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source)));
         file_put_contents($this->directory . '/production-probe.json', $json);
         $raw = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         $probe = VideoProbeResult::fromProbeOutput($raw);
@@ -104,7 +105,7 @@ final class SegmentEncoderAudioDelayMediaTest extends TestCase
         $output = $this->directory . '/output';
         mkdir($output);
         $this->runMedia($encoder->buildStreamArgs(
-            $source,
+            VideoSourceInput::file($source),
             $tier,
             $encoder->buildVideoFilters($probe, $tier),
             $output,

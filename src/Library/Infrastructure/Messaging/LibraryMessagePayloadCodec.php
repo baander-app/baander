@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Messaging;
 
 use App\Library\Application\Command\ScanLibraryCommand;
+use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Domain\Event\LibraryDiscBackupObserved;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Shared\Application\Messaging\MessagePayloadCodecInterface;
 use App\Shared\Application\Messaging\PayloadSchema;
@@ -17,6 +20,7 @@ final readonly class LibraryMessagePayloadCodec implements MessagePayloadCodecIn
     private const array FIELDS = [
         'library.scan' => ['library_slug', 'rescan', 'claim_id'],
         'library.files_discovered' => ['library_id', 'library_type', 'directory', 'files'],
+        'library.disc_backup_observed' => ['backup_id', 'library_id', 'relative_path', 'kind', 'present', 'metadata'],
     ];
 
     public static function types(): array
@@ -24,6 +28,7 @@ final readonly class LibraryMessagePayloadCodec implements MessagePayloadCodecIn
         return [
             'library.scan' => ScanLibraryCommand::class,
             'library.files_discovered' => FilesDiscovered::class,
+            'library.disc_backup_observed' => DiscBackupObserved::class,
         ];
     }
 
@@ -42,6 +47,14 @@ final readonly class LibraryMessagePayloadCodec implements MessagePayloadCodecIn
                     'size' => $file->size, 'modified_at' => $file->modifiedAt, 'hash' => $file->hash,
                 ], $message->files,
             )],
+            $message instanceof DiscBackupObserved => [
+                $message->backupId->toString(),
+                $message->libraryId->toString(),
+                $message->relativePath,
+                $message->kind->value,
+                $message->present,
+                $message->metadata,
+            ],
             default => throw new \InvalidArgumentException('Unsupported message type.'),
         };
     }
@@ -55,6 +68,14 @@ final readonly class LibraryMessagePayloadCodec implements MessagePayloadCodecIn
                 $p['claim_id'] === null ? null : Uuid::fromString($p['claim_id']),
             ),
             'library.files_discovered' => new FilesDiscovered(Uuid::fromString($p['library_id']), $p['library_type'], $p['directory'], $this->decodeFiles($p['files'])),
+            'library.disc_backup_observed' => new DiscBackupObserved(
+                Uuid::fromString($p['backup_id']),
+                Uuid::fromString($p['library_id']),
+                $p['relative_path'],
+                DiscCandidateKind::from($p['kind']),
+                $p['present'],
+                LibraryDiscBackupObserved::metadataFromPayload($p['metadata']),
+            ),
             default => throw new \InvalidArgumentException('Unsupported message type.'),
         };
     }

@@ -7,11 +7,15 @@ namespace App\Transcode\Infrastructure\FFmpeg;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaKind;
 
-/** What one FFmpeg or ffprobe input is, which decides the demuxers allowed to open it. */
+/** What one FFmpeg or ffprobe input is, which decides the demuxers and protocols allowed to open it. */
 enum FFmpegInputKind
 {
     case LibraryAudio;
     case LibraryVideo;
+    /** One DVD-Video title: `dvdvideo` reads it through libdvdread and demuxes its program stream with a nested `mpeg`. */
+    case DvdTitle;
+    /** One Blu-ray playlist: the `bluray` protocol presents its clips as one transport stream for `mpegts`. */
+    case BlurayPlaylist;
     /** The DASH manifest a worker published, with its fragmented MP4 tracks. */
     case PublishedPresentation;
     /** A `lavfi` source written by the application, such as a hardware probe's test frame. */
@@ -25,9 +29,17 @@ enum FFmpegInputKind
         return match ($this) {
             self::LibraryAudio => implode(',', MediaContainer::demuxers(MediaKind::Audio)),
             self::LibraryVideo => implode(',', MediaContainer::demuxers(MediaKind::Video)),
+            self::DvdTitle => 'dvdvideo,mpeg',
+            self::BlurayPlaylist => 'mpegts',
             self::PublishedPresentation => 'dash,mov',
             self::GeneratedSource => null,
             self::DiscMenuCells => 'concat,mpeg',
         };
+    }
+
+    /** The comma-separated input protocols FFmpeg may open for a whitelisted input. */
+    public function protocolWhitelist(): string
+    {
+        return $this === self::BlurayPlaylist ? 'file,bluray' : 'file';
     }
 }

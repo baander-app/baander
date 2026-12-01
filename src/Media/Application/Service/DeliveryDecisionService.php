@@ -122,6 +122,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             pixelFormat: $source->pixFmt,
             audioSelectionRequiresRemux: $destination->audioStreamIndex !== null && $destination->audioStreamIndex !== ($defaultAudio['streamIndex'] ?? null),
             hasSubtitles: $source->hasSubtitles,
+            discTitle: $source->discTitle,
         );
         if (
             $destination->qualityTier !== null
@@ -218,6 +219,7 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
                 $source->width,
                 $source->height,
                 $requestId,
+                $source->discTitle,
             ));
             $manifest = $decision->selection->transport === 'dash' ? 'manifest.mpd' : 'master.m3u8';
             return new DeliveryDecision(

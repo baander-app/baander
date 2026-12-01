@@ -70,6 +70,12 @@ final readonly class DeliveryCompatibility
                 $reason,
             );
         }
+        if ($source->discTitle !== null) {
+            return new DeliveryDecision(
+                $this->policy->permits(MediaOperation::VideoEncode) ? DeliveryKind::Encoded : DeliveryKind::Incompatible,
+                'disc_title_requires_encoding',
+            );
+        }
         if (
             !$source->audioSelectionRequiresRemux
             && in_array('file', $destination->transports, true)

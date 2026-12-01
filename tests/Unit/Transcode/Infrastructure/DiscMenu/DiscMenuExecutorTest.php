@@ -11,6 +11,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
@@ -275,11 +276,13 @@ final class DiscMenuExecutorTest extends TestCase
     ): DiscMenuExecutor {
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
+        $lookup = new InMemoryDiscTitleVideoLookup();
+        array_map($lookup->add(...), $titles);
 
         return new DiscMenuExecutor(
             $this->sessions,
             $this->files,
-            new InMemoryDiscTitleVideoLookup(...$titles),
+            $lookup,
             $scopes,
             new MediaExecutionPolicy($profile ?? new DeploymentProfile()),
             $this->encoder,

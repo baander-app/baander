@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Application\Port;
 
 use App\Library\Application\DTO\DiscCandidate;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Shared\Domain\Model\Uuid;
 
 interface DiscBackupObservationPortInterface
@@ -18,6 +19,9 @@ interface DiscBackupObservationPortInterface
      *
      * @param list<DiscCandidate> $candidates
      * @param array<string, array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>}>}> $probeMetadataByPath
+     * @return list<DiscBackupObserved> every observation of the library after reconciliation, by path
+     *
+     * @phpstan-impure
      */
-    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): void;
+    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): array;
 }

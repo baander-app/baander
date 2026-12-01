@@ -10,9 +10,9 @@ use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
-use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\WebVttTimeline;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
@@ -43,10 +43,10 @@ final class TranscodeProcessPool
         return true;
     }
 
-    public function probeVideo(TranscodeJob $job, string $sourcePath, int $generation): string
+    public function probeVideo(TranscodeJob $job, VideoSourceInput $source, int $generation): string
     {
         $key = sprintf('probe_video:%s:%d', $job->getId()->toString(), $generation);
-        $this->submit($key, FFprobeArguments::video($sourcePath, $this->ffprobePath), 60);
+        $this->submit($key, FFprobeArguments::video($source, $this->ffprobePath), 60);
         return $key;
     }
 
@@ -59,19 +59,19 @@ final class TranscodeProcessPool
 
     public function probeVideoPackets(
         TranscodeJob $job,
-        string $sourcePath,
+        VideoSourceInput $source,
         int $streamIndex,
         int $generation,
         float $start,
         float $end,
     ): string {
         $key = sprintf('video_packets:%s:%d', $job->getId()->toString(), $generation);
-        $this->submit($key, FFprobeArguments::videoPackets($sourcePath, $streamIndex, $start, $end, $this->ffprobePath), 2);
+        $this->submit($key, FFprobeArguments::videoPackets($source, $streamIndex, $start, $end, $this->ffprobePath), 2);
 
         return $key;
     }
 
-    public function probeCopyKeyframes(TranscodeJob $job, string $sourcePath, int $streamIndex, int $generation): string
+    public function probeCopyKeyframes(TranscodeJob $job, VideoSourceInput $source, int $streamIndex, int $generation): string
     {
         $key = sprintf('copy_keyframes:%s:%d', $job->getId()->toString(), $generation);
         // About 12 bytes per keyframe, so the listing fits the native output bound up to some
@@ -79,11 +79,11 @@ final class TranscodeProcessPool
         $this->submit($key, [$this->ffprobePath, '-threads', '1', '-v', 'error', '-print_format', 'csv=p=0',
             '-select_streams', (string) $streamIndex, '-skip_frame', 'nokey',
             '-show_entries', 'frame=key_frame,best_effort_timestamp_time',
-            ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo)], 3600);
+            ...FFmpegArguments::videoSourceClause($source)], 3600);
         return $key;
     }
 
-    public function extractSubtitles(TranscodeJob $job, string $sourcePath, int $streamIndex, string $outputPath, int $generation, float $startTime = 0.0, ?float $sourceTimestampOrigin = null): string
+    public function extractSubtitles(TranscodeJob $job, VideoSourceInput $source, int $streamIndex, string $outputPath, int $generation, float $startTime = 0.0, ?float $sourceTimestampOrigin = null): string
     {
         if ($streamIndex < 0 || $startTime < 0 || !is_finite($startTime)) {
             throw new \InvalidArgumentException('Invalid subtitle stream index or start time.');
@@ -93,7 +93,7 @@ final class TranscodeProcessPool
             throw new \RuntimeException('Unable to create subtitle output directory.');
         }
         $key = sprintf('extract_subtitles:%s:%d:s%d', $job->getId()->toString(), $generation, $streamIndex);
-        $argv = FFmpegArguments::subtitleExtraction($sourcePath, $streamIndex, $outputPath . '.part', $sourceTimestampOrigin, $this->ffmpegPath);
+        $argv = FFmpegArguments::subtitleExtraction($source, $streamIndex, $outputPath . '.part', $sourceTimestampOrigin, $this->ffmpegPath);
         $this->submit($key, $argv, 120, $outputPath, $startTime);
         return $key;
     }

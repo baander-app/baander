@@ -15,6 +15,7 @@ use App\Shared\Infrastructure\Worker\OutputTail;
 use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -374,10 +375,10 @@ final class NativeExecutionDaemonTest extends TestCase
         $title = $this->filmWithLargeTag("[STREAM]\ntitle=%s\n");
         $running = $this->client->submit(['ffmpeg', '-nostdin', '-re', '-f', 'lavfi', '-i', 'anullsrc', '-f', 'null', '-'], 30);
 
-        $clean = $this->client->submit(FFprobeArguments::video($comment), 60);
+        $clean = $this->client->submit(FFprobeArguments::video(VideoSourceInput::file($comment)), 60);
         $cleanResult = $this->finish($clean, timeout: 10);
         self::assertTrue($this->client->release($clean));
-        $overflow = $this->client->submit(FFprobeArguments::video($title), 60);
+        $overflow = $this->client->submit(FFprobeArguments::video(VideoSourceInput::file($title)), 60);
         $overflowResult = $this->finish($overflow, timeout: 10);
 
         self::assertSame(0, $cleanResult['exitCode'], (string) $cleanResult['error']);

@@ -13,9 +13,10 @@ import { render } from '../../../../../tests/test-utils'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { MovieDetailPage } from '../MovieDetailPage'
 
-const { request, playingVideo } = vi.hoisted(() => ({
+const { request, playingVideo, firstSource } = vi.hoisted(() => ({
   request: vi.fn(),
   playingVideo: { publicId: 'last-video', titleId: 'movie' },
+  firstSource: { current: { kind: 'file', format: null, menu: false } as { kind: string; format: string | null; menu: boolean } },
 }))
 
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
@@ -33,6 +34,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
             height: 720,
             duration: 180,
             positionSeconds: 18,
+            source: firstSource.current,
           },
           {
             publicId: 'last-video',
@@ -40,6 +42,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
             height: 1080,
             duration: 180,
             positionSeconds: 32,
+            source: { kind: 'file', format: null, menu: false },
           },
         ],
         extras: [{
@@ -91,6 +94,22 @@ vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
 vi.mock('@/features/catalog/components/WorkPeople', () => ({
   WorkPeople: () => <section aria-label="Credits" />
 }))
+vi.mock('@/features/catalog/components/DiscMenuOverlay', () => ({
+  DiscMenuOverlay: ({ open, videoPublicId, onClose, onTitle }: {
+    open: boolean
+    videoPublicId: string
+    onClose: () => void
+    onTitle: (title: { videoPublicId: string; chapter: number; startSeconds: number; audioLanguage: string | null; subtitleLanguage: string | null }) => void
+  }) => open ? (
+    <section aria-label="Disc menu fixture">
+      <span>Menu of {videoPublicId}</span>
+      <button type="button" onClick={() => {
+        onClose()
+        onTitle({ videoPublicId: 'scene-title', chapter: 17, startSeconds: 3819.673333, audioLanguage: 'en', subtitleLanguage: null })
+      }}>Choose scene</button>
+    </section>
+  ) : null
+}))
 vi.mock('@/features/catalog/components/MovieMetadata', () => ({
   MovieMetadata: () => <p>Movie metadata</p>
 }))
@@ -98,6 +117,7 @@ vi.mock('@/features/catalog/components/MovieMetadata', () => ({
 afterEach(cleanup)
 beforeEach(() => {
   request.mockReset().mockResolvedValue(undefined)
+  firstSource.current = { kind: 'file', format: null, menu: false }
   playingVideo.publicId = 'last-video'
   playingVideo.titleId = 'movie'
   useVideoPresentation.getState().publish({ videoId: 'last-video', error: null })
@@ -272,5 +292,33 @@ describe('movie player launcher', () => {
       position: 3,
       desiredState: 'playing',
     })
+  })
+
+  it('opens the disc menu of a DVD version and plays the title it selects', async () => {
+    firstSource.current = { kind: 'disc', format: 'dvd', menu: true }
+    playingVideo.publicId = 'unrelated-video'
+    renderMovie()
+
+    expect(screen.queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    const versionMenu = screen.getByRole('button', { name: 'Movie version' })
+    fireEvent.keyDown(versionMenu, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · DVD' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    const discMenu = await screen.findByRole('region', { name: 'Disc menu fixture' })
+    expect(discMenu).toHaveTextContent('Menu of first-video')
+    fireEvent.click(within(discMenu).getByRole('button', { name: 'Choose scene' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledExactlyOnceWith({
+      action: 'load',
+      media: {
+        kind: 'video',
+        publicId: 'scene-title',
+        viewing: { titleKind: 'movie', titleId: 'movie' },
+      },
+      position: 3819.673333,
+      desiredState: 'playing',
+    }))
+    expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
   })
 })

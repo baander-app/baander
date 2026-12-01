@@ -101,7 +101,10 @@ final readonly class OriginalMediaController
         } catch (\InvalidArgumentException|ConflictException) {
             return $this->forbidden('Playback media is unavailable.');
         }
-        return $source === null ? $this->notFound('Playback media is unavailable.') : $this->file($source->filePath, $source->mimeType);
+        // A disc title opens only through FFmpeg's disc input; its ISO image is a regular file all the same.
+        return $source === null || $source->discTitle !== null
+            ? $this->notFound('Playback media is unavailable.')
+            : $this->file($source->filePath, $source->mimeType);
     }
 
     #[OA\Operation\Get(

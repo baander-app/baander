@@ -153,6 +153,27 @@
   ],
   "parent_cascades": [
     {
+      "parent": "libraries",
+      "child": "library_disc_backups",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "library_disc_backups",
+      "child": "video_disc_titles",
+      "foreign_key": "disc_backup_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "videos",
+      "child": "video_disc_titles",
+      "foreign_key": "video_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "movies",
       "child": "personal_movie_collection_items",
       "foreign_key": "movie_id",
@@ -443,6 +464,20 @@
       "parent": "users",
       "child": "eq_profile_recoveries",
       "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "disc_menu_sessions",
+      "foreign_key": "owner_user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "videos",
+      "child": "disc_menu_sessions",
+      "foreign_key": "video_id",
       "action": "CASCADE",
       "capture": "child-row-or-exempt"
     },
@@ -1246,6 +1281,24 @@
     }
   ],
   "sources": [
+    {
+      "table": "library_disc_backups",
+      "mapping": "src/Library/Infrastructure/Doctrine/Entity/DiscBackupEntity.php",
+      "classification": "excluded",
+      "reason": "Scans write disc backup observations and their title tables. Members see disc titles through Catalog Videos and placements, which publish the visible change; a presence change reaches Movie Details on its next read."
+    },
+    {
+      "table": "video_disc_titles",
+      "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/VideoDiscTitleEntity.php",
+      "classification": "excluded",
+      "reason": "Bindings from disc titles to Videos change only during disc ingest, which also writes the Video and placement rows that publish the visible change."
+    },
+    {
+      "table": "disc_menu_sessions",
+      "mapping": "src/Transcode/Infrastructure/Doctrine/Entity/DiscMenuSessionEntity.php",
+      "classification": "excluded",
+      "reason": "A private disc menu session is read only by its owner's player, which polls it, and by the media worker that holds its claim."
+    },
     {
       "table": "eq_profile_recoveries",
       "mapping": "src/UserPreference/Infrastructure/Doctrine/Entity/EqProfileRecoveryEntity.php",

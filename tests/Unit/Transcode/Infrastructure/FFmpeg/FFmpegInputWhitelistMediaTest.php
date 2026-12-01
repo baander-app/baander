@@ -13,6 +13,7 @@ use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -40,12 +41,12 @@ final class FFmpegInputWhitelistMediaTest extends TestCase
         $private = $this->movie($this->directory . '/elsewhere/private.mp4');
         $manifest = $this->dashManifest($this->directory . '/library/Holiday Clip (2021).mkv', $private, 'video/mp4', 'avc1.64000a');
 
-        $probe = $this->process(FFprobeArguments::video($manifest));
+        $probe = $this->process(FFprobeArguments::video(VideoSourceInput::file($manifest)));
 
         self::assertNotSame(0, $probe->getExitCode(), 'The video probe read the film the manifest names: ' . $probe->getOutput());
         self::assertStringNotContainsString('h264', $probe->getOutput());
         $copy = $this->process(new CopySegmentArguments()->build(
-            $manifest,
+            VideoSourceInput::file($manifest),
             new PresentationSelection('copy', 'source-hash', 0, null, 'mp4'),
             $this->directory . '/copy',
         ));
@@ -79,7 +80,7 @@ final class FFmpegInputWhitelistMediaTest extends TestCase
             default => self::fail('Unknown playlist format ' . $format),
         });
 
-        $production = $this->process($kind === MediaKind::Video ? FFprobeArguments::video($path) : FFprobeArguments::audio($path));
+        $production = $this->process($kind === MediaKind::Video ? FFprobeArguments::video(VideoSourceInput::file($path)) : FFprobeArguments::audio($path));
         $clause = $this->process(['/usr/bin/ffprobe', '-hide_banner', '-v', 'error', '-show_entries', 'stream=codec_name',
             '-of', 'json', ...FFmpegArguments::inputClause($path, $kind === MediaKind::Video ? FFmpegInputKind::LibraryVideo : FFmpegInputKind::LibraryAudio)]);
 
@@ -113,7 +114,7 @@ final class FFmpegInputWhitelistMediaTest extends TestCase
             ...self::generatedSource($container, $this->chapters()), $path]);
 
         $video = $container->kind() === MediaKind::Video;
-        $probe = $this->process($video ? FFprobeArguments::video($path) : FFprobeArguments::audio($path));
+        $probe = $this->process($video ? FFprobeArguments::video(VideoSourceInput::file($path)) : FFprobeArguments::audio($path));
 
         self::assertSame(0, $probe->getExitCode(), $probe->getErrorOutput());
         $format = json_decode($probe->getOutput(), true, 512, JSON_THROW_ON_ERROR)['format']['format_name'] ?? null;
@@ -161,12 +162,12 @@ final class FFmpegInputWhitelistMediaTest extends TestCase
         mkdir($output);
 
         $this->runMedia(new CopySegmentArguments()->build(
-            $source,
+            VideoSourceInput::file($source),
             new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'),
             $output,
         ));
         $published = $this->process(FFprobeArguments::publishedPresentation($output . '/manifest.mpd'));
-        $asLibraryFilm = $this->process(FFprobeArguments::video($output . '/manifest.mpd'));
+        $asLibraryFilm = $this->process(FFprobeArguments::video(VideoSourceInput::file($output . '/manifest.mpd')));
 
         self::assertSame(0, $published->getExitCode(), $published->getErrorOutput());
         $codecs = array_column(json_decode($published->getOutput(), true, 512, JSON_THROW_ON_ERROR)['streams'], 'codec_name');
@@ -183,7 +184,7 @@ final class FFmpegInputWhitelistMediaTest extends TestCase
             '-f', 'lavfi', '-i', 'testsrc2=size=64x64:rate=10:duration=2', '-i', $subtitles, '-map', '0', '-map', '1',
             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:s', 'srt', '-metadata', 'comment=' . str_repeat('c', 65_536), $source]);
 
-        $extraction = $this->process(FFmpegArguments::subtitleExtraction($source, 1, $this->directory . '/cues.vtt'));
+        $extraction = $this->process(FFmpegArguments::subtitleExtraction(VideoSourceInput::file($source), 1, $this->directory . '/cues.vtt'));
 
         self::assertSame(0, $extraction->getExitCode(), $extraction->getErrorOutput());
         self::assertSame('', $extraction->getErrorOutput());

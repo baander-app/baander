@@ -15,6 +15,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -50,7 +51,7 @@ final class SegmentEncoderMediaTest extends TestCase
         $this->runMedia($input);
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software($codec));
         $tier = new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000, 'hvc1', 'hvc1.1.6.L93.B0');
-        $this->runMedia($encoder->buildStreamArgs($source, $tier, '', $this->directory, $start,
+        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, '', $this->directory, $start,
             audioFilters: $hasAudio ? 'aformat=channel_layouts=stereo' : '', hasAudio: $hasAudio,
             sourceDuration: $this->sourceDuration($source)));
 
@@ -177,7 +178,7 @@ final class SegmentEncoderMediaTest extends TestCase
             '-t', '18.033334', '-c:v', 'ffv1', '-threads', '1', '-c:a', 'pcm_s16le', $source]);
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software('libx264'));
         $tier = new QualityTier('fixture', 64, 64, 100_000, 200_000, 200_000, 'avc1', 'avc1.64001f');
-        $this->runMedia($encoder->buildStreamArgs($source, $tier, '', $this->directory, 2,
+        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, '', $this->directory, 2,
             audioFilters: 'aformat=channel_layouts=stereo', sourceDuration: $this->sourceDuration($source)));
         $presentation = (new PublishedPresentationReader())->read($this->directory);
         self::assertNotNull($presentation);
@@ -249,7 +250,7 @@ final class SegmentEncoderMediaTest extends TestCase
             $tier = new QualityTier('fixture', 64, 64, 1_000_000, 2_000_000, 2_000_000, 'avc1', 'avc1.64001f');
             $filters = $encoder->buildVideoFilters($probe, $tier);
             file_put_contents($this->directory.'/filters.txt', $filters);
-            $this->runColorMedia($encoder->buildStreamArgs($source, $tier, $filters, $this->directory, $start, hasAudio: false));
+            $this->runColorMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $filters, $this->directory, $start, hasAudio: false));
             $presentation = (new PublishedPresentationReader())->read($this->directory);
             self::assertNotNull($presentation);
             self::assertTrue($presentation->complete);
@@ -308,7 +309,7 @@ final class SegmentEncoderMediaTest extends TestCase
 
     private function sourceDuration(string $path): float
     {
-        return VideoProbeResult::fromProbeOutput(json_decode($this->runMedia(FFprobeArguments::video($path)), true, 512, JSON_THROW_ON_ERROR))->videoEnd ?? 0.0;
+        return VideoProbeResult::fromProbeOutput(json_decode($this->runMedia(FFprobeArguments::video(VideoSourceInput::file($path))), true, 512, JSON_THROW_ON_ERROR))->videoEnd ?? 0.0;
     }
 
     /** @return array<string, mixed> */

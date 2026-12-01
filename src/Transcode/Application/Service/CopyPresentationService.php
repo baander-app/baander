@@ -41,6 +41,9 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
 
     public function start(CopyPresentationInput $input): CopyPresentation
     {
+        if ($input->discTitle !== null) {
+            throw new \InvalidArgumentException('A disc title is always encoded, never copied.');
+        }
         $owner = $input->owner;
         $video = $input->video;
         $width = $input->width;

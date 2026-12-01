@@ -21,6 +21,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use Symfony\Component\VarExporter\ProxyHelper;
 
 require dirname(__DIR__, 3) . '/vendor/autoload.php';
@@ -57,7 +58,7 @@ if (!is_file($source)) {
         '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-g', '120', '-threads', '8',
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ac', '2', $source]);
 }
-$probe = VideoProbeResult::fromProbeOutput(json_decode($run(FFprobeArguments::video($source, 'ffprobe')), true, flags: JSON_THROW_ON_ERROR));
+$probe = VideoProbeResult::fromProbeOutput(json_decode($run(FFprobeArguments::video(VideoSourceInput::file($source), 'ffprobe')), true, flags: JSON_THROW_ON_ERROR));
 
 // Argument building touches neither port; each stub refuses every call.
 $stub = static function (string $interface): object {
@@ -74,7 +75,7 @@ $audioProfile = AudioProfile::streamingStereo();
 $command = static function (string $encoder, string $output) use ($device, $ffmpeg, $storage, $probe, $tier, $audioProfile, $source): array {
     $segments = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $ffmpeg, $storage, EncoderProfile::fromEncoderName($encoder, $device));
     return $segments->buildStreamArgs(
-        $source,
+        VideoSourceInput::file($source),
         $tier,
         $segments->buildVideoFilters($probe, $tier),
         $output,
