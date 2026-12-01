@@ -98,6 +98,26 @@ need a transport check. Feature chapter selection and authored track changes
 still need verification in Baander.
 [Acceptance plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
 
+The supplied *Harry Potter and the Sorcerer's Stone* Disc 1 ISO, DVD serial
+`2C998052`, contains six titles. The 2 hour 32 minute feature is title 1 and
+has 35 chapters. Chromium displayed the original Scene Selections menu from
+VLC 3.0.24. In two runs, selecting “Facts and feathers” opened chapter 17 and
+showed the feature. VLC reported title 1, zero-based chapter 16 and 3,819 seconds
+on the first run, matching the native chapter table's start of 3,819.673 seconds.
+The initial 640×480 capture clipped the right edge of the widescreen menu.
+An 854×480 capture showed the full menu and preserved the authored highlights.
+The feature switches to 4:3. Production playback needs to preserve the display
+aspect ratio through that transition.
+[Native chapter reader](packages/baander-disc-runtime/README.md) ·
+[Acceptance plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+On a fresh run, the authored Languages menu applied Spanish subtitles to the
+feature. VLC reported the Spanish subtitle track selected after Play Movie.
+In a run that returned to the menu after chapter playback, Languages showed
+its highlight over a black background in both VLC's native output and Chromium.
+That return path and the track selection still need verification in Baander.
+[Acceptance plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
 Open work includes running the probe on observed backups, binding disc titles to
 Catalog Videos, production browser transport with synchronized audio, worker
 session containment and ownership, and movie page playback. The FFmpeg 8.1
