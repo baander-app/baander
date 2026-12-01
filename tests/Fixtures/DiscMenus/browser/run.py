@@ -113,7 +113,7 @@ def collect_logs(name, output, token):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("image")
-    parser.add_argument("format", choices=("hdmv", "popup"))
+    parser.add_argument("format", choices=("hdmv", "popup", "dvd-chapter"))
     parser.add_argument("source", type=lambda value: Path(value).resolve(strict=True))
     parser.add_argument("output", type=lambda value: Path(value).resolve())
     args = parser.parse_args()
@@ -134,7 +134,8 @@ def main():
             "--user", f"{os.getuid()}:{os.getgid()}",
             "-v", f"{args.source}:{source}:ro,z",
             "--entrypoint", "/usr/bin/python3", args.image,
-            "/disc-browser-probe.py", "bluray", source, "--log", "/tmp/probe-log",
+            "/disc-browser-probe.py", "dvd" if args.format == "dvd-chapter" else "bluray",
+            source, "--log", "/tmp/probe-log",
             check=True, stdout=subprocess.DEVNULL,
         )
         endpoint = wait_for_endpoint(name)

@@ -2,9 +2,11 @@
 
 [generate.sh](generate.sh) creates a DVD folder and ISO from original synthetic
 colors, text, tones and button artwork. [disc.xml](disc.xml) authors an infinite
-menu still with RED TITLE and BLUE TITLE buttons. Each title contains eight seconds
-of PAL 720×576 video, two AC3 tone tracks labeled English and German, and chapter
+menu still with RED TITLE, BLUE TITLE and BLUE SCENE 2 buttons. Each title contains
+eight seconds of PAL 720×576 video, two AC3 tone tracks labeled English and German, and chapter
 requests at zero and four seconds. Encoded chapter boundaries follow MPEG keyframes.
+The BLUE SCENE 2 button executes the authored jump to the second chapter of the
+blue title. A solid box in each title changes from red to green at four seconds.
 The authored menu returns after either title finishes.
 
 Install Bash, coreutils, FFmpeg with `drawtext`, ImageMagick, dvdauthor (including
@@ -22,3 +24,6 @@ output directory. Remove the caller's scratch directory when finished.
 
 Open `folder/` or `authored-dvd.iso` with the navigation runtime under test. Down
 moves the highlight from RED TITLE to BLUE TITLE. Activation starts the blue title.
+A second Down selects BLUE SCENE 2. Activation starts its second chapter with the
+green marker visible. The browser check requires that marker within three seconds,
+so playing from the first chapter cannot satisfy the check. [Browser checks](../browser/README.md)

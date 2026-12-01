@@ -10,6 +10,7 @@
         <vob file="menu-buttons.mpg" pause="inf"/>
         <button name="red">jump title 1;</button>
         <button name="blue">jump title 2;</button>
+        <button name="blue_scene">jump title 2 chapter 2;</button>
       </pgc>
     </menus>
     <titles>

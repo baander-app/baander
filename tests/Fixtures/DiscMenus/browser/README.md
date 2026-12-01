@@ -1,10 +1,15 @@
-# HDMV browser regression checks
+# Disc menu browser regression checks
 
 These checks send keys from Chromium and read the compositor's frames. The title
 case selects the colour-bars extra. The pop-up case moves from the red first scene
 to the blue third scene, then checks the reported chapter and time. The four seconds
 of green video between those scenes distinguish the seek from ordinary playback.
 [Browser assertions](verify.cjs) · [Fixture generator](../bluray/README.md)
+
+The DVD chapter case renders the original authored DVD menu, moves its highlight
+through the title buttons, and activates BLUE SCENE 2. It verifies the green
+second-chapter marker in decoded video and the runtime's title and chapter.
+[DVD fixture](../dvd/README.md)
 
 Build the proof image from a local Debian trixie Baander release-worker image.
 Install the Web workspace dependencies and Playwright's Chromium on the host. Run
@@ -22,6 +27,14 @@ python3 "$runner" "$image" hdmv "$disc_fixtures/hdmv" "$results/hdmv-folder"
 python3 "$runner" "$image" hdmv "$disc_fixtures/hdmv.iso" "$results/hdmv-iso"
 python3 "$runner" "$image" popup "$disc_fixtures/popup/ORIGINAL_POPUP" "$results/popup-folder"
 python3 "$runner" "$image" popup "$disc_fixtures/popup.iso" "$results/popup-iso"
+```
+
+After generating the DVD fixture, run its folder and ISO cases with `dvd_fixtures`
+set to that fixture directory.
+
+```bash
+python3 "$runner" "$image" dvd-chapter "$dvd_fixtures/folder" "$results/dvd-folder"
+python3 "$runner" "$image" dvd-chapter "$dvd_fixtures/authored-dvd.iso" "$results/dvd-iso"
 ```
 
 Build the `runtime` target with a different tag to reproduce the failures with

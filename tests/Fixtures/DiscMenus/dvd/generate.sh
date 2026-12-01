@@ -43,7 +43,7 @@ trap 'echo "Generation failed; inspect $output_dir/generation.log" >&2' ERR
     ffmpeg -hide_banner -loglevel warning -y \
         -f lavfi -i 'color=c=0x18202d:s=720x576:r=25:d=1' \
         -f lavfi -i 'anullsrc=r=48000:cl=stereo' \
-        -vf "drawtext=text='BAANDER ORIGINAL DVD':fontsize=35:fontcolor=white:x=60:y=80,drawtext=text='RED TITLE':fontsize=32:fontcolor=white:x=120:y=235,drawtext=text='BLUE TITLE':fontsize=32:fontcolor=white:x=120:y=355" \
+        -vf "drawtext=text='BAANDER ORIGINAL DVD':fontsize=35:fontcolor=white:x=60:y=80,drawtext=text='RED TITLE':fontsize=32:fontcolor=white:x=120:y=235,drawtext=text='BLUE TITLE':fontsize=32:fontcolor=white:x=120:y=355,drawtext=text='BLUE SCENE 2':fontsize=32:fontcolor=white:x=120:y=475" \
         -target pal-dvd -aspect 4:3 -t 1 menu.mpg
 
     for color in red blue; do
@@ -52,7 +52,7 @@ trap 'echo "Generation failed; inspect $output_dir/generation.log" >&2' ERR
             -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=8' \
             -f lavfi -i 'sine=frequency=660:sample_rate=48000:duration=8' \
             -map 0:v -map 1:a -map 2:a \
-            -vf "drawtext=text='ORIGINAL $color TITLE':fontsize=40:fontcolor=white:x=60:y=240" \
+            -vf "drawtext=text='ORIGINAL $color TITLE':fontsize=40:fontcolor=white:x=60:y=240,drawbox=x=72:y=72:w=144:h=108:color=0xff0000:t=fill:enable='lt(t,4)',drawbox=x=72:y=72:w=144:h=108:color=0x00ff00:t=fill:enable='gte(t,4)'" \
             -target pal-dvd -b:a 192k -aspect 4:3 -t 8 "$color.mpg"
     done
 
@@ -60,8 +60,9 @@ trap 'echo "Generation failed; inspect $output_dir/generation.log" >&2' ERR
         stroke=yellow
         [[ $state != select ]] || stroke=lime
         "$image_tool" -size 720x576 xc:transparent -fill none -stroke "$stroke" \
-            -strokewidth 5 -draw 'rectangle 92,222 480,285' \
-            -draw 'rectangle 92,342 480,405' "PNG8:$state.png"
+            -strokewidth 5 -draw 'rectangle 92,222 600,285' \
+            -draw 'rectangle 92,342 600,405' \
+            -draw 'rectangle 92,462 600,525' "PNG8:$state.png"
     done
 
     spumux buttons.xml < menu.mpg > menu-buttons.mpg

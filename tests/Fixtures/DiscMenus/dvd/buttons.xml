@@ -1,8 +1,9 @@
 <subpictures format="PAL">
   <stream>
     <spu start="00:00:00.00" highlight="highlight.png" select="select.png" force="yes">
-      <button name="red" x0="90" y0="220" x1="482" y1="286" up="blue" down="blue"/>
-      <button name="blue" x0="90" y0="340" x1="482" y1="406" up="red" down="red"/>
+      <button name="red" x0="90" y0="220" x1="602" y1="286" up="blue_scene" down="blue"/>
+      <button name="blue" x0="90" y0="340" x1="602" y1="406" up="red" down="blue_scene"/>
+      <button name="blue_scene" x0="90" y0="460" x1="602" y1="526" up="blue" down="red"/>
     </spu>
   </stream>
 </subpictures>
