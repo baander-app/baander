@@ -65,6 +65,18 @@ checks that both titles are reachable, and verifies all three chapter targets an
 the language menu's audio and subtitle selections. `validate_hdmv` writes the
 simulator reports to `hdmv-authoring-validation.txt`. [Authoring checks](generate.py)
 
+Run the selected-title check with the disc-capable FFmpeg build and the generated
+HDMV folder and ISO. It compares decoded frames at the start and after both
+chapter boundaries. It also checks that automatic selection preserves the length
+filter and that an explicit missing playlist fails.
+
+```sh
+python3 scripts/test-bluray-title-input.py /absolute/path/to/ffmpeg \
+  /absolute/scratch/new-disc-fixtures/hdmv /absolute/scratch/new-disc-fixtures/hdmv.iso
+```
+
+[Selected-title check](../../../../scripts/test-bluray-title-input.py)
+
 The BD-J fixture draws two buttons. An arrow changes selection. Enter requests the
 selected playlist through JMF and hides the graphics plane. Another arrow opens
 the graphics again. `BAANDER_BDJ_INIT`, `BAANDER_BDJ_START`, `BAANDER_BDJ_SELECT`,

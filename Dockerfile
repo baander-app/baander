@@ -451,8 +451,6 @@ RUN set -xe && \
         libsqlite3-0 \
         libyaml-0-2 \
         libuv1t64 \
-        libbluray2 \
-        libdvdread8t64 \
         libc-ares2 \
         libssh2-1t64 \
         # libavif runtime

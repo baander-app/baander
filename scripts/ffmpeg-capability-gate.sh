@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Checks an FFmpeg binary against the hardware capabilities, AAC codecs, filters
-# and demuxers the application can select, and that every shared object the
-# binaries need resolves.
+# Checks an FFmpeg binary for the selected hardware capabilities, codecs, filters,
+# demuxers and input protocols, and checks that its shared objects resolve.
 #
 #   ffmpeg-capability-gate.sh <ffmpeg-binary> <expected-capabilities.txt>
 #
 # The expected file lists one capability per line: `hwaccel <name>`,
-# `encoder <name>`, `decoder <name>`, `filter <name>` or `demuxer <name>`.
+# `encoder <name>`, `decoder <name>`, `filter <name>`, `demuxer <name>` or `input_protocol <name>`.
 # ffprobe is expected beside ffmpeg.
 set -euo pipefail
 
@@ -20,6 +19,7 @@ encoders=$("$FFMPEG" -hide_banner -encoders | awk 'NR > 10 || /^ [VAS]/ { print 
 decoders=$("$FFMPEG" -hide_banner -decoders | awk 'NR > 10 || /^ [VAS]/ { print $2 }')
 filters=$("$FFMPEG" -hide_banner -filters | awk 'NR > 8 { print $2 }')
 demuxers=$("$FFMPEG" -hide_banner -demuxers | awk '$1 ~ /D/ { print $2 }' | tr ',' '\n')
+input_protocols=$("$FFMPEG" -hide_banner -protocols | awk '$1 == "Input:" { input = 1; next } $1 == "Output:" { input = 0 } input { print $1 }')
 # Here-strings, not `echo | grep -q`: grep -q exits at its first match, and under
 # pipefail the writer's SIGPIPE (141) would read as a missing capability.
 while read -r kind name; do
@@ -30,6 +30,7 @@ while read -r kind name; do
     decoder) grep -qx "$name" <<<"$decoders" || { echo "gate: missing decoder $name" >&2; missing=1; } ;;
     filter) grep -qx "$name" <<<"$filters" || { echo "gate: missing filter $name" >&2; missing=1; } ;;
     demuxer) grep -qx "$name" <<<"$demuxers" || { echo "gate: missing demuxer $name" >&2; missing=1; } ;;
+    input_protocol) grep -qx "$name" <<<"$input_protocols" || { echo "gate: missing input protocol $name" >&2; missing=1; } ;;
     *) echo "gate: unknown entry '$kind $name' in $EXPECTED" >&2; exit 2 ;;
   esac
 done < "$EXPECTED"
@@ -49,4 +50,4 @@ if [ "$missing" != 0 ]; then
   echo "gate: FAIL" >&2
   exit 1
 fi
-echo "gate: OK ($(grep -c -E '^(hwaccel|encoder|decoder|filter|demuxer) ' "$EXPECTED") capabilities present, shared objects resolved)"
+echo "gate: OK ($(grep -c -E '^(hwaccel|encoder|decoder|filter|demuxer|input_protocol) ' "$EXPECTED") capabilities present, shared objects resolved)"

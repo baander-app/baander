@@ -223,7 +223,8 @@ FROM ffmpeg-base AS ffmpeg-prepared
 # stages above keep their cache.
 RUN set -xe \
     && DEBIAN_FRONTEND=noninteractive apt-get update -qq \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 libxml2-dev clang \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 \
+        libxml2-dev clang libbluray-dev libdvdnav-dev libdvdread-dev \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
 
@@ -242,6 +243,7 @@ COPY --from=bac-builder        /dist/usr/src/ffmpeg-build-script/workspace/ /usr
 # The Bånder Audio Core wrapper: sources copied into the FFmpeg tree, the registration
 # patch checked before it is applied so that drift fails the build.
 COPY docker/ffmpeg/bac /usr/src/bac
+COPY docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch /usr/src/ffmpeg-disc-playlist.patch
 COPY docker/ffmpeg/smoke.sh /usr/src/smoke.sh
 
 FROM ffmpeg-prepared AS ffmpeg-final
@@ -255,6 +257,8 @@ RUN set -xe \
     && cp /usr/src/bac/libavcodec/*.c libavcodec/ \
     && git apply --check -p1 /usr/src/bac/ffmpeg-8.1-libbac.patch \
     && git apply -p1 /usr/src/bac/ffmpeg-8.1-libbac.patch \
+    && git apply --check -p1 /usr/src/ffmpeg-disc-playlist.patch \
+    && git apply -p1 /usr/src/ffmpeg-disc-playlist.patch \
     && FFMPEG_CONFIGURATION="$(grep '^FFMPEG_CONFIGURATION=' ffbuild/config.mak | cut -d= -f2-)" \
     && { make distclean || true; } \
     && eval "./configure $FFMPEG_CONFIGURATION \
@@ -265,6 +269,9 @@ RUN set -xe \
         --disable-xlib \
         --disable-libxcb \
         --enable-libxml2 \
+        --enable-libbluray \
+        --enable-libdvdnav \
+        --enable-libdvdread \
         --enable-cuda-llvm \
         --enable-ffnvcodec \
         --enable-nvenc \
@@ -297,6 +304,7 @@ FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af6
 # the builder's -dev packages; the list is what ldd on the built binaries
 # reports, and the gate proves it resolves.
 COPY docker/ffmpeg/runtime-packages.txt docker/ffmpeg/expected-capabilities.txt /opt/baander/
+COPY docker/ffmpeg/disc/expected-capabilities.txt /opt/baander/ffmpeg-disc-capabilities.txt
 COPY scripts/ffmpeg-capability-gate.sh /usr/local/bin/ffmpeg-capability-gate
 COPY --from=ffmpeg-final /usr/src/ffmpeg-build-script/workspace/bin/ffmpeg /usr/local/bin/ffmpeg
 COPY --from=ffmpeg-final /usr/src/ffmpeg-build-script/workspace/bin/ffprobe /usr/local/bin/ffprobe
@@ -306,6 +314,7 @@ RUN set -xe \
     && grep -v '^#' /opt/baander/runtime-packages.txt | xargs apt-get install -yqq --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && chmod +x /usr/local/bin/ffmpeg /usr/local/bin/ffprobe /usr/local/bin/ffmpeg-capability-gate \
-    && ffmpeg-capability-gate /usr/local/bin/ffmpeg /opt/baander/expected-capabilities.txt
+    && ffmpeg-capability-gate /usr/local/bin/ffmpeg /opt/baander/expected-capabilities.txt \
+    && ffmpeg-capability-gate /usr/local/bin/ffmpeg /opt/baander/ffmpeg-disc-capabilities.txt
 
 ENTRYPOINT ["/usr/local/bin/ffmpeg"]

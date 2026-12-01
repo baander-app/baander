@@ -1,0 +1,25 @@
+--- a/libavformat/bluray.c
++++ b/libavformat/bluray.c
+@@ -137,16 +137,15 @@
+     }
+     */
+
+-    /* load title list */
+-    num_title_idx = bd_get_titles(bd->bd, TITLES_RELEVANT, MIN_PLAYLIST_LENGTH);
+-    av_log(h, AV_LOG_INFO, "%d usable playlists:\n", num_title_idx);
+-    if (num_title_idx < 1) {
+-        return AVERROR(EIO);
+-    }
+-
+     /* if playlist was not given, select longest playlist */
+     if (bd->playlist < 0) {
+         uint64_t duration = 0;
+         int i;
++
++        num_title_idx = bd_get_titles(bd->bd, TITLES_RELEVANT, MIN_PLAYLIST_LENGTH);
++        av_log(h, AV_LOG_INFO, "%d usable playlists:\n", num_title_idx);
++        if (num_title_idx < 1) {
++            return AVERROR(EIO);
++        }
+         for (i = 0; i < num_title_idx; i++) {
+             BLURAY_TITLE_INFO *info = bd_get_title_info(bd->bd, i, 0);
