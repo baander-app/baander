@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Library\Application;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\MovieScanner;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Application\TvScanner;
@@ -94,7 +95,14 @@ final class TvScannerTest extends TestCase
         $musicIndex = $this->createMock(LibraryFileIndexRepositoryInterface::class);
         $musicIndex->expects(self::once())->method('upsert')->with(self::anything(), $this->root . '/Show/track.flac');
 
-        $movies = new MovieScanner($directory, $movieIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction());
+        $movies = new MovieScanner(
+            $directory,
+            $movieIndex,
+            $logger,
+            new CancelAtCheckpoint(),
+            new PassThroughTransaction(),
+            $this->createStub(DiscBackupObservationPortInterface::class),
+        );
         $music = new MusicScanner($directory, $musicIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction());
 
         self::assertSame(8, $movies->scan($this->library(LibraryType::Movie))->filesProcessed);
@@ -146,6 +154,7 @@ final class TvScannerTest extends TestCase
             $logger,
             new CancelAtCheckpoint(),
             $transaction ?? new PassThroughTransaction(),
+            $this->createStub(DiscBackupObservationPortInterface::class),
         ));
     }
 

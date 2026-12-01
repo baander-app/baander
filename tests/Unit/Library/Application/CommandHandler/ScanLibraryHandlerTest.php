@@ -12,6 +12,7 @@ use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\LibraryDiscovery;
 use App\Library\Domain\Event\LibraryDirectoryIndexed;
 use App\Library\Application\MovieScanner;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
@@ -263,7 +264,14 @@ final class ScanLibraryHandlerTest extends TestCase
         $fileIndex = $this->createStub(LibraryFileIndexRepositoryInterface::class);
         $logger = new NullLogger();
 
-        $movieScanner = new MovieScanner($directoryScanner, $fileIndex, $logger, $cancellation, new PassThroughTransaction());
+        $movieScanner = new MovieScanner(
+            $directoryScanner,
+            $fileIndex,
+            $logger,
+            $cancellation,
+            new PassThroughTransaction(),
+            $this->createStub(DiscBackupObservationPortInterface::class),
+        );
 
         return new ScanLibraryHandler(
             $this->libraries,

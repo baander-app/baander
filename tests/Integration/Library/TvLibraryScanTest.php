@@ -8,6 +8,7 @@ use App\Kernel;
 use App\Library\Application\LibraryDiscovery;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\MovieScanner;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Application\TvScanner;
@@ -70,7 +71,14 @@ final class TvLibraryScanTest extends TestCase
         $directory = new DirectoryScanner($logger);
         $transaction = $container->get(TransactionPortInterface::class);
         $cancellation = new CancelAtCheckpoint();
-        $movieScanner = new MovieScanner($directory, $this->index, $logger, $cancellation, $transaction);
+        $movieScanner = new MovieScanner(
+            $directory,
+            $this->index,
+            $logger,
+            $cancellation,
+            $transaction,
+            $this->createStub(DiscBackupObservationPortInterface::class),
+        );
         $this->discovery = new LibraryDiscovery(
             new MusicScanner($directory, $this->index, $logger, $cancellation, $transaction),
             $movieScanner,

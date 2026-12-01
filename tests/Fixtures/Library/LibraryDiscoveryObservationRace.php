@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Library;
 
 use App\Library\Application\MovieScanner;
 use App\Library\Application\MusicScanner;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\ValueObject\LibraryPath;
@@ -14,6 +15,7 @@ use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Application\DTO\MediaFile;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
 use Psr\Log\NullLogger;
 
@@ -41,7 +43,22 @@ final class LibraryDiscoveryObservationRace
         };
         $index = new LibraryFileIndexRepository(LibraryScanClaimRace::entityManager($connection));
         $arguments = [$directory, $index, new NullLogger(), $cancellation, $transaction];
-        return $library->getType() === LibraryType::Music ? new MusicScanner(...$arguments) : new MovieScanner(...$arguments);
+        if ($library->getType() === LibraryType::Music) {
+            return new MusicScanner(...$arguments);
+        }
+
+        $discBackups = new class implements DiscBackupObservationPortInterface {
+            public function hasPresent(Uuid $libraryId): bool
+            {
+                return false;
+            }
+
+            public function reconcile(Uuid $libraryId, array $candidates): void
+            {
+            }
+        };
+
+        return new MovieScanner(...[...$arguments, $discBackups]);
     }
 
     /** @param array<string, mixed> $payload

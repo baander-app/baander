@@ -10,6 +10,7 @@ use App\Library\Application\Exception\LibraryScanClaimLostException;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\MovieScanner;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Domain\Event\LibraryDirectoryIndexed;
@@ -633,7 +634,9 @@ final class LibraryDirectoryPublicationTest extends TestCase
     {
         $container = $this->kernel->getContainer()->get('test.service_container');
         $arguments = [new DirectoryScanner(new NullLogger()), $this->index, new NullLogger(), $this->createStub(JobCancellationCheckpointInterface::class), $transaction ?? $container->get(TransactionPortInterface::class)];
-        return $type === LibraryType::Music ? new MusicScanner(...$arguments) : new MovieScanner(...$arguments);
+        return $type === LibraryType::Music
+            ? new MusicScanner(...$arguments)
+            : new MovieScanner(...[...$arguments, $this->createStub(DiscBackupObservationPortInterface::class)]);
     }
 
     /** @return Closure(string, array<DiscoveredFile>): void */

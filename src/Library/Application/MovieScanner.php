@@ -6,8 +6,9 @@ namespace App\Library\Application;
 
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
-use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
@@ -26,6 +27,7 @@ final class MovieScanner
         private readonly LoggerInterface $logger,
         private readonly JobCancellationCheckpointInterface $cancellation,
         private readonly TransactionPortInterface $transaction,
+        private readonly DiscBackupObservationPortInterface $discBackups,
     ) {
     }
 
@@ -50,15 +52,16 @@ final class MovieScanner
         $checkpoint = static function () use ($lease): void {
             $lease?->renew();
         };
-        $sources = $library->getType() === LibraryType::Movie
+        $isMovieLibrary = $library->getType() === LibraryType::Movie;
+        $sources = $isMovieLibrary
             ? $this->directoryScanner->scanSources($library->getPath(), $checkpoint, unreadableRootIsEmpty: true)
             : $this->directoryScanner->scan($library->getPath(), $checkpoint, unreadableRootIsEmpty: true);
         $lease?->renew();
         $videoAndSidecarFiles = [];
-        $discCandidates = 0;
+        $discCandidates = [];
         foreach ($sources as $source) {
             if ($source instanceof DiscCandidate) {
-                $discCandidates++;
+                $discCandidates[] = $source;
             } elseif ($source->isVideo() || $source->isVideoSidecar()) {
                 $videoAndSidecarFiles[] = $source;
             }
@@ -69,7 +72,7 @@ final class MovieScanner
             'library' => $library->getSlug()->toString(),
             'type' => $library->getType()->value,
             'discovered' => $filesDiscovered,
-            'disc_candidates_awaiting_probe' => $discCandidates,
+            'disc_candidates_awaiting_probe' => count($discCandidates),
         ]);
 
         // Full rescans still reconcile every previously indexed path.
@@ -151,6 +154,14 @@ final class MovieScanner
             $this->transaction->run(function () use ($library, $paths, $lease): void {
                 $lease?->guardWrite();
                 $this->fileIndexRepository->markUnavailableByPaths($library->getId(), $paths);
+            });
+        }
+
+        if ($isMovieLibrary && ($discCandidates !== [] || $this->discBackups->hasPresent($library->getId()))) {
+            $this->cancellation->check();
+            $this->transaction->run(function () use ($library, $discCandidates, $lease): void {
+                $lease?->guardWrite();
+                $this->discBackups->reconcile($library->getId(), $discCandidates);
             });
         }
 

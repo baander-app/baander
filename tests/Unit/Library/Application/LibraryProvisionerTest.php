@@ -10,6 +10,7 @@ use App\Library\Application\Exception\LibraryBusyException;
 use App\Library\Application\LibraryDiscovery;
 use App\Library\Application\LibraryProvisioner;
 use App\Library\Application\MovieScanner;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\TvScanner;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
@@ -119,7 +120,14 @@ final class LibraryProvisionerTest extends TestCase
     {
         $fileIndex = $this->createStub(LibraryFileIndexRepositoryInterface::class);
         $logger = new NullLogger();
-        $movieScanner = new MovieScanner($directoryScanner, $fileIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction());
+        $movieScanner = new MovieScanner(
+            $directoryScanner,
+            $fileIndex,
+            $logger,
+            new CancelAtCheckpoint(),
+            new PassThroughTransaction(),
+            $this->createStub(DiscBackupObservationPortInterface::class),
+        );
         $events = $this->createStub(EventDispatcherInterface::class);
         $events->method('dispatch')->willReturnArgument(0);
 

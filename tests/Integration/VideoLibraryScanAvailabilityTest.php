@@ -101,6 +101,34 @@ final class VideoLibraryScanAvailabilityTest extends TestCase
         self::assertSame(1, (int) $connection->fetchOne('SELECT count(*) FROM tv_episodes'));
     }
 
+    public function testDiscCandidateReturnsWithTheSameIdentityAfterTheBackupDisappears(): void
+    {
+        $relativePath = 'Heat (1995)/Disc 2.iso';
+        $absolutePath = $this->movieRoot . '/' . $relativePath;
+        self::assertNotFalse(file_put_contents($absolutePath, 'image awaiting content inspection'));
+        $connection = $this->fixture->connection;
+        $observations = fn (): array => $connection->fetchAllAssociative(
+            'SELECT id, relative_path, candidate_kind, observed_present FROM library_disc_backups WHERE library_id = ?',
+            [$this->movieLibrary->getId()->toString()],
+        );
+
+        $this->scan($this->movieLibrary, expectedFiles: 0);
+        $present = $observations();
+        self::assertCount(1, $present);
+        self::assertSame($relativePath, $present[0]['relative_path']);
+        self::assertSame('iso_image', $present[0]['candidate_kind']);
+        self::assertTrue($present[0]['observed_present']);
+
+        self::assertTrue(rename($absolutePath, $absolutePath . '.offline'));
+        $this->scan($this->movieLibrary, expectedFiles: 0);
+        self::assertSame([array_replace($present[0], ['observed_present' => false])], $observations());
+
+        self::assertTrue(rename($absolutePath . '.offline', $absolutePath));
+        $this->scan($this->movieLibrary, expectedFiles: 0);
+        self::assertSame($present, $observations());
+        self::assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM video_placements'));
+    }
+
     private function scan(Library $library, int $expectedFiles = 1, bool $rescan = false): void
     {
         $container = $this->fixture->kernel->getContainer()->get('test.service_container');

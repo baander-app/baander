@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Library\Infrastructure\Doctrine\Repository;
+
+use App\Library\Application\DTO\DiscCandidate;
+use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Library\Infrastructure\Doctrine\Entity\DiscBackupEntity;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
+use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
+use InvalidArgumentException;
+use LogicException;
+
+final readonly class DiscBackupObservation implements DiscBackupObservationPortInterface
+{
+    public function __construct(private EntityManagerInterface $entityManager)
+    {
+    }
+
+    public function hasPresent(Uuid $libraryId): bool
+    {
+        return $this->entityManager->getRepository(DiscBackupEntity::class)
+            ->createQueryBuilder('backup')
+            ->select('backup.id')
+            ->where('backup.library = :library')
+            ->andWhere('backup.observedPresent = true')
+            ->setParameter('library', $libraryId, 'uuid')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult() !== null;
+    }
+
+    public function reconcile(Uuid $libraryId, array $candidates): void
+    {
+        if (!$this->entityManager->getConnection()->isTransactionActive()) {
+            throw new LogicException('Disc observation reconciliation requires a transaction.');
+        }
+
+        // The parent lock serializes absent-row inserts and complete-scan reconciliation.
+        $library = $this->entityManager->find(LibraryEntity::class, $libraryId, LockMode::PESSIMISTIC_WRITE);
+        if ($library === null) {
+            throw new InvalidArgumentException('Disc observation library not found.');
+        }
+
+        $observations = $this->entityManager->getRepository(DiscBackupEntity::class)
+            ->createQueryBuilder('backup')
+            ->where('backup.library = :library')
+            ->setParameter('library', $libraryId, 'uuid')
+            ->orderBy('backup.relativePath', 'ASC')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+        $byPath = [];
+        foreach ($observations as $observation) {
+            $byPath[$observation->getRelativePath()] = $observation;
+        }
+
+        usort($candidates, static fn (DiscCandidate $left, DiscCandidate $right): int => strcmp($left->relativePath, $right->relativePath));
+        $present = [];
+        foreach ($candidates as $candidate) {
+            $path = $candidate->relativePath;
+            $observation = $byPath[$path] ?? new DiscBackupEntity(new Uuid(), $library, $path, $candidate->kind);
+            $observation->observe($candidate->kind);
+            $this->entityManager->persist($observation);
+            $byPath[$path] = $observation;
+            $present[$path] = true;
+        }
+        foreach ($byPath as $path => $observation) {
+            if (!isset($present[$path])) {
+                $observation->observe(null);
+            }
+        }
+        $this->entityManager->flush();
+    }
+}

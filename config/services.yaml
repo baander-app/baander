@@ -893,6 +893,9 @@ services:
     App\Library\Application\Port\DirectoryScannerPortInterface:
         alias: App\Library\Infrastructure\Scanner\DirectoryScanner
 
+    App\Library\Application\Port\DiscBackupObservationPortInterface:
+        alias: App\Library\Infrastructure\Doctrine\Repository\DiscBackupObservation
+
     App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface:
         alias: App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository
 

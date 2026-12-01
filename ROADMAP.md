@@ -30,12 +30,34 @@ in disposable CI containers. Targeted PHPStan and import formatting passed.
 [Console tests](tests/Functional/Console/LibraryScanCommandTest.php) ·
 [Observation tests](tests/Integration/Library/LibraryDiscoveryObservationTest.php)
 
+Completed movie scans now write each disc candidate to `library_disc_backups`.
+The observation keeps its UUID when the backup disappears and returns. Its presence
+records discovery, pending content probing and binding to a playable title. The
+discovery and existing movie ingest suite passed 445 tests with 1,403 assertions.
+The PostgreSQL persistence, schema, naming and migration checks passed 31 tests
+with 538 assertions. The movie and TV scan integration checks passed 61 tests
+with 1,115 assertions. [Scan integration](src/Library/Application/MovieScanner.php) ·
+[Persistence checks](tests/Integration/Library/DiscBackupObservationTest.php) ·
+[Movie scan checks](tests/Integration/VideoLibraryScanAvailabilityTest.php)
+
 Synthetic runtime trials selected an authored DVD title from both a folder and an
 ISO in Chromium. A local DVD trial also carried audible audio with the selected
 video. Chromium displayed an original BD-J menu and started the selected title
 from both representations using VLC 3.0.24, libbluray 1.5.0 and Java 17 with AWT.
 [DVD fixture](tests/Fixtures/DiscMenus/dvd/README.md) ·
 [Blu-ray fixtures](tests/Fixtures/DiscMenus/bluray/README.md)
+
+The native disc probe reports title identities, durations and chapter boundaries.
+Its strict C11 build and chapter arithmetic checks passed. The generated DVD,
+HDMV, BD-J and pop-up folders produced the same metadata as their ISOs in native
+checks. The supplied Harry Potter Disc 2 ISO yielded 83 titles and 453 chapter
+entries. [Native probe](packages/baander-disc-runtime/README.md)
+
+The authored DVD scene button opened chapter 2 of the blue title in Chromium.
+The check verified the highlighted button, a marker decoded from the selected
+chapter, and the chapter reported by VLC. Folder activation took 422 ms and ISO
+activation took 397 ms. The HDMV ISO title check passed after the fixture change.
+[DVD chapter check](tests/Fixtures/DiscMenus/browser/README.md)
 
 Four native libbluray checks passed on freshly generated Blu-ray folders and ISOs.
 The HDMV menu selected title 2 and emitted identical transport bytes from the
@@ -70,15 +92,17 @@ as one candidate in the movie library. The read-only DVD runtime displayed the
 authored menu in Chromium. Right followed by Enter opened the interactive tour
 as VLC title 34. The prototype had buffered about 16 seconds ahead of its playback
 position. Chromium displayed the tour after a seek near the end of the buffer.
-Feature chapter selection and authored track changes still need verification in
-Baander.
+A shorter rerun displayed the tour without a manual seek. The four sampled
+positions were 0.82–0.90 seconds behind the buffer end. Longer sessions still
+need a transport check. Feature chapter selection and authored track changes
+still need verification in Baander.
 [Acceptance plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
 
-Open work includes content probing for ISO candidates, durable backup and title
-observations, browser transport with synchronized audio, worker session containment
-and ownership, and movie page playback. Two containers can read the same generated
-fixture through their separate read-only mounts. Parallel Chromium probes can still
-stall before the initial menu or highlight appears.
+Open work includes running the probe on observed backups, binding disc titles to
+Catalog Videos, production browser transport with synchronized audio, worker
+session containment and ownership, and movie page playback. Two containers can
+read the same generated fixture through their separate read-only mounts. Parallel
+Chromium probes can still stall before the initial menu or highlight appears.
 
 Movie Details now offers a version menu when the movie has multiple available
 videos. Play uses the selected Video ID and its saved position through the existing
