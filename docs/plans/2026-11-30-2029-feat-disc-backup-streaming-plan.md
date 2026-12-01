@@ -14,7 +14,9 @@ execution: code
 
 - **Objective** — Members can watch DVD-Video and Blu-ray backups from their Baander movie library and use the disc's authored menus in the web player.
 - **Product authority** — The user requested ISO and disc folder streaming, selected both Blu-ray menu types, and confirmed DVD menus with a Harry Potter DVD as the concrete example.
-- **Open blockers** — None for planning. Playback compatibility needs qualification against authored discs.
+- **Means** — Keep one backup identity, use one Video identity per playable title, and run authored navigation inside an isolated media worker process. See KTD1–KTD3.
+- **Open blockers** — U1 must establish a browser-capable runtime before building its production integration. Real-disc acceptance needs a readable Harry Potter DVD edition supplied for qualification.
+- **Execution** — One feature branch and one release scope. The implementation owner verifies and commits each completed unit locally. Publishing requires user authorization.
 
 ## Product Contract
 
@@ -84,9 +86,142 @@ The current movie details Play action starts an available video at its saved pos
 
 The first release targets readable backups, including unencrypted or already decrypted images and folders, in movie libraries through Baander's web player. The compatibility statement should identify the disc and menu combinations actually qualified.
 
-### Outstanding Questions
+---
 
-**Deferred to Planning**
+## Planning Contract
 
-- Qualify the disc formats, authored menu transitions and stream combinations on the deployed media runtime, including one HDMV backup and one BD-J backup. Confirm that authored navigation and normal playback can coexist under existing playback capacity and access rules.
-- Choose reproducible test discs to cover both representations and menu types. Identify the Harry Potter DVD edition available for the real-disc check and record the edition with the acceptance result.
+### Key Technical Decisions
+
+- KTD1. **Separate backup identity, title identity, and source revision.** Library owns a confined backup observation. Catalog associates its stable title keys with normal Video IDs and projects the titles under one movie-visible source. A source revision invalidates stale probes and presentations independently of title identity. Reconcile unchanged sources and missing or returning content by exact identity, and send conflicting title reassignments to review. The current Video stores one timeline and Activity keys resume by Video. [Video entity](../../src/Catalog/Infrastructure/Doctrine/Entity/VideoEntity.php#L12) · [Resume position entity](../../src/Activity/Infrastructure/Doctrine/Entity/ResumePositionEntity.php#L12)
+- KTD2. **Use a typed backing source through the existing playback pipeline.** Resolve a file or a confined disc with selected title through Catalog and Library application contracts. Use the title's own timebase, tracks and chapters. Qualify progressive reading, seek and restart from the backup. A disc is a structured source, and the original-file response continues to serve ordinary media files. [Video metadata](../../src/Catalog/Application/Dto/VideoSourceMetadata.php#L18) · [File resolver](../../src/Library/Infrastructure/Filesystem/LibraryMediaFileResolver.php#L21) · [FFmpeg input boundary](../../src/Transcode/Infrastructure/FFmpeg/FFmpegArguments.php#L86)
+- KTD3. **Run authored navigation in a worker-local process.** Evaluate a native player engine offscreen first to reuse its menu decoding and composition. If its composed output, clock, title events or containment fail, evaluate a small adapter around libdvdnav and libbluray behind the same process boundary. U1 chooses the backend on measured evidence. FFmpeg reads selected titles and menu assets, while DVD and Blu-ray navigation engines manage menu input, overlays, stills, stream switches and clocks. Governs R5–R8. [FFmpeg DVD demuxer](https://ffmpeg.org/ffmpeg-formats.html#dvdvideo) · [VLC Blu-ray module](https://github.com/videolan/vlc/blob/master/modules/access/bluray.c) · [libbluray API](https://videolan.videolan.me/libbluray/bluray_8h.html)
+- KTD4. **Fence interactive state and output by owner and generation.** Use the existing playback client identity, reservation and ownership lifecycle. Bind user input, selected title, source revision, rendered state and progress to that generation. The runtime keeps the menu live during stills or content EOF until the session ends. Reserve and release a video execution slot through the same admission path. [Control fencing](../../src/Transcode/Application/Service/TranscodePlaybackControl.php#L28) · [Session expiry](../../src/Transcode/Application/Service/StaleTranscodeSessionExpiry.php#L24)
+- KTD5. **Confine the helper itself.** Run it with a fresh environment, an unprivileged process identity and an enforced filesystem and network boundary. Give it only the resolved backup, necessary runtime files and private, bounded session scratch. Authorize the backup and resolve its members again on the worker. Use a typed local control channel with bounded messages. Verify that stop and worker failure reap descendants. The ordinary FFmpeg whitelist governs FFmpeg inputs, and the current native launcher does not provide an interactive channel. [Library confinement](../../CONCEPTS.md#library-confinement) · [Worker environment](../../src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php#L114) · [Native command process](../../src/Shared/Infrastructure/Worker/NativeExecutionDaemon.php#L326)
+- KTD6. **Keep both entry points in the existing player.** Use the regular negotiated presentation for Play. Disc Menu uses the browser presentation and input strategy qualified by U1. Prefer the existing media delivery path with a separate ordered menu state and input channel if it can follow the browser clock. Prove a separate interactive transport only if the existing path misses the U1 acceptance cases. Menu variants retain the current deployment policy on remux and encoding. [Playback details](../../ui/web/src/features/catalog/components/use-video-detail-playback.ts#L25) · [Delivery rules](../../docs-book/part-1-operator-guide/media/transcoding.md)
+
+### High-Level Technical Design
+
+```mermaid
+flowchart LR
+    Library["Library backup observation"] --> Catalog["Catalog source and playable Video IDs"]
+    Catalog --> Admission["Session and Transcode admission"]
+    Admission --> Worker["Owned media worker"]
+    Worker --> Title["Selected title stream"]
+    Worker --> Menu["Isolated authored navigation"]
+    Title --> Player["Web playback"]
+    Menu --> Player
+    Player -->|"Scoped menu input"| Admission
+    Player -->|"Content position"| Activity["Activity resume and watched state"]
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Preparing
+    Preparing --> Menu
+    Preparing --> Content
+    Preparing --> Closed: Viewer closes while preparing
+    Menu --> Content: Authored title or scene selection
+    Content --> Menu: Authored return or pop-up
+    Preparing --> Failed
+    Menu --> Failed
+    Content --> Failed
+    Failed --> Closed
+    Menu --> Closed
+    Content --> Closed
+    Closed --> [*]
+```
+
+A pop-up can coexist with a running content clock. Report progress only for the selected content clock. During a generation change, retire earlier output and commands before accepting new progress. The session owns cleanup from preparation through close, including while a disc shows a still.
+
+### Assumptions and Risks
+
+- Use original or redistributable authored discs for automated fixtures. Keep the Harry Potter backup private and record the edition, representation, selected scene and observed position in the acceptance record.
+- Library commands and controller paths continue to use the established security and deployment policies. Add only the source and menu capabilities needed for web playback. The core release claims only the format/runtime combinations it qualifies.
+- The production worker image is the final compatibility authority. Packaging must prove feature flags and runtime dependencies on that image. Record dependency versions, license terms and notices using [the project policy](../../THIRD_PARTY.md) and [the media image capability guidance](../solutions/best-practices/static-ffmpeg-build-silently-drops-components-the-application-uses.md).
+- Authored VM and browser clocks may diverge while video buffers or a menu shows a still. U1 records command-to-highlight and selection-to-first-content-frame times alongside clock and generation evidence. A failed gate leaves the agreed menu types in scope and blocks a release claim.
+- Apply the [retry guidance](../solutions/runtime-errors/fenced-completion-retry-must-not-redo-one-shot-steps.md) to native start, title transitions, output seal and teardown. A retry of persistence must preserve each prior side effect's identity.
+
+---
+
+## Implementation Units
+
+### U1. Prove a confined authored-menu runtime
+
+- **Goal** — Select a worker backend and browser delivery path that can render and control all three authored menu modes.
+- **Requirements** — R1, R3, R5–R9, R11, R12, R14.
+- **Dependencies** — None. U2 can proceed against the stable source contract in KTD1 while U1 qualifies the runtime.
+- **Files** — `scripts/test-disc-menu-runtime.sh` (new), `tests/Fixtures/DiscMenus/` (new), and the smallest runtime proof required under `scripts/` or the proposed media worker package. Keep generated binaries and media outside Git.
+- **Approach** — Author small reproducible DVD, HDMV and BD-J discs or use redistributable fixture sources with provenance. Build image and folder inputs. Connect the selected backend's composed menu output and control channel to a local browser proof. Capture real displayed frames, selection, selected title, track and position. Verify selected-source isolation and end-of-session cleanup in the chosen worker environment. Keep the prototype boundary private until U3 and U4 adopt it.
+- **Test scenarios** — A DVD still responds to direction and activation and plays the chosen scene. HDMV menu selection and a provided pop-up stay aligned with the feature clock. A BD-J menu shows authored graphics and handles directional input. Menu-only states remain interactive. Verify track selection, image and folder parity, independent sessions, a scoped read boundary, and exit on close and worker failure.
+- **Verification** — Repeatable fixture commands and receipts establish rendered, controllable playback and record the selected runtime, versions, transport and known failures. If neither candidate qualifies, record the exact failed gate before attempting production menu integration.
+
+### U2. Discover disc backups as library sources
+
+- **Goal** — Detect and reconcile complete backups as single scoped library sources.
+- **Requirements** — R1, R2, R10, R11. Covers F1, AE1, AE5.
+- **Dependencies** — None.
+- **Files** — `src/Library/Infrastructure/Scanner/DirectoryScanner.php`, `src/Library/Application/MovieScanner.php`, `src/Library/Application/Message/DiscoveredFile.php` and the Library source/index types they use. Add focused cases in `tests/Unit/Library/Infrastructure/Scanner/DirectoryScannerTest.php` and `tests/Integration/LibraryFileIndexPersistenceTest.php`.
+- **Approach** — Add a typed disc candidate before disc internals become file candidates. Keep the ordinary extension rules. Validate authored structure by content before marking a candidate playable. Use the existing index observation, transaction and outbox flow so rescan, failure, disappearance and return reconcile together. Stage structural detection separately from claims of runtime playability. Resolve the real backup root and referenced members inside the owning library. Use the project PostgreSQL specialist and persistence guidance if the index design changes.
+- **Test scenarios** — Recognizable ISO and folders yield one backup candidate per copy. Unrelated or truncated images and incomplete folders produce attributable scan results. A missing referenced member makes only the dependent backup unavailable. A restart or rescan does not duplicate observations. Escaping and dangling paths fail closed. Ordinary movie files and sidecars still group as before.
+- **Verification** — Library discovery and index tests prove atomic grouping and correct availability. Operator scan reports distinguish structural discovery from playback qualification.
+
+### U3. Bind playable disc titles and stream the selected title
+
+- **Goal** — Expose a grouped source on movie details and start or resume its actual title through the current player.
+- **Requirements** — R2–R4, R9–R11, R13. Covers AE4, AE5.
+- **Dependencies** — U1, U2.
+- **Files** — `src/Catalog/Application/Service/MovieFileIngest.php`, `src/Catalog/Infrastructure/VideoService.php`, `src/Catalog/Infrastructure/VideoAvailability.php`, `src/Catalog/Application/Dto/VideoSourceMetadata.php`, relevant Catalog/Library Doctrine mappings and migrations, `src/Transcode/Infrastructure/FFmpeg/`, `src/Activity/Application/CommandHandler/RecordVideoProgressHandler.php` as needed, and related ingest, resolver, resume and playback information tests. Update the worker image and its capability gate for adopted dependencies.
+- **Approach** — Persist stable title bindings and revision via KTD1. Attach movie and titles through the current Catalog placement seams. Resolve and probe selected content via KTD2. Classify track/chapter metadata and presentation identity by selected title and revision. Encode or copy under current deployment rules. Keep lifetime bounded by existing read pacing and worker admission.
+- **Test scenarios** — Select deterministic title metadata, and offer named or numbered choices on ambiguous discs. Seek across a multi-clip title with the correct timeline and tracks. A changed disc revision refreshes metadata and presentation identity. A returning backup keeps resolvable title progress. Verify a disc extra never completes the feature and ordinary file playback retains its current behavior.
+- **Verification** — Scoped ingest and persistence tests cover transaction retries and replacements. Production worker decodes the chosen title, reports correct chapters and tracks, and proves resume/seek from the same backed source.
+
+### U4. Admit and control private menu sessions
+
+- **Goal** — Integrate the U1 runtime through authorized playback ownership and bounded worker execution.
+- **Requirements** — R5–R8, R10–R14. Covers F2, F3, AE6, AE7.
+- **Dependencies** — U1, U3.
+- **Files** — `src/Transcode/Infrastructure/Auth/AuthorizedPlayback.php`, `src/Transcode/Application/CommandHandler/CreateTranscodeSessionHandler.php`, `src/Transcode/Application/Service/TranscodePlaybackControl.php`, `src/Transcode/Application/Service/StaleTranscodeSessionExpiry.php`, `src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php`, scoped Session and Transcode controller/DTO additions as needed, and targeted control/admission/worker tests.
+- **Approach** — Validate source and capability before making capacity room. Use KTD4 and KTD5 for the process and IPC contract. Accept only bounded normalized key, pointer where supported, lifecycle and playback inputs for the current authorized owner. Project an authoritative title change before receiving content progress. Gate degraded menu state separately from feature playability. Preserve existing client contracts through additive actions or fields.
+- **Test scenarios** — Full pool, unsupported menu or concurrent start leaves neighboring sessions intact. Stale input and progress after a transition are ignored. Two players on the same disc make independent choices. Failed start, shutdown, revocation and runtime death retire ownership and scratch. A still or EOF stays interactive while it owns a runtime and stops under normal cleanup.
+- **Verification** — Routed authorization and generation tests cover cross-account and cross-client refusal. Disposable worker integration proves resource cleanup and context isolation with real menu execution.
+
+### U5. Add Play and Disc Menu to movie playback
+
+- **Goal** — Navigate the original menu and return to existing controls from the movie source.
+- **Requirements** — R4–R10, R13, R14.
+- **Dependencies** — U3, U4.
+- **Files** — `ui/web/src/features/catalog/pages/MovieDetailPage.tsx`, `ui/web/src/features/catalog/components/MovieHeader.tsx`, related playback hooks and active player surfaces, generated API client and affected query inventory if the contract grows, existing Movies tests, and `ui/web/tests/e2e/movies/`.
+- **Approach** — Keep selected source and selected title explicit. Show Disc Menu alongside Play when relevant. Reuse the player surface, focus handling and input mapping, including touch direction/select for menus without pointer hit testing. Apply only current session events and selected-title metadata. Surface menu failure with the available feature action.
+- **Test scenarios** — Choose the disc source, use keyboard and touch menu navigation, activate a scene and observe correct content and tracks. Open and return from an authored pop-up. Close while preparing and reject late output. Reopen Play with the correct resume. Verify file-only Movies behavior and authorized menu failure fallback.
+- **Verification** — Web unit and browser tests prove menu input delivery, resulting content and focus changes. A real worker browser run confirms that rendered menus are authored by the disc.
+
+### U6. Qualify release behavior and document compatibility
+
+- **Goal** — Record exactly which input forms, menu types and deployment paths work.
+- **Requirements** — R1–R14 and AE1–AE7.
+- **Dependencies** — U1–U5.
+- **Files** — Disc fixture runner and browser cases, `docs-book/part-1-operator-guide/media/library-management.md`, `docs-book/part-1-operator-guide/media/transcoding.md`, the relevant developer testing page, `THIRD_PARTY.md` and `ROADMAP.md`.
+- **Approach** — Run the complete DVD/Blu-ray image and folder matrix on the production worker image. Include a real Harry Potter scene and edition check on a readable supplied backup. Document verified modes and diagnostics with inline evidence. Record the suite counts, static checks and remaining compatibility issues in the roadmap.
+- **Test scenarios** — Run the linked acceptance examples against authored discs and exercise ordinary file playback across both deployment policies touched by the implementation.
+- **Verification** — Evidence covers source recognition, authored navigation, correct playback, confinement, access, capacity and cleanup. Keep the Harry Potter acceptance item open until the exact disc has been exercised.
+
+---
+
+## Verification Contract
+
+| Gate | Command or evidence | Scope |
+| --- | --- | --- |
+| Source and backend behavior | `bash scripts/test-backend-container.sh --testsuite Unit,StaticAnalysisRules`, targeted integration via the [testing guide](../../docs-book/part-2-developer-guide/testing/README.md), then `make ci` | U2–U4 |
+| Worker capabilities | Build with `php scripts/build-application.php --buildx --target worker --tag baander-worker:test` and use the adopted capabilities and disc runtime fixture matrix | U1, U3, U4 |
+| Web and generated contracts | `corepack yarn --cwd ui/web test`, `corepack yarn --cwd ui/web typecheck`, focused lint, and regenerate and check OpenAPI/client when affected | U5 |
+| Preview browser scenarios | `make preview-up`, then use `make preview-url` as `E2E_BASE_URL` for focused Movies Playwright cases | U5, U6 |
+| Real worker/browser regression | Extend the [production worker movie endpoint runner](../../docs-book/part-2-developer-guide/testing/movie-endpoint-playback.md) with the authored disc cases. Record fixture identities, selected content and tracks, decoded frames, resume and slot outcomes. | U1, U4–U6 |
+
+## Definition of Done
+
+- DVD-Video, HDMV and BD-J each pass the authored-menu acceptance on both supported backup representations.
+- Play and Disc Menu work through the normal movie entry points, with correct title identity and progress.
+- Library confinement, per-player isolation, slot accounting and cleanup pass through real worker execution.
+- The Harry Potter scene selection result names the readable edition and actual observed scene and track behavior.
+- Gate results and supported combinations are recorded in `ROADMAP.md` and the operator guide.
+- Remove abandoned experiments and generated fixture artifacts from the shipping diff.
