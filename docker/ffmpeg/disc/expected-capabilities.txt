@@ -2,3 +2,4 @@ demuxer dvdvideo
 demuxer mpeg
 demuxer mpegts
 input_protocol bluray
+demuxer concat

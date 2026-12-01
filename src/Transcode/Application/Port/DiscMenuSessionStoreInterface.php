@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\Port;
 
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuInput;
@@ -28,7 +29,7 @@ interface DiscMenuSessionStoreInterface
      * Queues one runtime command line while the session shows a menu.
      * Null for an unknown or another owner's session.
      *
-     * @throws \App\Shared\Application\Exception\ConflictException when the session is not showing a menu
+     * @throws ConflictException when the session is not showing a menu
      */
     public function queueInput(Uuid $sessionId, Uuid $ownerId, string $command): ?DiscMenuSessionView;
 

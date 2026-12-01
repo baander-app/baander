@@ -40,6 +40,7 @@ use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
 use App\Transcode\Application\Port\VideoProbePortInterface;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -535,7 +536,7 @@ final class DiscTitleBindingTest extends TestCase
         return $service;
     }
 
-    private function connection(): \Doctrine\DBAL\Connection
+    private function connection(): Connection
     {
         return $this->manager->getConnection();
     }
