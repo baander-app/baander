@@ -1,0 +1,41 @@
+{
+  "openbdauth": {
+    "repository": "https://github.com/ZClassified/OpenBDAuth",
+    "commit": "f8403f5019caf0e88ab2dd26fbee097f99de5702",
+    "archive_sha256": "eab78075e6d431f344638cee41c1e288cebcb3d3b5c1a720ef176abdbf0dc7dd",
+    "license": "Apache-2.0 with Commons Clause; upstream LICENSE retained",
+    "use": "Author original synthetic HDMV menus and UDF images; no upstream film assets",
+    "archive_url": "https://github.com/ZClassified/OpenBDAuth/archive/f8403f5019caf0e88ab2dd26fbee097f99de5702.tar.gz"
+  },
+  "hdcookbook": {
+    "repository": "https://github.com/enteractive-dev/hdcookbook",
+    "commit": "a4cae89bb99da366be98b1455cf712969a321d0d",
+    "archive_sha256": "a5b43245d27191a41943e041ba7bf41daff574dd1daf57aafe2af6ef7e1f9f71",
+    "use": "BSD-licensed BDJO writer format/sample and disc skeleton reference; original Xlet code replaces upstream GunBunny entrypoint",
+    "archive_url": "https://github.com/enteractive-dev/hdcookbook/archive/a4cae89bb99da366be98b1455cf712969a321d0d.tar.gz"
+  },
+  "tsmuxer": {
+    "url": "https://github.com/justdan96/tsMuxer/releases/download/2.7.0/tsMuxer-2.7.0-linux.zip",
+    "sha256": "ceaaa181ab70e201685b1e45260d337d1cbdb0aba1408d4fbc47e232a7e4c987"
+  },
+  "libbluray_bdj": {
+    "url": "https://download.opensuse.org/tumbleweed/repo/oss/noarch/libbluray-bdj-1.5.0-1.1.noarch.rpm",
+    "sha256": "5f0b0be78a7b2c53d531847f9072080114c2152a77e2effbaacf55bfb28479d2"
+  },
+  "media": "Original FFmpeg lavfi testsrc2/smptebars, sine 440Hz/660Hz, original subtitle text. No commercial content.",
+  "disc_forge": {
+    "repository": "https://github.com/holdenitdown/Disc-Forge-Studio",
+    "commit": "0e67f7b132be099181612bd231e037f7bc3bd1a3",
+    "archive_url": "https://github.com/holdenitdown/Disc-Forge-Studio/archive/0e67f7b132be099181612bd231e037f7bc3bd1a3.tar.gz",
+    "license": "MIT",
+    "use": "Optional in-mux HDMV pop-up authoring from original synthetic video; upstream sources and assets stay external",
+    "archive_sha256": "60325a0f6411612f98dfbc2ec9926bc476d1c24901ba8fd610f7ccda10dc0bff"
+  },
+  "local_python_dependencies": {
+    "PySide6": "6.12.1",
+    "Pillow": "13.0.0"
+  },
+  "disc_forge_canvas_dependency": {
+    "@napi-rs/canvas": "1.1.0"
+  }
+}

@@ -34,20 +34,30 @@ Synthetic runtime trials selected an authored DVD title from both a folder and a
 ISO in Chromium. A local DVD trial also carried audible audio with the selected
 video. Chromium displayed an original BD-J menu and started the selected title
 from both representations using VLC 3.0.24, libbluray 1.5.0 and Java 17 with AWT.
-Native libbluray advanced the HDMV pop-up scene choice on both representations.
-The browser proof displayed the pop-up and chapter picker, and its ISO scene check
-still reported chapter zero after activation.
+[DVD fixture](tests/Fixtures/DiscMenus/dvd/README.md) ·
+[Blu-ray fixtures](tests/Fixtures/DiscMenus/bluray/README.md)
+
+Four native libbluray checks passed on freshly generated Blu-ray folders and ISOs.
+The HDMV menu selected title 2 and emitted identical transport bytes from the
+folder and ISO. FFmpeg decoded a frame from those bytes. The pop-up selected the
+second chapter and continued the feature in both representations. The VLC browser
+proof rendered the menus but timed out waiting for the selected title frame. Its
+ISO pop-up trial showed the chapter picker and stayed at chapter zero after activation.
+[Native checks](scripts/test-disc-menu-runtime.sh)
 
 A disposable image derived from the release worker also rendered DVD and BD-J
 ISO menus in Chromium and started the selected titles. It used the Debian VLC
 3.0.24 and libbluray 1.3.4 packages with Java 21. The container used a read-only
-disc mount, dropped capabilities, and had no external network. The production
-worker still needs to enforce those restrictions for each admitted session.
+disc mount, dropped capabilities, and had no external network. In a separate BD-J
+ISO run, a Landlock rule applied before player startup denied writes to the
+mounted ISO and reads from a neighboring fixture. Chromium still rendered the
+menu and played the selected title with the JVM temp directory inside the
+player's scratch directory.
 
-Open work includes content probing for ISO candidates, durable backup and title
-observations, verified worker containment and ownership, and movie page playback.
-The Harry Potter scene-selection check needs the readable DVD edition that will be
-used for acceptance.
+Open work includes HDMV title and scene transitions in the browser, content
+probing for ISO candidates, durable backup and title observations, worker session
+containment and ownership, and movie page playback. The Harry Potter
+scene-selection check needs the readable DVD edition for acceptance.
 
 ## Account preference consolidation
 

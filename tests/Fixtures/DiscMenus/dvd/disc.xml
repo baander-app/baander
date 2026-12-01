@@ -1,0 +1,29 @@
+<dvdauthor dest="folder">
+  <vmgm>
+    <fpc>jump titleset 1 menu;</fpc>
+    <menus><video format="pal"/></menus>
+  </vmgm>
+  <titleset>
+    <menus>
+      <video format="pal" aspect="4:3"/>
+      <pgc entry="root">
+        <vob file="menu-buttons.mpg" pause="inf"/>
+        <button name="red">jump title 1;</button>
+        <button name="blue">jump title 2;</button>
+      </pgc>
+    </menus>
+    <titles>
+      <video format="pal" aspect="4:3"/>
+      <audio format="ac3" lang="en"/>
+      <audio format="ac3" lang="de"/>
+      <pgc>
+        <vob file="red.mpg" chapters="0,4"/>
+        <post>call menu;</post>
+      </pgc>
+      <pgc>
+        <vob file="blue.mpg" chapters="0,4"/>
+        <post>call menu;</post>
+      </pgc>
+    </titles>
+  </titleset>
+</dvdauthor>
