@@ -141,6 +141,23 @@ final class DiscMenuExecutorTest extends TestCase
         );
     }
 
+    public function testACellWithoutCapturedPacksIsLeftOutOfTheEncode(): void
+    {
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => 'cell-two'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1, 2]]],
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 1_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame([[1, ['cell-two']]], array_map(static fn (array $encode): array => [$encode['sequence'], $encode['cells']], $this->encoder->encodes));
+        self::assertTrue($this->sessions->published[1]['state']->presentations[0]->ready);
+    }
+
     public function testLosingTheLeaseStopsTheRuntimeWithoutFinishing(): void
     {
         $this->sessions->renewal = false;

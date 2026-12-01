@@ -283,10 +283,17 @@ final class DiscMenuSessionRun
 
             return;
         }
+        // The runtime lists a cell it entered even when no pack arrived before the next one.
+        $captured = array_map(fn (int $cell): string => $this->files->cellPath($this->claim->sessionId, $cell), $cells)
+            |> (static fn (array $paths): array => array_filter($paths, is_file(...)))
+            |> array_values(...);
+        if ($captured === []) {
+            throw new DiscMenuFailure('A disc menu video could not be prepared.', sprintf('Presentation %d has no captured cells.', $sequence));
+        }
         try {
             $encoded = $this->encoder->encode(
                 $presentation,
-                array_map(fn (int $cell): string => $this->files->cellPath($this->claim->sessionId, $cell), $cells),
+                $captured,
                 $this->files->directory($this->claim->sessionId) . sprintf('/presentation-%d.ffconcat', $sequence),
                 $this->files->presentationPath($this->claim->sessionId, $sequence),
                 function () use ($sequence): bool {
