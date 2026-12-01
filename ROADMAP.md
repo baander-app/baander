@@ -18,6 +18,12 @@ records and suite counts.
 
 ## Disc backup streaming and menus
 
+Baander will render the authored DVD, HDMV and BD-J menus with its own navigation
+adapter. VLC trials supply comparison captures. The built worker's package
+inventory contained no VLC or libVLC packages. The Baander developer reviews
+menu artwork, highlights and navigation in the browser preview before release.
+[Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
 Movie scans discover ISO candidates and group structurally recognized `VIDEO_TS`
 and `BDMV` folders into one candidate each. Recognition checks disc headers and
 related members inside the selected backup. The movie scan sends ordinary media
@@ -83,6 +89,16 @@ folder and ISO. FFmpeg decoded a frame from those bytes. The pop-up selected the
 second chapter and continued the feature in both representations.
 [Native checks](scripts/test-disc-menu-runtime.sh)
 
+The C++ DVD fixture used libdvdnav 6.1.1 to read the authored subpicture,
+palette and highlight rectangles. Two Down inputs and activation opened
+title 2, chapter 2. The folder and ISO produced byte-identical menu video,
+palette and selected chapter data. The C++ BD-J fixture used libbluray 1.3.4
+and Java 21 in a disposable image with VLC and libVLC removed. Right changed
+the authored graphics plane and Enter opened playlist 2. Both representations
+produced the same initial and selected menu planes and the same 40 transport
+blocks. FFmpeg decoded the selected DVD chapter's green marker and a frame
+from the selected BD-J playlist. [Native fixture checks](tests/Fixtures/DiscMenus/native/README.md)
+
 In stock VLC 3.0.24, libbluray queued the title command while VLC drained the
 menu playlist. Four folder and ISO runs measured 3.6–10.0 seconds before the
 command executed. The pop-up seek played the selected scene, while VLC kept
@@ -140,8 +156,15 @@ In an isolated FFmpeg 8.1 build with DVD input enabled, seeking to the native
 chapter 17 start at 3,819.673333 seconds on Harry Potter Disc 1 produced the same
 first frame as explicitly opening chapter 17. DVD folder and ISO inputs also
 produced the same decoded chapter 2 frame from the synthetic disc. FFmpeg's
-Blu-ray protocol rejected the short fixture's explicitly selected playlist
-because automatic playlist discovery requires a playlist of at least 180 seconds.
+Blu-ray protocol applied its 180-second automatic selection filter to explicit
+playlist requests. With the filter moved into the automatic selection branch,
+the short HDMV playlist decoded matching image and folder frames at 0, 4.2 and
+8.2 seconds. Automatic selection still refused the short disc. Explicit
+selection still refused a missing playlist. The probe reported MPEG-TS time
+starting at 600 seconds. The selected title's playback needs a timeline that
+starts at zero and takes its duration and chapters from the disc metadata.
+[FFmpeg patch](docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch) ·
+[Fixture check](scripts/test-bluray-title-input.py)
 
 Open work includes binding disc titles to Catalog Videos, selected-title playback
 in the production worker, synchronized browser audio and video, menu session

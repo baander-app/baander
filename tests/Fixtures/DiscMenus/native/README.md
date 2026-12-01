@@ -1,4 +1,6 @@
-# Native HDMV qualification
+# Native disc menu checks
+
+## HDMV
 
 [`qualify.c`](qualify.c) checks libbluray navigation against the authored disc menu
 fixtures. It accepts a Blu-ray folder or ISO and returns a failing exit status when
@@ -62,3 +64,44 @@ Exit status is 0 for passed assertions, 1 for failed qualification or capture I/
 and 2 for invalid arguments. Standard output records the library version, events,
 input results, graphics hashes and assertions. Each navigation wait has a bounded
 read budget.
+
+## DVD-Video
+
+Build and run the [DVD fixture](../dvd/README.md) with a C++17 compiler,
+`pkg-config` and the libdvdnav development headers. Give the check a new
+capture directory with an existing parent.
+
+```sh
+bash tests/Fixtures/DiscMenus/native/test-dvd.sh \
+  /absolute/scratch/dvd/folder /absolute/scratch/dvd/authored-dvd.iso \
+  /absolute/scratch/dvd-native-capture
+```
+
+The check records the original menu video, subpicture packets, palette and
+highlight rectangles. Two Down inputs and activation enter the authored
+selection at title 2, chapter 2. Compare the menu, palette and selected chapter
+bytes from the folder and ISO. [DVD navigation check](qualify-dvd.cpp)
+
+## BD-J
+
+Build and run the [BD-J fixture](../bluray/README.md) with a C++17 compiler,
+`pkg-config`, the libbluray headers and the BD-J runtime. The Debian proof used
+libbluray 1.3.4, `libbluray-bdj`, OpenJDK 21 and Xvfb. Set `JAVA_HOME` to that
+JRE. Give the check an existing capture directory with room for its two output
+subdirectories.
+
+```sh
+xvfb-run -a bash tests/Fixtures/DiscMenus/native/test-bdj.sh \
+  /absolute/scratch/new-disc-fixtures/bdj \
+  /absolute/scratch/new-disc-fixtures/bdj.iso \
+  /absolute/scratch/bdj-native-capture
+```
+
+The check records the authored interactive graphics plane before and after
+Right. Enter selects playlist 2. The check compares both captured planes and the
+selected transport stream bytes between the folder and ISO.
+[BD-J navigation check](qualify-bdj.cpp)
+
+Developer visual review uses the Baander browser preview to check the composed
+background, artwork, highlights and transitions. These fixture commands capture
+the native graphics and navigation events for that work.

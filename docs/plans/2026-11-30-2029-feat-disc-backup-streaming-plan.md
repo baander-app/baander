@@ -40,6 +40,7 @@ The current movie details Play action starts an available video at its saved pos
 
 - A1. An operator adds readable disc backups to a watched movie library and checks the scan result.
 - A2. A member with access to the library opens the feature or navigates a disc menu in the web player.
+- A3. The Baander developer reviews the authored menu in the browser preview and accepts its appearance and navigation.
 
 ### Requirements
 
@@ -84,6 +85,8 @@ The current movie details Play action starts an available video at its saved pos
 
 ### Scope Boundaries
 
+- Release images exclude VLC and libVLC. Disposable VLC runs provide comparison captures.
+- The Baander developer reviews menu appearance, highlights and navigation in the browser preview. Record the disc, menu mode, representation and approved cases. Automated checks verify playback and lifecycle behavior.
 The first release targets readable backups, including unencrypted or already decrypted images and folders, in movie libraries through Baander's web player. The compatibility statement should identify the disc and menu combinations actually qualified.
 
 ---
@@ -94,7 +97,7 @@ The first release targets readable backups, including unencrypted or already dec
 
 - KTD1. **Separate backup identity, title identity, and source revision.** Library owns a confined backup observation. Catalog associates its stable title keys with normal Video IDs and projects the titles under one movie-visible source. A source revision invalidates stale probes and presentations independently of title identity. Reconcile unchanged sources and missing or returning content by exact identity, and send conflicting title reassignments to review. The current Video stores one timeline and Activity keys resume by Video. [Video entity](../../src/Catalog/Infrastructure/Doctrine/Entity/VideoEntity.php#L12) · [Resume position entity](../../src/Activity/Infrastructure/Doctrine/Entity/ResumePositionEntity.php#L12)
 - KTD2. **Use a typed backing source through the existing playback pipeline.** Resolve a file or a confined disc with selected title through Catalog and Library application contracts. Use the title's own timebase, tracks and chapters. Qualify progressive reading, seek and restart from the backup. A disc is a structured source, and the original-file response continues to serve ordinary media files. [Video metadata](../../src/Catalog/Application/Dto/VideoSourceMetadata.php#L18) · [File resolver](../../src/Library/Infrastructure/Filesystem/LibraryMediaFileResolver.php#L21) · [FFmpeg input boundary](../../src/Transcode/Infrastructure/FFmpeg/FFmpegArguments.php#L86)
-- KTD3. **Run authored navigation in a worker-local process.** Evaluate a native player engine offscreen first to reuse its menu decoding and composition. If its composed output, clock, title events or containment fail, evaluate a small adapter around libdvdnav and libbluray behind the same process boundary. U1 chooses the backend on measured evidence. FFmpeg reads selected titles and menu assets, while DVD and Blu-ray navigation engines manage menu input, overlays, stills, stream switches and clocks. Governs R5–R8. [FFmpeg DVD demuxer](https://ffmpeg.org/ffmpeg-formats.html#dvdvideo) · [VLC Blu-ray module](https://github.com/videolan/vlc/blob/master/modules/access/bluray.c) · [libbluray API](https://videolan.videolan.me/libbluray/bluray_8h.html)
+- KTD3. **Run Baander's disc navigation adapter in a worker-local process.** Use libdvdnav for DVD-Video and libbluray for HDMV and BD-J. The adapter composes the disc-authored graphics and backgrounds and reports navigation, stills, track changes and title transitions. Use FFmpeg for media decode and the selected-title input. Qualify the adapter with the Java runtime needed by BD-J. Governs R5–R8. [FFmpeg DVD demuxer](https://ffmpeg.org/ffmpeg-formats.html#dvdvideo) · [Native HDMV checks](../../tests/Fixtures/DiscMenus/native/README.md) · [libbluray API](https://videolan.videolan.me/libbluray/bluray_8h.html)
 - KTD4. **Fence interactive state and output by owner and generation.** Use the existing playback client identity, reservation and ownership lifecycle. Bind user input, selected title, source revision, rendered state and progress to that generation. The runtime keeps the menu live during stills or content EOF until the session ends. Reserve and release a video execution slot through the same admission path. [Control fencing](../../src/Transcode/Application/Service/TranscodePlaybackControl.php#L28) · [Session expiry](../../src/Transcode/Application/Service/StaleTranscodeSessionExpiry.php#L24)
 - KTD5. **Confine the helper itself.** Run it with a fresh environment, an unprivileged process identity and an enforced filesystem and network boundary. Give it only the resolved backup, necessary runtime files and private, bounded session scratch. Authorize the backup and resolve its members again on the worker. Use a typed local control channel with bounded messages. Verify that stop and worker failure reap descendants. The ordinary FFmpeg whitelist governs FFmpeg inputs, and the current native launcher does not provide an interactive channel. [Library confinement](../../CONCEPTS.md#library-confinement) · [Worker environment](../../src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php#L114) · [Native command process](../../src/Shared/Infrastructure/Worker/NativeExecutionDaemon.php#L326)
 - KTD6. **Keep both entry points in the existing player.** Use the regular negotiated presentation for Play. Disc Menu uses the browser presentation and input strategy qualified by U1. Prefer the existing media delivery path with a separate ordered menu state and input channel if it can follow the browser clock. Prove a separate interactive transport only if the existing path misses the U1 acceptance cases. Menu variants retain the current deployment policy on remux and encoding. [Playback details](../../ui/web/src/features/catalog/components/use-video-detail-playback.ts#L25) · [Delivery rules](../../docs-book/part-1-operator-guide/media/transcoding.md)
@@ -147,13 +150,13 @@ A pop-up can coexist with a running content clock. Report progress only for the 
 
 ### U1. Prove a confined authored-menu runtime
 
-- **Goal** — Select a worker backend and browser delivery path that can render and control all three authored menu modes.
+- **Goal** — Qualify Baander's navigation adapter and browser delivery path for all three authored menu modes.
 - **Requirements** — R1, R3, R5–R9, R11, R12, R14.
 - **Dependencies** — None. U2 can proceed against the stable source contract in KTD1 while U1 qualifies the runtime.
 - **Files** — `scripts/test-disc-menu-runtime.sh` (new), `tests/Fixtures/DiscMenus/` (new), and the smallest runtime proof required under `scripts/` or the proposed media worker package. Keep generated binaries and media outside Git.
-- **Approach** — Author small reproducible DVD, HDMV and BD-J discs or use redistributable fixture sources with provenance. Build image and folder inputs. Connect the selected backend's composed menu output and control channel to a local browser proof. Capture real displayed frames, selection, selected title, track and position. Verify selected-source isolation and end-of-session cleanup in the chosen worker environment. Keep the prototype boundary private until U3 and U4 adopt it.
+- **Approach** — Use reproducible DVD, HDMV and BD-J fixtures with provenance in both folder and image form. Connect the adapter's composed menu output and control channel to a local browser preview. Capture displayed frames, selected title, track and position. Verify source isolation and session cleanup in the worker environment. Keep the prototype boundary private until U3 and U4 adopt it.
 - **Test scenarios** — A DVD still responds to direction and activation and plays the chosen scene. HDMV menu selection and a provided pop-up stay aligned with the feature clock. A BD-J menu shows authored graphics and handles directional input. Menu-only states remain interactive. Verify track selection, image and folder parity, independent sessions, a scoped read boundary, and exit on close and worker failure.
-- **Verification** — Repeatable fixture commands and receipts establish rendered, controllable playback and record the selected runtime, versions, transport and known failures. If neither candidate qualifies, record the exact failed gate before attempting production menu integration.
+- **Verification** — Fixture checks record the runtime, versions, transport and playback behavior. The Baander developer's browser review qualifies the menu appearance and navigation. Record the exact failed gate when a mode falls short of production qualification.
 
 ### U2. Discover disc backups as library sources
 
@@ -193,7 +196,7 @@ A pop-up can coexist with a running content clock. Report progress only for the 
 - **Files** — `ui/web/src/features/catalog/pages/MovieDetailPage.tsx`, `ui/web/src/features/catalog/components/MovieHeader.tsx`, related playback hooks and active player surfaces, generated API client and affected query inventory if the contract grows, existing Movies tests, and `ui/web/tests/e2e/movies/`.
 - **Approach** — Keep selected source and selected title explicit. Show Disc Menu alongside Play when relevant. Reuse the player surface, focus handling and input mapping, including touch direction/select for menus without pointer hit testing. Apply only current session events and selected-title metadata. Surface menu failure with the available feature action.
 - **Test scenarios** — Choose the disc source, use keyboard and touch menu navigation, activate a scene and observe correct content and tracks. Open and return from an authored pop-up. Close while preparing and reject late output. Reopen Play with the correct resume. Verify file-only Movies behavior and authorized menu failure fallback.
-- **Verification** — Web unit and browser tests prove menu input delivery, resulting content and focus changes. A real worker browser run confirms that rendered menus are authored by the disc.
+- **Verification** — Web unit and browser tests verify menu input delivery, resulting content and focus changes. The Baander developer reviews the original menu, its highlights and transitions in a preview that uses the actual worker.
 
 ### U6. Qualify release behavior and document compatibility
 
@@ -201,7 +204,7 @@ A pop-up can coexist with a running content clock. Report progress only for the 
 - **Requirements** — R1–R14 and AE1–AE7.
 - **Dependencies** — U1–U5.
 - **Files** — Disc fixture runner and browser cases, `docs-book/part-1-operator-guide/media/library-management.md`, `docs-book/part-1-operator-guide/media/transcoding.md`, the relevant developer testing page, `THIRD_PARTY.md` and `ROADMAP.md`.
-- **Approach** — Run the complete DVD/Blu-ray image and folder matrix on the production worker image. Include a real Harry Potter scene and edition check on a readable supplied backup. Document verified modes and diagnostics with inline evidence. Record the suite counts, static checks and remaining compatibility issues in the roadmap.
+- **Approach** — Run the complete DVD/Blu-ray image and folder matrix on the production worker image. Check its packaged inventory for the absence of VLC and libVLC. Include the supplied Harry Potter DVD in the developer's browser review and record the edition, selected scene and track behavior. Document verified modes, diagnostics and suite results with inline evidence.
 - **Test scenarios** — Run the linked acceptance examples against authored discs and exercise ordinary file playback across both deployment policies touched by the implementation.
 - **Verification** — Evidence covers source recognition, authored navigation, correct playback, confinement, access, capacity and cleanup. Keep the Harry Potter acceptance item open until the exact disc has been exercised.
 
@@ -216,10 +219,12 @@ A pop-up can coexist with a running content clock. Report progress only for the 
 | Web and generated contracts | `corepack yarn --cwd ui/web test`, `corepack yarn --cwd ui/web typecheck`, focused lint, and regenerate and check OpenAPI/client when affected | U5 |
 | Preview browser scenarios | `make preview-up`, then use `make preview-url` as `E2E_BASE_URL` for focused Movies Playwright cases | U5, U6 |
 | Real worker/browser regression | Extend the [production worker movie endpoint runner](../../docs-book/part-2-developer-guide/testing/movie-endpoint-playback.md) with the authored disc cases. Record fixture identities, selected content and tracks, decoded frames, resume and slot outcomes. | U1, U4–U6 |
+| Developer visual review | Open the preview and review original artwork, highlights, scene transitions, the Blu-ray pop-up and return to menu. Record the approved cases by disc and representation. | U1, U5, U6 |
 
 ## Definition of Done
 
 - DVD-Video, HDMV and BD-J each pass the authored-menu acceptance on both supported backup representations.
+- The Baander developer approves the menu appearance and navigation from the actual worker. Release images exclude VLC and libVLC.
 - Play and Disc Menu work through the normal movie entry points, with correct title identity and progress.
 - Library confinement, per-player isolation, slot accounting and cleanup pass through real worker execution.
 - The Harry Potter scene selection result names the readable edition and actual observed scene and track behavior.
