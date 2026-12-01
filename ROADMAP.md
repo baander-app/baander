@@ -76,9 +76,12 @@ the worker job. The lead did not rerun those sets separately.
 
 Remaining work:
 
-1. **Timeline offset.** In the worker's output both streams sit about 0.56 s late
-   against the disc timeline at chapter 17, so playback from a chapter start shows
-   about half a second of the previous chapter.
+1. **Timeline offset.** Measured against a reference decode at chapter 17, both
+   streams of the worker's output sat about 0.56 s late. The measurement assumes
+   that output time zero is the generation's `startTime` of 3,798 s; the tracks
+   themselves start at 0.067 s (video) and 0 s (audio), and that mapping has not
+   been checked. If it holds, playback from a chapter start shows about half a
+   second of the previous chapter.
 2. **Published FFmpeg image.** The worker's gate does not check the disc capability
    list. Publish the FFmpeg image with disc inputs, update its pinned digest, then
    gate the worker on the disc list.

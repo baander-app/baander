@@ -24,6 +24,12 @@ notices belonging to bundled or installed dependencies.
   `/usr/share/doc/libbluray2/copyright`. Distribution review covers the linked
   helper and its corresponding source. [Disc metadata build](packages/baander-disc-runtime/Makefile) ·
   [Runtime image](Dockerfile)
+- The DVD menu runtime links to Debian's libdvdnav (GPL-2.0-or-later; its
+  copyright file also lists LGPL-2-or-later parts), libdvdread and zlib (Zlib
+  license). Their copyright files are at `/usr/share/doc/libdvdnav4/copyright`,
+  `/usr/share/doc/libdvdread8t64/copyright` and `/usr/share/doc/zlib1g/copyright`
+  in the worker image. Distribution review covers the linked runtime and its
+  corresponding source. [Menu runtime build](packages/baander-disc-runtime/Makefile)
 - The web movie player bundles HLS.js 1.7.3. Its upstream attribution is retained
   in [hls.js-LICENSE.txt](public/licenses/hls.js-LICENSE.txt), alongside the complete
   [Apache-2.0 license](public/licenses/Apache-2.0.txt), in the public assets.
