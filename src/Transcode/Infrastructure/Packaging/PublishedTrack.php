@@ -38,6 +38,16 @@ final readonly class PublishedTrack
         return false;
     }
 
+    public function coversWithLeadIn(float $position, float $leadIn): bool
+    {
+        $ticks = $position * $this->timescale + $this->presentationTimeOffset;
+        $first = $this->segments[0] ?? null;
+        if ($first !== null && $first->start > $ticks && $first->start - $ticks < $leadIn * $this->timescale) {
+            return true;
+        }
+        return $this->covers($position);
+    }
+
     public function end(): float
     {
         $last = $this->segments[array_key_last($this->segments)] ?? null;

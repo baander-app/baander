@@ -11,6 +11,13 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final readonly class PublishedPresentation
 {
     /**
+     * Stream copy starts each track at its own first packet, so copied audio can begin a fraction
+     * of a second after the video keyframe. The player's gap jumping bridges a start gap this
+     * short; a longer one keeps the track uncovered.
+     */
+    private const float LEAD_IN_TOLERANCE_SECONDS = 0.5;
+
+    /**
      * @param array<string,string> $mpdAttributes
      * @param array<string,string> $periodAttributes
      * @param array<string,PublishedTrack> $tracks
@@ -39,8 +46,10 @@ final readonly class PublishedPresentation
             if ($atEnd && abs($track->end() - $sourceDuration) > 0.1) {
                 return false;
             }
-            $target = $atEnd ? max(0.0, $track->end() - 1 / $track->timescale) : $position;
-            if (!$track->covers($target)) {
+            $covered = $atEnd
+                ? $track->covers(max(0.0, $track->end() - 1 / $track->timescale))
+                : $track->coversWithLeadIn($position, self::LEAD_IN_TOLERANCE_SECONDS);
+            if (!$covered) {
                 return false;
             }
         }
