@@ -13,14 +13,18 @@ use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\MediaEncodingProhibitedException;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeLoopStarterInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuSessionRun;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionExecutor;
 use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
 use App\Transcode\Infrastructure\Worker\MediaWorkerEnvironment;
+use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use Baander\Core\EnvironmentVariable;
 
 ini_set('display_errors', '0');
@@ -52,13 +56,13 @@ try {
     $profile = DeploymentProfile::fromEnvironment();
     $executionPolicy = new MediaExecutionPolicy($profile);
     $arguments = $_SERVER['argv'] ?? [];
-    if (PHP_SAPI !== 'cli' || count($arguments) !== 3 || !in_array($arguments[1], ['video', 'audio'], true)) {
+    if (PHP_SAPI !== 'cli' || count($arguments) !== 3 || !in_array($arguments[1], ['video', 'audio', 'disc-menu'], true)) {
         throw new RuntimeException('Media job requires private manager admission.');
     }
     $identity = MediaWorkerEnvironment::identity();
     $kind = $arguments[1];
     $key = $arguments[2];
-    if ($kind === 'video') {
+    if ($kind === 'video' || $kind === 'disc-menu') {
         $jobId = Uuid::fromString($key);
     } elseif (preg_match('/\A[a-f0-9]{64}\z/D', $key) !== 1) {
         throw new RuntimeException('Media job requires a canonical runtime key.');
@@ -83,7 +87,7 @@ try {
     $clientId = getenv(EnvironmentVariable::BAANDER_NATIVE_CLIENT_ID);
     $clientGeneration = getenv(EnvironmentVariable::BAANDER_NATIVE_CLIENT_GENERATION);
     $generation = is_string($clientGeneration) ? filter_var($clientGeneration, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
-    if (!is_string($clientId) || !in_array($clientId, $profile->mediaClientIds($kind), true) || $generation === false
+    if (!is_string($clientId) || !in_array($clientId, $profile->mediaClientIds(MediaWorkerRunner::slotKind($kind)), true) || $generation === false
         || !is_string($clientGeneration) || preg_match('/\A[1-9][0-9]*\z/D', $clientGeneration) !== 1
     ) {
         throw new RuntimeException('Media job requires a native client launch fence.');
@@ -170,6 +174,28 @@ try {
                         $qol->stop();
                     }
                 });
+            }
+        } elseif ($kind === 'disc-menu') {
+            $sessions = $container->get('worker.media.disc_menu_runtime');
+            if (!$sessions instanceof DiscMenuSessionStoreInterface) {
+                throw new RuntimeException('Media disc menu runtime is not configured.');
+            }
+            // One child per slot launch: the slot and its launch generation make the token unique.
+            $workerToken = implode(':', [
+                $identity->namespace,
+                $identity->bootId,
+                $identity->launchGeneration,
+                $identity->leaseEpoch,
+                $clientId,
+                $generation,
+            ]);
+            $claim = $sessions->claim($jobId, $workerToken, DiscMenuSessionRun::LEASE_SECONDS);
+            if ($claim !== null) {
+                $executor = $container->get('worker.media.disc_menu_executor');
+                if (!$executor instanceof DiscMenuExecutor) {
+                    throw new RuntimeException('Media disc menu executor is not configured.');
+                }
+                $executor->run($claim, $stopRequested);
             }
         } else {
             $runtime = $container->get('worker.media.audio_runtime');

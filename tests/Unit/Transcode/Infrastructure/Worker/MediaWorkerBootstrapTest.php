@@ -127,7 +127,7 @@ PHP);
             'DATABASE_URL' => 'postgresql://baander@baander.app/database',
             'DATABASE_CONTROL_URL' => 'postgresql://baander_control@baander.app/database',
         ];
-        $key = $kind === 'video' ? '019a9e53-8192-72dd-a50a-9f15553cecaf' : str_repeat('a', 64);
+        $key = $kind === 'audio' ? str_repeat('a', 64) : '019a9e53-8192-72dd-a50a-9f15553cecaf';
         $process = proc_open([PHP_BINARY, dirname(__DIR__, 5) . '/bin/worker-media-job.php', $kind, $key],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'], 3 => ['pipe', 'w']], $pipes, env_vars: $environment);
         self::assertIsResource($process);
@@ -148,6 +148,8 @@ PHP);
         yield 'audio slot beyond the profile' => ['audio', 'media-audio-1', false];
         yield 'audio client for a video job' => ['video', 'media-audio-0', false];
         yield 'shared copy client in a transcode deployment' => ['video', 'media-copy-0', false];
+        yield 'disc menu on the last video slot' => ['disc-menu', 'media-video-7', true];
+        yield 'disc menu on an audio slot' => ['disc-menu', 'media-audio-0', false];
     }
 
     /** @return iterable<string, array{string, list<string>, bool}> */
@@ -158,6 +160,7 @@ PHP);
             yield 'manager' . $suffix => ['worker-media.php', [], $diagnosticChannel];
             yield 'audio job' . $suffix => ['worker-media-job.php', ['audio', str_repeat('a', 64)], $diagnosticChannel];
             yield 'video job' . $suffix => ['worker-media-job.php', ['video', '019a9e53-8192-72dd-a50a-9f15553cecaf'], $diagnosticChannel];
+            yield 'disc menu job' . $suffix => ['worker-media-job.php', ['disc-menu', '019a9e53-8192-72dd-a50a-9f15553cecaf'], $diagnosticChannel];
         }
     }
 }

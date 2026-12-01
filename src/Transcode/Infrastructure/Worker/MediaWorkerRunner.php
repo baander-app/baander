@@ -6,11 +6,15 @@ namespace App\Transcode\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use Baander\Core\EnvironmentVariable;
 use Closure;
 
-/** Each executable child owns a fresh kernel and at most one claimed media job. */
+/**
+ * Each executable child owns a fresh kernel and at most one claimed media job. A disc menu
+ * session holds a video slot for its child's lifetime, because it encodes its menu videos.
+ */
 final class MediaWorkerRunner
 {
     /** @var array<string, array{process: resource, kind: string, slot: string}> */
@@ -22,6 +26,7 @@ final class MediaWorkerRunner
     public function __construct(
         private readonly TranscodeExecutionOwnershipPort $video,
         private readonly AudioRenditionRuntimePort $audio,
+        private readonly DiscMenuSessionStoreInterface $discMenus,
         private readonly MediaWorkerAuthorityInterface $authority,
         private readonly DeploymentProfile $deploymentProfile,
         private readonly string $jobScript = __DIR__ . '/../../../../bin/worker-media-job.php',
@@ -52,9 +57,10 @@ final class MediaWorkerRunner
     {
         try {
             $this->authority->assertActive();
-            // Both connections to runtime state must work before readiness is possible.
+            // Every connection to runtime state must work before readiness is possible.
             $this->video->pending(1);
             $this->audio->pending(1);
+            $this->discMenus->pending(1);
             if ($this->shouldStop($stopRequested)) {
                 return;
             }
@@ -62,15 +68,20 @@ final class MediaWorkerRunner
             while (!$this->shouldStop($stopRequested)) {
                 $this->reap(true);
                 $this->authority->assertActive();
-                $videos = $this->freeSlot('video') !== null ? $this->video->pending(100) : [];
+                $videoSlotFree = $this->freeSlot('video') !== null;
+                $videos = $videoSlotFree ? $this->video->pending(100) : [];
+                $menus = $videoSlotFree ? $this->discMenus->pending(100) : [];
                 $audios = $this->freeSlot('audio') !== null ? $this->audio->pending(100) : [];
-                // Interleave the queues so shared slots admit both kinds under backlog.
-                for ($index = 0; $index < max(count($videos), count($audios)); ++$index) {
+                // Interleave the queues so shared slots admit every kind under backlog.
+                for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
                     if ($this->shouldStop($stopRequested)) {
                         return;
                     }
                     if (isset($videos[$index])) {
                         $this->launch('video', $videos[$index]->jobId->toString(), $stopRequested);
+                    }
+                    if (isset($menus[$index])) {
+                        $this->launch('disc-menu', $menus[$index]->toString(), $stopRequested);
                     }
                     if (isset($audios[$index])) {
                         $this->launch('audio', $audios[$index]->key, $stopRequested);
@@ -124,12 +135,18 @@ final class MediaWorkerRunner
         $this->children[$childKey] = ['process' => $process, 'kind' => $kind, 'slot' => $slot];
     }
 
-    /** The first configured native client of the kind no running child holds; shared copy slots serve both kinds. */
+    /** The first configured native client of the kind no running child holds; shared copy slots serve every kind. */
     private function freeSlot(string $kind): ?string
     {
-        $free = array_diff($this->deploymentProfile->mediaClientIds($kind), array_column($this->children, 'slot'));
+        $free = array_diff($this->deploymentProfile->mediaClientIds(self::slotKind($kind)), array_column($this->children, 'slot'));
 
         return $free === [] ? null : reset($free);
+    }
+
+    /** The slot kind a job kind runs on: a disc menu session encodes video. */
+    public static function slotKind(string $kind): string
+    {
+        return $kind === 'disc-menu' ? 'video' : $kind;
     }
 
     private function reap(bool $requireSuccess): void

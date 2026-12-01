@@ -12,6 +12,7 @@ use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
@@ -51,7 +52,7 @@ final class MediaWorkerRunnerTest extends TestCase
         $deadline = microtime(true) + 3;
         $fullAt = null;
         try {
-            (new MediaWorkerRunner($video, $audio, $authority, $profile, $script))->run(
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $authority, $profile, $script))->run(
                 static function () use ($log, $deadline, &$fullAt, $count): bool {
                     if (is_file($log) && count(file($log)) >= $count) {
                         $fullAt ??= microtime(true);
@@ -111,7 +112,7 @@ final class MediaWorkerRunnerTest extends TestCase
         $deadline = microtime(true) + 5;
         $fullAt = null;
         try {
-            (new MediaWorkerRunner($video, $audio, $authority, new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 0), $script))->run(
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $authority, new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 0), $script))->run(
                 static function () use ($log, $deadline, &$fullAt): bool {
                     if (is_file($log) && count(file($log)) >= 8) {
                         $fullAt ??= microtime(true);
@@ -176,6 +177,7 @@ PHP);
             $runner = new MediaWorkerRunner(
                 $video,
                 $audio,
+                $this->noDiscMenus(),
                 $authority,
                 new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
                 $script,
@@ -233,7 +235,7 @@ PHP);
         $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
         $deadline = hrtime(true) + 3_000_000_000;
         try {
-            (new MediaWorkerRunner($video, $audio, $authority, new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2), $script))->run(
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $authority, new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2), $script))->run(
                 static fn(): bool => (is_file($log) && count(file($log)) >= 2) || hrtime(true) >= $deadline,
             );
             $launches = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log));
@@ -260,7 +262,7 @@ PHP);
         $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
         $deadline = hrtime(true) + 10_000_000_000;
         try {
-            (new MediaWorkerRunner($video, $audio, $authority, new DeploymentProfile(), $script))->run(static function () use ($log, $deadline): bool {
+            (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $authority, new DeploymentProfile(), $script))->run(static function () use ($log, $deadline): bool {
                 return (is_file($log) && count(file($log)) >= 65) || hrtime(true) >= $deadline;
             });
             $launches = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log));
@@ -296,7 +298,7 @@ PHP);
         $deadline = microtime(true) + 3;
         try {
             try {
-                (new MediaWorkerRunner($video, $audio, $authority, new DeploymentProfile(), $script))->run(static fn(): bool => microtime(true) >= $deadline);
+                (new MediaWorkerRunner($video, $audio, $this->noDiscMenus(), $authority, new DeploymentProfile(), $script))->run(static fn(): bool => microtime(true) >= $deadline);
                 self::fail('Role continued after execution authority became uncertain.');
             } catch (\RuntimeException $error) {
                 self::assertStringContainsString($loseAuthority ? 'authority lost' : 'exited unexpectedly', $error->getMessage());
@@ -317,6 +319,82 @@ PHP);
         yield 'nonzero execution exit' => [false];
     }
 
+    public function testDiscMenuSessionsLaunchOnceEachOnlyOnAFreeVideoSlot(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-disc-menu-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $script = $directory . '/child.php';
+        $log = $directory . '/launches';
+        file_put_contents($script, '<?php file_put_contents(__DIR__."/launches", json_encode([$argv[1], $argv[2], getenv("BAANDER_NATIVE_CLIENT_ID")])."\n", FILE_APPEND | LOCK_EX); sleep(10);');
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([]);
+        $input = new AudioRenditionInput('track', 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived');
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn([new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 0, null, null, null)]);
+        $sessions = [Uuid::generate(), Uuid::generate()];
+        $menus = $this->createStub(DiscMenuSessionStoreInterface::class);
+        // Both sessions stay pending until a child claims them, so every poll returns them again.
+        $menus->method('pending')->willReturn($sessions);
+        $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
+        $deadline = microtime(true) + 3;
+        $fullAt = null;
+        try {
+            (new MediaWorkerRunner($video, $audio, $menus, $authority, new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 1), $script))->run(
+                static function () use ($log, $deadline, &$fullAt): bool {
+                    if (is_file($log) && count(file($log)) >= 2) {
+                        $fullAt ??= microtime(true);
+                    }
+                    return ($fullAt !== null && microtime(true) - $fullAt >= 0.3) || microtime(true) >= $deadline;
+                },
+            );
+            $launches = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log));
+            usort($launches, static fn(array $left, array $right): int => $left[0] <=> $right[0]);
+            self::assertSame(
+                [['audio', $input->key(), 'media-audio-0'], ['disc-menu', $sessions[0]->toString(), 'media-video-0']],
+                $launches,
+            );
+        } finally {
+            @unlink($log);
+            unlink($script);
+            rmdir($directory);
+        }
+    }
+
+    public function testADiscMenuSessionWaitsWhileVideoJobsHoldEveryVideoSlot(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-disc-menu-busy-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $script = $directory . '/child.php';
+        $log = $directory . '/launches';
+        file_put_contents($script, '<?php file_put_contents(__DIR__."/launches", json_encode([$argv[1], getenv("BAANDER_NATIVE_CLIENT_ID")])."\n", FILE_APPEND | LOCK_EX); sleep(10);');
+        $job = new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null);
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([$job]);
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn([]);
+        $menus = $this->createStub(DiscMenuSessionStoreInterface::class);
+        $menus->method('pending')->willReturn([Uuid::generate()]);
+        $authority = $this->createStub(MediaWorkerAuthorityInterface::class);
+        $deadline = microtime(true) + 3;
+        $fullAt = null;
+        try {
+            (new MediaWorkerRunner($video, $audio, $menus, $authority, new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), $script))->run(
+                static function () use ($log, $deadline, &$fullAt): bool {
+                    if (is_file($log)) {
+                        $fullAt ??= microtime(true);
+                    }
+                    return ($fullAt !== null && microtime(true) - $fullAt >= 0.3) || microtime(true) >= $deadline;
+                },
+            );
+            $launches = array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log));
+            self::assertSame([['video', 'media-video-0']], $launches);
+        } finally {
+            @unlink($log);
+            unlink($script);
+            rmdir($directory);
+        }
+    }
+
     public function testAuthorityFailureNeverReportsReadinessOrLaunches(): void
     {
         $video = $this->createMock(TranscodeExecutionOwnershipPort::class);
@@ -325,9 +403,16 @@ PHP);
         $authority = $this->createMock(MediaWorkerAuthorityInterface::class);
         $audio->expects(self::never())->method('pending');
         $authority->expects(self::once())->method('assertActive')->willThrowException(new \RuntimeException('authority lost'));
+        $menus = $this->createMock(DiscMenuSessionStoreInterface::class);
+        $menus->expects(self::never())->method('pending');
         $this->expectExceptionMessage('authority lost');
-        (new MediaWorkerRunner($video, $audio, $authority, new DeploymentProfile()))->run(static fn(): bool => false, static function (): void {
+        (new MediaWorkerRunner($video, $audio, $menus, $authority, new DeploymentProfile()))->run(static fn(): bool => false, static function (): void {
             self::fail('Uninitialized role reported readiness.');
         });
+    }
+
+    private function noDiscMenus(): DiscMenuSessionStoreInterface
+    {
+        return $this->createStub(DiscMenuSessionStoreInterface::class);
     }
 }
