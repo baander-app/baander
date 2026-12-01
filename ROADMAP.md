@@ -109,9 +109,16 @@ Remaining work:
    than 0.5 s after the cursor count as covered. In the preview, a copy job for
    *Kampen Om Næsbygaard* from position 0 then reached `ready` with 12 segments.
    The browser player still did not open there. The page reported "The playback
-   transfer failed or was superseded.", also from a fresh device, and the cause
-   is not yet known. Copy jobs also spend about 70 s hashing a 3 GB source
-   before FFmpeg starts.
+   transfer failed or was superseded." A debugging worker traced that to the 20 s
+   transfer lifetime (`PlaybackStore::COMMAND_LIFETIME`): the player's prepare
+   waits for a ready stream, and a copy job took 62–106 s from creation to its
+   FFmpeg start. The worker measured 53.3 s of that in the keyframe probe, which
+   decodes every keyframe of the 3.09 GB file; a packet listing found the same
+   3,229 keyframes in 2.3 s. The remaining 9–41 s is not attributed. Original
+   delivery (Big Buck Bunny) and the DVD encode played in the same harness, so
+   today's commits did not break plain Play. Each failed attempt also left its
+   transcode session active and its FFmpeg running; four were still running in
+   the preview when the worker checked.
 10. **Commit claims guard.** Run `prose-fix` on the new skill and hook README.
    The hook cannot judge whether a passing run is stale or tested a different
    artifact.
