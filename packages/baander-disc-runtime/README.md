@@ -79,3 +79,49 @@ source, refused sibling and symlink reads, refused writes and metadata changes,
 and denied IPv4, IPv6, Unix sockets and `io_uring`. A renamed file retains its
 readable identity while its replacement is refused.
 [Confinement checks](tests/confinement_test.c)
+
+# DVD menu runtime
+
+`baander-disc-menu` runs the authored navigation of one DVD-Video backup with
+libdvdnav. The worker starts it in the scoped form, with an absolute library root
+and a backup path relative to it. It applies the same descriptor pinning,
+Landlock read rule and seccomp filter as the metadata reader, and it exits when
+its parent process does. Build it with a C++20 compiler and the libdvdnav and
+zlib development headers. Debian packages are `g++`, `libdvdnav-dev` and
+`zlib1g-dev`. `make check` builds both programs and runs the menu checks.
+
+```sh
+"$scratch/baander-disc-menu" dvd /absolute/library/root 'Film/Disc 1.iso'
+```
+
+Standard input takes one command per line, at most 128 bytes:
+`key up|down|left|right|enter`, `pointer X Y`, `activate X Y`,
+`menu root|title|chapter|audio|subtitle` and `stop`. Coordinates are coded frame
+pixels, for example 720×480 for NTSC. End of input stops the runtime.
+
+Standard output carries version 1 of the protocol as one JSON object per line.
+A message with a `bytes` field is followed by exactly that many payload bytes.
+
+| Message | Meaning |
+| --- | --- |
+| `ready` | Navigation opened the disc. |
+| `cell` | Program stream packs of one numbered navigation cell, in chunks of at most 1 MiB. |
+| `presentation` | Complete cells that play `once`, `loop` or end in an infinite `still`, with domain, coded size and display aspect. |
+| `overlay` | The composed subpicture and selected-button highlight as an RGBA PNG of at most 2 MiB, with the button rectangles and the presentation they belong to. |
+| `navigate` | An activation or menu call moved the navigation. Later presentations replace the earlier ones. |
+| `title` | Navigation entered a title longer than 60 seconds. It reports the title key, chapter, active audio and subtitle streams and their languages. |
+| `ignored`, `error`, `stopped` | A refused command, a fatal failure, or the end of navigation. |
+
+A presentation ends at a program chain change, at a cell the presentation
+already contains, or at an infinite still. The cells before a repeated cell play
+once, and the repeated cells loop. Cells keep their own timestamps, so a
+consumer transcodes each cell separately and joins the results. Short titles,
+such as warnings and authored transitions, play inline as presentations.
+The runtime waits for input during a loop or an infinite still and skips timed
+stills. A disc can leave the button register pointing beyond the current menu's
+buttons; the runtime then selects the first button, because libdvdnav refuses
+direction keys and activation from that state. Highlights use the selection
+colours of the first button group. Each navigation reads at most 160,000 blocks
+before it must settle. [Menu runtime](src/menu.cpp) ·
+[Subpicture decoding](src/spu.h) · [Overlay composition](src/overlay.h) ·
+[Menu checks](tests/menu_test.cpp)
