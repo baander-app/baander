@@ -26,6 +26,10 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
     /** @phpstan-impure */
     public function prepare(VideoSubtitleAsset $asset, ?string $format = null): ?string
     {
+        // The extraction worker opens the video source as a library file, which a disc title is not.
+        if ($asset->source->discTitle !== null) {
+            throw new \RuntimeException('A disc title has no subtitle to prepare.');
+        }
         $format ??= $asset->sourceKind === 'font' ? 'font' : (in_array($asset->codec, ['ass', 'ssa'], true) ? 'ass' : 'vtt');
         if (!in_array($format, ['font', 'ass', 'vtt'], true)) {
             throw new \InvalidArgumentException('Unsupported subtitle rendition.');

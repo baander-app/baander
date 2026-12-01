@@ -14,6 +14,7 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -54,7 +55,7 @@ final class SegmentEncoderSparseMediaTest extends TestCase
         $profile = AudioProfile::streamingStereo();
         $output = $this->directory.'/output';
         mkdir($output);
-        $arguments = $encoder->buildStreamArgs($source, $tier, $encoder->buildVideoFilters($probe, $tier),
+        $arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier),
             $output, audioProfile: $profile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $profile),
             hasAudio: $probe->hasAudio(), sourceFrameRate: $probe->framerate, sourceDuration: $probe->videoEnd ?? 0.0);
         $inputIndex = array_search('-i', $arguments, true);
@@ -187,7 +188,7 @@ final class SegmentEncoderSparseMediaTest extends TestCase
         $profile = AudioProfile::streamingStereo();
         $output = $this->directory.'/output';
         mkdir($output);
-        $this->runMedia($encoder->buildStreamArgs($source, $tier, $encoder->buildVideoFilters($probe, $tier),
+        $this->runMedia($encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier),
             $output, $startSegment, audioProfile: $profile,
             audioFilters: $encoder->buildAudioFiltersForProfile($probe, $profile),
             hasAudio: $probe->hasAudio(), sourceFrameRate: $probe->framerate, sourceDuration: $probe->videoEnd ?? 0.0));

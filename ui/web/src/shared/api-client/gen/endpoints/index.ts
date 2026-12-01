@@ -2378,6 +2378,40 @@ export const MovieResourceMetadataSource = {
   local: 'local',
 } as const;
 
+export type VideoVersionResourceSourceKind = typeof VideoVersionResourceSourceKind[keyof typeof VideoVersionResourceSourceKind];
+
+
+export const VideoVersionResourceSourceKind = {
+  file: 'file',
+  disc: 'disc',
+} as const;
+
+/**
+ * The disc standard; null for a file.
+ * @nullable
+ */
+export type VideoVersionResourceSourceFormat = typeof VideoVersionResourceSourceFormat[keyof typeof VideoVersionResourceSourceFormat] | null;
+
+
+export const VideoVersionResourceSourceFormat = {
+  dvd: 'dvd',
+  bluray: 'bluray',
+} as const;
+
+/**
+ * What the version plays from: a media file, or one title of a DVD-Video or Blu-ray backup.
+ */
+export type VideoVersionResourceSource = {
+  kind: VideoVersionResourceSourceKind;
+  /**
+     * The disc standard; null for a file.
+     * @nullable
+     */
+  format: VideoVersionResourceSourceFormat;
+  /** Whether the disc's authored menu can be opened. Only DVD backups offer it. */
+  menu: boolean;
+};
+
 export interface VideoVersionResource {
   /**
      * @minLength 21
@@ -2397,6 +2431,8 @@ export interface VideoVersionResource {
   positionSeconds: number | null;
   /** @nullable */
   lastPlayedAt: string | null;
+  /** What the version plays from: a media file, or one title of a DVD-Video or Blu-ray backup. */
+  source: VideoVersionResourceSource;
 }
 
 export type VideoExtraResourceKind = typeof VideoExtraResourceKind[keyof typeof VideoExtraResourceKind];

@@ -26,6 +26,8 @@ final class VideoVisibilityTest extends TestCase
         $this->connection->executeStatement('CREATE TABLE movie_video (movie_id TEXT NOT NULL, video_id TEXT NOT NULL)');
         $this->connection->executeStatement('CREATE TABLE video_placements (id TEXT PRIMARY KEY, library_id TEXT, video_id TEXT, movie_id TEXT, extra_kind TEXT)');
         $this->connection->executeStatement('CREATE TABLE video_placement_episode (placement_id TEXT, episode_id TEXT)');
+        $this->connection->executeStatement('CREATE TABLE library_disc_backups (id TEXT PRIMARY KEY, library_id TEXT NOT NULL, observed_present BOOLEAN NOT NULL)');
+        $this->connection->executeStatement('CREATE TABLE video_disc_titles (video_id TEXT PRIMARY KEY, disc_backup_id TEXT NOT NULL, title_key TEXT NOT NULL)');
         $em = $this->createStub(EntityManagerInterface::class);
         $em->method('getConnection')->willReturn($this->connection);
         $this->videos = new VideoRepository($em);
@@ -82,6 +84,29 @@ final class VideoVisibilityTest extends TestCase
         $this->connection->executeStatement('DELETE FROM video_placement_episode');
         $this->connection->update('video_placements', ['extra_kind' => 'trailer'], ['id' => $id]);
         self::assertTrue($this->videos->isVisibleByPublicId($video, $scope));
+    }
+
+    public function testATitleOfAPresentDiscBackupIsVisibleInItsLibraryWithoutAPlacement(): void
+    {
+        $video = $this->addVideo();
+        $library = new Uuid();
+        $backup = new Uuid()->toString();
+        $this->connection->insert('library_disc_backups', ['id' => $backup, 'library_id' => $library->toString(), 'observed_present' => 1]);
+        $this->connection->insert('video_disc_titles', [
+            'video_id' => $this->connection->fetchOne('SELECT id FROM videos WHERE public_id = ?', [$video->toString()]),
+            'disc_backup_id' => $backup,
+            'title_key' => 'dvd:title:3',
+        ]);
+        $scope = LibraryReadScope::restricted([$library]);
+
+        self::assertTrue($this->videos->isVisibleByPublicId($video, $scope));
+        self::assertFalse($this->videos->isVisibleByPublicId($video, LibraryReadScope::restricted([new Uuid()])));
+        self::assertEquals([$library], $this->videos->getLibraryIdsByPublicId($video, $scope));
+
+        $this->connection->update('library_disc_backups', ['observed_present' => 0], ['id' => $backup]);
+
+        self::assertFalse($this->videos->isVisibleByPublicId($video, $scope));
+        self::assertSame([], $this->videos->getLibraryIdsByPublicId($video, $scope));
     }
 
     private function addVideo(): PublicId

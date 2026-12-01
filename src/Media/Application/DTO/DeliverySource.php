@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Media\Application\DTO;
 
+use App\Shared\Domain\ValueObject\DiscTitle;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 #[Exclude]
@@ -24,6 +25,8 @@ final readonly class DeliverySource
         public ?string $pixelFormat = null,
         public bool $audioSelectionRequiresRemux = false,
         public bool $hasSubtitles = false,
+        /** A title of a disc backup, which only FFmpeg's disc input opens: never a file or a stream copy. */
+        public ?DiscTitle $discTitle = null,
     ) {
     }
 }

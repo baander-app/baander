@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Doctrine\Repository;
 
 use App\Library\Application\DTO\DiscCandidate;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\DiscBackupEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
@@ -34,7 +35,7 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
             ->getOneOrNullResult() !== null;
     }
 
-    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): void
+    public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): array
     {
         if (!$this->entityManager->getConnection()->isTransactionActive()) {
             throw new LogicException('Disc observation reconciliation requires a transaction.');
@@ -75,5 +76,11 @@ final readonly class DiscBackupObservation implements DiscBackupObservationPortI
             }
         }
         $this->entityManager->flush();
+        ksort($byPath, SORT_STRING);
+
+        return array_map(
+            static fn (DiscBackupEntity $observation): DiscBackupObserved => $observation->observed($libraryId),
+            array_values($byPath),
+        );
     }
 }

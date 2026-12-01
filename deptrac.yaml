@@ -38,7 +38,7 @@ deptrac:
         Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
-        Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
+        Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
         Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
@@ -332,7 +332,7 @@ deptrac:
     - name: 'Catalog Video Contract'
       collectors:
         - type: classLike
-          value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
+          value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort|DiscTitleVideoLookupInterface|DiscTitleSource)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
 
     - name: 'Catalog Video Refresh Contract'
       collectors:
@@ -385,7 +385,7 @@ deptrac:
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\VideoMatchRefreshInterface$'
             - type: classLike
-              value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
+              value: '^App\\Catalog\\Application\\(Port\\(VideoPortInterface|VideoSubtitleInventoryPort|DiscTitleVideoLookupInterface|DiscTitleSource)|Dto\\(VideoSourceMetadata|VideoSubtitleAsset))$'
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\SongAvailabilityPortInterface$'
             - type: classLike
@@ -517,6 +517,11 @@ deptrac:
         - type: classLike
           value: '^App\\Library\\Application\\Message\\(FilesDiscovered|DiscoveredFile)$'
 
+    - name: 'Library Disc Backup Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Library\\Application\\(Message\\DiscBackupObserved|DTO\\DiscCandidateKind|Port\\(LibraryDiscBackupsInterface|ResolvedDiscBackup))$'
+
     - name: 'Library Provisioning Contract'
       collectors:
         - type: classLike
@@ -564,6 +569,8 @@ deptrac:
               value: '^App\\Library\\Application\\Port\\LibraryContentStatsInterface$'
             - type: classLike
               value: '^App\\Library\\Application\\Message\\(FilesDiscovered|DiscoveredFile)$'
+            - type: classLike
+              value: '^App\\Library\\Application\\(Message\\DiscBackupObserved|DTO\\DiscCandidateKind|Port\\(LibraryDiscBackupsInterface|ResolvedDiscBackup))$'
             - type: classLike
               value: '^App\\Library\\Application\\Port\\(LibraryProvisioningInterface|ProvisionedLibraryScan)$'
             - type: classLike
@@ -1620,6 +1627,7 @@ deptrac:
       - 'Metadata Sync Contract'
       - 'Metadata MusicBrainz Lookup Contract'
       - 'Library Files Discovered Contract'
+      - 'Library Disc Backup Contract'
       - 'Library Provisioning Contract'
       - 'Scheduler Schedulable Contract'
       - 'Catalog Domain'
@@ -1680,6 +1688,7 @@ deptrac:
       - 'Catalog Song Availability Contract'
       - 'Library File Availability Contract'
       - 'Library Media Files Contract'
+      - 'Library Disc Backup Contract'
       - 'Auth Identity Contract'
       - 'Catalog Song Lookup Contract'
       - 'Library Content Stats Contract'
@@ -1764,6 +1773,10 @@ deptrac:
     'Library Files Discovered Contract':
       - Core
       - 'Shared Domain'
+    'Library Disc Backup Contract':
+      - Core
+      - 'Shared Domain'
+      - 'Library Media Files Contract'
     # Exception to the contract ruleset recipe: provisioning returns Files Discovered messages.
     'Library Provisioning Contract':
       - Core
@@ -1786,6 +1799,7 @@ deptrac:
       - 'Auth User Identifier Contract'
       - 'Library Media Files Contract'
       - 'Library Files Discovered Contract'
+      - 'Library Disc Backup Contract'
       - 'Library Provisioning Contract'
       - 'Library Read Scope Contract'
       - 'Library Domain'
@@ -1800,6 +1814,7 @@ deptrac:
       - 'Library Type Lookup Contract'
       - 'Library Media Files Contract'
       - 'Library Files Discovered Contract'
+      - 'Library Disc Backup Contract'
       - 'Library Content Stats Contract'
       - 'Auth Identity Contract'
       - 'Library Read Scope Contract'

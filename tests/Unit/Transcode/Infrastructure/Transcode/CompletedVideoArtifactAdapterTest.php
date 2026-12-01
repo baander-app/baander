@@ -8,6 +8,8 @@ use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Catalog\Domain\Model\Video;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Tests\Support\PublishedPresentationFixture;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
@@ -23,6 +25,7 @@ use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use App\Transcode\Infrastructure\Transcode\CompletedVideoArtifactAdapter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class CompletedVideoArtifactAdapterTest extends TestCase
 {
@@ -154,6 +157,79 @@ final class CompletedVideoArtifactAdapterTest extends TestCase
                 $file->isDir() ? rmdir($file->getPathname()) : unlink($file->getPathname());
             }
             rmdir($root);
+        }
+    }
+
+    public function testADiscTitleArtifactIsReusedOnlyForTheSourceRevisionItWasEncodedFrom(): void
+    {
+        $root = sys_get_temp_dir() . '/baander-disc-artifact-' . (random_bytes(8) |> bin2hex(...));
+        mkdir($root . '/Heat/VIDEO_TS', 0700, true);
+        try {
+            // The title's video keeps its stored hash while the disc's confirmed metadata changes revision.
+            $video = Video::create($root . '/Heat/VIDEO_TS', 'stable-title-hash');
+            $video->updateProbe(['subtitleStreams' => []]);
+            $first = str_repeat('a', 64);
+            $revision = $first;
+            $owner = Uuid::generate();
+            $selection = new PresentationSelection('encode', $first, 0, 1, 'mp4', 'encoding-settings');
+            $job = TranscodeJob::create($video->getId(), QualityTier::p360(), $root, $owner, presentationSelection: $selection);
+            $storage = new TranscodeFileStorage(new SegmentFileResolver($root));
+            $scoped = $storage->forGeneration($video->getId(), QualityTier::p360()->name, 1, $job->getId());
+            $directory = $scoped->resolveJobDirectory($video->getId(), QualityTier::p360()->name);
+            mkdir($directory, 0700, true);
+            PublishedPresentationFixture::write($directory, audio: true);
+            file_put_contents($directory . '/generation.json', json_encode([
+                'complete' => true, 'generation' => 1, 'startTime' => 0, 'presentationSelection' => $selection->jsonSerialize(),
+                'videoCodec' => 'h264', 'audioCodec' => 'aac', 'audioChannels' => 2,
+                'sourceSize' => filesize($video->getPath()), 'sourceModified' => filemtime($video->getPath()),
+                'bitDepth' => 8, 'hdr' => false, 'pixelFormat' => 'yuv420p',
+            ], JSON_THROW_ON_ERROR));
+            $videos = $this->createStub(VideoPortInterface::class);
+            $videos->method('findByUuid')->willReturn($video);
+            $videos->method('getSourceMetadata')->willReturnCallback(static function () use ($video, &$revision): VideoSourceMetadata {
+                return new VideoSourceMetadata(
+                    videoId: $video->getId(),
+                    publicId: $video->getPublicId()->toString(),
+                    filePath: $video->getPath(),
+                    filename: 'VIDEO_TS',
+                    size: 0,
+                    mimeType: 'application/octet-stream',
+                    hash: $revision,
+                    containerFormat: 'dvdvideo',
+                    videoCodec: 'mpeg2video',
+                    videoStreamIndex: 0,
+                    audioStreams: [],
+                    width: 720,
+                    height: 480,
+                    framerate: 29.97,
+                    duration: 6.0,
+                    discTitle: new DiscTitle(DiscFormat::Dvd, 1),
+                );
+            });
+            $jobs = $this->createStub(TranscodeJobRepositoryInterface::class);
+            $jobs->method('findActiveByOwnerAndVideo')->willReturn([$job]);
+            $runtime = $this->createStub(TranscodeExecutionOwnershipPort::class);
+            $runtime->method('find')->willReturn(new TranscodeRuntimeSnapshot(
+                $job->getId(),
+                Uuid::generate(),
+                Uuid::generate()->toString(),
+                new DesiredTranscodeState(AudioProfile::streamingStereo(), presentationSelection: $selection),
+                1,
+                1,
+                1,
+                'complete',
+                $directory,
+                null,
+            ));
+            $lookup = new CompletedVideoArtifactAdapter($jobs, $videos, $runtime, $storage, new PublishedPresentationReader());
+
+            self::assertCount(1, $lookup->findComplete($owner, $video->getId(), $first, 0, 1));
+            self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'stable-title-hash', 0, 1));
+            $revision = str_repeat('b', 64);
+            self::assertSame([], $lookup->findComplete($owner, $video->getId(), $first, 0, 1), 'A changed disc revision does not reuse the earlier encode.');
+            self::assertSame([], $lookup->findComplete($owner, $video->getId(), $revision, 0, 1));
+        } finally {
+            new Filesystem()->remove($root);
         }
     }
 

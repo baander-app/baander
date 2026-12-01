@@ -13,8 +13,14 @@ use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 
 final class EncodePresentationIdentity
 {
-    /** @param list<string> $audioLanguages */
+    /**
+     * The fingerprint hashes the encoder arguments with placeholder paths, so it follows what is
+     * encoded, including a disc title's selection, and not where the worker finds the files.
+     *
+     * @param list<string> $audioLanguages
+     */
     public static function derive(
+        VideoSourceInput $source,
         string $sourceHash,
         VideoProbeResult $probe,
         QualityTier $tier,
@@ -40,7 +46,7 @@ final class EncodePresentationIdentity
             throw new TranscodeStartupUnavailableException();
         }
         $arguments = $encoder->buildStreamArgs(
-            '/source',
+            $source->at('/source'),
             $tier,
             $encoder->buildVideoFilters($probe, $tier),
             '/presentation',

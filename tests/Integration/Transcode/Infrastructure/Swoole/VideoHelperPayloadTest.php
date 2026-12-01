@@ -11,6 +11,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -30,11 +31,11 @@ final class VideoHelperPayloadTest extends TestCase
         $client->method('release')->willReturn(true);
         $facade = new TranscodeProcessPool($client, new NullLogger(), new JsonEncoder(), new DeploymentProfile());
         $job = TranscodeJob::create(Uuid::generate(), QualityTier::p720(), '/cache', Uuid::generate());
-        $first = $facade->probeVideo($job, '/media/source with spaces.mkv', 1);
-        $replacement = $facade->probeVideo($job, '/media/source with spaces.mkv', 2);
+        $first = $facade->probeVideo($job, VideoSourceInput::file('/media/source with spaces.mkv'), 1);
+        $replacement = $facade->probeVideo($job, VideoSourceInput::file('/media/source with spaces.mkv'), 2);
         $directory = sys_get_temp_dir() . '/baander-remote-subtitle-' . bin2hex(random_bytes(6));
         try {
-            $subtitle = $facade->extractSubtitles($job, '/media/source with spaces.mkv', 2, $directory . '/full.vtt', 2);
+            $subtitle = $facade->extractSubtitles($job, VideoSourceInput::file('/media/source with spaces.mkv'), 2, $directory . '/full.vtt', 2);
             // One helper runs at a time; each released result submits the next queued helper.
             self::assertCount(1, $commands);
             $facade->readResult($first);
@@ -60,7 +61,7 @@ final class VideoHelperPayloadTest extends TestCase
         $client->expects(self::never())->method('release');
         $facade = new TranscodeProcessPool($client, new NullLogger(), new JsonEncoder(), new DeploymentProfile());
         $job = TranscodeJob::create(Uuid::generate(), QualityTier::p720(), '/cache', Uuid::generate());
-        $key = $facade->probeVideo($job, '/media/source.mkv', 1);
+        $key = $facade->probeVideo($job, VideoSourceInput::file('/media/source.mkv'), 1);
         $this->expectException(NativeExecutionException::class);
         $facade->readResult($key);
     }

@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\FFmpeg;
 
+use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 
 /** Converts trusted domain codec options into literal arguments. */
 final class FFmpegArguments
 {
     /** @return list<string> */
-    public static function subtitleExtraction(string $sourcePath, int $streamIndex, string $outputPath, ?float $sourceTimestampOrigin = null, string $ffmpegPath = '/usr/bin/ffmpeg'): array
+    public static function subtitleExtraction(VideoSourceInput $source, int $streamIndex, string $outputPath, ?float $sourceTimestampOrigin = null, string $ffmpegPath = '/usr/bin/ffmpeg'): array
     {
         if ($streamIndex < 0 || ($sourceTimestampOrigin !== null && (!is_finite($sourceTimestampOrigin) || $sourceTimestampOrigin < 0.0))) {
             throw new \InvalidArgumentException('Invalid subtitle stream index or source timestamp origin.');
@@ -20,7 +21,7 @@ final class FFmpegArguments
         if ($sourceTimestampOrigin !== null) {
             array_push($arguments, '-copyts', '-itsoffset', sprintf('%.6f', -$sourceTimestampOrigin));
         }
-        array_push($arguments, ...self::inputClause($sourcePath, FFmpegInputKind::LibraryVideo));
+        array_push($arguments, ...self::videoSourceClause($source));
         array_push($arguments, '-map', '0:' . $streamIndex, '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', $outputPath);
         return $arguments;
     }
@@ -93,10 +94,58 @@ final class FFmpegArguments
      */
     public static function inputClause(string $input, FFmpegInputKind $kind): array
     {
-        $whitelist = $kind->formatWhitelist();
-        return $whitelist === null
+        if ($kind === FFmpegInputKind::DvdTitle || $kind === FFmpegInputKind::BlurayPlaylist) {
+            throw new \InvalidArgumentException('A disc title opens through videoSourceClause(), which selects the title.');
+        }
+
+        return $kind->formatWhitelist() === null
             ? ['-f', 'lavfi', '-i', $input]
-            : ['-format_whitelist', $whitelist, '-protocol_whitelist', 'file', '-i', $input];
+            : self::whitelistedInput($kind, [], $input);
+    }
+
+    /**
+     * The options that open a library video source. A DVD title forces the `dvdvideo` demuxer and
+     * names the title; a Blu-ray playlist opens a `bluray:` URL, and FFmpeg hands the unconsumed
+     * `playlist` option to that protocol when it opens the URL.
+     *
+     * @return list<string>
+     */
+    public static function videoSourceClause(VideoSourceInput $source): array
+    {
+        $title = $source->discTitle;
+        if ($title === null) {
+            return self::inputClause($source->path, FFmpegInputKind::LibraryVideo);
+        }
+
+        return match ($title->format) {
+            DiscFormat::Dvd => self::whitelistedInput(
+                FFmpegInputKind::DvdTitle,
+                ['-f', 'dvdvideo', '-title', (string) $title->number],
+                $source->path,
+            ),
+            DiscFormat::Bluray => self::whitelistedInput(
+                FFmpegInputKind::BlurayPlaylist,
+                ['-playlist', (string) $title->number],
+                'bluray:' . $source->path,
+            ),
+        };
+    }
+
+    /**
+     * @param list<string> $options the input options between the whitelists and `-i`
+     * @return list<string>
+     */
+    private static function whitelistedInput(FFmpegInputKind $kind, array $options, string $input): array
+    {
+        return [
+            '-format_whitelist',
+            (string) $kind->formatWhitelist(),
+            '-protocol_whitelist',
+            $kind->protocolWhitelist(),
+            ...$options,
+            '-i',
+            $input,
+        ];
     }
 
     /** @return list<string> */

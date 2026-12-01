@@ -32,18 +32,29 @@ final class FFmpegInputClauseSourceTest extends TestCase
         self::assertSame([], $literals, "Open media inputs through FFmpegArguments::inputClause():\n" . implode("\n", $literals));
     }
 
-    public function testTheFfmpegCapabilityGateListsEveryWhitelistedDemuxer(): void
+    public function testTheFfmpegCapabilityGatesListEveryWhitelistedDemuxerAndProtocol(): void
     {
-        $expected = (string) file_get_contents(dirname(__DIR__, 5) . '/docker/ffmpeg/expected-capabilities.txt');
-        preg_match_all('/^demuxer (\S+)$/m', $expected, $matches);
-        $whitelisted = FFmpegInputKind::cases()
-            |> (static fn(array $kinds): array => array_map(static fn(FFmpegInputKind $kind): ?string => $kind->formatWhitelist(), $kinds))
+        $expected = ['docker/ffmpeg/expected-capabilities.txt', 'docker/ffmpeg/disc/expected-capabilities.txt']
+            |> (static fn(array $files): array => array_map(
+                static fn(string $file): string => (string) file_get_contents(dirname(__DIR__, 5) . '/' . $file),
+                $files,
+            ))
+            |> (static fn(array $lists): string => implode("\n", $lists));
+        preg_match_all('/^demuxer (\S+)$/m', $expected, $demuxers);
+        preg_match_all('/^input_protocol (\S+)$/m', $expected, $protocols);
+        $whitelisted = static fn(callable $list): array => FFmpegInputKind::cases()
+            |> (static fn(array $kinds): array => array_map($list, $kinds))
             |> array_filter(...)
             |> (static fn(array $lists): string => implode(',', $lists))
             |> (static fn(string $list): array => explode(',', $list))
             |> array_unique(...);
 
-        self::assertSame([], array_diff($whitelisted, $matches[1]) |> array_values(...));
+        self::assertSame([], array_diff($whitelisted(static fn(FFmpegInputKind $kind): ?string => $kind->formatWhitelist()), $demuxers[1]) |> array_values(...));
+        // The gates list no `file` protocol: every FFmpeg build has it.
+        self::assertSame(
+            [],
+            array_diff($whitelisted(static fn(FFmpegInputKind $kind): string => $kind->protocolWhitelist()), ['file', ...$protocols[1]]) |> array_values(...),
+        );
     }
 
     public function testTheScanFindsAnInputOptionInEveryStringForm(): void

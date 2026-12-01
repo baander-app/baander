@@ -18,6 +18,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
@@ -57,7 +58,7 @@ final class SegmentEncoderVideoEndpointMediaTest extends TestCase
         $this->artifactName = 'video-endpoint-'.$scenario.'-'.$profileName.'-'.$startSegment;
         $fixture = $this->createSource($scenario);
         $source = $fixture['path'];
-        $json = $this->runMedia(FFprobeArguments::video($source));
+        $json = $this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source)));
         file_put_contents($this->directory.'/production-probe.json', $json);
         $raw = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         $video = $raw['streams'][0];
@@ -153,7 +154,7 @@ final class SegmentEncoderVideoEndpointMediaTest extends TestCase
         $job->updateProbeData($serialized);
         self::assertSame($probe->duration, VideoProbeResult::fromSerialized($job->getProbeData())->duration);
         $started = hrtime(true);
-        $manager->startStream($job, $source, $tier, $encoder->buildVideoFilters($probe, $tier), $startSegment,
+        $manager->startStream($job, VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier), $startSegment,
             outputDirectory: $output, audioProfile: $profile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $profile),
             hasAudio: $probe->hasAudio(), sourceFrameRate: $probe->framerate,
             sourceTimestampOrigin: $probe->sourceTimestampOrigin, audioStreamOrdinal: $probe->selectedAudioStreamOrdinal(),

@@ -18,6 +18,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
@@ -70,7 +71,7 @@ final class SegmentEncoderShortAudioMediaTest extends TestCase
     {
         $this->artifactName = 'short-audio-paced-'.$profileName.($cancel ? '-cancel' : '');
         $source = $this->createSource(0.0, 4.0, false, false, 30.0);
-        $json = $this->runMedia(FFprobeArguments::video($source));
+        $json = $this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source)));
         file_put_contents($this->directory.'/production-probe.json', $json);
         $probe = VideoProbeResult::fromProbeOutput(json_decode($json, true, 512, JSON_THROW_ON_ERROR));
         self::assertEqualsWithDelta(30.0, $probe->duration, 0.002);
@@ -83,7 +84,7 @@ final class SegmentEncoderShortAudioMediaTest extends TestCase
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class), EncoderProfile::software('libx264'));
         $output = $this->directory.'/output';
         mkdir($output);
-        $arguments = $encoder->buildStreamArgs($source, $tier, $encoder->buildVideoFilters($probe, $tier), $output, 1, audioStreamIndex: $probe->selectedAudioStreamOrdinal(),
+        $arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier), $output, 1, audioStreamIndex: $probe->selectedAudioStreamOrdinal(),
             audioProfile: $profile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $profile),
             hasAudio: true, sourceFrameRate: $probe->framerate, sourceTimestampOrigin: $probe->sourceTimestampOrigin, sourceDuration: $probe->videoEnd ?? 0.0);
         $input = array_search('-i', $arguments, true);
@@ -230,7 +231,7 @@ final class SegmentEncoderShortAudioMediaTest extends TestCase
         $this->artifactName = sprintf('short-audio-%s-%d-%s-%s-%s-%s', $profileName, $startSegment,
             $audioStart, $audioLength, $secondAudio ? 'second' : 'only', $encodedSource ? 'aac' : 'pcm');
         $source = $this->createSource($audioStart, $audioLength, $secondAudio, $encodedSource);
-        $json = $this->runMedia(FFprobeArguments::video($source));
+        $json = $this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source)));
         file_put_contents($this->directory.'/production-probe.json', $json);
         $raw = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         $probe = VideoProbeResult::fromProbeOutput($raw);
@@ -291,7 +292,7 @@ final class SegmentEncoderShortAudioMediaTest extends TestCase
             $this->createStub(TranscodeStoragePortInterface::class), $encoder, new NullLogger(), $spawner);
         $job = TranscodeJob::create(videoId: Uuid::generate(), qualityTier: $tier, outputDirectory: $output, ownerUserId: Uuid::generate());
         $started = hrtime(true);
-        $manager->startStream($job, $source, $tier, $encoder->buildVideoFilters($probe, $tier), $startSegment,
+        $manager->startStream($job, VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier), $startSegment,
             outputDirectory: $output, audioProfile: $profile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $profile),
             hasAudio: $probe->hasAudio(), sourceFrameRate: $probe->framerate,
             sourceTimestampOrigin: $probe->sourceTimestampOrigin, audioStreamOrdinal: $probe->selectedAudioStreamOrdinal(),

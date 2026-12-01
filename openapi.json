@@ -40536,6 +40536,37 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "source": {
+                        "type": "object",
+                        "description": "What the version plays from: a media file, or one title of a DVD-Video or Blu-ray backup.",
+                        "properties": {
+                            "kind": {
+                                "type": "string",
+                                "enum": [
+                                    "file",
+                                    "disc"
+                                ]
+                            },
+                            "format": {
+                                "type": "string",
+                                "description": "The disc standard; null for a file.",
+                                "nullable": true,
+                                "enum": [
+                                    "dvd",
+                                    "bluray"
+                                ]
+                            },
+                            "menu": {
+                                "type": "boolean",
+                                "description": "Whether the disc's authored menu can be opened. Only DVD backups offer it."
+                            }
+                        },
+                        "required": [
+                            "kind",
+                            "format",
+                            "menu"
+                        ]
                     }
                 },
                 "required": [
@@ -40545,7 +40576,8 @@
                     "duration",
                     "videoBitrate",
                     "positionSeconds",
-                    "lastPlayedAt"
+                    "lastPlayedAt",
+                    "source"
                 ]
             },
             "VideoExtraResource": {

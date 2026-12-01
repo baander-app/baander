@@ -50,6 +50,8 @@ use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
 use App\Transcode\Infrastructure\Transcode\TranscodeStreamingService;
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\Tests\Fixtures\Catalog\NoDiscTitles;
+use App\Library\Application\Port\LibraryDiscBackupsInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Process\Process;
@@ -57,6 +59,8 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 final class VideoCopyPresentationTest extends TestCase
 {
+    use NoDiscTitles;
+
     /** @return iterable<string, array{bool}> */
     public static function audioSelections(): iterable
     {
@@ -105,7 +109,13 @@ final class VideoCopyPresentationTest extends TestCase
             $availability->method('availablePaths')->willReturn([
                 $video->getId()->toString() => [new VideoPlacementPath($video->getId(), $libraryId, $video->getPath(), $video->getHash())],
             ]);
-            $videos = new VideoService($rows, new LibraryMediaFileResolver($libraries), $availability);
+            $videos = new VideoService(
+                $rows,
+                new LibraryMediaFileResolver($libraries),
+                $availability,
+                $this->noDiscTitles(),
+                $this->createStub(LibraryDiscBackupsInterface::class),
+            );
             $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
             $ownership->method('refresh')->willReturnCallback(static function () use (&$claim): TranscodeExecutionClaim { return $claim; });
             $ownership->method('renew')->willReturn(true);

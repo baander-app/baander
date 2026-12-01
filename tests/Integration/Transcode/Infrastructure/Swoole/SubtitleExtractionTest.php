@@ -10,6 +10,7 @@ use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -71,7 +72,7 @@ final class SubtitleExtractionTest extends TestCase
         self::assertTrue($probe->subtitleStreams[1]->isForced);
         foreach ($probe->subtitleStreams as $offset => $track) {
             $path = $this->directory.'/'.$track->trackKey().'/full.vtt';
-            $key = $this->pool->extractSubtitles($this->job, $source, $track->index, $path, 2, 12.0);
+            $key = $this->pool->extractSubtitles($this->job, VideoSourceInput::file($source), $track->index, $path, 2, 12.0);
             self::assertFileDoesNotExist($path, 'Only a confirmed successful helper may publish the final path.');
             $result = $this->finish($key);
             self::assertSame('ok', $result['status'], $result['data']);
@@ -92,7 +93,7 @@ final class SubtitleExtractionTest extends TestCase
         $source = $this->directory.'/source.srt';
         file_put_contents($source, "1\n00:00:01,000 --> 00:00:02,000\nCue\n");
         $path = $this->directory.'/s99/full.vtt';
-        $key = $this->pool->extractSubtitles($this->job, $source, 99, $path, 1);
+        $key = $this->pool->extractSubtitles($this->job, VideoSourceInput::file($source), 99, $path, 1);
         $result = $this->finish($key);
         self::assertSame('error', $result['status']);
         self::assertFileDoesNotExist($path);

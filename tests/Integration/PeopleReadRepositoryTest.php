@@ -27,12 +27,15 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Logging\Middleware;
 use Doctrine\DBAL\ParameterType;
+use App\Tests\Fixtures\Catalog\NoDiscTitles;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Stringable;
 
 final class PeopleReadRepositoryTest extends TestCase
 {
+    use NoDiscTitles;
+
     private Connection $connection;
     private string $schema;
     private PeopleReadRepository $reads;
@@ -404,7 +407,7 @@ final class PeopleReadRepositoryTest extends TestCase
             new NullLogger(),
         );
 
-        return new PeopleReadRepository($manager, new VideoWorkAvailability($connection, new VideoAvailability(new VideoRepository($manager), $files)));
+        return new PeopleReadRepository($manager, new VideoWorkAvailability($connection, new VideoAvailability(new VideoRepository($manager), $files, $this->noDiscTitles())));
     }
 
     private function file(string $kind, string $owner, string $library, bool $available = true): string

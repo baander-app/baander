@@ -27,6 +27,8 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManager;
+use App\Tests\Fixtures\Catalog\NoDiscTitles;
+use App\Library\Application\Port\LibraryDiscBackupsInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\NativeClock;
@@ -34,6 +36,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class VideoFileResolutionTest extends TestCase
 {
+    use NoDiscTitles;
+
     private Connection $connection;
     private EntityManager $manager;
     private string $schema;
@@ -64,8 +68,14 @@ final class VideoFileResolutionTest extends TestCase
         $clock = new NativeClock();
         $libraries = new LibraryRepository($this->manager, $clock);
         $files = new LibraryMediaFiles($libraries, $this->index, new MediaFileGuard(), $this->manager, $clock, new NullLogger());
-        $this->availability = new VideoAvailability($this->videos, $files);
-        $this->sources = new VideoService($this->videos, new LibraryMediaFileResolver($libraries), $this->availability);
+        $this->availability = new VideoAvailability($this->videos, $files, $this->noDiscTitles());
+        $this->sources = new VideoService(
+            $this->videos,
+            new LibraryMediaFileResolver($libraries),
+            $this->availability,
+            $this->noDiscTitles(),
+            $this->createStub(LibraryDiscBackupsInterface::class),
+        );
     }
 
     protected function tearDown(): void

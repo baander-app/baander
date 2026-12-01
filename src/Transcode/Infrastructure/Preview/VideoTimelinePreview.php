@@ -21,21 +21,31 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
     ) {
     }
 
+    /** A disc title has no preview: the preview decoder opens library files, not a disc title input. */
     public function describe(VideoSourceMetadata $source): array
     {
+        if ($source->discTitle !== null) {
+            return self::unavailable();
+        }
         try {
             return $this->describeAvailable($source);
         } catch (\Throwable) {
-            return [
-                'state' => 'unavailable',
-                'url' => null,
-                'interval' => 0.0,
-                'width' => 160,
-                'height' => 90,
-                'columns' => 10,
-                'count' => 0,
-            ];
+            return self::unavailable();
         }
+    }
+
+    /** @return array<string, mixed> */
+    private static function unavailable(): array
+    {
+        return [
+            'state' => 'unavailable',
+            'url' => null,
+            'interval' => 0.0,
+            'width' => 160,
+            'height' => 90,
+            'columns' => 10,
+            'count' => 0,
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -91,6 +101,9 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
 
     public function image(VideoSourceMetadata $source): ?string
     {
+        if ($source->discTitle !== null) {
+            return null;
+        }
         $path = $this->path(self::cacheIdentity($source), 'jpg');
 
         return is_file($path) && !is_file($this->path(self::cacheIdentity($source), 'cancelled')) ? $path : null;

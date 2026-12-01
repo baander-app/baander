@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\Swoole;
 
+use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Service\DiscTitleAvailability;
 use App\Catalog\Domain\Model\Video;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
 use App\Catalog\Domain\ReadModel\VideoPlacementPath;
+use App\Catalog\Domain\Repository\DiscTitleBindingRepositoryInterface;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Catalog\Infrastructure\VideoService;
+use App\Library\Application\Port\LibraryDiscBackupsInterface;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryPath;
@@ -18,8 +23,12 @@ use App\Library\Infrastructure\Filesystem\LibraryMediaFileResolver;
 use App\QoL\Application\Port\StreamAdmissionPortInterface;
 use App\QoL\Domain\ValueObject\EncoderWork;
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Tests\Support\PublishedPresentationFixture;
@@ -46,8 +55,10 @@ use App\Transcode\Domain\ValueObject\SubtitleTrackInfo;
 use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
+use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetPreparation;
 use App\Transcode\Infrastructure\Subtitle\SubtitleAssetWorker;
@@ -114,6 +125,8 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private int $subtitleDelay = 0;
     private bool $subtitleFails = false;
     private TranscodeProcessPool $helpers;
+    /** @var (Closure(VideoSourceMetadata): VideoSourceMetadata)|null replaces the resolved source, such as with a disc title */
+    private ?Closure $sourceOverride = null;
 
     protected function setUp(): void
     {
@@ -152,7 +165,17 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $availability->method('availablePaths')->willReturn([
             $video->getId()->toString() => [new VideoPlacementPath($video->getId(), $libraryId, $video->getPath(), $video->getHash())],
         ]);
-        $videos = new VideoService($rows, new LibraryMediaFileResolver($libraries), $availability);
+        $discBackups = $this->createStub(LibraryDiscBackupsInterface::class);
+        $videos = new DiscSourceVideoPort(
+            new VideoService(
+                $rows,
+                new LibraryMediaFileResolver($libraries),
+                $availability,
+                new DiscTitleAvailability($this->createStub(DiscTitleBindingRepositoryInterface::class), $discBackups),
+                $discBackups,
+            ),
+            fn(): ?Closure => $this->sourceOverride,
+        );
         $pool = $this->createStub(NativeExecutionClientInterface::class);
         $pool->method('handshake')->willReturn(['ready' => true]);
         $pool->method('signal')->willReturnCallback(function (NativeExecutionHandle $handle): array {
@@ -452,6 +475,143 @@ final class TranscodeWorkerExecutionTest extends TestCase
         return ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)));
     }
 
+    public function testADiscTitleIsProbedAndEncodedThroughItsTitleAndTimedByTheDiscMetadata(): void
+    {
+        $title = new DiscTitle(DiscFormat::Dvd, 2);
+        $folder = $this->useDiscSource($title, 12.0);
+        $this->subtitleStreams = [['index' => 3, 'codec_type' => 'subtitle', 'codec_name' => 'dvd_subtitle', 'tags' => ['language' => 'eng']]];
+        $this->sourceProbeOutput = $this->dvdTitleProbe(6.0);
+        $this->selectEncode(str_repeat('e', 64));
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        $clause = ['-format_whitelist', 'dvdvideo,mpeg', '-protocol_whitelist', 'file', '-f', 'dvdvideo', '-title', '2', '-i', $folder];
+        self::assertSame($clause, array_slice($this->probeCommands[0], -10));
+        $command = $this->spawner->commands[0];
+        self::assertSame([$folder, $folder], self::optionValues($command, '-i'));
+        self::assertSame(['2', '2'], self::optionValues($command, '-title'));
+        self::assertSame([], $this->subtitleCommands, 'A bitmap disc subtitle is never extracted and never holds readiness.');
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(12.0, (float) $metadata['duration'], 'The title is timed by the disc metadata, not the runtime probe.');
+        self::assertSame(str_repeat('e', 64), $metadata['presentationSelection']['sourceHash']);
+        $expected = EncodePresentationIdentity::derive(
+            VideoSourceInput::disc('/stored/elsewhere', $title),
+            str_repeat('e', 64),
+            VideoProbeResult::fromProbeOutput($this->dvdTitleProbe(6.0))->withSelectedAudioStream(1),
+            QualityTier::p720(),
+            AudioProfile::streamingStereo(),
+            [],
+            $this->encoder(),
+        );
+        self::assertSame($expected->encodingFingerprint, $metadata['presentationSelection']['encodingFingerprint']);
+    }
+
+    public function testADiscTitleIsNeverStreamCopiedOrVerifiedAsAFile(): void
+    {
+        $worker = $this->copyWorker();
+        $this->useDiscSource(new DiscTitle(DiscFormat::Bluray, 800), 9.25);
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'failed'], $this->observed);
+        self::assertSame('A disc title is always encoded, never copied.', $this->observedErrors[1]);
+        self::assertSame([], $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+        self::assertSame(TranscodeStatus::Failed, $this->job->getStatus());
+    }
+
+    public function testADiscTitleWithASubtitleSelectionIsRefusedBeforeTheSubtitleResolves(): void
+    {
+        $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 12.0);
+        $this->selectEncode(str_repeat('e', 64), 's3', 'v1');
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'failed'], $this->observed);
+        self::assertSame('A disc title has no subtitle to burn in.', $this->observedErrors[1]);
+        self::assertSame([], $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+    }
+
+    /** Resolves the session's video as a title of a DVD folder or Blu-ray backup in the library; returns the path FFmpeg opens. */
+    private function useDiscSource(DiscTitle $title, float $duration): string
+    {
+        $path = $this->root . ($title->format === DiscFormat::Dvd ? '/Heat/VIDEO_TS' : '/Heat');
+        mkdir($path, 0700, true);
+        $this->sourceOverride = static fn(VideoSourceMetadata $file): VideoSourceMetadata => new VideoSourceMetadata(
+            videoId: $file->videoId,
+            publicId: $file->publicId,
+            filePath: $path,
+            filename: basename($path),
+            size: 0,
+            mimeType: 'application/octet-stream',
+            hash: str_repeat('e', 64),
+            containerFormat: $title->format === DiscFormat::Dvd ? 'dvdvideo' : 'mpegts',
+            videoCodec: 'mpeg2video',
+            videoStreamIndex: 0,
+            audioStreams: [['streamIndex' => 1, 'codec' => 'ac3', 'channels' => 6]],
+            width: 720,
+            height: 480,
+            framerate: 29.97,
+            duration: $duration,
+            libraryId: $file->libraryId,
+            discTitle: $title,
+        );
+
+        return $path;
+    }
+
+    private function selectEncode(string $sourceHash, ?string $subtitleKey = null, ?string $subtitleRevision = null): void
+    {
+        $state = get_object_vars($this->job->getState());
+        $state['presentationSelection'] = new PresentationSelection(
+            'encode',
+            $sourceHash,
+            0,
+            1,
+            'mp4',
+            str_repeat('f', 64),
+            selectedSubtitleKey: $subtitleKey,
+            subtitleRevision: $subtitleRevision,
+        );
+        $this->job = TranscodeJob::reconstitute(new TranscodeJobState(...$state));
+        $this->current = $this->claim(1, 1);
+    }
+
+    /** @return array<string, mixed> */
+    private function dvdTitleProbe(float $duration): array
+    {
+        return [
+            'format' => ['format_name' => 'dvdvideo', 'start_time' => '0.000000', 'duration' => (string) $duration],
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'mpeg2video', 'width' => 720, 'height' => 480,
+                    'r_frame_rate' => '30000/1001', 'avg_frame_rate' => '30000/1001', 'pix_fmt' => 'yuv420p'],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'ac3', 'channels' => 6, 'sample_rate' => '48000'],
+                ...$this->subtitleStreams,
+            ],
+        ];
+    }
+
+    private function encoder(): SegmentEncoder
+    {
+        return new SegmentEncoder(
+            new MediaExecutionPolicy(new DeploymentProfile()),
+            $this->createStub(FFmpegPortInterface::class),
+            new TranscodeFileStorage(new SegmentFileResolver($this->root)),
+            EncoderProfile::software('libx264'),
+        );
+    }
+
+    /**
+     * @param list<string> $command
+     * @return list<string> the value after each occurrence of the option
+     */
+    private static function optionValues(array $command, string $option): array
+    {
+        return array_map(static fn(int $index): string => $command[$index + 1], array_keys($command, $option, true));
+    }
+
     public function testCompletionPublishesActualCodecAndGenerationAndReleasesAllocation(): void
     {
         $this->spawner->cpuSeconds = 3.5;
@@ -646,7 +806,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame([], $this->subtitleCommands, 'An Off selection must not extract subtitles during seeks or recovery.');
         self::assertCount(2, $this->probeCommands);
         foreach ($this->probeCommands as $command) {
-            self::assertSame(FFprobeArguments::video($this->root . '/source'), $command);
+            self::assertSame(FFprobeArguments::video(VideoSourceInput::file($this->root . '/source')), $command);
         }
         foreach ($this->spawner->commands as $index => $command) {
             $sourceStart = $index === 0 ? 0.0 : 6.0;
@@ -1022,7 +1182,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             '-i', $input, '-map', '0:v', '-map', '1:s', '-c:v', 'libx264', '-bf', '0', '-g', '1', '-c:s', 'srt', '-output_ts_offset', '4', $source,
         ]);
         $mux->mustRun();
-        $probeProcess = new Process(FFprobeArguments::video($source));
+        $probeProcess = new Process(FFprobeArguments::video(VideoSourceInput::file($source)));
         $probeProcess->mustRun();
         $probe = VideoProbeResult::fromProbeOutput(json_decode($probeProcess->getOutput(), true, flags: JSON_THROW_ON_ERROR));
         self::assertSame(4.0, $probe->sourceTimestampOrigin);
@@ -1111,12 +1271,12 @@ final class TranscodeWorkerExecutionTest extends TestCase
     {
         $track = SubtitleTrackInfo::fromProbeStream(['index' => 2, 'codec_name' => 'subrip']);
         $path = $this->root . '/subtitles/s2/full.vtt';
-        $key = $this->helpers->extractSubtitles($this->job, $this->root . '/source', 2, $path, 1);
+        $key = $this->helpers->extractSubtitles($this->job, VideoSourceInput::file($this->root . '/source'), 2, $path, 1);
         file_put_contents($path . '.part', 'unfinished');
         $queue = [$track];
         $active = [$key => $track];
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root));
-        $arguments = [$this->current, $this->job, $this->root . '/source', $storage, 0.0, null, &$queue, &$active, hrtime(true) - 1];
+        $arguments = [$this->current, $this->job, VideoSourceInput::file($this->root . '/source'), $storage, 0.0, null, &$queue, &$active, hrtime(true) - 1];
         new \ReflectionMethod(TranscodeSessionSubscriber::class, 'pollSubtitles')->invokeArgs($this->worker, $arguments);
         self::assertSame([], $queue);
         self::assertSame([], $active);
@@ -1381,5 +1541,39 @@ final class VideoExecutionRenewalTimer implements LoopLockRenewalTimerInterface
         if ($this->throwOnClear) {
             throw new \RuntimeException('Timer cleanup failed.');
         }
+    }
+}
+
+/** Resolves sources as the Catalog does, then lets a test replace the resolved source. */
+final readonly class DiscSourceVideoPort implements VideoPortInterface
+{
+    /** @param Closure(): ((Closure(VideoSourceMetadata): VideoSourceMetadata)|null) $override */
+    public function __construct(
+        private VideoPortInterface $videos,
+        private Closure $override,
+    ) {
+    }
+
+    public function getSourceMetadata(PublicId $publicId, LibraryReadScope $scope): ?VideoSourceMetadata
+    {
+        $source = $this->videos->getSourceMetadata($publicId, $scope);
+        $override = ($this->override)();
+
+        return $source === null || $override === null ? $source : $override($source);
+    }
+
+    public function findByPublicId(PublicId $publicId): ?Video
+    {
+        return $this->videos->findByPublicId($publicId);
+    }
+
+    public function isVisibleByPublicId(PublicId $publicId, LibraryReadScope $scope): bool
+    {
+        return $this->videos->isVisibleByPublicId($publicId, $scope);
+    }
+
+    public function findByUuid(Uuid $id): ?Video
+    {
+        return $this->videos->findByUuid($id);
     }
 }

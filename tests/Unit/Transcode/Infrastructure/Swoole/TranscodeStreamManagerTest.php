@@ -7,6 +7,8 @@ namespace Tests\Unit\Transcode\Infrastructure\Swoole;
 use App\QoL\Domain\ValueObject\EncoderWork;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Tests\Support\PublishedPresentationFixture;
 use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
@@ -16,8 +18,10 @@ use App\Transcode\Domain\Exception\FFmpegProcessFailedException;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
+use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -77,7 +81,7 @@ final class TranscodeStreamManagerTest extends TestCase
 
         $outputDir = $this->manager->startStream(
             $job,
-            '/videos/source.mkv',
+            VideoSourceInput::file('/videos/source.mkv'),
             QualityTier::p720(),
             'scale=-2:720',
         );
@@ -89,14 +93,14 @@ final class TranscodeStreamManagerTest extends TestCase
 
     public function testSourceAudioOrdinalReachesEncoderMapping(): void
     {
-        $this->manager->startStream($this->makeJob(), '/src.mkv', QualityTier::p720(), '', audioStreamOrdinal: 1);
+        $this->manager->startStream($this->makeJob(), VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', audioStreamOrdinal: 1);
         self::assertContains('1:a:1', $this->spawner->lastCommand);
         self::assertNotContains('1:a:0', $this->spawner->lastCommand);
     }
 
     public function testTheSessionsAacImplementationReachesTheSpawnedCommand(): void
     {
-        $this->manager->startStream($this->makeJob(), '/src.mkv', QualityTier::p720(), '', audioStreamOrdinal: 1,
+        $this->manager->startStream($this->makeJob(), VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', audioStreamOrdinal: 1,
             aacImplementation: AacImplementation::FdkAac, sourceAudioCodec: 'aac');
         $command = $this->spawner->lastCommand;
         self::assertSame('libfdk_aac', $command[array_search('-c:a:1', $command, true) + 1]);
@@ -105,16 +109,47 @@ final class TranscodeStreamManagerTest extends TestCase
 
     public function testOpaqueNativeAttemptCarriesNoLocalProcessDescriptors(): void
     {
-        $this->manager->startStream($this->makeJob(), '/src.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($this->makeJob(), VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         self::assertSame('attempt-1', $this->spawner->lastHandle);
+    }
+
+    public function testADiscTitleEncodeOpensTheTitleForVideoAndAudio(): void
+    {
+        $this->manager->startStream(
+            $this->makeJob(),
+            VideoSourceInput::disc('/videos/Heat/VIDEO_TS', new DiscTitle(DiscFormat::Dvd, 4)),
+            QualityTier::p720(),
+            '',
+        );
+
+        $command = $this->spawner->lastCommand ?? [];
+        self::assertSame(['4', '4'], self::optionValues($command, '-title'));
+        self::assertSame(['/videos/Heat/VIDEO_TS', '/videos/Heat/VIDEO_TS'], self::optionValues($command, '-i'));
+    }
+
+    public function testADiscTitleIsNeverStreamCopied(): void
+    {
+        try {
+            $this->manager->startStream(
+                $this->makeJob(),
+                VideoSourceInput::disc('/videos/Heat', new DiscTitle(DiscFormat::Bluray, 800)),
+                'copy',
+                '',
+                presentationSelection: new PresentationSelection('copy', str_repeat('d', 64), 0, 1, 'mp4'),
+            );
+            self::fail('A disc title started a stream copy.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        self::assertSame(0, $this->spawner->spawnCount);
     }
 
     public function testStartStreamIdempotentReturnsExistingDir(): void
     {
         $job = $this->makeJob();
 
-        $dir1 = $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
-        $dir2 = $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $dir1 = $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
+        $dir2 = $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
         self::assertSame($dir1, $dir2);
         self::assertSame(1, $this->spawner->spawnCount, 'Should not re-spawn for same job');
@@ -124,7 +159,7 @@ final class TranscodeStreamManagerTest extends TestCase
     {
         $job = $this->makeJob();
 
-        $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         self::assertTrue($this->manager->isStreaming($job->getId()));
 
         $this->manager->stopStream($job->getId());
@@ -144,7 +179,7 @@ final class TranscodeStreamManagerTest extends TestCase
     public function testPauseStreamSendsSigstop(): void
     {
         $job = $this->makeJob();
-        $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
         $this->spawner->running = true;
         $this->manager->pauseStream($job->getId());
@@ -155,7 +190,7 @@ final class TranscodeStreamManagerTest extends TestCase
     public function testResumeStreamSendsSigcont(): void
     {
         $job = $this->makeJob();
-        $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
         $this->manager->resumeStream($job->getId());
 
@@ -173,7 +208,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $jobs = [];
         for ($i = 0; $i < 3; $i++) {
             $jobs[$i] = $this->makeJob();
-            $this->manager->startStream($jobs[$i], '/src.mkv', QualityTier::p720(), '');
+            $this->manager->startStream($jobs[$i], VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         }
 
         self::assertSame(3, $this->manager->getActiveStreamCount());
@@ -182,7 +217,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $this->expectExceptionMessage('Maximum concurrent streams');
 
         $jobs[3] = $this->makeJob();
-        $this->manager->startStream($jobs[3], '/src.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($jobs[3], VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
     }
 
     public function testStopAllKillsAllStreams(): void
@@ -190,7 +225,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $jobs = [];
         for ($i = 0; $i < 2; $i++) {
             $jobs[$i] = $this->makeJob();
-            $this->manager->startStream($jobs[$i], '/src.mkv', QualityTier::p720(), '');
+            $this->manager->startStream($jobs[$i], VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         }
 
         $this->manager->stopAll();
@@ -209,7 +244,7 @@ final class TranscodeStreamManagerTest extends TestCase
     public function testPollOnceReturnsRunningStateFromSpawner(): void
     {
         $job = $this->makeJob();
-        $outputDir = $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $outputDir = $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         // Produce a segment so the exit is treated as normal completion.
         PublishedPresentationFixture::write($outputDir);
 
@@ -226,7 +261,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $first = $this->scannerDirectory();
         $second = $this->scannerDirectory();
         try {
-            $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '', outputDirectory: $first);
+            $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', outputDirectory: $first);
             PublishedPresentationFixture::write($first, count: 2, complete: false);
             $this->spawner->cpuSeconds = 9.0;
             self::assertTrue($this->manager->pollOnce($job->getId()));
@@ -238,7 +273,7 @@ final class TranscodeStreamManagerTest extends TestCase
             self::assertEquals(new EncoderWork(15.0, 12.0), $this->manager->encoderWork($job->getId()));
 
             // A seek restarts the encoder; its work adds to the stopped attempt's.
-            $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '', outputDirectory: $second);
+            $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', outputDirectory: $second);
             PublishedPresentationFixture::write($second, count: 1, complete: false);
             $this->spawner->cpuSeconds = 4.0;
             self::assertTrue($this->manager->pollOnce($job->getId()));
@@ -257,7 +292,7 @@ final class TranscodeStreamManagerTest extends TestCase
     public function testPollOnceThrowsWhenProcessExitsWithoutOutput(): void
     {
         $job = $this->makeJob();
-        $this->manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
         $this->spawner->running = true;
         self::assertTrue($this->manager->pollOnce($job->getId()));
@@ -300,7 +335,7 @@ final class TranscodeStreamManagerTest extends TestCase
         );
 
         $this->spawner->running = true;
-        $manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
         $this->availability
             ->expects(self::once())
@@ -336,7 +371,7 @@ final class TranscodeStreamManagerTest extends TestCase
         );
 
         $this->spawner->running = true;
-        $manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
         $this->availability->expects(self::once())->method('markReady');
 
@@ -470,7 +505,7 @@ final class TranscodeStreamManagerTest extends TestCase
             $storage->method('resolveJobDirectory')->willReturn($directory);
             $manager = new TranscodeStreamManager($availability, $storage, $this->segmentEncoder, new NullLogger(), $this->spawner);
             $job = $this->makeJob();
-            $manager->startStream($job, '/src.mkv', QualityTier::p720(), '', generation: 4);
+            $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '', generation: 4);
             $manager->pollOnce($job->getId());
             $manager->pollOnce($job->getId());
             self::assertSame([
@@ -513,7 +548,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $storage->method('resolveJobDirectory')->willReturn($directory);
         $manager = new TranscodeStreamManager($availability, $storage, $this->segmentEncoder, new NullLogger(), $this->spawner);
         $job = $this->makeJob();
-        $manager->startStream($job, '/src.mkv', QualityTier::p720(), '');
+        $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
         return [$manager, $job];
     }
 
@@ -528,6 +563,15 @@ final class TranscodeStreamManagerTest extends TestCase
     private function makeJob(): TranscodeJob
     {
         return TranscodeJob::create(videoId: Uuid::v4(), qualityTier: QualityTier::p720(), outputDirectory: '/tmp/test-job', ownerUserId: Uuid::generate());
+    }
+
+    /**
+     * @param list<string> $command
+     * @return list<string> the value after each occurrence of the option
+     */
+    private static function optionValues(array $command, string $option): array
+    {
+        return array_map(static fn(int $index): string => $command[$index + 1], array_keys($command, $option, true));
     }
 }
 

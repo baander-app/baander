@@ -18,8 +18,26 @@ use OpenApi\Spec as OA;
         'videoBitrate' => new OA\Schema(type: 'integer', nullable: true),
         'positionSeconds' => new OA\Schema(type: 'number', nullable: true),
         'lastPlayedAt' => new OA\Schema(type: 'string', nullable: true, format: 'date-time'),
+        'source' => new OA\Schema(
+            description: 'What the version plays from: a media file, or one title of a DVD-Video or Blu-ray backup.',
+            type: 'object',
+            properties: [
+                'kind' => new OA\Schema(type: 'string', enum: ['file', 'disc']),
+                'format' => new OA\Schema(
+                    description: 'The disc standard; null for a file.',
+                    type: 'string',
+                    nullable: true,
+                    enum: ['dvd', 'bluray'],
+                ),
+                'menu' => new OA\Schema(
+                    description: 'Whether the disc\'s authored menu can be opened. Only DVD backups offer it.',
+                    type: 'boolean',
+                ),
+            ],
+            required: ['kind', 'format', 'menu'],
+        ),
     ],
-    required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt'],
+    required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'source'],
     component: 'VideoVersionResource',
 )]
 final class VideoVersionResource extends AbstractResource
@@ -28,6 +46,6 @@ final class VideoVersionResource extends AbstractResource
     {
         assert(is_array($source));
 
-        return array_intersect_key($source, array_flip(['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt']));
+        return array_intersect_key($source, array_flip(['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'source']));
     }
 }

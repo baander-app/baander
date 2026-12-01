@@ -11,6 +11,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\MockObject\Generator\Generator;
 use Symfony\Component\Process\Process;
 
@@ -53,7 +54,7 @@ $storagePort = $generator->testDouble(TranscodeStoragePortInterface::class, fals
 assert($ffmpegPort instanceof FFmpegPortInterface);
 assert($storagePort instanceof TranscodeStoragePortInterface);
 $encoder = new SegmentEncoder(new MediaExecutionPolicy(DeploymentProfile::fromEnvironment()), $ffmpegPort, $storagePort, EncoderProfile::software('libx264'));
-$arguments = $encoder->buildStreamArgs($source, QualityTier::p720(), '', $directory,
+$arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), QualityTier::p720(), '', $directory,
     audioFilters: 'aformat=channel_layouts=stereo', hasAudio: true,
     sourceDuration: VideoProbeResult::fromProbeOutput($probe)->videoEnd ?? 0.0);
 $input = array_search('-i', $arguments, true);

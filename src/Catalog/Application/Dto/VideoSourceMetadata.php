@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Application\Dto;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscTitle;
 
 final readonly class VideoSourceMetadata
 {
@@ -14,6 +15,11 @@ final readonly class VideoSourceMetadata
      *                         `application/octet-stream` when neither names a video container
      * @param list<array<string, mixed>> $audioStreams
      * @param array<string, mixed>|null $colorSpace
+     * @param string $hash the identity a presentation of this source is derived from: the file's content
+     *                     hash, or for a disc title a digest of the title and its confirmed disc metadata
+     * @param DiscTitle|null $discTitle the selected title of a disc backup; `filePath` is then the path FFmpeg
+     *                                  opens, confined to the library: the ISO image, the `VIDEO_TS` folder
+     *                                  of a DVD folder, or the folder that holds a Blu-ray `BDMV`
      */
     public function __construct(
         public Uuid $videoId,
@@ -41,6 +47,7 @@ final readonly class VideoSourceMetadata
         public bool $hasSubtitles = false,
         public ?Uuid $libraryId = null,
         public ?string $indexedPath = null,
+        public ?DiscTitle $discTitle = null,
     ) {
     }
 }

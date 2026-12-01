@@ -7,6 +7,7 @@ namespace Tests\Unit\Transcode\Infrastructure\FFmpeg;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -25,7 +26,7 @@ final class FFprobeArgumentsTest extends TestCase
 
     public function testVideoProbeNamesItsEntriesAndThreeStreamTagsAndBoundsPacketEvidence(): void
     {
-        $arguments = FFprobeArguments::video('/movie with spaces.mkv', '/custom/ffprobe');
+        $arguments = FFprobeArguments::video(VideoSourceInput::file('/movie with spaces.mkv'), '/custom/ffprobe');
 
         self::assertSame(
             ['/custom/ffprobe', '-threads', '2', '-v', 'error', '-print_format', 'json', '-show_entries'],
@@ -49,12 +50,12 @@ final class FFprobeArgumentsTest extends TestCase
         foreach (['-show_format', '-show_streams', '-show_chapters', '-show_packets'] as $everything) {
             self::assertNotContains($everything, $arguments);
         }
-        self::assertSame('/usr/bin/ffprobe', FFprobeArguments::video('/movie.mkv')[0]);
+        self::assertSame('/usr/bin/ffprobe', FFprobeArguments::video(VideoSourceInput::file('/movie.mkv'))[0]);
     }
 
     public function testPublishedPresentationProbeReadsTheVideoEntriesThroughTheDashDemuxer(): void
     {
-        $library = FFprobeArguments::video('/output/manifest.mpd');
+        $library = FFprobeArguments::video(VideoSourceInput::file('/output/manifest.mpd'));
         $presentation = FFprobeArguments::publishedPresentation('/output/manifest.mpd');
 
         self::assertSame(
@@ -89,8 +90,8 @@ final class FFprobeArgumentsTest extends TestCase
             '-format_whitelist', 'mov,matroska,avi,asf',
             '-protocol_whitelist', 'file', '-i', '/movie.mkv', '-map', '0:3',
             '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', '/subtitle.vtt.part'];
-        self::assertSame($expected, FFmpegArguments::subtitleExtraction('/movie.mkv', 3, '/subtitle.vtt.part'));
-        self::assertSame($expected, FFmpegArguments::subtitleExtraction('/movie.mkv', 3, '/subtitle.vtt.part', null));
+        self::assertSame($expected, FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt.part'));
+        self::assertSame($expected, FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt.part', null));
     }
 
     public function testSubtitleOriginUsesOneCommonOffsetWithoutSeekRebasing(): void
@@ -99,7 +100,7 @@ final class FFprobeArgumentsTest extends TestCase
             ['/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-nostats', '-y', '-threads', '2', '-copyts', '-itsoffset', '-4.000000',
                 '-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file', '-i', '/movie.mkv',
                 '-map', '0:3', '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', '/subtitle.vtt.part'],
-            FFmpegArguments::subtitleExtraction('/movie.mkv', 3, '/subtitle.vtt.part', 4.0),
+            FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt.part', 4.0),
         );
     }
 
@@ -107,7 +108,7 @@ final class FFprobeArgumentsTest extends TestCase
     public function testSubtitleArgumentsRejectInvalidOrigins(float $origin): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        FFmpegArguments::subtitleExtraction('/movie.mkv', 3, '/subtitle.vtt', $origin);
+        FFmpegArguments::subtitleExtraction(VideoSourceInput::file('/movie.mkv'), 3, '/subtitle.vtt', $origin);
     }
 
     /** @return iterable<string, array{float}> */

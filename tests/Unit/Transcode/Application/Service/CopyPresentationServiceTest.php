@@ -8,6 +8,8 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
@@ -189,6 +191,30 @@ final class CopyPresentationServiceTest extends TestCase
         $presentation = $this->service($this->createStub(TranscodeSessionSharePort::class), $ownership, $this->jobs($job), $sessions)->start($input);
 
         self::assertSame($replacement->getPublicId()->toString(), $presentation->sessionId->toString());
+    }
+
+    public function testADiscTitleIsRefusedBeforeAnyCopyIsAdmitted(): void
+    {
+        $input = new CopyPresentationInput(
+            Uuid::generate(),
+            Uuid::generate(),
+            str_repeat('a', 64),
+            0,
+            1,
+            'mp4',
+            1920,
+            1080,
+            Uuid::generate()->toString(),
+            new DiscTitle(DiscFormat::Bluray, 800),
+        );
+        $ownership = $this->createMock(TranscodeExecutionOwnershipPort::class);
+        $ownership->expects(self::never())->method('admit');
+        $sessions = $this->createMock(TranscodeSessionPortInterface::class);
+        $sessions->expects(self::never())->method('createSession');
+
+        $this->expectExceptionObject(new \InvalidArgumentException('A disc title is always encoded, never copied.'));
+        $this->service($this->createStub(TranscodeSessionSharePort::class), $ownership, $this->createStub(TranscodeJobPortInterface::class), $sessions)
+            ->start($input);
     }
 
     private function input(): CopyPresentationInput

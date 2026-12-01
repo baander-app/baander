@@ -6,6 +6,7 @@ namespace Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use PHPUnit\Framework\TestCase;
 
@@ -15,7 +16,7 @@ final class CopySegmentArgumentsTest extends TestCase
     {
         $builder = new CopySegmentArguments();
         $selection = new PresentationSelection('copy', 'source-hash', 7, 2, 'mp4');
-        $args = $builder->build('/source.mkv', $selection, '/output', 6.17);
+        $args = $builder->build(VideoSourceInput::file('/source.mkv'), $selection, '/output', 6.17);
 
         self::assertSame(['0:7', '0:2'], $this->values($args, '-map'));
         self::assertSame(['copy'], $this->values($args, '-c'));
@@ -35,7 +36,7 @@ final class CopySegmentArgumentsTest extends TestCase
     {
         $builder = new CopySegmentArguments();
         $selection = new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4');
-        $args = $builder->build('/source.mkv', $selection, '/output');
+        $args = $builder->build(VideoSourceInput::file('/source.mkv'), $selection, '/output');
 
         self::assertSame(['48'], $this->values($args, '-readrate_initial_burst'));
         self::assertSame(['2.0'], $this->values($args, '-readrate'));
@@ -52,7 +53,7 @@ final class CopySegmentArgumentsTest extends TestCase
     {
         $builder = new CopySegmentArguments();
         $selection = new PresentationSelection('copy', 'source-hash', 3, null, 'mp4');
-        $args = $builder->build('/source.mkv', $selection, '/output', 3.25);
+        $args = $builder->build(VideoSourceInput::file('/source.mkv'), $selection, '/output', 3.25);
 
         self::assertSame(['0:3'], $this->values($args, '-map'));
         self::assertSame(['id=0,streams=v'], $this->values($args, '-adaptation_sets'));
@@ -63,7 +64,7 @@ final class CopySegmentArgumentsTest extends TestCase
     public function testTheSourceOpensOnlyAsALibraryVideoContainerWithThePinnedOptionOrder(): void
     {
         $args = new CopySegmentArguments()->build(
-            '/library/Holiday Clip (2021).avi',
+            VideoSourceInput::file('/library/Holiday Clip (2021).avi'),
             new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'),
             '/output',
             6.0,

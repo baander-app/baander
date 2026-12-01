@@ -84,6 +84,9 @@ final class VideoRepository implements VideoRepositoryInterface
                         WHERE p.video_id = v.id AND p.library_id IN (:library_ids)
                           AND (p.movie_id IS NOT NULL OR p.extra_kind IS NOT NULL
                             OR EXISTS (SELECT 1 FROM video_placement_episode pe WHERE pe.placement_id = p.id))
+                    ) OR EXISTS (
+                        SELECT 1 FROM video_disc_titles t JOIN library_disc_backups b ON b.id = t.disc_backup_id
+                        WHERE t.video_id = v.id AND b.observed_present AND b.library_id IN (:library_ids)
                     )
                 )
                 SQL;
@@ -100,7 +103,7 @@ final class VideoRepository implements VideoRepositoryInterface
             return [];
         }
 
-        // DQL cannot union the feature junction and the placement's library ownership.
+        // DQL cannot union the feature junction, the placement's and the disc backup's library ownership.
         $sql = <<<'SQL'
             SELECT DISTINCT owned.library_id FROM (
                 SELECT m.library_id, v.public_id
@@ -110,6 +113,10 @@ final class VideoRepository implements VideoRepositoryInterface
                 FROM videos v JOIN video_placements p ON p.video_id = v.id
                 WHERE p.movie_id IS NOT NULL OR p.extra_kind IS NOT NULL
                     OR EXISTS (SELECT 1 FROM video_placement_episode pe WHERE pe.placement_id = p.id)
+                UNION
+                SELECT b.library_id, v.public_id
+                FROM videos v JOIN video_disc_titles t ON t.video_id = v.id JOIN library_disc_backups b ON b.id = t.disc_backup_id
+                WHERE b.observed_present
             ) owned WHERE owned.public_id = :public_id
             SQL;
         $parameters = ['public_id' => $publicId->toString()];

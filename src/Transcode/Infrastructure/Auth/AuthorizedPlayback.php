@@ -80,6 +80,11 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
                                 WHERE episode.placement_id = placement.id
                             )
                           )
+                    ) OR EXISTS (
+                        SELECT 1 FROM video_disc_titles title
+                        JOIN library_disc_backups backup ON backup.id = title.disc_backup_id
+                        JOIN user_library_access disc_access ON disc_access.library_id = backup.library_id
+                        WHERE title.video_id = v.id AND backup.observed_present AND disc_access.user_id = :userId
                     )
                 )
                 SQL;

@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Catalog\Infrastructure\Doctrine\Repository;
+
+use App\Catalog\Domain\Model\DiscTitleBinding;
+use App\Catalog\Domain\ReadModel\BoundDiscTitle;
+use App\Catalog\Domain\Repository\DiscTitleBindingRepositoryInterface;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoDiscTitleEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscTitle;
+use Doctrine\ORM\AbstractQuery;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
+use InvalidArgumentException;
+
+final readonly class DiscTitleBindingRepository implements DiscTitleBindingRepositoryInterface
+{
+    public function __construct(private EntityManagerInterface $entityManager)
+    {
+    }
+
+    public function findByBackup(Uuid $discBackupId): array
+    {
+        $bindings = [];
+        $rows = $this->query()
+            ->where('binding.discBackupId = :backup')
+            ->setParameter('backup', $discBackupId, 'uuid')
+            ->getQuery()
+            ->getArrayResult();
+        foreach ($rows as $row) {
+            $binding = self::binding($row);
+            $bindings[$binding->title->key()] = $binding;
+        }
+
+        return $bindings;
+    }
+
+    public function findBoundByVideoIds(array $videoIds): array
+    {
+        if ($videoIds === []) {
+            return [];
+        }
+        $bound = [];
+        $rows = $this->boundQuery()
+            ->where('binding.video IN (:videos)')
+            ->setParameter('videos', array_map(static fn (Uuid $id): string => $id->toString(), $videoIds))
+            ->getQuery()
+            ->getArrayResult();
+        foreach ($rows as $row) {
+            $title = self::bound($row);
+            $bound[$title->binding->videoId->toString()] = $title;
+        }
+
+        return $bound;
+    }
+
+    public function findBoundByTitle(Uuid $discBackupId, string $titleKey): ?BoundDiscTitle
+    {
+        $row = $this->boundQuery()
+            ->where('binding.discBackupId = :backup')
+            ->andWhere('binding.titleKey = :title')
+            ->setParameter('backup', $discBackupId, 'uuid')
+            ->setParameter('title', $titleKey)
+            ->getQuery()
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+
+        return is_array($row) ? self::bound($row) : null;
+    }
+
+    public function save(DiscTitleBinding $binding): void
+    {
+        $updated = $this->entityManager->createQueryBuilder()
+            ->update(VideoDiscTitleEntity::class, 'binding')
+            ->set('binding.sourceRevision', ':revision')
+            ->where('binding.video = :video')
+            ->andWhere('binding.discBackupId = :backup')
+            ->andWhere('binding.titleKey = :title')
+            ->setParameter('revision', $binding->sourceRevision)
+            ->setParameter('video', $binding->videoId, 'uuid')
+            ->setParameter('backup', $binding->discBackupId, 'uuid')
+            ->setParameter('title', $binding->title->key())
+            ->getQuery()
+            ->execute();
+        if ($updated === 1) {
+            return;
+        }
+
+        $video = $this->entityManager->find(VideoEntity::class, $binding->videoId)
+            ?? throw new InvalidArgumentException('A disc title binds an existing Video.');
+        $entity = new VideoDiscTitleEntity($video, $binding->discBackupId, $binding->title->key(), $binding->sourceRevision);
+        $this->entityManager->persist($entity);
+        $this->entityManager->flush();
+        $this->entityManager->detach($entity);
+    }
+
+    private function boundQuery(): QueryBuilder
+    {
+        return $this->query()
+            ->addSelect('video.publicId AS public_id', 'video.hash AS hash', 'video.path AS path', 'video.probe AS probe')
+            ->join('binding.video', 'video');
+    }
+
+    private function query(): QueryBuilder
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->select('IDENTITY(binding.video) AS video_id', 'binding.discBackupId AS disc_backup_id', 'binding.titleKey AS title_key', 'binding.sourceRevision AS source_revision')
+            ->from(VideoDiscTitleEntity::class, 'binding');
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function bound(array $row): BoundDiscTitle
+    {
+        return new BoundDiscTitle(
+            self::binding($row),
+            $row['public_id'] instanceof PublicId ? $row['public_id'] : PublicId::fromString((string) $row['public_id']),
+            (string) $row['hash'],
+            (string) $row['path'],
+            is_array($row['probe']) ? $row['probe'] : [],
+        );
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function binding(array $row): DiscTitleBinding
+    {
+        return new DiscTitleBinding(
+            Uuid::fromString((string) $row['video_id']),
+            $row['disc_backup_id'] instanceof Uuid ? $row['disc_backup_id'] : Uuid::fromString((string) $row['disc_backup_id']),
+            DiscTitle::fromKey((string) $row['title_key']),
+            (string) $row['source_revision'],
+        );
+    }
+}

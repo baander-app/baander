@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure;
 
+use App\Catalog\Application\Dto\AvailableDiscTitle;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Application\Service\DiscTitleAvailability;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
 use App\Catalog\Domain\Model\Video;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
+use App\Library\Application\Port\LibraryDiscBackupsInterface;
 use App\Library\Application\Port\LibraryMediaFileResolverInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaKind;
@@ -23,6 +27,8 @@ final readonly class VideoService implements VideoPortInterface
         private VideoRepositoryInterface $videos,
         private LibraryMediaFileResolverInterface $mediaFiles,
         private VideoAvailabilityPortInterface $availability,
+        private DiscTitleAvailability $discTitles,
+        private LibraryDiscBackupsInterface $discBackups,
     ) {}
 
     public function getSourceMetadata(PublicId $publicId, LibraryReadScope $scope): ?VideoSourceMetadata
@@ -33,6 +39,12 @@ final readonly class VideoService implements VideoPortInterface
         $video = $this->videos->findByPublicId($publicId);
         if ($video === null) {
             return null;
+        }
+        $bound = $this->discTitles->bound([$video->getId()]);
+        if ($bound !== []) {
+            $disc = $this->discTitles->available($bound, $scope)[$video->getId()->toString()] ?? null;
+
+            return $disc === null ? null : $this->discSource($video, $disc);
         }
 
         $paths = $this->availability->availablePaths([$video->getId()], $scope);
@@ -45,44 +57,99 @@ final readonly class VideoService implements VideoPortInterface
             $probe = $video->getProbe();
             $size = filesize($path);
             $filename = basename($placement->absolutePath);
-            $containerFormat = $probe['containerFormat'] ?? null;
 
-            return new VideoSourceMetadata(
-                videoId: $video->getId(),
-                publicId: $video->getPublicId()->toString(),
-                filePath: $path,
-                filename: $filename,
-                size: $size === false ? 0 : $size,
-                mimeType: MediaContainer::identify(
+            return self::metadata(
+                $video,
+                $path,
+                $filename,
+                $size === false ? 0 : $size,
+                MediaContainer::identify(
                     MediaKind::Video,
-                    $containerFormat,
+                    $probe['containerFormat'] ?? null,
                     pathinfo($filename, PATHINFO_EXTENSION),
                     $probe['videoCodec'] ?? null,
                     array_map(static fn(array $stream): ?string => is_string($stream['codec'] ?? null) ? $stream['codec'] : null, $probe['audioStreams'] ?? []),
                 )?->mediaType() ?? 'application/octet-stream',
-                hash: $video->getHash(),
-                containerFormat: $containerFormat,
-                videoCodec: $probe['videoCodec'] ?? null,
-                videoStreamIndex: $probe['videoStreamIndex'] ?? null,
-                audioStreams: $probe['audioStreams'] ?? [],
-                width: $probe['width'] ?? $video->getWidth(),
-                height: $probe['height'] ?? $video->getHeight(),
-                framerate: isset($probe['framerate']) ? (float) $probe['framerate'] : null,
-                duration: isset($probe['duration']) ? (float) $probe['duration'] : null,
-                containerStartTime: $probe['containerStartTime'] ?? null,
-                videoStartTime: $probe['videoStartTime'] ?? null,
-                videoTimeBase: $probe['videoTimeBase'] ?? null,
-                pixFmt: $probe['pixFmt'] ?? null,
-                colorSpace: $probe['colorSpace'] ?? null,
-                colorRange: $probe['colorRange'] ?? null,
-                sourceTimestampOrigin: $probe['sourceTimestampOrigin'] ?? null,
-                hasSubtitles: ($probe['subtitleStreams'] ?? []) !== [],
-                libraryId: $placement->libraryId,
-                indexedPath: $placement->absolutePath,
+                $video->getHash(),
+                isset($probe['duration']) ? (float) $probe['duration'] : null,
+                $placement->libraryId,
+                $placement->absolutePath,
             );
         }
 
         return null;
+    }
+
+    /**
+     * A disc title opens through FFmpeg's disc input at the backup, never as a file of its own, and
+     * its presentation identity follows the revision of the disc's title table.
+     */
+    private function discSource(Video $video, AvailableDiscTitle $disc): ?VideoSourceMetadata
+    {
+        try {
+            $paths = $this->discBackups->resolve($disc->backup);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+        $size = is_file($paths->inputPath) ? filesize($paths->inputPath) : false;
+
+        return self::metadata(
+            $video,
+            $paths->inputPath,
+            basename($paths->backupPath),
+            $size === false ? 0 : $size,
+            'application/octet-stream',
+            $disc->bound->binding->sourceIdentity(),
+            $disc->title['duration'],
+            $disc->backup->libraryId,
+            $paths->backupPath,
+            $disc->bound->binding->title,
+        );
+    }
+
+    private static function metadata(
+        Video $video,
+        string $path,
+        string $filename,
+        int $size,
+        string $mimeType,
+        string $hash,
+        ?float $duration,
+        Uuid $libraryId,
+        string $indexedPath,
+        ?DiscTitle $discTitle = null,
+    ): VideoSourceMetadata {
+        $probe = $video->getProbe();
+
+        return new VideoSourceMetadata(
+            videoId: $video->getId(),
+            publicId: $video->getPublicId()->toString(),
+            filePath: $path,
+            filename: $filename,
+            size: $size,
+            mimeType: $mimeType,
+            hash: $hash,
+            containerFormat: $probe['containerFormat'] ?? null,
+            videoCodec: $probe['videoCodec'] ?? null,
+            videoStreamIndex: $probe['videoStreamIndex'] ?? null,
+            audioStreams: $probe['audioStreams'] ?? [],
+            width: $probe['width'] ?? $video->getWidth(),
+            height: $probe['height'] ?? $video->getHeight(),
+            framerate: isset($probe['framerate']) ? (float) $probe['framerate'] : null,
+            duration: $duration,
+            containerStartTime: $probe['containerStartTime'] ?? null,
+            videoStartTime: $probe['videoStartTime'] ?? null,
+            videoTimeBase: $probe['videoTimeBase'] ?? null,
+            pixFmt: $probe['pixFmt'] ?? null,
+            colorSpace: $probe['colorSpace'] ?? null,
+            colorRange: $probe['colorRange'] ?? null,
+            sourceTimestampOrigin: $probe['sourceTimestampOrigin'] ?? null,
+            // A disc title lists no subtitle tracks; see the subtitle inventory.
+            hasSubtitles: $discTitle === null && ($probe['subtitleStreams'] ?? []) !== [],
+            libraryId: $libraryId,
+            indexedPath: $indexedPath,
+            discTitle: $discTitle,
+        );
     }
 
     public function findByPublicId(PublicId $publicId): ?Video

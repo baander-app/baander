@@ -8,10 +8,13 @@ use App\Activity\Application\DTO\ViewingState;
 use App\Activity\Application\Port\ViewingStatePortInterface;
 use App\Catalog\Application\Port\MemberVideoCatalogReadInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 
 /**
  * @phpstan-import-type FileLink from VideoWorkAvailability
  * @phpstan-import-type Version from MemberVideoCatalogReadInterface
+ * @phpstan-import-type VersionSource from MemberVideoCatalogReadInterface
  * @phpstan-import-type Extra from MemberVideoCatalogReadInterface
  * @phpstan-import-type TitleViewing from MemberVideoCatalogReadInterface
  */
@@ -127,6 +130,22 @@ final readonly class VideoViewingProjection
             'videoBitrate' => $link['video_bitrate'],
             'positionSeconds' => $resume?->positionSeconds,
             'lastPlayedAt' => $resume?->lastPlayedAt?->format(\DateTimeInterface::ATOM),
+            'source' => self::source($link['disc_title_key']),
         ];
+    }
+
+    /**
+     * Authored DVD menus are offered; Blu-ray menus are not yet.
+     *
+     * @return VersionSource
+     */
+    private static function source(?string $discTitleKey): array
+    {
+        if ($discTitleKey === null) {
+            return ['kind' => 'file', 'format' => null, 'menu' => false];
+        }
+        $format = DiscTitle::fromKey($discTitleKey)->format;
+
+        return ['kind' => 'disc', 'format' => $format->value, 'menu' => $format === DiscFormat::Dvd];
     }
 }

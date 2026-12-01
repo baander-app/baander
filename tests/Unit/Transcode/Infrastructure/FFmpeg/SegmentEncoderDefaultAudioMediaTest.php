@@ -18,6 +18,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\ManifestGenerator;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
@@ -66,7 +67,7 @@ final class SegmentEncoderDefaultAudioMediaTest extends TestCase
             $dialogueDelay,
         );
         $source = $this->createSource($dispositions, $commentaryDelay, $dialogueDelay);
-        $json = $this->runMedia(FFprobeArguments::video($source));
+        $json = $this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source)));
         file_put_contents($this->directory . '/production-probe.json', $json);
         $raw = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         self::assertSame([0, 1, 2], array_column($raw['streams'], 'index'));
@@ -181,7 +182,7 @@ final class SegmentEncoderDefaultAudioMediaTest extends TestCase
         );
         $manager->startStream(
             $job,
-            $source,
+            VideoSourceInput::file($source),
             $tier,
             $encoder->buildVideoFilters($probe, $tier),
             $startSegment,

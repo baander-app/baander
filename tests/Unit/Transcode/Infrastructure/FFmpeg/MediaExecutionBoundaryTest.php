@@ -14,6 +14,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegAdapter;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\HLS\FMP4SegmentWriter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -49,6 +50,6 @@ final class MediaExecutionBoundaryTest extends TestCase
     {
         $encoder = new SegmentEncoder(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)), $this->createStub(FFmpegPortInterface::class), $this->createStub(TranscodeStoragePortInterface::class));
         $this->expectException(MediaEncodingProhibitedException::class);
-        $encoder->buildStreamArgs('/source', QualityTier::p720(), '', '/output');
+        $encoder->buildStreamArgs(VideoSourceInput::file('/source'), QualityTier::p720(), '', '/output');
     }
 }

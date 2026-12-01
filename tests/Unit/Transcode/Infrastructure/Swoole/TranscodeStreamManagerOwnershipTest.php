@@ -15,6 +15,7 @@ use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
 use PHPUnit\Framework\TestCase;
@@ -163,7 +164,7 @@ final class TranscodeStreamManagerOwnershipTest extends TestCase
 
     private function start(): void
     {
-        $this->manager->startStream($this->job, '/source.mkv', QualityTier::p720(), '');
+        $this->manager->startStream($this->job, VideoSourceInput::file('/source.mkv'), QualityTier::p720(), '');
     }
 
     private function writeFragments(): void

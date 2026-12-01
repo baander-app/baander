@@ -32,6 +32,7 @@ use App\Tests\Fixtures\WebRuntime\StreamClient;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Packaging\PublishedPresentationReader;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -734,7 +735,7 @@ if ($mode === 'prepare') {
     $album = new AlbumEntity(new PublicId(), $library, 'Two command album', 'two-command-album');
     $song = new SongEntity(new PublicId(), $album, 'Worker audio', AUDIO, (int) filesize(AUDIO), 'audio/flac');
     $video = new VideoEntity(new PublicId(), VIDEO, hash_file('xxh3', VIDEO));
-    $catalogProbe = new Process(FFprobeArguments::video(VIDEO, 'ffprobe'), timeout: 30);
+    $catalogProbe = new Process(FFprobeArguments::video(VideoSourceInput::file(VIDEO), 'ffprobe'), timeout: 30);
     $catalogProbe->mustRun();
     $video->setProbe(VideoProbeResult::fromProbeOutput(
         json_decode($catalogProbe->getOutput(), true, flags: JSON_THROW_ON_ERROR),
@@ -765,7 +766,7 @@ if ($mode === 'prepare') {
             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ac', '2', COST_VIDEO], 300);
         // Copy execution verifies the catalog's scanner hash before repackaging.
         $costVideo = new VideoEntity(new PublicId(), COST_VIDEO, hash_file('xxh3', COST_VIDEO));
-        $costProbe = new Process(FFprobeArguments::video(COST_VIDEO, 'ffprobe'), timeout: 30);
+        $costProbe = new Process(FFprobeArguments::video(VideoSourceInput::file(COST_VIDEO), 'ffprobe'), timeout: 30);
         $costProbe->mustRun();
         $costVideo->setProbe(VideoProbeResult::fromProbeOutput(
             json_decode($costProbe->getOutput(), true, flags: JSON_THROW_ON_ERROR),
@@ -796,7 +797,7 @@ if ($mode === 'prepare') {
         $input = '/media/load-input';
         command(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-ss', '60', '-t', (string) LOAD_VIDEO_SECONDS, '-i', $input,
             '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-ac', '2', LOAD_VIDEO], 120);
-        $probe = json_decode(new Process(FFprobeArguments::video(LOAD_VIDEO, 'ffprobe'), timeout: 30)->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR);
+        $probe = json_decode(new Process(FFprobeArguments::video(VideoSourceInput::file(LOAD_VIDEO), 'ffprobe'), timeout: 30)->mustRun()->getOutput(), true, flags: JSON_THROW_ON_ERROR);
         $loadProbe = VideoProbeResult::fromProbeOutput($probe);
         ensure($loadProbe->width === 1920 && $loadProbe->height === 1080, 'The load proof source must be 1080p.');
         $loadVideo = new VideoEntity(new PublicId(), LOAD_VIDEO, hash_file('xxh3', LOAD_VIDEO));

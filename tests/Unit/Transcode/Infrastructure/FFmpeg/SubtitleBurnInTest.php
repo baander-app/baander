@@ -12,6 +12,7 @@ use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -42,7 +43,7 @@ final class SubtitleBurnInTest extends TestCase
                 $hardware ? EncoderProfile::fromEncoderName('h264_nvenc') : EncoderProfile::software('libx264'),
             );
             $args = $encoder->buildStreamArgs(
-                $root . '/qualification.mkv', QualityTier::p360(), 'scale=640:360', $output,
+                VideoSourceInput::file($root . '/qualification.mkv'), QualityTier::p360(), 'scale=640:360', $output,
                 startSegment: $startSegment, hasAudio: false, sourceFrameRate: 24.0, sourceDuration: 8.0,
                 subtitleBurnIn: new SubtitleBurnIn(match ($stream) { null => $root . '/qualification.en.srt', -1 => $root . '/qualification.en.sdh.ass', default => $root . '/qualification.mkv' }, $stream !== null && $stream >= 0, $stream === -1 ? null : $stream, $stream === -1 ? dirname($root) : null, $offsetMs),
             );

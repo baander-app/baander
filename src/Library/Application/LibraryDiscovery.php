@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Application;
 
 use App\Library\Application\Exception\LibraryScanClaimLostException;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Service\LibraryScanLease;
 use App\Library\Domain\Event\LibraryScanCompleted;
@@ -40,16 +41,23 @@ final class LibraryDiscovery
     /**
      * @param LibraryScanLease                                    $lease            the claim the scan holds, from LibraryScanClaims::acquire()
      * @param (Closure(string, array<DiscoveredFile>): void)|null $publishDirectory
+     * @param (Closure(DiscBackupObserved): void)|null            $publishDiscBackup runs for each disc backup a movie scan reconciles
      *
      * @throws JobCancelledException        when the job running the scan was cancelled
      * @throws LibraryScanClaimLostException when another scan took the claim over
      */
-    public function discover(Library $library, bool $rescan, LibraryScanLease $lease, ?Closure $publishDirectory = null): ScanResult
+    public function discover(
+        Library $library,
+        bool $rescan,
+        LibraryScanLease $lease,
+        ?Closure $publishDirectory = null,
+        ?Closure $publishDiscBackup = null,
+    ): ScanResult
     {
         try {
             $result = match ($library->getType()) {
                 LibraryType::Music => $this->musicScanner->scan($library, $rescan, $publishDirectory, $lease),
-                LibraryType::Movie => $this->movieScanner->scan($library, $rescan, $publishDirectory, $lease),
+                LibraryType::Movie => $this->movieScanner->scan($library, $rescan, $publishDirectory, $lease, $publishDiscBackup),
                 LibraryType::TvShow => $this->tvScanner->scan($library, $rescan, $publishDirectory, $lease),
                 default => throw new RuntimeException(sprintf('Unsupported library type: %s', $library->getType()->value)),
             };

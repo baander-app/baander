@@ -11,6 +11,8 @@ use App\Catalog\Application\Message\DrainIntroAnalysisMessage;
 use App\Catalog\Application\Message\DrainVideoMatchesMessage;
 use App\Catalog\Application\Message\RefreshVideoMatchMessage;
 use App\Library\Application\Command\ScanLibraryCommand;
+use App\Library\Application\DTO\DiscCandidateKind;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Lyrics\Application\Command\FetchLyricsCommand;
@@ -71,6 +73,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ExecuteScheduledOccurrenceCommand($id),
             new RelayOutboxCommand(50),
             new FilesDiscovered($id, 'music', '/media/music', []),
+            new DiscBackupObserved($id, $id, 'Heat.iso', DiscCandidateKind::IsoImage, false, null),
             new SyncSongMessage($id, true),
             new SyncAlbumMessage($id, true),
             new SyncLibraryMessage($id, true, true),
@@ -84,7 +87,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new PrepareTimelinePreview('/media/movies/film.mkv', 'film-preview', 5400.5, 12.5, str_repeat('a', 64), 0),
         ];
 
-        self::assertCount(29, $messages);
+        self::assertCount(30, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

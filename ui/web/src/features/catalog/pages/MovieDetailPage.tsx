@@ -23,6 +23,8 @@ import { WorkPeople } from '../components/WorkPeople'
 import { ExtrasRow } from '../components/ExtrasRow'
 import { MetadataAttribution } from '../components/MetadataAttribution'
 import { VideoActionMenu } from '../components/VideoActionMenu'
+import { DiscMenuOverlay } from '../components/DiscMenuOverlay'
+import type { DiscMenuTitle } from '../api/disc-menu-api'
 import { useVideoDetailPlayback } from '../components/use-video-detail-playback'
 import { useMovieItemActions } from '@/features/movies/hooks/use-movie-item-actions'
 
@@ -88,6 +90,7 @@ const Watched = styled.p`
 
 function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string }) {
   const [selectedVersionId, setSelectedVersionId] = useState<string>()
+  const [discMenuOpen, setDiscMenuOpen] = useState(false)
   const playback = useVideoDetailPlayback()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
@@ -95,11 +98,12 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
 
   const versions = data.videos.map((version, index) => {
     const name = `Version ${index + 1}`
-    const { width, height } = version
+    const { width, height, source } = version
+    const disc = source.kind === 'disc' ? (source.format === 'bluray' ? 'Blu-ray' : 'DVD') : null
 
     return {
       ...version,
-      label: width && height ? `${name} · ${width} × ${height}` : name,
+      label: disc ? `${name} · ${disc}` : width && height ? `${name} · ${width} × ${height}` : name,
     }
   })
   const video = versions.find(item => item.publicId === selectedVersionId)
@@ -114,6 +118,17 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       startSeconds: video.positionSeconds ?? 0,
       title: data.title,
       duration: video.duration,
+    })
+  }
+
+  function playDiscTitle(title: DiscMenuTitle) {
+    playback.play({
+      titleKind: 'movie',
+      titleId: publicId,
+      videoId: title.videoPublicId,
+      startSeconds: title.startSeconds,
+      title: data.title,
+      duration: data.videos.find(item => item.publicId === title.videoPublicId)?.duration ?? null,
     })
   }
 
@@ -133,7 +148,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
               backdropUrl: data.backdropUrl?.startsWith('/api/') ? backdrop.src : movie.backdropUrl,
             }}
             onPlay={play}
-            versionControl={versions.length > 1 ? (
+            versionControl={<>{versions.length > 1 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -157,6 +172,12 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
+            {video?.source.menu ? (
+              <Button variant="outline" size="lg" onClick={() => setDiscMenuOpen(true)}>
+                Disc menu
+              </Button>
+            ) : null}
+            </>}
           />
         </HeaderActions>
         <DetailSection>
@@ -183,6 +204,16 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         <WorkPeople kind="movie" publicId={publicId} />
       </PageContainer>
       <ActiveVideoOverlay active={playback.active} onClose={playback.close} />
+      {video?.source.menu ? (
+        <DiscMenuOverlay
+          open={discMenuOpen}
+          videoPublicId={video.publicId}
+          title={data.title}
+          onClose={() => setDiscMenuOpen(false)}
+          onTitle={playDiscTitle}
+          onPlayFeature={play}
+        />
+      ) : null}
     </>
   )
 }

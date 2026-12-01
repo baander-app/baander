@@ -6,7 +6,11 @@ namespace App\Tests\Fixtures\Session;
 
 use App\Auth\Infrastructure\LiveUpdates\DoctrineCurrentUserAuthorityReader;
 use App\Catalog\Infrastructure\Doctrine\Repository\SongRepository;
+use App\Catalog\Application\Service\DiscTitleAvailability;
+use App\Catalog\Infrastructure\Doctrine\Repository\DiscTitleBindingRepository;
 use App\Catalog\Infrastructure\Doctrine\Repository\VideoRepository;
+use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
+use App\Library\Infrastructure\LibraryDiscBackups;
 use App\Catalog\Infrastructure\VideoService;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -22,6 +26,7 @@ use App\Session\Application\Service\PlaybackCoordinator;
 use App\Session\Infrastructure\Doctrine\PlaybackStore;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
+use Symfony\Component\Clock\NativeClock;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
 use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
@@ -144,10 +149,17 @@ final class PlaybackPersistenceFixture
                 throw new \LogicException('Playback authorization must not probe media files.');
             }
         };
+        $discBackups = new LibraryDiscBackups($manager, new LibraryRepository($manager, new NativeClock()));
         return new PlaybackMediaAccess(
             new MediaReadScopeProvider($security, $libraries),
             new StreamService($songs, $files),
-            new VideoService(new VideoRepository($manager), $files, $availability),
+            new VideoService(
+                new VideoRepository($manager),
+                $files,
+                $availability,
+                new DiscTitleAvailability(new DiscTitleBindingRepository($manager), $discBackups),
+                $discBackups,
+            ),
         );
     }
 

@@ -54,8 +54,9 @@ final class LibraryDiscoveryObservationRace
                 return false;
             }
 
-            public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): void
+            public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): array
             {
+                return [];
             }
         };
 

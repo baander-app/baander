@@ -7,6 +7,7 @@ namespace App\Library\Application;
 use App\Library\Application\DTO\DiscCandidate;
 use App\Library\Application\DTO\DiscCandidateKind;
 use App\Library\Application\Exception\LibraryScanClaimLostException;
+use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
@@ -41,13 +42,22 @@ final class MovieScanner
      * transport. Capture failure rolls back the directory so a later scan can retry it.
      * A cancelled scan stops before its next directory. Lease renewal retains its existing
      * cadence; each write transaction checks ownership before changing the index or outbox.
+     * A movie library's disc backups are reconciled in one transaction at the end of a complete
+     * scan, and the second callback captures each resulting observation in that transaction.
      *
      * @param (Closure(string, array<DiscoveredFile>): void)|null $publishDirectory
+     * @param (Closure(DiscBackupObserved): void)|null            $publishDiscBackup
      *
      * @throws JobCancelledException         when the job running the scan was cancelled
      * @throws LibraryScanClaimLostException when another scan took the claim over
      */
-    public function scan(Library $library, bool $rescan = false, ?Closure $publishDirectory = null, ?LibraryScanLease $lease = null): ScanResult
+    public function scan(
+        Library $library,
+        bool $rescan = false,
+        ?Closure $publishDirectory = null,
+        ?LibraryScanLease $lease = null,
+        ?Closure $publishDiscBackup = null,
+    ): ScanResult
     {
         $filesProcessed = 0;
         $filesSkipped = 0;
@@ -184,9 +194,11 @@ final class MovieScanner
                 $metadata[$candidate->relativePath] = $probe;
             }
             $this->cancellation->check();
-            $this->transaction->run(function () use ($library, $discCandidates, $metadata, $lease): void {
+            $this->transaction->run(function () use ($library, $discCandidates, $metadata, $lease, $publishDiscBackup): void {
                 $lease?->guardWrite();
-                $this->discBackups->reconcile($library->getId(), $discCandidates, $metadata);
+                foreach ($this->discBackups->reconcile($library->getId(), $discCandidates, $metadata) as $observation) {
+                    $publishDiscBackup?->__invoke($observation);
+                }
             });
         }
 

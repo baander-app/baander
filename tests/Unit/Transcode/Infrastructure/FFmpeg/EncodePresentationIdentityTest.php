@@ -18,6 +18,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Domain\ValueObject\SubtitleBurnIn;
 use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use PHPUnit\Framework\TestCase;
 
 final class EncodePresentationIdentityTest extends TestCase
@@ -34,6 +35,7 @@ final class EncodePresentationIdentityTest extends TestCase
             array $languages = ['en'],
             ?SegmentEncoder $settings = null,
         ) => EncodePresentationIdentity::derive(
+            VideoSourceInput::file('/library/film.mkv'),
             $hash,
             $source ?? $probe,
             $tier ?? QualityTier::p720(),
@@ -62,6 +64,7 @@ final class EncodePresentationIdentityTest extends TestCase
         $probe = $this->probe();
         $encoder = $this->encoder();
         $base = EncodePresentationIdentity::derive(
+            VideoSourceInput::file('/library/film.mkv'),
             'source',
             $probe,
             QualityTier::p720(),
@@ -71,6 +74,7 @@ final class EncodePresentationIdentityTest extends TestCase
         );
         foreach ([-750, 750] as $offset) {
             $selection = EncodePresentationIdentity::derive(
+                VideoSourceInput::file('/library/film.mkv'),
                 'source',
                 $probe,
                 QualityTier::p720(),
@@ -90,6 +94,7 @@ final class EncodePresentationIdentityTest extends TestCase
     public function testBurnInIdentitySeparatesOffTracksRevisionsAndIgnoresTemporaryPaths(): void
     {
         $derive = fn(?SubtitleBurnIn $burn = null, ?string $key = null, ?string $revision = null) => EncodePresentationIdentity::derive(
+            VideoSourceInput::file('/library/film.mkv'),
             'source', $this->probe(), QualityTier::p720(), AudioProfile::streamingStereo(), [], $this->encoder(),
             subtitleBurnIn: $burn, selectedSubtitleKey: $key, subtitleRevision: $revision,
         );
@@ -105,6 +110,7 @@ final class EncodePresentationIdentityTest extends TestCase
     {
         $this->expectException(TranscodeStartupUnavailableException::class);
         EncodePresentationIdentity::derive(
+            VideoSourceInput::file('/library/film.mkv'),
             'source',
             $this->probe(null),
             QualityTier::p720(),
