@@ -49,6 +49,8 @@ final class LibraryDiscoveryObservationRace
         }
 
         $discBackups = new class implements DiscBackupObservationPortInterface {
+            public int $reconciliations = 0;
+
             public function hasPresent(Uuid $libraryId): bool
             {
                 return false;
@@ -56,6 +58,8 @@ final class LibraryDiscoveryObservationRace
 
             public function reconcile(Uuid $libraryId, array $candidates, array $probeMetadataByPath = []): array
             {
+                ++$this->reconciliations;
+
                 return [];
             }
         };
