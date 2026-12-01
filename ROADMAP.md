@@ -1145,6 +1145,10 @@ up to six contiguous seconds before resuming a restored encoded position.
 - Focused checks passed 203 worker and command tests with 1,606 assertions, 47
   native media tests with 5,362 assertions and 101 player hook tests. Web typecheck
   and lint, CI-image PHPStan and architecture checks, and local tooling checks passed.
+- The older player suite now provides buffered media and waits for metadata on
+  restored attachments. The 16 failures reproduced before the fixture update.
+  Both player suites passed all 336 tests, and the full web run passed 4,317 tests
+  across 372 files. [Player test fixture](ui/web/tests/features/catalog/hooks/useBaanderPlayer.test.ts)
 - Open checks include the refreshed worker in Chromium and Firefox, live playback
   with one video slot, repeated browser timings on NVMe and HDD, and the remaining
   CI-image checks. A matched Plex comparison requires an equivalent local setup.

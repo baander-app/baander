@@ -109,11 +109,14 @@ describe('useBaanderPlayer authorization', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(
       HTMLMediaElement.HAVE_METADATA
     )
-    vi.spyOn(HTMLMediaElement.prototype, 'seekable', 'get').mockReturnValue({
+    const availableMedia = {
       length: 1,
       start: () => 0,
       end: () => 1200
-    })
+    }
+    // The mocked attachments in this suite have their segments ready to play.
+    vi.spyOn(HTMLMediaElement.prototype, 'seekable', 'get').mockReturnValue(availableMedia)
+    vi.spyOn(HTMLMediaElement.prototype, 'buffered', 'get').mockReturnValue(availableMedia)
     window.__BAANDER_API_URL__ = 'https://media.baander.app'
   })
   afterEach(() => {
@@ -892,6 +895,7 @@ describe('useBaanderPlayer authorization', () => {
           }
         })
     )
+    await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
     const playing = result.current.execution.execute(
       'play',
       undefined,
@@ -7011,10 +7015,11 @@ describe('useBaanderPlayer authorization', () => {
         vi.mocked(player.video.play).mockClear()
         await act(async () => vi.advanceTimersByTimeAsync(1000))
         expect(attachments).toHaveLength(2)
-        expect(player.video.play).toHaveBeenCalled()
+        expect(player.video.play).not.toHaveBeenCalled()
         await act(async () =>
           player.video.dispatchEvent(new Event('loadedmetadata'))
         )
+        expect(player.video.play).toHaveBeenCalled()
         expect(player.result.current.currentTime).toBe(30)
         player.unmount()
       }
