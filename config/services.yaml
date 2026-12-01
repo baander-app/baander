@@ -1766,6 +1766,18 @@ services:
         alias: App\Transcode\Infrastructure\Transcode\AudioRenditionExecutor
         public: true
 
+    App\Transcode\Infrastructure\DiscMenu\DiscMenuPresentationEncoder:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
+
+    worker.media.disc_menu_runtime:
+        alias: App\Transcode\Application\Port\DiscMenuSessionStoreInterface
+        public: true
+
+    worker.media.disc_menu_executor:
+        alias: App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor
+        public: true
+
     transcode.loop_starter:
         alias: App\Transcode\Application\Port\TranscodeLoopStarterInterface
         public: true
