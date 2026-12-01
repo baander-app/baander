@@ -100,9 +100,13 @@ still need verification in Baander.
 
 Open work includes running the probe on observed backups, binding disc titles to
 Catalog Videos, production browser transport with synchronized audio, worker
-session containment and ownership, and movie page playback. Two containers can
-read the same generated fixture through their separate read-only mounts. Parallel
-Chromium probes can still stall before the initial menu or highlight appears.
+session containment and ownership, and movie page playback. The FFmpeg 8.1
+binary in `baander-worker:u37` rejected both `-h demuxer=dvdvideo` and
+`-h protocol=bluray`. Selected-title playback still needs a qualified disc input
+in the worker. Two containers can read the same generated fixture through their
+separate read-only mounts. Parallel Chromium probes can still stall before the
+initial menu or highlight appears.
+[Worker image](Dockerfile) · [FFmpeg capability checks](docker/ffmpeg/expected-capabilities.txt)
 
 Movie Details now offers a version menu when the movie has multiple available
 videos. Play uses the selected Video ID and its saved position through the existing
