@@ -75,11 +75,37 @@ final class TranscodeProcessPoolTest extends TestCase
         self::assertCount(3, $submitted);
         $library = ['-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file', '-i', '/media/film.mkv'];
         self::assertSame($library, array_slice($submitted[0], -6));
-        self::assertSame($library, array_slice($submitted[1], -6));
+        $input = array_search('-i', $submitted[1], true);
+        self::assertSame($library, array_slice($submitted[1], $input - 4, 6));
         self::assertSame(
             ['-format_whitelist', 'dash,mov', '-protocol_whitelist', 'file', '-i', '/cache/output/manifest.mpd'],
             array_slice($submitted[2], -6),
         );
+    }
+
+    public function testTheCopyKeyframeListingStreamCopiesTheSelectedVideoAndDropsEveryNonKeyPacket(): void
+    {
+        $submitted = [];
+        $timeouts = [];
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturnCallback(static function (array $argv, float $timeout) use (&$submitted, &$timeouts): NativeExecutionHandle {
+            $submitted[] = $argv;
+            $timeouts[] = $timeout;
+            return new NativeExecutionHandle(str_repeat('a', 64), count($submitted));
+        });
+        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '']);
+        $client->method('release')->willReturn(true);
+        $pool = new TranscodeProcessPool($client, new NullLogger(), new JsonEncoder(), new DeploymentProfile(), '/opt/ffprobe', '/opt/ffmpeg');
+        $job = TranscodeJob::create(Uuid::generate(), QualityTier::p720(), '/cache', Uuid::generate());
+
+        $pool->readResult($pool->probeCopyKeyframes($job, VideoSourceInput::file('/media/film.mkv'), 3, 1));
+
+        self::assertSame([[
+            '/opt/ffmpeg', '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts',
+            '-format_whitelist', 'mov,matroska,avi,asf', '-protocol_whitelist', 'file', '-i', '/media/film.mkv',
+            '-map', '0:3', '-c', 'copy', '-bsf:v', 'noise=drop=not(key)', '-f', 'framecrc', '-',
+        ]], $submitted);
+        self::assertSame([3600.0], $timeouts);
     }
 
     public function testEveryHelperThatOpensADiscSourceOpensItsSelectedTitle(): void
@@ -116,7 +142,8 @@ final class TranscodeProcessPoolTest extends TestCase
         self::assertCount(4, $submitted);
         self::assertSame($dvdClause, array_slice($submitted[0], -10));
         self::assertSame($dvdClause, array_slice($submitted[1], -10));
-        self::assertSame($blurayClause, array_slice($submitted[2], -8));
+        $input = array_search('-i', $submitted[2], true);
+        self::assertSame($blurayClause, array_slice($submitted[2], $input - 6, 8));
         $input = array_search('-i', $submitted[3], true);
         self::assertSame($blurayClause, array_slice($submitted[3], $input - 6, 8));
     }

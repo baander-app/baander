@@ -74,12 +74,13 @@ final class TranscodeProcessPool
     public function probeCopyKeyframes(TranscodeJob $job, VideoSourceInput $source, int $streamIndex, int $generation): string
     {
         $key = sprintf('copy_keyframes:%s:%d', $job->getId()->toString(), $generation);
-        // About 12 bytes per keyframe, so the listing fits the native output bound up to some
-        // 87,000 keyframes; past that the copy session fails with the bound as its reason.
-        $this->submit($key, [$this->ffprobePath, '-threads', '1', '-v', 'error', '-print_format', 'csv=p=0',
-            '-select_streams', (string) $streamIndex, '-skip_frame', 'nokey',
-            '-show_entries', 'frame=key_frame,best_effort_timestamp_time',
-            ...FFmpegArguments::videoSourceClause($source)], 3600);
+        // The noise bitstream filter drops every non-key packet before framecrc, so nothing is
+        // decoded and only keyframes reach the output, about 58 bytes each: the listing fits the
+        // native output bound up to some 18,000 keyframes; past that the copy session fails with
+        // the bound as its reason.
+        $this->submit($key, [$this->ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts',
+            ...FFmpegArguments::videoSourceClause($source),
+            '-map', '0:' . $streamIndex, '-c', 'copy', '-bsf:v', 'noise=drop=not(key)', '-f', 'framecrc', '-'], 3600);
         return $key;
     }
 

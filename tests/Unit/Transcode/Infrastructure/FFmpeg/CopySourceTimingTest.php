@@ -77,14 +77,54 @@ final class CopySourceTimingTest extends TestCase
         }
     }
 
-    public function testTheCompactListingKeepsKeyframeTimestampsAndIgnoresWhatFFprobeAppends(): void
+    public function testTheFramecrcListingKeepsKeyPacketPresentationTimesInItsTimeBase(): void
     {
-        $listing = "1,3.250000,H.26[45] User Data Unregistered SEI message\n1,5.500000,\n0,6.000000,\n1,N/A,\n\n1,11.000000\n";
+        $listing = <<<'CRC'
+            0,       1024,       2048,      512,     4101, 0xc4b57c4e
+            #extradata 0:       45, 0x21c80e80
+            #software: Lavf62.12.100
+            #tb 0: 1/12288
+            #media_type 0: video
+            #codec_id 0: h264
+            0,      38912,      39936,      512,     4101, 0xc4b57c4e
+            0,      39424,      41472,      512,     1665, 0xd2c63a26, F=0x0
+            0,      88064,      89088,      512,     4646, 0x62ed24e1, S=1,        8, 0x05de00d1
+            0,     110592,     112640,      512,     4630, 0x0a1d6b10, F=0x5
+            0,     120832,     122880,      512,     4600, 0x0a1d6b11, F=0x4
+            1,     133120,     135168,     1024,      371, 0x2c8e3b1a
+            0,     garbage
+            0,     135168,        N/A,      512,     4600, 0x0a1d6b12
+
+            0,     137216,     138240,      512,     4630, 0x0a1d6b13
+            CRC;
 
         self::assertSame([
             ['key_frame' => 1, 'best_effort_timestamp_time' => 3.25],
-            ['key_frame' => 1, 'best_effort_timestamp_time' => 5.5],
-            ['key_frame' => 1, 'best_effort_timestamp_time' => 11.0],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 7.25],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 112640 / 12288],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 11.25],
         ], CopySourceTiming::keyframes($listing));
+    }
+
+    public function testAKeyPacketWithoutPresentationTimeFallsBackToItsDecodeTime(): void
+    {
+        $listing = <<<'CRC'
+            #tb 0: 1/24
+            0,          0, -9223372036854775808,        1,     4137, 0x66288469
+            0,          1, -9223372036854775808,        1,      912, 0x1a2b3c4d, F=0x0
+            0,        172, -9223372036854775808,        1,     4683, 0x53642dd3
+            0, -9223372036854775808, -9223372036854775808,        1,     4683, 0x53642dd4
+            CRC;
+
+        self::assertSame([
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 0.0],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 172 / 24],
+        ], CopySourceTiming::keyframes($listing));
+    }
+
+    public function testAListingWithoutATimeBaseHasNoKeyframes(): void
+    {
+        self::assertSame([], CopySourceTiming::keyframes("0,       3167,       3250,       41,     4101, 0xc4b57c4e\n"));
+        self::assertSame([], CopySourceTiming::keyframes("#tb 0: 1/0\n0,       3167,       3250,       41,     4101, 0xc4b57c4e\n"));
     }
 }

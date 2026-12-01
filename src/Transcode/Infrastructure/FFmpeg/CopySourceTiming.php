@@ -11,6 +11,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class CopySourceTiming
 {
+    /** How framecrc prints a timestamp a packet does not carry. */
+    private const string NO_TIMESTAMP = '-9223372036854775808';
+
     private function __construct(public float $origin, public float $duration)
     {
     }
@@ -58,23 +61,46 @@ final readonly class CopySourceTiming
     }
 
     /**
-     * The keyframes of a compact listing: one `key_frame,best_effort_timestamp_time` line per
-     * frame ffprobe decoded. Text it appends after those two fields, such as a frame's side
-     * data, is ignored, and so is a frame without a timestamp.
+     * The keyframes of a framecrc listing of one stream. Its `#tb 0: num/den` header gives the
+     * time base and each `0, dts, pts, duration, size, crc` line one packet. A packet without
+     * pts, as AVI and ASF store them, takes its dts. Malformed lines, lines before the header
+     * and the side data framecrc appends are ignored.
      *
      * @return list<array{key_frame: int, best_effort_timestamp_time: float}>
      */
     public static function keyframes(string $listing): array
     {
+        $timeBase = null;
         $frames = [];
         foreach (explode("\n", $listing) as $line) {
-            $fields = explode(',', trim($line), 3);
-            if (count($fields) >= 2 && $fields[0] === '1' && is_numeric($fields[1])) {
-                $frames[] = ['key_frame' => 1, 'best_effort_timestamp_time' => (float) $fields[1]];
+            if (preg_match('~^#tb 0: (\d+)/([1-9]\d*)$~D', trim($line), $base) === 1) {
+                $timeBase = [(int) $base[1], (float) $base[2]];
+                continue;
+            }
+            $fields = array_map(trim(...), explode(',', $line));
+            if ($timeBase === null || count($fields) < 6 || $fields[0] !== '0' || !self::isKeyPacket($fields)) {
+                continue;
+            }
+            $ticks = $fields[2] === self::NO_TIMESTAMP ? $fields[1] : $fields[2];
+            if ($ticks !== self::NO_TIMESTAMP && preg_match('/^-?\d+$/D', $ticks) === 1) {
+                $frames[] = ['key_frame' => 1, 'best_effort_timestamp_time' => (int) $ticks * $timeBase[0] / $timeBase[1]];
             }
         }
 
         return $frames;
+    }
+
+    /**
+     * framecrc appends an `F=0x..` field only when a packet's flags differ from the key flag
+     * alone, so a packet is a keyframe when that field is absent or carries the key bit.
+     *
+     * @param list<string> $fields
+     */
+    private static function isKeyPacket(array $fields): bool
+    {
+        $flags = $fields[6] ?? '';
+
+        return !str_starts_with($flags, 'F=0x') || (intval(substr($flags, 4), 16) & 1) === 1;
     }
 
     /** @param list<array<string, mixed>> $frames */

@@ -184,7 +184,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         });
         $pool->method('release')->willReturn(true);
         $pool->method('submit')->willReturnCallback(function (array $arguments): NativeExecutionHandle {
-            if ($arguments[0] === '/usr/bin/ffprobe') {
+            if ($arguments[0] === '/usr/bin/ffprobe' || in_array('framecrc', $arguments, true)) {
                 $this->probeCommands[] = $arguments;
                 ($this->onDispatch)?->__invoke();
                 return new NativeExecutionHandle(str_repeat('a', 64), 1);
@@ -206,7 +206,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
                 file_put_contents(array_last($arguments), "WEBVTT\n\n00:01.000 --> 00:02.000\nCue\n");
                 return ['state' => 'exited', 'exitCode' => $this->subtitleFails ? 1 : 0, 'stderr' => $this->subtitleFails ? 'Failed subtitle conversion' : '', 'error' => null, 'stdout' => '', 'cpuSeconds' => 0.0];
             }
-            if (in_array('-skip_frame', array_last($this->probeCommands) ?? [], true)) {
+            if (in_array('framecrc', array_last($this->probeCommands) ?? [], true)) {
                 return $this->keyframeListing();
             }
             if (in_array('packet=pts_time', array_last($this->probeCommands) ?? [], true)) {
@@ -439,7 +439,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(1, $this->releases);
     }
 
-    /** @return array<string, mixed> the native status of the compact keyframe listing */
+    /** @return array<string, mixed> the native status of the framecrc keyframe listing */
     private function keyframeListing(): array
     {
         if ($this->keyframeListingOverflows) {
@@ -447,11 +447,15 @@ final class TranscodeWorkerExecutionTest extends TestCase
                 'error' => 'Native output byte limit exceeded.', 'cpuSeconds' => 0.0];
         }
         $lines = array_map(
-            static fn(array $frame): string => sprintf("%d,%s,\n", $frame['key_frame'], $frame['best_effort_timestamp_time']),
+            static function (array $frame): string {
+                $ticks = (int) round((float) $frame['best_effort_timestamp_time'] * 1000);
+
+                return sprintf("0, %10d, %10d, %8d, %8d, 0x%08x\n", $ticks, $ticks, 41, 4096, 0);
+            },
             $this->sourceProbeOutput['frames'] ?? [],
         );
 
-        return ['state' => 'exited', 'exitCode' => 0, 'stdout' => implode('', $lines), 'stderr' => '', 'error' => null, 'cpuSeconds' => 0.0];
+        return ['state' => 'exited', 'exitCode' => 0, 'stdout' => "#tb 0: 1/1000\n" . implode('', $lines), 'stderr' => '', 'error' => null, 'cpuSeconds' => 0.0];
     }
 
     private function copyWorker(): TranscodeSessionSubscriber
