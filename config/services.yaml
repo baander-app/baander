@@ -1343,6 +1343,16 @@ services:
     App\Transcode\Application\Port\AudioRenditionRuntimePort:
         alias: App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime
 
+    App\Transcode\Application\Port\DiscMenuSessionStoreInterface:
+        alias: App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore
+
+    App\Transcode\Application\Port\DiscMenuFilesInterface:
+        alias: App\Transcode\Infrastructure\Storage\DiscMenuFiles
+
+    App\Transcode\Infrastructure\Storage\DiscMenuFiles:
+        arguments:
+            $basePath: '%env(CONVERT_STORAGE_PATH)%'
+
     # --- Transcode Infrastructure ---
     App\Transcode\Infrastructure\Storage\SegmentFileResolver:
         arguments:
@@ -2029,3 +2039,8 @@ when@test:
         test.scheduler_occurrence_relay:
             alias: App\Scheduler\Application\Service\SchedulerOccurrenceRelay
             public: true
+        # Disc titles that the disc menu API tests declare.
+        App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup:
+            public: true
+        App\Catalog\Application\Port\DiscTitleVideoLookupInterface:
+            alias: App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup

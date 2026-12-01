@@ -26782,6 +26782,385 @@
                 }
             }
         },
+        "/api/disc-menus": {
+            "post": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Open the disc menu of a disc title",
+                "description": "Closes the member's other open disc menu sessions. A media worker then prepares the menu; poll the session until it shows one.",
+                "operationId": "post_disc_menu_create",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateDiscMenuRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The session, preparing",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DiscMenuSession"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The video is unknown or the member may not play it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The video does not come from a disc backup with a menu (`error.details.reason` is `disc_menu_unavailable`), or menus of its disc format are not supported (`disc_menu_unsupported`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/disc-menus/{id}": {
+            "get": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Read a disc menu session",
+                "description": "Polling keeps the session alive; a session nobody reads for a while fails.",
+                "operationId": "get_disc_menu_show",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[13-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The session",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DiscMenuSession"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such session of the member",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Close a disc menu session",
+                "description": "Closing a final, unknown or another member's session changes nothing.",
+                "operationId": "delete_disc_menu_close",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[13-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Closed"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/disc-menus/{id}/input": {
+            "post": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Send an input to a disc menu",
+                "operationId": "post_disc_menu_input",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[13-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DiscMenuInputRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "description": "The input is queued for the menu; the session as it was when it arrived",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/DiscMenuSession"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such session of the member",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The session is not showing a menu (`error.details.reason` is `disc_menu_not_in_menu`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/disc-menus/{id}/presentations/{sequence}": {
+            "get": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Get a presentation video of a disc menu session",
+                "operationId": "get_disc_menu_presentation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[13-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                        }
+                    },
+                    {
+                        "name": "sequence",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[1-9][0-9]{0,8}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "MP4 video of the presentation",
+                        "content": {
+                            "video/mp4": {}
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such session of the member, or the presentation is not ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/disc-menus/{id}/overlays/{revision}": {
+            "get": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Get an overlay image of a disc menu session",
+                "operationId": "get_disc_menu_overlay",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[13-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[1-9][0-9]{0,8}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "RGBA PNG of the overlay revision",
+                        "content": {
+                            "image/png": {}
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such session of the member, or the overlay is not ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/transcode/{videoId}/master.m3u8": {
             "get": {
                 "tags": [
@@ -33114,6 +33493,82 @@
                     "settings"
                 ]
             },
+            "CreateDiscMenuRequest": {
+                "type": "object",
+                "properties": {
+                    "videoPublicId": {
+                        "type": "string",
+                        "description": "The Video of the disc title whose disc menu opens",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$",
+                        "default": "",
+                        "example": "0123456789abABCD_-xyz"
+                    }
+                },
+                "required": [
+                    "videoPublicId"
+                ]
+            },
+            "DiscMenuInputRequest": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`",
+                        "enum": [
+                            "key",
+                            "pointer",
+                            "activate",
+                            "menu"
+                        ]
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "The remote key, for kind `key` only",
+                        "nullable": true,
+                        "enum": [
+                            "up",
+                            "down",
+                            "left",
+                            "right",
+                            "enter",
+                            null
+                        ],
+                        "default": null
+                    },
+                    "x": {
+                        "type": "integer",
+                        "description": "Coded frame column, for kinds `pointer` and `activate` only",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 1919,
+                        "default": null
+                    },
+                    "y": {
+                        "type": "integer",
+                        "description": "Coded frame row, for kinds `pointer` and `activate` only",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 1919,
+                        "default": null
+                    },
+                    "menu": {
+                        "type": "string",
+                        "description": "The authored menu to call, for kind `menu` only",
+                        "nullable": true,
+                        "enum": [
+                            "root",
+                            "title",
+                            null
+                        ],
+                        "default": null
+                    }
+                },
+                "required": [
+                    "kind"
+                ]
+            },
             "CreateTranscodeSessionRequest": {
                 "type": "object",
                 "properties": {
@@ -39334,6 +39789,188 @@
                     "retryCount"
                 ]
             },
+            "DiscMenuSession": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Session identifier"
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "`preparing` until a media worker shows the menu, `menu` while it takes input, then `content` once a title started, or `failed` or `closed`",
+                        "enum": [
+                            "preparing",
+                            "menu",
+                            "content",
+                            "failed",
+                            "closed"
+                        ]
+                    },
+                    "revision": {
+                        "type": "integer",
+                        "description": "Advances with every published change of the session state",
+                        "minimum": 0
+                    },
+                    "presentations": {
+                        "type": "array",
+                        "description": "Authored videos since the last navigation, in playing order",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "sequence": {
+                                    "type": "integer",
+                                    "description": "Number of the presentation video file",
+                                    "minimum": 1
+                                },
+                                "mode": {
+                                    "type": "string",
+                                    "enum": [
+                                        "once",
+                                        "loop",
+                                        "still"
+                                    ]
+                                },
+                                "aspect": {
+                                    "type": "string",
+                                    "description": "Display aspect of the coded frame",
+                                    "enum": [
+                                        "4:3",
+                                        "16:9"
+                                    ]
+                                },
+                                "width": {
+                                    "type": "integer",
+                                    "description": "Coded frame width in pixels"
+                                },
+                                "height": {
+                                    "type": "integer",
+                                    "description": "Coded frame height in pixels"
+                                },
+                                "ready": {
+                                    "type": "boolean",
+                                    "description": "Whether the presentation video can be fetched"
+                                }
+                            },
+                            "required": [
+                                "sequence",
+                                "mode",
+                                "aspect",
+                                "width",
+                                "height",
+                                "ready"
+                            ]
+                        }
+                    },
+                    "overlay": {
+                        "type": "object",
+                        "description": "The composed subpicture and button highlight; its image is fetched by revision",
+                        "nullable": true,
+                        "properties": {
+                            "revision": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "presentation": {
+                                "type": "integer",
+                                "description": "Sequence of the presentation it belongs to"
+                            },
+                            "button": {
+                                "type": "integer",
+                                "description": "The selected button"
+                            },
+                            "buttons": {
+                                "type": "array",
+                                "description": "Button rectangles in coded frame pixels; both corners are inclusive",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "number": {
+                                            "type": "integer"
+                                        },
+                                        "x1": {
+                                            "type": "integer"
+                                        },
+                                        "y1": {
+                                            "type": "integer"
+                                        },
+                                        "x2": {
+                                            "type": "integer"
+                                        },
+                                        "y2": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "number",
+                                        "x1",
+                                        "y1",
+                                        "x2",
+                                        "y2"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "revision",
+                            "presentation",
+                            "button",
+                            "buttons"
+                        ]
+                    },
+                    "title": {
+                        "type": "object",
+                        "description": "The title the authored navigation started, as the Video and chapter start that play it",
+                        "nullable": true,
+                        "properties": {
+                            "videoPublicId": {
+                                "type": "string",
+                                "minLength": 21,
+                                "maxLength": 21,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "chapter": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "startSeconds": {
+                                "type": "number",
+                                "minimum": 0
+                            },
+                            "audioLanguage": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "subtitleLanguage": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "videoPublicId",
+                            "chapter",
+                            "startSeconds",
+                            "audioLanguage",
+                            "subtitleLanguage"
+                        ]
+                    },
+                    "error": {
+                        "type": "string",
+                        "description": "Why the session failed",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "revision",
+                    "presentations",
+                    "overlay",
+                    "title",
+                    "error"
+                ]
+            },
             "SubtitleAssetGrantResource": {
                 "type": "object",
                 "properties": {
@@ -42147,6 +42784,10 @@
         {
             "name": "Streaming",
             "description": "HLS/DASH streaming endpoints"
+        },
+        {
+            "name": "Disc menus",
+            "description": "Authored DVD and Blu-ray menu sessions in the web player"
         },
         {
             "name": "Stream",

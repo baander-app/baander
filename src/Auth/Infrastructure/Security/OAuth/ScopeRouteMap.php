@@ -257,6 +257,12 @@ final class ScopeRouteMap
         'transcode_session_cancel' => [self::LIBRARY],
         'transcode_session_update' => [self::LIBRARY],
         'transcode_session_position' => [self::LIBRARY],
+        'disc_menu_create' => [self::LIBRARY],
+        'disc_menu_show' => [self::LIBRARY],
+        'disc_menu_input' => [self::LIBRARY],
+        'disc_menu_presentation' => [self::LIBRARY],
+        'disc_menu_overlay' => [self::LIBRARY],
+        'disc_menu_close' => [self::LIBRARY],
         // Playlists.
         'playlist_index' => [self::PLAYLIST],
         'playlist_store' => [self::PLAYLIST],

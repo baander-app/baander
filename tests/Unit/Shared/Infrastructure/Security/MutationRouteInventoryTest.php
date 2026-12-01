@@ -110,6 +110,7 @@ final class MutationRouteInventoryTest extends TestCase
             'transcode_session_pause', 'transcode_session_resume', 'transcode_session_position',
             'transcode_job_cleanup',
         ],
+        'disc menu sessions, DiscMenuControllerTest' => ['disc_menu_create', 'disc_menu_input', 'disc_menu_close'],
         'output assignments, EqOutputAssignmentControllerTest' => [
             'eq_output_assignments_create', 'eq_output_assignments_update', 'eq_output_assignments_delete',
         ],
