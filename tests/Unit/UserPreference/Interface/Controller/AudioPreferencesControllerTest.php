@@ -8,8 +8,13 @@ use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Shared\Domain\Model\Uuid;
 use App\UserPreference\Application\Exception\PreferenceVersionConflict;
 use App\UserPreference\Application\Port\AudioPreferencesPortInterface;
+use App\UserPreference\Application\Port\LayoutPreferencesPortInterface;
+use App\UserPreference\Application\Port\PlayerPreferencesPortInterface;
 use App\UserPreference\Interface\Controller\AudioPreferencesController;
+use App\UserPreference\Interface\Controller\LayoutPreferencesController;
+use App\UserPreference\Interface\Controller\PlayerPreferencesController;
 use App\UserPreference\Interface\Request\PreferenceRequestBody;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -71,17 +76,36 @@ final class AudioPreferencesControllerTest extends TestCase
         $this->assertTrue($data['data']['payload']['enabled']);
     }
 
-    // --- GET for user with no preferences returns 404 ---
-
-    public function testGetReturns404WhenNoPreferences(): void
+    /**
+     * @param class-string<AudioPreferencesPortInterface|LayoutPreferencesPortInterface|PlayerPreferencesPortInterface> $portClass
+     * @param class-string<AudioPreferencesController|LayoutPreferencesController|PlayerPreferencesController> $controllerClass
+     */
+    #[DataProvider('preferenceControllers')]
+    public function testGetReturnsNoContentWhenNoPreferences(string $portClass, string $controllerClass): void
     {
         $request = $this->createJsonRequest('GET', '');
+        $port = $this->createStub($portClass);
+        $port->method('getSnapshotForUser')->willReturn(null);
+        $controller = new $controllerClass(
+            $port,
+            $this->validator,
+            new PreferenceRequestBody(),
+            $this->security,
+        );
 
-        $this->port->method('getSnapshotForUser')->willReturn(null);
+        $response = $controller->index($request);
+        $response->prepare($request);
 
-        $response = $this->controller->index($request);
+        self::assertSame(204, $response->getStatusCode());
+        self::assertSame('', $response->getContent());
+    }
 
-        $this->assertSame(404, $response->getStatusCode());
+    /** @return iterable<string, array{class-string, class-string}> */
+    public static function preferenceControllers(): iterable
+    {
+        yield 'audio' => [AudioPreferencesPortInterface::class, AudioPreferencesController::class];
+        yield 'layout' => [LayoutPreferencesPortInterface::class, LayoutPreferencesController::class];
+        yield 'player' => [PlayerPreferencesPortInterface::class, PlayerPreferencesController::class];
     }
 
     // --- PUT saves and returns new version (200) ---

@@ -66,11 +66,8 @@ final class AudioPreferencesController
                 ),
             ),
             new OA\Response(
-                response: '404',
-                description: 'No audio preferences found',
-                content: new OA\MediaType\Json(
-                    schema: new OA\Schema(ref: ApiError::class),
-                ),
+                response: '204',
+                description: 'No audio preferences saved',
             ),
         ],
     )]
@@ -83,7 +80,7 @@ final class AudioPreferencesController
         $snapshot = $this->audioPreferencesPort->getSnapshotForUser($userId);
 
         if ($snapshot === null) {
-            return $this->notFound('No audio preferences found.');
+            return $this->noContent();
         }
 
         return $this->successResponse($snapshot);

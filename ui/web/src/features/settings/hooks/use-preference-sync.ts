@@ -133,8 +133,12 @@ export function usePreferenceSync<T>({
     let cancelled = false
     try {
       const response = await AXIOS_INSTANCE.get<unknown>(baseUrl, { signal: signal ?? request.signal })
+      if (signal?.aborted || !request.current()) return 'failed'
+      if (response.status === 204) {
+        return versionRef.current === 0 && remoteVersionRef.current === 0 ? 'absent' : 'failed'
+      }
       const data = readData(response.data)
-      if (signal?.aborted || !request.current() || !isRecord(data.payload) || !isVersion(data.version) || data.version < Math.max(versionRef.current, remoteVersionRef.current)) return 'failed'
+      if (!isRecord(data.payload) || !isVersion(data.version) || data.version < Math.max(versionRef.current, remoteVersionRef.current)) return 'failed'
       remoteVersionRef.current = data.version
       const dirty = acknowledgedRevision.current !== localRevision.current
       if (!force && !saving.current && dirty && data.version > versionRef.current) {
@@ -150,8 +154,6 @@ export function usePreferenceSync<T>({
       return 'applied'
     } catch (error) {
       cancelled = isCancel(error)
-      if (isAxiosError(error) && error.response?.status === 404 && request.current() && !signal?.aborted
-        && versionRef.current === 0 && remoteVersionRef.current === 0) return 'absent'
       return 'failed'
     } finally {
       request.finish()

@@ -35,16 +35,14 @@ export function EqRecoveryPrompt({ userPublicId }: { userPublicId: string }) {
       const candidate = await recoveryFor(userPublicId, legacy)
       if (!candidate || !current()) return
       if (!candidate.accepted) {
-        try {
-          const response = await AXIOS_INSTANCE.get('/api/user/audio-preferences/', { signal: controller.signal })
-          if (!current()) return
+        const response = await AXIOS_INSTANCE.get('/api/user/audio-preferences/', { signal: controller.signal })
+        if (!current()) return
+        if (response.status !== 204) {
           const remote = validateAudioPreferencePayload(response.data.data.payload)
           if (JSON.stringify(remote) === JSON.stringify(candidate.payload)) {
             await dismissRecovery(userPublicId, legacy)
             return
           }
-        } catch (error) {
-          if (!isAxiosError(error) || error.response?.status !== 404) throw error
         }
       }
       if (!current()) return

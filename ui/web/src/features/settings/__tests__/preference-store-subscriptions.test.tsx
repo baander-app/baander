@@ -234,7 +234,7 @@ describe('the layout preference\'s first read', () => {
 
   it.each([
     { found: 'a saved layout', answer: () => Promise.resolve({ data: { data: { payload: { mode: 'compact', activeTab: 'lyrics' }, version: 3 } } }) },
-    { found: 'no saved layout', answer: () => Promise.reject(Object.assign(new AxiosError('Not found'), { response: { status: 404 } })) },
+    { found: 'no saved layout', answer: () => Promise.resolve({ status: 204, data: '' }) },
     { found: 'an error', answer: () => Promise.reject(Object.assign(new AxiosError('Unavailable'), { response: { status: 503 } })) },
   ])('is reported once it has finished and found $found', async ({ answer }) => {
     answerLayout(answer)

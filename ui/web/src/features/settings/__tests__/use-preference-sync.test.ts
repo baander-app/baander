@@ -58,8 +58,8 @@ describe('usePreferenceSync', () => {
     expect(onRemoteUpdate).toHaveBeenCalledWith({ volume: 80, muted: true }, 3)
   })
 
-  it('retains the unsaved baseline without applying a payload when server returns 404', async () => {
-    mockAxios.get.mockRejectedValueOnce({ response: { status: 404 } })
+  it('retains the unsaved baseline without applying a payload when the server returns 204', async () => {
+    mockAxios.get.mockResolvedValueOnce({ status: 204, data: '' })
 
     const { result } = createHook()
     let success: boolean

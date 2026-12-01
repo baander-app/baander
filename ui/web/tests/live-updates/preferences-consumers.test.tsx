@@ -535,7 +535,6 @@ it('keeps identical decoded sidebar snapshots referentially stable across refres
 })
 
 it.each(['audio', 'layout', 'player'])('acknowledges absent %s preferences without retrying and saves the first edit from version zero', async kind => {
-  const { AxiosError } = await import('axios')
   vi.useFakeTimers({ now: Date.now() + 100_000 })
   let saved = false
   let reads = 0
@@ -546,9 +545,7 @@ it.each(['audio', 'layout', 'player'])('acknowledges absent %s preferences witho
       saved = true
     } else {
       reads++
-      if (!saved) throw new AxiosError('No preferences found', 'ERR_BAD_REQUEST', config, undefined, {
-        ...response(config, {}), status: 404,
-      })
+      if (!saved) return { ...response(config, ''), status: 204 }
     }
     return response(config, { data: { version: 1, payload: { volume: 80 } } })
   }
@@ -586,9 +583,9 @@ it('retains an unsaved first preference write across absent snapshots and retrie
         ...response(config, {}), status: 503,
       })
       saved = true
-    } else if (!saved) throw new AxiosError('No preferences found', 'ERR_BAD_REQUEST', config, undefined, {
-      ...response(config, {}), status: 404,
-    })
+    } else if (!saved) {
+      return { ...response(config, ''), status: 204 }
+    }
     return response(config, { data: { version: 1, payload: { volume: 85 } } })
   }
   const { wrapper, resourceReadFailed } = setup()
@@ -613,13 +610,14 @@ it('retains an unsaved first preference write across absent snapshots and retrie
   expect(resourceReadFailed).not.toHaveBeenCalled()
 })
 
-it.each([401, 403, 503])('keeps preference GET %s on the failed-read recovery path', async status => {
+it.each([401, 403, 404, 503])('keeps preference GET %s on the failed-read recovery path', async status => {
   const { AxiosError } = await import('axios')
   vi.useFakeTimers({ now: Date.now() + 100_000 })
   let reads = 0
   let responseStatus = status
   AXIOS_INSTANCE.defaults.adapter = async config => {
     reads++
+    if (responseStatus === 204) return { ...response(config, ''), status: 204 }
     throw new AxiosError('Read unavailable', 'ERR_BAD_RESPONSE', config, undefined, {
       ...response(config, {}), status: responseStatus,
     })
@@ -638,7 +636,7 @@ it.each([401, 403, 503])('keeps preference GET %s on the failed-read recovery pa
   expect(resourceReadFailed).toHaveBeenCalledTimes(2)
   expect(apply).not.toHaveBeenCalled()
   if (status === 503) {
-    responseStatus = 404
+    responseStatus = 204
     await act(async () => { await vi.advanceTimersByTimeAsync(2300) })
     expect(reads).toBe(3)
     await act(async () => { await vi.advanceTimersByTimeAsync(31_000) })
@@ -648,7 +646,6 @@ it.each([401, 403, 503])('keeps preference GET %s on the failed-read recovery pa
 })
 
 it('does not let an aborted missing snapshot reset the first confirmed save', async () => {
-  const { AxiosError } = await import('axios')
   vi.useFakeTimers({ now: Date.now() + 100_000 })
   const missing = deferred<AxiosResponse>()
   let initialConfig: InternalAxiosRequestConfig | undefined
@@ -680,9 +677,7 @@ it('does not let an aborted missing snapshot reset the first confirmed save', as
   expect(initialConfig!.signal?.aborted).toBe(true)
   expect(hook.result.current.versionRef.current).toBe(1)
   await act(async () => {
-    missing.reject(new AxiosError('No preferences found', 'ERR_BAD_REQUEST', initialConfig, undefined, {
-      ...response(initialConfig!, {}), status: 404,
-    }))
+    missing.resolve({ ...response(initialConfig!, ''), status: 204 })
   })
   expect(hook.result.current.versionRef.current).toBe(1)
   act(() => hook.result.current.pushToServer({ volume: 90 }))
@@ -695,16 +690,13 @@ it('does not let an aborted missing snapshot reset the first confirmed save', as
 })
 
 it('preserves an explicit version conflict and its local edit when a later read has no snapshot', async () => {
-  const { AxiosError } = await import('axios')
   vi.useFakeTimers({ now: Date.now() + 100_000 })
   let version = 1
   let absent = false
   let puts = 0
   AXIOS_INSTANCE.defaults.adapter = async config => {
     if (config.method === 'put') puts++
-    if (absent) throw new AxiosError('No preferences found', 'ERR_BAD_REQUEST', config, undefined, {
-      ...response(config, {}), status: 404,
-    })
+    if (absent) return { ...response(config, ''), status: 204 }
     return response(config, { data: { version, payload: { volume: 10 } } })
   }
   const { coordinator, wrapper } = setup()

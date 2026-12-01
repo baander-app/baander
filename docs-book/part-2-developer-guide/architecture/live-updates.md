@@ -162,12 +162,12 @@ preferences. [Profile reconciler](../../../ui/web/src/features/equalizer/compone
 Selection, scroll, queue, playback position and browser-local navigation remain
 owned by their existing feature state.
 
-Audio, layout and player preference endpoints return 404 until the account has
-saved a value. The preference reader treats that initial absence as a completed
-read while its known server version is zero. It does not invent a payload or clear
-pending edits, writes or conflicts. The first save uses version zero. A late 404
-cannot reset an already known version; authorization and transient failures retain
-their existing failure handling.
+Audio, layout and player preference endpoints return `204 No Content` until the
+account saves a value. The reader completes that first read at version zero and
+keeps the defaults and any pending edits. The first save uses version zero. An
+empty response arriving after a known version enters the failed-read path, which
+preserves local edits and conflicts. Authorization failures, missing routes and
+transient errors also enter that path.
 
 ## Mapping a stored change
 

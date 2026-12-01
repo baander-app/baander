@@ -76,11 +76,8 @@ final class PlayerPreferencesController
                 ),
             ),
             new OA\Response(
-                response: '404',
-                description: 'No player preferences found',
-                content: new OA\MediaType\Json(
-                    schema: new OA\Schema(ref: ApiError::class),
-                ),
+                response: '204',
+                description: 'No player preferences saved',
             ),
         ],
     )]
@@ -93,7 +90,7 @@ final class PlayerPreferencesController
         $snapshot = $this->playerPreferencesPort->getSnapshotForUser($userId);
 
         if ($snapshot === null) {
-            return $this->notFound('No player preferences found.');
+            return $this->noContent();
         }
 
         return $this->successResponse($snapshot);

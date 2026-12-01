@@ -24,7 +24,7 @@ beforeEach(() => {
   mocks.current = true
   mocks.read.mockReturnValue(source)
   mocks.recovery.mockResolvedValue({ source, accepted: null, payload: claim.payload })
-  mocks.get.mockRejectedValue(httpError(404))
+  mocks.get.mockResolvedValue({ status: 204, data: '' })
   mocks.claim.mockResolvedValue(claim)
   mocks.post.mockResolvedValue({})
   mocks.finish.mockResolvedValue(undefined)

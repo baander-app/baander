@@ -27976,15 +27976,8 @@
                             }
                         }
                     },
-                    "404": {
-                        "description": "No audio preferences found",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiError"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "No audio preferences saved"
                     }
                 }
             },
@@ -28921,15 +28914,8 @@
                             }
                         }
                     },
-                    "404": {
-                        "description": "No layout preferences found",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiError"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "No layout preferences saved"
                     }
                 }
             },
@@ -29229,15 +29215,8 @@
                             }
                         }
                     },
-                    "404": {
-                        "description": "No player preferences found",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiError"
-                                }
-                            }
-                        }
+                    "204": {
+                        "description": "No player preferences saved"
                     }
                 }
             },

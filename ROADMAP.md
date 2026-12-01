@@ -142,6 +142,17 @@ Theme mood, accent color, player, audio, and layout preferences use user-scoped 
 
 **Verification.** The backend container run passed 544 of 545 selected tests. The fresh-install inventory test still expected the old migration and table counts. The final 28-test rerun passed after the fixture update and covered fresh installation, a populated upgrade, migration collision rollback, definition validation, and repository isolation. The web live-update coverage suite passed 12 tests. PHPStan, Deptrac, Symfony container lint, PHP import formatting, and ESLint on the changed TypeScript files passed. [Fresh-install test](tests/Integration/InitialSchemaMigrationTest.php), [upgrade test](tests/Integration/AccountPreferenceConsolidationMigrationTest.php), [live-update integration test](tests/Integration/LiveUpdates/CommittedCaptureTest.php).
 
+Audio, layout and player preference reads now return `204 No Content` before
+the first save. The web app keeps its defaults and uses version zero for the
+first edit. The backend checks passed 145 tests with 614 assertions. The focused
+web run passed 539 tests across 22 files, including first-save versioning and
+the EQ recovery offer. Chromium observed all three reads return empty 204
+responses after signing in on a fresh preview. OpenAPI export, client generation,
+TypeScript, scoped ESLint and PHPStan checks passed.
+[Live-updates guide](docs-book/part-2-developer-guide/architecture/live-updates.md) ·
+[Web regression checks](ui/web/tests/live-updates/preferences-consumers.test.tsx) ·
+[Movie player tests](ui/web/tests/features/catalog/hooks/useBaanderPlayer.test.ts)
+
 ## Movies in Baander Web
 
 Movies Home features a playable movie with artwork and offers Continue Watching,

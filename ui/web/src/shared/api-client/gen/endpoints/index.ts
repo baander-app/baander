@@ -46214,9 +46214,9 @@ export const getGetAudioPreferencesIndexUrl = () => {
  * Returns the audio preferences for the authenticated user. Payload uses the validated flat audio settings contract.
  * @summary Get audio preferences
  */
-export const getAudioPreferencesIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAudioPreferencesIndex200> => {
+export const getAudioPreferencesIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetAudioPreferencesIndex200 | void> => {
 
-  return customInstance<GetAudioPreferencesIndex200>(getGetAudioPreferencesIndexUrl(),
+  return customInstance<GetAudioPreferencesIndex200 | void>(getGetAudioPreferencesIndexUrl(),
   {
     ...options,
     method: 'GET'
@@ -47496,9 +47496,9 @@ export const getGetLayoutPreferencesIndexUrl = () => {
  * Returns the layout preferences for the authenticated user.
  * @summary Get layout preferences
  */
-export const getLayoutPreferencesIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetLayoutPreferencesIndex200> => {
+export const getLayoutPreferencesIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetLayoutPreferencesIndex200 | void> => {
 
-  return customInstance<GetLayoutPreferencesIndex200>(getGetLayoutPreferencesIndexUrl(),
+  return customInstance<GetLayoutPreferencesIndex200 | void>(getGetLayoutPreferencesIndexUrl(),
   {
     ...options,
     method: 'GET'
@@ -47868,9 +47868,9 @@ export const getGetPlayerPreferencesIndexUrl = () => {
  * Returns the player preferences for the authenticated user.
  * @summary Get player preferences
  */
-export const getPlayerPreferencesIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPlayerPreferencesIndex200> => {
+export const getPlayerPreferencesIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPlayerPreferencesIndex200 | void> => {
 
-  return customInstance<GetPlayerPreferencesIndex200>(getGetPlayerPreferencesIndexUrl(),
+  return customInstance<GetPlayerPreferencesIndex200 | void>(getGetPlayerPreferencesIndexUrl(),
   {
     ...options,
     method: 'GET'
