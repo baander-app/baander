@@ -18,6 +18,12 @@ notices belonging to bundled or installed dependencies.
 - Composer, Yarn, native codec/DSP toolchains, and registry dependencies retain
   their upstream licenses. Preserve their license files and notices in distributed
   artifacts, including source/binary bundles and container images.
+- The disc metadata helper links to Debian's libdvdread (GPL-2.0-or-later) and
+  libbluray (LGPL-2.1-or-later). The runtime packages retain their copyright
+  files at `/usr/share/doc/libdvdread8t64/copyright` and
+  `/usr/share/doc/libbluray2/copyright`. Distribution review covers the linked
+  helper and its corresponding source. [Disc metadata build](packages/baander-disc-runtime/Makefile) ·
+  [Runtime image](Dockerfile)
 - The web movie player bundles HLS.js 1.7.3. Its upstream attribution is retained
   in [hls.js-LICENSE.txt](public/licenses/hls.js-LICENSE.txt), alongside the complete
   [Apache-2.0 license](public/licenses/Apache-2.0.txt), in the public assets.

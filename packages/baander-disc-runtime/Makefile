@@ -11,10 +11,12 @@ endif
 .PHONY: all check
 all: $(OUTPUT)
 
-$(OUTPUT): src/probe.c
+$(OUTPUT): src/probe.c src/confinement.h
 	mkdir -p "$(dir $(OUTPUT))"
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror $< -o "$@" $(LDFLAGS) $(LDLIBS)
 
 check: $(OUTPUT)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/probe_test.c -o "$(OUTPUT)-test" $(LDFLAGS) $(LDLIBS)
 	"$(OUTPUT)-test"
+	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/confinement_test.c -o "$(OUTPUT)-confinement-test" $(LDFLAGS)
+	"$(OUTPUT)-confinement-test"

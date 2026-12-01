@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 
 #include <dvdread/dvd_reader.h>
 #include <dvdread/ifo_read.h>
@@ -12,6 +12,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+#include "confinement.h"
 
 #define MAX_TITLES 100000U
 #define MAX_CHAPTERS 65535U
@@ -273,14 +275,35 @@ static int emit(const Disc *disc)
 
 int main(int argc, char **argv)
 {
-    if (argc != 3 || (strcmp(argv[1], "dvd") && strcmp(argv[1], "bluray")) || argv[2][0] != '/') {
-        fprintf(stderr, "Usage: %s dvd|bluray ABSOLUTE_PATH\n", argv[0]);
+    if ((argc != 3 && argc != 4) || (strcmp(argv[1], "dvd") && strcmp(argv[1], "bluray")) || argv[2][0] != '/') {
+        fprintf(stderr, "Usage: %s dvd|bluray ABSOLUTE_PATH [RELATIVE_BACKUP]\n", argv[0]);
         return 2;
     }
+    if (syscall(SYS_close_range, 3U, UINT_MAX, 0) != 0) {
+        fail("cannot close inherited descriptors");
+        return 1;
+    }
+    int source_fd = open_source(argv[2], argc == 4 ? argv[3] : NULL);
     struct stat status;
-    if (stat(argv[2], &status) || (!S_ISREG(status.st_mode) && !S_ISDIR(status.st_mode))) {
+    if (source_fd < 0 || fstat(source_fd, &status)
+        || (!S_ISREG(status.st_mode) && !S_ISDIR(status.st_mode))) {
+        if (source_fd >= 0) close(source_fd);
         fail("source must be a readable regular file or directory");
         return 1;
+    }
+    if (!confine_source(source_fd, &status)) {
+        close(source_fd);
+        fail("cannot enforce disc source confinement");
+        return 1;
+    }
+    char source_path[64];
+    snprintf(source_path, sizeof(source_path), "/proc/self/fd/%d", source_fd);
+    struct stat index;
+    if (!strcmp(argv[1], "bluray") && S_ISDIR(status.st_mode)
+        && fstatat(source_fd, "index.bdmv", &index, 0) == 0) {
+        /* libbluray constructs BDMV paths from the disc parent. Landlock still
+         * grants reads only under the pinned BDMV directory. */
+        snprintf(source_path, sizeof(source_path), "/proc/self/fd/%d/..", source_fd);
     }
     int output = dup(STDOUT_FILENO);
     if (output < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) < 0) {
@@ -288,11 +311,12 @@ int main(int argc, char **argv)
         return 1;
     }
     Disc disc = {.format = argv[1]};
-    int valid = !strcmp(argv[1], "dvd") ? probe_dvd(argv[2], &disc) : probe_bluray(argv[2], &disc);
+    int valid = !strcmp(argv[1], "dvd") ? probe_dvd(source_path, &disc) : probe_bluray(source_path, &disc);
     fflush(stdout);
     if (dup2(output, STDOUT_FILENO) < 0) valid = 0;
     close(output);
     int written = valid && emit(&disc);
     clear_disc(&disc);
+    close(source_fd);
     return written ? 0 : 1;
 }

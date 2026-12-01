@@ -113,6 +113,16 @@ RUN set -xe && \
     grep -v '^#' /opt/baander/ffmpeg-runtime-packages.txt | DEBIAN_FRONTEND=noninteractive xargs apt-get install -yqq -o=Dpkg::Use-Pty=0 && \
     rm -rf /var/lib/apt/lists/*
 
+# Build the disc metadata reader against the same libraries as the worker.
+FROM base AS builder-disc-probe
+RUN set -xe && \
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends \
+        libbluray-dev libdvdread-dev pkg-config && \
+    rm -rf /var/lib/apt/lists/*
+COPY packages/baander-disc-runtime /usr/src/baander-disc-runtime
+RUN make -C /usr/src/baander-disc-runtime OUTPUT=/opt/baander/bin/baander-disc-probe check
+
 # -----------------------------------------------------------------------------
 # Stage 2a: builder-php
 # PHP core extensions, liburing, PECL extensions, and Composer.
@@ -441,6 +451,8 @@ RUN set -xe && \
         libsqlite3-0 \
         libyaml-0-2 \
         libuv1t64 \
+        libbluray2 \
+        libdvdread8t64 \
         libc-ares2 \
         libssh2-1t64 \
         # libavif runtime
@@ -468,6 +480,7 @@ RUN chmod +x /usr/local/bin/ffmpeg-capability-gate && \
     ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-expected-capabilities.txt
 
 # Copy compiled PHP extensions (entire directory tree)
+COPY --from=builder-disc-probe /opt/baander/bin/baander-disc-probe /usr/bin/baander-disc-probe
 COPY --from=builder /usr/local/lib/php/ /usr/local/lib/php/
 
 # Copy extension .ini configuration files
