@@ -94,9 +94,13 @@ final class FFmpegArguments
     public static function inputClause(string $input, FFmpegInputKind $kind): array
     {
         $whitelist = $kind->formatWhitelist();
-        return $whitelist === null
-            ? ['-f', 'lavfi', '-i', $input]
-            : ['-format_whitelist', $whitelist, '-protocol_whitelist', 'file', '-i', $input];
+        if ($whitelist === null) {
+            return ['-f', 'lavfi', '-i', $input];
+        }
+        // The list names its cells by absolute path, which the concat demuxer's safe mode refuses.
+        $forced = $kind === FFmpegInputKind::DiscMenuCells ? ['-f', 'concat', '-safe', '0'] : [];
+
+        return [...$forced, '-format_whitelist', $whitelist, '-protocol_whitelist', 'file', '-i', $input];
     }
 
     /** @return list<string> */

@@ -16,6 +16,8 @@ enum FFmpegInputKind
     case PublishedPresentation;
     /** A `lavfi` source written by the application, such as a hardware probe's test frame. */
     case GeneratedSource;
+    /** A concat list of the MPEG program stream cells a disc menu runtime captured. */
+    case DiscMenuCells;
 
     /** The comma-separated demuxers FFmpeg may pick, or null for a forced `lavfi` input. */
     public function formatWhitelist(): ?string
@@ -25,6 +27,7 @@ enum FFmpegInputKind
             self::LibraryVideo => implode(',', MediaContainer::demuxers(MediaKind::Video)),
             self::PublishedPresentation => 'dash,mov',
             self::GeneratedSource => null,
+            self::DiscMenuCells => 'concat,mpeg',
         };
     }
 }

@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
+
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuFailure;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeMessage;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+final class DiscMenuRuntimeProcessTest extends TestCase
+{
+    public const string PNG = "\x89PNG\r\n\x1a\n" . 'overlay-pixels';
+
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/baander-disc-menu-runtime-' . bin2hex(random_bytes(6));
+        mkdir($this->directory, 0700);
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->directory);
+    }
+
+    /** @return list<string> */
+    public static function command(): array
+    {
+        return [PHP_BINARY, __DIR__ . '/fake-disc-menu-runtime.php'];
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    public static function scenario(string $directory, array $steps): string
+    {
+        $path = $directory . '/Film Disc.iso';
+        file_put_contents($path, json_encode($steps, JSON_THROW_ON_ERROR));
+
+        return $path;
+    }
+
+    /** @return list<array<string, mixed>> the fake runtime's start, command and end-of-input records */
+    public static function log(string $scenario): array
+    {
+        $lines = is_file($scenario . '.log') ? file($scenario . '.log', FILE_IGNORE_NEW_LINES) : [];
+
+        return array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines ?: []);
+    }
+
+    public function testReadsEveryProtocolMessageWithItsPayloadInAFreshEnvironment(): void
+    {
+        $cell = str_repeat('c', DiscMenuRuntimeProcess::CELL_BYTES);
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => $cell],
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'tail'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '16:9', 'cells' => [1]]],
+            ['send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 2, 'buttons' => [['number' => 1, 'x1' => 10, 'y1' => 20, 'x2' => 110, 'y2' => 60], ['number' => 2, 'x1' => 10, 'y1' => 80, 'x2' => 110, 'y2' => 120]], 'width' => 720, 'height' => 480], 'payload64' => base64_encode(self::PNG)],
+            ['send' => ['type' => 'ignored', 'command' => 'key left']],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:2', 'title' => 2, 'chapter' => 3, 'seconds' => 0.5, 'audio' => 0, 'audioLanguage' => 'en', 'subtitle' => -1, 'subtitleLanguage' => null]],
+            ['send' => ['type' => 'error', 'message' => 'navigation read failed']],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        try {
+            $messages = $this->readUntil($runtime, static fn (array $messages): bool => count($messages) >= 10);
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertSame(
+            ['ready', 'cell', 'cell', 'presentation', 'overlay', 'ignored', 'navigate', 'title', 'error', 'stopped'],
+            array_map(static fn (DiscMenuRuntimeMessage $message): string => $message->type, $messages),
+        );
+        self::assertSame($cell, $messages[1]->payload);
+        self::assertSame('tail', $messages[2]->payload);
+        self::assertSame([1], $messages[3]->integers('cells'));
+        self::assertSame(self::PNG, $messages[4]->payload);
+        self::assertSame(2, $messages[4]->integer('button'));
+        self::assertSame(80, $messages[4]->buttons()[1]->y1);
+        self::assertSame('dvd:title:2', $messages[7]->text('titleKey'));
+        self::assertNull($messages[7]->optionalText('subtitleLanguage'));
+        $start = self::log($scenario)[0];
+        self::assertSame(['dvd', $this->directory, 'Film Disc.iso'], $start['arguments']);
+        self::assertSame(['PATH' => '/usr/bin:/bin'], $start['environment']);
+    }
+
+    public function testCommandsGoOutAsSingleLinesAndStopReapsTheRuntime(): void
+    {
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
+            ['await' => 2],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $this->readUntil($runtime, static fn (array $messages): bool => $messages !== []);
+        $runtime->send('key down');
+        $runtime->send('pointer 120 64');
+        $deadline = hrtime(true) + 5_000_000_000;
+        while (count(self::log($scenario)) < 3 && hrtime(true) < $deadline) {
+            $runtime->read(0.02);
+        }
+        $runtime->stop();
+
+        $log = self::log($scenario);
+        self::assertSame(
+            [['command' => 'key down'], ['command' => 'pointer 120 64'], ['command' => 'stop']],
+            array_slice($log, 1),
+        );
+        self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
+        self::assertSame(0, $runtime->exitCode());
+    }
+
+    public function testStopKillsARuntimeThatIgnoresItAfterTheGracePeriod(): void
+    {
+        $scenario = self::scenario($this->directory, [['hang' => true]]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $deadline = hrtime(true) + 5_000_000_000;
+        while (self::log($scenario) === [] && hrtime(true) < $deadline) {
+            usleep(10_000);
+        }
+        $started = hrtime(true);
+        $runtime->stop();
+
+        self::assertLessThan(4.0, (hrtime(true) - $started) / 1e9);
+        self::assertDirectoryDoesNotExist('/proc/' . self::log($scenario)[0]['pid']);
+        self::assertSame(128 + SIGKILL, $runtime->exitCode());
+    }
+
+    public function testAnExitShowsAsClosedOutputWithTheErrorTail(): void
+    {
+        $scenario = self::scenario($this->directory, [
+            ['stderr' => "Disc menu failed: cannot enforce disc source confinement\n"],
+            ['exit' => 1],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $deadline = hrtime(true) + 5_000_000_000;
+        while (!$runtime->exited() && hrtime(true) < $deadline) {
+            self::assertSame([], $runtime->read(0.02));
+        }
+        $runtime->stop();
+
+        self::assertTrue($runtime->exited());
+        self::assertStringContainsString('cannot enforce disc source confinement', $runtime->errorTail());
+        self::assertSame(1, $runtime->exitCode());
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    #[DataProvider('protocolViolations')]
+    public function testAMessageOutsideTheProtocolFailsTheSession(array $steps, string $reason): void
+    {
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
+            ...$steps,
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        try {
+            $this->readUntil($runtime, static fn (): bool => false);
+            self::fail('The runtime output was accepted.');
+        } catch (DiscMenuFailure $failure) {
+            self::assertSame('The disc menu sent an invalid message.', $failure->getMessage());
+            self::assertStringContainsString($reason, $failure->diagnostics);
+        } finally {
+            $runtime->stop();
+        }
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, string}> */
+    public static function protocolViolations(): iterable
+    {
+        yield 'cell payload over 1 MiB' => [
+            [['send' => ['type' => 'cell', 'cell' => 1, 'bytes' => DiscMenuRuntimeProcess::CELL_BYTES + 1], 'payload' => 'x']],
+            'A cell message has invalid fields.',
+        ];
+        yield 'overlay payload over 2 MiB' => [
+            [['send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 1, 'buttons' => [], 'width' => 720, 'height' => 480, 'bytes' => DiscMenuRuntimeProcess::OVERLAY_BYTES + 1], 'payload' => 'x']],
+            'A overlay message has invalid fields.',
+        ];
+        yield 'overlay that is not a PNG' => [
+            [['send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 1, 'buttons' => [], 'width' => 720, 'height' => 480], 'payload' => 'GIF89a']],
+            'not a PNG image',
+        ];
+        yield 'malformed JSON' => [[['raw' => "{\"type\":\"cell\",\n"]], 'not valid JSON'];
+        yield 'unknown message type' => [[['send' => ['type' => 'subtitle']]], 'The message type subtitle is unknown.'];
+        yield 'header without a type' => [[['send' => ['cell' => 1]]], 'has no type'];
+        yield 'header over 64 KiB' => [[['raw' => str_repeat('x', DiscMenuRuntimeProcess::HEADER_BYTES + 1)]], 'exceeded its size limit'];
+        yield 'payload on a message without one' => [[['send' => ['type' => 'navigate', 'reason' => 'menu'], 'payload' => 'x']], 'A navigate message has invalid fields.'];
+        yield 'another protocol version' => [[['send' => ['type' => 'ready', 'protocol' => 2, 'format' => 'dvd']]], 'A ready message has invalid fields.'];
+        yield 'unknown presentation mode' => [
+            [['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'forever', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]]],
+            'A presentation message has invalid fields.',
+        ];
+        yield 'title key of another format' => [
+            [['send' => ['type' => 'title', 'titleKey' => 'bluray:playlist:00800', 'chapter' => 1, 'audioLanguage' => null, 'subtitleLanguage' => null]]],
+            'A title message has invalid fields.',
+        ];
+    }
+
+    public function testOnlyTheRuntimeInputGrammarIsForwarded(): void
+    {
+        foreach (['key up', 'key enter', 'pointer 0 0', 'activate 719 479', 'menu root', 'menu subtitle'] as $command) {
+            self::assertTrue(DiscMenuRuntimeProcess::accepts($command), $command);
+        }
+        foreach (['stop', "key up\nstop", 'key up ', 'pointer 1 2 3', 'pointer -1 2', 'activate 12345 1', 'menu angle', ''] as $command) {
+            self::assertFalse(DiscMenuRuntimeProcess::accepts($command), $command);
+        }
+    }
+
+    /**
+     * @param callable(list<DiscMenuRuntimeMessage>): bool $done
+     *
+     * @return list<DiscMenuRuntimeMessage>
+     */
+    private function readUntil(DiscMenuRuntimeProcess $runtime, callable $done): array
+    {
+        $messages = [];
+        $deadline = hrtime(true) + 5_000_000_000;
+        while (!$done($messages) && !$runtime->exited() && hrtime(true) < $deadline) {
+            array_push($messages, ...$runtime->read(0.02));
+        }
+
+        return $messages;
+    }
+}
