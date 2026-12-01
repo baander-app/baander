@@ -65,6 +65,17 @@ the lead had run itself in the session.
 - No vocabulary for verification ("passed", "gated", "verified", "drove",
   "clean", a test count) appears in a message unless a command in the session
   produced that result.
-- The user asked for a skill and a commit hook that catch these claims. At the
-  time of this record they are being written; the record will name them once
-  they exist and have been tested.
+- The [verified-commit-claims skill](../../.agents/skills/verified-commit-claims/SKILL.md)
+  states these rules and a pre-commit checklist. The
+  [commit-claims-guard hook](../../.agents/hooks/README.md) blocks a
+  `git commit` whose message claims a test count or a named check that no Bash
+  output in the committing session shows. Results attributed to another agent
+  pass. The hook is registered in the checkout's git-ignored
+  `.claude/settings.json`; the README has the block to install it elsewhere.
+- Limits seen while testing it: on the lead session's full transcript it
+  blocked the original U3 message, whose 351 and 26 tests had no backing output.
+  The worker that wrote the hook reported that it lets the original concat
+  demuxer and worker image messages through. Earlier gate, build and drive
+  output in the same session matches their wording, and the hook has no notion
+  of staleness or of which artifact a run tested. Those two failures stay the
+  committer's responsibility under the skill.
