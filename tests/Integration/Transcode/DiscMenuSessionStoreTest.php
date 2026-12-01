@@ -235,6 +235,23 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
     }
 
+    public function testAPublishedTitleEndsTheMenuUntilTheWorkerFinishes(): void
+    {
+        $owner = $this->createUser();
+        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $claim = $this->claim($session->id);
+        $title = new DiscMenuState(title: new DiscMenuTitle($this->video(), 3, 412.0, null, 'en'));
+
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, $title, 0));
+        self::assertFalse($this->store()->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
+        $this->store()->finish($claim, DiscMenuStatus::Closed, new DiscMenuState());
+
+        $view = $this->store()->read($session->id, $owner);
+        self::assertSame(DiscMenuStatus::Content, $view?->status);
+        self::assertEquals($title, $view->state);
+        self::assertNull($this->column($session->id, 'claim_token'));
+    }
+
     public function testFinishingStoresTheFinalStateAndReleasesTheClaim(): void
     {
         $owner = $this->createUser();

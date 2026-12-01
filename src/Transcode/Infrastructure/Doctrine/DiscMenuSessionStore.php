@@ -261,10 +261,6 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
 
     public function publish(DiscMenuSessionClaim $claim, DiscMenuStatus $status, DiscMenuState $state, int $forwardedInputSequence): bool
     {
-        if (!$status->isOpen()) {
-            throw new InvalidArgumentException('A final disc menu status is stored by finishing the session.');
-        }
-
         return $this->change(
             'UPDATE ' . self::ENTITY . ' s SET s.status = :status, s.state = :state, s.forwardedInputSequence = :forwarded,'
             . ' s.revision = s.revision + 1, s.updatedAt = CURRENT_TIMESTAMP()'
