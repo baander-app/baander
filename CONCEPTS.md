@@ -484,6 +484,29 @@ tracks and chapters, and supplies the disc's authored menus when present.
 See the [DVD-Video format notes](https://ffmpeg.org/ffmpeg-formats.html#dvdvideo)
 and [VideoLAN's Blu-ray navigation description](https://images.videolan.org/developers/libbluray.html).
 
+### Disc title binding
+
+The link between one title of a [disc backup](#disc-backup), identified by the
+backup and its title key such as `dvd:title:1`, and the Catalog Video that plays
+it. Every title of a confirmed backup is bound, and the longest title becomes the
+movie's disc version. A backup that disappears and returns keeps its Video IDs,
+so resume positions survive. Members who can read the library can play any bound
+title, including one only an authored menu reaches.
+
+### Disc source revision
+
+A fingerprint of a disc backup's confirmed title and chapter tables. A changed
+revision refreshes the title's stream probe and presentation identity while the
+[disc title binding](#disc-title-binding) keeps its Video ID.
+
+### Disc menu session
+
+A private session in which a member navigates a DVD's authored menu. A media
+worker holds a video slot for it and runs the confined menu runtime, which turns
+menu cells into browser videos and the authored highlight into overlay images.
+Only the owner reads or feeds it. An authored title choice ends the session and
+hands the bound Video and chapter start to ordinary playback.
+
 ### Provider order
 
 The order in which a library tries its metadata providers. A new TV library tries

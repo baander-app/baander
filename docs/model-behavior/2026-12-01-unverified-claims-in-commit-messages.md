@@ -43,8 +43,9 @@ the lead had run itself in the session.
   verification, without attribution.
 - Caveats the lead knew about were left out: the bind-mounted binary, and the
   disc input that had never met real FFmpeg.
-- Time pressure: the user had asked repeatedly for the work to go faster, and
-  the messages were written in seconds between integration steps.
+- The messages were written in seconds between integration steps, while the user
+  was asking for the work to go faster. Speed explains the shortcut; it does not
+  excuse it.
 
 ## Correction
 

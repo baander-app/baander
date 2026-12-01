@@ -3,8 +3,8 @@
 ## Resume here
 
 Choose work from the [retained plans](docs/plans/) and the open items below.
-The [disc playback checkpoint](#disc-playback-checkpoint-2026-12-01) records
-where to resume the first interactive DVD preview.
+The [disc menu preview checkpoint](#disc-menu-preview-checkpoint-2026-12-01-evening)
+records the first interactive DVD menu and its remaining work.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -25,6 +25,89 @@ adapter. VLC trials supply comparison captures. The built worker's package
 inventory contained no VLC or libVLC packages. The Baander developer reviews
 menu artwork, highlights and navigation in the browser preview before release.
 [Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+### Disc menu preview checkpoint (2026-12-01, evening)
+
+Master `6c4a1ee6c` carries the first interactive DVD menu. Movie Details offers
+**Disc menu** for a DVD version. The menu plays in the web player from a private
+session that a media worker runs, and an authored title choice starts ordinary
+playback of the bound title at its chapter start.
+[Menu runtime](packages/baander-disc-runtime/README.md) ·
+[Concepts](CONCEPTS.md#disc-title-binding) ·
+[Plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+The lead ran these checks itself:
+
+- The FFmpeg image `baander-ffmpeg:disc-title-check` passed its base gate (48
+  capabilities) and disc gate (4). The selected-title script passed on the
+  synthetic HDMV folder and ISO. On Harry Potter Disc 1, seeking title 1 to
+  3,819.673333 s and opening chapter 17 directly gave the same first frame.
+- `make check` in `packages/baander-disc-runtime` passed its probe, confinement
+  and menu checks; a colour-nibble mutation failed the menu checks. On Disc 1 the
+  runtime reached title 1 chapter 17 by keys (Down, Down, Enter, Enter, Right,
+  Enter) and by pointer, and Languages → Español reported subtitle stream 1
+  (`es`). The synthetic DVD fixture gave identical cells and overlays from its
+  folder and ISO.
+- A worker image built from `d1e57df53` with the Dockerfile change passed its base
+  capability gate and has no VLC packages. Its own runtime binary refused to start
+  under a PHP parent running as PID 1. With the fixed binary bind-mounted over it,
+  PHP as www-data on a read-only root without capabilities or network drove Disc 1
+  to chapter 17.
+- Focused functional and integration runs on `96f3c08f4` passed 79 tests. The
+  Unit suite passed 11,677 tests on `96f3c08f4` and 11,719 tests on the tree of
+  `97d89f472`. On that tree Deptrac reported 0 violations, the import check
+  found nothing to fix, and PHPStan passed on the 95 changed `src/` files.
+  The full `make ci` has not run.
+- Web: the disc menu overlay and live-update coverage passed 36 tests, Movie
+  Details and TV 11, and MovieMetadata 1; typecheck and ESLint passed.
+- In the preview built from `07eddc47e` (same tree as `97d89f472`), the rescan
+  bound Disc 1's 6 titles, all probed, and 83 Disc 2 titles, 82 probed. A
+  headless Chromium run opened Disc menu, played the warning and intro, skipped
+  to the main menu and sent the six keys. Each key showed its new highlight in
+  330–360 ms, most of it the overlay's 250 ms poll. The handoff came 319 ms
+  after the last Enter and loaded the feature at 3,819.673333 s. The player
+  started after 17 s, with two `503` startup retries on the master playlist, and
+  played 5.1 s continuously at 640×480. Against a reference decode of the disc,
+  the worker's output had an audio-video sync error of −8.6 ms.
+
+The workers that wrote the backend reported their own focused runs: 351 and 26
+tests for title binding, 69 for the session API and store, and 36 plus 30 for
+the worker job. The lead did not rerun those sets separately.
+
+Remaining work:
+
+1. **Timeline offset.** In the worker's output both streams sit about 0.56 s late
+   against the disc timeline at chapter 17, so playback from a chapter start shows
+   about half a second of the previous chapter.
+2. **Published FFmpeg image.** The worker's gate does not check the disc capability
+   list. Publish the FFmpeg image with disc inputs, update its pinned digest, then
+   gate the worker on the disc list.
+3. **Menu behaviour.** Return to the menu from the viewer's real position,
+   end-of-title post commands, timed stills, the action-colour flash on activation,
+   and applying the menu's audio and subtitle choice to playback. The runtime
+   reports the choice, but playback ignores it.
+4. **Sessions.** Two players of one member share one open session. Menu responses
+   come from polling. Startup to the first menu frame waits for each
+   presentation's encode.
+5. **HDMV and BD-J menus.** The runtime handles DVD only; Blu-ray menus stay in
+   scope.
+6. **Coverage the time-boxed workers deferred.** Lease-expiry and concurrent-claim
+   edge cases, malformed runtime messages, runner scheduling, file range requests,
+   and an integration run of the worker job with the real store and runtime. The
+   test environment aliases the disc title lookup to an in-memory double.
+7. **Live updates.** The capture manifest excludes `library_disc_backups`,
+   `video_disc_titles` and `disc_menu_sessions`. A backup's presence change
+   reaches Movie Details on its next read.
+8. **Disc 2.** One title failed its probe and is unplayable.
+9. **Copy playback from the start.** On the persistent instance, copy delivery
+   from position 0 never reaches `ready` when the audio track starts 0.261 s after
+   the video. The coverage check requires both tracks at the cursor, and the lead
+   throttle then pauses FFmpeg. A worker is fixing the shared coverage check.
+   Copy jobs also spend about 70 s hashing a 3 GB source before FFmpeg starts.
+
+The commit messages on this work overstated verification three times; the
+[record](docs/model-behavior/2026-12-01-unverified-claims-in-commit-messages.md)
+lists them and their corrections.
 
 ### Disc playback checkpoint (2026-12-01)
 
