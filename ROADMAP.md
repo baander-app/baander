@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `a3af85f8d` carries the commits below on top of the
+Master `29a83b3c8` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -57,6 +57,9 @@ separate work.
 | `310a66309` | A start waits once for all its tiers; the web player retries a start that gets no answer for up to 90 s and falls back to Auto when a chosen quality is unavailable. |
 | `e699f2f9f` | libsvtav1 encodes with VBR and `maxsection-pct=150`; Quick Sync uses the look-ahead options FFmpeg 8.1 has; encoder options are checked against the image's FFmpeg. |
 | `a3af85f8d` | The disc menu runtimes keep every cell chunk within 1 MiB. |
+| `24368f4e4` | Software encoders qualify by the same round trip as hardware encoders; every call site passes each encoder's own rate control; the declared AV1 level follows Annex A. |
+| `0e2425cd0` | An unanswered lease reply is retried inside the confirmed window instead of revoking; wider lease and heartbeat windows; the updater retries an unconfirmed retirement up to 3 times. |
+| `29a83b3c8` | A prepared Play seeks as soon as its start answers; a resumed encode starts in the cursor's segment; the first ready waits for a 6 s runway. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -99,54 +102,63 @@ Later the same night: the preview refreshed to `99c1e9c3c` played *Kampen* (13.0
 to first picture) and Harry Potter twice (21.3 s and 20.6 s) through the confine
 launcher, all passing. GitHub's `Public website` workflow passed on `e236837ca`, its
 first pass since 2026-11-28; every full `CI` run was cancelled by the next push.
-From about 20:47 to 23:05 the owner's persistent instance was down: at load 31–40,
-mostly the lead's parallel workers, the media workers' peer heartbeat went stale
-past its 2 s limit and their lease lapsed, the workers exited with restart policy
-`no`, and the updater then required explicit recovery. The lead checked that no
-migration lay between the last ready revision (`d4263b4ec`) and the target
-(`7c2f7d62d`), ran `make dev-recover`, and the instance became ready again,
-updating to `589813b2a` by 23:11.
+From about 20:47 to 23:05 the owner's persistent instance was down. A worker traced
+it on 2026-12-03: the updater retired the workers while activating `7c2f7d62d`, the
+retirement's `recover` ended `operation_unconfirmed` (the cause was not recorded;
+probably a 10 s Docker command deadline at load 31–40), and the updater blocked
+until an explicit recovery. The preview's workers exited at 20:34 for a different
+reason: a lease reply that got no answer revoked their authority for good. The
+lead checked that no migration lay between the last ready revision (`d4263b4ec`)
+and the target (`7c2f7d62d`), ran `make dev-recover`, and the instance became ready
+again, updating to `589813b2a` by 23:11. `0e2425cd0` fixes both paths.
+
+On the preview refreshed to `29a83b3c8` (00:40 CET), Harry Potter reached first
+picture 10.7 s and 10.0 s after load and played 12 s continuously each time, against
+21.3 s and 20.6 s on `99c1e9c3c`. *Kampen Om Næsbygaard* failed twice: "The video
+could not be converted for playback.", with the refresh signing answering 410
+`failed`. It played on `99c1e9c3c`, so a commit between the two broke it; a worker
+is tracing it.
 
 Remaining work:
 
-1. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
-   4K, the faster menu, the signing retry, and the commits after `99c1e9c3c`.
-2. **Worker resilience.** A CPU stall longer than the 2 s heartbeat limit stops a
-   worker deployment for good until someone runs a recovery; this took the
-   persistent instance and the preview down. A fix is in progress.
-3. **Play-to-picture.** A resumed DVD title took about 21 s: an encode from the
-   start before the seek (1.5–2.5 s), a restarted encode from 18 s before the
-   resume point (8.8 s) and a 6 s client buffer (7.4–8.3 s). Work to cut it is in
-   progress. *Kampen* took 9.9 s and 13.0 s.
-4. **CI on master.** GitHub has not completed a `CI` run since the repairs, because
+1. **Copy playback regression.** *Kampen* (an H.264 file) does not play on
+   `29a83b3c8` (above). The persistent instance runs that revision.
+2. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
+   4K and the signing retry.
+3. **CI on master.** GitHub has not completed a `CI` run since the repairs, because
    each push cancels the previous run; a verdict needs hours without pushes. The
    PID 1 drain drill has never passed on GitHub, and the web runtime's PostgreSQL
    alert check failed once locally at load 20. `bluray_fixture_check.py` in
    `packages/baander-disc-runtime/tests` is Python outside the scanned roots.
-5. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
-   parameter sets that differ from the stream's; qualification now rejects it, so
-   this host encodes `h264_vaapi` and offers no tier above 4K. DVD closed captions
-   make `hevc_vaapi` run at about 0.15× real time; turning off the A/53 caption SEI
-   would drop captions from HEVC output and needs the owner. Software encoders
-   still qualify without a round trip, `FFmpegAdapter::encodeSegment` and the
-   `debug:hw-transcode` sample commands still pass `-maxrate` to libsvtav1, and the
-   declared AV1 codec string is always level 3.1; a fix is in progress. Quick Sync
-   and NVENC have not run on real hardware.
-6. **Closed browsers.** A page that closes without a close report stays the
+4. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
+   parameter sets that differ from the stream's; qualification rejects it, so this
+   host encodes `h264_vaapi` and offers no tier above 4K. DVD closed captions make
+   `hevc_vaapi` run at about 0.15× real time; turning off the A/53 caption SEI would
+   drop captions from HEVC output and needs the owner. Quick Sync and NVENC have not
+   run on real hardware. `SegmentEncoder::encodeSegment` and `encodeInit`, and the
+   `FFmpegPortInterface` methods behind them, have no production caller; removing
+   them changes a port contract and needs the owner.
+5. **Play-to-picture.** A DVD resume is at about 10 s. A copy start spends about
+   2.2 s hashing the source before any media command, which the copy rule requires.
+6. **Worker resilience.** An execution unit whose observes go unanswered can admit
+   for up to 7.9 s after its last confirmed observe, and a dead peer is detected
+   after 6 s. The updater does not recover a blocked attempt across ticks, by the
+   documented rule. Not run under real load or in the qualification suites.
+7. **Closed browsers.** A page that closes without a close report stays the
    session's runner for up to 30 s, and a Play from another tab in that window
    fails after 20 s.
-7. **Blu-ray.** No real Blu-ray disc has run. Blu-ray direct stream is unchanged
+8. **Blu-ray.** No real Blu-ray disc has run. Blu-ray direct stream is unchanged
    from the evening list. The VLC HDMV browser comparison passes about half its
    runs, and less often since its probe moved to PHP.
-8. **Confinement limits.** A hard link inside a backup to another file on the
+9. **Confinement limits.** A hard link inside a backup to another file on the
    same filesystem stays readable, and `/proc/<pid>/cmdline` of other processes
    is readable inside the domain.
-9. **Menu startup.** The first picture still waits for one whole encode (1.5–2.4 s
-   on Disc 1); since the reorder, an intro is ready later; BD-J startup was not
-   measured.
-10. **Coverage.** The worker job test has no real-runtime case, and the scratch cap
+10. **Menu startup.** The first picture still waits for one whole encode (1.5–2.4 s
+    on Disc 1); since the reorder, an intro is ready later; BD-J startup was not
+    measured.
+11. **Coverage.** The worker job test has no real-runtime case, and the scratch cap
     ran only against the fake runtime.
-11. **Commit claims guard.** It judges a check by its latest run and cannot tell a
+12. **Commit claims guard.** It judges a check by its latest run and cannot tell a
     stale run or a different artifact.
 
 ### Trimmed Java runtime checkpoint (2026-12-02)
