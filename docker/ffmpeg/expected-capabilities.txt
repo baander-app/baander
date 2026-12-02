@@ -55,3 +55,7 @@ demuxer ogg
 demuxer wav
 demuxer aac
 demuxer aiff
+# The keyframe listing of a copied video stream sends its key packets through
+# the noise bitstream filter into the framecrc muxer.
+bsf noise
+muxer framecrc

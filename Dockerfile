@@ -471,12 +471,14 @@ RUN set -xe && \
     apt-get clean
 
 # The project FFmpeg must list every accelerator and hardware encoder the
-# application can select and resolve all of its shared objects here, where the
-# runtime libraries are installed.
+# application can select, and the DVD and Blu-ray title inputs, and resolve all
+# of its shared objects here, where the runtime libraries are installed.
 COPY scripts/ffmpeg-capability-gate.sh /usr/local/bin/ffmpeg-capability-gate
 COPY docker/ffmpeg/expected-capabilities.txt /opt/baander/ffmpeg-expected-capabilities.txt
+COPY docker/ffmpeg/disc/expected-capabilities.txt /opt/baander/ffmpeg-disc-capabilities.txt
 RUN chmod +x /usr/local/bin/ffmpeg-capability-gate && \
-    ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-expected-capabilities.txt
+    ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-expected-capabilities.txt && \
+    ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-disc-capabilities.txt
 
 # Copy compiled PHP extensions (entire directory tree)
 COPY --from=builder-disc-probe /opt/baander/bin/baander-disc-probe /opt/baander/bin/baander-disc-menu /usr/bin/
