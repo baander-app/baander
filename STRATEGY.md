@@ -1,6 +1,6 @@
 # Baander Product Strategy
 
-> Self-hosted media server. Music first, expanding to movies, TV, ebooks, comics, concerts.
+> Self-hosted media server. Music and movies first, with TV and disc backups; expanding to ebooks, comics, concerts.
 > Own your library. Beautiful UX. Open source.
 
 ---
@@ -68,53 +68,35 @@ The music vertical is substantially complete end-to-end. This is not alpha-quali
 | **Design language** | `ui/DESIGN.md` — 255 lines covering layout, typography, color, motion, components, anti-patterns | Authoritative. When in doubt, the doc wins. Reference era: Apple 2010–2020. |
 | **Mediator bus** | Custom event bus with devtools, store registry | Decoupled feature communication |
 | **DPoP (RFC 9449)** | Shared crypto layer — proof generation, key pair management, IndexedDB auth storage | Security-grade auth |
-| **Advanced player package** | `baander-player` — DASH, HLS, ABR, SegmentScheduler, ImmersiveRenderer (WebXR), PartySyncBus | Not wired in yet (web uses simpler HTMLAudioElement player). Strategic asset for video streaming. |
-| **React Native scaffold** | 115 files — mobile (tabs + mini-player), desktop (three-panel), TV (D-pad, focus management) | Active scaffold with surprising TV depth. Not "no priority" — it exists and has real layouts. |
+| **Video player** | Web video player on dash.js and hls.js, loaded on demand, with quality tiers, subtitles and the disc menu overlay | Video streams without a custom player package; the earlier `baander-player` package is gone. |
+| **React Native scaffold** | `ui/rn` — mobile, desktop and TV layouts | Out of scope with no end date (AGENTS.md). Native iOS and Android apps are planned instead. |
 
-### Non-Music Media — Aspirational
+### Video — Movies, TV and Disc Backups
 
-| Media Type | Backend | Frontend | Status |
-|------------|---------|----------|--------|
-| Movies | No context exists | Placeholder page ("Coming soon") | Not started |
-| TV Shows | No context exists | Placeholder page ("Coming soon") | Not started |
-| eBooks/Comics | No context exists | Placeholder page ("Coming soon") | Not started |
-| Concerts | No context exists | Placeholder page ("Coming soon") | Not started |
-| Podcasts | No context exists | Placeholder page ("Coming soon") | Explicitly deferred |
+Music and movies are the main browser workflows; other media categories have incomplete workflows ([README](README.md#current-status)).
 
-The frontend has a shared `MediaTypeHomePage` component designed for rapid fill-in once backend support exists. The sidebar already has navigation entries for all types. The gap is backend: each new media type needs its own bounded context with aggregates, repositories, Doctrine entities, controllers, and metadata providers.
+| Area | Backend | Frontend | Notes |
+|------|---------|----------|-------|
+| **Movies** | Catalog movie placements, Transcode video pipeline (copy and encode delivery, quality tiers, subtitles) | Movies Home, browse, Movie Details, video player | A main browser workflow |
+| **TV** | Episodic viewing (resume, Up Next across seasons), Skip Intro analysis per library | TV Home, series detail, episode playback | Workflow incomplete ([episodic viewing](ROADMAP.md#episodic-viewing), [Skip Intro](ROADMAP.md#skip-intro-for-tv-episodes)) |
+| **Disc backups** | DVD and Blu-ray ISO or folder backups as library sources, titles bound to Videos, exact DVD entry-point seeks, disc subtitles burned in, a confined runtime for the authored DVD, HDMV and BD-J menus | Disc menu overlay in Movie Details and the player | Landed 2026-12-02; open items in the [disc menu checkpoint](ROADMAP.md#disc-menu-checkpoint-2026-12-02) |
 
-## Phased Scope
+### Other Media — Aspirational
 
-### Phase 1: Ship Music (Current)
-- Polish the music vertical to dogfood-ready
-- End-to-end scan → browse → play → edit with zero friction
-- Get first external user running Baander
-- Focus: Library + Catalog + Playback reliability + UI polish
-
-### Phase 2: Add One New Media Type
-- Pick the highest-value expansion (likely Movies — largest user base after music, exercises video streaming and the advanced player package)
-- Create new bounded context, metadata providers (TMDB/IMDb), video transcoding pipeline
-- Wire `baander-player` package for adaptive streaming
-
-### Phase 3: Expand to Full Scope
-- TV Shows (builds on Movies infrastructure — series/season/episode hierarchy)
-- eBooks/Comics (different metadata model, reader UI)
-- Concerts (unique: links to music albums, live recording metadata)
-- Each type follows the same pattern: context → entities → API → frontend
-
-### Phase 4: Engagement & Social
-- Smart recommendations beyond basic content-based
-- Collaborative playlists, listening rooms
-- Activity feeds, social features beyond Party mode
+| Media Type | Status |
+|------------|--------|
+| eBooks/Comics | Placeholder page; no backend context |
+| Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
+| Podcasts | Placeholder page |
 
 ## Work Tracks & Bounded Context Mapping
 
-### Track 1: Library & Catalog
+### Track 1: Library & Metadata
 *The foundation. Everything depends on this being right.*
 
 - **Contexts:** Library, Catalog, Metadata, Filesystem
 - **Maturity:** Mature (Catalog, Metadata) / Partial (Library — tight coupling, no state object)
-- **Focus:** Fast scanning, rich metadata extraction, multi-source providers, manual editing UI
+- **Focus:** Fast scanning, rich metadata extraction, multi-source providers, manual editing UI, disc backups as library sources
 - **Risk:** Library has the heaviest cross-context coupling (Doctrine FKs to Auth, direct commands to Metadata, port calls to Catalog). Flagged for event-driven refactoring before adding new media types.
 
 ### Track 2: Playback & Streaming
@@ -122,40 +104,37 @@ The frontend has a shared `MediaTypeHomePage` component designed for rapid fill-
 
 - **Contexts:** Media, Transcode, Party, Radio
 - **Maturity:** Mature (Transcode, Party, Radio) / Partial (Media)
-- **Focus:** Audio streaming, adaptive transcoding, synchronized Party mode playback, internet radio
-- **Strategic asset:** `baander-player` package (DASH/HLS/ABR) ready for video streaming in Phase 2
+- **Focus:** Playback that starts fast and never hangs or leaks a worker, for music, movies, TV and discs: audio streaming, video copy and encode delivery with quality tiers and subtitles, disc titles and authored menus, synchronized Party mode playback, internet radio
 
-### Track 3: User & Auth
-*Multi-user from day one.*
-
-- **Contexts:** Auth, UserPreference, Session
-- **Maturity:** Mature (Auth) / Partial (UserPreference, Session)
-- **Focus:** OAuth2 + WebAuthn, per-user preferences, session management, role-based access
-
-### Track 4: Discovery & Social
+### Track 3: Discovery & Social
 *The engagement layer. Keeps people in the app.*
 
-- **Contexts:** Recommendation, Playlist, Activity, Lyrics
-- **Maturity:** Partial (all four — Lyrics most complete)
-- **Focus:** Content-based and collaborative recommendations, smart playlists, listening history, synced lyrics
+- **Contexts:** Recommendation, Playlist, Activity, Lyrics, Favorites
+- **Maturity:** Partial (Lyrics most complete)
+- **Focus:** Playlists that look and work well, content-based and collaborative recommendations, smart playlists, listening and viewing history, synced lyrics
 - **Tech debt:** Recommendation uses old positional-arg aggregate pattern. Migration to state-object pattern pending.
 
-### Track 5: Platform & Infrastructure
-*The enablers. Not visible to users, but everything depends on them.*
+### Track 4: Platform & Trust
+*Multi-user from day one, and the enablers everything depends on.*
 
-- **Contexts:** Shared, Notification, Command, Scheduler
-- **Maturity:** Utility (Shared, Command) / Partial (Notification, Scheduler)
-- **Focus:** API surface, real-time events (SSE), async command dispatch, scheduled tasks, generated API client
+- **Contexts:** Auth, UserPreference, Session, Discovery, Shared, Notification, Command, Scheduler, QoL
+- **Maturity:** Mature (Auth) / Partial (UserPreference, Session, Notification, Scheduler) / Utility (Shared, Command)
+- **Focus:** OAuth2, WebAuthn and DPoP sign-in with the security hardening behind them, per-user preferences, session and device management, API surface and generated client, real-time updates, scheduled tasks, capacity bounded by transcode slots
+
+### Track 5: Website & Docs
+*How people find, judge and run Bånder.*
+
+- **Where:** `ui/site` (the public website and feature pages), `docs-book` (operator and developer guides)
+- **Focus:** Present features truthfully, with every claim sourced from shipped code or maintained documentation, and keep the guides current with the product
 
 ## Technical Debt
 
 | Item | Context | Impact | When to address |
 |------|---------|--------|-----------------|
-| Library tight coupling | Library | Direct FKs and port calls to Auth, Metadata, Catalog. Will multiply when adding non-music media types. | Before Phase 2 |
-| Recommendation old pattern | Recommendation | Uses positional-arg constructors instead of state-object pattern. Inconsistent with codebase conventions. | Phase 1 cleanup |
+| Library tight coupling | Library | Direct FKs and port calls to Auth, Metadata, Catalog. Will multiply when adding further media types. | Before the next media type |
+| Recommendation old pattern | Recommendation | Uses positional-arg constructors instead of state-object pattern. Inconsistent with codebase conventions. | Cleanup |
 | Contexts without state objects | Media, Playlist, Activity, Notification, Library | Inconsistent with mature contexts (Auth, Catalog, Transcode, Party all use state objects). | Ongoing |
 | Published events with no consumers | Party, Playlist, Transcode, Catalog | Many domain events fire but nothing listens. Dead event infrastructure. | When consumers are needed |
-| baander-player not wired | Web frontend | Advanced player package exists but web uses simpler HTMLAudioElement. Duplication risk. | Phase 2 (video) |
 
 ## Product Principles
 
@@ -182,41 +161,37 @@ The frontend has a shared `MediaTypeHomePage` component designed for rapid fill-
 
 ## Key Metrics
 
-*No baselines measured yet. Targets below are aspirational — first external user session will establish real numbers.*
+*Targets, not readings. Playback reliability comes first.*
 
 | Metric | Target | Why it matters | How to measure |
 |--------|--------|----------------|----------------|
-| Library scan time | < 30s for 10k tracks | First impression. Slow scans = abandoned setup | Time from scan trigger to completion |
-| Search latency | < 100ms p95 | Must feel instant, like local files | PGroonga query timing |
-| Stream startup | < 200ms | Play button → audio in under 200ms | Client-side: click to `timeupdate` event |
-| Concurrent users | 20+ on modest hardware | Party mode and household use | Load test with Swoole workers |
-| Transcode queue depth | < 5 pending | Background transcoding shouldn't block playback | Queue monitoring |
-| API response time | < 50ms p99 | All interactions feel local | Nginx access log p99 |
+| Play-to-picture time | Music < 200 ms; movies, TV and disc titles < 10 s | Pressing Play must feel dependable before anything else matters | Browser checks: Play click to the player's first `playing` (`firstPlayingAfterLoadMs`); the worker's per-start timing log for the server side |
+| Failed or stalled plays | Rare enough that a household never notices | A Play that never starts, stalls or leaves a worker busy undoes every other feature | Transcode session outcomes (failed, cancelled before playing, expired) and the player's error and stall reports |
+| Search latency | < 100 ms p95 | Must feel instant, like local files | PGroonga query timing |
 
 ## Current State
 
-**Phase 1 in progress.** Music vertical is ~85% complete end-to-end.
+**Pre-release, in daily use by the developer.** Music and movies are the main browser workflows; TV and disc backups are newer and less complete. Installation builds from source, and the [README](README.md#current-status) records the verification limits.
 
-- **Backend:** 19 bounded contexts (3 mature, 12 partial, 3 utility, 1 downstream-only). All have real business logic — no empty scaffolds. 226 test files, concentrated in Auth, Transcode, Catalog, Metadata.
-- **Frontend:** 440 TypeScript/TSX files, 257 components, 40+ routes. Music catalog, player, radio, equalizer, lyrics, admin dashboard, auth, settings, library management, notifications, party mode — all functional. Non-music types are placeholders.
+- **Backend:** 22 bounded contexts under `src/`.
+- **Video:** Movies, TV episodes and DVD/Blu-ray disc backups play in the browser through copy or encode delivery; disc backups also offer their authored menus (since 2026-12-02).
 - **Desktop:** Electron wrapper is production-quality (menus, tray, deep links, keyring, security hardening).
-- **Mobile/TV:** React Native scaffold exists (115 files) with mobile, desktop, and TV layouts. Not a current priority but not abandoned.
-- **Status:** Internal dogfood for the music vertical. Not yet usable by others for non-music media.
+- **Mobile:** Native iOS and Android apps are planned. The React Native scaffold in `ui/rn` is out of scope.
+- **Status:** Internal daily use on the developer's own instance. Not yet released.
 
-## Near-Term Goals (Phase 1)
+## Near-Term Goals
 
-1. **End-to-end music flow, zero friction** — scan → browse → play → edit → search → radio → lyrics → party. One complete polished journey.
-2. **Metadata editing UI** — inline and bulk editing for albums, tracks. The "fantastic UI for editing" you called out as a differentiator.
-3. **Playback reliability** — gapless audio, proper seeking, correct stream handoff, queue persistence across sessions.
-4. **First external user** — get someone outside the project running Baander for their music library.
-5. **Library coupling refactor** — decouple Library from Auth/Metadata/Catalog before Phase 2 adds new media types that need the same orchestration.
-6. **Recommendation migration** — move to state-object pattern for consistency.
+Polish music and movies for daily use. Playback reliability comes first.
 
-## Out of Scope (Until Phase 3+)
+1. **Playback reliability** — music, movies, TV and disc titles start fast, never hang, never leave a worker busy, and seek and resume correctly.
+2. **Great metadata** — music and movie metadata that needs no manual fixing, with excellent editing when it does.
+3. **Music plays trouble-free** — gapless, correct stream handoff, queue persistence across sessions.
+4. **Playlists look and work well.**
+5. **TV and episodes** — the TV workflow at movie quality: episodic viewing, Skip Intro, next episode.
+6. **Disc experience** — DVD and Blu-ray menus, chapters, subtitles and audio choices that feel like the real disc.
 
-- Movies, TV Shows, eBooks, Comics, Concerts (Phase 2+)
-- Mobile apps (RN scaffold exists but not a priority until web is solid)
-- Social features beyond Party mode
-- Podcasts
+## Out of Scope
+
+- The React Native app in `ui/rn` and Essentia: no plans, fixes, CI jobs or gates, with no end date (native iOS and Android apps are planned instead)
 - User-generated content / upload flows
 - Federation between Baander instances
