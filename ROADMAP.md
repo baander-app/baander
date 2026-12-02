@@ -27,6 +27,102 @@ inventory contained no VLC or libVLC packages. The Baander developer reviews
 menu artwork, highlights and navigation in the browser preview before release.
 [Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
 
+### Trimmed Java runtime checkpoint (2026-12-02)
+
+The worker image no longer installs Debian's JRE for BD-J menus. It carries a
+Java 21 runtime linked from the seven modules libbluray's classes need, and a
+BD-J session that shows nothing now leaves the runtime's error output in the
+worker log. The remaining work of the evening checkpoint below still stands,
+apart from its Java layer item.
+[Plan](docs/plans/2026-12-02-1850-build-trimmed-bdj-java-runtime-plan.md) ·
+[Menu runtime](packages/baander-disc-runtime/README.md) ·
+[Notices](THIRD_PARTY.md)
+
+| Commit | Change |
+| --- | --- |
+| `24edc6cc4` | A `builder-java-runtime` stage links `java.base`, `java.desktop`, `java.rmi` and `java.xml` with `jlink`. The worker copies the runtime to `/opt/baander/java` with libbluray's two Java archives and installs `libxi6`, `libxtst6`, `libasound2t64` and `libgif7`. `scripts/java-runtime-gate.sh` gates both stages. The menu runtime's Java home moves there and loses its `/etc/java-21-openjdk` read grant. |
+| `057923f75` | `DiscMenuExecutor` logs one warning with the runtime's error output when a run of a BD-J disc ends without a failure and without a presentation, an overlay or a title. |
+| `9e25412ba` | `THIRD_PARTY.md` names the linked runtime and its notice paths. |
+| `bb26e8b5c` | Review fixes: the Makefile takes an optional `BLURAY_JAVA_HOME` for a BD-J check outside the worker image, and the gate names each unresolved module when the JVM resolves none. |
+
+The lead ran these checks on worker images built with
+`php scripts/build-application.php --target worker`. Each line names the commit
+whose tree its image was built from. The branch was rebased onto `b6a5264d1`
+before its last build. Lines that name `24edc6cc4` or `9e25412ba` ran on that
+commit's tree before the rebase, which changed no file these commits touch.
+
+- Gates. The link-stage gate reported 5 referenced modules linked and
+  resolved (first build of the stage). The gate in the image reported 23 shared
+  objects resolved and archives matching libbluray 1.3.4 (`bb26e8b5c`).
+- `tests/bluray_fixture_check.py` passed HDMV, pop-up and BD-J from folders and
+  images (`bb26e8b5c`, and before it `9e25412ba` and `24edc6cc4`). It ran in a
+  throwaway image derived from the worker image, as www-data, read-only, without
+  network or capabilities, with a fixture binary compiled from the same source.
+  The same drive passed on the worker image of `27e663cf7` with Debian's runtime
+  and that commit's source.
+- The packaged inventory exited 0 with integrity passed (`9e25412ba`). The image
+  holds 627 Debian packages, none of them an OpenJDK package or `libbluray-bdj`.
+  Of 5,359 review gaps, 83 are files under `/opt/baander/java` and 2 are
+  libbluray's archives: the linked runtime carries no build evidence.
+- Sizes (`24edc6cc4`). The worker stage's layers come to 61.7 MB in the image
+  history, against 257 MB before. Saved as layers they are 58.5 MiB against
+  241.7 MiB uncompressed and 36.3 MiB against 79.5 MiB gzip-compressed.
+- Start-up (`24edc6cc4`). The first BD-J overlay arrived after a median 0.596 s
+  and 0.561 s (five runs, two rounds) on the linked runtime, and 0.617 s and
+  0.563 s on Debian's.
+- Module compression, the runtime alone: 54.3 MiB on disk and 33.6 MiB
+  gzip-compressed at `zip-9`, which the image uses; 83.8 MiB and 27.1 MiB with
+  an uncompressed module image.
+- Negative controls. In a throwaway container with the same JDK, the gate named
+  `java.rmi` for a runtime linked without it. The fixture drive still passed on
+  that runtime, because the fixture's Xlet never uses the module. A runtime
+  without `libawt_xawt.so` sent `ready` and nothing else, with the
+  `UnsatisfiedLinkError` in its error output.
+- `scripts/test-worker-production-container.sh` exited 0 (`24edc6cc4`). The new
+  probe conditions threw on the worker image of `27e663cf7`.
+- Tests: `packages/baander-images/tests` 96 tests, 396 assertions;
+  `WorkerDrillTest` 16 tests, 71 assertions; the DiscMenu unit tests on host
+  PHP 8.5.12, 98 tests, 368 assertions. PHPStan reported no errors through
+  `make phpstan` on the three DiscMenu files and with `phpstan-tooling.neon` on
+  the two tooling files. The import check found 0 of 3 files to fix and the
+  tooling format check 0 of 2.
+- Code review ran on the branch in its single-reviewer form and found two
+  defects, both fixed in `bb26e8b5c`. In a throwaway container with the build
+  packages and a linked runtime at another path, `make check` with
+  `BLURAY_FIXTURES` and `BLURAY_JAVA_HOME` exited 0; without `BLURAY_JAVA_HOME`
+  it failed at the BD-J drive.
+- The link stage took 12.2 s for its packages and 7.3 s to link and gate,
+  uncached, on the development host.
+
+Workers reported, not rerun by the lead: the first two new DiscMenu tests
+failing before the implementation, and mutation runs for the other three.
+
+After the rebase the lead reran the image build, the gate in the image, the
+fixture drive, the DiscMenu unit tests (98 tests, 369 assertions) and
+`ApplicationBuildContractTest` (15 tests, 89 assertions), and nothing else. Not
+run at all: the full tooling suite and `make ci`. No PHP process has read a
+silent BD-J run from a real runtime. No real BD-J disc has run.
+
+Open after this checkpoint:
+
+1. **Two tooling tests fail on files this work does not touch.**
+   `BuildInputsTest` reports the unpinned image in
+   `tests/Fixtures/DiscMenus/browser/Dockerfile`, and `PythonBoundaryTest`
+   reports eleven Python fixture files. Both sets were identical in `27e663cf7`.
+2. **BD-J runs in no image build and no CI job.** The fixtures are untracked and
+   need a host toolchain. The module gate is the only automated check on the
+   runtime's contents.
+3. **The linked runtime, the disc binaries and the project FFmpeg carry no build
+   evidence.** Binding the runtime needs an evidence step that runs in the
+   worker stage.
+4. **libbluray is 1.3.4 from December 2022.** A worker compared upstream's later
+   fixes with that source and reported 30 of 31 security-relevant fixes as
+   missing, 25 of them in code the menu runtime reaches; the lead has not
+   verified the report. Debian has patched none. A newer libbluray is also the
+   precondition for any Java version after 21: the JDK removed the Security
+   Manager call libbluray's start-up needs from Java 24 on.
+5. **BD-J text falls back on font packages that no Dockerfile line declares.**
+
 ### Disc playback checkpoint (2026-12-02, evening)
 
 Master `f924df915` applies the code review of the disc work and adds the
@@ -100,8 +196,8 @@ Remaining work:
    quality, the 5-minute session after close and Blu-ray pop-ups are verified by
    tests only. A playback of Harry Potter stalled once at 0:29 while builds held
    the host's load at 31–37; it has not been retested at normal load.
-2. **Blu-ray.** No real Blu-ray disc has run, and BD-J ships with the full Java
-   runtime (257 MB layer) until the trim lands.
+2. **Blu-ray.** No real Blu-ray disc has run. The Java layer is trimmed: see
+   the trimmed Java runtime checkpoint above.
 3. **Blu-ray direct stream.** Disc titles are always encoded. A Blu-ray title
    usually carries H.264 video that a copy presentation could pass through; the
    copy path refuses disc titles in `CopyPresentationService`,
