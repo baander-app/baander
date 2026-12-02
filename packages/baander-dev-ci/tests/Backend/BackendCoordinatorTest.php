@@ -345,6 +345,19 @@ final class BackendCoordinatorTest extends TestCase
         );
     }
 
+    /** @return list<string> lanes in the order their test runner started */
+    private function startedLanes(): array
+    {
+        $lanes = [];
+        foreach ($this->commands() as $arguments) {
+            $runner = array_search('scripts/backend-test-runner.php', $arguments, true);
+            if ($runner !== false && ($arguments[$runner + 1] ?? null) === 'run') {
+                $lanes[] = $arguments[$runner + 3];
+            }
+        }
+        return $lanes;
+    }
+
     /** @return iterable<string,array{string,int}> */
     public static function outcomes(): iterable
     {
@@ -450,6 +463,83 @@ final class BackendCoordinatorTest extends TestCase
         }
         $resources = json_decode(file_get_contents($run . '/resources.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertContains('anonymous-fixture-volume', $resources['volumes']);
+    }
+
+    public function testLaneLogsKeepParaTestProgress(): void
+    {
+        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $this->fakeEnvironment(services: true), processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        $discovery = array_find($this->commands(), static fn(array $arguments): bool => in_array('discover', $arguments, true));
+        self::assertIsArray($discovery);
+        self::assertNotContains('--no-progress', $discovery);
+    }
+
+    public function testServiceLanesRunBesideTheOrdinaryLane(): void
+    {
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BACKEND_LANE_RENDEZVOUS' => '1']);
+        // Three lanes and two fake stacks take about 80 seconds, close to the 120-second bound
+        // the other command tests share.
+        $executor = new EngineExecutor(ExecutionContext::bounded(300, getenv()));
+        try {
+            $result = $executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        } finally {
+            $executor->close();
+        }
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame(['stack-1', 'stack-2', 'ordinary'], $this->startedLanes());
+        $run = glob($this->directory . '/artifacts/*')[0];
+        foreach (['ordinary', 'stack-1', 'stack-2'] as $lane) {
+            self::assertFileExists($run . '/run/' . $lane . '.result.json');
+        }
+    }
+
+    public function testOneWorkerStartsTheServiceLaneAfterTheOrdinaryLaneFinishes(): void
+    {
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BACKEND_SERVICES' => 'mixed', 'BAANDER_TEST_PROCESSES' => '1']);
+        $result = $this->executor->run(new ProcessSpec([PHP_BINARY, dirname(__DIR__, 4) . '/scripts/test-backend-container.php'], environment: $environment, processGroup: true, replaceEnvironment: true), new CompletionPolicy(null));
+        self::assertSame(0, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertSame(['ordinary', 'stack-1'], $this->startedLanes());
+    }
+
+    public function testDefaultDatabaseImageIsBuiltFromTheCheckout(): void
+    {
+        $environment = $this->fakeEnvironment(services: true);
+        $root = dirname(__DIR__, 4);
+        $configuration = ToolingConfiguration::resolve([], $environment);
+        $default = $configuration->images->role('postgres')->reference;
+        $runtime = new Runtime($this->directory, 60, $root, $environment, $configuration);
+        try {
+            $runtime->connect();
+            $project = $runtime->startServices('stack-1');
+            $image = 'sha256:' . str_repeat('b', 64);
+            self::assertSame($image, $runtime->projectEnvironments[$project]['BAANDER_TEST_POSTGRES_IMAGE']);
+            $build = array_find($this->commands(), static fn(array $arguments): bool => in_array('build', $arguments, true));
+            self::assertIsArray($build);
+            self::assertContains($root . '/docker/postgres/Dockerfile', $build);
+            self::assertSame($root . '/docker', $build[array_key_last($build)]);
+            $tag = $build[array_search('--tag', $build, true) + 1];
+            self::assertMatchesRegularExpression('~^' . preg_quote(preg_replace('~:[^:/]+$~', '', $default), '~') . ':build-[0-9a-f]{12}$~D', $tag);
+            self::assertNotSame($default, $tag);
+        } finally {
+            $runtime->cleanup();
+            $runtime->close();
+        }
+    }
+
+    public function testSelectedDatabaseImageIsUsedWithoutABuild(): void
+    {
+        $environment = array_replace($this->fakeEnvironment(services: true), ['BAANDER_TEST_POSTGRES_IMAGE' => 'registry.baander.app/database:selected']);
+        $runtime = new Runtime($this->directory, 60, dirname(__DIR__, 4), $environment, ToolingConfiguration::resolve([], $environment));
+        try {
+            $runtime->connect();
+            $project = $runtime->startServices('stack-1');
+            self::assertSame('sha256:' . str_repeat('a', 64), $runtime->projectEnvironments[$project]['BAANDER_TEST_POSTGRES_IMAGE']);
+            self::assertFalse(array_any($this->commands(), static fn(array $arguments): bool => in_array('build', $arguments, true)));
+            self::assertTrue(array_any($this->commands(), static fn(array $arguments): bool => in_array('registry.baander.app/database:selected', $arguments, true)));
+        } finally {
+            $runtime->cleanup();
+            $runtime->close();
+        }
     }
 
     public function testFailedInventoryRetainsOwnedProjectsAndWritesFailedTiming(): void

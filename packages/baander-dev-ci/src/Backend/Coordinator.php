@@ -113,7 +113,7 @@ final class Coordinator
             $runtime->connect();
             $runtime->prepareArchive();
             $discovery = $runtime->createApp('discovery');
-            $runtime->helper($discovery, ['discover', Runtime::RUN_DIRECTORY, '--no-progress', '--colors=never',
+            $runtime->helper($discovery, ['discover', Runtime::RUN_DIRECTORY, '--colors=never',
                 '--display-all-issues', '--fail-on-phpunit-notice', '--fail-on-skipped', ...$arguments], $artifacts . '/discovery.log');
             $run = $artifacts . '/run';
             mkdir($run, 0700);
@@ -134,16 +134,29 @@ final class Coordinator
                 count($lanes),
                 $workers,
             );
+            // Each service lane joins $pending as soon as it starts, so the finally block can
+            // cancel it if a later start fails.
+            $startServices = static function () use ($lanes, $runtime, $run, $selected, &$pending): void {
+                foreach ($lanes as $lane => $spec) {
+                    if ($spec['services']) {
+                        $pending[] = $runtime->startLane($lane, $spec, $run, $selected['coverage']);
+                    }
+                }
+            };
+            // The database lanes are the longest, so they start first and run beside the
+            // ordinary and native lanes. One worker, the diagnostic setting, stays sequential.
+            $overlap = $workers > 1;
+            if ($overlap) {
+                $startServices();
+            }
             $statuses = [];
             foreach (['ordinary', 'native'] as $lane) {
                 if (isset($lanes[$lane])) {
                     $statuses[] = $runtime->finishLane($runtime->startLane($lane, $lanes[$lane], $run, $selected['coverage']));
                 }
             }
-            foreach ($lanes as $lane => $spec) {
-                if ($spec['services']) {
-                    $pending[] = $runtime->startLane($lane, $spec, $run, $selected['coverage']);
-                }
+            if (!$overlap) {
+                $startServices();
             }
             while ($pending !== []) {
                 $lane = array_shift($pending);

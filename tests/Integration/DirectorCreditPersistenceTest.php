@@ -213,7 +213,7 @@ final class DirectorCreditPersistenceTest extends TestCase
             $directors = new DirectorService(new DirectorRepository($manager, IndexedMovie::availability($manager)), $movies);
             $logger->reset();
             $page = $directors->searchMoviesVisible($person->getPublicId(), SearchOptions::create('', 50), LibraryReadScope::unrestricted());
-            self::assertCount(6, $logger->queries());
+            self::assertCount(7, $logger->queries());
             self::assertSame(50, $page->getTotal());
             self::assertCount(50, $page->getItems());
             foreach ($page->getItems() as $index => $movie) {

@@ -137,6 +137,12 @@ abstract class TestCase extends WebTestCase
         return $this->client->getResponse();
     }
 
+    protected function assertNoContentResponse(Response $response): void
+    {
+        $this->assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), $response->getContent());
+        $this->assertSame('', $response->getContent());
+    }
+
     /** @return array<array-key, mixed> */
     protected function assertJsonResponse(Response $response, int $expectedStatus, ?string $expectedKey = null): array
     {

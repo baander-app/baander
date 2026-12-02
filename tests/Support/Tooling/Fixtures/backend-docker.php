@@ -66,7 +66,7 @@ if ($command === 'context' && ($arguments[1] ?? '') === 'inspect') {
 }
 if ($command === 'image' && ($arguments[1] ?? '') === 'inspect') {
     if (in_array('--format', $arguments, true)) {
-        echo 'sha256:' . str_repeat('a', 64);
+        echo 'sha256:' . str_repeat(str_contains($arguments[array_key_last($arguments)], ':build-') ? 'b' : 'a', 64);
         exit(0);
     }
     $layout = ['version' => 1, 'root' => getenv('BACKEND_APP_HOME') ?: '/var/www/html'];
@@ -171,8 +171,9 @@ if ($command === 'exec') {
     $run = $directory . '/containers/' . $app . '/tmp/baander-run';
     if ($mode === 'discover') {
         $files = ['tests/Unit/FixtureTest.php' => ['FixtureTest::testWorks']];
-        if (getenv('BACKEND_SERVICES') === '1') {
+        if (in_array(getenv('BACKEND_SERVICES'), ['1', 'mixed'], true)) {
             $files = [
+                ...(getenv('BACKEND_SERVICES') === 'mixed' ? $files : []),
                 'tests/Functional/FirstTest.php' => ['FirstTest::testWorks'],
                 'tests/Integration/SecondTest.php' => ['SecondTest::testWorks'],
             ];
@@ -183,6 +184,21 @@ if ($command === 'exec') {
         );
     } elseif ($mode === 'run') {
         $lane = $arguments[$position + 3];
+        // An ordinary lane and a service lane each wait until the other has started, so they
+        // finish only when the coordinator runs them at the same time.
+        if (getenv('BACKEND_LANE_RENDEZVOUS') === '1' && ($lane === 'ordinary' || str_starts_with($lane, 'stack-'))) {
+            touch($directory . '/started-' . $lane);
+            $partner = $lane === 'ordinary' ? 'stack-*' : 'ordinary';
+            $started = static fn(): bool => (glob($directory . '/started-' . $partner) ?: []) !== [];
+            $deadline = microtime(true) + 60;
+            while (!$started() && microtime(true) < $deadline) {
+                usleep(100_000);
+            }
+            if (!$started()) {
+                fwrite(STDERR, $lane . ' lane never ran beside ' . $partner);
+                exit(9);
+            }
+        }
         file_put_contents(
             $run . '/' . $lane . '.result.json',
             json_encode(['status' => 0, 'identities' => ['FixtureTest::testWorks']], JSON_THROW_ON_ERROR),

@@ -97,8 +97,9 @@ bash scripts/test-backend-container.sh --coverage-text=coverage/report.txt --cov
 
 It requires the host tooling baseline above, Docker and the Docker Compose plugin.
 `BAANDER_TEST_PROCESSES` defaults to `2` and accepts integers from `1` through
-`8`; `1` is the diagnostic setting. `BAANDER_TEST_TIMEOUT` bounds the complete
-run, including setup, and defaults to `3600` seconds. After an interruption or
+`8`; `1` is the diagnostic setting and runs one lane at a time.
+`BAANDER_TEST_TIMEOUT` bounds the complete run, including setup, and defaults to
+`3600` seconds. After an interruption or
 timeout, cleanup runs under a separate shared total budget, `120` seconds by default
 (`BAANDER_CLEANUP_TIMEOUT`). Ownership receipts that cleanup could not resolve stay
 in the run artifacts; keep them and their saved transport material to clean up
@@ -110,14 +111,26 @@ extension-capable database image. CI uses `BAANDER_TEST_CHECKOUT_IN_IMAGE=1`
 with its freshly built image; local runs copy the current source and installed
 dependencies into each container.
 
-Without `BAANDER_TEST_POSTGRES_IMAGE`, the runners use the local tag
-`baander-database:latest`, the default in `compose.test.yaml` and
-`packages/baander-configuration/resources/tooling-defaults.json`. Nothing rebuilds that tag
-for you: only a manual build refreshes it, so it keeps whatever
-`docker/postgres/Dockerfile` described when it was last built. On the development host
-it was a Debian 12 build with PGroonga 4.0.5 until 2026-11-16, although the
-Dockerfile had moved to Debian 13 on 2026-11-03. After the Dockerfile changes, rebuild
-the tag, or name a current build with `BAANDER_TEST_POSTGRES_IMAGE`:
+Unless `BAANDER_TEST_POSTGRES_IMAGE` or the `tooling` object in `dev.local.json` selects
+a database image, the backend coordinator (`make phpunit`, `make ci`) and the stack
+isolation probe build the database image from the checkout's
+`docker/postgres/Dockerfile` before the first service stack starts. The stacks use that
+build's image ID. Compose resolves only tagged images, so the runner tags the build
+`baander-database:build-` followed by 12 hex digits of a SHA-256 digest over
+`docker/postgres/`. Checkouts with different database sources get different tags, and
+the default tag, which the other runners read, stays where it was. When those sources
+have not changed, the build comes from Docker's cache in a few seconds and keeps its
+image ID. A cold build downloads packages, so it needs network access, and its time
+counts against `BAANDER_TEST_TIMEOUT`.
+
+The other runners use the local tag `baander-database:latest`, the default in
+`compose.test.yaml` and `packages/baander-configuration/resources/tooling-defaults.json`.
+Nothing rebuilds that tag for them: only a manual build refreshes it, so it keeps
+whatever `docker/postgres/Dockerfile` described when it was last built, and a host may
+not have it at all. On the development host it was a Debian 12 build with PGroonga 4.0.5
+until 2026-11-16, although the Dockerfile had moved to Debian 13 on 2026-11-03, and on
+2026-12-02 the tag was missing. After the Dockerfile changes, rebuild the tag, or name a
+current build with `BAANDER_TEST_POSTGRES_IMAGE`:
 
 ```bash
 docker build --file docker/postgres/Dockerfile --tag baander-database:latest docker/
@@ -128,7 +141,7 @@ message that names 4.1.0. CI does not use the local tag; it pulls
 `baander-postgres:latest`, which the "Build PostgreSQL Image" workflow publishes on a
 `master` push that changes `docker/postgres/`.
 
-The coordinator discovers the selection once, then runs three phases:
+The coordinator discovers the selection once and splits it into three kinds of lane:
 
 1. Ordinary unit and rule tests run in ParaTest workers that are recycled after 25 files.
 2. The native manifest, `scripts/backend-native-tests.json`, lists Swoole, fork,
@@ -139,6 +152,11 @@ The coordinator discovers the selection once, then runs three phases:
    number of independent app/PostgreSQL/Redis stacks declared in `compose.test.yaml`.
    Each stack uses a unique disposable Compose project and runs one worker with a
    fresh process for every file.
+
+The database lanes take the longest. With two or more workers, the coordinator starts
+them first, then runs the ordinary lane and the native lane one after the other while
+the database lanes continue. With one worker, the lanes run one at a time in the order
+listed above.
 
 Scheduling stays at class/file level; the coordinator does not use ParaTest's
 method-level `--functional` mode.
@@ -163,8 +181,11 @@ bootstraps are rejected.
 
 Logs, manifests, JUnit and serialized coverage remain under the printed
 `var/test-runs/<run>/` directory, including failed runs. Set
-`BAANDER_TEST_ARTIFACTS` to choose a different parent directory. Containers,
-networks and volumes are removed on completion, timeout or interruption, and
+`BAANDER_TEST_ARTIFACTS` to choose a different parent directory. ParaTest adds
+its progress marks to the lane log (`<lane>.log`) as each test file finishes: a
+slow lane's log keeps growing, while a stalled lane's log stops. The lane's JUnit
+report appears only when the lane completes. Containers, networks and volumes are
+removed on completion, timeout or interruption, and
 cleanup failure fails the run. Service stacks use bounded
 `docker compose down --volumes --remove-orphans` after collecting diagnostics.
 Final coverage is published only after identity and artifact checks; merging

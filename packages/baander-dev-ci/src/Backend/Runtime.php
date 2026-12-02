@@ -19,6 +19,9 @@ use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Process\Execution\ProcessSpec;
 use Baander\Process\Execution\RunningProcess;
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 use RuntimeException;
 use Throwable;
 
@@ -296,9 +299,8 @@ class Runtime
     public function startServices(string $lane, bool $coverage = false, bool $privileged = true): string
     {
         $this->checkpoint();
-        foreach (['postgres', 'fixtureRedis'] as $role) {
-            $this->serviceImages[$role] ??= ($this->dockerAdapter ?? throw new RuntimeException('Docker target is not connected'))->resolveImage($this->configuration->images->role($role), false)->id;
-        }
+        $this->serviceImages['postgres'] ??= $this->databaseImage();
+        $this->serviceImages['fixtureRedis'] ??= ($this->dockerAdapter ?? throw new RuntimeException('Docker target is not connected'))->resolveImage($this->configuration->images->role('fixtureRedis'), false)->id;
         $project = $this->prefix . '-' . $lane;
         if (in_array($project, $this->projects, true)) {
             throw new RuntimeException('Compose test project already registered: ' . $project);
@@ -319,6 +321,42 @@ class Runtime
         $this->serviceContainer($project, 'postgres');
         $this->serviceContainer($project, 'redis');
         return $project;
+    }
+
+    /**
+     * Without an explicit selection the database image is built from this checkout's
+     * Dockerfile, so service stacks never start from an absent or stale local tag. The build
+     * runs from Docker's cache unless its sources changed, and the stacks use its image ID.
+     */
+    private function databaseImage(): string
+    {
+        $selection = $this->configuration->images->role('postgres');
+        if ($this->configuration->provenance['images.postgres.reference'] !== 'defaults') {
+            return ($this->dockerAdapter ?? throw new RuntimeException('Docker target is not connected'))->resolveImage($selection, false)->id;
+        }
+        $sources = $this->root . '/docker/postgres';
+        // Compose resolves only tagged images. A tag named after the sources' digest leaves the
+        // default tag alone and keeps concurrent runs of different checkouts from retagging
+        // each other's build.
+        $tag = preg_replace('~:[^:/]+$~', '', $selection->reference) . ':build-' . substr(self::sourceDigest($sources), 0, 12);
+        // Provenance attestations would give every cached rebuild a new image ID.
+        $this->docker(['build', '--provenance=false', '--tag', $tag, '--file', $sources . '/Dockerfile', dirname($sources)], $this->artifacts . '/postgres-image.log');
+        return trim($this->docker(['image', 'inspect', '--format', '{{.Id}}', $tag])->stdout);
+    }
+
+    /** SHA-256 over every file's relative path and content digest, in path order. */
+    private static function sourceDigest(string $directory): string
+    {
+        $files = [];
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+            $files[substr($file->getPathname(), strlen($directory) + 1)] = $file->getPathname();
+        }
+        ksort($files, SORT_STRING);
+        $digest = hash_init('sha256');
+        foreach ($files as $relative => $path) {
+            hash_update($digest, $relative . "\0" . hash_file('sha256', $path) . "\n");
+        }
+        return hash_final($digest);
     }
 
     /** @param list<string> $arguments */

@@ -13,7 +13,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * Functional tests for layout-preferences management.
  *
  * Covers LayoutPreferencesController:
- *   GET    /api/user/layout-preferences/          get (404 when absent)
+ *   GET    /api/user/layout-preferences/          get (204 when absent)
  *   PUT    /api/user/layout-preferences/          save (versioned)
  *   GET    /api/user/layout-preferences/history   version history
  *   POST   /api/user/layout-preferences/rollback  restore a previous version
@@ -33,13 +33,13 @@ final class LayoutPreferencesControllerTest extends TestCase
         $this->assertJsonResponse($response, 401);
     }
 
-    public function testIndexReturnsNotFoundWhenAbsent(): void
+    public function testIndexReturnsNoContentWhenAbsent(): void
     {
         $user = $this->createTestUser();
 
         $response = $this->authenticatedRequest('GET', '/api/user/layout-preferences/', $user);
 
-        $this->assertJsonResponse($response, 404);
+        $this->assertNoContentResponse($response);
     }
 
     public function testIndexReturnsSavedPreferences(): void
@@ -118,7 +118,7 @@ final class LayoutPreferencesControllerTest extends TestCase
         $user = $this->createTestUser();
         $conflict = $this->assertJsonResponse($this->savePreferences($user, $this->validPayload('expanded', 'queue'), 3), 409);
         $this->assertSame(0, $conflict['error']['details']['currentVersion']);
-        $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/user/layout-preferences/', $user), 404);
+        $this->assertNoContentResponse($this->authenticatedRequest('GET', '/api/user/layout-preferences/', $user));
     }
 
     public function testSaveRejectsStalePositiveAndFutureVersions(): void

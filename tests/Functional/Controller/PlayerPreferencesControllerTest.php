@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Functional tests for player-preferences management.
  *
  * Covers PlayerPreferencesController:
- *   GET    /api/user/player-preferences/          get (404 when absent)
+ *   GET    /api/user/player-preferences/          get (204 when absent)
  *   PUT    /api/user/player-preferences/          save (versioned)
  *   GET    /api/user/player-preferences/history   version history
  *   POST   /api/user/player-preferences/rollback  restore a previous version
@@ -33,13 +33,13 @@ final class PlayerPreferencesControllerTest extends TestCase
         $this->assertJsonResponse($response, 401);
     }
 
-    public function testIndexReturnsNotFoundWhenAbsent(): void
+    public function testIndexReturnsNoContentWhenAbsent(): void
     {
         $user = $this->createTestUser();
 
         $response = $this->authenticatedRequest('GET', '/api/user/player-preferences/', $user);
 
-        $this->assertJsonResponse($response, 404);
+        $this->assertNoContentResponse($response);
     }
 
     public function testIndexReturnsSavedPreferences(): void
@@ -118,7 +118,7 @@ final class PlayerPreferencesControllerTest extends TestCase
         $user = $this->createTestUser();
         $conflict = $this->assertJsonResponse($this->savePreferences($user, $this->validPayload(0.5), 3), 409);
         $this->assertSame(0, $conflict['error']['details']['currentVersion']);
-        $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/user/player-preferences/', $user), 404);
+        $this->assertNoContentResponse($this->authenticatedRequest('GET', '/api/user/player-preferences/', $user));
     }
 
     public function testSaveRejectsStalePositiveAndFutureVersions(): void
