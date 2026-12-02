@@ -57,10 +57,11 @@ function check(bool $condition, string $message): void
 /** @return array<string, mixed> */
 function mailpit(string $path): array
 {
-    $json = file_get_contents(MAILPIT . $path);
-    check($json !== false, 'Mailpit did not answer ' . $path);
+    // The image switches PHP's URL wrappers off, so the request goes through cURL.
+    $answer = new HttpExchange(MAILPIT . $path, ['Accept: application/json'])->complete();
+    check($answer->status() === 200, sprintf('Mailpit answered %s with status %d.', $path, $answer->status()));
 
-    return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+    return json_decode($answer->body, true, 512, JSON_THROW_ON_ERROR);
 }
 
 $mode = $argv[1] ?? '';

@@ -28,8 +28,11 @@ final class ReferencePagesTest extends TestCase
         foreach (['page', 'home', '404'] as $template) {
             file_put_contents($this->root . '/ui/site/templates/' . $template . '.php', '<?php echo $page["html"];');
         }
-        // The real page template between a head that only defines the escaper and an empty header and footer.
-        copy(dirname(__DIR__, 3) . '/ui/site/templates/reference.php', $this->root . '/ui/site/templates/reference.php');
+        // The real page template and its section navigation between a head that only defines the
+        // escaper and an empty header and footer.
+        foreach (['reference', 'section-navigation'] as $template) {
+            copy(dirname(__DIR__, 3) . '/ui/site/templates/' . $template . '.php', $this->root . '/ui/site/templates/' . $template . '.php');
+        }
         file_put_contents(
             $this->root . '/ui/site/templates/head.php',
             '<?php $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, "UTF-8"); ?><!doctype html><html lang="en"><head><title>Test</title></head><body>',
@@ -80,10 +83,15 @@ final class ReferencePagesTest extends TestCase
         self::assertNotNull($opening);
         self::assertSame('reference-opening', $opening->getAttribute('class'));
         self::assertStringContainsString('The shared vocabulary of the manual.', $opening->textContent);
-        self::assertSame(
-            ['#identity', '#playback'],
-            array_map(static fn(\DOMElement $link): string => $link->getAttribute('href'), iterator_to_array(self::query($page, '//nav[@aria-label="On this page"]//a'))),
-        );
+        // The desktop column and the narrow-screen disclosure each carry every section link.
+        $navigations = self::query($page, '//nav[@aria-label="On this page"]');
+        self::assertCount(2, $navigations);
+        foreach ($navigations as $navigation) {
+            self::assertSame(
+                ['#identity', '#playback'],
+                array_map(static fn(\DOMElement $link): string => $link->getAttribute('href'), iterator_to_array(self::query($page, './/a', $navigation))),
+            );
+        }
         self::assertSame(['public-id', 'selected-video-endpoint'], array_map(
             static fn(\DOMElement $heading): string => $heading->getAttribute('id'),
             iterator_to_array($page->getElementsByTagName('h3')),

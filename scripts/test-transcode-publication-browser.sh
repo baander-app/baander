@@ -52,7 +52,7 @@ node - "$workspace/assets/versions.json" <<'JS'
 const { readFileSync, writeFileSync } = require('node:fs')
 const dashjs = JSON.parse(readFileSync('ui/web/node_modules/dashjs/package.json')).version
 const playwright = JSON.parse(readFileSync('ui/web/node_modules/playwright-core/package.json')).version
-const declared = JSON.parse(readFileSync('ui/web/package.json')).devDependencies.dashjs
+const declared = JSON.parse(readFileSync('ui/web/package.json')).dependencies.dashjs
 if (dashjs !== declared) throw new Error(`Install the declared dash.js ${declared} dependency.`)
 writeFileSync(process.argv[2], JSON.stringify({ dashjs, playwright }))
 JS

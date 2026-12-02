@@ -14,6 +14,7 @@
 < X-Xss-Protection: 0
 < Referrer-Policy: strict-origin-when-cross-origin
 < Permissions-Policy: camera=(), microphone=(), geolocation=()
+< Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox
 < Vary: Origin
 < Server: swoole-http-server
 < Connection: keep-alive
@@ -30,6 +31,7 @@
 < X-Xss-Protection: 0
 < Referrer-Policy: strict-origin-when-cross-origin
 < Permissions-Policy: camera=(), microphone=(), geolocation=()
+< Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox
 < Vary: Origin
 < Server: swoole-http-server
 < Connection: keep-alive

@@ -628,7 +628,12 @@ final class ShutdownWorkflow
                 );
                 Runtime::require(
                     str_contains($result->stdout . $result->stderr, 'stop requested'),
-                    'swoole:server:stop did not report the stop request.',
+                    sprintf(
+                        "swoole:server:stop did not report the stop request; it exited %d after %.1f seconds with:\n%s",
+                        $result->exitCode,
+                        $result->duration,
+                        $result->stdout . $result->stderr,
+                    ),
                 );
                 echo "PASS: swoole:server:stop exited 0 once the stop was requested.\n";
             } else {

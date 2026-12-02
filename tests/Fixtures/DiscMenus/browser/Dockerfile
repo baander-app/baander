@@ -1,4 +1,4 @@
-ARG BAANDER_PROOF_BASE
+ARG BAANDER_PROOF_BASE=baander-worker:local
 
 FROM ${BAANDER_PROOF_BASE} AS runtime
 USER root

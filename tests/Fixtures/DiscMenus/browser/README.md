@@ -12,7 +12,7 @@ second-chapter marker in decoded video and the runtime's title and chapter.
 [DVD fixture](../dvd/README.md)
 
 Build the proof image from a local Debian trixie Baander release-worker image.
-Install the Web workspace dependencies and Playwright's Chromium on the host. Run
+Without `BAANDER_PROOF_BASE` the build uses `baander-worker:local`. Install the Web workspace dependencies and Playwright's Chromium on the host. Run
 the commands from the repository root with `release_worker_image` set to the local
 image tag and `disc_fixtures` set to the generated Blu-ray fixture directory.
 

@@ -8,7 +8,7 @@ return [
     'description' => "Bånder's equalizer: presets, ten bands or parametric control, compression, stereo width and crossfeed, A/B comparison and a profile for each device.",
     'headline' => 'Find your sound.',
     'lead' => [
-        "Headphones and speakers don't sound alike, so Bånder lets you keep a sound for each. Start from a preset or shape it yourself, compare two versions, and save the one you like as an account profile. Select it on another signed-in device, or assign it to an output so Bånder can restore it when you return.",
+        "Headphones and speakers sound different, so Bånder lets you keep a sound for each. Start from a preset or shape it yourself, compare two versions, and save the one you like as an account profile. Select it on another signed-in device, or assign it to an output so Bånder can restore it when you come back.",
     ],
     'hero' => [
         'picture' => 'equalizer-window',
