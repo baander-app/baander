@@ -3,10 +3,13 @@
 
 #include "protocol.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -141,6 +144,58 @@ inline std::optional<int> stillSeconds(int length)
 {
     if (length >= 0xff) return std::nullopt;
     return length > 0 ? length : 0;
+}
+
+/* DVD cell times are hh:mm:ss:ff counts with 30 frames per second for NTSC, and
+ * libdvdnav adds them up as frames of 1/30 second. An NTSC frame lasts 1001/30000
+ * second of presentation time, so an NTSC navigation time is 1.001 times shorter
+ * than the presentation time the protocol reports and accepts. PAL frames last
+ * 1/25 second in both. */
+inline std::int64_t presentationTicks(std::int64_t navigationTicks, bool ntsc)
+{
+    return ntsc ? (navigationTicks * 1001 + 500) / 1000 : navigationTicks;
+}
+
+inline std::int64_t navigationTicks(std::int64_t presentationTicks, bool ntsc)
+{
+    return ntsc ? (presentationTicks * 1000 + 500) / 1001 : presentationTicks;
+}
+
+/* How an entered cell joins the presentation being captured. */
+enum class CellJoin {
+    /* The cell continues the presentation. */
+    Append,
+    /* The presentation plays once and the cell starts the next one. */
+    Close,
+    /* The cell repeats a captured one: the cells before it play once and the
+     * rest loop. */
+    Loop,
+    /* The cell returns to the presentation that last waited, with nothing
+     * captured since: navigation waits again without emitting it twice. */
+    Settle,
+    /* The cell returns to the presentation that last waited after other cells
+     * played: those play once, and the returning presentation is captured anew so
+     * that it follows them. */
+    Replay,
+};
+
+struct CellJoinResult {
+    CellJoin join;
+    /* For Loop, the index of the repeated cell among the captured ones. */
+    std::size_t repeat = 0;
+};
+
+template <typename Key, typename SameChain>
+CellJoinResult joinCell(const std::set<Key> &settled, const std::vector<Key> &captured, const Key &key,
+                        SameChain sameChain)
+{
+    if (settled.count(key)) return {captured.empty() ? CellJoin::Settle : CellJoin::Replay};
+    const auto repeated = std::find(captured.begin(), captured.end(), key);
+    if (repeated != captured.end()) {
+        return {CellJoin::Loop, static_cast<std::size_t>(repeated - captured.begin())};
+    }
+    if (!captured.empty() && !sameChain(captured.back(), key)) return {CellJoin::Close};
+    return {CellJoin::Append};
 }
 
 struct PresentationFields {

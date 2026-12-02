@@ -99,11 +99,11 @@ spaces between words:
 
 | Command | Effect |
 | --- | --- |
-| `key up\|down\|left\|right\|enter` | Moves the highlight or activates the selected button. |
+| `key up\|down\|left\|right\|enter` | Moves the highlight or activates the selected button. A direction key that selects a button with an authored auto action also activates it. |
 | `pointer X Y`, `activate X Y` | Selects or activates the button at a coded frame pixel, for example within 720×480 for NTSC. Coordinates have one to four digits. |
 | `menu root\|title\|chapter\|audio\|subtitle` | Calls the menu. A missing root menu falls back to the title menu. |
-| `menu KIND TITLE SECONDS` | Plays title `TITLE` (1–99), places it at `SECONDS` on the title timeline, then calls the menu. An authored resume continues from there. `SECONDS` has up to six integer and nine fractional digits. |
-| `ended TITLE` | The viewer reached the end of the title the runtime reported last. The runtime places its navigation at the title's last VOBU and runs the post commands. |
+| `menu KIND TITLE SECONDS` | Plays title `TITLE` (1–99), places it at `SECONDS` of presentation time on the title timeline, then calls the menu. An authored resume continues from there. `SECONDS` has up to six integer and nine fractional digits. |
+| `ended TITLE` | The viewer reached the end of the title the runtime reported last. The runtime sends a `navigate` with reason `ended`, places its navigation at the title's last VOBU and runs the post commands. |
 | `stop` | Ends the runtime, as does the end of input. |
 
 Any other line is answered with `ignored`, as is a call to a menu the disc lacks
@@ -119,44 +119,55 @@ An `overlay` is followed by `bytes` and then `actionBytes` more.
 | `cell` | Program stream packs of one numbered navigation cell, in chunks of at most 1 MiB. |
 | `presentation` | Complete cells that play `once`, `loop` or end in a `still`, with domain, coded size and display aspect. `stillSeconds` is the authored still time of a finite still and `null` otherwise. |
 | `overlay` | Two RGBA PNGs of at most 2 MiB each: the composed subpicture with the selected button in its select colours, then with that button in its action colours. `actionBytes` is 0 when both colour sets draw the same image. The message also carries the button rectangles and the presentation they belong to. |
-| `navigate` | An activation or menu call moved the navigation. Later presentations replace the earlier ones. |
+| `navigate` | The navigation moved, for the `reason` given: `activate` for an activation, `menu` for a menu call, `ended` for an `ended` command, `still` when a finite still's time has passed. Later presentations replace the earlier ones. |
 | `title` | Navigation entered a title longer than 60 seconds. It reports the title key, chapter, title time in `seconds`, active audio and subtitle streams and their languages. |
 | `ignored`, `error`, `stopped` | A refused command, a fatal failure, or the end of navigation. |
 
 A presentation ends at a program chain change, at a cell the presentation
 already contains, or at a still. The cells before a repeated cell play once, and
-the repeated cells loop. Cells keep their own timestamps, so a consumer
-transcodes each cell separately and joins the results. Short titles, such as
-warnings and authored transitions, play inline as presentations.
+the repeated cells loop. When navigation returns to the presentation that last
+waited after other cells played, those cells play once and the runtime captures
+the returning presentation again, so that it follows them. Cells keep their own
+timestamps, so a consumer transcodes each cell separately and joins the results.
+Short titles, such as warnings and authored transitions, play inline as
+presentations.
 
 The runtime waits for input during a loop or a still. A finite still also ends
 when its authored time has passed. The runtime starts that timer when its
-navigation reaches the still, which is usually before the viewer sees it, and
-continues without a `navigate` message. Cell and program chain still times add
-up; a sum of 255 seconds or more lasts until input. A disc can leave the button
-register pointing beyond the current menu's buttons; the runtime then selects the
-first button, because libdvdnav refuses direction keys and activation from that
-state. The runtime reads the buttons of the disc's first button group, and each
+navigation reaches the still, which is usually before the viewer sees it, then
+sends a `navigate` with reason `still` and continues. Cell and program chain
+still times add up; a sum of 255 seconds or more lasts until input. A disc can
+leave the button register pointing beyond the current menu's buttons; the
+runtime then selects the first button, because libdvdnav refuses direction keys
+and activation from that state. The runtime reads the buttons of the disc's first button group, and each
 button's colour group supplies its select and action colours. Each navigation
 reads at most 160,000 blocks before it must settle.
 
-The `seconds` of a `title` message is the program chain time of the first VOBU
-the navigation entered. At a chapter start it is the sum of the earlier cells'
-authored times. libdvdnav counts an NTSC frame in those times as 1/30 second,
-while the metadata reader uses 1001/30000 second, so the runtime's chapter
-starts can be a few milliseconds earlier. After a resume, `seconds` is the time
-of the VOBU the navigation resumed at. The position form seeks with libdvdnav's
-time map, which fails past the last cell and can step beyond a cell in its last
-VOBUs, so the runtime holds the requested time at least one second before the
-program chain's end. On an NTSC feature film, resumes landed 0.1 to 0.7 seconds
-after the requested time, and a request past the end resumed 1.4 seconds before
-it.
+Times in the protocol are presentation times: positions on the timeline of the
+title's presentation timestamps. libdvdnav adds up the authored hh:mm:ss:ff cell
+times with NTSC frames of 1/30 second, while an NTSC frame lasts 1001/30000
+second. The runtime therefore multiplies NTSC navigation times by 1.001 for
+`seconds` and divides `SECONDS` by 1.001 before seeking; PAL times need no
+conversion. It takes the frame rate from the title set's video standard, which
+all cells of a program chain share. On Harry Potter Disc 1, chapter 17 starts at
+3,819.666667 seconds of navigation time and is reported at 3,823.486333
+seconds.
+
+The `seconds` of a `title` message is the time of the first VOBU the navigation
+entered. At a chapter start it is the chapter's start. After a resume, it is
+the time of the VOBU the navigation resumed at. The position form seeks with
+libdvdnav's time map, which fails past the last cell and can step beyond a cell
+in its last VOBUs, so the runtime holds the requested time at least one second
+before the program chain's end. On Disc 1, resumes landed 0.1 to 0.7 seconds
+after the requested time, and a request past the end resumed about 1.4 seconds
+before the end.
 
 The position seek and `ended` act on the program chain the title starts in,
 which is the whole title when the title has one program chain. When the post
 commands enter a further program chain of the same title, `ended` skips that
-chain to its end as well. The runtime then emits whatever the post commands lead
-to, without a `navigate` message: presentations, a `title`, or `stopped`.
+chain to its end as well. After the `navigate` with reason `ended`, the runtime
+emits whatever the post commands lead to: presentations, a `title`, or
+`stopped`.
 [Menu runtime](src/menu.cpp) ·
 [Command parsing](src/menu_protocol.h) · [Subpicture decoding](src/spu.h) ·
 [Overlay composition](src/overlay.h) · [Menu checks](tests/menu_test.cpp)

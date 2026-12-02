@@ -4,9 +4,12 @@
 
 #include <zlib.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace baander::disc;
@@ -277,6 +280,48 @@ static void reportsTheTimeOfAFiniteStill()
               "\"height\":480,\"aspect\":\"16:9\",\"cells\":[9],\"stillSeconds\":null}");
 }
 
+/* Harry Potter Disc 1 chapter 17 starts at 3,819.666667 s of navigation time, which
+ * is 3,823.486333 s of presentation time: 343,770,000 and 344,113,770 ticks. */
+static void convertsNtscNavigationTimeToPresentationTime()
+{
+    EXPECT(presentationTicks(343770000, true) == 344113770);
+    EXPECT(navigationTicks(344113770, true) == 343770000);
+    EXPECT(navigationTicks(*parseCommand("menu root 1 3903.9").ticks, true) == 3900 * TicksPerSecond);
+    EXPECT(presentationTicks(3003, true) == 3006 && navigationTicks(3003, true) == 3000);
+    EXPECT(presentationTicks(343770000, false) == 343770000 && navigationTicks(343770000, false) == 343770000);
+    for (std::int64_t ticks : {0LL, 1LL, 1499LL, 90000LL, 821880000LL}) {
+        EXPECT(navigationTicks(presentationTicks(ticks, true), true) == ticks);
+    }
+}
+
+/* Keys are program chain and cell. Cell 1 of chain 1 is the loop that waited. */
+static void joinsCellsIntoPresentations()
+{
+    using Key = std::pair<int, int>;
+    const auto sameChain = [](const Key &left, const Key &right) { return left.first == right.first; };
+    const std::set<Key> settled = {{1, 1}};
+    EXPECT(joinCell(settled, {}, Key{1, 1}, sameChain).join == CellJoin::Settle);
+    EXPECT(joinCell(settled, {{2, 1}, {2, 2}}, Key{1, 1}, sameChain).join == CellJoin::Replay);
+    const auto loop = joinCell({}, {{3, 1}, {3, 2}, {3, 3}}, Key{3, 2}, sameChain);
+    EXPECT(loop.join == CellJoin::Loop && loop.repeat == 1);
+    EXPECT(joinCell({}, {{3, 1}}, Key{4, 1}, sameChain).join == CellJoin::Close);
+    EXPECT(joinCell({}, {{3, 1}}, Key{3, 2}, sameChain).join == CellJoin::Append);
+    EXPECT(joinCell({}, {}, Key{3, 1}, sameChain).join == CellJoin::Append);
+}
+
+static void findsAutoActionButtons()
+{
+    pci_t pci{};
+    pci.hli.hl_gi.hli_ss = 1;
+    pci.hli.hl_gi.btn_ns = 2;
+    pci.hli.btnit[1].auto_action_mode = 1;
+    EXPECT(!autoActivates(pci, 1));
+    EXPECT(autoActivates(pci, 2));
+    EXPECT(!autoActivates(pci, 3) && !autoActivates(pci, 0));
+    pci.hli.hl_gi.hli_ss = 0;
+    EXPECT(!autoActivates(pci, 2));
+}
+
 int main()
 {
     decodesRunLengthFieldsAndControls();
@@ -292,6 +337,9 @@ int main()
     parsesInputCommands();
     endsOnlyThePlayingTitle();
     reportsTheTimeOfAFiniteStill();
+    convertsNtscNavigationTimeToPresentationTime();
+    joinsCellsIntoPresentations();
+    findsAutoActionButtons();
     if (failures) return EXIT_FAILURE;
     std::puts("menu checks passed");
     return EXIT_SUCCESS;

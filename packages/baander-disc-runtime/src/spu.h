@@ -214,6 +214,13 @@ inline ButtonColours buttonColours(const pci_t &pci, int button)
     return {pci.hli.btn_colit.btn_coli[group - 1][0], pci.hli.btn_colit.btn_coli[group - 1][1]};
 }
 
+/* A direction key that selects a button with an auto action also activates it
+ * inside libdvdnav. */
+inline bool autoActivates(const pci_t &pci, int button)
+{
+    return button >= 1 && button <= buttonCount(pci) && pci.hli.btnit[button - 1].auto_action_mode != 0;
+}
+
 /* Calls visit(substream, payload, length) for every private stream 1 packet in a
  * 2048-byte program stream pack. */
 template <typename Visit>

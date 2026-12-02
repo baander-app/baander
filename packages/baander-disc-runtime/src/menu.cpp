@@ -255,24 +255,33 @@ private:
             titlePending_ = true;
             return;
         }
-        if (stableCells_.count(key)) {
+        std::vector<CellKey> captured;
+        for (const auto &cell : presentation_.cells) captured.push_back(cell.key);
+        const auto sameProgramChain = [](const CellKey &left, const CellKey &right) {
+            return std::get<0>(left) == std::get<0>(right) && std::get<1>(left) == std::get<1>(right)
+                && std::get<2>(left) == std::get<2>(right);
+        };
+        const CellJoinResult join = joinCell(stableCells_, captured, key, sameProgramChain);
+        switch (join.join) {
+        case CellJoin::Settle:
             settle("loop", false);
             return;
-        }
-        const auto repeated = std::find_if(presentation_.cells.begin(), presentation_.cells.end(),
-                                           [&key](const CapturedCell &captured) { return captured.key == key; });
-        if (repeated != presentation_.cells.end()) {
+        case CellJoin::Loop: {
+            const auto repeated = presentation_.cells.begin() + static_cast<std::ptrdiff_t>(join.repeat);
             emitPresentation("once", {presentation_.cells.begin(), repeated});
             presentation_.cells.erase(presentation_.cells.begin(), repeated);
             settle("loop", true);
             return;
         }
-        const auto programChainOf = [](const CellKey &cell) {
-            return std::make_tuple(std::get<0>(cell), std::get<1>(cell), std::get<2>(cell));
-        };
-        if (!presentation_.cells.empty() && programChainOf(presentation_.cells.back().key) != programChainOf(key)) {
+        case CellJoin::Replay:
+            stableCells_.clear();
+            [[fallthrough]];
+        case CellJoin::Close:
             emitPresentation("once", presentation_.cells);
             presentation_ = {};
+            break;
+        case CellJoin::Append:
+            break;
         }
         if (presentation_.cells.empty()) {
             presentation_.domain = domain_;
@@ -343,8 +352,10 @@ private:
         sendOverlay();
     }
 
+    /* The still's time has passed: navigation continues after it. */
     void endStill()
     {
+        sendNavigate("still");
         stillDeadline_.reset();
         dvdnav_still_skip(nav_);
         phase_ = Phase::Running;
@@ -427,7 +438,8 @@ private:
         send("{\"type\":\"title\",\"titleKey\":" + jsonString("dvd:title:" + std::to_string(title))
              + ",\"title\":" + std::to_string(title) + ",\"chapter\":" + std::to_string(part)
              + ",\"seconds\":"
-             + std::to_string(static_cast<double>(dvdnav_get_current_time(nav_)) / TicksPerSecond)
+             + std::to_string(static_cast<double>(presentationTicks(dvdnav_get_current_time(nav_), ntsc()))
+                              / TicksPerSecond)
              + ",\"audio\":" + std::to_string(audio) + ",\"audioLanguage\":"
              + (audio >= 0 ? language(dvdnav_audio_stream_to_lang(nav_, static_cast<std::uint8_t>(audio))) : "null")
              + ",\"subtitle\":" + std::to_string(subtitleStream) + ",\"subtitleLanguage\":"
@@ -479,10 +491,23 @@ private:
         ending_.reset();
     }
 
-    void navigate(const char *reason)
+    void sendNavigate(const char *reason)
     {
         send(std::string("{\"type\":\"navigate\",\"reason\":") + jsonString(reason) + "}");
+    }
+
+    void navigate(const char *reason)
+    {
+        sendNavigate(reason);
         resetNavigation();
+    }
+
+    /* NTSC title sets have frames 480 or 240 lines high, PAL ones 576 or 288. */
+    bool ntsc()
+    {
+        std::uint32_t width = 0, height = 0;
+        dvdnav_get_video_resolution(nav_, &width, &height);
+        return height == 480 || height == 240;
     }
 
     void command(const std::string &line)
@@ -534,6 +559,11 @@ private:
             ignore(line);
             return;
         }
+        int32_t button = 0;
+        if (parsed.kind == Command::Kind::Key && dvdnav_get_current_highlight(nav_, &button) == DVDNAV_STATUS_OK
+            && autoActivates(*pci, button)) {
+            activates = true;
+        }
         if (activates) navigate("activate");
         else sendOverlay();
     }
@@ -576,13 +606,14 @@ private:
      * the last cell and can step beyond a cell in its last VOBUs, so the time is
      * held one second before the program chain's end. The sector search, which a
      * still refuses, covers a failed time-map seek; failing both leaves the title
-     * start. If no menu answers, navigation continues in the title. */
+     * start. If no menu answers, navigation continues in the title. Program chain
+     * and seek times are navigation times. */
     bool openPendingMenu(std::int64_t programChainTicks)
     {
         const PendingMenu pending = *pendingMenu_;
         pendingMenu_.reset();
-        const std::int64_t ticks
-            = std::min(pending.ticks, std::max<std::int64_t>(0, programChainTicks - TicksPerSecond));
+        const std::int64_t ticks = std::min(navigationTicks(pending.ticks, ntsc()),
+                                            std::max<std::int64_t>(0, programChainTicks - TicksPerSecond));
         if (ticks > 0
             && dvdnav_jump_to_sector_by_time(nav_, static_cast<std::uint64_t>(ticks), 0) != DVDNAV_STATUS_OK) {
             dvdnav_sector_search(nav_, 1, SEEK_END);
@@ -607,7 +638,7 @@ private:
             ignore(line);
             return;
         }
-        resetNavigation();
+        navigate("ended");
         ending_ = Ending{title, {programChain}, programChain};
     }
 

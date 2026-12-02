@@ -19,7 +19,10 @@ ends, its post command plays the red title, which returns to the first menu.
 RESUME resumes the title from which a menu was called, at the recorded point;
 when no title called a menu, navigation stops. TIMED STILL plays title 4, one
 second of video followed by a 3-second still, and then returns to the first
-menu. Titles 3 and 4 carry the same two audio tracks as titles 1 and 2.
+menu. Titles 3 and 4 carry the same two audio tracks as titles 1 and 2. Up from
+LONG TITLE selects a fourth button that has no area and an auto action: the
+selection itself activates it and plays the red title, which returns to the
+first menu.
 
 Install Bash, coreutils, FFmpeg with `drawtext`, ImageMagick, dvdauthor (including
 spumux), and genisoimage. Run the generator from the repository root.

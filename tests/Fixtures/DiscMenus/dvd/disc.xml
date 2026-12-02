@@ -8,6 +8,7 @@
         <button name="long">jump title 3;</button>
         <button name="resume">resume;</button>
         <button name="still">jump title 4;</button>
+        <button name="replay">jump title 1;</button>
       </pgc>
     </menus>
   </vmgm>
