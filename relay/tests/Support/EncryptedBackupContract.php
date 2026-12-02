@@ -62,6 +62,36 @@ final class EncryptedBackupContract
         return $matches[1];
     }
 
+    /**
+     * The image's curl, with its default groups, completes a TLS 1.3 handshake with a server that
+     * accepts only X25519MLKEM768. The same request restricted to X25519 has to fail, or the
+     * server accepted a classical group and the first request proved nothing.
+     */
+    private static function requireHybridKeyExchange(string $fixture, string $key, string $cert): void
+    {
+        $port = Runtime::port();
+        $server = new Process(
+            ['openssl', 's_server', '-accept', '127.0.0.1:' . $port, '-key', $key, '-cert', $cert, '-tls1_3', '-groups', 'X25519MLKEM768', '-www'],
+            $fixture . '/hybrid-server.log',
+        );
+        try {
+            $deadline = microtime(true) + 10;
+            while (($socket = @stream_socket_client('tcp://127.0.0.1:' . $port, timeout: 0.2)) === false) {
+                Runtime::requireThat($server->poll() === null, 'Hybrid-only TLS server exited: ' . file_get_contents($fixture . '/hybrid-server.log'));
+                Runtime::requireThat(microtime(true) < $deadline, 'Hybrid-only TLS server did not start.');
+                usleep(50000);
+            }
+            fclose($socket);
+            $request = ['curl', '--disable', '--silent', '--show-error', '--noproxy', '*', '--cacert', $cert, '--max-time', '10', '--output', '/dev/null', 'https://127.0.0.1:' . $port . '/'];
+            $hybrid = Runtime::run($request);
+            Runtime::requireThat($hybrid['code'] === 0, 'curl did not complete a hybrid key exchange with its default groups: ' . $hybrid['stderr']);
+            Runtime::requireThat(Runtime::run([...$request, '--curves', 'X25519'])['code'] === 35, 'The hybrid-only server accepted a classical group.');
+            echo "PASS: curl completed an X25519MLKEM768-only handshake with its default groups and failed it when restricted to X25519\n";
+        } finally {
+            $server->close(false);
+        }
+    }
+
     public static function snapshot(Cluster $source, int $leader, string $root, string $python, string $coordinator): string
     {
         Runtime::requireThat(class_exists(\SQLite3::class), 'Encrypted recovery requires the SQLite3 extension.');
@@ -85,6 +115,7 @@ final class EncryptedBackupContract
             '-subj', '/CN=backup-fixture.baander.app',
             '-addext', 'subjectAltName=IP:127.0.0.1',
         ]);
+        self::requireHybridKeyExchange($fixture, $tlsKey, $tlsCert);
         $port = Runtime::port();
         $environment = [...getenv(), 'RCLONE_CA_CERT' => $tlsCert, 'NO_PROXY' => '*', 'no_proxy' => '*'];
         $rclone = $fixture . '/rclone.conf';

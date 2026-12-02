@@ -31,7 +31,7 @@ the Node tooling stage (`node:24.22.2-trixie-slim`, `Dockerfile:643`), the datab
 image (`postgres:18-trixie` with the PGDG PgBouncer build for Debian 13,
 `docker/postgres/Dockerfile:3`, `:9` and `:14`) and the static FFmpeg builder
 (`docker/ffmpeg/Dockerfile:2` and `:193`). The relay images under `relay/docker/`
-were not part of the move and stay on a pinned `debian:bookworm-slim`. The reason was the GPU: the configurable media
+were not part of the move: the API and voter images stay on a pinned `debian:bookworm-slim`, and the backup image and the backup gate's image moved to `debian:trixie-slim` on 2026-12-02 for its OpenSSL 3.5. The reason was the GPU: the configurable media
 capacity plan records that the RX 9070 XT's VAAPI fails to initialize under Debian
 12's Mesa 22.3.6, and the move was chosen over a Mesa backport on Debian 12. On
 Debian 13 `vainfo` initializes the card with Mesa 25.0.7 and libva 2.22.0 (commit

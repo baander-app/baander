@@ -2,7 +2,7 @@
 ARG BACKUP_IMAGE=baander-registry-backup:qualification
 ARG API_IMAGE=baander-registry:qualification
 ARG DATABASE_IMAGE=baander-registry-rqlite:qualification
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS qualification-php
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS qualification-php
 RUN apt-get update && apt-get install -y --no-install-recommends \
     autoconf build-essential ca-certificates curl pkg-config xz-utils libssl-dev libsqlite3-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -13,7 +13,7 @@ FROM ${DATABASE_IMAGE} AS database
 FROM ${BACKUP_IMAGE} AS qualification
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libstdc++6 libssl3 libsqlite3-0 openssl \
+    libstdc++6 libssl3t64 libsqlite3-0 openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=qualification-php /opt/php /opt/php
 COPY --from=api /usr/local/bin/baander-registry /usr/local/bin/baander-registry

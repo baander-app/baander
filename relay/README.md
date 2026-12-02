@@ -307,7 +307,10 @@ or download, regional disaster recovery, or RPO/RTO. Those operational gates rem
 pending; the disposable fixture has no production credentials or remote destination.
 
 The encrypted backup gate builds the backup, API and voter images and runs the
-packaged backup entry point against disposable authenticated TLS S3 storage. It
+packaged backup entry point against disposable authenticated TLS S3 storage. It first
+requires the backup image's curl, with its default groups, to complete a handshake
+with a server that accepts only `X25519MLKEM768`, and the same request restricted to
+`X25519` to fail. It
 encrypts to two post-quantum age recipients, adds a hardware-type `age1tagpq1`
 recipient for the second capture, and requires a classical recipient added after that
 to stop the next attempt with its type in the status. It preserves two historical
@@ -686,6 +689,12 @@ Debian base
 `sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e`.
 The verified amd64 child is
 `sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f`.
+The backup image and the image the backup gate runs in use `debian:trixie-slim` at
+`sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0`; the
+verified amd64 child is
+`sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d`. Its curl
+8.14.1 links OpenSSL 3.5.9 and offers the hybrid group `X25519MLKEM768` by default;
+Debian 12's curl links OpenSSL 3.0, which has no ML-KEM.
 Only Linux amd64 is qualified here. Debian security packages are installed from
 its package repository; these builds do not claim byte-for-byte reproducibility
 of the operating-system package set. Dependency updates require new verified pins

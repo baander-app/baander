@@ -65,6 +65,10 @@ file holds the database username/password and TLS file paths; the rclone file
 holds the S3 endpoint, region and credentials. Use an HTTPS S3 endpoint. These
 files are operator configuration and must not be committed.
 
+The image's curl offers the hybrid key exchange group `X25519MLKEM768` by default
+and uses it with a voter that accepts it. A `curves` line in `curl.conf` replaces
+the default list of groups.
+
 Both directories and their files must be accessible to container UID/GID 10001.
 Keep secret files private, for example owned by that UID with mode 0600 in a
 0700 directory. The container mounts both directories read-only. Its persistent

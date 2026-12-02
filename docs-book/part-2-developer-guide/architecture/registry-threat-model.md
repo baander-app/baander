@@ -320,7 +320,8 @@ unreadable file or a file without recipients fails the attempt before a snapshot
 requested, and the status records the reason without quoting the file. age encrypts
 to the checked lines, not to a second reading of the file. The private recovery
 identity stays outside the worker. Snapshot transport verifies TLS and rejects nonbinary responses,
-incomplete transfers and rqlite stream-error trailers before upload.
+incomplete transfers and rqlite stream-error trailers before upload. The image's curl
+offers the hybrid group `X25519MLKEM768` by default.
 
 Every completed capture uses a distinct historical object key. The worker does not
 delete objects or enable bucket-native versioning. A failed attempt preserves the
