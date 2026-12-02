@@ -1,12 +1,4 @@
 {
-  "openbdauth": {
-    "repository": "https://github.com/ZClassified/OpenBDAuth",
-    "commit": "f8403f5019caf0e88ab2dd26fbee097f99de5702",
-    "archive_sha256": "eab78075e6d431f344638cee41c1e288cebcb3d3b5c1a720ef176abdbf0dc7dd",
-    "license": "Apache-2.0 with Commons Clause; upstream LICENSE retained",
-    "use": "Author original synthetic HDMV menus and UDF images; no upstream film assets",
-    "archive_url": "https://github.com/ZClassified/OpenBDAuth/archive/f8403f5019caf0e88ab2dd26fbee097f99de5702.tar.gz"
-  },
   "hdcookbook": {
     "repository": "https://github.com/enteractive-dev/hdcookbook",
     "commit": "a4cae89bb99da366be98b1455cf712969a321d0d",
@@ -27,13 +19,9 @@
     "repository": "https://github.com/holdenitdown/Disc-Forge-Studio",
     "commit": "0e67f7b132be099181612bd231e037f7bc3bd1a3",
     "archive_url": "https://github.com/holdenitdown/Disc-Forge-Studio/archive/0e67f7b132be099181612bd231e037f7bc3bd1a3.tar.gz",
-    "license": "MIT",
-    "use": "Optional in-mux HDMV pop-up authoring from original synthetic video; upstream sources and assets stay external",
+    "license": "MIT; bundled Inter font under SIL Open Font License 1.1",
+    "use": "HDMV command, Interactive Graphics, navigation and tsMuxeR modules for the original synthetic HDMV menu, its canvas and Inter font for menu and subtitle graphics, and in-mux HDMV pop-up authoring; upstream sources and assets stay external",
     "archive_sha256": "60325a0f6411612f98dfbc2ec9926bc476d1c24901ba8fd610f7ccda10dc0bff"
-  },
-  "local_python_dependencies": {
-    "PySide6": "6.12.1",
-    "Pillow": "13.0.0"
   },
   "disc_forge_canvas_dependency": {
     "@napi-rs/canvas": "1.1.0"

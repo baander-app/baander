@@ -5,7 +5,7 @@ Usage: bluray_fixture_check.py RUNTIME FIXTURES
 
 RUNTIME is a baander-disc-menu build that hands off titles from 11 seconds.
 FIXTURES holds hdmv/, hdmv.iso, popup/ORIGINAL_POPUP/, popup.iso, bdj/ and bdj.iso
-from tests/Fixtures/DiscMenus/bluray/generate.py. Each fixture runs from its folder
+from tests/Fixtures/DiscMenus/bluray/generate.cjs. Each fixture runs from its folder
 and its image, and both runs must produce the same messages and payloads.
 """
 
