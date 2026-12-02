@@ -71,11 +71,11 @@ chapter boundaries. It also checks that automatic selection preserves the length
 filter and that an explicit missing playlist fails.
 
 ```sh
-python3 scripts/test-bluray-title-input.py /absolute/path/to/ffmpeg \
+php scripts/test-bluray-title-input.php /absolute/path/to/ffmpeg \
   /absolute/scratch/new-disc-fixtures/hdmv /absolute/scratch/new-disc-fixtures/hdmv.iso
 ```
 
-[Selected-title check](../../../../scripts/test-bluray-title-input.py)
+[Selected-title check](../../../../scripts/test-bluray-title-input.php)
 
 The BD-J fixture draws two buttons. An arrow changes selection. Enter requests the
 selected playlist through JMF and hides the graphics plane. Another arrow opens

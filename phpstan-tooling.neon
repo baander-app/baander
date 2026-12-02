@@ -40,8 +40,14 @@ parameters:
         - relay/tests
         - relay/tools
         - .agents/skills/prose-fix/scripts
+        - tests/Fixtures/DiscMenus/browser/probe.php
+        - tests/Fixtures/DiscMenus/browser/run.php
         - tests/Fixtures/Http/dns-orphan-supervisor.php
         - tests/Fixtures/Http/dns-server.php
+        - tests/Fixtures/Intro/generate.php
+        - tests/Fixtures/Transcode/Subtitles/generate-font.php
+        - tests/Fixtures/Transcode/Subtitles/generate.php
+        - tests/Fixtures/Transcode/Subtitles/verify.php
         - tests/Fixtures/Worker/autoscaling-verify.php
         - tests/Fixtures/Worker/control-capacity-postgres-sample.php
         - tests/Fixtures/Worker/control-capacity-verify.php

@@ -721,7 +721,7 @@ selection still refused a missing playlist. The probe reported MPEG-TS time
 starting at 600 seconds. The selected title's playback needs a timeline that
 starts at zero and takes its duration and chapters from the disc metadata.
 [FFmpeg patch](docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch) ·
-[Fixture check](scripts/test-bluray-title-input.py)
+[Fixture check](scripts/test-bluray-title-input.php)
 
 Open work includes binding disc titles to Catalog Videos, selected-title playback
 in the production worker, synchronized browser audio and video, menu session
@@ -2311,7 +2311,7 @@ versioned profile requests rejected with a reason, remains needed.
 
 The [subtitle playback plan](docs/plans/2026-11-29-1136-feat-subtitle-playback-and-qualification-plan.md) was reviewed on 2026-11-29. Its nine implementation units cover all twelve confirmed requirements. Browser qualification requires caption-menu selection and timed, visible output on HLS and DASH. Receiver fallback requires physical AirPlay, Chromecast and DLNA playback. The table records qualified Cinema configurations and the outstanding Safari, native-menu and receiver checks.
 
-The [subtitle fixture verifier](tests/Fixtures/Transcode/Subtitles/verify.py) passed 32 timed FFmpeg samples and two negative controls against the tracks in `7b2cad922`. ASS and SSA use an attached font. PGS and VobSub carry distinct bitmap colors. The scoped inventory suite passed 391 tests with 1,627 assertions at `e94a7e694`. It covers adjacent sidecars, embedded tracks and fonts, language flags, and replacement of a selected asset before rescan. A same-size, in-place video rewrite that preserves file identity and timestamps within one second still requires a rescan.
+The [subtitle fixture verifier](https://github.com/baander-app/baander/blob/548ceea87cd7e2c19f30a9bc5bb7e3a28881f64b/tests/Fixtures/Transcode/Subtitles/verify.py) passed 32 timed FFmpeg samples and two negative controls against the tracks in `7b2cad922`. ASS and SSA use an attached font. PGS and VobSub carry distinct bitmap colors. The scoped inventory suite passed 391 tests with 1,627 assertions at `e94a7e694`. It covers adjacent sidecars, embedded tracks and fonts, language flags, and replacement of a selected asset before rescan. A same-size, in-place video rewrite that preserves file identity and timestamps within one second still requires a rescan.
 
 At `df27a8bab`, the [asset preparation and delivery tests](tests/Unit/Transcode/Infrastructure/Subtitle/) and signed HLS checks passed 43 tests with 303 assertions. They cover a cold request followed by a ready response, cache reuse, a source replaced during preparation, and rejection of a stale grant. The inventory run including MP4 track names passed 392 tests with 1,632 assertions. At `1b8f4a414`, [encoder tests](tests/Unit/Transcode/Infrastructure/FFmpeg/SubtitleBurnInTest.php) decoded the actual output for SubRip, attached-font ASS, PGS and VobSub at the initial position, after seeking and with a one-second delay. Hardware-profile cases exercised software fallback. Cold admission checks passed 11 tests with 53 assertions.
 

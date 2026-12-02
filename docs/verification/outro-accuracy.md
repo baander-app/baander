@@ -131,7 +131,7 @@ milliseconds after its label midpoint.
 
 The original generated opening-theme case repeated audio while showing ordinary
 scene video. It did not cover real opening cast text. The
-[opening-credit challenge generator](../../scripts/outro/opening-credit-challenge.py)
+[opening-credit challenge generator](../../scripts/outro/opening-credit-challenge.php)
 adds a multi-line opening cast card to that development episode while retaining
 its closing-credit label. It exposed a premature opening marker. The corrected
 detector leaves separated plausible credit sequences unknown instead of choosing
@@ -143,7 +143,7 @@ the positive denominator. This challenge contains no held-out media.
 
 ## Labels and scoring
 
-[The generator](../../scripts/outro/generate.py) writes original picture and audio,
+[The generator](../../scripts/outro/generate.php) writes original picture and audio,
 embedded chapters and a manifest before detection. A positive label is the first
 visible credit, not the start of its accompanying music. Each placement has one
 selected edition and contributes once. The ordinary, alternate-edition and
@@ -229,7 +229,7 @@ available in those two local libraries.
 
 ## Reproduction
 
-Generation requires Python 3, NumPy and FFmpeg with Matroska, FFV1, PCM and drawtext
+Generation requires PHP 8.5 with Swoole, Composer dependencies and FFmpeg with Matroska, FFV1, PCM and drawtext
 support. Detection requires PHP 8.5, Composer dependencies and worker FFmpeg with
 Chromaprint, plus FFprobe beside that binary. Generated media stays outside the
 repository.
@@ -237,10 +237,10 @@ repository.
 For the current visual cohort and the separate development challenge:
 
 ```sh
-python3 scripts/outro/generate.py /tmp/baander-outro-visual-v2 --variant 2
+php scripts/outro/generate.php /tmp/baander-outro-visual-v2 --variant 2
 php scripts/outro/benchmark.php /tmp/baander-outro-visual-v2/manifest.json /usr/bin/ffmpeg development > /tmp/outro-visual-development.json
 php scripts/outro/benchmark.php /tmp/baander-outro-visual-v2/manifest.json /usr/bin/ffmpeg held-out > /tmp/outro-visual-held-out.json
-python3 scripts/outro/opening-credit-challenge.py /tmp/baander-outro-visual-v2/manifest.json /tmp/baander-outro-opening-credit-development
+php scripts/outro/opening-credit-challenge.php /tmp/baander-outro-visual-v2/manifest.json /tmp/baander-outro-opening-credit-development
 php scripts/outro/benchmark.php /tmp/baander-outro-opening-credit-development/manifest.json /usr/bin/ffmpeg development > /tmp/outro-opening-challenge.json
 ```
 
@@ -248,7 +248,7 @@ The original generator variant remains available. Its archived results pin
 the original detector; rerunning it against the current detector is a new run.
 
 ```sh
-python3 scripts/outro/generate.py /tmp/baander-outro-synthetic-v1
+php scripts/outro/generate.php /tmp/baander-outro-synthetic-v1
 php scripts/outro/benchmark.php /tmp/baander-outro-synthetic-v1/manifest.json /usr/bin/ffmpeg development > /tmp/outro-development.json
 php scripts/outro/benchmark.php /tmp/baander-outro-synthetic-v1/manifest.json /usr/bin/ffmpeg held-out > /tmp/outro-held-out.json
 ```
@@ -256,7 +256,9 @@ php scripts/outro/benchmark.php /tmp/baander-outro-synthetic-v1/manifest.json /u
 The recorded extraction used FFmpeg 8.1 in worker image
 `baander-development-worker:6fab0f1a45999e373dbb81774bda0b71440e3315-605619cca9ed34037de22d75323047b5`,
 image ID `sha256:1cc993ed58580283a58f6753ddf0f6cc6c52d89b6445faf89774fc2b6cf77b57`.
-Host FFmpeg 8.1.3 generated the lossless containers. When using a worker container,
+Host FFmpeg 8.1.3 generated the lossless containers. On 2026-12-02 the PHP generator
+reproduced both checked-in manifests byte for byte with host FFmpeg 8.1.3, and the
+challenge manifest matched the SHA-256 in its recorded results. When using a worker container,
 mount the repository and generated corpus read-only, and run the same benchmark
 command inside it. The host's FFmpeg lacks the Chromaprint muxer and cannot replace
 the worker for audio extraction.

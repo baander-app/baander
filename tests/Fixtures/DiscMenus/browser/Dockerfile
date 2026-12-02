@@ -6,9 +6,9 @@ ARG VLC_DEB_VERSION=3.0.24-0+deb13u1
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         vlc-bin=${VLC_DEB_VERSION} vlc-plugin-base=${VLC_DEB_VERSION} \
         vlc-plugin-video-output=${VLC_DEB_VERSION} libbluray-bdj openjdk-21-jre \
-        xvfb libgl1-mesa-dri python3 python3-pil curl \
+        xvfb libgl1-mesa-dri libx11-6 curl \
     && rm -rf /var/lib/apt/lists/*
-COPY probe.py /disc-browser-probe.py
+COPY probe.php /disc-browser-probe.php
 USER www-data
 
 FROM runtime AS builder

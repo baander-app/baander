@@ -12,29 +12,32 @@ second-chapter marker in decoded video and the runtime's title and chapter.
 [DVD fixture](../dvd/README.md)
 
 Build the proof image from a local Debian trixie Baander release-worker image.
-Without `BAANDER_PROOF_BASE` the build uses `baander-worker:local`. Install the Web workspace dependencies and Playwright's Chromium on the host. Run
-the commands from the repository root with `release_worker_image` set to the local
-image tag and `disc_fixtures` set to the generated Blu-ray fixture directory.
+Without `BAANDER_PROOF_BASE` the build uses `baander-worker:local`. The probe runs on
+the worker's PHP and needs its FFI and GD extensions. Install the Web workspace
+dependencies and Playwright's Chromium on the host; the host runner needs PHP 8.5
+with the pcntl extension. Run the commands from the repository root with
+`release_worker_image` set to the local image tag and `disc_fixtures` set to the
+generated Blu-ray fixture directory.
 
 ```bash
 docker build --build-arg BAANDER_PROOF_BASE="$release_worker_image" \
   -t baander-disc-menu-proof:local tests/Fixtures/DiscMenus/browser
 
 results=$(mktemp -d)
-runner=tests/Fixtures/DiscMenus/browser/run.py
+runner=tests/Fixtures/DiscMenus/browser/run.php
 image=baander-disc-menu-proof:local
-python3 "$runner" "$image" hdmv "$disc_fixtures/hdmv" "$results/hdmv-folder"
-python3 "$runner" "$image" hdmv "$disc_fixtures/hdmv.iso" "$results/hdmv-iso"
-python3 "$runner" "$image" popup "$disc_fixtures/popup/ORIGINAL_POPUP" "$results/popup-folder"
-python3 "$runner" "$image" popup "$disc_fixtures/popup.iso" "$results/popup-iso"
+php "$runner" "$image" hdmv "$disc_fixtures/hdmv" "$results/hdmv-folder"
+php "$runner" "$image" hdmv "$disc_fixtures/hdmv.iso" "$results/hdmv-iso"
+php "$runner" "$image" popup "$disc_fixtures/popup/ORIGINAL_POPUP" "$results/popup-folder"
+php "$runner" "$image" popup "$disc_fixtures/popup.iso" "$results/popup-iso"
 ```
 
 After generating the DVD fixture, run its folder and ISO cases with `dvd_fixtures`
 set to that fixture directory.
 
 ```bash
-python3 "$runner" "$image" dvd-chapter "$dvd_fixtures/folder" "$results/dvd-folder"
-python3 "$runner" "$image" dvd-chapter "$dvd_fixtures/authored-dvd.iso" "$results/dvd-iso"
+php "$runner" "$image" dvd-chapter "$dvd_fixtures/folder" "$results/dvd-folder"
+php "$runner" "$image" dvd-chapter "$dvd_fixtures/authored-dvd.iso" "$results/dvd-iso"
 ```
 
 Build the `runtime` target with a different tag to reproduce the failures with
@@ -46,4 +49,4 @@ navigation input with a zero-byte read and refreshes the chapter on a seek.
 Each check mounts one read-only fixture in a disposable container with a bounded
 scratch filesystem and external networking disabled. The host runner relays keys
 and frames through loopback and writes screenshots and logs in the case directory.
-[Runner](run.py)
+[Runner](run.php) · [Probe](probe.php)

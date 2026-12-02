@@ -1,10 +1,19 @@
 <?php
 
 /**
- * Linux libc functions declared by the DNS orphan supervisor's FFI::cdef().
+ * Native functions that tooling declares through FFI::cdef(): libc for the DNS
+ * orphan supervisor, libX11 for the disc menu browser probe.
  *
  * @method int prctl(int $option, int $arg2, int $arg3, int $arg4, int $arg5)
  * @method int waitpid(int $pid, \FFI\CData $status, int $options)
+ * @method \FFI\CData|null XOpenDisplay(?string $name)
+ * @method int XCloseDisplay(\FFI\CData $display)
+ * @method int XDefaultScreen(\FFI\CData $display)
+ * @method int XDisplayWidth(\FFI\CData $display, int $screen)
+ * @method int XDisplayHeight(\FFI\CData $display, int $screen)
+ * @method int XDefaultRootWindow(\FFI\CData $display)
+ * @method \FFI\CData|null XGetImage(\FFI\CData $display, int $drawable, int $x, int $y, int $width, int $height, int $planeMask, int $format)
+ * @method int XFree(\FFI\CData $data)
  */
 final class FFI
 {

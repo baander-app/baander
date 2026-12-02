@@ -37,7 +37,7 @@ labeled TV seasons with longer recurring themes still needs a suitable cohort.
 
 ## Generated cohort and scoring
 
-[The generator](../../tests/Fixtures/Intro/generate.py) creates
+[The generator](../../tests/Fixtures/Intro/generate.php) creates
 `synthetic-intro-v2`: two separate synthetic seasons, one for development and one
 held out, with different seeds and theme melodies. Each season contains nine
 selected episode/file placements: one named chapter, four ordinary or delayed
@@ -97,7 +97,7 @@ A separate cold-open regression placed the same 30-second theme at 2:00, 2:50
 and 5:00 in three ten-minute episodes. The 2:50 title crossed a fingerprint
 window boundary. The worker found all three intros, with start errors up to
 438 milliseconds and end errors up to 1,076 milliseconds. Generate this cohort
-with `python3 tests/Fixtures/Intro/generate.py --delayed-titles OUTPUT` and run
+with `php tests/Fixtures/Intro/generate.php --delayed-titles OUTPUT` and run
 the same benchmark on its manifest. An additional stress case used independent
 stationary noise on either side of the same three titles. Local fingerprint
 contrast kept the noise out of all three matches, with maximum boundary error
@@ -107,16 +107,19 @@ The checked-in [manifest](../../tests/Fixtures/Intro/manifest.json) retains labe
 selected edition identities, file hashes and relative filenames. The generator used host
 FFmpeg 8.1.3 only for lossless Matroska muxing; extraction and detection used the
 worker's FFmpeg 8.1 with Chromaprint. The host build lacks that muxer and cannot
-substitute for the worker in this benchmark.
+substitute for the worker in this benchmark. On 2026-12-02 the PHP generator
+reproduced the checked-in manifest byte for byte with host FFmpeg 8.1.3. Its PCM,
+chapter metadata and Matroska files for this corpus and the delayed-title cohort
+matched those the earlier generator wrote on the same host.
 
 ## Reproduction
 
-Run from the repository root with Python 3, PHP 8.5, Composer dependencies and an
+Run from the repository root with PHP 8.5 and Swoole, Composer dependencies and an
 FFmpeg build with the Chromaprint muxer, plus FFprobe beside that binary. Generation requires an FFmpeg Matroska
 muxer. The output directory contains only generated media and labels.
 
 ```sh
-python3 tests/Fixtures/Intro/generate.py /tmp/baander-intro-corpus-v2
+php tests/Fixtures/Intro/generate.php /tmp/baander-intro-corpus-v2
 php scripts/intro/benchmark.php /tmp/baander-intro-corpus-v2/manifest.json /usr/bin/ffmpeg development > /tmp/intro-development.json
 php scripts/intro/benchmark.php /tmp/baander-intro-corpus-v2/manifest.json /usr/bin/ffmpeg held-out > /tmp/intro-held-out.json
 php scripts/intro/benchmark.php /tmp/baander-intro-corpus-v2/manifest.json > /tmp/intro-all.json

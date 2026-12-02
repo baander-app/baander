@@ -31,8 +31,14 @@ $finder = Finder::create()
     ->notPath('retain-build-evidence.php')
     ->notPath('web-runtime')
     ->append([
+        __DIR__ . '/tests/Fixtures/DiscMenus/browser/probe.php',
+        __DIR__ . '/tests/Fixtures/DiscMenus/browser/run.php',
         __DIR__ . '/tests/Fixtures/Http/dns-orphan-supervisor.php',
         __DIR__ . '/tests/Fixtures/Http/dns-server.php',
+        __DIR__ . '/tests/Fixtures/Intro/generate.php',
+        __DIR__ . '/tests/Fixtures/Transcode/Subtitles/generate-font.php',
+        __DIR__ . '/tests/Fixtures/Transcode/Subtitles/generate.php',
+        __DIR__ . '/tests/Fixtures/Transcode/Subtitles/verify.php',
         __DIR__ . '/tests/Fixtures/Worker/autoscaling-verify.php',
         __DIR__ . '/tests/Fixtures/Worker/control-capacity-postgres-sample.php',
         __DIR__ . '/tests/Fixtures/Worker/control-capacity-verify.php',
