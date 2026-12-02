@@ -47,7 +47,7 @@ final class Cluster
     public function __construct(public string $directory, public string $binary, public int $count, ?string $dataRoot = null)
     {
         $this->dataRoot = $dataRoot ?? $directory;
-        $this->enrollmentKey = random_bytes(32);
+        $this->enrollmentKey = bin2hex(random_bytes(32));
         $this->enrollmentKeyFile = "{$directory}/enrollment.key";
         file_put_contents($this->enrollmentKeyFile, $this->enrollmentKey);
         chmod($this->enrollmentKeyFile, 0600);

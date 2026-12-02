@@ -8,7 +8,7 @@ namespace Baander\RegistryTests;
 final class HttpContract
 {
     private string $directory;
-    private string $enrollmentKey = 'native-contract-enrollment-key-32-bytes';
+    private string $enrollmentKey;
     /**
      * @var list<string>
      */
@@ -385,8 +385,11 @@ final class HttpContract
             $d . '/auth.json',
             self::json([['username' => 'registry', 'password' => 'disposable-test-secret', 'perms' => ['all']]]),
         );
+        // The file `openssl rand -hex 32` writes: 64 hexadecimal digits and a newline. Every
+        // byte of the file is key material, so capabilities are minted over the newline too.
+        $this->enrollmentKey = bin2hex(random_bytes(32)) . "\n";
         file_put_contents($d . '/enrollment.key', $this->enrollmentKey);
-        $this->secrets = [$this->enrollmentKey, 'disposable-test-secret', base64_encode('registry:disposable-test-secret')];
+        $this->secrets = [rtrim($this->enrollmentKey), 'disposable-test-secret', base64_encode('registry:disposable-test-secret')];
         $this->databasePort = Runtime::port();
         $this->port = Runtime::port();
         $raftPort = Runtime::port();
@@ -562,6 +565,7 @@ final class HttpContract
             $this->request('GET', '/api/servers/server-one')[1]['data'] === $snapshot,
             'Hostile update changed metadata.',
         );
+        $this->enrollmentKeyFloor($owned);
         foreach ([
             ['GET', '/api/servers/missing', null, 404],
             ['POST', '/api/servers/register', '{', 400],
@@ -657,6 +661,72 @@ final class HttpContract
             'Pipeline changed owner metadata.',
         );
         self::check($this->request('GET', '/health')[0] === 200, 'Pipeline broke liveness.');
+    }
+
+    /**
+     * The key file must hold 256 bits by its encoding: 64 or more hexadecimal digits, or base64
+     * or base64url of 32 or more bytes. Each instance takes the running API's configuration
+     * with its own port and key file, so a refused start is the key file's doing.
+     *
+     * @param array<string,mixed> $owned
+     */
+    private function enrollmentKeyFloor(array $owned): void
+    {
+        $started = 0;
+        $start = function (string $key) use (&$started): array {
+            $name = 'enrollment-' . ++$started;
+            $port = Runtime::port();
+            file_put_contents($this->directory . '/' . $name . '.key', $key);
+            $config = $this->config;
+            $config['api'] = array_replace(
+                $config['api'],
+                ['port' => $port, 'enrollmentKeyFile' => $this->directory . '/' . $name . '.key'],
+            );
+            return [$port, $this->launch($config, $name, $name . '.log'), $name];
+        };
+        // The last two bytes encode to "+/" in base64 and to "-_" in base64url.
+        $base64 = base64_encode(random_bytes(30) . "\xfb\xff");
+        foreach ([
+            '64 hexadecimal digits' => bin2hex(random_bytes(32)),
+            'base64 of 32 bytes' => $base64,
+            'unpadded base64url of 32 bytes' => rtrim(strtr($base64, '+/', '-_'), '='),
+        ] as $label => $key) {
+            $this->secrets[] = $key;
+            [$port, $process, $name] = $start($key);
+            $this->ready($port, failure: 'Registry did not start with an enrollment key of ' . $label . '.');
+            $claim = array_replace($owned, ['publicId' => $name]);
+            [$status, $body] = $this->request(
+                'POST',
+                '/api/servers/register',
+                self::json($claim),
+                $port,
+                Enrollment::issueToken($key, $claim, (int) (microtime(true) * 1000) + 60000),
+            );
+            self::check(
+                $status === 200 && $body['data']['revision'] === 1,
+                'A capability minted under an enrollment key of ' . $label . ' did not authorize a first claim.',
+            );
+            $process->signal(SIGTERM);
+            self::check($process->wait(3) === 0, 'Enrollment key instance did not stop.');
+        }
+        foreach ([
+            '32 hexadecimal digits' => bin2hex(random_bytes(16)),
+            '44 hexadecimal digits, which base64 would decode to 33 bytes' => bin2hex(random_bytes(22)),
+            'base64 of 31 bytes' => base64_encode(random_bytes(31)),
+            '64 characters that are neither hexadecimal nor base64' => substr(str_repeat('not base64! ', 6), 0, 64),
+            '4097 hexadecimal digits' => str_repeat('a', 4097),
+        ] as $label => $key) {
+            [, $process] = $start($key);
+            $exit = null;
+            try {
+                $exit = $process->wait(3);
+            } catch (\RuntimeException) {
+                // Still running: the registry accepted the key file.
+            }
+            self::check($exit === 2, 'Registry started with an enrollment key of ' . $label . '.');
+        }
+        echo "PASS: enrollment keys of 64 hexadecimal digits and of 32 bytes in base64 or base64url start the API and authorize a first claim; "
+            . "shorter keys, other alphabets and files over 4096 bytes are refused at start\n";
     }
 
     /**

@@ -118,6 +118,17 @@ already needs no enrollment for a heartbeat. The inventory lists the capability 
 its key under [Registry tokens and digests](cryptographic-inventory.md#registry-tokens-and-digests)
 and [Registry enrollment key](cryptographic-inventory.md#registry-enrollment-key).
 
+The API refuses to start unless the enrollment key file holds at least 256 bits by its
+encoding: 64 or more hexadecimal digits, or base64 or base64url that decodes to 32 or
+more bytes. Hexadecimal is measured first, so 44 hexadecimal digits do not pass as
+base64 of 33 bytes. The file stays bounded at 4096 bytes, and every byte of it is the
+HMAC key. The rule bounds the alphabet and the length; it cannot show that the key is
+random. `relay/tests/run_http_contract.php` starts the API with a key in each accepted
+encoding and claims an identity under each, then requires a refused start for 32 and
+44 hexadecimal digits, base64 of 31 bytes, 64 characters outside both alphabets and a
+file of 4097 bytes. The issuer, `relay/tools/issue_enrollment.py`, still accepts any
+key file of 32 to 4096 bytes.
+
 `relay/tests/run_cluster_contract.php` exercises distinct owners through different
 API instances: a claimant with valid enrollment for a different credential still
 gets `403`, stored ownership and metadata/revision remain unchanged, a capability

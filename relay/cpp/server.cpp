@@ -2,6 +2,7 @@
 #include "registry/http_headers.hpp"
 #include "registry/http_limits.hpp"
 #include "registry/transport.hpp"
+#include <algorithm>
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/beast.hpp>
@@ -24,6 +25,38 @@ using tcp = asio::ip::tcp;
 // One line per state change on stderr, which the container runtime collects. Requests are
 // never logged, so the log neither grows with traffic nor carries request data.
 void log_state(std::string_view line) { std::cerr << line << '\n'; }
+
+namespace {
+// Measures 256 bits by encoding, without decoding. Text made only of hexadecimal digits needs
+// 64 of them. Any other text must be base64 or base64url, padded or not, that decodes to 32
+// or more bytes. Hexadecimal comes first because its digits are also base64 characters, and
+// 44 of them would otherwise pass as 33 bytes.
+bool holds_256_bits(std::string_view text) {
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+    const auto hexadecimal = [&](char c) {
+        return digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    };
+    if (!text.empty() && std::all_of(text.begin(), text.end(), hexadecimal))
+        return text.size() >= 64;
+    auto data = text;
+    std::size_t padding = 0;
+    while (padding < 2 && data.ends_with('=')) {
+        data.remove_suffix(1);
+        ++padding;
+    }
+    // One character alone in the last group of four encodes no byte, and padding, when
+    // present, must fill that group.
+    if (data.size() % 4 == 1 || (padding != 0 && (data.size() + padding) % 4 != 0))
+        return false;
+    const auto within = [&](char sixty_two, char sixty_three) {
+        return std::all_of(data.begin(), data.end(), [&](char c) {
+            return digit(c) || letter(c) || c == sixty_two || c == sixty_three;
+        });
+    };
+    return (within('+', '/') || within('-', '_')) && data.size() * 3 / 4 >= 32;
+}
+} // namespace
 
 struct Server {
     struct Session;
@@ -68,8 +101,13 @@ struct Server {
         enrollment_file.read(enrollment_key.data(),
                              static_cast<std::streamsize>(enrollment_key.size()));
         enrollment_key.resize(static_cast<std::size_t>(enrollment_file.gcount()));
-        if (!enrollment_file.is_open() || enrollment_file.bad() || enrollment_key.size() < 32 ||
-            enrollment_key.size() > 4096)
+        // `openssl rand -hex 32` ends the file with a newline. The floor is measured without
+        // it, and it stays key material: the issuer signs with every byte of the file.
+        std::string_view measured(enrollment_key);
+        if (measured.ends_with('\n'))
+            measured.remove_suffix(1);
+        if (!enrollment_file.is_open() || enrollment_file.bad() || enrollment_key.size() > 4096 ||
+            !holds_256_bits(measured))
             throw std::invalid_argument("Invalid enrollment key file.");
         restrict_tls(tls);
         tls.use_certificate_chain_file(config.at("certificate"));

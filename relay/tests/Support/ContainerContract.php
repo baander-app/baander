@@ -470,7 +470,7 @@ final class ContainerContract
         for ($index = 0; $index < 5; ++$index) {
             $this->start($index, 'bootstrap');
         }
-        $this->enrollmentKey = random_bytes(32);
+        $this->enrollmentKey = bin2hex(random_bytes(32));
         file_put_contents($this->directory . '/enrollment.key', $this->enrollmentKey);
         $config = [
             'api' => [

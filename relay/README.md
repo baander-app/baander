@@ -397,10 +397,27 @@ operator-provided files; the repository contains no deployment credentials.
 }
 ```
 
-Generate a random enrollment key in a private operator location, then make the
-same raw key available to every API deployment. The registry refuses to start if
-the key file is missing or outside 32–4096 bytes. To issue a capability, compute
-the SHA-256 digest of the client's 64-character ASCII `apiKey` and run:
+Generate the enrollment key in a private operator location with one command:
+
+```sh
+(umask 077 && openssl rand -hex 32 > /etc/baander-registry/enrollment.key)
+```
+
+Copy that file, not its text, to every API deployment. Every byte of it is key
+material for the API and for the issuer, the final newline included.
+
+The registry refuses to start when the file is missing, exceeds 4096 bytes, or
+holds less than 256 bits by its encoding. A file of hexadecimal digits needs 64 or
+more of them. Any other file must be base64 or base64url, padded or not, that
+decodes to 32 or more bytes. Hexadecimal is measured first, so 44 hexadecimal
+digits are refused although they also read as base64 of 33 bytes. One newline at
+the end of the file is not counted. The check bounds the alphabet and the length;
+it cannot tell whether the key is random, so generate it as shown. The API test
+starts the registry with an accepted key in each encoding, claims an identity
+under each, and requires a refused start for keys below the floor.
+
+To issue a capability, compute the SHA-256 digest of the client's 64-character
+ASCII `apiKey` and run:
 
 ```sh
 python3 relay/tools/issue_enrollment.py \
