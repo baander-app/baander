@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import styled from 'styled-components'
@@ -28,6 +28,8 @@ import type { DiscMenuTitle } from '../api/disc-menu-api'
 import { useDiscMenuSession } from '../hooks/use-disc-menu-session'
 import { useDiscTitlePlayback } from '../hooks/use-disc-title-playback'
 import { useVideoDetailPlayback } from '../components/use-video-detail-playback'
+import { useVideoPresentation } from '../stores/video-presentation-store'
+import { requestPlayback } from '@/features/session/services/playback-execution'
 import { useMovieItemActions } from '@/features/movies/hooks/use-movie-item-actions'
 
 const CenterMessage = styled.div`
@@ -100,8 +102,6 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   const [selectedVersionId, setSelectedVersionId] = useState<string>()
   const [discMenu, setDiscMenu] = useState<DiscMenuSessionState | null>(null)
   const [discTitle, setDiscTitle] = useState<DiscMenuTitle | null>(null)
-  /** Where the viewer left the disc title for its menu, to play on from if the disc refuses the call. */
-  const menuCallPosition = useRef<number | null>(null)
   const playback = useVideoDetailPlayback()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
@@ -145,22 +145,28 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
 
   const disc = useDiscMenuSession(discMenu?.videoPublicId ?? null, {
     onTitle: title => {
+      const playing = discMenu !== null && !discMenu.visible && playback.active?.videoId === title.videoPublicId
       setDiscMenu(current => current && { ...current, visible: false })
       setDiscTitle(title)
-      playDiscTitle(title)
+      // A jump within the playing title, such as from a pop-up menu, moves the player there.
+      if (playing) {
+        requestPlayback({ action: 'seek', position: title.startSeconds }).catch(useVideoPresentation.getState().reportError)
+      } else {
+        playDiscTitle(title)
+      }
     },
     onMenu: () => {
       setDiscMenu(current => current && { ...current, visible: true })
       playback.close()
     },
-    onMenuRefused: () => {
-      // The disc has no menu to show from here: the title plays on from where the viewer left it.
-      setDiscMenu(current => current && { ...current, visible: false })
-      if (discTitle) playDiscTitle({ ...discTitle, startSeconds: menuCallPosition.current ?? discTitle.startSeconds })
-    },
   })
   const playingDiscTitle = discMenu !== null && !discMenu.visible && disc.view.session?.status === 'content'
     ? discTitle
+    : null
+  const discSource = data.videos.find(item => item.publicId === discMenu?.videoPublicId)?.source
+  const popup = disc.view.session?.overlay?.popup === true
+    && disc.view.highlight?.overlay.revision === disc.view.session.overlay.revision
+    ? disc.view.highlight
     : null
 
   useDiscTitlePlayback(playingDiscTitle, disc.controls.titleEnded)
@@ -173,7 +179,6 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   /** Takes the viewer from the playing disc title back to the disc's menu at the current position. */
   function returnToDiscMenu(position: number): boolean {
     if (!disc.controls.returnToMenu(position)) return false
-    menuCallPosition.current = position
     setDiscMenu(current => current && { ...current, visible: true })
     return true
   }
@@ -263,6 +268,11 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         active={playback.active}
         onClose={closePlayer}
         onDiscMenu={playingDiscTitle ? returnToDiscMenu : undefined}
+        discPopup={playingDiscTitle && discSource?.format === 'bluray' ? {
+          image: popup?.blob ?? null,
+          toggle: disc.controls.togglePopup,
+          key: disc.controls.key,
+        } : undefined}
       />
       <DiscMenuOverlay
         open={discMenu?.visible ?? false}

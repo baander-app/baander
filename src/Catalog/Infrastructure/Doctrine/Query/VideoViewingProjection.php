@@ -7,8 +7,8 @@ namespace App\Catalog\Infrastructure\Doctrine\Query;
 use App\Activity\Application\DTO\ViewingState;
 use App\Activity\Application\Port\ViewingStatePortInterface;
 use App\Catalog\Application\Port\MemberVideoCatalogReadInterface;
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 
 /**
@@ -22,7 +22,10 @@ final readonly class VideoViewingProjection
 {
     private const int BATCH_SIZE = 100;
 
-    public function __construct(private ViewingStatePortInterface $viewing) {}
+    public function __construct(
+        private ViewingStatePortInterface $viewing,
+        private DeploymentProfile $deployment,
+    ) {}
 
     /**
      * @param list<string> $episodeIds
@@ -69,7 +72,7 @@ final readonly class VideoViewingProjection
                 continue;
             }
             $stateForVideo = $state->resumes[$link['video_id']] ?? null;
-            $version = self::file($link, $state);
+            $version = $this->file($link, $state);
             $versions[] = $version;
             $playedAt = $stateForVideo?->lastPlayedAt;
             if ($default === null || ($playedAt !== null && ($latest === null || $playedAt > $latest))) {
@@ -103,7 +106,7 @@ final readonly class VideoViewingProjection
         $extras = [];
         foreach ($links as $link) {
             if ($link['extra_kind'] !== null) {
-                $extras[] = self::file($link, $state) + [
+                $extras[] = $this->file($link, $state) + [
                     'placementPublicId' => $link['placement_public_id'],
                     'videoPublicId' => $link['public_id'],
                     'kind' => $link['extra_kind'],
@@ -118,7 +121,7 @@ final readonly class VideoViewingProjection
      * @param FileLink $link
      * @return Version
      */
-    private static function file(array $link, ViewingState $state): array
+    private function file(array $link, ViewingState $state): array
     {
         $resume = $state->resumes[$link['video_id']] ?? null;
 
@@ -130,22 +133,24 @@ final readonly class VideoViewingProjection
             'videoBitrate' => $link['video_bitrate'],
             'positionSeconds' => $resume?->positionSeconds,
             'lastPlayedAt' => $resume?->lastPlayedAt?->format(\DateTimeInterface::ATOM),
-            'source' => self::source($link['disc_title_key']),
+            'source' => $this->source($link['disc_title_key']),
         ];
     }
 
     /**
-     * Authored DVD menus are offered; Blu-ray menus are not yet.
+     * The authored menus of DVD and Blu-ray discs are offered where the server encodes video,
+     * which a menu session needs; a remux deployment offers none.
      *
      * @return VersionSource
      */
-    private static function source(?string $discTitleKey): array
+    private function source(?string $discTitleKey): array
     {
         if ($discTitleKey === null) {
             return ['kind' => 'file', 'format' => null, 'menu' => false];
         }
         $format = DiscTitle::fromKey($discTitleKey)->format;
+        $encodesVideo = !$this->deployment->isRemux() && $this->deployment->videoEncoderSlots > 0;
 
-        return ['kind' => 'disc', 'format' => $format->value, 'menu' => $format === DiscFormat::Dvd];
+        return ['kind' => 'disc', 'format' => $format->value, 'menu' => $encodesVideo];
     }
 }

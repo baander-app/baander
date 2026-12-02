@@ -22,7 +22,8 @@ const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
   discMenu: {
     sources: [] as (string | null)[],
     status: 'menu' as 'menu' | 'content',
-    handlers: null as { onTitle: (title: DiscMenuTitle) => void; onMenu: () => void; onMenuRefused?: () => void } | null,
+    handlers: null as { onTitle: (title: DiscMenuTitle) => void; onMenu: () => void } | null,
+    togglePopup: vi.fn<(seconds: number) => boolean>(),
     returnToMenu: vi.fn<(seconds: number) => boolean>(),
     titleEnded: vi.fn<() => void>(),
   },
@@ -46,7 +47,7 @@ vi.mock('@/features/catalog/hooks/use-disc-menu-session', () => ({
     discMenu.handlers = handlers
     return {
       view: { session: videoPublicId === null ? null : { status: discMenu.status } },
-      controls: { returnToMenu: discMenu.returnToMenu, titleEnded: discMenu.titleEnded },
+      controls: { returnToMenu: discMenu.returnToMenu, titleEnded: discMenu.titleEnded, togglePopup: discMenu.togglePopup, key: vi.fn() },
     }
   },
 }))
@@ -150,6 +151,7 @@ beforeEach(() => {
   discMenu.status = 'menu'
   discMenu.handlers = null
   discMenu.returnToMenu.mockReset().mockReturnValue(true)
+  discMenu.togglePopup.mockReset()
   discMenu.titleEnded.mockReset()
   playingVideo.publicId = 'last-video'
   playingVideo.titleId = 'movie'
@@ -332,15 +334,15 @@ describe('movie player launcher', () => {
     })
   })
 
-  async function chooseDiscScene() {
-    firstSource.current = { kind: 'disc', format: 'dvd', menu: true }
+  async function chooseDiscScene(format: 'dvd' | 'bluray' = 'dvd') {
+    firstSource.current = { kind: 'disc', format, menu: true }
     playingVideo.publicId = 'unrelated-video'
     renderMovie()
 
     expect(screen.queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
     const versionMenu = screen.getByRole('button', { name: 'Movie version' })
     fireEvent.keyDown(versionMenu, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · DVD' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: format === 'bluray' ? 'Version 1 · Blu-ray' : 'Version 1 · DVD' }))
     fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
 
     const menu = await screen.findByRole('region', { name: 'Disc menu fixture' })
@@ -383,23 +385,30 @@ describe('movie player launcher', () => {
     expect(discMenu.sources).toEqual([null, 'first-video', null])
   })
 
-  it('plays the disc title on from where the viewer left it when the disc refuses the menu call', async () => {
+  it('moves the playing disc title to a position the disc jumps to within it', async () => {
     await chooseDiscScene()
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Disc menu' }))
-    await screen.findByRole('region', { name: 'Disc menu fixture' })
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument())
     request.mockClear()
 
-    act(() => discMenu.handlers?.onMenuRefused?.())
+    act(() => discMenu.handlers?.onTitle({ ...SCENE, sequence: 2, startSeconds: 4210.5 }))
 
-    expect(await screen.findByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
-    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      action: 'load',
-      media: expect.objectContaining({ publicId: 'scene-title' }),
-      position: 0,
-    }))
-    expect(discMenu.sources).toEqual([null, 'first-video'])
+    expect(request).toHaveBeenCalledExactlyOnceWith({ action: 'seek', position: 4210.5 })
+    expect(screen.getByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
+  })
+
+  it('offers no pop-up menu over a DVD title', async () => {
+    await chooseDiscScene()
+
+    expect(within(screen.getByRole('dialog', { name: 'Fixture movie' })).queryByRole('button', { name: 'Pop-up menu' })).not.toBeInTheDocument()
+  })
+
+  it('calls the pop-up menu of a playing Blu-ray title at the viewer\'s position', async () => {
+    await chooseDiscScene('bluray')
+    discMenu.togglePopup.mockReturnValue(true)
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Pop-up menu' }))
+
+    expect(discMenu.togglePopup).toHaveBeenCalledExactlyOnceWith(0)
+    expect(screen.getByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
   })
 
   it('reports the end of a disc title and ends the disc session when its player closes', async () => {

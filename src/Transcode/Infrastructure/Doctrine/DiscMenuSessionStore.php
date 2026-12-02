@@ -38,6 +38,9 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     /** The runtime reads one command line of at most 128 bytes, newline included. */
     private const int COMMAND_BYTES = 127;
     private const string SILENT_CLIENT = 'The disc menu stopped because its player stopped reading it.';
+    private const string LAPSED_WORKER = 'The disc menu stopped because its media worker stopped. Open it again.';
+    /** A runtime that shows a menu or plays a title holds a live lease; a lapsed one has no worker behind it. */
+    private const string LAPSED = "s.status IN ('menu', 'content') AND (s.claimToken IS NULL OR s.leaseExpiresAt <= CURRENT_TIMESTAMP())";
 
     public function __construct(private EntityManagerInterface $entityManager)
     {
@@ -91,7 +94,8 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     public function read(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): ?DiscMenuSessionView
     {
         $result = $this->rows(
-            'SELECT s, CASE WHEN s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS) . ' THEN true ELSE false END AS stale'
+            'SELECT s, CASE WHEN s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS) . ' THEN true ELSE false END AS stale,'
+            . ' CASE WHEN ' . self::LAPSED . ' THEN true ELSE false END AS lapsed'
             . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.ownerUserId = :owner AND s.clientId = :client',
             ['id' => $sessionId, 'owner' => $ownerId, 'client' => $clientId],
         )[0] ?? null;
@@ -99,6 +103,9 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             return null;
         }
         $row = $result[0];
+        if ($result['lapsed'] === true) {
+            return self::view($this->failLapsed($sessionId->toString()) ?? $row);
+        }
         if ($result['stale'] === true && DiscMenuStatus::from($row['status'])->isOpen()) {
             $this->recordReads([$sessionId->toString()]);
         }
@@ -113,7 +120,8 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         }
         $rows = $this->rows(
             'SELECT s.id, s.ownerUserId, s.clientId, s.status, s.revision,'
-            . ' CASE WHEN s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS) . ' THEN true ELSE false END AS stale'
+            . ' CASE WHEN s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS) . ' THEN true ELSE false END AS stale,'
+            . ' CASE WHEN ' . self::LAPSED . ' THEN true ELSE false END AS lapsed'
             . ' FROM ' . self::ENTITY . ' s WHERE s.id IN (:ids)',
             ['ids' => array_map(strval(...), array_keys($watched))],
         );
@@ -122,6 +130,11 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         foreach ($rows as $row) {
             $watch = $watched[$row['id']->toString()] ?? null;
             if ($watch === null || !$watch['owner']->equals($row['ownerUserId']) || !$watch['client']->equals($row['clientId'])) {
+                continue;
+            }
+            if ($row['lapsed'] === true && $this->failLapsed($row['id']->toString()) !== null) {
+                $changed[] = $row['id']->toString();
+
                 continue;
             }
             if ($row['stale'] === true && DiscMenuStatus::from($row['status'])->isOpen()) {
@@ -158,7 +171,8 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             if ($row === null) {
                 return null;
             }
-            if (!$control->acceptedIn(DiscMenuStatus::from($row['status']))) {
+            $popupOpen = DiscMenuState::fromArray($row['state'])->overlay?->popup === true;
+            if (!$control->acceptedIn(DiscMenuStatus::from($row['status']), $popupOpen)) {
                 throw $control->refusal();
             }
             $sequence = $row['lastInputSequence'] + 1;
@@ -205,22 +219,14 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             throw new InvalidArgumentException('A disc menu claim needs a worker token.');
         }
         $lease = self::after($leaseSeconds);
+        // Only a preparing session is claimed. A menu or title whose worker stopped renewing fails
+        // when its player next reads it, because the runtime's navigation went with the worker.
         $claimed = $this->change(
             'UPDATE ' . self::ENTITY . " s SET s.claimToken = :token, s.leaseExpiresAt = {$lease}, s.updatedAt = CURRENT_TIMESTAMP()"
             . " WHERE s.id = :id AND s.status = 'preparing' AND (s.claimToken IS NULL OR s.leaseExpiresAt <= CURRENT_TIMESTAMP())",
             ['token' => $workerToken, 'id' => $sessionId],
         );
-        // A menu whose worker stopped renewing starts over in a fresh runtime. Its queued commands
-        // were meant for the lost runtime's navigation, so they are dropped and counted as forwarded.
-        $claimed = $claimed === 1 || $this->change(
-            'UPDATE ' . self::ENTITY . " s SET s.claimToken = :token, s.leaseExpiresAt = {$lease}, s.status = 'preparing',"
-            . ' s.state = :state, s.revision = s.revision + 1, s.inputs = :inputs,'
-            . ' s.forwardedInputSequence = s.lastInputSequence, s.updatedAt = CURRENT_TIMESTAMP()'
-            . " WHERE s.id = :id AND s.status = 'menu' AND s.leaseExpiresAt <= CURRENT_TIMESTAMP()",
-            ['token' => $workerToken, 'state' => new DiscMenuState()->toArray(), 'inputs' => [], 'id' => $sessionId],
-            ['state' => Types::JSON, 'inputs' => Types::JSON],
-        ) === 1;
-        if (!$claimed) {
+        if ($claimed !== 1) {
             return null;
         }
         $row = $this->rows(
@@ -244,7 +250,8 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         return $this->connection()->transactional(function () use ($claim, $lease, $silence): bool {
             $result = $this->rows(
                 "SELECT s, CASE WHEN s.clientReadAt < {$silence} THEN true ELSE false END AS silent"
-                . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN,
+                . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN
+                . ' AND s.leaseExpiresAt > CURRENT_TIMESTAMP()',
                 ['id' => $claim->sessionId, 'token' => $claim->token],
                 lock: true,
             )[0] ?? null;
@@ -322,10 +329,11 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             throw new InvalidArgumentException('A disc menu session finishes with a final status.');
         }
         $this->connection()->transactional(function () use ($claim, $status, $state): void {
-            // A close by the owner or a failure for a silent client stays as it was stored.
+            // A close by the owner, a failure for a silent client and a lapsed lease stay as they are.
             $this->change(
                 'UPDATE ' . self::ENTITY . ' s SET s.status = :status, s.state = :state, s.revision = s.revision + 1,'
-                . ' s.updatedAt = CURRENT_TIMESTAMP() WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN,
+                . ' s.updatedAt = CURRENT_TIMESTAMP() WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN
+                . ' AND s.leaseExpiresAt > CURRENT_TIMESTAMP()',
                 ['status' => $status->value, 'state' => $state->toArray(), 'id' => $claim->sessionId, 'token' => $claim->token],
                 ['state' => Types::JSON],
             );
@@ -334,6 +342,37 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
                 . ' WHERE s.id = :id AND s.claimToken = :token',
                 ['id' => $claim->sessionId, 'token' => $claim->token],
             );
+        });
+    }
+
+    /**
+     * Fails a menu or title whose worker stopped renewing its lease, keeping what it showed, so
+     * the player can open the menu again. Answers the failed row, or null when the session changed
+     * in between.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function failLapsed(string $sessionId): ?array
+    {
+        return $this->connection()->transactional(function () use ($sessionId): ?array {
+            $row = $this->rows(
+                'SELECT s FROM ' . self::ENTITY . ' s WHERE s.id = :id AND ' . self::LAPSED,
+                ['id' => $sessionId],
+                lock: true,
+            )[0] ?? null;
+            if ($row === null) {
+                return null;
+            }
+            $state = DiscMenuState::fromArray($row['state']);
+            $failed = new DiscMenuState($state->presentations, $state->overlay, $state->title, self::LAPSED_WORKER);
+            $this->change(
+                'UPDATE ' . self::ENTITY . " s SET s.status = 'failed', s.state = :state, s.revision = s.revision + 1,"
+                . ' s.updatedAt = CURRENT_TIMESTAMP() WHERE s.id = :id',
+                ['state' => $failed->toArray(), 'id' => $sessionId],
+                ['state' => Types::JSON],
+            );
+
+            return ['status' => DiscMenuStatus::Failed->value, 'state' => $failed->toArray(), 'revision' => $row['revision'] + 1] + $row;
         });
     }
 

@@ -60,12 +60,13 @@ final class DiscMenuControlTest extends TestCase
     {
         yield 'menu at a position without a title' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', null, 12.5), 'title'];
         yield 'menu in a title without a position' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', 1), 'seconds'];
-        yield 'menu at title zero' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', 0, 1.0), 'title'];
+        yield 'menu at a negative title' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', -1, 1.0), 'title'];
         yield 'menu before the title starts' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', 1, -0.001), 'seconds'];
         yield 'menu beyond a day' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', 1, 86_400.5), 'seconds'];
         yield 'menu at no number' => [static fn (): DiscMenuControl => DiscMenuControl::menu('root', 1, NAN), 'seconds'];
         yield 'unsupported menu' => [static fn (): DiscMenuControl => DiscMenuControl::menu('chapter'), 'menu'];
-        yield 'end of title zero' => [static fn (): DiscMenuControl => DiscMenuControl::ended(0), 'title'];
+        yield 'end of a negative title' => [static fn (): DiscMenuControl => DiscMenuControl::ended(-1), 'title'];
+        yield 'pop-up beyond a day' => [static fn (): DiscMenuControl => DiscMenuControl::popup(800, 86_400.5), 'seconds'];
         yield 'end beyond the title range' => [static fn (): DiscMenuControl => DiscMenuControl::ended(100_000), 'title'];
     }
 }

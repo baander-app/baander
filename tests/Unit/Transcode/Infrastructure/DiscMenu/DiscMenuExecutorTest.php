@@ -84,7 +84,7 @@ final class DiscMenuExecutorTest extends TestCase
             self::overlay(3, 1, 'third'),
             ['await' => 1],
             ['send' => ['type' => 'navigate', 'reason' => 'activate']],
-            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:2', 'title' => 2, 'chapter' => 3, 'seconds' => 0.0, 'audio' => 1, 'audioLanguage' => 'fr', 'subtitle' => -1, 'subtitleLanguage' => null]],
+            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:2', 'title' => 2, 'chapter' => 3, 'seconds' => 200.25, 'audio' => 1, 'audioLanguage' => 'fr', 'subtitle' => -1, 'subtitleLanguage' => null]],
             ['await' => 1],
             ['send' => ['type' => 'stopped']],
         ]);
@@ -157,6 +157,8 @@ final class DiscMenuExecutorTest extends TestCase
                 ['disc_menu_input_refused', null],
                 ['disc_menu_overlay_published', null],
                 ['disc_menu_presentation_ready', 'activate'],
+                ['disc_menu_slot_released', null],
+                ['disc_menu_slot_reacquired', null],
             ],
             array_map(static fn (array $event): array => [$event['event'], $event['trigger'] ?? null], $recorded),
         );
@@ -234,9 +236,9 @@ final class DiscMenuExecutorTest extends TestCase
             |> array_filter(...)
             |> array_values(...);
         self::assertSame(
-            [[1, 60.0, 1, 1, 3], [2, 125.5, 1, 1, 3], [3, 900.0, 1, 1, 3]],
+            [[1, 61.2, 1, 1, 3], [2, 125.5, 1, 1, 3], [3, 0.0, 1, 1, 3]],
             $titles,
-            'A chosen chapter starts at its table start; after a menu call the runtime\'s time counts only inside the chapter.',
+            'Every title starts where the runtime reports it.',
         );
         $returned = array_find(
             $this->sessions->published,
@@ -258,6 +260,127 @@ final class DiscMenuExecutorTest extends TestCase
                 ['command' => 'stop'],
             ],
             array_slice(DiscMenuRuntimeProcessTest::log($scenario), 1),
+        );
+    }
+
+    public function testAPlayingTitleGivesItsSlotBackAndItsMenuCallWaitsForANewOne(): void
+    {
+        $slot = new ScriptedDiscMenuSlot(grantAfterPolls: 4);
+        $heldAtEncodes = [];
+        $this->encoder->onEncode = static function () use ($slot, &$heldAtEncodes): void {
+            $heldAtEncodes[] = $slot->granted;
+        };
+        $this->sessions->queue(1, 'activate 50 60', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $this->sessions->queue(2, 'menu root 1 70.000', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastStatus() === DiscMenuStatus::Content);
+        $this->sessions->queue(3, 'key down', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [2]);
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]],
+            self::overlay(1, 1, 'main'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:1', 'title' => 1, 'chapter' => 1, 'seconds' => 0.0, 'audio' => 0, 'audioLanguage' => 'en', 'subtitle' => -1, 'subtitleLanguage' => null]],
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'menu']],
+            ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => 'resume-menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 2, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [2]]],
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline, $slot);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame(1, $slot->releases, 'The slot went back once, while the title played.');
+        self::assertSame(1, $slot->requests, 'The menu call asked for one slot.');
+        self::assertGreaterThanOrEqual(4, $slot->polls, 'The menu call waited for the grant.');
+        self::assertSame([true, true], $heldAtEncodes, 'Every encode ran on a held slot.');
+        self::assertSame(
+            [['command' => 'activate 50 60'], ['command' => 'menu root 1 70.000'], ['command' => 'key down'], ['command' => 'stop']],
+            array_slice(DiscMenuRuntimeProcessTest::log($scenario), 1),
+        );
+    }
+
+    public function testABluRayTitleOpensAPopUpOverThePlayingTitleAndJumpsWithinIt(): void
+    {
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $this->sessions->queue(2, 'popup 800 125.500', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastTitle()?->sequence === 1);
+        $this->sessions->queue(3, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->published !== []
+            && end($store->published)['state']->overlay?->popup === true);
+        $this->sessions->queue(4, 'popup 800 1210.000', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastTitle()?->sequence === 2);
+        // The closing overlay is the eighth publish.
+        $this->sessions->queue(5, 'ended 800', static fn (InMemoryDiscMenuSessionStore $store): bool => count($store->published) === 8);
+        $title = static fn (float $seconds, int $chapter): array => ['send' => [
+            'type' => 'title',
+            'titleKey' => 'bluray:playlist:00800',
+            'title' => 800,
+            'chapter' => $chapter,
+            'seconds' => $seconds,
+            'audio' => 0,
+            'audioLanguage' => 'eng',
+            'subtitle' => 1,
+            'subtitleLanguage' => 'spa',
+        ]];
+        $popup = static fn (bool $open, string $pixels): array => [
+            'send' => ['type' => 'overlay', 'presentation' => 0, 'button' => 0, 'buttons' => [], 'width' => 1920, 'height' => 1080, 'actionBytes' => 0, 'popup' => $open],
+            'payload64' => base64_encode(self::png($pixels)),
+        ];
+        $scenario = $this->scenario([
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'bluray', 'libbluray' => '1.3.4', 'bdj' => false]],
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'top-menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 1920, 'height' => 1080, 'aspect' => '16:9', 'container' => 'mpegts', 'stillSeconds' => null, 'cells' => [1]]],
+            ['send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 0, 'buttons' => [['number' => 1, 'x1' => 100, 'y1' => 100, 'x2' => 400, 'y2' => 200]], 'width' => 1920, 'height' => 1080, 'actionBytes' => 0], 'payload64' => base64_encode(self::png('page'))],
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            $title(60.5, 1),
+            ['await' => 1],
+            $popup(true, 'popup-open'),
+            ['await' => 1],
+            $popup(true, 'popup-pressed'),
+            // The pop-up's button jumps within the title, which the runtime reports again.
+            $title(1210.0, 9),
+            ['await' => 1],
+            $popup(false, 'popup-closed'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'ended']],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(800, $this->claim->videoPublicId, [0.0, 600.0], DiscFormat::Bluray)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame([[1, ['top-menu'], true]], array_map(static fn (array $encode): array => [$encode['sequence'], $encode['cells'], $encode['transport']], $this->encoder->encodes));
+        $states = array_map(static fn (array $publish): array => [
+            $publish['status'],
+            $publish['state']->title?->sequence,
+            $publish['state']->title?->startSeconds,
+            $publish['state']->overlay === null ? null : [$publish['state']->overlay->presentation, $publish['state']->overlay->popup, $publish['state']->overlay->width],
+        ], array_slice($this->sessions->published, 3));
+        self::assertSame(
+            [
+                [DiscMenuStatus::Content, 1, 60.5, null],
+                [DiscMenuStatus::Content, 1, 60.5, [0, true, 1920]],
+                [DiscMenuStatus::Content, 1, 60.5, [0, true, 1920]],
+                [DiscMenuStatus::Content, 2, 1210.0, null],
+                [DiscMenuStatus::Content, 2, 1210.0, null],
+            ],
+            $states,
+            'The pop-up opens over the playing title, a jump starts the title again at its position, and the closing overlay removes the pop-up.',
+        );
+        $title = $this->sessions->published[3]['state']->title;
+        self::assertSame(['eng', 'spa', 800], [$title?->audioLanguage, $title?->subtitleLanguage, $title?->number]);
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame('bluray', $log[0]['arguments'][0]);
+        self::assertSame($this->files->root . '/scratch-' . $this->claim->sessionId->toString(), $log[0]['arguments'][3] ?? null);
+        self::assertDirectoryDoesNotExist($log[0]['arguments'][3], 'The scratch goes with the session.');
+        self::assertSame(
+            [['command' => 'key enter'], ['command' => 'popup 800 125.500'], ['command' => 'key enter'], ['command' => 'popup 800 1210.000'], ['command' => 'ended 800'], ['command' => 'stop']],
+            array_slice($log, 1),
         );
     }
 
@@ -361,7 +484,7 @@ final class DiscMenuExecutorTest extends TestCase
         $scenario = $this->scenario([self::READY]);
         $titles = match ($case) {
             'unbound' => [],
-            default => [$this->title(1, $this->claim->videoPublicId, format: $case === 'blu-ray' ? DiscFormat::Bluray : DiscFormat::Dvd)],
+            default => [$this->title(1, $this->claim->videoPublicId)],
         };
         $scope = $case === 'foreign library' ? LibraryReadScope::restricted([Uuid::generate()]) : LibraryReadScope::unrestricted();
         $profile = $case === 'remux deployment' ? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2) : new DeploymentProfile();
@@ -379,7 +502,6 @@ final class DiscMenuExecutorTest extends TestCase
     {
         yield 'unbound' => ['unbound', 'This disc is not available.'];
         yield 'foreign library' => ['foreign library', 'This disc is not available.'];
-        yield 'blu-ray' => ['blu-ray', 'Menus are not available for this disc format yet.'];
         yield 'remux deployment' => ['remux deployment', 'This server does not encode video, which disc menus need.'];
     }
 
@@ -426,7 +548,7 @@ final class DiscMenuExecutorTest extends TestCase
             'Film/Film Disc.iso',
             $this->directory . '/library/Film/Film Disc.iso',
             $format,
-            'dvd:title:' . $number,
+            $format === DiscFormat::Bluray ? sprintf('bluray:playlist:%05d', $number) : 'dvd:title:' . $number,
             $number,
             $video,
             $chapterStarts,

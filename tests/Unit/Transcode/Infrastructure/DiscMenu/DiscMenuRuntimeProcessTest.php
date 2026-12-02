@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
 
+use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuFailure;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeMessage;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
@@ -128,6 +129,98 @@ final class DiscMenuRuntimeProcessTest extends TestCase
         self::assertSame([self::PNG, ''], [$messages[2]->payload, $messages[2]->actionPayload]);
         self::assertSame([4.5, null], [$messages[3]->optionalNumber('stillSeconds'), $messages[4]->optionalNumber('stillSeconds')]);
         self::assertSame('key left', $messages[5]->text('command'));
+    }
+
+    public function testABluRayRuntimeTakesItsScratchAndSpeaksTheProtocolWithItsDifferences(): void
+    {
+        $buttons = array_map(static fn (int $number): array => ['number' => $number, 'x1' => 0, 'y1' => 0, 'x2' => 10, 'y2' => 10], range(1, 100));
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'bluray', 'libbluray' => '1.3.4', 'bdj' => true]],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'still', 'domain' => 'menu', 'width' => 1920, 'height' => 1080, 'aspect' => '16:9', 'container' => 'mpegts', 'stillSeconds' => 2.5, 'cells' => [1]]],
+            ['send' => ['type' => 'overlay', 'presentation' => 0, 'button' => 0, 'buttons' => $buttons, 'width' => 1920, 'height' => 1080, 'actionBytes' => 0, 'popup' => true], 'payload64' => base64_encode(self::PNG)],
+            ['send' => ['type' => 'navigate', 'reason' => 'ended']],
+            ['send' => ['type' => 'navigate', 'reason' => 'still']],
+            ['send' => ['type' => 'title', 'titleKey' => 'bluray:playlist:00000', 'title' => 0, 'chapter' => 1, 'seconds' => 1.25, 'audio' => 31, 'audioLanguage' => 'eng', 'subtitle' => 254, 'subtitleLanguage' => 'spa']],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, DiscFormat::Bluray, $this->directory . '/scratch');
+        try {
+            $messages = $this->readUntil($runtime, static fn (array $messages): bool => count($messages) >= 6);
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertSame(
+            ['ready', 'presentation', 'overlay', 'navigate', 'navigate', 'title'],
+            array_map(static fn (DiscMenuRuntimeMessage $message): string => $message->type, $messages),
+        );
+        self::assertSame(['mpegts', 2.5], [$messages[1]->optionalText('container'), $messages[1]->optionalNumber('stillSeconds')]);
+        self::assertSame([true, 100], [$messages[2]->optionalBoolean('popup'), count($messages[2]->buttons())]);
+        self::assertSame(['bluray:playlist:00000', 0, 'eng'], [$messages[5]->text('titleKey'), $messages[5]->integer('title'), $messages[5]->text('audioLanguage')]);
+        self::assertSame(['bluray', $this->directory, 'Film Disc.iso', $this->directory . '/scratch'], self::log($scenario)[0]['arguments']);
+    }
+
+    public function testABluRayRuntimeNeedsAnAbsoluteScratch(): void
+    {
+        $this->expectException(DiscMenuFailure::class);
+
+        DiscMenuRuntimeProcess::start(self::command(), $this->directory . '/Film Disc.iso', DiscFormat::Bluray, 'scratch');
+    }
+
+    /** @param list<array<string, mixed>> $steps */
+    #[DataProvider('formatViolations')]
+    public function testAMessageOfTheOtherFormatFailsTheSession(DiscFormat $format, array $steps): void
+    {
+        $ready = ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => $format->value]];
+        $scenario = self::scenario($this->directory, [$ready, ...$steps]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, $format, $this->directory . '/scratch');
+        try {
+            $this->readUntil($runtime, static fn (): bool => false);
+            self::fail('The runtime output was accepted.');
+        } catch (DiscMenuFailure $failure) {
+            self::assertStringContainsString('invalid fields', $failure->diagnostics);
+        } finally {
+            $runtime->stop();
+        }
+    }
+
+    /** @return iterable<string, array{DiscFormat, list<array<string, mixed>>}> */
+    public static function formatViolations(): iterable
+    {
+        $title = static fn (string $key, ?string $language): array => ['send' => ['type' => 'title', 'titleKey' => $key, 'chapter' => 1, 'audioLanguage' => $language, 'subtitleLanguage' => null]];
+        yield 'a DVD ready on a Blu-ray runtime' => [DiscFormat::Bluray, [['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd']]]];
+        yield 'a DVD title on a Blu-ray runtime' => [DiscFormat::Bluray, [$title('dvd:title:1', null)]];
+        yield 'a two-letter language from a Blu-ray runtime' => [DiscFormat::Bluray, [$title('bluray:playlist:00001', 'en')]];
+        yield 'a three-letter language from a DVD runtime' => [DiscFormat::Dvd, [$title('dvd:title:1', 'eng')]];
+        yield 'a short playlist key' => [DiscFormat::Bluray, [$title('bluray:playlist:1', null)]];
+        yield 'a pop-up from a DVD runtime' => [DiscFormat::Dvd, [[
+            'send' => ['type' => 'overlay', 'presentation' => 0, 'button' => 0, 'buttons' => [], 'width' => 720, 'height' => 480, 'popup' => true],
+            'payload64' => base64_encode(self::PNG),
+        ]]];
+        yield 'a cell container of another kind' => [DiscFormat::Bluray, [[
+            'send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'once', 'domain' => 'menu', 'width' => 1920, 'height' => 1080, 'aspect' => '16:9', 'container' => 'matroska', 'cells' => [1]],
+        ]]];
+        yield 'an unknown navigation' => [DiscFormat::Dvd, [['send' => ['type' => 'navigate', 'reason' => 'jump']]]];
+    }
+
+    public function testAMessageThatStopsProgressingFailsTheSession(): void
+    {
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd']],
+            ['send' => ['type' => 'cell', 'cell' => 1, 'bytes' => 100], 'payload' => 'abc'],
+            ['await' => 1],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario, messageProgressNanoseconds: 300_000_000);
+        $started = hrtime(true);
+        try {
+            $this->readUntil($runtime, static fn (): bool => false);
+            self::fail('The stalled message was accepted.');
+        } catch (DiscMenuFailure $failure) {
+            self::assertStringContainsString('stayed incomplete', $failure->diagnostics);
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertLessThan(3.0, (hrtime(true) - $started) / 1e9);
     }
 
     public function testCommandsGoOutAsSingleLinesAndStopReapsTheRuntime(): void
@@ -281,6 +374,10 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             'menu subtitle',
             'menu root 1 3825.200',
             'menu title 99999 86400.000',
+            'menu root 0 1.000',
+            'ended 0',
+            'popup 0 12.500',
+            'popup 800 3825.200',
             'ended 1',
             'ended 12',
         ];
@@ -297,12 +394,15 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             'menu angle',
             '',
             'menu root 1',
-            'menu root 0 1.000',
+            'menu root 01 1.000',
             'menu root 1 1.5',
             'menu root 1 -1.000',
             'ended',
-            'ended 0',
+            'ended 01',
             'ended 1 2',
+            'popup 1',
+            'popup 1 2.5',
+            'popup root 1 2.500',
         ];
         foreach ($refused as $command) {
             self::assertFalse(DiscMenuRuntimeProcess::accepts($command), $command);

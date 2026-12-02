@@ -9,8 +9,8 @@ use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
+use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
@@ -32,12 +32,13 @@ final readonly class DiscMenuSessions
         private DiscTitleVideoLookupInterface $titles,
         private PlaybackAccessInterface $access,
         private TranscodePublicViewInterface $publicView,
+        private MediaExecutionPolicy $executionPolicy,
     ) {
     }
 
     /**
      * @throws NotFoundException when the video is unknown or the viewer may not play it
-     * @throws ConflictException when the video is no disc title or its disc has no supported menu
+     * @throws ConflictException when the video is no disc title, or this server encodes no video, which a menu needs
      */
     public function open(Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView
     {
@@ -49,8 +50,8 @@ final readonly class DiscMenuSessions
         }
         $source = $this->titles->discSourceForVideo($videoPublicId)
             ?? throw new ConflictException('This video does not come from a disc backup with a menu.', ['reason' => 'disc_menu_unavailable']);
-        if ($source->format !== DiscFormat::Dvd) {
-            throw new ConflictException('Menus of this disc format are not supported yet.', ['reason' => 'disc_menu_unsupported']);
+        if (!$this->executionPolicy->permits(MediaOperation::VideoEncode)) {
+            throw new ConflictException('This server does not encode video, which disc menus need.', ['reason' => 'disc_menu_unsupported']);
         }
 
         return $this->store->open(new Uuid(), $ownerId, $clientId, $videoPublicId);

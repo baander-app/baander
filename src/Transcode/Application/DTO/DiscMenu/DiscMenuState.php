@@ -13,7 +13,7 @@ use InvalidArgumentException;
  *
  * @phpstan-type PresentationDocument array{sequence: int, mode: string, aspect: string, width: int, height: int, ready: bool, stillSeconds: float|null}
  * @phpstan-type ButtonDocument array{number: int, x1: int, y1: int, x2: int, y2: int}
- * @phpstan-type OverlayDocument array{revision: int, presentation: int, button: int, buttons: list<ButtonDocument>, action: bool}
+ * @phpstan-type OverlayDocument array{revision: int, presentation: int, button: int, buttons: list<ButtonDocument>, action: bool, width: int, height: int, popup: bool}
  * @phpstan-type TitleDocument array{videoPublicId: string, number: int, sequence: int, chapter: int, startSeconds: float, audioStream: int|null, audioLanguage: string|null, subtitleStream: int|null, subtitleLanguage: string|null}
  */
 final readonly class DiscMenuState
@@ -52,6 +52,9 @@ final readonly class DiscMenuState
                     'y2' => $button->y2,
                 ], $this->overlay->buttons),
                 'action' => $this->overlay->action,
+                'width' => $this->overlay->width,
+                'height' => $this->overlay->height,
+                'popup' => $this->overlay->popup,
             ],
             'title' => $this->title === null ? null : [
                 'videoPublicId' => $this->title->videoPublicId->toString(),
@@ -100,6 +103,9 @@ final readonly class DiscMenuState
                 (int) $button['y2'],
             ), array_values((array) $data['overlay']['buttons'])),
             (bool) $data['overlay']['action'],
+            (int) $data['overlay']['width'],
+            (int) $data['overlay']['height'],
+            (bool) $data['overlay']['popup'],
         ) : null;
         $title = is_array($data['title'] ?? null) ? new DiscMenuTitle(
             PublicId::fromString((string) $data['title']['videoPublicId']),

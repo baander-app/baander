@@ -11,15 +11,16 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * One member input to a disc menu: a direction or Enter key, a pointer moved to or activating a
- * coded frame position, a call of the disc's root or title menu, or the end of the title the
- * session started. A menu call from title playback names the title and the viewer's position in
- * it. Each kind takes exactly its own fields.
+ * coded frame position, a call of the disc's root or title menu, the end of the title the
+ * session started, or a Blu-ray pop-up menu opened or closed over that title. A menu call from
+ * title playback and a pop-up name the title and the viewer's position in it. Each kind takes
+ * exactly its own fields.
  */
 #[OA\Schema(
     type: 'object',
     properties: [
         'kind' => new OA\Schema(
-            description: '`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`',
+            description: '`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`; `popup` takes `title` and `seconds`',
             type: 'string',
             enum: self::KINDS,
         ),
@@ -54,15 +55,15 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
             default: null,
         ),
         'title' => new OA\Schema(
-            description: 'The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing when kind `menu` is called from playback',
+            description: 'The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing for kind `popup` and when kind `menu` is called from playback',
             type: 'integer',
             nullable: true,
-            minimum: 1,
+            minimum: DiscMenuControl::MIN_TITLE,
             maximum: DiscMenuControl::MAX_TITLE,
             default: null,
         ),
         'seconds' => new OA\Schema(
-            description: 'The viewer\'s position in that title in seconds, for kind `menu` called from playback',
+            description: 'The viewer\'s position in that title in seconds, for kind `popup` and kind `menu` called from playback',
             type: 'number',
             nullable: true,
             minimum: 0,
@@ -75,7 +76,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 )]
 final readonly class DiscMenuInputRequest
 {
-    public const array KINDS = ['key', 'pointer', 'activate', 'menu', 'ended'];
+    public const array KINDS = ['key', 'pointer', 'activate', 'menu', 'ended', 'popup'];
 
     private const array FIELDS = ['key', 'x', 'y', 'menu', 'title', 'seconds'];
 
@@ -91,7 +92,7 @@ final readonly class DiscMenuInputRequest
         public ?int $y = null,
         #[Assert\Choice(choices: DiscMenuControl::MENUS)]
         public ?string $menu = null,
-        #[Assert\Range(min: 1, max: DiscMenuControl::MAX_TITLE)]
+        #[Assert\Range(min: DiscMenuControl::MIN_TITLE, max: DiscMenuControl::MAX_TITLE)]
         public ?int $title = null,
         #[Assert\Range(min: 0, max: DiscMenuControl::MAX_SECONDS)]
         public ?float $seconds = null,
@@ -106,6 +107,7 @@ final readonly class DiscMenuInputRequest
             'pointer', 'activate' => [['x', 'y'], []],
             'menu' => [['menu'], ['title', 'seconds']],
             'ended' => [['title'], []],
+            'popup' => [['title', 'seconds'], []],
             default => [null, null],
         };
         if ($required === null) {
@@ -134,6 +136,7 @@ final readonly class DiscMenuInputRequest
             'pointer' => DiscMenuControl::pointer((int) $this->x, (int) $this->y),
             'activate' => DiscMenuControl::activate((int) $this->x, (int) $this->y),
             'ended' => DiscMenuControl::ended((int) $this->title),
+            'popup' => DiscMenuControl::popup((int) $this->title, (float) $this->seconds),
             default => DiscMenuControl::menu((string) $this->menu, $this->title, $this->seconds),
         };
     }

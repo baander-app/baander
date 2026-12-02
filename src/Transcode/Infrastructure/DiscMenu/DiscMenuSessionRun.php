@@ -22,9 +22,11 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * The loop of one claimed session: it turns runtime messages into files and published state,
  * forwards the owner's inputs and keeps the lease. Presentations encode one at a time in
  * arrival order; while one encodes, the encoder's poll runs the rest of the loop. A started
- * title keeps the runtime: the session stays open in content until the player calls a menu,
- * reports the title's end, or closes it. A failure throws a DiscMenuFailure for the executor
- * to record; a lost claim ends the loop silently.
+ * title keeps the runtime: the session stays open in content until the player calls a menu or a
+ * pop-up, reports the title's end, or closes it. While the title plays without a pop-up, the
+ * session gives its video slot back and asks for one again before it forwards the next input.
+ * A failure throws a DiscMenuFailure for the executor to record; a lost claim ends the loop
+ * silently.
  */
 #[Exclude]
 final class DiscMenuSessionRun
@@ -38,16 +40,16 @@ final class DiscMenuSessionRun
     private const int RENEW_NANOSECONDS = 2_000_000_000;
     private const int STOP_CHECK_NANOSECONDS = 250_000_000;
     private const float IDLE_WAIT_SECONDS = 0.05;
-    private const array ACTIVATIONS = ['key enter', 'activate', 'menu', 'ended'];
+    private const array ACTIVATIONS = ['key enter', 'activate', 'menu', 'ended', 'popup'];
     /** A menu call from playback: `menu <menu> <title> <seconds>`. */
-    private const string POSITIONED_MENU = '/\Amenu [a-z]+ [0-9]+ [0-9.]+\z/D';
+    private const string POSITIONED_MENU = '/\Amenu [a-z]+ ([0-9]{1,5}) ([0-9]{1,6}\.[0-9]{1,9})\z/D';
 
     private DiscMenuStatus $status = DiscMenuStatus::Preparing;
 
     /** @var array<int, DiscMenuPresentation> by sequence, in arrival order */
     private array $presentations = [];
 
-    /** @var array<int, list<int>> the cells of each presentation still to encode, by sequence */
+    /** @var array<int, array{cells: list<int>, transport: bool}> the cells of each presentation still to encode, by sequence */
     private array $pendingEncodes = [];
 
     /** The next presentation starts a new list: an activation or menu call moved the navigation. */
@@ -76,12 +78,14 @@ final class DiscMenuSessionRun
     /** Titles started so far; the player tells a new start of the same title by it. */
     private int $titleSequence = 0;
 
+    /** The session gave its video slot back while its title plays. */
+    private bool $parked = false;
+
     /**
-     * A menu call from playback placed the navigation at the viewer's position, so the next title
-     * starts where the runtime reports, which is that position after an authored resume. Without
-     * it a title starts at its chapter's start from the chapter table, which is frame exact.
+     * The runtime answered the last forwarded input. Until it does, the input can still lead to
+     * presentations to encode, so the session keeps its slot.
      */
-    private bool $resumable = false;
+    private bool $answered = true;
 
     /**
      * @param Closure(array<string, mixed>): void $event
@@ -97,6 +101,7 @@ final class DiscMenuSessionRun
         private readonly DiscMenuPresentationEncoderInterface $encoder,
         private readonly Closure $event,
         private readonly Closure $stopRequested,
+        private readonly DiscMenuSlotInterface $slot = new KeptDiscMenuSlot(),
     ) {
         $this->awaitingPresentation = ['trigger' => 'open', 'at' => hrtime(true)];
     }
@@ -104,11 +109,42 @@ final class DiscMenuSessionRun
     public function execute(): void
     {
         while (!$this->ended) {
+            // Parks only here, between encodes, so no native work of the session still runs.
+            $this->parkWhilePlaying();
             $this->pump(self::IDLE_WAIT_SECONDS);
             if (!$this->ended) {
                 $this->encodeNext();
             }
         }
+    }
+
+    /** A title plays without a pop-up and nothing is left to encode: the slot goes back. */
+    private function parkWhilePlaying(): void
+    {
+        if ($this->parked || !$this->answered || $this->status !== DiscMenuStatus::Content
+            || $this->overlay !== null || $this->pendingEncodes !== []
+        ) {
+            return;
+        }
+        $this->slot->release();
+        $this->parked = true;
+        ($this->event)(['event' => 'disc_menu_slot_released']);
+    }
+
+    /** Whether the session holds its slot again; until then its inputs wait. */
+    private function unparked(): bool
+    {
+        if (!$this->parked) {
+            return true;
+        }
+        $this->slot->request();
+        if (!$this->slot->held()) {
+            return false;
+        }
+        $this->parked = false;
+        ($this->event)(['event' => 'disc_menu_slot_reacquired']);
+
+        return true;
     }
 
     private function pump(float $waitSeconds): void
@@ -147,6 +183,10 @@ final class DiscMenuSessionRun
 
     private function handle(DiscMenuRuntimeMessage $message): void
     {
+        // A title, a refusal or a closed pop-up settles the title playback the session can park in.
+        if (in_array($message->type, ['title', 'ignored', 'overlay'], true)) {
+            $this->answered = true;
+        }
         switch ($message->type) {
             case 'cell':
                 $this->appendCell($message);
@@ -164,7 +204,7 @@ final class DiscMenuSessionRun
                 $this->startTitle($message);
                 break;
             case 'ignored':
-                $this->acknowledgeInputs();
+                $this->acknowledgeInputs($message->text('command'));
                 break;
             case 'error':
                 throw new DiscMenuFailure(
@@ -188,8 +228,7 @@ final class DiscMenuSessionRun
     private function addPresentation(DiscMenuRuntimeMessage $message): void
     {
         if ($this->restartPresentations) {
-            array_map($this->removeCells(...), $this->pendingEncodes);
-            $this->pendingEncodes = [];
+            $this->dropPendingEncodes();
             $this->presentations = [];
             // The overlay's buttons belong to a presentation that is gone.
             $this->overlay = null;
@@ -211,7 +250,10 @@ final class DiscMenuSessionRun
             false,
             $mode === 'still' ? $message->optionalNumber('stillSeconds') : null,
         );
-        $this->pendingEncodes[$sequence] = $message->integers('cells');
+        $this->pendingEncodes[$sequence] = [
+            'cells' => $message->integers('cells'),
+            'transport' => $message->optionalText('container') === 'mpegts',
+        ];
         // The disc left the title for a menu, by a menu call or by the title's post commands.
         if ($this->status === DiscMenuStatus::Content) {
             $this->status = DiscMenuStatus::Menu;
@@ -227,8 +269,20 @@ final class DiscMenuSessionRun
         $this->lastActivationAt = null;
     }
 
+    /**
+     * Shows an overlay. A pop-up overlay opens over the playing title, which keeps playing; its
+     * closing overlay removes it. Any other overlay is a menu, which replaces the title.
+     */
     private function showOverlay(DiscMenuRuntimeMessage $message): void
     {
+        $popup = $message->optionalBoolean('popup');
+        if ($popup === false) {
+            $this->overlay = null;
+            $this->awaitingOverlay = null;
+            $this->publish();
+
+            return;
+        }
         $revision = ++$this->overlayRevision;
         self::writeImage($this->files->overlayPath($this->claim->sessionId, $revision), $message->payload);
         $action = $message->actionPayload !== '';
@@ -241,9 +295,14 @@ final class DiscMenuSessionRun
             $message->integer('button'),
             $message->buttons(),
             $action,
+            $message->integer('width'),
+            $message->integer('height'),
+            $popup === true,
         );
-        $this->status = DiscMenuStatus::Menu;
-        $this->title = null;
+        if ($popup !== true || $this->status !== DiscMenuStatus::Content) {
+            $this->status = DiscMenuStatus::Menu;
+            $this->title = null;
+        }
         $this->publish();
         if ($this->awaitingOverlay !== null) {
             ($this->event)([
@@ -268,7 +327,7 @@ final class DiscMenuSessionRun
         $this->title = new DiscMenuTitle(
             $target->videoPublicId,
             $chapter,
-            $this->startSeconds($target->chapterStarts, $chapter, $message->optionalNumber('seconds')),
+            $message->optionalNumber('seconds') ?? ($target->chapterStarts[$chapter - 1] ?? 0.0),
             $message->optionalText('audioLanguage'),
             $message->optionalText('subtitleLanguage'),
             $message->optionalInteger('title') ?? (int) substr($key, strrpos($key, ':') + 1),
@@ -276,9 +335,7 @@ final class DiscMenuSessionRun
             self::stream($message->optionalInteger('audio')),
             self::stream($message->optionalInteger('subtitle')),
         );
-        $this->resumable = false;
-        array_map($this->removeCells(...), $this->pendingEncodes);
-        $this->pendingEncodes = [];
+        $this->dropPendingEncodes();
         $this->presentations = [];
         $this->overlay = null;
         $this->restartPresentations = false;
@@ -287,19 +344,12 @@ final class DiscMenuSessionRun
         $this->publish();
     }
 
-    /**
-     * Where the title starts: the runtime's title time after a menu call from playback, when that
-     * time lies inside the reported chapter, as after an authored resume; otherwise the chapter's
-     * start from the chapter table.
-     *
-     * @param list<float> $chapterStarts
-     */
-    private function startSeconds(array $chapterStarts, int $chapter, ?float $reported): float
+    private function dropPendingEncodes(): void
     {
-        $start = $chapterStarts[$chapter - 1] ?? 0.0;
-        $end = $chapterStarts[$chapter] ?? INF;
-
-        return $this->resumable && $reported !== null && $reported >= $start && $reported < $end ? $reported : $start;
+        foreach ($this->pendingEncodes as $pending) {
+            $this->removeCells($pending['cells']);
+        }
+        $this->pendingEncodes = [];
     }
 
     /** A logical stream number, or null for the runtime's -1: no stream active. */
@@ -308,10 +358,33 @@ final class DiscMenuSessionRun
         return $number === null || $number < 0 ? null : $number;
     }
 
-    /** An ignored command changes nothing on screen; publishing still acknowledges the inputs forwarded so far. */
-    private function acknowledgeInputs(): void
+    /**
+     * An ignored command changes nothing on screen; publishing still acknowledges the inputs
+     * forwarded so far. A refused menu call from the playing title starts the title again at the
+     * position the call named, so the player goes on from where the viewer left it.
+     */
+    private function acknowledgeInputs(string $command): void
     {
         $this->awaitingOverlay = null;
+        $title = $this->title;
+        if ($this->status === DiscMenuStatus::Content && $title !== null
+            && preg_match(self::POSITIONED_MENU, $command, $call) === 1 && (int) $call[1] === $title->number
+        ) {
+            $this->title = new DiscMenuTitle(
+                $title->videoPublicId,
+                $title->chapter,
+                (float) $call[2],
+                $title->audioLanguage,
+                $title->subtitleLanguage,
+                $title->number,
+                ++$this->titleSequence,
+                $title->audioStream,
+                $title->subtitleStream,
+            );
+            $this->publish();
+
+            return;
+        }
         if ($this->forwardedSequence > $this->publishedForwardedSequence) {
             $this->publish();
         }
@@ -323,8 +396,14 @@ final class DiscMenuSessionRun
             if ($input->sequence <= $this->forwardedSequence) {
                 continue;
             }
+            // The input waits for a video slot; the next poll offers it again.
+            if (!$this->unparked()) {
+                return;
+            }
             $this->forwardedSequence = $input->sequence;
+            $this->answered = false;
             if (!DiscMenuRuntimeProcess::accepts($input->command)) {
+                $this->answered = true;
                 ($this->event)(['event' => 'disc_menu_input_refused', 'inputSequence' => $input->sequence]);
                 continue;
             }
@@ -334,19 +413,17 @@ final class DiscMenuSessionRun
             if (array_any(self::ACTIVATIONS, static fn (string $prefix): bool => str_starts_with($input->command, $prefix))) {
                 $this->lastActivationAt = $now;
             }
-            if (preg_match(self::POSITIONED_MENU, $input->command) === 1) {
-                $this->resumable = true;
-            }
         }
     }
 
     private function encodeNext(): void
     {
         $sequence = array_key_first($this->pendingEncodes);
-        if ($sequence === null) {
+        // Encoding is native work, which runs only on a held slot.
+        if ($sequence === null || !$this->unparked()) {
             return;
         }
-        $cells = $this->pendingEncodes[$sequence];
+        ['cells' => $cells, 'transport' => $transport] = $this->pendingEncodes[$sequence];
         unset($this->pendingEncodes[$sequence]);
         $presentation = $this->presentations[$sequence] ?? null;
         if ($presentation === null) {
@@ -372,6 +449,7 @@ final class DiscMenuSessionRun
 
                     return !$this->ended && isset($this->presentations[$sequence]);
                 },
+                $transport,
             );
         } finally {
             $this->removeCells($cells);

@@ -17,7 +17,7 @@ use App\Transcode\Interface\Request\DiscMenuInputRequest;
 use App\Transcode\Interface\Resource\DiscMenuSessionResource;
 use InvalidArgumentException;
 use OpenApi\Spec as OA;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -70,7 +70,7 @@ final class DiscMenuController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The video does not come from a disc backup with a menu (`error.details.reason` is `disc_menu_unavailable`), or menus of its disc format are not supported (`disc_menu_unsupported`)',
+                description: 'The video does not come from a disc backup with a menu (`error.details.reason` is `disc_menu_unavailable`), or this server encodes no video, which a menu needs (`disc_menu_unsupported`)',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(response: '422', description: 'Validation error', content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class))),
@@ -193,7 +193,7 @@ final class DiscMenuController
         ],
     )]
     #[Route('/{id}/presentations/{sequence}', name: 'presentation', requirements: ['id' => Requirement::UUID, 'sequence' => self::NUMBER], methods: ['GET'])]
-    public function presentation(string $id, int $sequence, Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): BinaryFileResponse
+    public function presentation(string $id, int $sequence, Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): SwooleBinaryFileResponse
     {
         $path = $this->sessions->presentationPath(Uuid::fromString($id), self::owner($user), self::client($request), $sequence);
 
@@ -223,7 +223,7 @@ final class DiscMenuController
         ],
     )]
     #[Route('/{id}/overlays/{revision}', name: 'overlay', requirements: ['id' => Requirement::UUID, 'revision' => self::NUMBER], methods: ['GET'])]
-    public function overlay(string $id, int $revision, Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): BinaryFileResponse
+    public function overlay(string $id, int $revision, Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): SwooleBinaryFileResponse
     {
         $path = $this->sessions->overlayPath(Uuid::fromString($id), self::owner($user), self::client($request), $revision);
 
@@ -254,7 +254,7 @@ final class DiscMenuController
         ],
     )]
     #[Route('/{id}/overlays/{revision}/action', name: 'overlay_action', requirements: ['id' => Requirement::UUID, 'revision' => self::NUMBER], methods: ['GET'])]
-    public function overlayAction(string $id, int $revision, Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): BinaryFileResponse
+    public function overlayAction(string $id, int $revision, Request $request, #[CurrentUser] AuthenticatedUserIdentityInterface $user): SwooleBinaryFileResponse
     {
         $path = $this->sessions->overlayPath(Uuid::fromString($id), self::owner($user), self::client($request), $revision, action: true);
 
@@ -304,13 +304,14 @@ final class DiscMenuController
         }
     }
 
-    private static function file(string $path, string $contentType): BinaryFileResponse
+    /** The Swoole response hands the server's sendfile transport only the bytes a range selects. */
+    private static function file(string $path, string $contentType): SwooleBinaryFileResponse
     {
         if (!is_file($path) || !is_readable($path)) {
             throw new NotFoundHttpException('The disc menu file is not ready.');
         }
 
-        return new BinaryFileResponse($path, Response::HTTP_OK, [
+        return new SwooleBinaryFileResponse($path, Response::HTTP_OK, [
             'Content-Type' => $contentType,
             'Cache-Control' => 'private, no-store',
         ], false);

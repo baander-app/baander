@@ -25,6 +25,7 @@ use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryRepository;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
 use App\Library\Infrastructure\Filesystem\MediaFileGuard;
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -79,7 +80,7 @@ final class MemberVideoCatalogReadTest extends TestCase
         $this->query = new MemberVideoCatalogReadQuery(
             $this->connection,
             new VideoWorkAvailability($this->connection, new VideoAvailability($this->videos, $files, $this->noDiscTitles())),
-            new VideoViewingProjection(new ViewingState($this->manager)),
+            new VideoViewingProjection(new ViewingState($this->manager), new DeploymentProfile()),
             $this->movies,
         );
     }

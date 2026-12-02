@@ -11,9 +11,10 @@ use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 
 /**
  * Encodes the cells of one menu presentation as H.264 and AAC in a progressive MP4. The concat
- * demuxer joins the cells and offsets each cell's own timestamps to follow the previous one.
- * Menus are interlaced standard definition with non-square pixels, so the encode deinterlaces
- * and scales to square pixels at the display aspect.
+ * demuxer joins the cells and offsets each cell's own timestamps to follow the previous one. DVD
+ * cells are program streams and Blu-ray play items transport streams. Menus can be interlaced
+ * and DVD menus have non-square pixels, so the encode deinterlaces interlaced frames and scales
+ * to square pixels at the display aspect.
  */
 final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentationEncoderInterface
 {
@@ -29,6 +30,7 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
         string $listPath,
         string $outputPath,
         callable $continue,
+        bool $transport = false,
     ): bool {
         $partial = $outputPath . '.part';
         $stopped = false;
@@ -37,7 +39,7 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
                 throw new DiscMenuFailure('A disc menu video could not be prepared.', 'The cell list could not be written.');
             }
             $result = ProcessExecutor::exec(
-                $this->arguments($presentation, $listPath, $partial),
+                $this->arguments($presentation, $listPath, $partial, $transport),
                 self::TIMEOUT_SECONDS,
                 static function () use ($continue, &$stopped): bool {
                     $stopped = !$continue();
@@ -69,7 +71,7 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
     }
 
     /** @return list<string> */
-    public function arguments(DiscMenuPresentation $presentation, string $listPath, string $outputPath): array
+    public function arguments(DiscMenuPresentation $presentation, string $listPath, string $outputPath, bool $transport = false): array
     {
         $filters = sprintf(
             'yadif=deint=interlaced,scale=%d:%d,setsar=1',
@@ -87,7 +89,7 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
             '-threads', '2',
             '-filter_threads', '1',
             '-filter_complex_threads', '1',
-            ...FFmpegArguments::inputClause($listPath, FFmpegInputKind::DiscMenuCells),
+            ...FFmpegArguments::inputClause($listPath, $transport ? FFmpegInputKind::DiscMenuTransportCells : FFmpegInputKind::DiscMenuCells),
             '-map', '0:v:0',
             '-map', '0:a:0?',
             '-vf', $filters,

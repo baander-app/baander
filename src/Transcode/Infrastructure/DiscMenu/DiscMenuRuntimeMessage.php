@@ -37,6 +37,13 @@ final readonly class DiscMenuRuntimeMessage
         return ($this->fields[$field] ?? null) === null ? null : $this->integer($field);
     }
 
+    public function optionalBoolean(string $field): ?bool
+    {
+        $value = $this->fields[$field] ?? null;
+
+        return $value === null || is_bool($value) ? $value : throw new LogicException(sprintf('Field %s is not a boolean.', $field));
+    }
+
     public function optionalNumber(string $field): ?float
     {
         $value = $this->fields[$field] ?? null;

@@ -12,12 +12,30 @@ use Baander\Core\EnvironmentVariable;
 use Closure;
 
 /**
- * Each executable child owns a fresh kernel and at most one claimed media job. A disc menu
- * session holds a video slot for its child's lifetime, because it encodes its menu videos.
+ * Each executable child owns a fresh kernel and at most one claimed media job, on one native
+ * slot. A disc menu child encodes its menu videos on a video slot, but a session that hands a
+ * title to the player keeps its runtime parked without one: the child gives the slot back over
+ * its slot channel and asks again before the menu resumes. A waiting child is granted the next
+ * free slot under a new generation before any new job is admitted. Remux deployments encode no
+ * video, so they run no disc menus.
  */
 final class MediaWorkerRunner
 {
-    /** @var array<string, array{process: resource, kind: string, slot: string}> */
+    /** The disc menu child's end of its slot channel, which the environment variable names. */
+    public const int SLOT_CHANNEL_DESCRIPTOR = 4;
+    public const string SLOT_CHANNEL_ENVIRONMENT = 'BAANDER_MEDIA_SLOT_CHANNEL';
+
+    /** A child line on the slot channel: it gave its slot back, or it needs one. */
+    public const string PARK = 'park';
+    public const string RESUME = 'resume';
+
+    /** Bytes of unanswered channel input after which a child's line is malformed. */
+    private const int CHANNEL_LINE_BYTES = 64;
+
+    /**
+     * @var array<string, array{process: resource, kind: string, slot: ?string, channel: resource|null, buffer: string, waiting: bool}>
+     *      a parked disc menu child holds no slot; a waiting one asked for one
+     */
     private array $children = [];
 
     /** @var array<string, int> */
@@ -68,9 +86,11 @@ final class MediaWorkerRunner
             while (!$this->shouldStop($stopRequested)) {
                 $this->reap(true);
                 $this->authority->assertActive();
+                $this->readSlotChannels();
+                $this->grantWaitingSlots();
                 $videoSlotFree = $this->freeSlot('video') !== null;
                 $videos = $videoSlotFree ? $this->video->pending(100) : [];
-                $menus = $videoSlotFree ? $this->discMenus->pending(100) : [];
+                $menus = $videoSlotFree && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
                 $audios = $this->freeSlot('audio') !== null ? $this->audio->pending(100) : [];
                 // Interleave the queues so shared slots admit every kind under backlog.
                 for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
@@ -103,6 +123,12 @@ final class MediaWorkerRunner
         return $stopRequested();
     }
 
+    /** Disc menus encode video, which a remux deployment never does, not even on its copy slots. */
+    private function runsDiscMenus(): bool
+    {
+        return !$this->deploymentProfile->isRemux();
+    }
+
     /** @param Closure():bool $stopRequested */
     private function launch(string $kind, string $key, Closure $stopRequested): void
     {
@@ -118,27 +144,123 @@ final class MediaWorkerRunner
         if ($this->shouldStop($stopRequested)) {
             return;
         }
-        $previous = $this->slotGenerations[$slot] ?? 0;
-        if ($previous === PHP_INT_MAX) {
-            throw new \RuntimeException('Media native client generation is exhausted.');
-        }
-        $generation = $this->slotGenerations[$slot] = $previous + 1;
+        $generation = $this->nextGeneration($slot);
         $environment = array_replace(getenv(), [
             EnvironmentVariable::BAANDER_NATIVE_CLIENT_ID => $slot,
             EnvironmentVariable::BAANDER_NATIVE_CLIENT_GENERATION => (string) $generation,
         ]);
+        $descriptors = [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'], 3 => STDERR];
+        $channel = null;
+        if ($kind === 'disc-menu') {
+            $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+            if ($pair === false) {
+                throw new \RuntimeException('Media slot channel could not be created.');
+            }
+            [$channel, $descriptors[self::SLOT_CHANNEL_DESCRIPTOR]] = $pair;
+            $environment[self::SLOT_CHANNEL_ENVIRONMENT] = (string) self::SLOT_CHANNEL_DESCRIPTOR;
+        }
         // Fresh children inherit authority, with a bounded native slot and launch fence.
-        $process = proc_open([$this->phpBinary, $this->jobScript, $kind, $key], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'], 3 => STDERR], $pipes, env_vars: $environment);
+        $process = proc_open([$this->phpBinary, $this->jobScript, $kind, $key], $descriptors, $pipes, env_vars: $environment);
+        if ($channel !== null) {
+            fclose($descriptors[self::SLOT_CHANNEL_DESCRIPTOR]);
+            stream_set_blocking($channel, false);
+        }
         if (!is_resource($process)) {
             throw new \RuntimeException('Media execution child could not launch.');
         }
-        $this->children[$childKey] = ['process' => $process, 'kind' => $kind, 'slot' => $slot];
+        $this->children[$childKey] = ['process' => $process, 'kind' => $kind, 'slot' => $slot, 'channel' => $channel, 'buffer' => '', 'waiting' => false];
+    }
+
+    private function nextGeneration(string $slot): int
+    {
+        $previous = $this->slotGenerations[$slot] ?? 0;
+        if ($previous === PHP_INT_MAX) {
+            throw new \RuntimeException('Media native client generation is exhausted.');
+        }
+
+        return $this->slotGenerations[$slot] = $previous + 1;
+    }
+
+    /**
+     * Applies what disc menu children said on their slot channels: a parked child's slot is free
+     * at once, and a child that asks for one waits for the next free slot. A line outside the
+     * grammar closes the channel; the child then fails its session on its own.
+     */
+    private function readSlotChannels(): void
+    {
+        foreach ($this->children as $key => $child) {
+            $channel = $child['channel'];
+            if ($channel === null) {
+                continue;
+            }
+            $read = fread($channel, 1024);
+            if ($read === false || ($read === '' && feof($channel))) {
+                $this->closeChannel($key);
+
+                continue;
+            }
+            $buffer = $child['buffer'] . $read;
+            while (($newline = strpos($buffer, "\n")) !== false) {
+                $line = substr($buffer, 0, $newline);
+                $buffer = substr($buffer, $newline + 1);
+                if ($line === self::PARK) {
+                    $this->children[$key]['slot'] = null;
+                    $this->children[$key]['waiting'] = false;
+                } elseif ($line === self::RESUME) {
+                    $this->children[$key]['waiting'] = $this->children[$key]['slot'] === null;
+                } else {
+                    $this->closeChannel($key);
+
+                    continue 2;
+                }
+            }
+            if (strlen($buffer) > self::CHANNEL_LINE_BYTES) {
+                $this->closeChannel($key);
+
+                continue;
+            }
+            $this->children[$key]['buffer'] = $buffer;
+        }
+    }
+
+    /** Waiting children take free slots in launch order, ahead of any job not yet admitted. */
+    private function grantWaitingSlots(): void
+    {
+        foreach ($this->children as $key => $child) {
+            if (!$child['waiting'] || $child['channel'] === null) {
+                continue;
+            }
+            $slot = $this->freeSlot($child['kind']);
+            if ($slot === null) {
+                return;
+            }
+            $generation = $this->nextGeneration($slot);
+            $grant = sprintf("slot %s %d\n", $slot, $generation);
+            if (@fwrite($child['channel'], $grant) !== strlen($grant)) {
+                $this->closeChannel($key);
+
+                continue;
+            }
+            $this->children[$key]['slot'] = $slot;
+            $this->children[$key]['waiting'] = false;
+        }
+    }
+
+    private function closeChannel(string $key): void
+    {
+        $channel = $this->children[$key]['channel'] ?? null;
+        if (is_resource($channel)) {
+            fclose($channel);
+        }
+        $this->children[$key]['channel'] = null;
+        $this->children[$key]['waiting'] = false;
     }
 
     /** The first configured native client of the kind no running child holds; shared copy slots serve every kind. */
     private function freeSlot(string $kind): ?string
     {
-        $free = array_diff($this->deploymentProfile->mediaClientIds(self::slotKind($kind)), array_column($this->children, 'slot'));
+        $held = array_filter(array_column($this->children, 'slot'), is_string(...));
+        $free = array_diff($this->deploymentProfile->mediaClientIds(self::slotKind($kind)), $held);
 
         return $free === [] ? null : reset($free);
     }
@@ -168,6 +290,7 @@ final class MediaWorkerRunner
                     'signal' => $status['termsig'],
                 ], JSON_THROW_ON_ERROR) . "\n");
             }
+            $this->closeChannel($key);
             proc_close($child['process']);
             unset($this->children[$key]);
             $failed = $failed || $signalled || $exit !== 0;

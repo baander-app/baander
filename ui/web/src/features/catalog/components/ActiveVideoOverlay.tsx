@@ -1,4 +1,4 @@
-import { MoviePlayerOverlay } from './MoviePlayerOverlay'
+import { MoviePlayerOverlay, type DiscPopupControls } from './MoviePlayerOverlay'
 import type { DetailPlaybackOptions } from './use-video-detail-playback'
 
 interface ActiveVideoOverlayProps {
@@ -6,9 +6,11 @@ interface ActiveVideoOverlayProps {
   onClose: () => void
   /** Offered while a disc menu's title plays: returns to the disc's menu from the given position. */
   onDiscMenu?: (position: number) => boolean
+  /** Offered while a Blu-ray title a disc menu started plays: its pop-up menu over the title. */
+  discPopup?: DiscPopupControls
 }
 
-export function ActiveVideoOverlay({ active, onClose, onDiscMenu }: ActiveVideoOverlayProps) {
+export function ActiveVideoOverlay({ active, onClose, onDiscMenu, discPopup }: ActiveVideoOverlayProps) {
   if (!active) return null
   return (
     <MoviePlayerOverlay
@@ -19,6 +21,7 @@ export function ActiveVideoOverlay({ active, onClose, onDiscMenu }: ActiveVideoO
       startSeconds={active.startSeconds}
       onClose={onClose}
       onDiscMenu={onDiscMenu}
+      discPopup={discPopup}
     />
   )
 }

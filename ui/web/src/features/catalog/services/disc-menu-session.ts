@@ -85,8 +85,6 @@ export interface DiscMenuControllerOptions {
   onTitle: (title: DiscMenuTitle) => void
   /** The disc shows a menu again after a title, by a menu call or by the title's end. */
   onMenu?: () => void
-  /** The disc refused a menu call from playback and stays in the title. */
-  onMenuRefused?: () => void
   /** The playback client identity that keys the session to this player. */
   clientId?: (signal: AbortSignal) => Promise<string>
   /** Where pushed session states arrive; null reads the session over HTTP only. */
@@ -152,22 +150,33 @@ function skippable(view: DiscMenuView, cursor: Cursor | null): boolean {
   return !view.failure && last !== undefined && last.sequence !== target?.sequence
 }
 
-/** Which session statuses take an input: menu input while a menu shows, a menu call also during a title, the end only during one. */
-function takes(input: DiscMenuInput, status: DiscMenuSession['status'] | undefined): boolean {
+/** Whether a pop-up menu is open over the playing title. */
+export function popupOpen(session: DiscMenuSession | null | undefined): boolean {
+  return session?.status === 'content' && session.overlay?.popup === true
+}
+
+/**
+ * Whether the session takes an input now: menu input while a menu or a pop-up shows, a menu
+ * call also during a title, the end of a title and a pop-up call only during one.
+ */
+function takes(input: DiscMenuInput, session: DiscMenuSession | null): boolean {
+  const status = session?.status
+
   switch (input.kind) {
     case 'menu':
       return status === 'menu' || status === 'content'
     case 'ended':
+    case 'popup':
       return status === 'content'
     default:
-      return status === 'menu'
+      return status === 'menu' || popupOpen(session)
   }
 }
 
 /**
  * One server-side menu session of this player, from create to release. The session stays open
- * while a title it started plays, so the player can call the menu again or report the title's
- * end. The server pushes each change on the shared WebSocket; HTTP reads keep the session alive
+ * while a title it started plays, so the player can call the menu or a Blu-ray pop-up menu over
+ * the title, or report the title's end. The server pushes each change on the shared WebSocket; HTTP reads keep the session alive
  * and take over at the fast interval while the push is down. One read is in flight at a time,
  * and inputs go out one at a time in the order they were given, so the server sees key presses
  * in order. A session state replaces the applied one only when its revision is higher.
@@ -194,8 +203,6 @@ export class DiscMenuController {
   private released = false
   private handedOff = 0
   private endedTitle = 0
-  /** The start of the title a menu call from playback left, until the disc answers it. */
-  private menuCall: number | null = null
 
   constructor(videoPublicId: string, options: DiscMenuControllerOptions) {
     this.videoPublicId = videoPublicId
@@ -327,8 +334,23 @@ export class DiscMenuController {
     }
 
     const position = Math.min(MAX_TITLE_SECONDS, Math.max(0, Math.round(seconds * 1000) / 1000))
-    this.menuCall = title.sequence
     this.enqueue({ kind: 'menu', menu: 'root', title: title.number, seconds: position })
+
+    return true
+  }
+
+  /**
+   * Opens the Blu-ray pop-up menu of the playing title at the viewer's position, or closes the
+   * open one. Answers whether the call went out.
+   */
+  togglePopup(seconds: number): boolean {
+    const title = this.playingTitle()
+
+    if (!title) {
+      return false
+    }
+
+    this.enqueue({ kind: 'popup', title: title.number, seconds: Math.min(MAX_TITLE_SECONDS, Math.max(0, Math.round(seconds * 1000) / 1000)) })
 
     return true
   }
@@ -379,11 +401,9 @@ export class DiscMenuController {
     }
 
     if (next.status === 'content') {
-      this.showTitle(next.title, current?.status === 'content')
+      this.showTitle(next)
       return
     }
-
-    this.menuCall = null
 
     if (current?.status === 'content') {
       this.schedulePoll()
@@ -397,27 +417,28 @@ export class DiscMenuController {
 
   /**
    * The menu left the screen for a title: its pictures go, and a new start goes to the player. A
-   * newer state of the same title after a menu call from playback means the disc refused the call.
+   * pop-up menu over the title keeps its overlay image.
    */
-  private showTitle(title: DiscMenuTitle | null, stillPlaying: boolean): void {
+  private showTitle(session: DiscMenuSession): void {
     this.cursor = null
-    this.pointer = null
-    this.abortMedia()
-    this.publish({ picture: null, highlight: null, activated: null })
-    this.schedulePoll()
+    this.abortPicture()
 
-    if (stillPlaying && title !== null && title.sequence === this.menuCall) {
-      this.menuCall = null
-      this.options.onMenuRefused?.()
+    if (popupOpen(session)) {
+      this.publish({ picture: null })
+      this.loadHighlight()
+    } else {
+      this.pointer = null
+      this.abortMedia()
+      this.publish({ picture: null, highlight: null, activated: null })
     }
 
-    this.handOff(title)
+    this.schedulePoll()
+    this.handOff(session.title)
   }
 
   private handOff(title: DiscMenuTitle | null): void {
     if (title && title.sequence > this.handedOff) {
       this.handedOff = title.sequence
-      this.menuCall = null
       this.options.onTitle(title)
     }
   }
@@ -445,10 +466,14 @@ export class DiscMenuController {
   }
 
   private abortMedia(): void {
-    this.pictureLoad?.abort.abort()
-    this.pictureLoad = null
+    this.abortPicture()
     this.highlightLoad?.abort.abort()
     this.highlightLoad = null
+  }
+
+  private abortPicture(): void {
+    this.pictureLoad?.abort.abort()
+    this.pictureLoad = null
   }
 
   private release(id: string): void {
@@ -469,7 +494,7 @@ export class DiscMenuController {
   }
 
   private accepting(): boolean {
-    return this.live() && this.view.session?.status === 'menu'
+    return this.live() && (this.view.session?.status === 'menu' || popupOpen(this.view.session))
   }
 
   /** Asks the server to push this session's changes on the shared WebSocket, now and after every reconnect. */
@@ -602,7 +627,7 @@ export class DiscMenuController {
   }
 
   private enqueue(input: DiscMenuInput): void {
-    if (!this.live() || !takes(input, this.view.session?.status)) {
+    if (!this.live() || !takes(input, this.view.session)) {
       return
     }
 
@@ -624,14 +649,13 @@ export class DiscMenuController {
       return
     }
 
-    const status = session.status
     const input = this.inputs.shift()
 
     if (!input) {
       return
     }
 
-    if (!this.live() || !takes(input, status)) {
+    if (!this.live() || !takes(input, session)) {
       this.drain()
       return
     }

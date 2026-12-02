@@ -10,6 +10,7 @@ use App\Activity\Infrastructure\Doctrine\Repository\WatchedMarkRepository;
 use App\Activity\Infrastructure\Doctrine\ViewingState;
 use App\Activity\Infrastructure\Doctrine\Entity\ResumePositionEntity;
 use App\Catalog\Infrastructure\Doctrine\Query\VideoViewingProjection;
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
@@ -178,7 +179,7 @@ final class VideoProgressUpsertTest extends TestCase
                 'width' => null, 'height' => null, 'duration' => 100, 'video_bitrate' => null, 'disc_title_key' => null,
             ];
         }
-        $title = new VideoViewingProjection($this->viewing)->title($links, $state, false);
+        $title = new VideoViewingProjection($this->viewing, new DeploymentProfile())->title($links, $state, false);
         self::assertSame($firstPublicId, $title['defaultVideoPublicId']);
         self::assertSame(0.6, $title['progress']);
         self::assertEquals($this->instant(20), $state->resumes[$first->toString()]->lastPlayedAt);

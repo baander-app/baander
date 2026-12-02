@@ -9,11 +9,15 @@ use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use InvalidArgumentException;
 use Symfony\Component\Filesystem\Filesystem;
 
-/** One directory per session below `disc-menus/` in the converted-media storage. */
+/**
+ * One directory per session below `disc-menus/` in the converted-media storage, and one private
+ * scratch directory per session below `disc-menu-scratch/`, which the web tier never serves.
+ */
 final readonly class DiscMenuFiles implements DiscMenuFilesInterface
 {
     /** Storage-root child that holds the session directories. Video directories are UUIDs, so this name cannot collide. */
     public const string DIRECTORY = 'disc-menus';
+    public const string SCRATCH_DIRECTORY = 'disc-menu-scratch';
 
     public function __construct(private string $basePath)
     {
@@ -49,9 +53,26 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
         return $this->file($sessionId, 'action', $revision, 'png');
     }
 
+    public function scratchDirectory(Uuid $sessionId): string
+    {
+        $directory = rtrim($this->basePath, '/') . '/' . self::SCRATCH_DIRECTORY . '/' . $sessionId->toString();
+        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new \RuntimeException('The disc menu scratch directory could not be created.');
+        }
+        // The runtime refuses a scratch that grants group or others any access.
+        if (!chmod($directory, 0700)) {
+            throw new \RuntimeException('The disc menu scratch directory could not be made private.');
+        }
+
+        return $directory;
+    }
+
     public function remove(Uuid $sessionId): void
     {
-        new Filesystem()->remove($this->sessionDirectory($sessionId));
+        new Filesystem()->remove([
+            $this->sessionDirectory($sessionId),
+            rtrim($this->basePath, '/') . '/' . self::SCRATCH_DIRECTORY . '/' . $sessionId->toString(),
+        ]);
     }
 
     private function sessionDirectory(Uuid $sessionId): string

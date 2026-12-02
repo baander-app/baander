@@ -43,8 +43,11 @@ final readonly class DiscMenuExecutor
     ) {
     }
 
-    /** @param callable(): bool $stopRequested */
-    public function run(DiscMenuSessionClaim $claim, callable $stopRequested): void
+    /**
+     * @param callable(): bool          $stopRequested
+     * @param DiscMenuSlotInterface|null $slot the media worker's slot channel; without one the session keeps its slot
+     */
+    public function run(DiscMenuSessionClaim $claim, callable $stopRequested, ?DiscMenuSlotInterface $slot = null): void
     {
         $runtime = null;
         $events = @fopen($this->eventStream, 'a');
@@ -52,7 +55,12 @@ final readonly class DiscMenuExecutor
             $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
             $source = $this->resolve($claim);
             $this->files->directory($claim->sessionId);
-            $runtime = DiscMenuRuntimeProcess::start($this->runtimeCommand, $source->backupPath);
+            $runtime = DiscMenuRuntimeProcess::start(
+                $this->runtimeCommand,
+                $source->backupPath,
+                $source->format,
+                $source->format === DiscFormat::Bluray ? $this->files->scratchDirectory($claim->sessionId) : null,
+            );
             new DiscMenuSessionRun(
                 $claim,
                 $source,
@@ -63,6 +71,7 @@ final readonly class DiscMenuExecutor
                 $this->encoder,
                 self::eventWriter($events),
                 $stopRequested(...),
+                $slot ?? new KeptDiscMenuSlot(),
             )->execute();
         } catch (MediaEncodingProhibitedException $refusal) {
             $this->fail($claim, 'This server does not encode video, which disc menus need.', $refusal->getMessage(), $runtime);
@@ -84,15 +93,12 @@ final readonly class DiscMenuExecutor
         }
     }
 
-    /** The backup again, as the worker sees it now: still bound, still in a library the owner may read, and a DVD. */
+    /** The backup again, as the worker sees it now: still bound and still in a library the owner may read. */
     private function resolve(DiscMenuSessionClaim $claim): DiscTitleSource
     {
         $source = $this->titles->discSourceForVideo($claim->videoPublicId);
         if ($source === null || !$this->scopes->forUser($claim->ownerId)->allows($source->libraryId)) {
             throw new DiscMenuFailure('This disc is not available.');
-        }
-        if ($source->format !== DiscFormat::Dvd) {
-            throw new DiscMenuFailure('Menus are not available for this disc format yet.');
         }
 
         return $source;

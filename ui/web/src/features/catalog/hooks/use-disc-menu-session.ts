@@ -17,6 +17,8 @@ export interface DiscMenuControls {
   returnToMenu: (seconds: number) => boolean
   /** Reports that playback of the started title reached its end. */
   titleEnded: () => void
+  /** Opens the Blu-ray pop-up menu over the playing title at the viewer's position, or closes it. */
+  togglePopup: (seconds: number) => boolean
   close: () => void
 }
 
@@ -25,8 +27,6 @@ export interface DiscMenuHandlers {
   onTitle: (title: DiscMenuTitle) => void
   /** The disc shows a menu again after a title. */
   onMenu: () => void
-  /** The disc refused a menu call from playback and stays in the title. */
-  onMenuRefused?: () => void
 }
 
 /**
@@ -43,7 +43,6 @@ export function useDiscMenuSession(
   const controller = useRef<DiscMenuController | null>(null)
   const handOff = useEffectEvent((title: DiscMenuTitle) => handlers.onTitle(title))
   const showMenu = useEffectEvent(() => handlers.onMenu())
-  const keepPlaying = useEffectEvent(() => handlers.onMenuRefused?.())
 
   useEffect(() => {
     if (videoPublicId === null) {
@@ -53,8 +52,7 @@ export function useDiscMenuSession(
     const current = new DiscMenuController(videoPublicId, {
       publish: setView,
       onTitle: title => handOff(title),
-      onMenu: () => showMenu(),
-      onMenuRefused: () => keepPlaying()
+      onMenu: () => showMenu()
     })
     controller.current = current
     current.start()
@@ -78,6 +76,7 @@ export function useDiscMenuSession(
     failPlayback: () => controller.current?.failPlayback(),
     returnToMenu: seconds => controller.current?.returnToMenu(seconds) ?? false,
     titleEnded: () => controller.current?.titleEnded(),
+    togglePopup: seconds => controller.current?.togglePopup(seconds) ?? false,
     close: () => controller.current?.close()
   }), [])
 

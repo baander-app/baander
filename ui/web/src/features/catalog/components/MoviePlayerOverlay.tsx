@@ -13,7 +13,8 @@ import {
   Maximize,
   Settings2,
   ListVideo,
-  Disc3
+  Disc3,
+  PanelTop
 } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog } from '@/shared/components/ui/dialog'
@@ -36,6 +37,7 @@ import { formatVideoTime } from '../utils/video-time'
 import { CinemaSettings } from './CinemaSettings'
 import { CinemaTimeline } from './CinemaTimeline'
 import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
+import type { DiscMenuKey } from '../api/disc-menu-api'
 
 const Overlay = styled(DialogPrimitive.Content)`
   position: fixed;
@@ -175,6 +177,15 @@ const Panel = styled.section`
     ${textRole('body')}
   }
 `
+const PopupPlane = styled.img`
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+`
 const Notice = styled.p`
   ${textRole('caption')}
   margin: var(--space-sm) 0;
@@ -192,6 +203,45 @@ interface MoviePlayerOverlayProps {
    * menu and answers whether it did; the player then closes.
    */
   onDiscMenu?: (position: number) => boolean
+  /** Offered while a Blu-ray title a disc menu started plays: its pop-up menu over the title. */
+  discPopup?: DiscPopupControls
+}
+
+export interface DiscPopupControls {
+  /** The open pop-up menu's image, drawn over the playing title, or null while none is open. */
+  image: Blob | null
+  /** Opens the pop-up at the viewer's position, or closes the open one. */
+  toggle: (position: number) => boolean
+  /** Moves the pop-up's selection or activates it while it is open. */
+  key: (key: DiscMenuKey) => void
+}
+
+const POPUP_KEYS: ReadonlyMap<string, DiscMenuKey> = new Map([
+  ['arrowup', 'up'],
+  ['arrowdown', 'down'],
+  ['arrowleft', 'left'],
+  ['arrowright', 'right'],
+  ['enter', 'enter']
+])
+
+/** The pop-up menu plane, through an object URL that lives as long as the plane shows it. */
+function DiscPopupImage({ blob }: { blob: Blob }) {
+  const ref = useRef<HTMLImageElement>(null)
+
+  useEffect(() => {
+    const element = ref.current
+
+    if (!element) {
+      return
+    }
+
+    const url = URL.createObjectURL(blob)
+    element.src = url
+
+    return () => URL.revokeObjectURL(url)
+  }, [blob])
+
+  return <PopupPlane ref={ref} alt="" aria-hidden data-disc-popup />
 }
 
 function remotePlaybackStatus(
@@ -270,7 +320,8 @@ export function MoviePlayerOverlay({
   sourceDuration: initialSourceDuration = 0,
   startSeconds = 0,
   onClose,
-  onDiscMenu
+  onDiscMenu,
+  discPopup
 }: MoviePlayerOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -491,6 +542,13 @@ export function MoviePlayerOverlay({
             ].includes(key)
           )
             event.preventDefault()
+          const popupKey = discPopup?.image ? POPUP_KEYS.get(key) : undefined
+          if (popupKey) {
+            // An open pop-up menu takes the arrows and Enter from the player.
+            event.preventDefault()
+            discPopup?.key(popupKey)
+            return
+          }
           if (key === 'f') {
             fullscreen()
             return
@@ -540,6 +598,7 @@ export function MoviePlayerOverlay({
           ) : null}
         </Header>
         <VideoContainer ref={containerRef}>
+          {discPopup?.image ? <DiscPopupImage blob={discPopup.image} /> : null}
           {!local ? (
             <span role="status">
               {remotePlaybackStatus(
@@ -727,6 +786,17 @@ export function MoviePlayerOverlay({
               />
             </VolumeWrap>
             <PlaybackDestinationSelector />
+            {discPopup ? (
+              <CinemaButton
+                label={discPopup.image ? 'Close pop-up menu' : 'Pop-up menu'}
+                aria-pressed={discPopup.image !== null}
+                onClick={() => {
+                  discPopup.toggle(displayedTime)
+                }}
+              >
+                <PanelTop size={20} />
+              </CinemaButton>
+            ) : null}
             {onDiscMenu ? (
               <CinemaButton
                 label="Disc menu"

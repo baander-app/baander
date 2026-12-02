@@ -209,7 +209,13 @@ function codedCoordinate(offset: number, extent: number, size: number): number {
   return Math.min(size - 1, Math.max(0, Math.floor((offset / extent) * size)))
 }
 
-function framePoint(event: MouseEvent<HTMLElement>, presentation: DiscMenuPresentation) {
+/** The coded size a frame shows: a presentation's, or the overlay's own for a plane without one. */
+interface CodedSize {
+  width: number
+  height: number
+}
+
+function framePoint(event: MouseEvent<HTMLElement>, size: CodedSize) {
   const box = event.currentTarget.getBoundingClientRect()
 
   if (box.width <= 0 || box.height <= 0) {
@@ -217,8 +223,8 @@ function framePoint(event: MouseEvent<HTMLElement>, presentation: DiscMenuPresen
   }
 
   return {
-    x: codedCoordinate(event.clientX - box.left, box.width, presentation.width),
-    y: codedCoordinate(event.clientY - box.top, box.height, presentation.height)
+    x: codedCoordinate(event.clientX - box.left, box.width, size.width),
+    y: codedCoordinate(event.clientY - box.top, box.height, size.height)
   }
 }
 
@@ -325,7 +331,24 @@ function DiscMenuDialog({
     session?.overlay?.presentation === sequence
       ? highlight
       : null
+  // A menu plane without a presentation, such as a BD-J menu drawn without a playlist.
+  const plane =
+    !picture &&
+    highlight?.overlay.presentation === 0 &&
+    !highlight.overlay.popup &&
+    highlight.overlay.width > 0 &&
+    highlight.overlay.height > 0 &&
+    session?.overlay?.revision === highlight.overlay.revision
+      ? highlight
+      : null
   const accepting = session?.status === 'menu' && !failure
+  const point = (size: CodedSize, act: (x: number, y: number) => void) => (event: MouseEvent<HTMLElement>) => {
+    const coded = framePoint(event, size)
+
+    if (coded) {
+      act(coded.x, coded.y)
+    }
+  }
 
   const close = () => {
     controls.close()
@@ -418,20 +441,8 @@ function DiscMenuDialog({
           ) : picture ? (
             <Frame
               $ratio={ASPECT_RATIOS[picture.presentation.aspect]}
-              onPointerMove={event => {
-                const point = shownHighlight ? framePoint(event, picture.presentation) : null
-
-                if (point) {
-                  controls.pointTo(point.x, point.y)
-                }
-              }}
-              onClick={event => {
-                const point = shownHighlight ? framePoint(event, picture.presentation) : null
-
-                if (point) {
-                  controls.activate(point.x, point.y)
-                }
-              }}
+              onPointerMove={shownHighlight ? point(picture.presentation, controls.pointTo) : undefined}
+              onClick={shownHighlight ? point(picture.presentation, controls.activate) : undefined}
             >
               <DiscMenuVideo
                 videoRef={videoRef}
@@ -442,6 +453,15 @@ function DiscMenuDialog({
                 onFailure={controls.failPlayback}
               />
               {shownHighlight ? <DiscMenuHighlightImage blob={highlightImage(shownHighlight, view.activated)} /> : null}
+            </Frame>
+          ) : plane ? (
+            <Frame
+              $ratio={plane.overlay.width / plane.overlay.height}
+              data-plane
+              onPointerMove={point(plane.overlay, controls.pointTo)}
+              onClick={point(plane.overlay, controls.activate)}
+            >
+              <DiscMenuHighlightImage blob={highlightImage(plane, view.activated)} />
             </Frame>
           ) : (
             <span role="status">Preparing the disc menu…</span>

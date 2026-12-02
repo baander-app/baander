@@ -26840,7 +26840,7 @@
                         }
                     },
                     "409": {
-                        "description": "The video does not come from a disc backup with a menu (`error.details.reason` is `disc_menu_unavailable`), or menus of its disc format are not supported (`disc_menu_unsupported`)",
+                        "description": "The video does not come from a disc backup with a menu (`error.details.reason` is `disc_menu_unavailable`), or this server encodes no video, which a menu needs (`disc_menu_unsupported`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -33690,13 +33690,14 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "description": "`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`",
+                        "description": "`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`; `popup` takes `title` and `seconds`",
                         "enum": [
                             "key",
                             "pointer",
                             "activate",
                             "menu",
-                            "ended"
+                            "ended",
+                            "popup"
                         ]
                     },
                     "key": {
@@ -33742,15 +33743,15 @@
                     },
                     "title": {
                         "type": "integer",
-                        "description": "The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing when kind `menu` is called from playback",
+                        "description": "The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing for kind `popup` and when kind `menu` is called from playback",
                         "nullable": true,
-                        "minimum": 1,
+                        "minimum": 0,
                         "maximum": 99999,
                         "default": null
                     },
                     "seconds": {
                         "type": "number",
-                        "description": "The viewer's position in that title in seconds, for kind `menu` called from playback",
+                        "description": "The viewer's position in that title in seconds, for kind `popup` and kind `menu` called from playback",
                         "nullable": true,
                         "minimum": 0,
                         "maximum": 86400,
@@ -40073,7 +40074,8 @@
                             },
                             "presentation": {
                                 "type": "integer",
-                                "description": "Sequence of the presentation it belongs to"
+                                "description": "Sequence of the presentation it belongs to; 0 is a plane without one: a Blu-ray pop-up menu over the playing title, or a BD-J menu drawn without a playlist, shown over black",
+                                "minimum": 0
                             },
                             "button": {
                                 "type": "integer",
@@ -40110,6 +40112,20 @@
                                     ]
                                 }
                             },
+                            "width": {
+                                "type": "integer",
+                                "description": "Image width in coded pixels",
+                                "minimum": 0
+                            },
+                            "height": {
+                                "type": "integer",
+                                "description": "Image height in coded pixels",
+                                "minimum": 0
+                            },
+                            "popup": {
+                                "type": "boolean",
+                                "description": "Whether this is a Blu-ray pop-up menu over the playing title; the session stays in `content` and takes menu input while it is open"
+                            },
                             "actionUrl": {
                                 "type": "string",
                                 "description": "Path of the image with the selected button in its activated colours, shown from activation until the next overlay or presentation; null when the button has no distinct activated state. Fetch it with the session's `requestId`.",
@@ -40121,6 +40137,9 @@
                             "presentation",
                             "button",
                             "buttons",
+                            "width",
+                            "height",
+                            "popup",
                             "actionUrl"
                         ]
                     },
@@ -40138,7 +40157,7 @@
                             "number": {
                                 "type": "integer",
                                 "description": "The disc's title number; a menu call from playback and the end of the title name it",
-                                "minimum": 1,
+                                "minimum": 0,
                                 "maximum": 99999
                             },
                             "sequence": {
@@ -40163,7 +40182,7 @@
                             },
                             "audioLanguage": {
                                 "type": "string",
-                                "description": "ISO 639-1 code of that audio stream",
+                                "description": "Language of that audio stream: ISO 639-1 on a DVD, ISO 639-2 on a Blu-ray",
                                 "nullable": true
                             },
                             "subtitleStream": {
@@ -40174,7 +40193,7 @@
                             },
                             "subtitleLanguage": {
                                 "type": "string",
-                                "description": "ISO 639-1 code of that subpicture stream",
+                                "description": "Language of that subtitle stream: ISO 639-1 on a DVD, ISO 639-2 on a Blu-ray",
                                 "nullable": true
                             }
                         },

@@ -1,0 +1,373 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Transcode\Infrastructure\Worker;
+
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\DTO\AudioRenditionInput;
+use App\Transcode\Application\DTO\AudioRenditionRuntimeSnapshot;
+use App\Transcode\Application\DTO\DesiredTranscodeState;
+use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
+use App\Transcode\Application\Port\AudioRenditionFormat;
+use App\Transcode\Application\Port\AudioRenditionRuntimePort;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
+use App\Transcode\Domain\ValueObject\AudioProfile;
+use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
+use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
+use Closure;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * A disc menu session runs in a media child on a video slot, because the session encodes its
+ * menu videos; a session parked in a title gives the slot back over its slot channel and asks for
+ * one again. The children here record their launch and either wait or exit on a release file, or
+ * follow a plan of slot channel lines.
+ */
+final class MediaWorkerRunnerDiscMenuTest extends TestCase
+{
+    private const float SETTLE_SECONDS = 0.3;
+
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/baander-media-disc-menu-slots-' . bin2hex(random_bytes(8));
+        mkdir($this->directory);
+        file_put_contents($this->directory . '/child.php', <<<'PHP'
+            <?php
+            $launch = [$argv[1], $argv[2], getenv('BAANDER_NATIVE_CLIENT_ID'), getenv('BAANDER_NATIVE_CLIENT_GENERATION')];
+            file_put_contents(__DIR__ . '/channels', $argv[1] . ' ' . var_export(getenv('BAANDER_MEDIA_SLOT_CHANNEL'), true) . "\n", FILE_APPEND | LOCK_EX);
+            file_put_contents(__DIR__ . '/launches', json_encode($launch) . "\n", FILE_APPEND | LOCK_EX);
+            $deadline = microtime(true) + 10;
+            $plan = __DIR__ . '/plan-' . $argv[2];
+            if (is_file($plan)) {
+                $channel = fopen('php://fd/4', 'r+');
+                foreach (json_decode(file_get_contents($plan), true) as $step) {
+                    if (isset($step['say'])) {
+                        fwrite($channel, $step['say'] . "\n");
+                        file_put_contents(__DIR__ . '/said-' . $argv[2], $step['say'] . "\n", FILE_APPEND | LOCK_EX);
+                    } elseif (isset($step['grant'])) {
+                        $grant = fgets($channel);
+                        file_put_contents(__DIR__ . '/grants-' . $argv[2], $grant === false ? "closed\n" : $grant, FILE_APPEND | LOCK_EX);
+                    } else {
+                        while (!is_file(__DIR__ . '/release-' . $argv[2] . '-' . $step['await']) && microtime(true) < $deadline) {
+                            usleep(10000);
+                        }
+                    }
+                }
+                exit(0);
+            }
+            while (!is_file(__DIR__ . '/release-' . $argv[2]) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            PHP);
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->directory);
+    }
+
+    public function testADiscMenuHoldingTheOnlyVideoSlotKeepsAVideoJobWaiting(): void
+    {
+        $menu = Uuid::generate();
+        $job = self::videoJob();
+        // The video job becomes pending only after the menu took the slot.
+        $video = $this->videoJobs(fn (): array => $this->launches() === [] ? [] : [$job]);
+        $menus = $this->menus(fn (): array => [$menu]);
+
+        $this->runUntilSettled(new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0), $video, $menus, 1);
+
+        self::assertSame([['disc-menu', $menu->toString(), 'media-video-0', '1']], $this->launches());
+    }
+
+    public function testVideoAndMenuBacklogsShareTheVideoSlots(): void
+    {
+        $jobs = [self::videoJob(), self::videoJob(), self::videoJob()];
+        $menus = [Uuid::generate(), Uuid::generate()];
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => $jobs),
+            $this->menus(static fn (): array => $menus),
+            2,
+        );
+
+        $launches = $this->launches();
+        usort($launches, static fn (array $left, array $right): int => $left[2] <=> $right[2]);
+        self::assertSame(
+            [['video', $jobs[0]->jobId->toString(), 'media-video-0', '1'], ['disc-menu', $menus[0]->toString(), 'media-video-1', '1']],
+            $launches,
+        );
+    }
+
+    public function testAVideoSlotFreedByAFinishedMenuGoesToTheNextMenuUnderANewGeneration(): void
+    {
+        $menus = [Uuid::generate(), Uuid::generate()];
+        // A session that a child claimed is no longer pending.
+        $pending = fn (): array => array_values(array_filter(
+            $menus,
+            fn (Uuid $menu): bool => !in_array($menu->toString(), array_column($this->launches(), 1), true),
+        ));
+        $releasedFirst = false;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => []),
+            $this->menus($pending),
+            2,
+            function () use ($menus, &$releasedFirst): void {
+                if (!$releasedFirst && count($this->launches()) === 1) {
+                    self::assertSame([['disc-menu', $menus[0]->toString(), 'media-video-0', '1']], $this->launches(), 'The second menu waits for the slot.');
+                    touch($this->directory . '/release-' . $menus[0]->toString());
+                    $releasedFirst = true;
+                }
+            },
+        );
+
+        self::assertSame(
+            [['disc-menu', $menus[0]->toString(), 'media-video-0', '1'], ['disc-menu', $menus[1]->toString(), 'media-video-0', '2']],
+            $this->launches(),
+        );
+    }
+
+    public function testWithoutVideoSlotsDiscMenusAreNeitherPolledNorLaunched(): void
+    {
+        $input = new AudioRenditionInput('track', 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived');
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn([new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 0, null, null, null)]);
+        $menus = $this->createMock(DiscMenuSessionStoreInterface::class);
+        // Only the readiness probe reads the queue.
+        $menus->expects(self::once())->method('pending')->with(1)->willReturn([Uuid::generate()]);
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 1),
+            $this->videoJobs(static fn (): array => [self::videoJob()]),
+            $menus,
+            1,
+            audio: $audio,
+        );
+
+        self::assertSame([['audio', $input->key(), 'media-audio-0', '1']], $this->launches());
+    }
+
+    public function testARemuxDeploymentNeverRunsADiscMenuOnItsCopySlots(): void
+    {
+        $menu = Uuid::generate();
+        $job = self::videoJob();
+
+        $this->runUntilSettled(
+            new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 1),
+            $this->videoJobs(static fn (): array => [$job]),
+            $this->menus(static fn (): array => [$menu]),
+            1,
+        );
+
+        // A remux deployment encodes no video, so the copy slot goes to the copy job.
+        self::assertSame([['video', $job->jobId->toString(), 'media-copy-0', '1']], $this->launches());
+    }
+
+    public function testAParkedMenuFreesItsSlotForAVideoJobAndResumesOnTheNextFreeSlot(): void
+    {
+        $menu = Uuid::generate();
+        $job = self::videoJob();
+        $this->plan($menu, [['say' => 'park'], ['await' => 'job-ran'], ['say' => 'resume'], ['grant' => true], ['await' => 'done']]);
+        $jobLaunched = false;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            // The video job waits for the slot the parked menu gave back.
+            $this->videoJobs(function () use ($job): array {
+                return $this->said($this->launches()[0][1] ?? '', 'park') ? [$job] : [];
+            }),
+            $this->menus(fn (): array => $this->launches() === [] ? [$menu] : []),
+            2,
+            function () use ($job, $menu, &$jobLaunched): void {
+                if (!$jobLaunched && count($this->launches()) === 2) {
+                    $jobLaunched = true;
+                    self::assertSame(['video', $job->jobId->toString(), 'media-video-0', '2'], $this->launches()[1], 'The parked menu holds no slot.');
+                    self::assertSame([], $this->grants($menu), 'A slot in use is not granted.');
+                    touch($this->directory . '/release-' . $job->jobId->toString());
+                    touch($this->directory . '/release-' . $menu->toString() . '-job-ran');
+                }
+            },
+            settleUntil: fn (): bool => $this->grants($menu) !== [],
+        );
+
+        self::assertSame(['slot media-video-0 3'], $this->grants($menu), 'The finished job\'s slot goes to the waiting menu under a new generation.');
+    }
+
+    public function testAWaitingMenuTakesAFreeSlotBeforeAnyNewJob(): void
+    {
+        $menu = Uuid::generate();
+        $jobs = [self::videoJob(), self::videoJob()];
+        $this->plan($menu, [['say' => 'park'], ['say' => 'resume'], ['grant' => true], ['await' => 'done']]);
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $this->videoJobs(fn (): array => $this->grants($menu) === [] ? [] : $jobs),
+            $this->menus(fn (): array => $this->launches() === [] ? [$menu] : []),
+            2,
+            settleUntil: fn (): bool => $this->grants($menu) !== [],
+        );
+
+        self::assertSame(['slot media-video-0 2'], $this->grants($menu));
+        self::assertSame(
+            [['disc-menu', $menu->toString(), 'media-video-0', '1'], ['video', $jobs[0]->jobId->toString(), 'media-video-1', '1']],
+            $this->launches(),
+            'Only one slot was left for new jobs.',
+        );
+    }
+
+    public function testAMenuThatExitsWhileWaitingForAFullSlotLeaksNoSlot(): void
+    {
+        $menu = Uuid::generate();
+        $jobs = [self::videoJob(), self::videoJob()];
+        $this->plan($menu, [['say' => 'park'], ['await' => 'job-ran'], ['say' => 'resume']]);
+        $released = false;
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+            // The first job takes the parked menu's slot; the second waits until it is free again.
+            $this->videoJobs(function () use ($jobs): array {
+                return match (count($this->launches())) {
+                    0 => [],
+                    1 => $this->said($this->launches()[0][1], 'park') ? [$jobs[0]] : [],
+                    default => [$jobs[1]],
+                };
+            }),
+            $this->menus(fn (): array => $this->launches() === [] ? [$menu] : []),
+            3,
+            function () use ($jobs, $menu, &$released): void {
+                if (!$released && count($this->launches()) === 2) {
+                    $released = true;
+                    // The menu asks while the slot is full, then exits before the slot frees.
+                    touch($this->directory . '/release-' . $menu->toString() . '-job-ran');
+                    $deadline = microtime(true) + 2;
+                    while (!$this->said($menu->toString(), 'resume') && microtime(true) < $deadline) {
+                        usleep(10_000);
+                    }
+                    usleep(200_000);
+                    touch($this->directory . '/release-' . $jobs[0]->jobId->toString());
+                }
+            },
+        );
+
+        self::assertSame([], $this->grants($menu), 'A menu that left is granted nothing.');
+        self::assertSame(['video', $jobs[1]->jobId->toString(), 'media-video-0', '3'], $this->launches()[2] ?? null);
+    }
+
+    public function testOnlyADiscMenuChildIsToldOfItsSlotChannel(): void
+    {
+        $menu = Uuid::generate();
+        $job = self::videoJob();
+
+        $this->runUntilSettled(
+            new DeploymentProfile(videoEncoderSlots: 2, audioEncoderSlots: 0),
+            $this->videoJobs(static fn (): array => [$job]),
+            $this->menus(static fn (): array => [$menu]),
+            2,
+        );
+
+        $channels = file($this->directory . '/channels', FILE_IGNORE_NEW_LINES) ?: [];
+        sort($channels);
+        self::assertSame(["disc-menu '4'", 'video false'], $channels);
+    }
+
+    /**
+     * Runs until the expected launches were recorded and stayed unchanged for the settle period.
+     *
+     * @param Closure(): void|null $onPoll
+     */
+    private function runUntilSettled(
+        DeploymentProfile $profile,
+        TranscodeExecutionOwnershipPort $video,
+        DiscMenuSessionStoreInterface $menus,
+        int $expectedLaunches,
+        ?Closure $onPoll = null,
+        ?AudioRenditionRuntimePort $audio = null,
+        ?Closure $settleUntil = null,
+    ): void {
+        if ($audio === null) {
+            $audio = $this->createStub(AudioRenditionRuntimePort::class);
+            $audio->method('pending')->willReturn([]);
+        }
+        $deadline = microtime(true) + 5;
+        $settledFrom = null;
+        new MediaWorkerRunner($video, $audio, $menus, $this->createStub(MediaWorkerAuthorityInterface::class), $profile, $this->directory . '/child.php')->run(
+            function () use ($onPoll, $expectedLaunches, $deadline, $settleUntil, &$settledFrom): bool {
+                $onPoll?->__invoke();
+                if (count($this->launches()) >= $expectedLaunches && ($settleUntil?->__invoke() ?? true)) {
+                    $settledFrom ??= microtime(true);
+                }
+
+                return ($settledFrom !== null && microtime(true) - $settledFrom >= self::SETTLE_SECONDS) || microtime(true) >= $deadline;
+            },
+        );
+        foreach ($this->launches() as $launch) {
+            foreach (['', '-done', '-job-ran'] as $suffix) {
+                touch($this->directory . '/release-' . $launch[1] . $suffix);
+            }
+        }
+    }
+
+    /** @param list<array<string, mixed>> $steps what the menu child says, reads and awaits on its slot channel */
+    private function plan(Uuid $menu, array $steps): void
+    {
+        file_put_contents($this->directory . '/plan-' . $menu->toString(), json_encode($steps, JSON_THROW_ON_ERROR));
+    }
+
+    /** Whether the child of the session has said the slot channel line. */
+    private function said(string $key, string $line): bool
+    {
+        $said = $this->directory . '/said-' . $key;
+
+        return is_file($said) && in_array($line, file($said, FILE_IGNORE_NEW_LINES) ?: [], true);
+    }
+
+    /** @return list<string> the slot grants the menu child read */
+    private function grants(Uuid $menu): array
+    {
+        $grants = $this->directory . '/grants-' . $menu->toString();
+
+        return is_file($grants) ? (file($grants, FILE_IGNORE_NEW_LINES) ?: []) : [];
+    }
+
+    /** @param Closure(): list<TranscodeRuntimeSnapshot> $pending */
+    private function videoJobs(Closure $pending): TranscodeExecutionOwnershipPort
+    {
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturnCallback(static fn (): array => $pending());
+
+        return $video;
+    }
+
+    /** @param Closure(): list<Uuid> $pending */
+    private function menus(Closure $pending): DiscMenuSessionStoreInterface
+    {
+        $menus = $this->createStub(DiscMenuSessionStoreInterface::class);
+        $menus->method('pending')->willReturnCallback(static fn (): array => $pending());
+
+        return $menus;
+    }
+
+    /** @return list<array{string, string, string, string}> kind, key, native client and generation of each launch, in order */
+    private function launches(): array
+    {
+        $log = $this->directory . '/launches';
+        if (!is_file($log)) {
+            return [];
+        }
+
+        return array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($log, FILE_IGNORE_NEW_LINES) ?: []);
+    }
+
+    private static function videoJob(): TranscodeRuntimeSnapshot
+    {
+        return new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null);
+    }
+}

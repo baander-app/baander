@@ -47,9 +47,19 @@ final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
         return $this->directory($sessionId) . '/action-' . $revision . '.png';
     }
 
+    public function scratchDirectory(Uuid $sessionId): string
+    {
+        $directory = $this->root . '/scratch-' . $sessionId->toString();
+        if (!is_dir($directory)) {
+            mkdir($directory, 0700, true);
+        }
+
+        return $directory;
+    }
+
     public function remove(Uuid $sessionId): void
     {
         $this->removed[] = $sessionId->toString();
-        new Filesystem()->remove($this->root . '/' . $sessionId->toString());
+        new Filesystem()->remove([$this->root . '/' . $sessionId->toString(), $this->root . '/scratch-' . $sessionId->toString()]);
     }
 }

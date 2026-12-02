@@ -55,6 +55,20 @@ final class DiscMenuSessionStoreTest extends TestCase
         $this->assertSchemaComparisonIsClean(['disc_menu_sessions']);
     }
 
+    public function testTheWorkerQueueReadsThePartialIndexOfPreparingSessions(): void
+    {
+        $connection = $this->manager->getConnection();
+        $connection->executeStatement('SET LOCAL enable_seqscan = off');
+
+        $plan = (string) $connection->fetchOne(
+            "EXPLAIN (FORMAT JSON) SELECT id FROM disc_menu_sessions WHERE status = 'preparing'"
+            . ' AND (claim_token IS NULL OR lease_expires_at <= CURRENT_TIMESTAMP) ORDER BY created_at, id LIMIT 100',
+        );
+
+        self::assertStringContainsString('"Index Name": "idx_disc_menu_sessions_created_at_id"', $plan);
+        self::assertStringNotContainsString('"Node Type": "Sort"', $plan, 'The index gives the queue order.');
+    }
+
     public function testOpeningASessionClosesOnlyThePlayersOtherOpenSession(): void
     {
         $owner = $this->createUser();
@@ -273,7 +287,7 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertTrue($this->store()->renew($next, self::LEASE, self::SILENCE));
     }
 
-    public function testAReclaimedMenuStartsOverWithoutReplayingEarlierInput(): void
+    public function testAMenuWhoseWorkerStoppedFailsInsteadOfStartingOver(): void
     {
         $owner = $this->createUser();
         $player = Uuid::v7();
@@ -281,22 +295,46 @@ final class DiscMenuSessionStoreTest extends TestCase
         $claim = $this->claim($session->id);
         self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 0));
         $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
-        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('enter'));
         $this->expire($session->id);
 
         self::assertSame([], $this->store()->pending(10), 'A menu whose worker stopped is not waiting for a first runtime.');
-        $next = $this->store()->claim($session->id, 'second-worker', self::LEASE);
-
-        self::assertNotNull($next);
-        self::assertSame([], $this->store()->inputsAfter($next, 0));
+        self::assertNull($this->store()->claim($session->id, 'second-worker', self::LEASE));
         $view = $this->store()->read($session->id, $owner, $player);
-        self::assertSame(DiscMenuStatus::Preparing, $view?->status);
-        self::assertEquals(new DiscMenuState(), $view->state);
-        self::assertSame(2, $view->revision);
 
-        self::assertTrue($this->store()->publish($next, DiscMenuStatus::Menu, $this->menuState(), 2));
-        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('up'));
-        self::assertEquals([new DiscMenuInput(3, 'key up')], $this->store()->inputsAfter($next, 2));
+        self::assertSame(DiscMenuStatus::Failed, $view?->status);
+        self::assertSame(2, $view->revision);
+        self::assertNotNull($view->state->error);
+    }
+
+    public function testAnOpenPopUpTakesMenuInputDuringItsTitle(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+        $claim = $this->claim($session->id);
+        $title = new DiscMenuTitle($this->video(), 1, 60.5, 'eng', null, 800, 1, 0, null);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, new DiscMenuState(title: $title), 0));
+
+        try {
+            $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
+            self::fail('A title without a pop-up took a menu key.');
+        } catch (ConflictException $refused) {
+            self::assertSame('disc_menu_not_in_menu', $refused->details['reason'] ?? null);
+        }
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::popup(800, 60.5));
+        $popup = new DiscMenuOverlay(1, 0, 0, [], false, 1920, 1080, true);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, new DiscMenuState(overlay: $popup, title: $title), 1));
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::activate(960, 540));
+
+        self::assertEquals(
+            [new DiscMenuInput(1, 'popup 800 60.500'), new DiscMenuInput(2, 'key down'), new DiscMenuInput(3, 'activate 960 540')],
+            $this->store()->inputsAfter($claim, 0),
+        );
+        self::assertEquals($popup, $this->store()->read($session->id, $owner, $player)?->state->overlay);
+        $this->expectException(ConflictException::class);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 3));
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::popup(800, 61.0));
     }
 
     public function testASilentClientFailsTheSessionOnRenewal(): void

@@ -60,7 +60,11 @@ use OpenApi\Spec as OA;
             nullable: true,
             properties: [
                 'revision' => new OA\Schema(type: 'integer', minimum: 1),
-                'presentation' => new OA\Schema(description: 'Sequence of the presentation it belongs to', type: 'integer'),
+                'presentation' => new OA\Schema(
+                    description: 'Sequence of the presentation it belongs to; 0 is a plane without one: a Blu-ray pop-up menu over the playing title, or a BD-J menu drawn without a playlist, shown over black',
+                    type: 'integer',
+                    minimum: 0,
+                ),
                 'button' => new OA\Schema(description: 'The selected button', type: 'integer'),
                 'buttons' => new OA\Schema(
                     description: 'Button rectangles in coded frame pixels; both corners are inclusive',
@@ -77,13 +81,19 @@ use OpenApi\Spec as OA;
                         required: ['number', 'x1', 'y1', 'x2', 'y2'],
                     ),
                 ),
+                'width' => new OA\Schema(description: 'Image width in coded pixels', type: 'integer', minimum: 0),
+                'height' => new OA\Schema(description: 'Image height in coded pixels', type: 'integer', minimum: 0),
+                'popup' => new OA\Schema(
+                    description: 'Whether this is a Blu-ray pop-up menu over the playing title; the session stays in `content` and takes menu input while it is open',
+                    type: 'boolean',
+                ),
                 'actionUrl' => new OA\Schema(
                     description: 'Path of the image with the selected button in its activated colours, shown from activation until the next overlay or presentation; null when the button has no distinct activated state. Fetch it with the session\'s `requestId`.',
                     type: 'string',
                     nullable: true,
                 ),
             ],
-            required: ['revision', 'presentation', 'button', 'buttons', 'actionUrl'],
+            required: ['revision', 'presentation', 'button', 'buttons', 'width', 'height', 'popup', 'actionUrl'],
         ),
         'title' => new OA\Schema(
             description: 'The title the authored navigation started, as the Video and position that play it',
@@ -99,7 +109,7 @@ use OpenApi\Spec as OA;
                 'number' => new OA\Schema(
                     description: 'The disc\'s title number; a menu call from playback and the end of the title name it',
                     type: 'integer',
-                    minimum: 1,
+                    minimum: DiscMenuControl::MIN_TITLE,
                     maximum: DiscMenuControl::MAX_TITLE,
                 ),
                 'sequence' => new OA\Schema(
@@ -115,14 +125,14 @@ use OpenApi\Spec as OA;
                     nullable: true,
                     minimum: 0,
                 ),
-                'audioLanguage' => new OA\Schema(description: 'ISO 639-1 code of that audio stream', type: 'string', nullable: true),
+                'audioLanguage' => new OA\Schema(description: 'Language of that audio stream: ISO 639-1 on a DVD, ISO 639-2 on a Blu-ray', type: 'string', nullable: true),
                 'subtitleStream' => new OA\Schema(
                     description: 'The disc\'s logical subpicture stream shown at the start, from 0; null when subtitles are off',
                     type: 'integer',
                     nullable: true,
                     minimum: 0,
                 ),
-                'subtitleLanguage' => new OA\Schema(description: 'ISO 639-1 code of that subpicture stream', type: 'string', nullable: true),
+                'subtitleLanguage' => new OA\Schema(description: 'Language of that subtitle stream: ISO 639-1 on a DVD, ISO 639-2 on a Blu-ray', type: 'string', nullable: true),
             ],
             required: [
                 'videoPublicId',

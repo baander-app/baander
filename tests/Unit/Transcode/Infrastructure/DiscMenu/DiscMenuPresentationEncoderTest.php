@@ -35,6 +35,19 @@ final class DiscMenuPresentationEncoderTest extends TestCase
         );
     }
 
+    public function testBluRayPlayItemsAreReadAsTransportStreams(): void
+    {
+        $arguments = new DiscMenuPresentationEncoder()->arguments(
+            new DiscMenuPresentation(1, 'loop', '16:9', 1920, 1080, false),
+            '/convert/list.ffconcat',
+            '/convert/presentation.mp4.part',
+            transport: true,
+        );
+
+        self::assertSame('concat,mpegts', $arguments[array_search('-format_whitelist', $arguments, true) + 1]);
+        self::assertSame('yadif=deint=interlaced,scale=1920:1080,setsar=1', $arguments[array_search('-vf', $arguments, true) + 1]);
+    }
+
     #[DataProvider('codedFrames')]
     public function testTheCodedFrameScalesToSquarePixelsAtItsDisplayAspect(string $aspect, int $width, int $height, string $scale): void
     {

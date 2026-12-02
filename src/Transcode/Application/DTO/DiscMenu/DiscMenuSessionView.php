@@ -36,7 +36,7 @@ final readonly class DiscMenuSessionView
      *     status: string,
      *     revision: int,
      *     presentations: list<PresentationDocument>,
-     *     overlay: array{revision: int, presentation: int, button: int, buttons: list<ButtonDocument>, actionUrl: string|null}|null,
+     *     overlay: array{revision: int, presentation: int, button: int, buttons: list<ButtonDocument>, width: int, height: int, popup: bool, actionUrl: string|null}|null,
      *     title: TitleDocument|null,
      *     error: string|null
      * }
@@ -56,6 +56,9 @@ final readonly class DiscMenuSessionView
                 'presentation' => $overlay['presentation'],
                 'button' => $overlay['button'],
                 'buttons' => $overlay['buttons'],
+                'width' => $overlay['width'],
+                'height' => $overlay['height'],
+                'popup' => $overlay['popup'],
                 'actionUrl' => $overlay['action']
                     ? sprintf('/api/disc-menus/%s/overlays/%d/action', $this->id->toString(), $overlay['revision'])
                     : null,

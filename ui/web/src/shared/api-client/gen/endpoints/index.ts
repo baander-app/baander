@@ -1792,7 +1792,7 @@ export interface CreateDiscMenuRequest {
 }
 
 /**
- * `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`
+ * `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`; `popup` takes `title` and `seconds`
  */
 export type DiscMenuInputRequestKind = typeof DiscMenuInputRequestKind[keyof typeof DiscMenuInputRequestKind];
 
@@ -1803,6 +1803,7 @@ export const DiscMenuInputRequestKind = {
   activate: 'activate',
   menu: 'menu',
   ended: 'ended',
+  popup: 'popup',
 } as const;
 
 /**
@@ -1833,7 +1834,7 @@ export const DiscMenuInputRequestMenu = {
 } as const;
 
 export interface DiscMenuInputRequest {
-  /** `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title` */
+  /** `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`; `popup` takes `title` and `seconds` */
   kind: DiscMenuInputRequestKind;
   /**
      * The remote key, for kind `key` only
@@ -1860,14 +1861,14 @@ export interface DiscMenuInputRequest {
      */
   menu?: DiscMenuInputRequestMenu;
   /**
-     * The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing when kind `menu` is called from playback
-     * @minimum 1
+     * The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing for kind `popup` and when kind `menu` is called from playback
+     * @minimum 0
      * @maximum 99999
      * @nullable
      */
   title?: number | null;
   /**
-     * The viewer's position in that title in seconds, for kind `menu` called from playback
+     * The viewer's position in that title in seconds, for kind `popup` and kind `menu` called from playback
      * @minimum 0
      * @maximum 86400
      * @nullable
@@ -6420,12 +6421,27 @@ export type DiscMenuSessionOverlayButtonsItem = {
 export type DiscMenuSessionOverlay = {
   /** @minimum 1 */
   revision: number;
-  /** Sequence of the presentation it belongs to */
+  /**
+     * Sequence of the presentation it belongs to; 0 is a plane without one: a Blu-ray pop-up menu over the playing title, or a BD-J menu drawn without a playlist, shown over black
+     * @minimum 0
+     */
   presentation: number;
   /** The selected button */
   button: number;
   /** Button rectangles in coded frame pixels; both corners are inclusive */
   buttons: DiscMenuSessionOverlayButtonsItem[];
+  /**
+     * Image width in coded pixels
+     * @minimum 0
+     */
+  width: number;
+  /**
+     * Image height in coded pixels
+     * @minimum 0
+     */
+  height: number;
+  /** Whether this is a Blu-ray pop-up menu over the playing title; the session stays in `content` and takes menu input while it is open */
+  popup: boolean;
   /**
      * Path of the image with the selected button in its activated colours, shown from activation until the next overlay or presentation; null when the button has no distinct activated state. Fetch it with the session's `requestId`.
      * @nullable
@@ -6446,7 +6462,7 @@ export type DiscMenuSessionTitle = {
   videoPublicId: string;
   /**
      * The disc's title number; a menu call from playback and the end of the title name it
-     * @minimum 1
+     * @minimum 0
      * @maximum 99999
      */
   number: number;
@@ -6469,7 +6485,7 @@ export type DiscMenuSessionTitle = {
      */
   audioStream: number | null;
   /**
-     * ISO 639-1 code of that audio stream
+     * Language of that audio stream: ISO 639-1 on a DVD, ISO 639-2 on a Blu-ray
      * @nullable
      */
   audioLanguage: string | null;
@@ -6480,7 +6496,7 @@ export type DiscMenuSessionTitle = {
      */
   subtitleStream: number | null;
   /**
-     * ISO 639-1 code of that subpicture stream
+     * Language of that subtitle stream: ISO 639-1 on a DVD, ISO 639-2 on a Blu-ray
      * @nullable
      */
   subtitleLanguage: string | null;

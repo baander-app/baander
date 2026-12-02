@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\DiscMenu;
 
+use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Infrastructure\Worker\OutputTail;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
@@ -15,7 +16,9 @@ use LogicException;
  * execution daemon runs commands without an input channel. The runtime confines itself
  * and dies with its parent. Its output is version 1 of the menu protocol: one JSON header
  * per line, followed by exactly `bytes` payload bytes for cells and overlays. Every bound
- * is checked before a payload is buffered, and anything outside the protocol fails the session.
+ * is checked before a payload is buffered, and anything outside the protocol fails the session,
+ * as does a message the runtime leaves incomplete for longer than its progress deadline. DVD
+ * and Blu-ray runtimes speak the same protocol with the differences each check names.
  */
 final class DiscMenuRuntimeProcess
 {
@@ -30,14 +33,25 @@ final class DiscMenuRuntimeProcess
     private const int PENDING_INPUT_BYTES = 65_536;
     private const int STOP_GRACE_NANOSECONDS = 2_000_000_000;
     private const int COORDINATE_LIMIT = 4096;
-    private const int BUTTON_LIMIT = 63;
+    /** Buttons per overlay: a DVD menu holds at most 36, a Blu-ray page draws at most 255 objects. */
+    private const int DVD_BUTTON_LIMIT = 63;
+    private const int BLURAY_BUTTON_LIMIT = 255;
+    /** Seconds an incomplete message may go without a new byte; the runtime writes each message at once. */
+    private const int MESSAGE_PROGRESS_NANOSECONDS = 15_000_000_000;
     private const int PRESENTATION_CELL_LIMIT = 4096;
     private const string PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
     private const string COMMAND_PATTERN = '/\A(?:key (?:up|down|left|right|enter)|(?:pointer|activate) [0-9]{1,4} [0-9]{1,4}'
-        . '|menu (?:root|title|chapter|audio|subtitle)(?: [1-9][0-9]{0,4} [0-9]{1,5}\.[0-9]{3})?|ended [1-9][0-9]{0,4})\z/D';
-    /** Largest logical stream number a title message may report: 8 audio and 32 subpicture streams. */
-    private const int AUDIO_STREAM_LIMIT = 7;
-    private const int SUBTITLE_STREAM_LIMIT = 31;
+        . '|menu (?:root|title|chapter|audio|subtitle)(?: (?:0|[1-9][0-9]{0,4}) [0-9]{1,5}\.[0-9]{3})?'
+        . '|ended (?:0|[1-9][0-9]{0,4})|popup (?:0|[1-9][0-9]{0,4}) [0-9]{1,5}\.[0-9]{3})\z/D';
+    /**
+     * Largest stream number a title message may report: a DVD has 8 audio and 32 subpicture
+     * streams, a Blu-ray playlist's stream table up to 32 audio and 255 subtitle streams.
+     */
+    private const array STREAM_LIMITS = ['dvd' => [7, 31], 'bluray' => [31, 254]];
+    private const array TITLE_KEYS = ['dvd' => '/\Advd:title:[1-9][0-9]{0,4}\z/D', 'bluray' => '/\Abluray:playlist:[0-9]{5}\z/D'];
+    /** DVD titles name ISO 639-1 languages, Blu-ray playlists ISO 639-2 ones. */
+    private const array LANGUAGES = ['dvd' => '/\A[a-z]{2}\z/D', 'bluray' => '/\A[a-z]{3}\z/D'];
+    private const array NAVIGATIONS = ['activate', 'menu', 'ended', 'still'];
 
     private string $output = '';
     private ?DiscMenuRuntimeMessage $header = null;
@@ -48,6 +62,9 @@ final class DiscMenuRuntimeProcess
     private ?int $exitCode = null;
     private readonly OutputTail $errors;
 
+    /** When the newest output byte arrived; an incomplete message must progress from there. */
+    private int $lastOutputAt;
+
     /**
      * @param resource             $process
      * @param array<int, resource> $pipes
@@ -55,8 +72,11 @@ final class DiscMenuRuntimeProcess
     private function __construct(
         private $process,
         private array $pipes,
+        private readonly DiscFormat $format,
+        private readonly int $messageProgressNanoseconds,
     ) {
         $this->errors = new OutputTail(self::ERROR_TAIL_BYTES);
+        $this->lastOutputAt = hrtime(true);
     }
 
     public function __destruct()
@@ -65,17 +85,31 @@ final class DiscMenuRuntimeProcess
     }
 
     /**
-     * Starts the runtime on one backup with nothing of the worker's environment.
+     * Starts the runtime on one backup with nothing of the worker's environment. A Blu-ray runtime
+     * also takes a private scratch directory, which BD-J titles write to.
      *
      * @param list<string> $command the runtime executable, after any interpreter that runs it
      */
-    public static function start(array $command, string $backupPath): self
+    public static function start(
+        array $command,
+        string $backupPath,
+        DiscFormat $format = DiscFormat::Dvd,
+        ?string $scratch = null,
+        int $messageProgressNanoseconds = self::MESSAGE_PROGRESS_NANOSECONDS,
+    ): self
     {
         if (!str_starts_with($backupPath, '/')) {
             throw new DiscMenuFailure('The disc menu could not start.', 'The backup path is not absolute.');
         }
+        $arguments = [$format->value, dirname($backupPath), basename($backupPath)];
+        if ($format === DiscFormat::Bluray) {
+            if ($scratch === null || !str_starts_with($scratch, '/')) {
+                throw new DiscMenuFailure('The disc menu could not start.', 'A Blu-ray runtime needs an absolute scratch directory.');
+            }
+            $arguments[] = $scratch;
+        }
         $process = proc_open(
-            [...$command, 'dvd', dirname($backupPath), basename($backupPath)],
+            [...$command, ...$arguments],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             null,
@@ -88,7 +122,7 @@ final class DiscMenuRuntimeProcess
             stream_set_blocking($pipe, false);
         }
 
-        return new self($process, $pipes);
+        return new self($process, $pipes, $format, $messageProgressNanoseconds);
     }
 
     /** Whether a member's command is one the runtime's input grammar admits, on one line. */
@@ -117,8 +151,12 @@ final class DiscMenuRuntimeProcess
             @stream_select($streams, $write, $except, $seconds, (int) (($waitSeconds - $seconds) * 1_000_000));
         }
         $this->drainErrors();
+        $messages = $this->drainOutput();
+        if (($this->header !== null || $this->output !== '') && hrtime(true) - $this->lastOutputAt > $this->messageProgressNanoseconds) {
+            throw self::invalid(sprintf('A message stayed incomplete for %.1f seconds.', $this->messageProgressNanoseconds / 1e9));
+        }
 
-        return $this->drainOutput();
+        return $messages;
     }
 
     /** Whether the runtime closed its output, which it does only when it exits. */
@@ -251,6 +289,7 @@ final class DiscMenuRuntimeProcess
             }
             $budget -= strlen($chunk);
             $this->output .= $chunk;
+            $this->lastOutputAt = hrtime(true);
             array_push($messages, ...$this->parse());
         }
 
@@ -270,7 +309,7 @@ final class DiscMenuRuntimeProcess
                     }
                     break;
                 }
-                $message = self::decode(substr($this->output, 0, $newline));
+                $message = $this->decode(substr($this->output, 0, $newline));
                 $this->output = substr($this->output, $newline + 1);
                 $bytes = $message->fields['bytes'] ?? null;
                 if (!is_int($bytes)) {
@@ -316,7 +355,7 @@ final class DiscMenuRuntimeProcess
         return new DiscMenuRuntimeMessage($header->type, $header->fields, $highlight, $action);
     }
 
-    private static function decode(string $line): DiscMenuRuntimeMessage
+    private function decode(string $line): DiscMenuRuntimeMessage
     {
         try {
             $fields = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
@@ -329,13 +368,13 @@ final class DiscMenuRuntimeProcess
         /** @var array<string, mixed> $fields */
         $type = $fields['type'];
         $valid = match ($type) {
-            'ready' => ($fields['protocol'] ?? null) === 1 && ($fields['format'] ?? null) === 'dvd',
+            'ready' => ($fields['protocol'] ?? null) === 1 && ($fields['format'] ?? null) === $this->format->value,
             'cell' => self::integerIn($fields['cell'] ?? null, 1, PHP_INT_MAX)
                 && self::integerIn($fields['bytes'] ?? null, 1, self::CELL_BYTES),
             'presentation' => self::validPresentation($fields),
-            'overlay' => self::validOverlay($fields),
-            'navigate' => in_array($fields['reason'] ?? null, ['activate', 'menu'], true),
-            'title' => self::validTitle($fields),
+            'overlay' => $this->validOverlay($fields),
+            'navigate' => in_array($fields['reason'] ?? null, self::NAVIGATIONS, true),
+            'title' => $this->validTitle($fields),
             'ignored' => is_string($fields['command'] ?? null),
             'error' => is_string($fields['message'] ?? null),
             'stopped' => true,
@@ -367,6 +406,7 @@ final class DiscMenuRuntimeProcess
             && $cells !== []
             && count($cells) <= self::PRESENTATION_CELL_LIMIT
             && array_all($cells, static fn (mixed $cell): bool => self::integerIn($cell, 1, PHP_INT_MAX))
+            && in_array($fields['container'] ?? null, [null, 'mpeg', 'mpegts'], true)
             && self::validStillSeconds($fields);
     }
 
@@ -386,27 +426,34 @@ final class DiscMenuRuntimeProcess
         return self::numberIn($seconds, 0, DiscMenuControl::MAX_SECONDS);
     }
 
-    /** @param array<string, mixed> $fields */
-    private static function validOverlay(array $fields): bool
+    /**
+     * A Blu-ray overlay may open or close a pop-up menu, with `popup`.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private function validOverlay(array $fields): bool
     {
         $buttons = $fields['buttons'] ?? null;
+        $limit = $this->format === DiscFormat::Bluray ? self::BLURAY_BUTTON_LIMIT : self::DVD_BUTTON_LIMIT;
 
         return self::integerIn($fields['presentation'] ?? null, 0, PHP_INT_MAX)
-            && self::integerIn($fields['button'] ?? null, 0, self::BUTTON_LIMIT)
+            && self::integerIn($fields['button'] ?? null, 0, $limit)
             && self::integerIn($fields['width'] ?? null, 1, self::COORDINATE_LIMIT)
             && self::integerIn($fields['height'] ?? null, 1, self::COORDINATE_LIMIT)
             && self::integerIn($fields['bytes'] ?? null, 1, self::OVERLAY_BYTES)
             && self::integerIn($fields['actionBytes'] ?? 0, 0, self::OVERLAY_BYTES)
+            && in_array($fields['popup'] ?? null, [null, true, false], true)
+            && ($this->format === DiscFormat::Bluray || !array_key_exists('popup', $fields))
             && is_array($buttons)
             && array_is_list($buttons)
-            && count($buttons) <= self::BUTTON_LIMIT
-            && array_all($buttons, self::validButton(...));
+            && count($buttons) <= $limit
+            && array_all($buttons, static fn (mixed $button): bool => self::validButton($button, $limit));
     }
 
-    private static function validButton(mixed $button): bool
+    private static function validButton(mixed $button, int $limit): bool
     {
         return is_array($button)
-            && self::integerIn($button['number'] ?? null, 1, self::BUTTON_LIMIT)
+            && self::integerIn($button['number'] ?? null, 1, $limit)
             && array_all(
                 ['x1', 'y1', 'x2', 'y2'],
                 static fn (string $edge): bool => self::integerIn($button[$edge] ?? null, 0, self::COORDINATE_LIMIT),
@@ -415,24 +462,26 @@ final class DiscMenuRuntimeProcess
 
     /**
      * The title number, title time and stream numbers are optional; a stream number of -1 means
-     * no stream is active.
+     * no stream is active. Title keys and language codes follow the disc format.
      *
      * @param array<string, mixed> $fields
      */
-    private static function validTitle(array $fields): bool
+    private function validTitle(array $fields): bool
     {
-        $language = static fn (mixed $code): bool => $code === null || (is_string($code) && preg_match('/\A[a-z]{2}\z/D', $code) === 1);
+        $format = $this->format->value;
+        $language = static fn (mixed $code): bool => $code === null || (is_string($code) && preg_match(self::LANGUAGES[$format], $code) === 1);
         $optional = static fn (string $field, callable $valid): bool => !array_key_exists($field, $fields) || $valid($fields[$field]);
+        [$audioLimit, $subtitleLimit] = self::STREAM_LIMITS[$format];
 
         return is_string($fields['titleKey'] ?? null)
-            && preg_match('/\Advd:title:[1-9][0-9]{0,4}\z/D', $fields['titleKey']) === 1
+            && preg_match(self::TITLE_KEYS[$format], $fields['titleKey']) === 1
             && self::integerIn($fields['chapter'] ?? null, 0, 999)
             && $language($fields['audioLanguage'] ?? null)
             && $language($fields['subtitleLanguage'] ?? null)
-            && $optional('title', static fn (mixed $title): bool => self::integerIn($title, 1, DiscMenuControl::MAX_TITLE))
+            && $optional('title', static fn (mixed $title): bool => self::integerIn($title, DiscMenuControl::MIN_TITLE, DiscMenuControl::MAX_TITLE))
             && $optional('seconds', static fn (mixed $seconds): bool => self::numberIn($seconds, 0, DiscMenuControl::MAX_SECONDS))
-            && $optional('audio', static fn (mixed $stream): bool => self::integerIn($stream, -1, self::AUDIO_STREAM_LIMIT))
-            && $optional('subtitle', static fn (mixed $stream): bool => self::integerIn($stream, -1, self::SUBTITLE_STREAM_LIMIT));
+            && $optional('audio', static fn (mixed $stream): bool => self::integerIn($stream, -1, $audioLimit))
+            && $optional('subtitle', static fn (mixed $stream): bool => self::integerIn($stream, -1, $subtitleLimit));
     }
 
     private static function integerIn(mixed $value, int $minimum, int $maximum): bool

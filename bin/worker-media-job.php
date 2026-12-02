@@ -22,6 +22,8 @@ use App\Transcode\Infrastructure\DiscMenu\DiscMenuSessionRun;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionExecutor;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuFailure;
+use App\Transcode\Infrastructure\Worker\ChannelDiscMenuSlot;
 use App\Transcode\Infrastructure\Worker\DoctrineMediaWorkerAuthority;
 use App\Transcode\Infrastructure\Worker\MediaWorkerEnvironment;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
@@ -195,7 +197,28 @@ try {
                 if (!$executor instanceof DiscMenuExecutor) {
                     throw new RuntimeException('Media disc menu executor is not configured.');
                 }
-                $executor->run($claim, $stopRequested);
+                // Only the media worker runner hands a child its slot channel, and it says so.
+                $channel = getenv(MediaWorkerRunner::SLOT_CHANNEL_ENVIRONMENT) === (string) MediaWorkerRunner::SLOT_CHANNEL_DESCRIPTOR
+                    ? @fopen('php://fd/' . MediaWorkerRunner::SLOT_CHANNEL_DESCRIPTOR, 'r+')
+                    : false;
+                // A granted slot is validated like a launch slot before native work runs on it.
+                $adopt = static function (string $grantedId, int $grantedGeneration) use ($profile, $container): void {
+                    if (!in_array($grantedId, $profile->mediaClientIds('video'), true)) {
+                        throw new DiscMenuFailure('The disc menu lost its media slot.', 'The media worker granted a slot outside the video slots.');
+                    }
+                    try {
+                        $granted = NativeExecutionClient::fromEnvironment($grantedId, $grantedGeneration);
+                        $ready = ($granted->handshake()['ready'] ?? null) === true;
+                    } catch (Throwable $refusal) {
+                        throw new DiscMenuFailure('The disc menu lost its media slot.', 'The granted slot failed its handshake: ' . $refusal->getMessage());
+                    }
+                    if (!$ready) {
+                        throw new DiscMenuFailure('The disc menu lost its media slot.', 'The native execution peer refused the granted slot.');
+                    }
+                    ProcessExecutor::configureNativeExecution($granted);
+                    $container->set(NativeExecutionClientInterface::class, $granted);
+                };
+                $executor->run($claim, $stopRequested, is_resource($channel) ? new ChannelDiscMenuSlot($channel, $adopt) : null);
             }
         } else {
             $runtime = $container->get('worker.media.audio_runtime');

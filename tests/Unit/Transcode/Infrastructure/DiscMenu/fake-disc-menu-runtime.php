@@ -26,7 +26,7 @@ $command = static function () use ($record): ?string {
     return $line;
 };
 
-$record(['pid' => getmypid(), 'arguments' => [$format, $root, $backup], 'environment' => getenv()]);
+$record(['pid' => getmypid(), 'arguments' => array_slice($_SERVER['argv'], 1), 'environment' => getenv()]);
 $steps = json_decode((string) file_get_contents($scenario), true, flags: JSON_THROW_ON_ERROR);
 // Consecutive output goes out in one write, so the worker reads it as one batch.
 $output = '';

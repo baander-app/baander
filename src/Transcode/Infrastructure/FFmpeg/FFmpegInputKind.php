@@ -20,8 +20,10 @@ enum FFmpegInputKind
     case PublishedPresentation;
     /** A `lavfi` source written by the application, such as a hardware probe's test frame. */
     case GeneratedSource;
-    /** A concat list of the MPEG program stream cells a disc menu runtime captured. */
+    /** A concat list of the MPEG program stream cells a DVD menu runtime captured. */
     case DiscMenuCells;
+    /** A concat list of the BDAV transport stream play items a Blu-ray menu runtime captured. */
+    case DiscMenuTransportCells;
 
     /** The comma-separated demuxers FFmpeg may pick, or null for a forced `lavfi` input. */
     public function formatWhitelist(): ?string
@@ -34,6 +36,7 @@ enum FFmpegInputKind
             self::PublishedPresentation => 'dash,mov',
             self::GeneratedSource => null,
             self::DiscMenuCells => 'concat,mpeg',
+            self::DiscMenuTransportCells => 'concat,mpegts',
         };
     }
 

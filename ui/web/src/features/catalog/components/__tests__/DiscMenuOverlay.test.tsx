@@ -11,6 +11,7 @@ import type {
   DiscMenuTitle
 } from '../../api/disc-menu-api'
 import { useDiscMenuSession, type DiscMenuHandlers } from '../../hooks/use-disc-menu-session'
+import type { DiscMenuView } from '../../services/disc-menu-session'
 import { DiscMenuOverlay } from '../DiscMenuOverlay'
 
 vi.mock('@/features/auth/stores/auth-store', () => ({
@@ -111,7 +112,17 @@ function presentation(
 }
 
 function overlay(changes: Partial<DiscMenuOverlayState> = {}): DiscMenuOverlayState {
-  return { revision: 1, presentation: 1, button: 1, buttons: BUTTONS, actionUrl: null, ...changes }
+  return {
+    revision: 1,
+    presentation: 1,
+    button: 1,
+    buttons: BUTTONS,
+    width: 720,
+    height: 480,
+    popup: false,
+    actionUrl: null,
+    ...changes
+  }
 }
 
 function menuSession(changes: Partial<DiscMenuSession> = {}): DiscMenuSession {
@@ -158,14 +169,14 @@ interface MenuPageProps extends DiscMenuHandlers {
   open?: boolean
   onClose: () => void
   onPlayFeature?: () => void
-  /** Receives the session's controls, as the page's player uses them. */
-  onControls?: (controls: ReturnType<typeof useDiscMenuSession>['controls']) => void
+  /** Receives the session's controls and view, as the page's player uses them. */
+  onControls?: (controls: ReturnType<typeof useDiscMenuSession>['controls'], view: DiscMenuView) => void
 }
 
 /** The page side of a disc menu: the session lives while active, the overlay shows while open. */
 function MenuPage({ active = true, open = true, onClose, onPlayFeature, onControls, ...handlers }: MenuPageProps) {
   const { view, controls } = useDiscMenuSession(active ? 'disc-video' : null, handlers)
-  onControls?.(controls)
+  onControls?.(controls, view)
 
   return (
     <DiscMenuOverlay
@@ -184,13 +195,15 @@ function renderMenu(props: Partial<MenuPageProps> = {}) {
   const onTitle = vi.fn()
   const onMenu = vi.fn()
   let controls: ReturnType<typeof useDiscMenuSession>['controls'] | null = null
+  let menuView: DiscMenuView | null = null
   const page = (changes: Partial<MenuPageProps> = {}) => (
     <MenuPage
       onClose={onClose}
       onTitle={onTitle}
       onMenu={onMenu}
-      onControls={current => {
+      onControls={(current, shown) => {
         controls = current
+        menuView = shown
       }}
       {...props}
       {...changes}
@@ -204,6 +217,7 @@ function renderMenu(props: Partial<MenuPageProps> = {}) {
     onTitle,
     onMenu,
     controls: () => controls,
+    menuView: () => menuView,
     rerenderPage: (changes: Partial<MenuPageProps>) => view.rerender(page(changes))
   }
 }
@@ -388,28 +402,70 @@ describe('DiscMenuOverlay session', () => {
     expect(deletes()).toBe(1)
   })
 
-  it('reports a menu call the disc refuses during the title, and not the end of the title', async () => {
-    const onMenuRefused = vi.fn()
+  it('hands off a refused menu call as the same title started again where the viewer left it', async () => {
     serve(menuSession({ status: 'content', presentations: [], title: TITLE }))
-    const { onTitle, controls } = renderMenu({ onMenuRefused })
+    const { onTitle, onMenu, controls } = renderMenu()
     await flush()
-
-    controls()?.titleEnded()
-    await flush()
-    server = menuSession({ status: 'content', revision: 2, presentations: [], title: TITLE })
-    await wait(2_000)
-
-    expect(onMenuRefused).not.toHaveBeenCalled()
 
     controls()?.returnToMenu(120)
     await flush()
-    server = menuSession({ status: 'content', revision: 3, presentations: [], title: TITLE })
-    await wait(2_000)
-    server = menuSession({ status: 'content', revision: 4, presentations: [], title: TITLE })
+    server = menuSession({ status: 'content', revision: 2, presentations: [], title: { ...TITLE, sequence: 2, startSeconds: 120 } })
     await wait(2_000)
 
-    expect(onMenuRefused).toHaveBeenCalledTimes(1)
-    expect(onTitle).toHaveBeenCalledTimes(1)
+    expect(onMenu).not.toHaveBeenCalled()
+    expect(onTitle).toHaveBeenCalledTimes(2)
+    expect(onTitle).toHaveBeenLastCalledWith({ ...TITLE, sequence: 2, startSeconds: 120 })
+  })
+
+  it('opens a Blu-ray pop-up over the playing title and sends it menu input until it closes', async () => {
+    const popup = overlay({ revision: 4, presentation: 0, popup: true, width: 1920, height: 1080, buttons: [] })
+    serve(menuSession({ status: 'content', presentations: [], title: TITLE }))
+    const { menuView, controls } = renderMenu({ open: false })
+    await flush()
+
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    expect(controls()?.togglePopup(301.25)).toBe(true)
+    await flush()
+    server = menuSession({ status: 'content', revision: 2, presentations: [], title: TITLE, overlay: popup })
+    await wait(2_000)
+
+    expect(menuView()?.highlight?.overlay.revision).toBe(4)
+    expect(api.history.get.map(request => request.url)).toContain('/api/disc-menus/menu-1/overlays/4')
+
+    controls()?.key('down')
+    controls()?.activate(960, 540)
+    await flush()
+
+    expect(sentInputs()).toEqual([
+      { kind: 'popup', title: 2, seconds: 301.25 },
+      { kind: 'key', key: 'down' },
+      { kind: 'activate', x: 960, y: 540 }
+    ])
+
+    server = menuSession({ status: 'content', revision: 3, presentations: [], title: TITLE })
+    await wait(2_000)
+    controls()?.key('down')
+    await flush()
+
+    expect(menuView()?.highlight).toBeNull()
+    expect(sentInputs()).toHaveLength(3)
+  })
+
+  it('shows a menu plane without a presentation over black at its own size', async () => {
+    serve(menuSession({ presentations: [], overlay: overlay({ presentation: 0, width: 1920, height: 1080 }) }))
+    renderMenu()
+    await flush()
+
+    expect(shownSource(highlight())).toBe('/api/disc-menus/menu-1/overlays/1')
+    const plane = highlight()?.parentElement as HTMLElement
+    vi.spyOn(plane, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, width: 960, height: 540, right: 960, bottom: 540, toJSON: () => ({})
+    })
+
+    fireEvent.click(plane, { clientX: 480, clientY: 270 })
+    await flush()
+
+    expect(sentInputs()).toEqual([{ kind: 'activate', x: 960, y: 540 }])
   })
 
   it('hands off a title the disc started right before its navigation ended', async () => {

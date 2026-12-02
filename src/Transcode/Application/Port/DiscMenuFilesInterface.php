@@ -27,6 +27,12 @@ interface DiscMenuFilesInterface
     /** RGBA PNG of one overlay revision with the selected button in its activated colours. */
     public function actionOverlayPath(Uuid $sessionId, int $revision): string;
 
-    /** Removes the session directory and everything in it. */
+    /**
+     * Creates the session's private runtime scratch when missing and returns it: a directory only
+     * the worker's user may enter, outside the files the web tier serves.
+     */
+    public function scratchDirectory(Uuid $sessionId): string;
+
+    /** Removes the session directory and its scratch with everything in them. */
     public function remove(Uuid $sessionId): void;
 }

@@ -52,7 +52,7 @@ final class DiscMenuControllerTest extends TestCase
         parent::tearDown();
     }
 
-    public function testOpeningAMenuNeedsAnAccessibleDvdTitle(): void
+    public function testOpeningAMenuNeedsAnAccessibleDiscTitle(): void
     {
         $dvd = $this->video(DiscFormat::Dvd);
         $bluray = $this->video(DiscFormat::Bluray);
@@ -65,9 +65,7 @@ final class DiscMenuControllerTest extends TestCase
         self::assertSame(409, $unavailable->getStatusCode());
         self::assertSame('disc_menu_unavailable', $this->json($unavailable)['error']['details']['reason']);
         self::assertNotSame('', $this->json($unavailable)['error']['message']);
-        $unsupported = $this->open($this->member, $bluray);
-        self::assertSame(409, $unsupported->getStatusCode());
-        self::assertSame('disc_menu_unsupported', $this->json($unsupported)['error']['details']['reason']);
+        self::assertSame(201, $this->open($this->member, $bluray, Uuid::v7())->getStatusCode(), 'A Blu-ray title opens its menu too.');
 
         $created = $this->open($this->member, $dvd);
         self::assertSame(201, $created->getStatusCode());
@@ -152,7 +150,7 @@ final class DiscMenuControllerTest extends TestCase
         $claim = $this->claim($store, $session);
         self::assertTrue($store->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(
             [new DiscMenuPresentation(1, 'still', '16:9', 720, 576, true, 8.5)],
-            new DiscMenuOverlay(3, 1, 2, [new DiscMenuButton(2, 10, 20, 110, 60)], true),
+            new DiscMenuOverlay(3, 1, 2, [new DiscMenuButton(2, 10, 20, 110, 60)], true, 720, 576),
         ), 0));
 
         $menu = $this->json($this->authenticatedRequest('GET', $this->path($session), $this->member))['data'];
@@ -162,6 +160,7 @@ final class DiscMenuControllerTest extends TestCase
             $menu['presentations'],
         );
         self::assertSame('/api/disc-menus/' . $session->toString() . '/overlays/3/action', $menu['overlay']['actionUrl']);
+        self::assertSame([720, 576, false], [$menu['overlay']['width'], $menu['overlay']['height'], $menu['overlay']['popup']]);
 
         $video = new PublicId();
         self::assertTrue($store->publish($claim, DiscMenuStatus::Content, new DiscMenuState(
@@ -221,6 +220,7 @@ final class DiscMenuControllerTest extends TestCase
             ['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => 3825.2],
             ['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => 0],
             ['kind' => 'ended', 'title' => 1],
+            ['kind' => 'popup', 'title' => 0, 'seconds' => 125.25],
         ] as $body) {
             $accepted = $this->authenticatedRequest('POST', $input, $this->member, $body);
             self::assertSame(202, $accepted->getStatusCode(), json_encode($body, JSON_THROW_ON_ERROR));
@@ -235,6 +235,7 @@ final class DiscMenuControllerTest extends TestCase
             new DiscMenuInput(5, 'menu root 1 3825.200'),
             new DiscMenuInput(6, 'menu root 1 0.000'),
             new DiscMenuInput(7, 'ended 1'),
+            new DiscMenuInput(8, 'popup 0 125.250'),
         ], $store->inputsAfter($claim, 0));
     }
 
@@ -256,7 +257,11 @@ final class DiscMenuControllerTest extends TestCase
         yield 'menu with a position but no title' => [['kind' => 'menu', 'menu' => 'root', 'seconds' => 12.5]];
         yield 'menu at a negative position' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => -0.5]];
         yield 'menu beyond a day' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => 86_400.5]];
-        yield 'menu at title zero' => [['kind' => 'menu', 'menu' => 'root', 'title' => 0, 'seconds' => 1]];
+        yield 'menu at a negative title' => [['kind' => 'menu', 'menu' => 'root', 'title' => -1, 'seconds' => 1]];
+        yield 'pop-up without a position' => [['kind' => 'popup', 'title' => 800]];
+        yield 'pop-up without a title' => [['kind' => 'popup', 'seconds' => 12.5]];
+        yield 'pop-up naming a menu' => [['kind' => 'popup', 'title' => 800, 'seconds' => 12.5, 'menu' => 'root']];
+        yield 'pop-up beyond a day' => [['kind' => 'popup', 'title' => 800, 'seconds' => 86_400.5]];
         yield 'menu at a textual position' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => '12.5']];
         yield 'ended without a title' => [['kind' => 'ended']];
         yield 'ended with a position' => [['kind' => 'ended', 'title' => 1, 'seconds' => 12.5]];

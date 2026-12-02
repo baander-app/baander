@@ -16,16 +16,21 @@ final readonly class DiscMenuControl
     /** Largest coded frame coordinate a pointer may name; Blu-ray frames are 1920 pixels wide. */
     public const int MAX_COORDINATE = 1919;
 
-    /** Largest title number the runtime grammar admits. */
+    /** Title numbers the runtime grammar admits; a Blu-ray playlist number can be 0. */
+    public const int MIN_TITLE = 0;
     public const int MAX_TITLE = 99_999;
 
     /** Largest title position a menu call may name, one day in seconds. */
     public const int MAX_SECONDS = 86_400;
 
-    /** @param list<DiscMenuStatus> $statuses the session statuses that accept the input */
+    /**
+     * @param list<DiscMenuStatus> $statuses   the session statuses that accept the input
+     * @param bool                 $duringPopup whether a pop-up menu open over the playing title takes it too
+     */
     private function __construct(
         public string $command,
         private array $statuses,
+        private bool $duringPopup = false,
     ) {
     }
 
@@ -69,9 +74,20 @@ final readonly class DiscMenuControl
         return new self('ended ' . self::title($title), [DiscMenuStatus::Content]);
     }
 
-    public function acceptedIn(DiscMenuStatus $status): bool
+    /**
+     * Opens the Blu-ray pop-up menu of the playing title at the viewer's position, or closes the
+     * open one.
+     */
+    public static function popup(int $title, float $seconds): self
     {
-        return in_array($status, $this->statuses, true);
+        return new self(sprintf('popup %d %s', self::title($title), self::seconds($seconds)), [DiscMenuStatus::Content]);
+    }
+
+    /** Whether a session in the status takes the input; menu input also reaches an open pop-up. */
+    public function acceptedIn(DiscMenuStatus $status, bool $popupOpen = false): bool
+    {
+        return in_array($status, $this->statuses, true)
+            || ($this->duringPopup && $popupOpen && $status === DiscMenuStatus::Content);
     }
 
     /** Why a session in another status refuses the input. */
@@ -84,7 +100,7 @@ final readonly class DiscMenuControl
 
     private static function duringMenu(string $command): self
     {
-        return new self($command, [DiscMenuStatus::Menu]);
+        return new self($command, [DiscMenuStatus::Menu], duringPopup: true);
     }
 
     /** @param list<string> $choices */
@@ -108,8 +124,8 @@ final readonly class DiscMenuControl
 
     private static function title(int $title): int
     {
-        if ($title < 1 || $title > self::MAX_TITLE) {
-            throw self::invalid('title', 'Use a title number from 1 to ' . self::MAX_TITLE . '.');
+        if ($title < self::MIN_TITLE || $title > self::MAX_TITLE) {
+            throw self::invalid('title', sprintf('Use a title number from %d to %d.', self::MIN_TITLE, self::MAX_TITLE));
         }
 
         return $title;

@@ -501,15 +501,18 @@ revision refreshes the title's stream probe and presentation identity while the
 
 ### Disc menu session
 
-A private session in which one player navigates a disc's authored menu. It is
-keyed by the member and the player's playback client, so two players of one
-member keep separate sessions. A media worker holds a video slot for it and runs
-the confined menu runtime, which turns menu cells into browser videos and the
-authored highlight into overlay images. Only the owning player reads or feeds
-it, and state changes reach that player over the WebSocket. An authored title
-choice hands the bound Video and position to ordinary playback. The session stays
-open while the title plays, so the player can call the menu again from the
-viewer's position or report the title's end.
+One player's live run of a DVD or Blu-ray menu, keyed by the member and the
+player's playback client; opening one closes that player's other open session.
+A media worker child runs the confined menu runtime for the session's whole
+life and encodes the menu's moving pictures on a video slot. Only the owning
+player reads or feeds it, and state changes reach that player over the
+WebSocket. The statuses are `preparing` (queued for a worker), `menu` (the menu
+shows and takes input), `content` (the player plays a title the menu started),
+`failed` and `closed`. In `content` the runtime stays alive but gives its video
+slot back; it asks for a slot again through the same admission when the viewer
+returns to the menu, the title ends or a Blu-ray pop-up menu opens. A pop-up is
+`content` with an overlay flagged `popup`. A session whose worker stops renewing
+its lease fails, and the client opens a new one.
 
 ### Disc entry point
 

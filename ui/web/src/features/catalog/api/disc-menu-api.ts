@@ -28,9 +28,15 @@ export interface DiscMenuButton {
 
 export interface DiscMenuOverlay {
   revision: number
+  /** The presentation it draws over; 0 is a plane without one, such as a Blu-ray pop-up menu. */
   presentation: number
   button: number
   buttons: DiscMenuButton[]
+  /** Image size in coded pixels. */
+  width: number
+  height: number
+  /** A Blu-ray pop-up menu over the playing title, which keeps playing. */
+  popup: boolean
   /** The selected button in its activated colours, shown from activation until the next overlay. */
   actionUrl: string | null
 }
@@ -69,6 +75,7 @@ export type DiscMenuInput =
   | { kind: 'activate'; x: number; y: number }
   | { kind: 'menu'; menu: 'root' | 'title'; title?: number; seconds?: number }
   | { kind: 'ended'; title: number }
+  | { kind: 'popup'; title: number; seconds: number }
 
 interface Envelope<T> {
   data: T
