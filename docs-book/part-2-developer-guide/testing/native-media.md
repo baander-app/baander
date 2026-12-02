@@ -246,6 +246,24 @@ another origin subtraction. Fresh worker playback metadata changes; existing
 catalog records are not backfilled or reset, and native manifest clocks stay based
 on actual media.
 
+### Encoder options
+
+`SegmentEncoderMediaTest` also encodes 14-second sources with `libx264`,
+`libx265` and `libsvtav1` through the stream command builder and decodes each
+published fragment on its own. Every video fragment must open on a keyframe six
+seconds after the previous one. The `libsvtav1` cases fail when the rate control
+carries an option SVT-AV1 refuses, such as a peak rate outside capped CRF mode.
+
+`EncoderOptionsMediaTest` reads `ffmpeg -h full` and `ffmpeg -h encoder=<name>` from
+the image's FFmpeg. Each encoder's codec and rate-control flags may use only the
+encoder's own options, the codec options libavcodec gives every video encoder, and
+command-line options, and a named value must be one the option lists. The check is
+per encoder because FFmpeg's parser accepts an option that any codec declares: an
+option of another encoder only logs that it went unused, and the encoder runs without
+it. The test covers each hardware accelerator's HEVC and H.264 encoders, `libx265`,
+`libx264` and `libsvtav1`. The image's Linux build has no VideoToolbox encoders, so
+the test checks only that they are absent and leaves their flags unverified.
+
 ## AAC implementation in the suites
 
 The CI image runs the project's FFmpeg build, which carries Bånder Audio Core,

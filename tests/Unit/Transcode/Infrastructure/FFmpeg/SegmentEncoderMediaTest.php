@@ -355,6 +355,8 @@ final class SegmentEncoderMediaTest extends TestCase
         yield 'hevc fractional' => ['libx265', '30000/1001', 0, true];
         yield 'hevc restarted fractional' => ['libx265', '24000/1001', 1, true];
         yield 'hevc video only' => ['libx265', '24', 0, false];
+        yield 'av1 24fps' => ['libsvtav1', '24', 0, true];
+        yield 'av1 restarted' => ['libsvtav1', '30', 1, true];
     }
 
     #[DataProvider('surroundLayouts')]

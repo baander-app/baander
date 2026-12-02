@@ -390,12 +390,7 @@ final class SegmentEncoder
             $args[] = $audioFilters;
         }
 
-        $args[] = '-b:v';
-        $args[] = (string) $tier->videoBitrate;
-        $args[] = '-maxrate';
-        $args[] = (string) $tier->maxBitrate;
-        $args[] = '-bufsize';
-        $args[] = (string) $tier->bufferSize;
+        array_push($args, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $tier)));
 
         if ($subtitleBurnIn !== null) {
             if ($subtitleBurnIn->bitmap) {

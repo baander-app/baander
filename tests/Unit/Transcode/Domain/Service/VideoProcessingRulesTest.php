@@ -108,11 +108,17 @@ final class VideoProcessingRulesTest extends TestCase
         $this->assertStringNotContainsString('-preset', $flags);
     }
 
-    public function testCodecFlagsForHevcQsv(): void
+    public function testQsvEncodersDisableLookAheadWithTheirOwnOptions(): void
     {
-        $flags = VideoProcessingRules::codecFlags('hevc_qsv');
-        $this->assertStringContainsString('-c:v hevc_qsv', $flags);
-        $this->assertStringContainsString('-lookahead 0', $flags);
+        $hevc = VideoProcessingRules::codecFlags('hevc_qsv');
+        $h264 = VideoProcessingRules::codecFlags('h264_qsv');
+
+        $this->assertStringContainsString('-c:v hevc_qsv', $hevc);
+        $this->assertStringContainsString('-look_ahead_depth 0', $hevc);
+        $this->assertStringNotContainsString('-look_ahead ', $hevc, 'hevc_qsv has no look_ahead option');
+        $this->assertStringContainsString('-c:v h264_qsv', $h264);
+        $this->assertStringContainsString('-look_ahead 0', $h264);
+        $this->assertStringNotContainsString('-lookahead', $hevc . $h264, 'FFmpeg declares no lookahead option');
     }
 
     public function testCodecFlagsForHevcAmf(): void
@@ -129,6 +135,31 @@ final class VideoProcessingRulesTest extends TestCase
             $flags = VideoProcessingRules::codecFlags($encoder);
             $this->assertStringContainsString('-g 180', $flags, "{$encoder} missing -g");
             $this->assertStringContainsString('-keyint_min 180', $flags, "{$encoder} missing -keyint_min");
+        }
+    }
+
+    //
+    // rateControlFlags()
+    //
+
+    public function testRateControlTakesTheTierAverageAndPeakRatesAndBuffer(): void
+    {
+        $tier = QualityTier::p720();
+
+        foreach (['libx265', 'libx264', 'hevc_nvenc', 'h264_vaapi', 'hevc_qsv', 'h264_amf', 'hevc_videotoolbox'] as $encoder) {
+            $this->assertSame('-b:v 2800000 -maxrate 4200000 -bufsize 5600000', VideoProcessingRules::rateControlFlags($encoder, $tier), $encoder);
+        }
+    }
+
+    public function testSvtAv1EncodesVbrAtTheAverageRateWithEachGopCappedAtThePeakRate(): void
+    {
+        $this->assertSame('-b:v 2800000', VideoProcessingRules::rateControlFlags('libsvtav1', QualityTier::p720()));
+        foreach ([...QualityTier::ladder(), QualityTier::source(720, 480)] as $tier) {
+            $this->assertStringContainsString(
+                sprintf('maxsection-pct=%d', intdiv(100 * $tier->maxBitrate, $tier->videoBitrate)),
+                VideoProcessingRules::codecFlags('libsvtav1'),
+                $tier->name,
+            );
         }
     }
 

@@ -67,6 +67,13 @@ carries no Intel VAAPI driver (iHD or i965). `qsv` also needs Intel's oneVPL run
 NVIDIA's driver libraries, which the image does not include; their test encode fails
 at start until the image provides them.
 
+Both Quick Sync encoders run without look-ahead, FFmpeg 8.1's default for each.
+`h264_qsv` gets `-look_ahead 0`, which keeps the VBR rate control that holds the
+tier's peak rate and buffer; its look-ahead mode ignores both. `hevc_qsv` has no
+look-ahead mode and gets `-look_ahead_depth 0`. No Intel GPU has run these encoders. In
+the worker image, FFmpeg 8.1 accepts both options for their encoder, and an encode
+without an Intel device stops when it opens the device or the encoder's session.
+
 Under Docker's default seccomp profile, Mesa's amdgpu driver logs `amdgpu: os_same_file_description couldn't determine if two DRM fds reference the same file description` once per FFmpeg process. The profile refuses the `kcmp` system call that Mesa uses to compare descriptors unless the container holds `CAP_SYS_PTRACE`. Without that comparison, Mesa treats two descriptors of one opened device as distinct.
 
 The difference matters only when Mesa passes buffers between them as kernel buffer handles, which FFmpeg's decode, scale and encode pipeline does not do: on the RX 9070 XT, 20-second H.264 and HEVC encodes produced bit-identical output with the default profile and without seccomp. Keep the default profile; do not add `CAP_SYS_PTRACE` or disable seccomp to silence the line.

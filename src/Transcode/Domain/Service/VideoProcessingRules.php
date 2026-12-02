@@ -18,6 +18,12 @@ final class VideoProcessingRules
     private const TARGET_FPS = 30;
     private const GOP_SIZE = self::SEGMENT_DURATION * self::TARGET_FPS; // 180
 
+    /**
+     * SVT-AV1's VBR caps each GOP, one segment here, at this percentage of the average rate: a tier's
+     * peak rate is one and a half times its average rate.
+     */
+    private const int SVT_GOP_PEAK_PERCENT = 150;
+
     public static function codecFlags(string $encoder): string
     {
         $forceKeyFrames = sprintf('-force_key_frames "expr:gte(t,n_forced*%d)"', self::SEGMENT_DURATION);
@@ -45,9 +51,11 @@ final class VideoProcessingRules
                 $forceKeyFrames,
             ),
             'libsvtav1' => sprintf(
-                '-c:v libsvtav1 -pix_fmt yuv420p -preset 6 -g %1$d -keyint_min %1$d %2$s -svtav1-params "fast-decode=1:tune=0:keyint=%1$d"',
+                '-c:v libsvtav1 -pix_fmt yuv420p -preset 6 -g %1$d -keyint_min %1$d %2$s'
+                . ' -svtav1-params "fast-decode=1:tune=0:keyint=%1$d:maxsection-pct=%3$d"',
                 self::GOP_SIZE,
                 $forceKeyFrames,
+                self::SVT_GOP_PEAK_PERCENT,
             ),
             // --- New VAAPI encoders ---
             'hevc_vaapi' => sprintf(
@@ -72,13 +80,16 @@ final class VideoProcessingRules
                 $forceKeyFrames,
             ),
             // --- New QSV encoders ---
+            // Both encode without look-ahead, their default. h264_qsv's look_ahead selects the LA rate
+            // control, which ignores the peak rate and buffer; hevc_qsv has no LA mode, only a
+            // look-ahead depth for its extended rate control.
             'hevc_qsv' => sprintf(
-                '-c:v hevc_qsv -tag:v hvc1 -profile:v main -g %1$d -keyint_min %1$d -lookahead 0 %2$s',
+                '-c:v hevc_qsv -tag:v hvc1 -profile:v main -g %1$d -keyint_min %1$d -look_ahead_depth 0 %2$s',
                 self::GOP_SIZE,
                 $forceKeyFrames,
             ),
             'h264_qsv' => sprintf(
-                '-c:v h264_qsv -tag:v avc1 -profile:v high -g %1$d -keyint_min %1$d -lookahead 0 %2$s',
+                '-c:v h264_qsv -tag:v avc1 -profile:v high -g %1$d -keyint_min %1$d -look_ahead 0 %2$s',
                 self::GOP_SIZE,
                 $forceKeyFrames,
             ),
@@ -106,6 +117,20 @@ final class VideoProcessingRules
     public static function initSegmentFlags(string $encoder): string
     {
         return self::codecFlags($encoder);
+    }
+
+    /**
+     * Rate control at the tier's average rate, with its peak rate and buffer where the encoder takes
+     * them. SVT-AV1 refuses a peak rate outside capped CRF mode and documents its buffer for CBR mode
+     * only, so libsvtav1 encodes VBR at the average rate, and its codec flags cap each GOP at the peak
+     * rate.
+     */
+    public static function rateControlFlags(string $encoder, QualityTier $tier): string
+    {
+        return match ($encoder) {
+            'libsvtav1' => sprintf('-b:v %d', $tier->videoBitrate),
+            default => sprintf('-b:v %d -maxrate %d -bufsize %d', $tier->videoBitrate, $tier->maxBitrate, $tier->bufferSize),
+        };
     }
 
     /**

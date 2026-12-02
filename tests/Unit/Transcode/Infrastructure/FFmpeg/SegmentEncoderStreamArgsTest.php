@@ -243,6 +243,19 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         self::assertContains((string) $tier->bufferSize, $args);
     }
 
+    public function testAnSvtAv1EncodeTargetsTheTierAverageRateWithoutAPeakRate(): void
+    {
+        $tier = QualityTier::p720();
+        $args = $this->encoder(codec: 'libsvtav1')->buildStreamArgs(VideoSourceInput::file('/src.mkv'), $tier, '', '/out');
+
+        self::assertSame((string) $tier->videoBitrate, $args[array_search('-b:v', $args, true) + 1]);
+        self::assertNotContains('-maxrate', $args, 'SVT-AV1 refuses a peak rate outside capped CRF mode');
+        self::assertNotContains('-bufsize', $args);
+        self::assertNotContains('-crf', $args);
+        self::assertSame(1, array_keys($args, '-svtav1-params', true) |> count(...));
+        self::assertSame('lp=2:fast-decode=1:tune=0:keyint=180:maxsection-pct=150', $args[array_search('-svtav1-params', $args, true) + 1]);
+    }
+
     #[DataProvider('encodersOf8K')]
     public function testAn8KTierEncodeScalesToItsFrameAtItsRates(HardwareAccelerator $accelerator, string $codec): void
     {
