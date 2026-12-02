@@ -17,7 +17,9 @@ export const catalogLiveCoverage = [
       'user_library_access',
       'videos',
       'video_placements',
-      'movies'
+      'movies',
+      'library_disc_backups',
+      'video_disc_titles'
     ],
     deploymentTables: [],
     sources: [
@@ -103,7 +105,9 @@ export const catalogLiveCoverage = [
       'movie_collections',
       'user_favorites',
       'watched_marks',
-      'resume_positions'
+      'resume_positions',
+      'library_disc_backups',
+      'video_disc_titles'
     ],
     deploymentTables: [],
     sources: [
@@ -195,7 +199,7 @@ export const catalogLiveCoverage = [
     sourceTables: [
       'movies', 'genres', 'genre_movie', 'movie_collections', 'videos', 'movie_video',
       'watched_marks', 'resume_positions', 'media_activities', 'user_library_access',
-      'personal_movie_collections'
+      'personal_movie_collections', 'library_disc_backups', 'video_disc_titles'
     ],
     deploymentTables: [],
     sources: [
@@ -368,7 +372,7 @@ export const catalogLiveCoverage = [
         'Authorized video metadata includes preview preparation state, which changes without a stored catalog write.'
     },
     audiences: ['library'],
-    sourceTables: ['videos'],
+    sourceTables: ['videos', 'library_disc_backups', 'video_disc_titles'],
     deploymentTables: [],
     sources: ['/api/videos/{publicId}/playback-information'],
     keyVariants: ["['catalog','video-playback-information',videoId]"],

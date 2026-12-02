@@ -57,6 +57,11 @@
       "derivation": "OLD.id and NEW.id -> movie_video.video_id -> movies.library_id",
       "audience": "Principals with current library read permission; resolve memberships before deletion."
     },
+    "disc-backup": {
+      "kind": "library",
+      "derivation": "OLD.disc_backup_id and NEW.disc_backup_id -> library_disc_backups.id -> library_disc_backups.library_id",
+      "audience": "Principals with current read permission on the backup's library; the backup's own capture covers bindings deleted with it."
+    },
     "playlist": {
       "kind": "playlist",
       "derivation": "OLD.playlist_id and NEW.playlist_id",
@@ -164,7 +169,7 @@
       "child": "video_disc_titles",
       "foreign_key": "disc_backup_id",
       "action": "CASCADE",
-      "capture": "child-row-or-exempt"
+      "capture": "before-parent-delete"
     },
     {
       "parent": "videos",
@@ -1284,14 +1289,26 @@
     {
       "table": "library_disc_backups",
       "mapping": "src/Library/Infrastructure/Doctrine/Entity/DiscBackupEntity.php",
-      "classification": "excluded",
-      "reason": "Scans write disc backup observations and their title tables. Members see disc titles through Catalog Videos and placements, which publish the visible change; a presence change reaches Movie Details on its next read."
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "library_id", "relative_path", "candidate_kind", "observed_present", "probe_metadata"],
+      "excluded_columns": [],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/Library/Infrastructure/LibraryDiscBackups.php", "src/Catalog/Infrastructure/Doctrine/Repository/VideoRepository.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "video_disc_titles",
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/VideoDiscTitleEntity.php",
-      "classification": "excluded",
-      "reason": "Bindings from disc titles to Videos change only during disc ingest, which also writes the Video and placement rows that publish the visible change."
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["video_id", "disc_backup_id", "title_key", "source_revision"],
+      "excluded_columns": [],
+      "families": ["catalog"],
+      "scope_routes": ["disc-backup"],
+      "readers": ["src/Catalog/Infrastructure/Doctrine/Repository/DiscTitleBindingRepository.php", "src/Catalog/Infrastructure/Doctrine/Query/VideoWorkAvailability.php"],
+      "response_cache": "authoritative-read"
     },
     {
       "table": "disc_menu_sessions",

@@ -139,6 +139,20 @@ describe('registered application coverage', () => {
     }
   })
 
+  it('refreshes Movie Details from disc backup presence and title bindings through library catalog hints', () => {
+    const consumer = 'src/features/catalog/pages/MovieDetailPage.tsx#useGetMovieShow:generated'
+    const descriptor = LIVE_COVERAGE.find((row) => row.consumers.includes(consumer))
+    expect(descriptor).toMatchObject({ family: 'catalog', policy: { kind: 'stored' } })
+    expect(descriptor?.audiences).toContain('library')
+    const routes = captureSources.scope_routes as Record<string, { kind: string }>
+    for (const table of ['library_disc_backups', 'video_disc_titles']) {
+      expect(descriptor?.sourceTables, table).toContain(table)
+      const source = captureSources.sources.find((row) => row.table === table)
+      expect(source, table).toMatchObject({ classification: 'capture', families: ['catalog'] })
+      for (const route of (source as { scope_routes: string[] }).scope_routes) expect(routes[route]?.kind, `${table}: ${route}`).toBe('library')
+    }
+  })
+
   it('declares the agreed vocabulary, explicit policies and existing unit proof paths', () => {
     expect([...new Set(LIVE_COVERAGE.map((row) => row.family))].sort()).toEqual([...LIVE_FAMILIES].sort())
     expect(new Set(LIVE_COVERAGE.map((row) => row.id)).size).toBe(LIVE_COVERAGE.length)
