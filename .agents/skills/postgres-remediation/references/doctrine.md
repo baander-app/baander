@@ -232,6 +232,14 @@ Unit of Work; check stale managed state before adding selective clear/refresh.
 [Doctrine ORM 3.6 object lifecycle](https://www.doctrine-project.org/projects/doctrine-orm/en/3.6/reference/working-with-objects.html)
 explains these boundaries.
 
+The unit of work compares an array field with `===` (ORM 3.8
+`UnitOfWork::computeChangeSet`; only objects go through the type's database
+value). `jsonb` returns object keys in its own order, so assigning a freshly built
+but equal array to a `json`/`jsonb` field schedules an UPDATE on every flush.
+Compare key-sorted forms before assigning, as `DiscBackupEntity::observe()` does;
+[the learning](../../../../docs/solutions/performance-issues/doctrine-rewrites-a-jsonb-array-field-on-every-flush-when-its-keys-come-back-reordered.md)
+has the measurements and the `ctid` guard test.
+
 `LibraryRepository` claims a library in one statement (a `SELECT … FOR UPDATE`
 CTE feeding a conditional `UPDATE`), so a refused claimant reads the winner's
 claim kind from the same locked row, and `releaseClaim()` uses PostgreSQL 18
