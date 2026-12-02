@@ -159,7 +159,7 @@ nothing else verifies them.
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
 | Proof verification | A JWS signed by the key in its own header. Accepted algorithms: EdDSA (Ed25519), ES256, ES384 and ES512. RSA is not accepted. A proof over 4096 bytes is refused before it is parsed. | The binding of every token to its holder's key. A proof is accepted within 60 seconds of clock skew; the key lives as long as the token chain, up to 90 days. | Blocked on browser vendors | [`DpopProofValidator`](../../../src/Auth/Infrastructure/Security/OAuth/DpopProofValidator.php) (`SUPPORTED_ALGORITHMS`, `MAX_PROOF_BYTES`), [`JwkPublicKeyConverter`](../../../src/Auth/Infrastructure/Security/OAuth/JwkPublicKeyConverter.php) |
-| Advertised algorithms | The same four names, held as a second copy | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php) (`DPOP_SIGNING_ALGORITHMS`) |
+| Advertised algorithms | The verifier's own list, read through a port. No second copy exists. | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php), [`AcceptedSigningAlgorithms`](../../../src/Auth/Infrastructure/Security/OAuth/AcceptedSigningAlgorithms.php) |
 
 The web client signs with ES256 from a key the browser will not export (see
 [Web client](#web-client)). WebCrypto is the only place a browser key can be
@@ -177,25 +177,47 @@ nginx configuration in the repository sets `large_client_header_buffers` or
 as 8 KB for one header line (as researched on 2026-12-02). Both limits stay as they
 are until the row reopens.
 
+Accepting a post-quantum proof would then take these changes, and no others:
+
+- the algorithm's name in `DpopProofValidator::SUPPORTED_ALGORITHMS`, which is the one
+  list of accepted proof algorithms;
+- a verification branch in `JwkPublicKeyConverter::verify`;
+- a case for the key type RFC 9964 registers, `AKP`, in
+  [`JwkKeyType`](../../../src/Auth/Domain/Model/OAuth/ValueObject/JwkKeyType.php) with its conversion. The
+  conversion is a `match` without a default arm, so static analysis reports a case
+  that lacks one;
+- the key type's member set in `DpopJwkThumbprint::CANONICAL_MEMBERS`, and its private
+  member among `JwkPublicKeyConverter::PRIVATE_KEY_MEMBERS`;
+- a larger `MAX_PROOF_BYTES`, and header buffers to match.
+
+OpenSSL 3.5.9 in the CI image, asked on 2026-12-02, makes an ML-DSA-44, ML-DSA-65 and
+ML-DSA-87 public key of 1,334, 1,974 and 2,614 bytes in its DER encoding, and a
+signature of 2,420, 3,309 and 4,627 bytes. A proof carries both in base64url, so even
+the smallest set exceeds 4096 bytes.
+
 ### Client authentication
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
 | `private_key_jwt` assertion | A JWS under a key the client registered or publishes. Accepted algorithms: EdDSA, ES256, ES384, ES512, PS256, RS256, RS384 and RS512. | A confidential client's identity. An assertion lives at most 300 seconds; the key is the client's. | Blocked on client software | [`ClientAssertionVerifier`](../../../src/Auth/Infrastructure/Security/OAuth/ClientAssertionVerifier.php) (`SUPPORTED_ALGORITHMS`) |
 | Signature verification | Ed25519 through libsodium; ECDSA on P-256, P-384 and P-521 and RSA with PKCS #1 v1.5 or PSS padding through OpenSSL. An RSA modulus has 2048 to 4096 bits and the exponent 65537. | Shared by assertions and DPoP proofs | Follows the two rows that use it | [`JwkPublicKeyConverter`](../../../src/Auth/Infrastructure/Security/OAuth/JwkPublicKeyConverter.php) |
-| Registered client keys | At most 10 public keys in 64 KB; no symmetric key and no private member; an OKP key must be Ed25519; an RSA key has at most 4096 bits and the exponent 65537. A key of a type the verifier does not know is stored unchecked and can never verify. | What an administrator may register for a client | Follows the assertion row | [`ClientKeySource`](../../../src/Auth/Domain/Model/OAuth/ValueObject/ClientKeySource.php) |
-| Advertised algorithms | The assertion list, held as a second copy | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php) (`CLIENT_ASSERTION_SIGNING_ALGORITHMS`) |
+| Registered client keys | At most 10 public keys in 64 KB; no symmetric key and no private member; an OKP key must be Ed25519; an RSA key has at most 4096 bits and the exponent 65537. A key set an administrator gives holds only `EC`, `OKP` or `RSA` keys; another type is refused at registration and at key replacement. A set the client publishes at its `jwks_uri` may hold a key of another type, which verifies nothing and is passed over. | What an administrator may register for a client | Follows the assertion row | [`ClientKeySource`](../../../src/Auth/Domain/Model/OAuth/ValueObject/ClientKeySource.php), [`JwkKeyType`](../../../src/Auth/Domain/Model/OAuth/ValueObject/JwkKeyType.php) |
+| Advertised algorithms | The verifier's own list, read through the same port | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php), [`AcceptedSigningAlgorithms`](../../../src/Auth/Infrastructure/Security/OAuth/AcceptedSigningAlgorithms.php) |
 
 The client chooses its key, so Baander can only accept more. The row reopens when a
 client Baander must admit signs assertions with ML-DSA under the names RFC 9964
 registers. The verifier would then gain a branch beside PS256, which already goes to
-OpenSSL directly because `lcobucci/jwt` 5.7.0 has no signer for it.
+OpenSSL directly because `lcobucci/jwt` 5.7.0 has no signer for it. The algorithm's
+name joins `ClientAssertionVerifier::SUPPORTED_ALGORITHMS`, the key type joins
+`JwkKeyType` as for a proof, and its private member joins the members
+`ClientKeySource` refuses in a registered key. An assertion travels in the request
+body, so the proof's size limits do not apply to it.
 
 ### Passkeys
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| Accepted credential algorithms | The COSE identifiers -7, -35, -36, -257, -258, -259, -37 and -8: ES256, ES384, ES512, RS256, RS384, RS512, PS256 and EdDSA. Registration advertises every configured identifier; an identifier without a mapped verifier is skipped when the verifier is built. | Passkey sign-in and step-up. An assertion lives for one ceremony; the credential key lives in the authenticator for years. | Blocked on authenticator vendors and `web-auth/cose-lib` | [`auth.yaml`](../../../config/packages/auth.yaml) (`auth.passkey.algorithms`), [`PasskeyService`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyService.php) (`createAlgorithmManager`) |
+| Accepted credential algorithms | The COSE identifiers -7, -35, -36, -257, -258, -259, -37 and -8: ES256, ES384, ES512, RS256, RS384, RS512, PS256 and EdDSA. Registration offers the identifiers the algorithm manager holds, in the configured order. A configured identifier without a verifier stops the container build with an error that names it. | Passkey sign-in and step-up. An assertion lives for one ceremony; the credential key lives in the authenticator for years. | Blocked on authenticator vendors and `web-auth/cose-lib` | [`auth.yaml`](../../../config/packages/auth.yaml) (`auth.passkey.algorithms`), [`PasskeyAlgorithms`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyAlgorithms.php) (`VERIFIERS`), [`PasskeyAlgorithmsPass`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyAlgorithmsPass.php), [`PasskeyService`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyService.php) |
 | Attestation formats | `none` and `packed` always; `fido-u2f`, `android-key`, `apple` and `tpm` when attestation is requested | Authenticator provenance, at registration | Follows the row above | [`PasskeyService`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyService.php) |
 
 The authenticator creates the key and picks from the algorithms the server offers. The
@@ -203,7 +225,9 @@ locked `web-auth/cose-lib` 4.8.2 has no ML-DSA verifier: its signature algorithm
 ECDSA, EdDSA and RSA. No certified authenticator creates an ML-DSA credential (as
 researched on 2026-12-02). The row reopens when a `web-auth/cose-lib` release verifies
 the ML-DSA identifiers of RFC 9964 (-48, -49 and -50, as researched on 2026-12-02) and
-platform authenticators create credentials with them.
+platform authenticators create credentials with them. An entry in
+`PasskeyAlgorithms::VERIFIERS` and the identifier in `auth.passkey.algorithms` then add
+the algorithm.
 
 ### Codes a person types
 
