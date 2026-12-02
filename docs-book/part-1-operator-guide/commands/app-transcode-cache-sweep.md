@@ -1,6 +1,6 @@
 # app:transcode:cache-sweep
 
-Delete old transcode cache directories. Each video's segment directory and each track's audio renditions form one cache unit. The sweep deletes units that have been idle longer than the age limit, then evicts the least recently written units until the cache fits the size budget. A scheduled job can run this command; see [app:scheduler:create](app-scheduler-create.md).
+Delete old transcode cache directories. Each video's segment directory and each track's audio renditions form one cache unit. The sweep deletes units that have been idle longer than the age limit, then evicts the least recently written units until the cache fits the size budget. An install runs the same sweep every day; see [Schedule](#schedule).
 
 ## Quick start
 
@@ -23,15 +23,21 @@ make exec cmd="php bin/console app:transcode:cache-sweep --ttl-hours=12 --max-gb
 | `--ttl-hours` | `24` | Delete a cache unit whose newest file is older than this many hours |
 | `--max-gb` | `50` | Cache size budget in gigabytes; the least recently written units beyond it are evicted |
 | `--dry-run` | off | Report what would be deleted without deleting anything |
-| `--active-window-seconds` | `1800` | A session updated, or a rendition written, within this many seconds protects its unit |
+| `--active-window-seconds` | `4200` | A session updated, or a rendition written, within this many seconds protects its unit |
 
 ## Details
 
-A unit is never deleted while it is in use: a video whose transcode job is still encoding or whose session was updated within the active window, or a track with an audio rendition encode that wrote within the window. The output lists the deleted units and the protected ones, with the cache size before and after the sweep and the space freed.
+A unit is never deleted while it is in use: a video whose transcode job is still encoding or whose session was updated within the active window, or a track with an audio rendition encode that wrote within the window. A paused player renews its session once an hour when it signs its stream URL, so the default window of 70 minutes keeps a paused film's segments. The output lists the deleted units and the protected ones, with the cache size before and after the sweep and the space freed.
 
-The age limit is checked first. If the cache is still over the budget afterwards, the remaining idle units are evicted, least recently written first, until it fits. The scheduler accepts `ttl-hours`, `max-gb` and `dry-run` as job parameters.
+The age limit is checked first. If the cache is still over the budget afterwards, the remaining idle units are evicted, least recently written first, until it fits.
 
 The sweep also deletes the files a stopped media worker left of a disc menu session that no worker can run again, Blu-ray scratch included, whatever their age, and reports them as `disc-menus/<session>`. A session that is still preparing or held by a live worker claim keeps its files, and the age limit and size budget never apply to them; their bytes count in the cache totals. The finished menu videos in `disc-menus/encodes` are not swept: the media worker keeps them under 1 GiB itself, as [Disc menus](../media/transcoding.md#disc-menus) describes.
+
+## Schedule
+
+An install schedules the sweep as the `messenger` job **Sweep the transcode cache**, every day at 04:30 UTC, with this command's default age limit, budget and active window. Change its time, pause it, or give it the parameters `ttlHours` and `maxGb` on the admin **Scheduler** page or with the [scheduler commands](app-scheduler-update.md). `maxGb` takes whole gigabytes, such as `{"maxGb": 20}`. The job's last result reports how many units it deleted and kept and how many bytes it freed.
+
+The scheduler also accepts this console command as a `console` job, with the parameters `ttl-hours`, `max-gb` and `dry-run`. Prefer the `messenger` job: a console job needs a scheduled console reservation in the [worker manifest](../workers/background-work.md), and it prints one row for each deleted unit. Output over 10,000 bytes leaves the run's completion unknown, which pauses the schedule.
 
 ## Exit codes
 

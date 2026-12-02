@@ -233,16 +233,56 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         self::assertSame(SessionState::Active, $session->getSessionState());
     }
 
-    public function testFinishedPresentationKeepsItsSessionForResume(): void
+    public function testAFinishedPresentationInsideTheBoundKeepsItsSessionForResume(): void
     {
-        $session = $this->session(SessionState::Active, '-3 days');
+        $session = $this->session(SessionState::Active, '-23 hours -59 minutes');
         $this->runtime = $this->runtimeFor($session, 'complete', live: false);
 
         self::assertSame(0, $this->expiry->expire());
 
         self::assertSame([], $this->controls);
-        self::assertSame([], $this->locks);
+        self::assertSame([], $this->locks, 'A finished presentation inside the bound is neither locked nor asked about.');
+        self::assertSame([], $this->presenceQuestions);
         self::assertSame(SessionState::Active, $session->getSessionState());
+        self::assertSame(1, $this->job->getReferenceCount());
+    }
+
+    /** @return iterable<string, array{SessionState, string}> */
+    public static function finishedPresentationsPastTheBound(): iterable
+    {
+        yield 'a player that left a day ago' => [SessionState::Active, '-24 hours -1 second'];
+        yield 'a paused player that stopped signing days ago' => [SessionState::Paused, '-3 days'];
+    }
+
+    #[DataProvider('finishedPresentationsPastTheBound')]
+    public function testAFinishedPresentationPastTheBoundEndsAndReleasesItsCompletedJob(SessionState $state, string $touched): void
+    {
+        $this->job->markCompleted();
+        $session = $this->session($state, $touched);
+        $this->runtime = $this->runtimeFor($session, 'complete', live: false);
+
+        self::assertSame(1, $this->expiry->expire());
+
+        self::assertSame([], $this->controls, 'A finished execution is left complete.');
+        self::assertSame([], $this->presenceQuestions, 'The idle rule alone ends it.');
+        self::assertSame(SessionState::Cancelled, $session->getSessionState());
+        self::assertSame(0, $this->job->getReferenceCount());
+        self::assertSame('completed', $this->job->getStatus()->value, 'The completed job stays for the cache sweep.');
+        self::assertSame([1, 1], [$this->savedSessions, $this->savedJobs]);
+    }
+
+    public function testAFinishedPresentationWhoseClientSignedBeforeTheLockKeepsItsSession(): void
+    {
+        $listed = $this->session(SessionState::Paused, '-25 hours');
+        // The same session, read again under the lock after its player renewed its stream URL.
+        $this->current[$listed->getId()->toString()] = $this->reconstitute($listed, SessionState::Paused, '-1 second');
+        $this->runtime = $this->runtimeFor($listed, 'complete', live: false);
+
+        self::assertSame(0, $this->expiry->expire());
+
+        self::assertSame(['admission', 'session'], $this->locks);
+        self::assertSame([], $this->controls);
+        self::assertSame([], $this->presenceQuestions);
         self::assertSame(1, $this->job->getReferenceCount());
     }
 

@@ -5,14 +5,16 @@ Create a scheduled job that runs a schedulable command on a cron schedule. The c
 ## Quick start
 
 ```bash
-make exec cmd="php bin/console app:scheduler:create --name='Nightly cache sweep' --expression='0 3 * * *' --type=console --command=app:transcode:cache-sweep --parameters='{\"ttl-hours\": 24}'"
+make exec cmd="php bin/console app:scheduler:create --name='Evening cache sweep' --expression='0 18 * * *' --type=console --command=app:transcode:cache-sweep --parameters='{\"ttl-hours\": 12}'"
 ```
 
 Print the result as JSON, for a script:
 
 ```bash
-make exec cmd="php bin/console app:scheduler:create --name='Nightly cache sweep' --expression='0 3 * * *' --type=console --command=app:transcode:cache-sweep --json"
+make exec cmd="php bin/console app:scheduler:create --name='Evening cache sweep' --expression='0 18 * * *' --type=console --command=app:transcode:cache-sweep --json"
 ```
+
+An install already sweeps the transcode cache every day at 04:30 UTC; this example adds an evening run with a shorter age limit. See [app:transcode:cache-sweep](app-transcode-cache-sweep.md#schedule).
 
 ## Options
 

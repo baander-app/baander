@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(84, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(85, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -201,6 +201,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261202150000',
             'DoctrineMigrations\\Version20261202160000',
             'DoctrineMigrations\\Version20261202174500',
+            'DoctrineMigrations\\Version20261202203000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(126, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -628,6 +629,21 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
         self::assertSame($before, $stored($this->connection), 'Removing the column keeps every session.');
     }
 
+    public function testRollingBackTheCacheSweepScheduleRemovesOnlyItsSeed(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory()));
+        $seeds = $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id');
+        $sweep = '01a23840-8197-7059-95b0-8e961a61be72';
+        self::assertContains($sweep, array_column($seeds, 'id'));
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261202174500'));
+
+        self::assertSame(
+            array_values(array_filter($seeds, static fn (array $job): bool => $job['id'] !== $sweep)),
+            $this->connection->fetchAllAssociative('SELECT * FROM scheduled_jobs ORDER BY id'),
+        );
+    }
+
     /**
      * The code hashing upgrade deletes the stored authorization and device codes, which hold the
      * codes themselves, and keeps their clients and users.
@@ -754,6 +770,7 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             ['01a22224-553b-7708-87b8-d410a61bab19', '15 4 * * *', 'App\\Catalog\\Application\\Command\\RefreshVideoMatchesCommand', [], '04:15:00', false],
             ['01a23741-0a30-7629-9501-05e981d56d95', '* * * * *', 'App\\Transcode\\Application\\Command\\ExpireStaleTranscodeSessionsCommand', [], null, false],
             ['01a23741-0a32-7784-8a82-34c2f58e393f', '0 * * * *', 'App\\Transcode\\Application\\Command\\CleanupOrphanedJobsCommand', [], null, false],
+            ['01a23840-8197-7059-95b0-8e961a61be72', '30 4 * * *', 'App\\Transcode\\Application\\Command\\SweepTranscodeCacheCommand', [], '04:30:00', false],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {

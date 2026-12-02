@@ -481,23 +481,24 @@ final class VideoSourceInputTest extends TestCase
         );
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{string, string, ?string}> */
     public static function encoders(): iterable
     {
-        yield 'libx265' => ['libx265', 'scale=640:360:flags=fast_bilinear'];
-        yield 'libx264' => ['libx264', 'scale=640:360:flags=fast_bilinear'];
-        yield 'NVENC' => ['h264_nvenc', 'scale_cuda=640:360'];
-        yield 'VAAPI' => ['h264_vaapi', 'scale_vaapi=640:360'];
-        yield 'QSV' => ['h264_qsv', 'scale_qsv=640:360'];
+        yield 'libx265' => ['libx265', 'scale=640:360:flags=fast_bilinear', null];
+        yield 'libx264' => ['libx264', 'scale=640:360:flags=fast_bilinear', null];
+        yield 'NVENC' => ['h264_nvenc', 'scale_cuda=640:360', null];
+        yield 'VAAPI' => ['h264_vaapi', 'scale_vaapi=640:360', 'setsar=r=sar:max=10000'];
+        yield 'QSV' => ['h264_qsv', 'scale_qsv=640:360', null];
     }
 
     /**
      * An anamorphic DVD title keeps its display aspect ratio through its signalled sample aspect
      * ratio: each scaler sets the output SAR from the input SAR and the size change, so nothing in
-     * the chain may override it or square the pixels.
+     * the chain may override it or square the pixels. scale_vaapi sets that ratio on its output link
+     * only, so the VAAPI chain stamps each frame with the link's ratio after it.
      */
     #[DataProvider('encoders')]
-    public function testAnAnamorphicTitleKeepsItsSampleAspectThroughTheEncode(string $encoder, string $scale): void
+    public function testAnAnamorphicTitleKeepsItsSampleAspectThroughTheEncode(string $encoder, string $scale, ?string $linkRatio): void
     {
         $segments = new SegmentEncoder(
             new MediaExecutionPolicy(new DeploymentProfile()),
@@ -519,8 +520,9 @@ final class VideoSourceInputTest extends TestCase
             static fn(string $item): bool => preg_match('/^-aspect$|setsar|setdar|(?:^|[:=])s?ar=|force_original_aspect_ratio/', $item) === 1,
         );
 
-        self::assertSame($scale, array_last($chain), 'The scaler is given the tier size and derives the output SAR itself.');
-        self::assertSame([], array_values($overrides));
+        self::assertSame([$scale, ...array_filter([$linkRatio])], array_slice($chain, $linkRatio === null ? -1 : -2), 'The scaler is given the tier size and derives the output SAR itself.');
+        // The re-stamp is the only match: the chain's own filter and the -vf argument that carries the chain.
+        self::assertSame($linkRatio === null ? [] : [$linkRatio, $filters], array_values($overrides));
     }
 
     /** Seventeen chapters: the first fifteen 200 s apart, then two that do not fall on a segment boundary. */

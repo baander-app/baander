@@ -24,6 +24,8 @@ final class SegmentEncoder
 {
     private const float SEGMENT_DURATION = 6.0; // seconds per CMAF segment
     private const int X265_POOL_THREADS = 6;
+    /** Leads a VAAPI chain: a decoded surface passes, a software frame is uploaded as NV12. */
+    private const string VAAPI_UPLOAD = 'format=nv12|vaapi,hwupload';
 
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
@@ -81,15 +83,38 @@ final class SegmentEncoder
         $builder->tonemap($probe, $method, ColorSpace::bt709());
         // The source quality keeps the decoded frame and its sample aspect ratio; only an odd frame,
         // which its tier rounds down to even, is scaled.
-        if (!$tier->isSource() || $probe->width !== $tier->width || $probe->height !== $tier->height) {
+        $scaled = !$tier->isSource() || $probe->width !== $tier->width || $probe->height !== $tier->height;
+        if ($scaled) {
             $builder->scale($tier);
         }
 
         if ($probe->framerate > 0 && $probe->framerate > 30.0) {
             $builder->framerate(30.0);
         }
+        $filters = $builder->build();
+        if ($this->encoderProfile->accelerator !== HardwareAccelerator::Vaapi) {
+            return $filters;
+        }
 
-        return $builder->build();
+        // A VAAPI encoder and its filters take only VAAPI surfaces, and the decoder hands over software
+        // frames when the device cannot decode the source's codec, such as MPEG-2 on RDNA4. hwupload
+        // uploads those and passes surfaces through, so the chain leads with it, also when it is
+        // otherwise empty, as a source quality encode's is. The encoders refuse a planar 4:2:0 surface,
+        // so a software frame is converted to NV12 first.
+        $chain = [self::VAAPI_UPLOAD, $filters, $scaled ? self::displayShapeKept($probe, $tier) : ''];
+
+        return implode(',', array_filter($chain, static fn (string $filter): bool => $filter !== ''));
+    }
+
+    /**
+     * scale_vaapi rescales its output link's sample aspect ratio so the picture keeps its display shape,
+     * but each frame keeps the ratio it came with, and the encoder writes the frame's. When the frame
+     * changes shape, such as a 4:3 DVD frame of 720x480 scaled to 1280x720, setsar stamps every frame
+     * with the link's ratio.
+     */
+    private static function displayShapeKept(VideoProbeResult $probe, QualityTier $tier): string
+    {
+        return $probe->width * $tier->height === $probe->height * $tier->width ? '' : 'setsar=r=sar:max=10000';
     }
 
     /**
@@ -248,6 +273,13 @@ final class SegmentEncoder
             '-filter_complex_threads', '1',
         ];
 
+        if ($this->encoderProfile->accelerator === HardwareAccelerator::Vaapi) {
+            // hwupload needs a device that exists before the inputs open. Named by its path, it is also
+            // the device -hwaccel_device names, so decoding and filtering share one VAAPI connection.
+            $device = $this->encoderProfile->hwaccelDevice;
+            $name = $device === '' ? 'vaapi' : $device;
+            array_push($args, '-init_hw_device', 'vaapi=' . $name . ($device === '' ? '' : ':' . $device), '-filter_hw_device', $name);
+        }
         array_push($args, ...FFmpegArguments::input($this->encoderProfile));
 
         // A DVD title is entered where its timeline is known exactly; its filters place the start.

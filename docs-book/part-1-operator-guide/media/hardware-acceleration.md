@@ -54,6 +54,8 @@ The default of 12 follows `hevc_vaapi`, the encoder media control picks by defau
 
 Each stream used about 0.03 CPU seconds per second of output up to 12 streams, and up to 0.063 at 14 and 16. The [hardware cost measurement](../../part-2-developer-guide/testing/media-encoder-cost.md#hardware-encoder-cost) records the figures. Other GPUs, codecs and sources sustain different counts, so set `videoSlots` after trying the host's own load.
 
+A VAAPI encode decodes the source on the GPU when the GPU has a decoder for its codec. When it has none, FFmpeg decodes in software and the encode uploads each frame to the GPU before scaling and encoding it there. The worker image's radeonsi driver, Mesa 25.0.7, lists no MPEG-2 decoder for an RX 9070 (gfx1201), so a DVD title takes that path there. A tier that changes the frame's shape, such as a 720x480 DVD frame scaled to 1280x720, keeps the source's display aspect, as the software encoders do.
+
 The worker image carries Mesa's VAAPI driver, radeonsi, which serves AMD GPUs; it
 carries no Intel VAAPI driver (iHD or i965). `qsv` also needs Intel's oneVPL runtime, `amf` AMD's AMF runtime and `nvenc`
 NVIDIA's driver libraries, which the image does not include; their test encode fails

@@ -28,9 +28,15 @@ use Throwable;
  * destination; a client that registers none, such as one holding a signed URL,
  * is judged by the idle rule alone.
  *
- * The executions, request identities and destinations of all active sessions are
- * read in a fixed number of statements; each session that may end is then judged
- * again under its own locks.
+ * The idle rule ends every session, so no session stays active for longer than
+ * IDLE_SECONDS after its last sign of life. The absence rule spares a session whose
+ * presentation has finished: it holds no worker, and its client may come back to it
+ * without a new encode while its stream URL still plays. Ending a finished session
+ * releases its completed job, whose output the cache sweep removes by its age.
+ *
+ * The executions, request identities and destinations of the recently touched
+ * sessions are read in a fixed number of statements; each session that may end is
+ * then judged again under its own locks.
  */
 final readonly class StaleTranscodeSessionExpiry
 {
@@ -67,11 +73,10 @@ final readonly class StaleTranscodeSessionExpiry
         $expired = 0;
         foreach ($this->candidates($this->sessionPort->findActive(), $cutoff) as $candidate) {
             try {
-                // A client that reported, signed or registered since the read keeps its session. A
-                // finished presentation keeps its own: it costs no worker and is not orphaned output,
-                // and the same client resumes it without a new encode.
-                $stays = fn (TranscodeSession $current, bool $finished): bool => $finished
-                    || ($current->getUpdatedAt() > $cutoff && $this->gone([$current]) === []);
+                // A client that reported, signed or registered since the read keeps its session, and
+                // a finished presentation touched since the cutoff keeps its own whether its tab is there.
+                $stays = fn (TranscodeSession $current, bool $finished): bool => $current->getUpdatedAt() > $cutoff
+                    && ($finished || $this->gone([$current]) === []);
                 if ($this->control->end($candidate, $stays)) {
                     ++$expired;
                 }
@@ -89,9 +94,9 @@ final readonly class StaleTranscodeSessionExpiry
     }
 
     /**
-     * The sessions that may have to end, in listing order: those untouched since the cutoff and
-     * those whose client has gone, less those whose own execution has finished. When the reads
-     * fail, the idle rule alone picks them, and the finished ones are left to the locked check.
+     * The sessions that may have to end, in listing order: those untouched since the cutoff, and
+     * those touched since whose execution has not finished and whose client has gone. When the reads
+     * fail, the idle rule alone picks them.
      *
      * @param list<TranscodeSession> $sessions
      *
@@ -100,20 +105,20 @@ final readonly class StaleTranscodeSessionExpiry
     private function candidates(array $sessions, DateTimeImmutable $cutoff): array
     {
         $idle = static fn (TranscodeSession $session): bool => $session->getUpdatedAt() <= $cutoff;
+        $recent = array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => !$idle($session)));
         try {
-            $finished = $this->control->finished($sessions);
-            $open = array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => !isset($finished[$session->getId()->toString()])));
-            $recent = array_values(array_filter($open, static fn (TranscodeSession $session): bool => !$idle($session)));
-            $gone = $this->gone($recent);
-
-            return array_values(array_filter($open, static fn (TranscodeSession $session): bool => $idle($session) || isset($gone[$session->getId()->toString()])));
+            $finished = $this->control->finished($recent);
+            $gone = array_filter($recent, static fn (TranscodeSession $session): bool => !isset($finished[$session->getId()->toString()]))
+                |> array_values(...)
+                |> $this->gone(...);
         } catch (Throwable $failure) {
             $this->logger->error('The clients of active transcode sessions could not be read; only idle sessions expire in this run.', [
                 'exception' => $failure,
             ]);
-
-            return array_values(array_filter($sessions, $idle));
+            $gone = [];
         }
+
+        return array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => $idle($session) || isset($gone[$session->getId()->toString()])));
     }
 
     /**

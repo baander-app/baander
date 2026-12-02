@@ -150,11 +150,12 @@ final class StaleSessionExpiryStatementsTest extends TestCase
 
             return $session->getId();
         };
-        // Each round adds one session whose tab left, which the sweep ends, and sessions it keeps:
-        // tabs still playing, and finished presentations whose tabs left, lately or days ago.
+        // Each round adds two sessions the sweep ends, one whose tab left and a finished presentation
+        // untouched for days, and sessions it keeps: tabs still playing, and finished presentations
+        // whose tabs left lately.
         $round = function (int $kept) use ($play, $expiry): array {
-            $leaving = $play('gone');
-            foreach (['present', 'finished', 'finished-idle'] as $kind) {
+            $leaving = [$play('gone'), $play('finished-idle')];
+            foreach (['present', 'finished'] as $kind) {
                 for ($index = 0; $index < $kept; ++$index) {
                     $play($kind);
                 }
@@ -169,16 +170,17 @@ final class StaleSessionExpiryStatementsTest extends TestCase
         };
 
         [$firstLeaving, $firstExpired, $first] = $round(2);
-        [$secondLeaving, $secondExpired, $second] = $round(10);
+        [$secondLeaving, $secondExpired, $second] = $round(16);
 
-        self::assertSame([1, 1], [$firstExpired, $secondExpired]);
+        self::assertSame([2, 2], [$firstExpired, $secondExpired]);
         $this->manager->clear();
-        self::assertSame(SessionState::Cancelled, $sessions->findByUuid($firstLeaving)?->getSessionState());
-        self::assertSame(SessionState::Cancelled, $sessions->findByUuid($secondLeaving)?->getSessionState());
+        foreach ([...$firstLeaving, ...$secondLeaving] as $left) {
+            self::assertSame(SessionState::Cancelled, $sessions->findByUuid($left)?->getSessionState());
+        }
         self::assertCount(
             count($first),
             $second,
-            sprintf("A sweep over 6 kept sessions ran %d statements, over 36 it ran %d:\n%s", count($first), count($second), implode("\n", $second)),
+            sprintf("A sweep over 4 kept sessions ran %d statements, over 36 it ran %d:\n%s", count($first), count($second), implode("\n", $second)),
         );
     }
 

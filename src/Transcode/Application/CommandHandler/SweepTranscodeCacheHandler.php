@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Application\CommandHandler;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\Command\SweepTranscodeCacheCommand;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
@@ -14,6 +15,7 @@ use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Sweeps the transcode segment cache.
@@ -33,8 +35,9 @@ use Psr\Log\NullLogger;
  * Safety: a video directory is never swept while it is in active use.
  * "In use" means either (a) the video has a job that is still pending or
  * in-progress, or (b) a viewer has a session that was updated within the
- * active-playback window (default 30 min — a recently-touched session means
- * someone is watching right now).
+ * active-playback window (default 70 min: a paused player renews its session's
+ * sign of life once an hour when it signs its stream URL, so the window outlasts
+ * one renewal).
  *
  * Track audio renditions share both policies and the size budget. Their cache
  * unit is the track's rendition directory (all formats and bitrates), reported
@@ -54,8 +57,11 @@ final class SweepTranscodeCacheHandler
     /** Default cache size budget in gigabytes. */
     public const float DEFAULT_MAX_GB = 50.0;
 
-    /** Window during which a session update counts as "viewer actively watching" (seconds). */
-    public const int DEFAULT_ACTIVE_WINDOW_SECONDS = 1800;
+    /**
+     * Window during which a session update counts as "viewer actively watching" (seconds). It outlasts
+     * the hourly sign of life of a paused player, so a paused film's cache survives the daily sweep.
+     */
+    public const int DEFAULT_ACTIVE_WINDOW_SECONDS = 4200;
 
     /** Prefix of the reported name of a track's audio rendition directory. */
     public const string AUDIO_RENDITION_UNIT_PREFIX = 'audio-renditions/';
@@ -71,6 +77,24 @@ final class SweepTranscodeCacheHandler
         private readonly DiscMenuSessionStoreInterface $discMenuSessions,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
+    }
+
+    /**
+     * The scheduled sweep. The scheduler records a handler's string result as the run's outcome.
+     */
+    #[AsMessageHandler]
+    public function __invoke(SweepTranscodeCacheCommand $command): string
+    {
+        $result = $this->sweep(['ttl_hours' => $command->ttlHours, 'max_gb' => (float) $command->maxGb]);
+
+        return sprintf(
+            'Deleted %d cache units and freed %d bytes; kept %d, %d of them in use; %d bytes remain.',
+            $result->deletedCount(),
+            $result->bytesFreed,
+            count($result->retainedDirectories),
+            count($result->skippedActive),
+            $result->totalCacheBytesAfter,
+        );
     }
 
     /**

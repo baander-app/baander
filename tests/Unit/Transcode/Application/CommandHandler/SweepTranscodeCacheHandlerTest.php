@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Transcode\Application\CommandHandler;
 
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\Command\SweepTranscodeCacheCommand;
 use App\Transcode\Application\CommandHandler\SweepTranscodeCacheHandler;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
@@ -12,9 +14,11 @@ use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Model\TranscodeSession;
+use App\Transcode\Domain\Model\TranscodeSessionState;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\SessionPriority;
+use App\Transcode\Domain\ValueObject\SessionState;
 use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
@@ -366,6 +370,66 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         $this->buildHandler()->sweep();
 
         self::assertSame([], $this->discMenuLookups);
+    }
+
+    public function testAPausedPlayerBetweenItsHourlyRenewalsKeepsItsFinishedPresentation(): void
+    {
+        $videoId = Uuid::v7();
+        $dir = $this->cacheRoot . '/' . $videoId->toString();
+        $this->writeSegment($dir . '/p1080', 'v0_a0_p1080_0.m4s', 'data', 3600 * 26);
+        $job = TranscodeJob::create($videoId, QualityTier::p1080(), $dir, Uuid::v7());
+        $job->markInProgress();
+        $job->markCompleted();
+        $template = TranscodeSession::create(Uuid::v7(), $job->getId(), $videoId, AudioProfile::mobileStereo());
+        $renewed = new DateTimeImmutable('-45 minutes');
+        $session = TranscodeSession::reconstitute(new TranscodeSessionState(
+            id: $template->getId(),
+            publicId: new PublicId(),
+            userId: $template->getUserId(),
+            jobId: $job->getId(),
+            videoId: $videoId,
+            state: SessionState::Paused,
+            priority: SessionPriority::Normal,
+            audioProfile: AudioProfile::mobileStereo(),
+            currentSegmentIndex: 0,
+            wallClockOffset: 0.0,
+            metrics: [],
+            createdAt: $renewed,
+            updatedAt: $renewed,
+        ));
+        $this->sessionsByJob[$job->getId()->toString()] = [$session];
+        $this->jobsByVideo[$videoId->toString()] = [$job];
+
+        $result = ($this->buildHandler())(new SweepTranscodeCacheCommand());
+
+        self::assertStringStartsWith('Deleted 0 cache units', $result);
+        self::assertDirectoryExists($dir);
+    }
+
+    public function testTheScheduledSweepAppliesItsAgeAndBudgetAndDescribesTheRun(): void
+    {
+        $idle = Uuid::v7()->toString();
+        $recent = Uuid::v7()->toString();
+        $this->writeSegment($this->cacheRoot . '/' . $idle . '/p1080', 'a.m4s', 'idle', 3600 * 3);
+        $this->writeSegment($this->cacheRoot . '/' . $recent . '/p1080', 'a.m4s', 'recent', 60);
+
+        $outcome = ($this->buildHandler())(new SweepTranscodeCacheCommand(ttlHours: 2, maxGb: 1));
+
+        self::assertSame('Deleted 1 cache units and freed 4 bytes; kept 1, 0 of them in use; 6 bytes remain.', $outcome);
+        self::assertDirectoryDoesNotExist($this->cacheRoot . '/' . $idle);
+        self::assertFileExists($this->cacheRoot . '/' . $recent . '/p1080/a.m4s');
+    }
+
+    public function testTheScheduledSweepDefaultsToTheConsoleCommandsAgeAndBudget(): void
+    {
+        $command = new SweepTranscodeCacheCommand();
+
+        self::assertSame(SweepTranscodeCacheHandler::DEFAULT_TTL_HOURS, $command->ttlHours);
+        self::assertSame(SweepTranscodeCacheHandler::DEFAULT_MAX_GB, (float) $command->maxGb);
+        self::assertSame(['ttlHours' => 24, 'maxGb' => 50], array_map(
+            static fn (array $parameter): mixed => $parameter['default'],
+            SweepTranscodeCacheCommand::schedulerParameters(),
+        ));
     }
 
     // --- helpers -----------------------------------------------------------
