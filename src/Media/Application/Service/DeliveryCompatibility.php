@@ -28,12 +28,15 @@ final readonly class DeliveryCompatibility
                 || $source->width === null
                 || $source->height === null
                 || !$tier->fitsSource($source->width, $source->height)
-                || ($destination->maxWidth !== null && $tier->width > $destination->maxWidth)
-                || ($destination->maxHeight !== null && $tier->height > $destination->maxHeight)
+                // The source quality never scales, so a destination smaller than the source cannot take it.
+                || ($destination->maxWidth !== null && ($tier->width ?? $source->width) > $destination->maxWidth)
+                || ($destination->maxHeight !== null && ($tier->height ?? $source->height) > $destination->maxHeight)
             ) {
                 return new DeliveryDecision(DeliveryKind::Incompatible, 'requested_quality_unavailable');
             }
-            if ($source->height !== $tier->height) {
+            // At the source's height the source quality and a tier both continue to the original file,
+            // a copy, or, where neither plays, an encode at the requested frame.
+            if ($source->height !== ($tier->height ?? $source->height)) {
                 return new DeliveryDecision(
                     $this->policy->permits(MediaOperation::VideoEncode)
                         ? DeliveryKind::Encoded

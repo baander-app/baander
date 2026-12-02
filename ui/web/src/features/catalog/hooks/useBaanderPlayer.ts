@@ -503,6 +503,17 @@ export function useBaanderPlayer({
       setPendingSeekPosition(null)
     }
     const active = () => !abort.signal.aborted && videoRef.current === video
+    // The quality menu offers the source quality only where this destination plays it. A decision
+    // that ended before judging it, such as for an unavailable track, keeps the last answer.
+    const rememberSourceQuality = (decision: NegotiatedDelivery) => {
+      const { sourceQualityAvailable } = decision
+      if (!active() || sourceQualityAvailable === undefined) return
+      setSettings((current) =>
+        current.sourceQualityAvailable === sourceQualityAvailable
+          ? current
+          : { ...current, sourceQualityAvailable }
+      )
+    }
     const viewingTick = () => {
       if (!active()) return
       const playing = !terminal && !video.paused && !video.seeking && !pendingLoad &&
@@ -747,6 +758,7 @@ export function useBaanderPlayer({
           if (decision.kind === 'copy') rememberSession(decision.sessionId)
           if (superseded()) return
           delivery = decision
+          rememberSourceQuality(decision)
         }
         if (delivery.kind === 'incompatible')
           throw new MediaCompatibilityError(delivery.reason)
@@ -2391,6 +2403,7 @@ export function useBaanderPlayer({
             presentationSessionId = decision.sessionId
           }
           assertOwned()
+          rememberSourceQuality(decision)
           if (decision.kind === 'incompatible') {
             throw new MediaCompatibilityError(decision.reason)
           }

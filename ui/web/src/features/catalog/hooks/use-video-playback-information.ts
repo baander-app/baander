@@ -16,7 +16,7 @@ export interface VideoAudioTrack {
   isDefault: boolean
 }
 export interface VideoQualityChoice {
-  id: '360p' | '480p' | '720p' | '1080p' | '1440p' | '4K'
+  id: 'source' | '360p' | '480p' | '720p' | '1080p' | '1440p' | '4K'
   label: string
   width: number
   height: number

@@ -7,6 +7,7 @@ import type { VideoPlaybackInformation } from '../../hooks/use-video-playback-in
 
 const information: VideoPlaybackInformation = {
   qualityChoices: [
+    { id: 'source', label: 'Source (2160p)', width: 3840, height: 2160 },
     { id: '360p', label: '360p', width: 640, height: 360 },
     { id: '480p', label: '480p', width: 854, height: 480 },
     { id: '4K', label: '2160p / 4K', width: 3840, height: 2160 }
@@ -86,6 +87,44 @@ describe('CinemaSettings quality', () => {
     expect(screen.queryByRole('option', { name: '2160p / 4K' })).toBeNull()
   })
 
+  it('offers the source quality first, labelled with its height, where the destination plays it', async () => {
+    useVideoPresentation.getState().publish({ sourceQualityAvailable: true })
+    render(<CinemaSettings information={information} local />)
+    openQuality()
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Auto',
+      'Source (2160p)',
+      '360p',
+      '480p',
+      '2160p / 4K'
+    ])
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: 'Source (2160p)' }))
+    })
+    expect(setQuality).toHaveBeenCalledWith('source')
+  })
+
+  it('names a pending or accepted source quality by its label', () => {
+    useVideoPresentation.getState().publish({
+      sourceQualityAvailable: true,
+      quality: 'source',
+      pendingQuality: '480p'
+    })
+    render(<CinemaSettings information={information} local />)
+    expect(screen.getByText('Accepted quality: Source (2160p)')).toBeVisible()
+  })
+
+  it.each([
+    ['the delivery decision found it unplayable', false, {}],
+    ['the destination is smaller than the source', true, { maxWidth: 1920, maxHeight: 1080 }]
+  ])('hides the source quality where %s', (_reason, sourceQualityAvailable, qualityLimits) => {
+    useVideoPresentation.getState().publish({ sourceQualityAvailable, qualityLimits })
+    render(<CinemaSettings information={information} local />)
+    openQuality()
+    expect(screen.queryByRole('option', { name: 'Source (2160p)' })).toBeNull()
+    expect(screen.getByRole('option', { name: '360p' })).toBeVisible()
+  })
+
   it('shows the requested quality and keeps its accepted selection separate while pending', () => {
     useVideoPresentation.getState().publish({
       quality: '480p',
@@ -103,12 +142,12 @@ describe('CinemaSettings quality', () => {
     expect(screen.getByRole('option', { name: '2160p / 4K' })).toBeVisible()
   })
 
-  it('explains unavailable manual choices for sources with unknown or small dimensions', () => {
+  it('explains unavailable manual choices for sources with unknown dimensions', () => {
     render(
       <CinemaSettings information={{ ...information, qualityChoices: [] }} local />
     )
     expect(
-      screen.getByText(/Sources with unknown dimensions or below 360p use Auto/)
+      screen.getByText(/Sources with unknown dimensions use Auto/)
     ).toBeVisible()
     openQuality()
     expect(screen.getAllByRole('option')).toHaveLength(1)

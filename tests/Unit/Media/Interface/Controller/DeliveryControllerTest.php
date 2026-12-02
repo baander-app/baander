@@ -139,6 +139,28 @@ final class DeliveryControllerTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
+    public function testTheSourceQualityIsAcceptedAndItsAvailabilityAnswered(): void
+    {
+        $owner = new Uuid();
+        $requestId = new Uuid()->toString();
+        $delivery = $this->createMock(DeliveryDecisionPortInterface::class);
+        $delivery->expects(self::once())->method('video')->with(
+            $owner,
+            self::anything(),
+            self::callback(static fn(DeliveryDestination $destination): bool => $destination->qualityTier === 'source'),
+            $requestId,
+        )->willReturn((new DeliveryDecision(DeliveryKind::Encoded))->withSourceQuality(true));
+        $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
+        $scopes->method('current')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::unrestricted()));
+        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class));
+
+        $response = $controller->decide(new DeliveryRequest('video', new PublicId()->toString(), ['mp4'], requestId: $requestId, qualityTier: 'SOURCE'));
+        $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertTrue($body['sourceQualityAvailable']);
+    }
+
     public function testVideoDeliveryCannotAdmitAnUnidentifiedClient(): void
     {
         $delivery = $this->createMock(DeliveryDecisionPortInterface::class);

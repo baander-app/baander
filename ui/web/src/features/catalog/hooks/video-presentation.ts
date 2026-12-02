@@ -23,6 +23,8 @@ export interface VideoPresentationSettings extends AudioPresentation {
     maxWidth?: number | null
     maxHeight?: number | null
   }
+  /** Whether the last delivery decision found the source quality playable on this destination. */
+  sourceQualityAvailable: boolean
   quality: string
   pendingQuality: string | null
   currentQuality: string | null
@@ -37,6 +39,7 @@ export interface VideoPresentationSettings extends AudioPresentation {
 
 export const initialVideoSettings = (): VideoPresentationSettings => ({
   qualityLimits: {},
+  sourceQualityAvailable: false,
   quality: 'auto',
   pendingQuality: null,
   currentQuality: null,

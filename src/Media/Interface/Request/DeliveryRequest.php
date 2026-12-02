@@ -114,9 +114,10 @@ use Symfony\Component\Validator\Constraints as Assert;
             default: 0,
         ),
         'qualityTier' => new OA\Schema(
+            description: 'A manual quality: `source` delivers the source\'s own frame, a tier name an encode at that tier; null is Auto.',
             type: 'string',
             nullable: true,
-            enum: ['360p', '480p', '720p', '1080p', '1440p', '4K', null],
+            enum: ['source', '360p', '480p', '720p', '1080p', '1440p', '4K', null],
             default: null,
         ),
     ],

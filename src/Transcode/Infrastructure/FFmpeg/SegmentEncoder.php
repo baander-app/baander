@@ -60,7 +60,7 @@ final class SegmentEncoder
     public function encodeInit(TranscodeJob $job, string $sourcePath): string
     {
         $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
-        $tier = QualityTier::fromString($job->getQualityTierName());
+        $tier = $job->getQualityTier();
         $initPath = $this->storage->resolveInitSegmentPath($job->getVideoId(), $tier);
 
         return $this->ffmpeg->encodeInitSegment($sourcePath, $tier, $initPath);
@@ -79,7 +79,11 @@ final class SegmentEncoder
 
         $method = VideoProcessingRules::resolveToneMapMethod($probe, $tier);
         $builder->tonemap($probe, $method, ColorSpace::bt709());
-        $builder->scale($tier);
+        // The source quality keeps the decoded frame and its sample aspect ratio; only an odd frame,
+        // which its tier rounds down to even, is scaled.
+        if (!$tier->isSource() || $probe->width !== $tier->width || $probe->height !== $tier->height) {
+            $builder->scale($tier);
+        }
 
         if ($probe->framerate > 0 && $probe->framerate > 30.0) {
             $builder->framerate(30.0);
@@ -442,7 +446,7 @@ final class SegmentEncoder
         string $audioFilters,
     ): string {
         $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
-        $tier = QualityTier::fromString($job->getQualityTierName());
+        $tier = $job->getQualityTier();
         $outputPath = $this->storage->resolveSegmentPath($job->getVideoId(), $tier, $segmentIndex);
 
         $this->ffmpeg->encodeSegment(

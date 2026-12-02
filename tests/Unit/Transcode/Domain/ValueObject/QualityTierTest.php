@@ -93,6 +93,53 @@ class QualityTierTest extends TestCase
         yield 'zero height' => ['360p', 640, 0, false];
     }
 
+    /** @param array{int, int, int} $bitrates */
+    #[DataProvider('sourceFrames')]
+    public function testTheSourceQualityKeepsTheFrameAtTheReferenceTiersBitsPerPixel(
+        int $width,
+        int $height,
+        string $reference,
+        int $encodedWidth,
+        int $encodedHeight,
+        array $bitrates,
+    ): void {
+        $tier = QualityTier::source($width, $height);
+
+        self::assertSame('source', $tier->name);
+        self::assertTrue($tier->isSource());
+        self::assertSame([$encodedWidth, $encodedHeight], [$tier->width, $tier->height]);
+        self::assertSame($bitrates, [$tier->videoBitrate, $tier->maxBitrate, $tier->bufferSize]);
+        self::assertSame($reference, $tier->qualifyingTier()->name);
+        self::assertSame($tier->qualifyingTier()->rfc6381Codec, $tier->rfc6381Codec);
+        self::assertEquals($tier, QualityTier::named('source', $tier->width, $tier->height), 'a job rebuilds the tier from its recorded frame');
+    }
+
+    /** @return iterable<string, array{int, int, string, int, int, array{int, int, int}}> */
+    public static function sourceFrames(): iterable
+    {
+        yield 'NTSC DVD frame: 480p bits per pixel over 720 of its 854 columns' => [720, 480, '480p', 720, 480, [1_180_000, 1_770_000, 2_361_000]];
+        yield 'full HD frame matches the 1080p tier' => [1920, 1080, '1080p', 1920, 1080, [5_000_000, 7_500_000, 10_000_000]];
+        yield 'scope frame takes the next taller tier' => [1920, 800, '1080p', 1920, 800, [3_704_000, 5_556_000, 7_407_000]];
+        yield 'frame below the smallest tier' => [320, 240, '360p', 320, 240, [267_000, 400_000, 533_000]];
+        yield 'frame above 4K scales up from 4K' => [7680, 4320, '4K', 7680, 4320, [80_000_000, 120_000_000, 160_000_000]];
+        yield 'odd frame rounds down to even' => [721, 481, '480p', 720, 480, [1_180_000, 1_770_000, 2_361_000]];
+    }
+
+    public function testTheSourceQualityNeedsAFrame(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        QualityTier::source(1, 1080);
+    }
+
+    public function testOnlyTheSourceQualityReadsTheRecordedFrame(): void
+    {
+        self::assertEquals(QualityTier::p720(), QualityTier::named('720p', 1, 1));
+        self::assertFalse(QualityTier::p720()->isSource());
+        self::assertEquals(QualityTier::p720(), QualityTier::p720()->qualifyingTier());
+        $this->expectException(\InvalidArgumentException::class);
+        QualityTier::fromString('source');
+    }
+
     public function testJsonSerialize(): void
     {
         $tier = QualityTier::p720();

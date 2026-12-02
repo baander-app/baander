@@ -239,6 +239,7 @@ final class DeliveryDecisionServiceTest extends TestCase
         );
 
         self::assertSame(DeliveryKind::Original, $decision->kind);
+        self::assertNull($decision->sourceQualityAvailable, 'a track has no source quality');
     }
 
     public function testFailedNativeSourceCanOnlyFallBackToPermittedEncoding(): void
@@ -361,19 +362,18 @@ final class DeliveryDecisionServiceTest extends TestCase
             colorSpace: ['primaries' => 'bt709', 'transfer' => 'bt709', 'matrix' => 'bt709'],
         ));
         $service = $this->service($this->createStub(PlaybackMediaAccessInterface::class), $videos);
-        self::assertSame(
-            'audio_stream_unavailable',
-            $service->video(
-                new Uuid(),
-                new PublicId(),
-                new DeliveryDestination(
-                    ['mp4'],
-                    ['h264'],
-                    ['aac'],
-                    audioStreamIndex: 0,
-                ),
-            )->reason,
+        $missing = $service->video(
+            new Uuid(),
+            new PublicId(),
+            new DeliveryDestination(
+                ['mp4'],
+                ['h264'],
+                ['aac'],
+                audioStreamIndex: 0,
+            ),
         );
+        self::assertSame('audio_stream_unavailable', $missing->reason);
+        self::assertNull($missing->sourceQualityAvailable, 'a selection refused before the source is read leaves the source quality unjudged');
         $copy = $service->video(
             new Uuid(),
             new PublicId(),
@@ -388,6 +388,7 @@ final class DeliveryDecisionServiceTest extends TestCase
         self::assertSame(DeliveryKind::Copy, $copy->kind);
         self::assertSame(8, $copy->selection?->audioStreamIndex);
         self::assertNull($copy->url);
+        self::assertTrue($copy->sourceQualityAvailable);
     }
 
     public function testAlternateAudioCannotUseTheUnchangedOriginal(): void
@@ -829,6 +830,72 @@ final class DeliveryDecisionServiceTest extends TestCase
         yield 'source copy keeps source aspect dimensions' => [0, false, true, true, 2048];
     }
 
+    #[DataProvider('sourceQualityDestinations')]
+    public function testTheSourceQualityIsOfferedOnlyToADestinationThatPlaysIt(
+        ?DeploymentProfile $profile,
+        string $filename,
+        string $format,
+        DeliveryDestination $destination,
+        bool $encodesSource,
+        bool $offered,
+    ): void {
+        $copies = $this->createMock(CopyPresentationPortInterface::class);
+        $copies->expects(self::never())->method('start');
+
+        $decision = $this->service(videos: $this->video($filename, $format), profile: $profile, copies: $copies, encodesSource: $encodesSource)
+            ->video(new Uuid(), new PublicId(), $destination);
+
+        self::assertSame($offered, $decision->sourceQualityAvailable);
+        self::assertSame($offered, DeliveryResource::from($decision)['sourceQualityAvailable']);
+    }
+
+    /** @return iterable<string, array{?DeploymentProfile, string, string, DeliveryDestination, bool, bool}> */
+    public static function sourceQualityDestinations(): iterable
+    {
+        $plays = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['file', 'hls']);
+        $hevcOnly = new DeliveryDestination(['mp4'], ['hevc'], ['aac'], transports: ['hls']);
+        yield 'original file on a server without video encoding' => [null, 'movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2', $plays, false, true];
+        yield 'copy on a server without video encoding, judged without starting it' => [null, 'movie.mkv', 'matroska,webm', $plays, false, true];
+        yield 'neither the original nor a copy plays where nothing encodes video' => [null, 'movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2', $hevcOnly, true, false];
+        yield 'an encode at the source frame' => [new DeploymentProfile(), 'movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2', $hevcOnly, true, true];
+        yield 'an encode the quality policy does not qualify' => [new DeploymentProfile(), 'movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2', $hevcOnly, false, false];
+        yield 'a destination smaller than the source' => [new DeploymentProfile(), 'movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2',
+            new DeliveryDestination(['mp4'], ['h264'], ['aac'], maxWidth: 1280, maxHeight: 720, transports: ['file', 'hls']), true, false];
+        yield 'beside a manual tier' => [null, 'movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2',
+            new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['file', 'hls'], qualityTier: '1080p'), false, true];
+    }
+
+    public function testRequestingTheSourceQualityEncodesOnlyWhereThePolicyQualifiesTheEncode(): void
+    {
+        $destination = new DeliveryDestination(['mp4'], ['hevc'], ['aac'], transports: ['hls'], qualityTier: 'source');
+        $video = $this->video('movie.mp4', 'mov,mp4,m4a,3gp,3g2,mj2');
+
+        $encoded = $this->service(videos: $video, profile: new DeploymentProfile())->video(new Uuid(), new PublicId(), $destination);
+        $refused = $this->service(videos: $video, profile: new DeploymentProfile(), encodesSource: false)->video(new Uuid(), new PublicId(), $destination);
+
+        self::assertSame(DeliveryKind::Encoded, $encoded->kind);
+        self::assertSame([0, 1, 'hls'], [$encoded->selection?->videoStreamIndex, $encoded->selection?->audioStreamIndex, $encoded->selection?->transport]);
+        self::assertSame(DeliveryKind::Incompatible, $refused->kind);
+        self::assertSame('requested_quality_unavailable', $refused->reason);
+    }
+
+    public function testTheSourceQualityReusesASourceEncodeOrACopyButNeverATierAtTheSameFrame(): void
+    {
+        $artifact = static fn(string $url, string $tier, bool $copy): CompletedVideoArtifact => new CompletedVideoArtifact(
+            $url, 'mp4', 'h264', 'aac', 1920, 1080, 2, 0, 1, 8, false, 'hls', 'yuv420p', new PublicId(), 1, $tier, 0, $copy,
+        );
+        foreach ([[$artifact('/source', 'source', false), '/source'], [$artifact('/copy', 'copy', true), '/copy']] as [$reusable, $url]) {
+            $artifacts = $this->createStub(CompletedVideoArtifactPort::class);
+            $artifacts->method('findComplete')->willReturn([$artifact('/tier', '1080p', false), $reusable]);
+
+            $decision = $this->service(videos: $this->video('movie.mkv', 'matroska,webm'), profile: new DeploymentProfile(), artifacts: $artifacts)
+                ->video(new Uuid(), new PublicId(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: 'source'));
+
+            self::assertSame(DeliveryKind::Cached, $decision->kind);
+            self::assertSame($url, $decision->url);
+        }
+    }
+
     /** A source whose served type is unknown, so only its probe and extension can name the container. */
     private function video(string $filename, string $format, string $videoCodec = 'h264', string $audioCodec = 'aac'): VideoPortInterface
     {
@@ -867,6 +934,7 @@ final class DeliveryDecisionServiceTest extends TestCase
         ?CopyPresentationPortInterface $copies = null,
         bool $qualityAllowed = true,
         ?VideoSubtitleInventoryPort $subtitles = null,
+        bool $encodesSource = true,
     ): DeliveryDecisionService {
         $profile ??= new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
@@ -891,9 +959,11 @@ final class DeliveryDecisionServiceTest extends TestCase
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnCallback(static fn(string $key): mixed => $key === TranscodeSettingDefinitions::ENABLED ? $enabled : 192);
         $qualityChoices = $this->createStub(VideoQualityChoicesPortInterface::class);
-        $qualityChoices->method('choices')->willReturn($qualityAllowed ? [
-            ['id' => '1080p', 'label' => '1080p', 'width' => 1920, 'height' => 1080],
-        ] : []);
+        $qualityChoices->method('choices')->willReturnCallback(static fn(?int $width, ?int $height): array => [
+            ...($width === null || $height === null ? [] : [['id' => 'source', 'label' => sprintf('Source (%dp)', $height), 'width' => $width, 'height' => $height]]),
+            ...($qualityAllowed ? [['id' => '1080p', 'label' => '1080p', 'width' => 1920, 'height' => 1080]] : []),
+        ]);
+        $qualityChoices->method('encodesSource')->willReturn($encodesSource);
         return new DeliveryDecisionService(
             $access ?? $this->createStub(PlaybackMediaAccessInterface::class),
             $scopes,

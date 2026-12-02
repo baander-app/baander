@@ -766,6 +766,42 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         self::assertStringStartsWith('yadif,', $this->encoder()->buildVideoFilters($probe, QualityTier::p720()));
     }
 
+    public function testASourceQualityEncodeKeepsTheDeinterlacedFrameAndItsSampleAspectRatio(): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput([
+            'streams' => [['codec_type' => 'video', 'width' => 720, 'height' => 480, 'field_order' => 'tt']],
+        ]);
+        $tier = QualityTier::source(720, 480);
+        $encoder = $this->encoder(codec: 'libx264');
+
+        $filters = $encoder->buildVideoFilters($probe, $tier);
+        $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), $tier, $filters, '/output');
+
+        self::assertSame('yadif', $filters, 'no scale filter, so the 720x480 frame keeps its sample aspect ratio');
+        self::assertSame('yadif', $args[array_search('-vf', $args, true) + 1]);
+        self::assertSame(['1180000', '1770000', '2361000'], [
+            $args[array_search('-b:v', $args, true) + 1],
+            $args[array_search('-maxrate', $args, true) + 1],
+            $args[array_search('-bufsize', $args, true) + 1],
+        ]);
+        foreach ($args as $argument) {
+            self::assertStringNotContainsString('scale', $argument);
+            self::assertStringNotContainsString('setsar', $argument);
+        }
+        self::assertStringStartsWith('yadif,scale=854:480', $encoder->buildVideoFilters($probe, QualityTier::p480()), 'a tier scales the same frame');
+    }
+
+    public function testASourceQualityEncodeScalesOnlyAnOddFrameToEven(): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput(['streams' => [['codec_type' => 'video', 'width' => 1919, 'height' => 1080]]]);
+
+        self::assertSame('scale=1918:1080:flags=fast_bilinear', $this->encoder()->buildVideoFilters($probe, QualityTier::source(1919, 1080)));
+        self::assertSame('', $this->encoder(HardwareAccelerator::Nvenc, 'hevc_nvenc')->buildVideoFilters(
+            VideoProbeResult::fromProbeOutput(['streams' => [['codec_type' => 'video', 'width' => 1920, 'height' => 1080]]]),
+            QualityTier::source(1920, 1080),
+        ), 'a hardware pipeline takes the decoded frame as it is');
+    }
+
     public function testVideoOnlyProbeProducesNoAudioFilters(): void
     {
         $probe = VideoProbeResult::fromProbeOutput([

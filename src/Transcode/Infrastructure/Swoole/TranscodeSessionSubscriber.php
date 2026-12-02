@@ -117,7 +117,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             if ($job === null) {
                 throw new RuntimeException('Transcode job not found.');
             }
-            $tier = $copy ? 'copy' : QualityTier::fromString($job->getQualityTierName());
+            $tier = $copy ? 'copy' : $job->getQualityTier();
             if (!$copy) {
                 $profile = ($selection?->selectedSubtitleKey === null ? $this->encoder() : $this->encoder()->forSubtitleBurnIn())->getEncoderProfile();
                 $this->admission?->admit($jobId, $tier->name, $tier->videoBitrate, 1080, $profile->isHardware());

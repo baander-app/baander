@@ -59,6 +59,18 @@ final class EncodePresentationIdentityTest extends TestCase
         }
     }
 
+    public function testASourceQualityEncodeIsNotTheTierOfTheSameFrame(): void
+    {
+        $derive = fn(QualityTier $tier): PresentationSelection => EncodePresentationIdentity::derive(
+            VideoSourceInput::file('/library/film.mkv'), 'source', $this->probe(), $tier, AudioProfile::streamingStereo(), [], $this->encoder(),
+        );
+        $source = $derive(QualityTier::source(1920, 1080));
+
+        self::assertSame(QualityTier::p1080()->videoBitrate, QualityTier::source(1920, 1080)->videoBitrate, 'the same frame and bitrates');
+        self::assertNotSame($derive(QualityTier::p1080())->canonicalKey(), $source->canonicalKey());
+        self::assertSame($source->canonicalKey(), $derive(QualityTier::named('source', 1920, 1080))->canonicalKey(), 'a job rebuilds the identity it was admitted with');
+    }
+
     public function testOffsetIsAnActualEncodingInputAndSelectedAudioMustExist(): void
     {
         $probe = $this->probe();

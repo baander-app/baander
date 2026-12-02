@@ -9,6 +9,8 @@ use JsonSerializable;
 
 final readonly class QualityTier implements JsonSerializable
 {
+    public const string SOURCE = 'source';
+
     public function __construct(
         public string $name,
         public int $height,
@@ -105,6 +107,46 @@ final readonly class QualityTier implements JsonSerializable
         );
     }
 
+    /**
+     * The source's own quality: the encoder keeps the source's coded frame and sample aspect ratio,
+     * rounded down to even dimensions for 4:2:0 output. The bitrates are those of the smallest tier
+     * at least as tall as the frame, or 4K, scaled by the ratio of the frame's pixels to that tier's,
+     * so the frame gets the bits per pixel the ladder spends at its height.
+     */
+    public static function source(int $width, int $height): self
+    {
+        if ($width < 2 || $height < 2) {
+            throw new InvalidArgumentException('The source quality needs a frame of at least 2x2.');
+        }
+        $width -= $width % 2;
+        $height -= $height % 2;
+        $reference = self::reference($height);
+        $scale = static fn(int $bitrate): int => max(
+            1_000,
+            (int) round($bitrate * $width * $height / ($reference->width * $reference->height) / 1_000) * 1_000,
+        );
+
+        return new self(
+            name: self::SOURCE,
+            height: $height,
+            width: $width,
+            videoBitrate: $scale($reference->videoBitrate),
+            maxBitrate: $scale($reference->maxBitrate),
+            bufferSize: $scale($reference->bufferSize),
+            codec: $reference->codec,
+            rfc6381Codec: $reference->rfc6381Codec,
+        );
+    }
+
+    /** The smallest tier at least as tall as the frame, or the tallest tier. */
+    private static function reference(int $height): self
+    {
+        return array_find(
+            [self::p360(), self::p480(), self::p720(), self::p1080(), self::p1440()],
+            static fn(self $tier): bool => $tier->height >= $height,
+        ) ?? self::p4K();
+    }
+
     public static function fromString(string $name): self
     {
         return match (strtolower($name)) {
@@ -116,6 +158,26 @@ final readonly class QualityTier implements JsonSerializable
             '4k', '2160p' => self::p4K(),
             default => throw new InvalidArgumentException(sprintf('Unknown quality tier: "%s".', $name)),
         };
+    }
+
+    /** A tier from its name and the frame a job recorded for it; only the source quality reads the frame. */
+    public static function named(string $name, int $width, int $height): self
+    {
+        return $name === self::SOURCE ? self::source($width, $height) : self::fromString($name);
+    }
+
+    public function isSource(): bool
+    {
+        return $this->name === self::SOURCE;
+    }
+
+    /**
+     * The tier whose qualification under the quality policy admits this one: the tier itself, or for
+     * the source quality the tier its bitrates come from.
+     */
+    public function qualifyingTier(): self
+    {
+        return $this->isSource() ? self::reference($this->height) : $this;
     }
 
     public function equals(self $other): bool

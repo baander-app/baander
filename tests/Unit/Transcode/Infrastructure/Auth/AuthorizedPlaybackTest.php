@@ -12,6 +12,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
+use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Application\DTO\HeldTranscodeSession;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
@@ -22,7 +23,6 @@ use App\Transcode\Application\Port\TranscodeSessionSharePort;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
-use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -81,7 +81,7 @@ final class AuthorizedPlaybackTest extends TestCase
         $bus = $this->createMock(MessageBusInterface::class);
         $heights = [];
         $bus->expects($allowed && !$unavailable ? $this->exactly(count($expectedHeights)) : $this->never())->method('dispatch')
-            ->willReturnCallback(static function (CreateTranscodeSessionCommand $command) use ($userId, $videoId, $requestId, $connection, $qualityTier, &$heights): Envelope {
+            ->willReturnCallback(static function (CreateTranscodeSessionCommand $command) use ($userId, $videoId, $requestId, $connection, $qualityTier, $sourceWidth, &$heights): Envelope {
                 self::assertTrue($command->getUserId()->equals($userId));
                 self::assertTrue($command->getVideoId()->equals($videoId));
                 self::assertSame($requestId, $command->requestId);
@@ -89,7 +89,10 @@ final class AuthorizedPlaybackTest extends TestCase
                 self::assertSame(-125, $command->audioOffsetMs);
                 self::assertNotNull($command->presentation, 'Every tier is dispatched with the presentation selected before the first.');
                 if ($qualityTier !== null) {
-                    self::assertSame(QualityTier::fromString($qualityTier)->name, $command->getQualityTier()->name);
+                    self::assertSame(RequestedQuality::fromString($qualityTier)->id, $command->getQualityTier()->name);
+                }
+                if ($qualityTier === 'source') {
+                    self::assertSame($sourceWidth, $command->getQualityTier()->width, 'the source quality keeps the source frame');
                 }
                 $heights[] = $command->getQualityTier()->height;
                 $jobId = new Uuid();
@@ -190,6 +193,14 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'manual zero source dimension' => ['member', true, true, 0, [], '360p', 640, true];
         yield 'manual tier no longer qualified' => ['member', true, true, 2160, [], '720p', 3840, true, false];
         yield 'manual still requires library access' => ['unrelated', true, false, 2160, [], '720p'];
+        yield 'source quality of an NTSC DVD frame' => ['member', true, true, 480, [480], 'source', 720];
+        yield 'source quality of a 4K frame' => ['member', true, true, 2160, [2160], 'source', 3840];
+        yield 'source quality below the smallest tier' => ['member', true, true, 240, [240], 'source', 320];
+        yield 'source quality of a portrait frame' => ['member', true, true, 1920, [1920], 'source', 1080];
+        yield 'source quality with one video slot' => ['member', true, true, 1080, [1080], 'source', 1920, false, true, 1];
+        yield 'source quality of an unknown frame' => ['member', true, true, null, [], 'source', 1920, true];
+        yield 'source quality whose reference tier is not qualified' => ['member', true, true, 1080, [], 'source', 1920, true, false];
+        yield 'source quality still requires library access' => ['unrelated', true, false, 1080, [], 'source', 1920];
 
     }
 

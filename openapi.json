@@ -28068,8 +28068,10 @@
                                     },
                                     "qualityTier": {
                                         "type": "string",
+                                        "description": "A manual quality: `source` encodes the source's own frame, a tier name that tier; null starts the Auto ladder.",
                                         "nullable": true,
                                         "enum": [
+                                            "source",
                                             "360p",
                                             "480p",
                                             "720p",
@@ -32511,8 +32513,10 @@
                     },
                     "qualityTier": {
                         "type": "string",
+                        "description": "A manual quality: `source` delivers the source's own frame, a tier name an encode at that tier; null is Auto.",
                         "nullable": true,
                         "enum": [
+                            "source",
                             "360p",
                             "480p",
                             "720p",
@@ -38161,10 +38165,20 @@
                 "properties": {
                     "qualityChoices": {
                         "type": "array",
+                        "description": "The manual qualities for this source: `source` first, then the encode tiers no taller than the source. A delivery decision reports whether its destination plays `source`.",
                         "items": {
                             "properties": {
                                 "id": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "enum": [
+                                        "source",
+                                        "360p",
+                                        "480p",
+                                        "720p",
+                                        "1080p",
+                                        "1440p",
+                                        "4K"
+                                    ]
                                 },
                                 "label": {
                                     "type": "string"
@@ -38688,6 +38702,11 @@
                     },
                     "reason": {
                         "type": "string",
+                        "nullable": true
+                    },
+                    "sourceQualityAvailable": {
+                        "type": "boolean",
+                        "description": "Whether this destination, with the same audio and subtitle selection, can play the video at the `source` quality: the original file, a copy, or an encode at the source's own frame that this server runs. Null for a track, and where the decision ended before judging it, such as for an unavailable audio or subtitle selection.",
                         "nullable": true
                     },
                     "url": {

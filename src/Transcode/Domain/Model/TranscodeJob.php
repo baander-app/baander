@@ -276,6 +276,12 @@ final class TranscodeJob
         return $this->state->qualityTierName;
     }
 
+    /** The encoded tier; the source quality takes the frame the job recorded. A copy job encodes no tier. */
+    public function getQualityTier(): QualityTier
+    {
+        return QualityTier::named($this->state->qualityTierName, $this->state->width, $this->state->height);
+    }
+
     public function getStatus(): TranscodeStatus
     {
         return $this->state->status;

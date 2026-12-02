@@ -209,6 +209,57 @@ final class DeliveryCompatibilityTest extends TestCase
         self::assertSame(DeliveryKind::Copy, $this->service()->decide($this->source('matroska'), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']))->kind);
     }
 
+    public function testTheSourceQualityTakesTheOriginalThenACopyThenAnEncodeAtTheSourceFrame(): void
+    {
+        $encoding = $this->service(new DeploymentProfile());
+        $source = static fn(array $transports = ['file'], array $codecs = ['h264']): DeliveryDestination
+            => new DeliveryDestination(['mp4'], $codecs, ['aac'], transports: $transports, qualityTier: 'source');
+
+        self::assertSame(DeliveryKind::Original, $encoding->decide($this->source(), $source())->kind);
+        self::assertSame(DeliveryKind::Copy, $encoding->decide($this->source('matroska'), $source(['hls']))->kind);
+        $encoded = $encoding->decide($this->source(), $source(['hls'], ['hevc']));
+        self::assertSame(DeliveryKind::Encoded, $encoded->kind);
+        self::assertSame('video_codec_unsupported', $encoded->reason);
+        $small = new DeliverySource('mp4', 'h264', 4, 'aac', 7, 2, 320, 240, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p');
+        self::assertSame(DeliveryKind::Original, $encoding->decide($small, $source())->kind, 'a frame below every tier keeps its own quality');
+    }
+
+    public function testTheSourceQualityOnAServerWithoutVideoEncodingIsOnlyTheOriginalOrACopy(): void
+    {
+        $remux = $this->service();
+
+        self::assertSame(DeliveryKind::Original, $remux->decide($this->source(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: 'source'))->kind);
+        self::assertSame(DeliveryKind::Copy, $remux->decide($this->source('matroska'), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: 'source'))->kind);
+        $refused = $remux->decide($this->source(), new DeliveryDestination(['mp4'], ['hevc'], ['aac'], transports: ['hls'], qualityTier: 'source'));
+        self::assertSame(DeliveryKind::Incompatible, $refused->kind);
+        self::assertSame('video_codec_unsupported', $refused->reason);
+    }
+
+    public function testTheSourceQualityNeverScalesToADestinationSmallerThanTheSource(): void
+    {
+        foreach ([
+            new DeliveryDestination(['mp4'], ['h264'], ['aac'], maxHeight: 720, qualityTier: 'source'),
+            new DeliveryDestination(['mp4'], ['h264'], ['aac'], maxWidth: 1280, qualityTier: 'source'),
+        ] as $destination) {
+            $decision = $this->service(new DeploymentProfile())->decide($this->source(), $destination);
+            self::assertSame(DeliveryKind::Incompatible, $decision->kind);
+            self::assertSame('requested_quality_unavailable', $decision->reason);
+        }
+        $unknown = new DeliverySource('mp4', 'h264', 4, 'aac', 7, 2, null, null, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p');
+        self::assertSame('requested_quality_unavailable', $this->service()->decide($unknown, new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: 'source'))->reason);
+    }
+
+    public function testADiscTitleAtTheSourceQualityIsEncodedOrRefusedWhereOnlyCopiesRun(): void
+    {
+        $title = new DeliverySource('dvdvideo', 'mpeg2video', 0, 'ac3', 1, 6, 720, 480, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $destination = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: 'source');
+
+        $encoded = $this->service(new DeploymentProfile())->decide($title, $destination);
+        self::assertSame(DeliveryKind::Encoded, $encoded->kind);
+        self::assertSame(DeliveryKind::Incompatible, $this->service()->decide($title, $destination)->kind);
+    }
+
     private function service(?DeploymentProfile $profile = null): DeliveryCompatibility
     {
         return new DeliveryCompatibility(new MediaExecutionPolicy($profile ?? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)));

@@ -68,9 +68,10 @@ final class StreamSigningController
                         'selectedSubtitleRevision' => new OA\Schema(type: 'string', nullable: true, maxLength: 128),
                         'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true),
                         'qualityTier' => new OA\Schema(
+                            description: 'A manual quality: `source` encodes the source\'s own frame, a tier name that tier; null starts the Auto ladder.',
                             type: 'string',
                             nullable: true,
-                            enum: ['360p', '480p', '720p', '1080p', '1440p', '4K'],
+                            enum: ['source', '360p', '480p', '720p', '1080p', '1440p', '4K'],
                         ),
                         'requestId' => new OA\Schema(
                             description: 'Stable playback client session identifier, retained across reloads and reconnects',

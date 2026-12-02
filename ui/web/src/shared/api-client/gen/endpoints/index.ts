@@ -981,12 +981,14 @@ export const DeliveryRequestKind = {
 } as const;
 
 /**
+ * A manual quality: `source` delivers the source's own frame, a tier name an encode at that tier; null is Auto.
  * @nullable
  */
 export type DeliveryRequestQualityTier = typeof DeliveryRequestQualityTier[keyof typeof DeliveryRequestQualityTier] | null;
 
 
 export const DeliveryRequestQualityTier = {
+  source: 'source',
   '360p': '360p',
   '480p': '480p',
   '720p': '720p',
@@ -1072,7 +1074,10 @@ export interface DeliveryRequest {
      * @maximum 10000
      */
   audioOffsetMs?: number;
-  /** @nullable */
+  /**
+     * A manual quality: `source` delivers the source's own frame, a tier name an encode at that tier; null is Auto.
+     * @nullable
+     */
   qualityTier?: DeliveryRequestQualityTier;
 }
 
@@ -5059,8 +5064,21 @@ export interface VideoLibraryRematchResource {
   skipped?: number;
 }
 
+export type VideoPlaybackInformationResourceQualityChoicesItemId = typeof VideoPlaybackInformationResourceQualityChoicesItemId[keyof typeof VideoPlaybackInformationResourceQualityChoicesItemId];
+
+
+export const VideoPlaybackInformationResourceQualityChoicesItemId = {
+  source: 'source',
+  '360p': '360p',
+  '480p': '480p',
+  '720p': '720p',
+  '1080p': '1080p',
+  '1440p': '1440p',
+  '4K': '4K',
+} as const;
+
 export type VideoPlaybackInformationResourceQualityChoicesItem = {
-  id?: string;
+  id?: VideoPlaybackInformationResourceQualityChoicesItemId;
   label?: string;
   width?: number;
   height?: number;
@@ -5128,6 +5146,7 @@ export type VideoPlaybackInformationResourcePreview = {
 };
 
 export interface VideoPlaybackInformationResource {
+  /** The manual qualities for this source: `source` first, then the encode tiers no taller than the source. A delivery decision reports whether its destination plays `source`. */
   qualityChoices: VideoPlaybackInformationResourceQualityChoicesItem[];
   audioTracks: VideoPlaybackInformationResourceAudioTracksItem[];
   subtitleTracks: VideoPlaybackInformationResourceSubtitleTracksItem[];
@@ -5446,6 +5465,11 @@ export interface DeliveryResource {
   kind: DeliveryResourceKind;
   /** @nullable */
   reason?: string | null;
+  /**
+     * Whether this destination, with the same audio and subtitle selection, can play the video at the `source` quality: the original file, a copy, or an encode at the source's own frame that this server runs. Null for a track, and where the decision ended before judging it, such as for an unavailable audio or subtitle selection.
+     * @nullable
+     */
+  sourceQualityAvailable?: boolean | null;
   /** @nullable */
   url?: string | null;
   /**
@@ -12065,12 +12089,14 @@ export type GetStreamSegmentSubtitleSegmentParams = {
 };
 
 /**
+ * A manual quality: `source` encodes the source's own frame, a tier name that tier; null starts the Auto ladder.
  * @nullable
  */
 export type PostStreamSigningSignBodyQualityTier = typeof PostStreamSigningSignBodyQualityTier[keyof typeof PostStreamSigningSignBodyQualityTier] | null;
 
 
 export const PostStreamSigningSignBodyQualityTier = {
+  source: 'source',
   '360p': '360p',
   '480p': '480p',
   '720p': '720p',
@@ -12108,7 +12134,10 @@ export type PostStreamSigningSignBody = {
   selectedSubtitleRevision?: string | null;
   /** @nullable */
   selectedSubtitleKey?: string | null;
-  /** @nullable */
+  /**
+     * A manual quality: `source` encodes the source's own frame, a tier name that tier; null starts the Auto ladder.
+     * @nullable
+     */
   qualityTier?: PostStreamSigningSignBodyQualityTier;
   /** Stable playback client session identifier, retained across reloads and reconnects */
   requestId: string;

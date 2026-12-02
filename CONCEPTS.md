@@ -813,7 +813,8 @@ which outputs the player may switch between; a changed set needs a new signature
 
 ### Manual video quality
 
-A viewer's explicit choice of a canonical resolution tier for the current movie.
+A viewer's explicit choice of the [source quality](#source-quality) or a canonical
+resolution tier for the current movie.
 Delivery keeps a compatible source at that height, reuses an exact completed presentation,
 or admits only the requested encoding tier. It does not substitute a lower tier.
 Auto removes the explicit choice and restores ordinary delivery negotiation.
@@ -821,6 +822,17 @@ Source dimensions, destination limits and stable QoL qualification determine the
 choices. Admission checks current capacity when the viewer requests the
 presentation. The [playback controls guide](docs-book/part-2-developer-guide/development/video-playback-controls.md)
 describes the API and runtime contract.
+
+### Source quality
+
+The manual video quality `source`, which delivers the source at its own frame size
+by the first path the destination plays: the original file, then a copy, then an
+encode at the source's coded size and sample aspect ratio. The encode takes its
+bitrates from the smallest tier at least as tall as the source, or 4K for a taller
+source, scaled by pixel count, and that tier's qualification admits it. The source
+quality never scales down to a smaller destination, and the quality menu offers it
+only where the latest delivery decision found it playable.
+*Avoid: original quality, which reads as the original file only.*
 
 ### Published presentation
 

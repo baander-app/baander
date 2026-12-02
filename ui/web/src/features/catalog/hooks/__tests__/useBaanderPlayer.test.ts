@@ -2119,6 +2119,38 @@ describe('useBaanderPlayer sessions and source end', () => {
     }
   )
 
+  it('records whether the destination plays the source quality and requests it like a tier', async () => {
+    const { rendered, state, video } = await mount({ seekable: 223.59 })
+    expect(rendered.result.current.settings.sourceQualityAvailable).toBe(false)
+    state.time = 70
+    server = { ...first, jobId: 'source-job', sessionId: 'source-session' }
+    vi.mocked(negotiateMediaDelivery).mockResolvedValueOnce({
+      kind: 'encoded',
+      jobId: 'source-job',
+      sourceQualityAvailable: true
+    } as never)
+    let change!: Promise<void>
+    act(() => {
+      change = rendered.result.current.presentationCommands.setQuality('source')
+    })
+    await waitFor(() => expect(seeks()).toContain(70))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await change
+    })
+    expect(rendered.result.current.settings).toMatchObject({
+      quality: 'source',
+      pendingQuality: null,
+      sourceQualityAvailable: true
+    })
+    expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
+      expect.objectContaining({ qualityTier: 'source' }),
+      expect.any(AbortSignal),
+      expect.any(Function)
+    )
+    expect(signs).toContainEqual(expect.objectContaining({ qualityTier: 'source' }))
+  })
+
   it.each(['audio', 'quality'] as const)(
     'merges pending %s with a newer presentation request and fences the old completion',
     async (firstSelection) => {

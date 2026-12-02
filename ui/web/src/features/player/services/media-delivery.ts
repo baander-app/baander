@@ -26,6 +26,8 @@ export interface MediaDeliverySelection {
 interface DeliveryIdentity {
   selectedSubtitleKey?: string | null
   subtitleDelivery?: 'off' | 'independent' | 'burn-in'
+  /** Whether the destination plays the source quality with the same selection; absent where the server did not judge it. */
+  sourceQualityAvailable?: boolean
   selection: MediaDeliverySelection | null
   requestId: string | null
   jobId: string | null
@@ -265,6 +267,8 @@ export async function negotiateMediaDelivery(
       ? { selectedSubtitleKey: response.selectedSubtitleKey } : {}),
     ...(response.subtitleDelivery !== undefined
       ? { subtitleDelivery: response.subtitleDelivery } : {}),
+    ...(typeof response.sourceQualityAvailable === 'boolean'
+      ? { sourceQualityAvailable: response.sourceQualityAvailable } : {}),
     selection,
     requestId: response.requestId ?? null,
     jobId: response.jobId ?? null

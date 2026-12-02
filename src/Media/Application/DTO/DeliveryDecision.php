@@ -21,6 +21,8 @@ final readonly class DeliveryDecision
         public ?string $sessionId = null,
         public ?string $selectedSubtitleKey = null,
         public string $subtitleDelivery = 'off',
+        /** Null where the decision ended before it judged the source quality. */
+        public ?bool $sourceQualityAvailable = null,
     ) {}
 
     public function withSelection(DeliverySelection $selection): self
@@ -40,33 +42,16 @@ final readonly class DeliveryDecision
 
     public function withUrl(string $url): self
     {
-        return new self(
-            $this->kind,
-            $this->reason,
-            $this->selection,
-            $url,
-            $this->requestId,
-            $this->jobId,
-            $this->artifact,
-            $this->sessionId,
-            $this->selectedSubtitleKey,
-            $this->subtitleDelivery,
-        );
+        return clone($this, ['url' => $url]);
     }
 
     public function withRequestId(string $requestId): self
     {
-        return new self(
-            $this->kind,
-            $this->reason,
-            $this->selection,
-            $this->url,
-            $requestId,
-            $this->jobId,
-            $this->artifact,
-            $this->sessionId,
-            $this->selectedSubtitleKey,
-            $this->subtitleDelivery,
-        );
+        return clone($this, ['requestId' => $requestId]);
+    }
+
+    public function withSourceQuality(bool $available): self
+    {
+        return clone($this, ['sourceQualityAvailable' => $available]);
     }
 }

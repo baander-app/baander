@@ -159,7 +159,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
         foreach ($contexts as $entry) {
             $job = $entry['job'];
             $context = $entry['context'];
-            $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : QualityTier::fromString($job->getQualityTierName());
+            $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : $job->getQualityTier();
             $video = $context['presentation']->track(MediaTrack::Video);
             if ($video === null) {
                 return $this->manifestGenerator->generateMasterManifest([]);
@@ -286,7 +286,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             if ($track === null) {
                 return $this->dashManifestGenerator->generate([]);
             }
-            $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : QualityTier::fromString($job->getQualityTierName());
+            $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : $job->getQualityTier();
             $representations[$job->getQualityTierName()] = $this->dashTrack($job, $context, $track, $expiresAt) + [
                 'width' => $tier === null ? $job->getWidth() : $tier->width, 'height' => $tier === null ? $job->getHeight() : $tier->height,
                 'bandwidth' => $tier === null ? $this->copyBandwidth($context) : (int) ceil($tier->maxBitrate * 1.05),
@@ -346,7 +346,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             $context = $runtime === null ? null : $this->context($job, $runtime->generation);
             $video = $context === null ? null : $context['presentation']->track(MediaTrack::Video);
             if ($video !== null) {
-                $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : QualityTier::fromString($job->getQualityTierName());
+                $tier = $job->getPresentationSelection()?->mode === 'copy' ? null : $job->getQualityTier();
                 $entry = $tier === null ? ['name' => 'copy', 'height' => $job->getHeight(), 'width' => $job->getWidth(),
                     'bitrate' => $this->copyBandwidth($context), 'codec' => $video->codec]
                     : $this->qualityLadderRenderer->renderAvailableTiers([$tier])[0];

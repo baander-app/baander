@@ -91,15 +91,29 @@ same containment behavior.
 Quality selection uses delivery negotiation for original-file, copy, encoded and
 native HLS playback. Auto keeps ordinary delivery selection and limits its
 encoding ladder to the configured video encoder slots. A manual choice
-requests a supported resolution tier through `qualityTier`; the source dimensions,
-quality policy and destination capabilities limit the choices. The
-playback-information resource supplies these choices independently of the current
-manifest. Unknown dimensions and sources below the smallest supported tier retain
-Auto without offering an upscale.
+requests the source quality or a supported resolution tier through `qualityTier`;
+the source dimensions, quality policy and destination capabilities limit the
+choices. The playback-information resource supplies these choices independently
+of the current manifest: `source` first, then the tiers no taller than the source.
+A source with unknown dimensions has no manual choice and keeps Auto. A source
+smaller than every tier still offers `source`, and no tier upscales.
+
+`source` asks for the source's own frame: the original file, a copy, or an encode
+at the source's coded size with its sample aspect ratio and no scale filter, in
+that order. Delivery refuses it with `requested_quality_unavailable` for a
+destination smaller than the source. It refuses an encode the quality policy does
+not qualify through the smallest tier at least as tall as the source, or 4K for a
+taller source. A video delivery decision carries `sourceQualityAvailable`, which
+judges the same destination and selection at the source quality without starting
+a copy. It is null where the decision ended before that judgement, such as for an
+unavailable audio or subtitle selection. The player lists `source` only while the
+latest judged decision reports it playable.
 
 A compatible original or copy can satisfy a manual tier at the source height.
 Otherwise delivery reuses an exact completed presentation or admits the requested
-encode tier alone. It does not substitute a smaller cached rendition. The player
+encode tier alone. A source-quality request reuses only a completed source-quality
+encode or a completed copy at the source frame. It does not substitute a smaller
+cached rendition. The player
 shows the pending request separately from the confirmed selection and current
 output; failed admission does not confirm the requested quality. Transport and
 volume commands continue through the listening session, and presentation settings

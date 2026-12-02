@@ -11,6 +11,7 @@ use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\DTO\MediaOperation;
+use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
@@ -301,17 +302,21 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         return array_slice($tiers, 0, max(1, $tierLimit));
     }
 
+    /** The source quality encodes the source's frame and qualifies through the tier its bitrates come from. */
     private function manualTier(Uuid $videoId, string $qualityTier): QualityTier
     {
-        $tier = QualityTier::fromString($qualityTier);
-        if (!in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
-            throw new TranscodeStartupUnavailableException();
-        }
+        $requested = RequestedQuality::fromString($qualityTier);
         $source = $this->connection->fetchAssociative(
             'SELECT width, height FROM videos WHERE id = :videoId',
             ['videoId' => $videoId->toString()],
         );
-        if ($source === false || !$tier->fitsSource((int) $source['width'], (int) $source['height'])) {
+        if ($source === false || !$requested->fitsSource((int) $source['width'], (int) $source['height'])) {
+            throw new TranscodeStartupUnavailableException();
+        }
+        $tier = $requested->isSource()
+            ? QualityTier::source((int) $source['width'], (int) $source['height'])
+            : QualityTier::fromString($requested->id);
+        if (!in_array($tier->qualifyingTier()->name, $this->qualityTiers->qualifiedTierNames(), true)) {
             throw new TranscodeStartupUnavailableException();
         }
         return $tier;

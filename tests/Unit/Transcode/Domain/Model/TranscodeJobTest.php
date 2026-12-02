@@ -35,6 +35,17 @@ class TranscodeJobTest extends TestCase
         $this->assertSame(0, $job->getCompletedSegments());
     }
 
+    public function testASourceQualityJobRebuildsItsTierFromTheRecordedFrame(): void
+    {
+        $tier = QualityTier::source(720, 480);
+        $job = TranscodeJob::create($this->videoId, $tier, '/storage/conv', Uuid::generate());
+
+        $this->assertSame('source', $job->getQualityTierName());
+        $this->assertSame([720, 480], [$job->getWidth(), $job->getHeight()]);
+        $this->assertEquals($tier, $job->getQualityTier());
+        $this->assertEquals(QualityTier::p1080(), TranscodeJob::create($this->videoId, QualityTier::p1080(), '/storage/conv', Uuid::generate())->getQualityTier());
+    }
+
     public function testAttachSessionIncrementsReferenceCount(): void
     {
         $job = TranscodeJob::create($this->videoId, QualityTier::p1080(), '/storage/conv', Uuid::generate());

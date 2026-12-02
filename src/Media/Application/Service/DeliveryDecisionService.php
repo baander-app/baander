@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Media\Application\Service;
 
+use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Application\Dto\VideoSubtitleAsset;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Media\Application\DTO\DeliveryDecision;
@@ -124,16 +126,61 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
             hasSubtitles: $source->hasSubtitles,
             discTitle: $source->discTitle,
         );
+        $choices = $this->qualityChoices->choices($source->width, $source->height);
+
+        return $this->decideMedia($owner, $id, $destination, $requestId, $source, $media, $subtitle, $choices)
+            ->withSourceQuality($this->playsSourceQuality($media, $destination, $choices));
+    }
+
+    /**
+     * Whether the destination plays the source quality as delivery would serve it now: the original
+     * file, a copy, or an encode at the source's frame that the quality policy admits. A copy is only
+     * judged, never started.
+     *
+     * @param list<array{id: string, label: string, width: int, height: int}> $choices
+     */
+    private function playsSourceQuality(DeliverySource $media, DeliveryDestination $destination, array $choices): bool
+    {
+        if (!array_any($choices, static fn(array $choice): bool => $choice['id'] === RequestedQuality::SOURCE)) {
+            return false;
+        }
+
+        return $this->sourceQualityDecision($media, $destination->withQualityTier(RequestedQuality::SOURCE))->kind !== DeliveryKind::Incompatible;
+    }
+
+    private function sourceQualityDecision(DeliverySource $media, DeliveryDestination $destination): DeliveryDecision
+    {
+        $decision = $this->compatibility->decide($media, $destination);
         if (
-            $destination->qualityTier !== null
-            && !array_any(
-                $this->qualityChoices->choices($source->width, $source->height),
-                static fn(array $choice): bool => $choice['id'] === $destination->qualityTier,
-            )
+            $decision->kind === DeliveryKind::Encoded
+            && ($media->width === null || $media->height === null || !$this->qualityChoices->encodesSource($media->width, $media->height))
         ) {
             return new DeliveryDecision(DeliveryKind::Incompatible, 'requested_quality_unavailable');
         }
-        $decision = $this->compatibility->decide($media, $destination);
+
+        return $decision;
+    }
+
+    /** @param list<array{id: string, label: string, width: int, height: int}> $choices */
+    private function decideMedia(
+        Uuid $owner,
+        PublicId $id,
+        DeliveryDestination $destination,
+        ?string $requestId,
+        VideoSourceMetadata $source,
+        DeliverySource $media,
+        ?VideoSubtitleAsset $subtitle,
+        array $choices,
+    ): DeliveryDecision {
+        if (
+            $destination->qualityTier !== null
+            && !array_any($choices, static fn(array $choice): bool => $choice['id'] === $destination->qualityTier)
+        ) {
+            return new DeliveryDecision(DeliveryKind::Incompatible, 'requested_quality_unavailable');
+        }
+        $decision = $destination->qualityTier === RequestedQuality::SOURCE
+            ? $this->sourceQualityDecision($media, $destination)
+            : $this->compatibility->decide($media, $destination);
         if ($decision->kind === DeliveryKind::Encoded) {
             $decision = $decision->withSelection(new DeliverySelection(
                 'mp4', $media->videoStreamIndex, $media->audioStreamIndex,
@@ -244,14 +291,14 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
         }
         if ($artifact->sourceCopy) {
             return $artifact->qualityTier === 'copy'
-                && $artifact->height === $quality->height
+                && $artifact->height === ($quality->height ?? $source->height)
                 && $artifact->height === $source->height
                 && $artifact->width === $source->width;
         }
 
         return $artifact->qualityTier === $quality->id
-            && $artifact->width === $quality->width
-            && $artifact->height === $quality->height;
+            && $artifact->width === ($quality->width ?? $source->width)
+            && $artifact->height === ($quality->height ?? $source->height);
     }
 
     /**

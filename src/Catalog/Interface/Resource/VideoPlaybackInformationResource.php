@@ -11,10 +11,11 @@ use OpenApi\Spec as OA;
     type: 'object',
     properties: [
         'qualityChoices' => new OA\Schema(
+            description: 'The manual qualities for this source: `source` first, then the encode tiers no taller than the source. A delivery decision reports whether its destination plays `source`.',
             type: 'array',
             items: new OA\Schema(
                 properties: [
-                    'id' => new OA\Schema(type: 'string'),
+                    'id' => new OA\Schema(type: 'string', enum: ['source', '360p', '480p', '720p', '1080p', '1440p', '4K']),
                     'label' => new OA\Schema(type: 'string'),
                     'width' => new OA\Schema(type: 'integer'),
                     'height' => new OA\Schema(type: 'integer'),

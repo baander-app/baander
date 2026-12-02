@@ -85,6 +85,11 @@ final readonly class DeliveryDestination
         return clone($this, ['subtitleBurnIn' => $burnIn]);
     }
 
+    public function withQualityTier(?string $qualityTier): self
+    {
+        return clone($this, ['qualityTier' => $qualityTier === null ? null : RequestedQuality::fromString($qualityTier)->id]);
+    }
+
     private static function validCapability(mixed $value): bool
     {
         return is_string($value) && preg_match('/^[a-z0-9][a-z0-9_.-]{0,63}$/D', $value) === 1;

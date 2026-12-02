@@ -9,7 +9,8 @@ import {
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import type {
   VideoPlaybackInformation,
-  VideoAudioTrack
+  VideoAudioTrack,
+  VideoQualityChoice
 } from '../hooks/use-video-playback-information'
 import { CinemaTiming } from './CinemaControls'
 import { textRole } from '@/shared/theme'
@@ -70,8 +71,9 @@ function audioTrackLabel(track: VideoAudioTrack) {
   return name || `Track ${track.index + 1}`
 }
 
-function qualityLabel(id: string) {
+function qualityLabel(id: string, choices: VideoQualityChoice[] = []) {
   if (id === 'auto') return 'Auto'
+  if (id === 'source') return choices.find((choice) => choice.id === 'source')?.label ?? 'Source'
   return id === '4K' ? '2160p / 4K' : id
 }
 
@@ -85,7 +87,9 @@ export function CinemaSettings({
   const commands = useVideoPresentation((state) => state.commands)
   const available = useVideoPresentation((state) => state.controlsAvailable)
   const qualityLimits = useVideoPresentation((state) => state.qualityLimits)
+  const sourceQualityAvailable = useVideoPresentation((state) => state.sourceQualityAvailable)
   const qualities = (information?.qualityChoices ?? []).filter((choice) =>
+    (choice.id !== 'source' || sourceQualityAvailable) &&
     (!qualityLimits?.maxWidth || choice.width <= qualityLimits.maxWidth) &&
     (!qualityLimits?.maxHeight || choice.height <= qualityLimits.maxHeight)
   )
@@ -166,15 +170,15 @@ export function CinemaSettings({
       {pendingQuality ? (
         <p role="status">
           Changing quality to{' '}
-          {qualityLabel(pendingQuality)}…
+          {qualityLabel(pendingQuality, information?.qualityChoices)}…
         </p>
       ) : null}
-      {pendingQuality ? <p>Accepted quality: {qualityLabel(quality ?? 'auto')}</p> : null}
+      {pendingQuality ? <p>Accepted quality: {qualityLabel(quality ?? 'auto', information?.qualityChoices)}</p> : null}
       {currentQuality ? <p>Current output: {currentQuality}</p> : null}
       {enabled && !qualities.length ? (
         <p>
-          No manual resolution is available for this source and destination.
-          Sources with unknown dimensions or below 360p use Auto.
+          No manual quality is available for this source and destination.
+          Sources with unknown dimensions use Auto.
         </p>
       ) : null}
       <label>

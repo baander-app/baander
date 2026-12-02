@@ -79,6 +79,20 @@ final class ManifestGeneratorTest extends TestCase
         self::assertStringContainsString('AUDIO="aac"', $manifest);
     }
 
+    public function testASourceQualityVariantTakesTheFrameAndBandwidthItIsGiven(): void
+    {
+        $manifest = $this->generator->generateMasterManifest(
+            ['source' => '/media.m3u8'],
+            [],
+            [],
+            ['source' => 'avc1.64001e,mp4a.40.2'],
+            ['source' => 1_990_000],
+            ['source' => ['width' => 720, 'height' => 480]],
+        );
+
+        self::assertStringContainsString('#EXT-X-STREAM-INF:BANDWIDTH=1990000,RESOLUTION=720x480,CODECS="avc1.64001e,mp4a.40.2"', $manifest);
+    }
+
     public function testMasterManifestWithSingleTier(): void
     {
         $urls = ['720p' => '/media.m3u8'];

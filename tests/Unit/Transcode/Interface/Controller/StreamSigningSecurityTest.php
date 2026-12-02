@@ -195,6 +195,26 @@ final class StreamSigningSecurityTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
+    public function testSigningAdmitsTheSourceQualityUnderItsCanonicalName(): void
+    {
+        $video = Video::create('/video.mp4', 'hash');
+        $playback = $this->createMock(PlaybackPortInterface::class);
+        $playback->expects(self::once())->method('start')
+            ->with($video->getId(), self::REQUEST_ID, null, 0, 'source')
+            ->willReturn(['0123456789abABCD_-xyz' => new PublicId()]);
+        $auth = $this->createStub(StreamAuthPortInterface::class);
+        $auth->method('signUrl')->willReturn(['url' => '/signed', 'sig' => 'signature', 'exp' => 1]);
+        $controller = new StreamSigningController($auth, $playback, $this->videos($video), $this->streaming());
+
+        $response = Request::create('/', 'POST', content: json_encode([
+            'path' => '/api/transcode/' . $video->getPublicId() . '/master.m3u8',
+            'requestId' => self::REQUEST_ID,
+            'qualityTier' => 'Source',
+        ], JSON_THROW_ON_ERROR)) |> $controller->sign(...);
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
     public function testSigningRejectsAnUnknownQualityBeforeAdmittingPlayback(): void
     {
         $playback = $this->createMock(PlaybackPortInterface::class);

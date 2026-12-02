@@ -69,7 +69,7 @@ final class ManifestGenerator
 
         // Video variants — CODECS includes audio codec, AUDIO/SUBTITLES use parameterized IDs
         foreach ($mediaManifestUrls as $tierName => $url) {
-            $tier = $tierName === 'copy' ? null : QualityTier::fromString($tierName);
+            $tier = $tierName === 'copy' || $tierName === QualityTier::SOURCE ? null : QualityTier::fromString($tierName);
 
             $codecs = is_array($videoCodecRfc6381) ? ($videoCodecRfc6381[$tierName] ?? ($tier === null ? '' : $tier->rfc6381Codec)) : ($videoCodecRfc6381 ?? ($tier === null ? '' : $tier->rfc6381Codec));
             $streamInf = sprintf(

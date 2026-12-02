@@ -241,6 +241,29 @@ describe('media delivery negotiation', () => {
     })
   })
 
+  it('carries whether the destination plays the source quality', async () => {
+    for (const sourceQualityAvailable of [true, false]) {
+      deliver.mockResolvedValue({
+        kind: 'encoded',
+        reason: 'video_codec_unsupported',
+        requestId,
+        sourceQualityAvailable
+      })
+      expect(
+        await negotiateMediaDelivery(video, new AbortController().signal)
+      ).toMatchObject({ kind: 'encoded', sourceQualityAvailable })
+    }
+    deliver.mockResolvedValue({
+      kind: 'incompatible',
+      reason: 'audio_stream_unavailable',
+      requestId,
+      sourceQualityAvailable: null
+    })
+    expect(
+      await negotiateMediaDelivery(video, new AbortController().signal)
+    ).not.toHaveProperty('sourceQualityAvailable')
+  })
+
   it('retains a terminal incompatibility reason without trying a conversion', async () => {
     deliver.mockResolvedValue({
       kind: 'incompatible',

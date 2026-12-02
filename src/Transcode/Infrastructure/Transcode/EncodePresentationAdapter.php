@@ -76,13 +76,14 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
         if ($command->selectedSubtitleKey !== null && $subtitle === null) {
             throw new TranscodeStartupUnavailableException();
         }
+        $tier = $command->getQualityTier();
         // The source's own identity, not the stored video hash: a disc title keeps its video while a
         // changed disc revision must not reuse what an earlier revision produced.
         return EncodePresentationIdentity::derive(
             VideoSourceInput::of($source),
             $source->hash,
             $probe,
-            QualityTier::fromString($command->getQualityTier()->name),
+            QualityTier::named($tier->name, $tier->width, $tier->height),
             $command->getAudioProfile(),
             array_values($command->getAudioLanguages()),
             $encoder,

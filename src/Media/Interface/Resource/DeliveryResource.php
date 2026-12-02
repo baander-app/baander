@@ -18,6 +18,11 @@ use OpenApi\Spec as OA;
             enum: ['original', 'cached', 'copy', 'encoded', 'incompatible'],
         ),
         'reason' => new OA\Schema(type: 'string', nullable: true),
+        'sourceQualityAvailable' => new OA\Schema(
+            description: 'Whether this destination, with the same audio and subtitle selection, can play the video at the `source` quality: the original file, a copy, or an encode at the source\'s own frame that this server runs. Null for a track, and where the decision ended before judging it, such as for an unavailable audio or subtitle selection.',
+            type: 'boolean',
+            nullable: true,
+        ),
         'url' => new OA\Schema(type: 'string', nullable: true),
         'requestId' => new OA\Schema(
             description: 'The client-generated request identifier, echoed for correlation.',
@@ -54,6 +59,7 @@ final class DeliveryResource extends AbstractResource
             'selectedSubtitleKey' => $source->selectedSubtitleKey,
             'subtitleDelivery' => $source->subtitleDelivery,
             'reason' => $source->reason,
+            'sourceQualityAvailable' => $source->sourceQualityAvailable,
             'url' => $source->url,
             'requestId' => $source->requestId,
             'jobId' => $source->jobId,
