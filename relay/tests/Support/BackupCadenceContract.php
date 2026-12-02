@@ -24,6 +24,7 @@ final class BackupCadenceContract
             $worker->signal(19);
             $stopped = true;
             echo "Observed immediate capture; coordinator suspended until the missed tick.\n";
+            self::refusesRecipientsEditedAfterStart($python, $coordinator);
             self::until(static fn(): bool => hrtime(true) / 1e9 >= $start + 360, $start + 365, 'Failed to reach resume time.');
             $worker->signal(18);
             $stopped = false;
@@ -63,7 +64,7 @@ final class BackupCadenceContract
             Runtime::requireThat($worker->wait(5) === 130, 'Recurring backup did not shut down.');
             $fixture->assertClean();
             Runtime::requireThat(hrtime(true) / 1e9 - $start < 900, 'Cadence contract exceeded its bound.');
-            echo "PASS: immediate capture, real deadline, missed tick, original cadence and no catch-up burst\n";
+            echo "PASS: immediate capture, recipients edited after start refused at the next tick, real deadline, missed tick, original cadence and no catch-up burst\n";
         } finally {
             if ($stopped) {
                 $worker->signal(18);
@@ -73,6 +74,48 @@ final class BackupCadenceContract
             } finally {
                 // External commands have their own sessions and also need
                 // cleanup if the coordinator could not finish shutdown.
+                $fixture->close();
+            }
+        }
+    }
+
+    /**
+     * Runs a second worker inside the first one's suspended interval. Its recipients file gains a
+     * classical recipient after its first backup, so the attempt at its next 300-second tick is
+     * the first to read the edited file.
+     */
+    private static function refusesRecipientsEditedAfterStart(string $python, string $coordinator): void
+    {
+        $fixture = new BackupFixture($python, $coordinator);
+        $start = hrtime(true) / 1e9;
+        $worker = new Process($fixture->arguments('run'), $fixture->root . '/run.log', $fixture->environment());
+        try {
+            self::until(
+                static fn(): bool => is_file($fixture->root . '/status.json') && $fixture->status()['latest_attempt']['outcome'] === 'success',
+                $start + 10,
+                'Worker did not complete its first backup.',
+            );
+            $first = $fixture->status()['last_success'];
+            file_put_contents($fixture->root . '/recipients', "age1controlledclassicalrecipient\n", FILE_APPEND);
+            self::until(
+                static fn(): bool => $fixture->status()['latest_attempt']['outcome'] === 'failed',
+                $start + 320,
+                'The attempt after the recipients file changed did not fail.',
+            );
+            $status = $fixture->status();
+            Runtime::requireThat(str_contains($status['latest_attempt']['error'], 'X25519'), 'Refusal did not name the recipient type.');
+            Runtime::requireThat(
+                $status['last_success'] === $first && self::captureCount($fixture) === 1 && count(glob($fixture->root . '/objects/*')) === 1,
+                'A classical recipient added after start did not stop the next backup.',
+            );
+            $worker->signal(15);
+            Runtime::requireThat($worker->wait(5) === 130, 'Worker with refused recipients did not shut down.');
+            $fixture->assertClean();
+            echo "Observed the next scheduled attempt refuse a classical recipient added after start.\n";
+        } finally {
+            try {
+                $worker->close(false);
+            } finally {
                 $fixture->close();
             }
         }

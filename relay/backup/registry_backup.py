@@ -21,6 +21,7 @@ import uuid
 INTERVAL_SECONDS = 300
 HEADER_LIMIT = 65536
 SQLITE_PREFIX = b'SQLite format 3\x00'
+POST_QUANTUM_PREFIXES = (b'age1pq1', b'age1tagpq1')
 
 
 class BackupError(Exception):
@@ -61,6 +62,37 @@ def load_config(path):
     return config
 
 
+def recipient_type(line):
+    # age's own order: the tagged prefix also satisfies the plugin rule that follows it.
+    if line.startswith(b'age1tag1'):
+        return 'tagged P-256'
+    if line.startswith(b'age1'):
+        return 'plugin' if line.count(b'1') > 1 else 'X25519'
+    return 'SSH' if line.startswith(b'ssh-') else 'unrecognised'
+
+
+def post_quantum_recipients(path):
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        raise BackupError('recipients file is unreadable') from None
+    recipients = []
+    # Lines as age reads them: split at LF, one trailing CR dropped, empty lines and
+    # lines starting with '#' skipped, no other whitespace removed.
+    for number, line in enumerate(data.split(b'\n'), 1):
+        line = line.removesuffix(b'\r')
+        if not line or line.startswith(b'#'):
+            continue
+        if not line.startswith(POST_QUANTUM_PREFIXES):
+            # The line itself stays out of the reason: a wrong path can name an identity file.
+            raise BackupError(f'recipients file line {number}: {recipient_type(line)} recipient refused; '
+                              'only post-quantum recipients (age1pq1, age1tagpq1) are accepted')
+        recipients.append(line)
+    if not recipients:
+        raise BackupError('recipients file names no recipient')
+    return b'\n'.join(recipients) + b'\n'
+
+
 def validate_headers(headers):
     # curl retains HTTP/1.1 trailers in dump-header output. CONNECT and interim
     # response blocks may precede the actual response.
@@ -94,7 +126,7 @@ def launch(arguments, **kwargs):
                             start_new_session=True, **kwargs)
 
 
-def capture(config, output, deadline):
+def capture(config, recipients_file, output, deadline):
     children = []
     header_read, header_write = os.pipe()
     try:
@@ -108,7 +140,7 @@ def capture(config, output, deadline):
         children.append(curl)
         os.close(header_write)
         header_write = None
-        age = launch(['age', '--encrypt', '--recipients-file', config['recipients_file']],
+        age = launch(['age', '--encrypt', '--recipients-file', str(recipients_file)],
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         children.append(age)
         with os.fdopen(header_read, 'rb', buffering=0) as header_pipe, selectors.DefaultSelector() as selector:
@@ -218,10 +250,15 @@ def attempt(config):
     status['latest_attempt'] = {'capture_started_at': started, 'outcome': 'running'}
     write_status(config, status)
     try:
+        recipients = post_quantum_recipients(config['recipients_file'])
         with tempfile.TemporaryDirectory(prefix='registry-backup-', dir=config['spool_dir']) as directory:
+            # age reads its recipients when it starts. It gets the checked lines, so an
+            # edit of the operator's file after the check cannot change them.
+            recipients_file = Path(directory) / 'recipients.txt'
+            recipients_file.write_bytes(recipients)
             ciphertext = Path(directory) / 'snapshot.sqlite.age'
             with ciphertext.open('wb') as output:
-                digest = capture(config, output, deadline)
+                digest = capture(config, recipients_file, output, deadline)
             key = datetime.datetime.fromisoformat(started).strftime('%Y%m%dT%H%M%S.%fZ') + '-' + uuid.uuid4().hex + '.sqlite.age'
             destination = config['destination'].rstrip('/') + '/' + key
             if time.monotonic() >= deadline:

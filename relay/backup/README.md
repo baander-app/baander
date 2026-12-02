@@ -16,13 +16,27 @@ reachable. This worker has no election or destination failover mechanism.
 
 ## Prepare the keys and destination
 
-1. On a separate recovery machine, generate an age identity in private storage:
+1. On a separate recovery machine with age 1.3.0 or newer, generate a post-quantum
+   age identity in private storage:
 
    ```sh
    umask 077
-   age-keygen -o registry-recovery.key
+   age-keygen -pq -o registry-recovery.key
    age-keygen -y registry-recovery.key > recipients.txt
    ```
+
+   The identity begins `AGE-SECRET-KEY-PQ-1`. Its recipient begins `age1pq1`
+   (ML-KEM-768 with X25519) and is one line of 1,959 characters.
+
+   The worker accepts two recipient types, both post-quantum: `age1pq1`, and
+   `age1tagpq1` (ML-KEM-768 with P-256), which a hardware-held key presents. The
+   image's age encrypts to `age1tagpq1` without a plugin; decrypting needs that
+   key's own plugin on the recovery machine. The worker refuses every other type:
+   classical `age1` recipients, `age1tag1` recipients, plugin recipients and SSH
+   keys. While the file holds one of those, no backup is written.
+
+   To let more than one identity recover a backup, put each recipient on its own
+   line of `recipients.txt`. Lines that are empty or start with `#` are ignored.
 
    Keep `registry-recovery.key` outside the backup host and S3 credentials. Keep a
    recoverable copy in independently controlled storage. Copy only `recipients.txt`
@@ -86,6 +100,13 @@ schedule ticks. The default attempt deadline is 240 seconds; it must remain belo
 the fixed 300-second interval. The default ciphertext limit is 256 MiB. Increase
 the temporary storage and memory allocations together if changing that limit.
 
+The worker reads the recipients file before every attempt, not only when it
+starts. The attempt fails before a snapshot is requested if the file cannot be
+read, names no recipient, or holds a recipient that is not post-quantum. The status
+then records the reason; for a refused recipient that is its line number and type,
+never the line itself. Encryption uses the lines that passed the check, so a change
+to the file during an attempt applies from the next attempt.
+
 The worker rejects failed transport, a nonbinary response, an incomplete transfer,
 a rqlite stream-error trailer or failed encryption before upload. Failed uploads
 leave the previous successful status intact. Temporary ciphertext is removed after
@@ -115,10 +136,10 @@ still require destination-specific qualification.
 
 ## Recover a chosen snapshot
 
-Use a separate recovery machine with age, rclone, Python and the private recovery
-identity. Select the exact bucket/prefix/object key from the saved status or a
-reviewed destination listing. Use a new private directory so recovery cannot
-overwrite an existing database:
+Use a separate recovery machine with age 1.3.0 or newer, rclone, Python and the
+private recovery identity. Select the exact bucket/prefix/object key from the saved
+status or a reviewed destination listing. Use a new private directory so recovery
+cannot overwrite an existing database:
 
 ```sh
 umask 077
@@ -158,5 +179,6 @@ existing cluster or delete existing volumes as part of these instructions.
 
 Real destination access, a five-minute recovery point objective, a 30-minute
 recovery time objective and whole-host capacity remain unqualified. The local
-contract exercises encryption, upload, download, decryption and fresh-cluster
-restore with disposable credentials and storage.
+contract encrypts to two post-quantum recipients, uploads, downloads, decrypts with
+each identity and restores into a fresh cluster, with disposable credentials and
+storage.

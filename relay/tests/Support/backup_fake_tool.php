@@ -41,6 +41,9 @@ if ($name === 'curl') {
     if ($mode === 'hang') {
         sleep(30);
     }
+    if ($mode === 'swap') {
+        file_put_contents($root . '/recipients', "age1controlledclassicalrecipient\n");
+    }
     if ($mode === 'cadence' && !file_exists($root . '/first-capture')) {
         file_put_contents($root . '/first-capture', 'started');
         sleep(1000);
@@ -53,7 +56,13 @@ if ($name === 'age') {
     if ($mode === 'encrypt') {
         exit(1);
     }
-    echo "controlled-encryption-fixture\n" . $data;
+    // Standard input ends after curl has run, so this reads the recipients as
+    // they are once a 'swap' capture has replaced the operator's file.
+    $recipients = array_search('--recipients-file', $argv, true);
+    if ($recipients === false) {
+        exit(2);
+    }
+    echo "controlled-encryption-fixture\n" . file_get_contents($argv[$recipients + 1]) . $data;
     exit(0);
 }
 if ($name === 'rclone') {

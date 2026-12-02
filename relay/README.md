@@ -74,7 +74,7 @@ composer --working-dir=relay install --no-dev
 ```
 
 These installs do not load the application kernel or require application services.
-Tests of the unchanged enrollment issuer and backup worker still need their Python
+Tests of the enrollment issuer and the backup worker still need their Python
 subject runtime. `REGISTRY_SUBJECT_PYTHON` selects the enrollment subject's Python
 executable; it defaults to `python3`. The qualification drivers themselves run in PHP.
 
@@ -308,10 +308,15 @@ pending; the disposable fixture has no production credentials or remote destinat
 
 The encrypted backup gate builds the backup, API and voter images and runs the
 packaged backup entry point against disposable authenticated TLS S3 storage. It
-preserves two historical objects, verifies their hashes, decrypts them offline and
-rejects a wrong identity and altered ciphertext. The recovered snapshot enters
-the same fresh-cluster restore assertions described above. The original binary
-restore scenario also runs because both paths share that helper.
+encrypts to two post-quantum age recipients, adds a hardware-type `age1tagpq1`
+recipient for the second capture, and requires a classical recipient added after that
+to stop the next attempt with its type in the status. It preserves two historical
+objects, verifies their hashes and recipient stanzas, decrypts them offline with each
+identity and rejects a wrong identity and altered ciphertext. The recovered snapshot
+enters the same fresh-cluster restore assertions described above. The original binary
+restore scenario also runs because both paths share that helper. The cadence gate also
+runs a second worker, adds a classical recipient after its first backup and requires
+the attempt at its next 300-second tick to refuse it.
 
 ```sh
 bash scripts/test-registry-backup.sh

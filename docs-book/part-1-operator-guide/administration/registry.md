@@ -100,7 +100,9 @@ worker. It encrypts with age and uploads completed ciphertext to an S3-compatibl
 destination; it does not elect a replacement worker or manage bucket retention.
 
 Keep the private recovery identity outside the backup host and its upload
-credentials. The worker receives only encryption recipients. Recovery needs
+credentials. The worker receives only encryption recipients. They must be
+post-quantum age recipients; the worker checks the file before every attempt and
+writes no backup while it holds any other type. Recovery needs
 separate destination read access and database load authority. Losing the recovery
 identity makes the encrypted snapshots unrecoverable.
 

@@ -17,11 +17,18 @@ final class BackupContract
                 ++$checks;
             };
             $check($fixture->invoke(command: 'health')['code'] === 1, 'Empty status was healthy.');
-            $check($fixture->invoke()['code'] === 0, 'Initial backup failed.');
+            $recipients = $fixture->root . '/recipients';
+            $postQuantum = file_get_contents($recipients);
+            $check($fixture->invoke()['code'] === 0, 'Two post-quantum recipients were refused.');
             $first = $fixture->status()['last_success'];
-            $check($fixture->invoke()['code'] === 0, 'Historical backup failed.');
+            $accepted = $postQuantum . "age1tagpq1controlledhardwarerecipient\n";
+            file_put_contents($recipients, $accepted);
+            // The 'swap' capture replaces the recipients file with a classical recipient after the attempt has started.
+            $check($fixture->invoke('swap')['code'] === 0, 'Hardware-held post-quantum recipient was refused.');
             $status = $fixture->status();
             $second = $status['last_success'];
+            $object = file_get_contents($fixture->root . '/objects/' . basename($second['object_key']));
+            $check(str_contains($object, "controlled-encryption-fixture\n" . $accepted . 'SQLite'), 'Encryption did not use the recipients the attempt checked.');
             $objects = glob($fixture->root . '/objects/*');
             $check(count($objects) === 2 && $first['object_key'] !== $second['object_key'], 'Backup overwrote history.');
             foreach ([$first, $second] as $success) {
@@ -32,6 +39,32 @@ final class BackupContract
             $check(in_array('--immutable', $calls[array_key_last($calls)][2], true), 'Upload was not immutable.');
             $check(!str_contains(json_encode([$calls, $status], JSON_THROW_ON_ERROR), 'private-password'), 'Backup disclosed credentials.');
             $fixture->assertClean();
+
+            $refused = [
+                'X25519' => $postQuantum . "age1controlledclassicalrecipient\n",
+                'tagged P-256' => "age1tag1controlledhardwarerecipient\n",
+                'plugin' => "age1yubikey1controlledpluginrecipient\n",
+                'SSH' => "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIControlledRecipient\n",
+                'unrecognised' => "AGE-SECRET-KEY-PQ-1CONTROLLEDIDENTITY\n",
+                'names no recipient' => "# recovery recipients\n\n",
+                'is unreadable' => null,
+            ];
+            foreach ($refused as $reason => $content) {
+                $content === null ? unlink($recipients) : file_put_contents($recipients, $content);
+                $fixture->clearCalls();
+                $result = $fixture->invoke();
+                $check($result['code'] === 1 && $result['stdout'] === '' && $fixture->calls() === [], 'Refused recipients reached tools: ' . $reason);
+                $status = $fixture->status();
+                $check(
+                    $status['latest_attempt']['outcome'] === 'failed' && str_contains($status['latest_attempt']['error'], $reason),
+                    'Refusal did not record its reason: ' . $reason,
+                );
+                $check($status['last_success'] === $second && count(glob($fixture->root . '/objects/*')) === 2, 'Refused recipients wrote a backup: ' . $reason);
+                $check(stripos(json_encode($status, JSON_THROW_ON_ERROR) . $result['stderr'], 'controlled') === false, 'Refusal disclosed a line of the recipients file: ' . $reason);
+                $check($fixture->invoke(command: 'health')['code'] === 1, 'Refused recipients were healthy: ' . $reason);
+                $fixture->assertClean();
+            }
+            file_put_contents($recipients, $postQuantum);
 
             foreach (['auth', 'redirect', 'content', 'stream', 'tls', 'incomplete', 'encrypt', 'prefix', 'headers', 'upload'] as $mode) {
                 $fixture->clearCalls();

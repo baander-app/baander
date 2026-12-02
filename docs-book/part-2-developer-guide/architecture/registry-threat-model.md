@@ -312,9 +312,14 @@ checkpoint. Quorum loss does not authorize reducing the configured voter set.
 ### Backup disclosure and recovery
 
 The opt-in [backup worker](../../../relay/backup/registry_backup.py) streams snapshots
-into age and spools only ciphertext. It holds a public recipient, database backup
-credentials and S3 upload credentials. The private recovery identity stays outside
-the worker. Snapshot transport verifies TLS and rejects nonbinary responses,
+into age and spools only ciphertext. It holds public recipients, database backup
+credentials and S3 upload credentials. Before every attempt it reads the recipients
+file and accepts only post-quantum recipients: `age1pq1` (ML-KEM-768 with X25519) and
+`age1tagpq1` (ML-KEM-768 with P-256, for hardware-held keys). Any other recipient, an
+unreadable file or a file without recipients fails the attempt before a snapshot is
+requested, and the status records the reason without quoting the file. age encrypts
+to the checked lines, not to a second reading of the file. The private recovery
+identity stays outside the worker. Snapshot transport verifies TLS and rejects nonbinary responses,
 incomplete transfers and rqlite stream-error trailers before upload.
 
 Every completed capture uses a distinct historical object key. The worker does not
@@ -323,7 +328,9 @@ last successful capture time; a separate health invocation detects failed or sta
 backups. Operators must also monitor a stopped or missing worker.
 
 The disposable backup contract uses real age and rclone against authenticated TLS
-object storage, then decrypts separately and reuses the existing fresh-cluster
+object storage, encrypts to two post-quantum recipients and a hardware-type recipient,
+requires a classical recipient added afterwards to stop the next attempt, then
+decrypts separately with each identity and reuses the existing fresh-cluster
 restore assertions. Wrong identities and altered ciphertext must fail before load.
 Encryption protects confidentiality and ciphertext integrity, but anyone holding
 the public recipient can create ciphertext; it does not authenticate the uploader.

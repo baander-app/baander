@@ -26,7 +26,7 @@ final class BackupFixture
         }
         file_put_contents($this->root . '/rclone.conf', "[backup]\ntype=s3\nendpoint=https://storage.baander.app\n");
         file_put_contents($this->root . '/curl.conf', 'user = "private-user:private-password"' . "\n");
-        file_put_contents($this->root . '/recipients', "controlled-public-recipient\n");
+        file_put_contents($this->root . '/recipients', "age1pq1controlledrecipient\nage1pq1secondcontrolledrecipient\n");
         $this->config = [
             'rqlite_url' => 'https://registry.baander.app:4001',
             'curl_config' => $this->root . '/curl.conf',
