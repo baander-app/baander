@@ -3,8 +3,9 @@
 ## Resume here
 
 Choose work from the [retained plans](docs/plans/) and the open items below.
-The [disc menu checkpoint](#disc-menu-checkpoint-2026-12-02) records the
-Blu-ray runtime, per-player sessions and the remaining disc work.
+The [disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-evening)
+records the review fixes, the Source quality, disc extras and the remaining disc
+work.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -25,6 +26,111 @@ adapter. VLC trials supply comparison captures. The built worker's package
 inventory contained no VLC or libVLC packages. The Baander developer reviews
 menu artwork, highlights and navigation in the browser preview before release.
 [Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+### Disc playback checkpoint (2026-12-02, evening)
+
+Master `f924df915` applies the code review of the disc work and adds the
+playback choices around it: exact DVD entry points, disc subtitles, Blu-ray
+menus in the application, live updates for the disc tables, cleanup of streams
+whose viewer has left, a Source quality, and a disc's other titles as extras.
+This list of remaining work replaces the list in the morning checkpoint below.
+[Concepts](CONCEPTS.md#bonus-disc) ·
+[Video transcoding](docs-book/part-1-operator-guide/media/video-transcoding.md)
+
+| Commit | Change |
+| --- | --- |
+| `f5c3df516` | The menu runtime reports DVD times on the presentation timeline (NTSC times scaled by 1001/1000). `ended` and an expired timed still send `navigate` with reasons `ended` and `still`; cells after a settled loop are emitted once; a key that selects an auto-action button follows libdvdnav's jump. |
+| `5ce0cb10e` | The metadata reader counts an NTSC frame as 3003 ticks (Disc 1 chapter 17 at 3,823.486333 s) and emits DVD entry points; the encoder enters at the latest entry point before the start and trims the lead. A DVD title shorter than 1 s is bound without ffprobe. |
+| `b91e1e6fc` | Stream preparation has its own 120 s lifetime, and failed starts are released. |
+| `3c5d70d40` | A menu session in `content` gives its video slot back over the fd 4 slot channel. Blu-ray menus and pop-ups run in the application. Lease, Range, malformed-message and remux fixes land with the coverage worker's tests. |
+| `094d34682` | Capture triggers publish `library_disc_backups` and `video_disc_titles` changes to the library's members. |
+| `d8a9a0a64` | A copy source is verified in 1 MiB reads; each start logs its timings. |
+| `3934394be`, `947bd71b7` | `make ci` starts the database lanes first and shows their progress; the coverage run's default budget is 5,400 s. |
+| `d017c0d28` | Disc titles list their subtitle tracks and burn them in. |
+| `bfdd690f2` | The probe marks each DVD title `linear`; a disc's feature is its longest linear title (Disc 2: title 7, not the gallery title 34). |
+| `069addd71`, `80d6daf96` | A stream ends when its viewer's tab is gone: a keepalive DELETE on `pagehide`, 60 s presence expiry checked every minute, and an hourly job cleanup. `80d6daf96` restores the applied migration `Version20261201210000` and keys menu sessions by player in a forward migration. |
+| `3e18f4127`, `54709e18c`, `a987fe915`, `a549347e2`, `2e50c0d83`, `a67bba24b` | Review fixes: title and menu reads stay correct after ends, failures and reopening; Blu-ray menu cells encode; the overlay action route is classified; orphaned menu files are swept; disc folders with members that escape the library are refused and the BD-J runtime is hardened; a menu counts as a video session in `sessions_per_user` and closes after 10 idle minutes; discs show why they need encoding; a menu session stays 5 minutes after its title's player closes; fewer automatic tiers start beside the player's own menu. |
+| `a0981b21e` | Every tier no taller than the source is offered, and Auto includes 480p for 480–719-line sources. |
+| `0b635e296` | A Source quality plays the original file, a stream copy, or an encode at the source frame, and is offered only when the destination can play it (`sourceQualityAvailable`). |
+| `27e663cf7` | The stale-session sweep reads in a fixed number of statements; unchanged disc backups are no longer rewritten on every scan. |
+| `f924df915` | A disc's other linear titles of 30 s or more, in whole seconds, are extras; a [bonus disc](CONCEPTS.md#bonus-disc) adds only extras; a menu-started extra plays as that extra; disc title ingest no longer reads per title. |
+| `5b2f5cb26`, `93f756c48` | `AGENTS.md` and `STRATEGY.md` describe the project as it works today. |
+
+The lead ran these checks; each commit message gives the scope of its runs:
+
+- Runtime: `make check` passed the probe, confinement, menu and Blu-ray checks on
+  the trees of `f5c3df516` and `a987fe915`, and `tests/bluray_fixture_check.py`
+  passed the HDMV, pop-up and BD-J fixtures from folders and images. On Harry
+  Potter Disc 1 the menu binary reached title 1 chapter 17 at 3,823.486333 s,
+  and `menu root 1 3903.9` with Enter resumed at 3,904.5006 s.
+- Probe: Disc 1 title 1 has 323 entry points. On Disc 2, 16 titles are
+  non-linear, title 34 among them, and the longest linear title is title 7 at
+  984.450133 s.
+- Backend: on the tree of `f5c3df516` to `3c5d70d40` the focused unit run passed
+  4,061 ordinary and 308 native tests and the database run 128 and 207. Later
+  batches passed the runs in their commit messages; the largest were 3,558 and
+  220 unit tests (`0b635e296`) and 2,090, 155, 36 and 13 (`27e663cf7`). PHPStan,
+  Deptrac and the import check were clean on each batch, apart from one PHPStan
+  error in `AdminUserLibraryAccessController.php`, a file no commit here touches.
+- Web: the affected feature tests passed with typecheck and ESLint, for example
+  1,680 on `3c5d70d40`, 1,436 on `0b635e296` and 1,112 on `f924df915`.
+- Preview on `80d6daf96`: a headless Play of *Kampen Om Næsbygaard* reached
+  playing after 24.7 s under build load.
+
+Workers reported, not rerun by the lead: the sweep went from 56 statements with
+6 kept sessions and 216 with 36 to 25 and 25; a repeat disc ingest from 30
+statements at 6 titles and 78 at 30 to 19 at both; a Source encode of Disc 1
+title 1 at 720×480 with SAR 8:9.
+
+Owner decisions on 2026-12-02 (afternoon and evening): a disc menu counts as a
+video session; an idle menu closes after 10 minutes; a disc folder with members
+outside the library is refused; the runtime gets the three proposed limits; a
+disc's other titles are extras of at least 30 seconds, and the menu plays them
+as extras; a disc whose feature is under half the movie's longest version is a
+bonus disc; a remux-only server accepts discs and shows why they need encoding;
+a menu session stays briefly after its player closes; a low session limit starts
+fewer tiers instead of refusing; Auto includes 480p; Source is offered whenever
+the client can play it; Blu-ray direct stream is a follow-up. The lead chose to
+round the 30-second minimum to whole seconds (Disc 2 title 5 runs 29.997 s) and
+to hide disc extras on remux-only servers.
+
+Remaining work:
+
+1. **Browser checks.** Extras, menu-started extras, the bonus disc, the Source
+   quality, the 5-minute session after close and Blu-ray pop-ups are verified by
+   tests only. A playback of Harry Potter stalled once at 0:29 while builds held
+   the host's load at 31–37; it has not been retested at normal load.
+2. **Blu-ray.** No real Blu-ray disc has run, and BD-J ships with the full Java
+   runtime (257 MB layer) until the trim lands.
+3. **Blu-ray direct stream.** Disc titles are always encoded. A Blu-ray title
+   usually carries H.264 video that a copy presentation could pass through; the
+   copy path refuses disc titles in `CopyPresentationService`,
+   `CopySegmentArguments` and `TranscodeSessionSubscriber`, and lifting that
+   needs the copy keyframe listing and seek on the `bluray:` input.
+4. **Quality tiers above 4K.** 6K, 8K, 10K and 12K tiers with one tier list are
+   in progress.
+5. **CI on master.** Every completed GitHub `CI` run on master since 2026-12-01
+   has failed; run 46915910991 on `5b2f5cb26` failed seven steps, among them
+   PHPUnit with coverage. The `Public website` workflow has failed since
+   `4cb7f81d4` on the equalizer page's font-swap check. A fix is in progress.
+6. **Review follow-ups.** The orphaned-menu sweep runs inside the transcode cache
+   sweep, which has no default schedule; the total Blu-ray scratch size has no
+   bound; a symlink swapped in between the scanner's check and FFmpeg's open
+   still escapes without Landlock in the execution daemon; the transcode
+   session-create endpoint does not accept `source`; hardware encoder chains for
+   a Source encode, which has no scale filter, are not verified. The review did
+   not read the `PlaybackStore` prepare-lifetime changes in depth or the bodies
+   of `menu.cpp`, `bluray_menu.cpp` and `probe.c`.
+7. **Scale.** The stale-session sweep still loads every active session each
+   minute, and finished presentations never leave that set. A disc title whose
+   probe keeps failing is probed and written again on every scan. Discs of one
+   movie in different folders are judged without the other backup's folder lock.
+8. **Menu startup.** The first menu frame still waits for each presentation's
+   encode.
+9. **Coverage.** The worker job test has no real-runtime case: the CI image has
+   neither the runtime nor the DVD fixture tools.
+10. **Commit claims guard.** It judges a check by its latest run and cannot tell
+    a stale run or a different artifact.
 
 ### Disc menu checkpoint (2026-12-02)
 
