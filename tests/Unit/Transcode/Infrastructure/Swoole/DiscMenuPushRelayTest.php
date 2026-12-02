@@ -15,7 +15,9 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Infrastructure\Swoole\DiscMenuPushRelay;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use RuntimeException;
 use Swoole\Event;
 use Swoole\Timer;
 use Swoole\WebSocket\Server;
@@ -23,6 +25,7 @@ use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole as SwooleBridge;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Event\WorkerStartedEvent;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 final class DiscMenuPushRelayTest extends TestCase
@@ -42,6 +45,9 @@ final class DiscMenuPushRelayTest extends TestCase
 
     /** @var list<int> connections whose push fails */
     private array $closed = [];
+
+    /** Whether reading the watched sessions fails, as it does while the database is down. */
+    private bool $failing = false;
 
     protected function setUp(): void
     {
@@ -122,6 +128,34 @@ final class DiscMenuPushRelayTest extends TestCase
         self::assertCount(2, $this->watchReads);
     }
 
+    public function testAFailingReadBacksOffAndLogsOncePerRunOfFailures(): void
+    {
+        $logger = new BufferingLogger();
+        $relay = $this->relay(logger: $logger);
+        $relay->watch(4, $this->owner, $this->session->toString(), $this->player->toString());
+        $this->failing = true;
+
+        $this->ticks($relay, 16);
+
+        self::assertCount(4, $this->watchReads, 'Reads at ticks 1, 3, 6 and 11: the wait doubles after each failure.');
+        self::assertSame(['error'], array_column($logger->cleanLogs(), 0));
+
+        $this->failing = false;
+        $this->ticks($relay, 4);
+
+        self::assertCount(5, $this->watchReads, 'The eight ticks put off at tick 11 run out before the next read.');
+        $recovery = $logger->cleanLogs();
+        self::assertSame(['info'], array_column($recovery, 0));
+        self::assertSame(4, $recovery[0][2]['failures']);
+
+        $this->ticks($relay, 2);
+        $this->failing = true;
+        $this->ticks($relay, 3);
+
+        self::assertCount(9, $this->watchReads, 'A success resets the wait, so a new failure waits one tick again.');
+        self::assertSame(['error'], array_column($logger->cleanLogs(), 0));
+    }
+
     public function testDrainingStopsTheReadsAndEveryHttpWorkerOwnsOneTimer(): void
     {
         $server = $this->server();
@@ -162,7 +196,14 @@ final class DiscMenuPushRelayTest extends TestCase
         \Swoole\Coroutine\run($relay->tick(...));
     }
 
-    private function relay(?Server $server = null, bool $draining = false): DiscMenuPushRelay
+    private function ticks(DiscMenuPushRelay $relay, int $count): void
+    {
+        for ($tick = 0; $tick < $count; ++$tick) {
+            $this->tick($relay);
+        }
+    }
+
+    private function relay(?Server $server = null, bool $draining = false, LoggerInterface $logger = new NullLogger()): DiscMenuPushRelay
     {
         $sessions = $this->createStub(DiscMenuSessionStoreInterface::class);
         $sessions->method('read')->willReturnCallback(function (Uuid $id, Uuid $owner, Uuid $client): ?DiscMenuSessionView {
@@ -172,6 +213,9 @@ final class DiscMenuPushRelayTest extends TestCase
         });
         $sessions->method('changedSince')->willReturnCallback(function (array $watched): array {
             $this->watchReads[] = $watched;
+            if ($this->failing) {
+                throw new RuntimeException('The database is unavailable.');
+            }
 
             return array_values(array_filter(
                 $this->stored,
@@ -185,7 +229,7 @@ final class DiscMenuPushRelayTest extends TestCase
         $drain->method('isDraining')->willReturn($draining);
         $pools = new ServicePoolContainer([]);
 
-        return new DiscMenuPushRelay($sessions, $pusher, new CoWrapper($pools, new SwooleBridge()), $drain, $pools, new NullLogger());
+        return new DiscMenuPushRelay($sessions, $pusher, new CoWrapper($pools, new SwooleBridge()), $drain, $pools, $logger);
     }
 
     private function server(): Server

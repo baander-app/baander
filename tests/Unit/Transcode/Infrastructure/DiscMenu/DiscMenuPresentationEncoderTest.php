@@ -44,7 +44,12 @@ final class DiscMenuPresentationEncoderTest extends TestCase
             transport: true,
         );
 
-        self::assertSame('concat,mpegts', $arguments[array_search('-format_whitelist', $arguments, true) + 1]);
+        $input = array_search('-format_whitelist', $arguments, true);
+        self::assertSame(
+            ['-format_whitelist', 'concat,mpegts', '-protocol_whitelist', 'file', '-f', 'concat', '-safe', '0', '-i', '/convert/list.ffconcat'],
+            array_slice($arguments, (int) $input, 10),
+            'The list names its play items by absolute path, which the concat demuxer refuses in safe mode.',
+        );
         self::assertSame('yadif=deint=interlaced,scale=1920:1080,setsar=1', $arguments[array_search('-vf', $arguments, true) + 1]);
     }
 

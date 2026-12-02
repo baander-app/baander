@@ -35,7 +35,7 @@ from first play to title 1 chapter 17 over pipes; overlays followed
 each key within 11-20 ms.
 """
 
-ORIGINAL_BINDING = """feat(playback): bind disc titles to Videos and stream the selected title (U3)
+ORIGINAL_BINDING = """feat(playback): bind disc titles to Videos and stream the selected title
 
 Movie scans publish each confirmed disc backup through the outbox.
 
@@ -77,7 +77,7 @@ first play to title 1 chapter 17 over pipes; overlays followed each key
 within 11-20 ms. An image built from this commit has not run that path.
 """
 
-CORRECTED_BINDING = """feat(playback): bind disc titles to Videos and stream the selected title (U3)
+CORRECTED_BINDING = """feat(playback): bind disc titles to Videos and stream the selected title
 
 Movie scans publish each confirmed disc backup through the outbox.
 
@@ -125,7 +125,7 @@ def bash_rows(runs, sidechain: bool = False) -> list[dict]:
 def worker_report_rows(text: str) -> list[dict]:
     """An Agent tool call whose result carries a worker's own claims; the hook must not count it."""
     return [
-        row("assistant", [{"type": "tool_use", "id": "toolu_agent", "name": "Agent", "input": {"prompt": "implement U3"}}]),
+        row("assistant", [{"type": "tool_use", "id": "toolu_agent", "name": "Agent", "input": {"prompt": "implement the disc title binding"}}]),
         row("user", [{"type": "tool_result", "tool_use_id": "toolu_agent", "content": [{"type": "text", "text": text}]}]),
         row("assistant", [{"type": "text", "text": "PHPStan [OK] No errors. OK (351 tests, 900 assertions)"}]),
     ]

@@ -28,7 +28,8 @@ use Throwable;
  * revision passed the one its connection last received, so a connection receives a session's
  * states in revision order. The query also records the reads that keep a watched session
  * alive. Nothing runs while no connection watches a session; a player whose socket is down
- * reads the session over HTTP instead.
+ * reads the session over HTTP instead. While the read fails, the relay backs off exponentially
+ * in whole ticks and logs the first failure of each run.
  */
 final class DiscMenuPushRelay implements DiscMenuPushInterface, EventSubscriberInterface, WorkerTimerInterface
 {
@@ -37,10 +38,17 @@ final class DiscMenuPushRelay implements DiscMenuPushInterface, EventSubscriberI
     /** A player watches its one session; a few more cover a socket shared while a tab reopens a menu. */
     private const int WATCHES_PER_CONNECTION = 4;
 
+    /** The longest backoff after failed reads, in ticks: five seconds. */
+    private const int MAX_BACKOFF_TICKS = 100;
+
     /** @var array<int, array<string, array{owner: Uuid, client: Uuid, revision: int}>> by connection, then session ID */
     private array $watches = [];
     private ?int $timerId = null;
     private bool $ticking = false;
+    /** Ticks the last failed read put off the next one, doubling with each failure in a row; zero while reads succeed. */
+    private int $backoffTicks = 0;
+    private int $ticksToSkip = 0;
+    private int $failedReads = 0;
 
     public function __construct(
         private readonly DiscMenuSessionStoreInterface $sessions,
@@ -122,15 +130,40 @@ final class DiscMenuPushRelay implements DiscMenuPushInterface, EventSubscriberI
         if ($this->ticking || $this->watches === [] || $this->drain->isDraining()) {
             return;
         }
+        if ($this->ticksToSkip > 0) {
+            --$this->ticksToSkip;
+
+            return;
+        }
         $this->ticking = true;
         try {
             $changed = $this->released(fn (): array => $this->sessions->changedSince($this->oldestWatches()));
+            $this->recovered();
             array_map($this->deliver(...), $changed);
         } catch (Throwable $error) {
-            $this->logger->error('Disc menu push could not read the watched sessions; players keep reading them over HTTP.', ['exception' => $error]);
+            $this->failed($error);
         } finally {
             $this->ticking = false;
         }
+    }
+
+    private function failed(Throwable $error): void
+    {
+        if ($this->failedReads === 0) {
+            $this->logger->error('Disc menu push could not read the watched sessions; players keep reading them over HTTP.', ['exception' => $error]);
+        }
+        ++$this->failedReads;
+        $this->backoffTicks = min(max(1, 2 * $this->backoffTicks), self::MAX_BACKOFF_TICKS);
+        $this->ticksToSkip = $this->backoffTicks;
+    }
+
+    private function recovered(): void
+    {
+        if ($this->failedReads > 0) {
+            $this->logger->info('Disc menu push reads the watched sessions again after {failures} failed reads.', ['failures' => $this->failedReads]);
+        }
+        $this->failedReads = 0;
+        $this->backoffTicks = 0;
     }
 
     /**

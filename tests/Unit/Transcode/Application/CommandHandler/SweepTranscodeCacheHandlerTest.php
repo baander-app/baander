@@ -6,6 +6,7 @@ namespace Tests\Unit\Transcode\Application\CommandHandler;
 
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\CommandHandler\SweepTranscodeCacheHandler;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
@@ -15,6 +16,7 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\SessionPriority;
 use App\Transcode\Domain\ValueObject\TranscodeStatus;
+use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use DateTimeImmutable;
@@ -40,6 +42,12 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
     private array $jobsByVideo = [];
     /** @var array<string, list<TranscodeSession>> */
     private array $sessionsByJob = [];
+    private DiscMenuFiles $discMenuFiles;
+    private DiscMenuSessionStoreInterface $discMenuSessions;
+    /** @var list<string> disc menu sessions a worker may still write files for */
+    private array $retainingDiscMenus = [];
+    /** @var list<list<string>> the sessions of each lookup */
+    private array $discMenuLookups = [];
 
     protected function setUp(): void
     {
@@ -56,6 +64,14 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         $this->jobPort->method('findActiveByVideo')->willReturnCallback(fn (Uuid $v) => $this->jobsByVideo[$v->toString()] ?? []);
         $this->sessionPort->method('findByJob')->willReturnCallback(function (Uuid $jobId) {
             return $this->sessionsByJob[$jobId->toString()] ?? [];
+        });
+
+        $this->discMenuFiles = new DiscMenuFiles($this->cacheRoot);
+        $this->discMenuSessions = $this->createStub(DiscMenuSessionStoreInterface::class);
+        $this->discMenuSessions->method('retainingFiles')->willReturnCallback(function (array $ids): array {
+            $this->discMenuLookups[] = array_map(static fn (Uuid $id): string => $id->toString(), $ids);
+
+            return array_values(array_filter($ids, fn (Uuid $id): bool => in_array($id->toString(), $this->retainingDiscMenus, true)));
         });
     }
 
@@ -94,7 +110,8 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         $storage->expects(self::atLeastOnce())->method('deleteIfUnretained')->with($directory)->willReturn(false);
         $storage->expects(self::never())->method('deleteDirectory');
 
-        $result = new SweepTranscodeCacheHandler($storage, $this->jobPort, $this->sessionPort)->sweep(['ttl_hours' => 24, 'max_gb' => 0.0]);
+        $result = new SweepTranscodeCacheHandler($storage, $this->jobPort, $this->sessionPort, $this->discMenuFiles, $this->discMenuSessions)
+            ->sweep(['ttl_hours' => 24, 'max_gb' => 0.0]);
 
         self::assertSame([], $result->deletedDirectories);
         self::assertSame([$video], $result->retainedDirectories);
@@ -310,11 +327,52 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         self::assertDirectoryDoesNotExist($track);
     }
 
+    public function testDiscMenuFilesGoOnceNoWorkerCanRunTheirSessionWhateverTheirAge(): void
+    {
+        $left = Uuid::v7();
+        $running = Uuid::v7();
+        $this->writeSegment($this->discMenuFiles->directory($left), 'cell-1.mpg', 'capture', 0);
+        $this->writeSegment($this->discMenuFiles->scratchDirectory($left), 'class-cache', 'bdj', 0);
+        $this->writeSegment($this->discMenuFiles->directory($running), 'presentation-1.mp4', 'menu', 3600 * 48);
+        $this->retainingDiscMenus = [$running->toString()];
+
+        $result = $this->buildHandler()->sweep(['ttl_hours' => 24, 'max_gb' => 0.0]);
+
+        self::assertSame(['disc-menus/' . $left->toString()], $result->deletedDirectories);
+        self::assertSame(['disc-menus/' . $running->toString()], $result->skippedActive);
+        self::assertSame(10, $result->bytesFreed);
+        self::assertSame([14, 4], [$result->totalCacheBytesBefore, $result->totalCacheBytesAfter]);
+        self::assertDirectoryDoesNotExist($this->cacheRoot . '/disc-menus/' . $left->toString());
+        self::assertDirectoryDoesNotExist($this->cacheRoot . '/disc-menu-scratch/' . $left->toString());
+        self::assertFileExists($this->discMenuFiles->presentationPath($running, 1), 'The size budget never evicts a running session.');
+        self::assertCount(1, $this->discMenuLookups);
+        self::assertEqualsCanonicalizing([$left->toString(), $running->toString()], $this->discMenuLookups[0]);
+    }
+
+    public function testDryRunReportsDiscMenuFilesWithoutDeletingThem(): void
+    {
+        $left = Uuid::v7();
+        $this->writeSegment($this->discMenuFiles->directory($left), 'cell-1.mpg', 'capture', 0);
+
+        $result = $this->buildHandler()->sweep(['dry_run' => true]);
+
+        self::assertSame(['disc-menus/' . $left->toString()], $result->deletedDirectories);
+        self::assertSame(7, $result->bytesFreed);
+        self::assertFileExists($this->discMenuFiles->cellPath($left, 1));
+    }
+
+    public function testNoDiscMenuFilesMeansNoSessionLookup(): void
+    {
+        $this->buildHandler()->sweep();
+
+        self::assertSame([], $this->discMenuLookups);
+    }
+
     // --- helpers -----------------------------------------------------------
 
     private function buildHandler(): SweepTranscodeCacheHandler
     {
-        return new SweepTranscodeCacheHandler($this->storage, $this->jobPort, $this->sessionPort);
+        return new SweepTranscodeCacheHandler($this->storage, $this->jobPort, $this->sessionPort, $this->discMenuFiles, $this->discMenuSessions);
     }
 
     private function buildRealStorage(): TranscodeStoragePortInterface

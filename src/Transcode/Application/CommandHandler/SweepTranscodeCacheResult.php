@@ -10,8 +10,9 @@ namespace App\Transcode\Application\CommandHandler;
  * Carries the deleted and retained cache directories plus aggregate size
  * metrics so both the console command (human-readable output / dry-run) and
  * the unit tests can assert on the outcome without scraping log lines.
- * A directory is named by its video ID, or `audio-renditions/<track>` for a
- * track's audio renditions.
+ * A directory is named by its video ID, `audio-renditions/<track>` for a
+ * track's audio renditions, or `disc-menus/<session>` for a disc menu
+ * session's files.
  */
 final class SweepTranscodeCacheResult
 {

@@ -11,6 +11,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
@@ -148,7 +149,7 @@ final class DiscMenuExecutorTest extends TestCase
             array_slice($log, 1),
         );
         self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
-        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
         self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
         $recorded = array_map(static fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), file($events, FILE_IGNORE_NEW_LINES) ?: []);
         self::assertSame(
@@ -401,6 +402,64 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertTrue($this->sessions->published[1]['state']->presentations[0]->ready);
     }
 
+    public function testAClaimTakenOverFromADeadWorkerStartsFromEmptyDirectories(): void
+    {
+        $directory = $this->files->directory($this->claim->sessionId);
+        file_put_contents($directory . '/cell-1.mpg', 'dead-claim-capture');
+        $scratch = $this->files->scratchDirectory($this->claim->sessionId);
+        file_put_contents($scratch . '/class-cache', 'dead-claim-scratch');
+        $scenario = $this->encodingScenario();
+        $scratchAtEncode = null;
+        $this->encoder->onEncode = static function () use ($scratch, &$scratchAtEncode): void {
+            $scratchAtEncode = is_file($scratch . '/class-cache');
+        };
+        $deadline = hrtime(true) + 1_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame([[1, ['menu']]], array_map(static fn (array $encode): array => [$encode['sequence'], $encode['cells']], $this->encoder->encodes));
+        self::assertFalse($scratchAtEncode, 'The earlier claim\'s scratch is gone too.');
+    }
+
+    public function testAnUncertainNativeOutcomeEscapesWithoutFinishingTheSession(): void
+    {
+        $uncertain = new NativeExecutionException('The native execution peer stopped answering.');
+        $this->encoder->onEncode = static function () use ($uncertain): never {
+            throw $uncertain;
+        };
+        $scenario = $this->encodingScenario();
+
+        try {
+            $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+            self::fail('An uncertain native outcome reaches the media worker.');
+        } catch (NativeExecutionException $error) {
+            self::assertSame($uncertain, $error);
+        }
+
+        self::assertNull($this->sessions->finished, 'The worker, not the session, settles an uncertain outcome.');
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null);
+        self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+    }
+
+    public function testACertainNativeFailureFailsTheSession(): void
+    {
+        $this->encoder->onEncode = static function (): never {
+            throw new NativeExecutionException('The encoder could not start.', uncertain: false);
+        };
+        $scenario = $this->encodingScenario();
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('A disc menu video could not be prepared.', $this->sessions->finished['state']->error ?? null);
+        self::assertDirectoryDoesNotExist('/proc/' . DiscMenuRuntimeProcessTest::log($scenario)[0]['pid']);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
+    }
+
     public function testLosingTheLeaseStopsTheRuntimeWithoutFinishing(): void
     {
         $this->sessions->renewal = false;
@@ -413,7 +472,7 @@ final class DiscMenuExecutorTest extends TestCase
         $log = DiscMenuRuntimeProcessTest::log($scenario);
         self::assertSame(['command' => 'stop'], $log[1] ?? null);
         self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
-        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
     }
 
     public function testARejectedPublishEndsTheSessionWithoutFinishing(): void
@@ -431,7 +490,7 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertNull($this->sessions->finished);
         self::assertCount(1, $this->sessions->published);
         self::assertSame([], $this->encoder->encodes);
-        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
     }
 
     /** @param list<array<string, mixed>> $steps */
@@ -446,7 +505,7 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertSame($error, $this->sessions->finished['state']->error ?? null);
         $log = DiscMenuRuntimeProcessTest::log($scenario);
         self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
-        self::assertSame([$this->claim->sessionId->toString()], $this->files->removed);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
     }
 
     /** @return iterable<string, array{list<array<string, mixed>>, DiscMenuStatus, ?string}> */
@@ -503,6 +562,23 @@ final class DiscMenuExecutorTest extends TestCase
         yield 'unbound' => ['unbound', 'This disc is not available.'];
         yield 'foreign library' => ['foreign library', 'This disc is not available.'];
         yield 'remux deployment' => ['remux deployment', 'This server does not encode video, which disc menus need.'];
+    }
+
+    /** @return list<string> the session's files removed when its claim starts and again when it ends */
+    private function bothRemovals(): array
+    {
+        return [$this->claim->sessionId->toString(), $this->claim->sessionId->toString()];
+    }
+
+    /** A menu whose first presentation goes to the encoder, after which the runtime waits. */
+    private function encodingScenario(): string
+    {
+        return $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]],
+            ['await' => 1],
+        ]);
     }
 
     /**

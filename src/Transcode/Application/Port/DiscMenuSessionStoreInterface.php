@@ -50,6 +50,17 @@ interface DiscMenuSessionStoreInterface
     /** Closes the player's session. Closing a final or unknown session changes nothing. */
     public function close(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): void;
 
+    /**
+     * The given sessions whose files a media worker may still write: a preparing session, which a
+     * worker may claim at any moment, and a session under a live claim. A lapsed menu or title is
+     * never claimed again, and a final or unknown session has no worker.
+     *
+     * @param list<Uuid> $sessionIds
+     *
+     * @return list<Uuid>
+     */
+    public function retainingFiles(array $sessionIds): array;
+
     /** @return list<Uuid> preparing sessions without a live claim, oldest first */
     public function pending(int $limit): array;
 

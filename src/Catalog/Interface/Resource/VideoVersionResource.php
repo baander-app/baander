@@ -30,7 +30,7 @@ use OpenApi\Spec as OA;
                     enum: ['dvd', 'bluray'],
                 ),
                 'menu' => new OA\Schema(
-                    description: 'Whether the disc\'s authored menu can be opened. Only DVD backups offer it.',
+                    description: 'Whether the disc\'s authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video.',
                     type: 'boolean',
                 ),
             ],

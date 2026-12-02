@@ -306,6 +306,37 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertNotNull($view->state->error);
     }
 
+    public function testOnlyASessionAWorkerMayStillRunRetainsItsFiles(): void
+    {
+        $waiting = $this->open($this->createUser(), Uuid::v7());
+        $reclaimable = $this->open($this->createUser(), Uuid::v7());
+        $this->claim($reclaimable->id);
+        $this->expire($reclaimable->id);
+        $running = $this->open($this->createUser(), Uuid::v7());
+        $this->menu($running->id);
+        $lapsed = $this->open($this->createUser(), Uuid::v7());
+        $this->menu($lapsed->id);
+        $this->expire($lapsed->id);
+        $finished = $this->open($this->createUser(), Uuid::v7());
+        $this->store()->finish($this->claim($finished->id), DiscMenuStatus::Closed, new DiscMenuState());
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $closing = $this->open($owner, $player);
+        $this->claim($closing->id);
+        $this->store()->close($closing->id, $owner, $player);
+
+        $retaining = $this->store()->retainingFiles(
+            [$waiting->id, $reclaimable->id, $running->id, $lapsed->id, $finished->id, $closing->id, Uuid::v7()],
+        );
+
+        self::assertEqualsCanonicalizing(
+            [$waiting->id->toString(), $reclaimable->id->toString(), $running->id->toString(), $closing->id->toString()],
+            array_map(static fn (Uuid $id): string => $id->toString(), $retaining),
+            'A preparing session may be claimed at any moment and a live claim may still write; a lapsed menu, a released claim and an unknown session have no worker.',
+        );
+        self::assertSame([], $this->store()->retainingFiles([]));
+    }
+
     public function testAnOpenPopUpTakesMenuInputDuringItsTitle(): void
     {
         $owner = $this->createUser();

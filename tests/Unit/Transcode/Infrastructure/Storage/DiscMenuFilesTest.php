@@ -73,11 +73,38 @@ final class DiscMenuFilesTest extends TestCase
         $this->files->presentationPath($this->session, $number);
     }
 
-    public function testCacheCleanupDoesNotTreatTheDiscMenuRootAsAVideo(): void
+    public function testTheSessionsOnDiskAreThoseWithADirectoryOrAScratch(): void
+    {
+        $scratchOnly = Uuid::v7();
+        file_put_contents($this->files->directory($this->session) . '/cell-1.mpg', str_repeat('c', 7));
+        mkdir($this->files->scratchDirectory($this->session) . '/bdj', 0700);
+        file_put_contents($this->files->scratchDirectory($this->session) . '/bdj/cache', str_repeat('s', 5));
+        file_put_contents($this->files->scratchDirectory($scratchOnly) . '/cache', 'abc');
+        mkdir($this->root . '/disc-menus/not-a-session');
+        symlink($this->root . '/disc-menus/not-a-session', $this->root . '/disc-menus/' . Uuid::v7()->toString());
+        touch($this->root . '/disc-menus/' . Uuid::v7()->toString());
+
+        self::assertEqualsCanonicalizing(
+            [$this->session->toString(), $scratchOnly->toString()],
+            array_map(static fn (Uuid $id): string => $id->toString(), $this->files->sessionIds()),
+            'Only real directories named by a session ID count, each session once.',
+        );
+        self::assertSame(12, $this->files->bytes($this->session), 'The scratch counts with the session.');
+        self::assertSame(3, $this->files->bytes($scratchOnly));
+        self::assertSame(0, $this->files->bytes(Uuid::v7()));
+    }
+
+    public function testNoDiscMenuRootMeansNoSessionsOnDisk(): void
+    {
+        self::assertSame([], $this->files->sessionIds());
+    }
+
+    public function testCacheCleanupDoesNotTreatTheDiscMenuRootsAsVideos(): void
     {
         $video = Uuid::v7()->toString();
         mkdir($this->root . '/' . $video);
         $this->files->directory($this->session);
+        $this->files->scratchDirectory($this->session);
         $resolver = new SegmentFileResolver($this->root);
 
         self::assertSame([$video], $resolver->getVideoDirectories());

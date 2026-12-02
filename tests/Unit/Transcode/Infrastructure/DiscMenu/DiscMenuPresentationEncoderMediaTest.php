@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
 
-/** Real FFmpeg joins program stream cells with their own timestamps into one browser video. */
+/** Real FFmpeg joins program or transport stream cells with their own timestamps into one browser video. */
 final class DiscMenuPresentationEncoderMediaTest extends TestCase
 {
     private string $directory;
@@ -28,17 +28,46 @@ final class DiscMenuPresentationEncoderMediaTest extends TestCase
 
     public function testCellsWithTheirOwnTimestampsJoinIntoOneSquarePixelVideo(): void
     {
-        $first = $this->cell('cell-1.mpg', 0.0);
+        $first = $this->cell('cell-1.mpg', 0.0, '720x480', ['-f', 'dvd']);
         // A later cell restarts its clock far from where the first one ended, as authored cells do.
-        $second = $this->cell('cell-2.mpg', 3600.0);
+        $second = $this->cell('cell-2.mpg', 3600.0, '720x480', ['-f', 'dvd']);
+
+        $streams = $this->encode(new DiscMenuPresentation(1, 'once', '16:9', 720, 480, false), [$first, $second], transport: false);
+
+        self::assertSame(['h264', 854, 480], [$streams['video']['codec_name'], $streams['video']['width'], $streams['video']['height']]);
+        self::assertSame('1:1', $streams['video']['sample_aspect_ratio'] ?? '1:1');
+    }
+
+    public function testBluRayPlayItemsWithTheirOwnTimestampsJoinIntoOneVideo(): void
+    {
+        // A Blu-ray runtime captures BDAV transport streams: 192-byte source packets.
+        $bdav = ['-f', 'mpegts', '-mpegts_m2ts_mode', '1'];
+        $first = $this->cell('cell-1.mpg', 0.0, '1280x720', $bdav);
+        $second = $this->cell('cell-2.mpg', 3600.0, '1280x720', $bdav);
+
+        $streams = $this->encode(new DiscMenuPresentation(1, 'once', '16:9', 1280, 720, false), [$first, $second], transport: true);
+
+        self::assertSame(['h264', 1280, 720], [$streams['video']['codec_name'], $streams['video']['width'], $streams['video']['height']]);
+    }
+
+    /**
+     * Encodes the cells and answers the output's streams by type after checking what both cases share.
+     *
+     * @param list<string> $cells
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function encode(DiscMenuPresentation $presentation, array $cells, bool $transport): array
+    {
         $output = $this->directory . '/presentation-1.mp4';
 
         $encoded = new DiscMenuPresentationEncoder()->encode(
-            new DiscMenuPresentation(1, 'once', '16:9', 720, 480, false),
-            [$first, $second],
+            $presentation,
+            $cells,
             $this->directory . '/presentation-1.ffconcat',
             $output,
             static fn (): bool => true,
+            $transport,
         );
 
         self::assertTrue($encoded);
@@ -51,23 +80,25 @@ final class DiscMenuPresentationEncoderMediaTest extends TestCase
         ]);
         $data = json_decode($probe, true, flags: JSON_THROW_ON_ERROR);
         $streams = array_column($data['streams'], null, 'codec_type');
-        self::assertSame(['h264', 854, 480], [$streams['video']['codec_name'], $streams['video']['width'], $streams['video']['height']]);
-        self::assertSame('1:1', $streams['video']['sample_aspect_ratio'] ?? '1:1');
         self::assertSame(['aac', 2], [$streams['audio']['codec_name'], $streams['audio']['channels']]);
         self::assertEqualsWithDelta(2.0, (float) $data['format']['duration'], 0.3);
+
+        return $streams;
     }
 
-    private function cell(string $name, float $timestampOffset): string
+    /** @param list<string> $container */
+    private function cell(string $name, float $timestampOffset, string $size, array $container): string
     {
         $path = $this->directory . '/' . $name;
         $this->runMedia([
             '/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-            '-f', 'lavfi', '-i', 'testsrc2=size=720x480:rate=30000/1001:duration=1',
+            '-f', 'lavfi', '-i', 'testsrc2=size=' . $size . ':rate=30000/1001:duration=1',
             '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
             '-c:v', 'mpeg2video', '-aspect', '16:9', '-b:v', '4M',
             '-c:a', 'ac3', '-ac', '2', '-b:a', '192k',
             '-output_ts_offset', (string) $timestampOffset,
-            '-f', 'dvd', $path,
+            ...$container,
+            $path,
         ]);
 
         return $path;

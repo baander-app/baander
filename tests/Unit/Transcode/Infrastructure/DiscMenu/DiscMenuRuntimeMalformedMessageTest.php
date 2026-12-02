@@ -236,7 +236,7 @@ final class DiscMenuRuntimeMalformedMessageTest extends TestCase
         self::assertSame([], $sessions->published, 'No part of the cut payload reached the session.');
         $log = DiscMenuRuntimeProcessTest::log($scenario);
         self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
-        self::assertSame([$claim->sessionId->toString()], $files->removed);
+        self::assertSame([$claim->sessionId->toString(), $claim->sessionId->toString()], $files->removed, 'Removed when the claim starts and when it ends.');
     }
 
     /** @return iterable<string, array{list<array<string, mixed>>, bool, string}> */

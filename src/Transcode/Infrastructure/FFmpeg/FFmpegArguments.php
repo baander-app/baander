@@ -99,7 +99,9 @@ final class FFmpegArguments
         }
 
         // The list names its cells by absolute path, which the concat demuxer's safe mode refuses.
-        $options = $kind === FFmpegInputKind::DiscMenuCells ? ['-f', 'concat', '-safe', '0'] : [];
+        $options = in_array($kind, [FFmpegInputKind::DiscMenuCells, FFmpegInputKind::DiscMenuTransportCells], true)
+            ? ['-f', 'concat', '-safe', '0']
+            : [];
 
         return $kind->formatWhitelist() === null
             ? ['-f', 'lavfi', '-i', $input]

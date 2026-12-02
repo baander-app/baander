@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
 
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
+use LogicException;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
@@ -61,5 +62,15 @@ final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
     {
         $this->removed[] = $sessionId->toString();
         new Filesystem()->remove([$this->root . '/' . $sessionId->toString(), $this->root . '/scratch-' . $sessionId->toString()]);
+    }
+
+    public function sessionIds(): array
+    {
+        throw new LogicException('A disc menu worker never lists the sessions on disk.');
+    }
+
+    public function bytes(Uuid $sessionId): int
+    {
+        throw new LogicException('A disc menu worker never measures a session.');
     }
 }

@@ -11,10 +11,12 @@ use App\Transcode\Application\CommandHandler\SweepTranscodeCacheHandler;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
 use App\Transcode\Application\Port\AudioRenditionFormat;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime;
+use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionCache;
@@ -170,7 +172,13 @@ final class AudioRenditionWorkerHandoffTest extends TestCase
         $final = $this->first->fetchOne('SELECT final_path FROM audio_rendition_runtime');
         self::assertIsString($final);
         $storage = new TranscodeFileStorage(new SegmentFileResolver($this->root . '/cache'));
-        $sweep = new SweepTranscodeCacheHandler($storage, $this->createStub(TranscodeJobPortInterface::class), $this->createStub(TranscodeSessionPortInterface::class));
+        $sweep = new SweepTranscodeCacheHandler(
+            $storage,
+            $this->createStub(TranscodeJobPortInterface::class),
+            $this->createStub(TranscodeSessionPortInterface::class),
+            new DiscMenuFiles($this->root . '/cache'),
+            $this->createStub(DiscMenuSessionStoreInterface::class),
+        );
         self::assertSame(['audio-renditions/track'], $sweep->sweep(['max_gb' => 0.0])->deletedDirectories);
         self::assertFileDoesNotExist($final);
 

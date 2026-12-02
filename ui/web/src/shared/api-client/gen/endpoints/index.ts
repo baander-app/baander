@@ -2505,7 +2505,7 @@ export type VideoVersionResourceSource = {
      * @nullable
      */
   format: VideoVersionResourceSourceFormat;
-  /** Whether the disc's authored menu can be opened. Only DVD backups offer it. */
+  /** Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video. */
   menu: boolean;
 };
 

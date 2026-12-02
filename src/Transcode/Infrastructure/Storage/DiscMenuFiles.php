@@ -55,7 +55,7 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
 
     public function scratchDirectory(Uuid $sessionId): string
     {
-        $directory = rtrim($this->basePath, '/') . '/' . self::SCRATCH_DIRECTORY . '/' . $sessionId->toString();
+        $directory = $this->scratchPath($sessionId);
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new \RuntimeException('The disc menu scratch directory could not be created.');
         }
@@ -69,15 +69,69 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
 
     public function remove(Uuid $sessionId): void
     {
-        new Filesystem()->remove([
-            $this->sessionDirectory($sessionId),
-            rtrim($this->basePath, '/') . '/' . self::SCRATCH_DIRECTORY . '/' . $sessionId->toString(),
-        ]);
+        new Filesystem()->remove($this->sessionDirectories($sessionId));
+    }
+
+    public function sessionIds(): array
+    {
+        $ids = [];
+        foreach ([self::DIRECTORY, self::SCRATCH_DIRECTORY] as $root) {
+            foreach (self::childDirectories(rtrim($this->basePath, '/') . '/' . $root) as $name) {
+                try {
+                    $ids[$name] ??= Uuid::fromString($name);
+                } catch (InvalidArgumentException) {
+                    // Every session directory is named by its session ID; anything else is not ours.
+                }
+            }
+        }
+
+        return array_values($ids);
+    }
+
+    public function bytes(Uuid $sessionId): int
+    {
+        $bytes = 0;
+        foreach (array_filter($this->sessionDirectories($sessionId), is_dir(...)) as $directory) {
+            // Leaves only, and a linked directory is never entered.
+            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+            foreach ($files as $file) {
+                if (!$file->isLink() && $file->isFile()) {
+                    $bytes += $file->getSize();
+                }
+            }
+        }
+
+        return $bytes;
     }
 
     private function sessionDirectory(Uuid $sessionId): string
     {
         return rtrim($this->basePath, '/') . '/' . self::DIRECTORY . '/' . $sessionId->toString();
+    }
+
+    private function scratchPath(Uuid $sessionId): string
+    {
+        return rtrim($this->basePath, '/') . '/' . self::SCRATCH_DIRECTORY . '/' . $sessionId->toString();
+    }
+
+    /** @return list<string> the session directory and its scratch */
+    private function sessionDirectories(Uuid $sessionId): array
+    {
+        return [$this->sessionDirectory($sessionId), $this->scratchPath($sessionId)];
+    }
+
+    /** @return list<string> names of the real directories directly below the root, none when it is missing */
+    private static function childDirectories(string $root): array
+    {
+        if (!is_dir($root) || is_link($root)) {
+            return [];
+        }
+        $names = array_diff(scandir($root) ?: [], ['.', '..']);
+
+        return array_values(array_filter(
+            $names,
+            static fn (string $name): bool => is_dir($root . '/' . $name) && !is_link($root . '/' . $name),
+        ));
     }
 
     private function file(Uuid $sessionId, string $kind, int $number, string $extension): string

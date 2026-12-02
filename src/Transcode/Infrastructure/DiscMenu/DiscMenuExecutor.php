@@ -54,6 +54,9 @@ final readonly class DiscMenuExecutor
         try {
             $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
             $source = $this->resolve($claim);
+            // A worker that died during an earlier claim left its captures here, and the new
+            // runtime numbers its cells from one again.
+            $this->files->remove($claim->sessionId);
             $this->files->directory($claim->sessionId);
             $runtime = DiscMenuRuntimeProcess::start(
                 $this->runtimeCommand,

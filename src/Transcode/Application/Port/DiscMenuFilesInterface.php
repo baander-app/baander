@@ -35,4 +35,10 @@ interface DiscMenuFilesInterface
 
     /** Removes the session directory and its scratch with everything in them. */
     public function remove(Uuid $sessionId): void;
+
+    /** @return list<Uuid> the sessions that have a directory or a scratch on disk */
+    public function sessionIds(): array;
+
+    /** Bytes of the session's files, its scratch included. */
+    public function bytes(Uuid $sessionId): int;
 }

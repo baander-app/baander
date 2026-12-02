@@ -262,6 +262,7 @@ final class ScopeRouteMap
         'disc_menu_input' => [self::LIBRARY],
         'disc_menu_presentation' => [self::LIBRARY],
         'disc_menu_overlay' => [self::LIBRARY],
+        'disc_menu_overlay_action' => [self::LIBRARY],
         'disc_menu_close' => [self::LIBRARY],
         // Playlists.
         'playlist_index' => [self::PLAYLIST],

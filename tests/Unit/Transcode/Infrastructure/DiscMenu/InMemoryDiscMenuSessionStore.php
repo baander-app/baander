@@ -97,6 +97,11 @@ final class InMemoryDiscMenuSessionStore implements DiscMenuSessionStoreInterfac
         throw new LogicException('The worker never closes a session as its owner.');
     }
 
+    public function retainingFiles(array $sessionIds): array
+    {
+        throw new LogicException('The worker never sweeps session files.');
+    }
+
     public function pending(int $limit): array
     {
         return [];

@@ -35,6 +35,8 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     private const int READ_INTERVAL_SECONDS = 5;
     /** Queued commands kept per session; older ones are dropped as new ones arrive. */
     private const int RETAINED_INPUTS = 32;
+    /** Session IDs bound into one lookup statement. */
+    private const int LOOKUP_BATCH = 1000;
     /** The runtime reads one command line of at most 128 bytes, newline included. */
     private const int COMMAND_BYTES = 127;
     private const string SILENT_CLIENT = 'The disc menu stopped because its player stopped reading it.';
@@ -198,6 +200,21 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             . ' WHERE s.id = :id AND s.ownerUserId = :owner AND s.clientId = :client AND s.status IN ' . self::OPEN,
             ['id' => $sessionId, 'owner' => $ownerId, 'client' => $clientId],
         );
+    }
+
+    public function retainingFiles(array $sessionIds): array
+    {
+        $retaining = [];
+        foreach (array_chunk($sessionIds, self::LOOKUP_BATCH) as $batch) {
+            $rows = $this->rows(
+                'SELECT s.id FROM ' . self::ENTITY . " s WHERE s.id IN (:ids) AND (s.status = 'preparing'"
+                . ' OR (s.claimToken IS NOT NULL AND s.leaseExpiresAt > CURRENT_TIMESTAMP()))',
+                ['ids' => array_map(static fn (Uuid $id): string => $id->toString(), $batch)],
+            );
+            array_push($retaining, ...array_map(static fn (array $row): Uuid => $row['id'], $rows));
+        }
+
+        return $retaining;
     }
 
     public function pending(int $limit): array

@@ -22,6 +22,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * while the cache exceeds the size budget (default 50GB). A unit in use is always retained: a
  * video whose job is still encoding or whose session was touched within the active-playback
  * window (default 30 min), or a track whose audio rendition was written within that window.
+ * It also deletes the files a dead media worker left of a disc menu session that no worker can
+ * run again, whatever their age.
  *
  * Usage:
  *   php bin/console app:transcode:cache-sweep

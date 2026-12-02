@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Transcode\Application\CommandHandler;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\Port\DiscMenuFilesInterface;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
@@ -38,6 +40,11 @@ use Psr\Log\NullLogger;
  * unit is the track's rendition directory (all formats and bitrates), reported
  * as `audio-renditions/<track>`. It counts as active while an encoder has
  * written a partial rendition within the active-playback window.
+ *
+ * A disc menu session's files, reported as `disc-menus/<session>`, are no cache:
+ * a worker removes them when the session ends, and the sweep removes those a
+ * worker left behind when it died, once no worker can run the session again.
+ * Neither the TTL nor the size budget applies to them.
  */
 final class SweepTranscodeCacheHandler
 {
@@ -53,10 +60,15 @@ final class SweepTranscodeCacheHandler
     /** Prefix of the reported name of a track's audio rendition directory. */
     public const string AUDIO_RENDITION_UNIT_PREFIX = 'audio-renditions/';
 
+    /** Prefix of the reported name of a disc menu session's files. */
+    public const string DISC_MENU_UNIT_PREFIX = 'disc-menus/';
+
     public function __construct(
         private readonly TranscodeStoragePortInterface $storage,
         private readonly TranscodeJobPortInterface $jobPort,
         private readonly TranscodeSessionPortInterface $sessionPort,
+        private readonly DiscMenuFilesInterface $discMenuFiles,
+        private readonly DiscMenuSessionStoreInterface $discMenuSessions,
         private readonly LoggerInterface $logger = new NullLogger(),
     ) {
     }
@@ -100,6 +112,23 @@ final class SweepTranscodeCacheHandler
         $dirSize = [];
         $dirNewestMtime = [];
         $totalBytes = 0;
+
+        foreach ($this->discMenuSessionsOnDisk() as $unit => [$sessionId, $inUse]) {
+            $size = $this->discMenuFiles->bytes($sessionId);
+            $dirSize[$unit] = $size;
+            if ($inUse) {
+                $totalBytes += $size;
+                $skippedActive[] = $unit;
+                $retained[$unit] = true;
+                continue;
+            }
+            if (!$dryRun) {
+                $this->discMenuFiles->remove($sessionId);
+            }
+            $deleted[$unit] = true;
+            $bytesFreed += $size;
+            $this->logDeletion($unit, $size, $dryRun);
+        }
 
         // First pass: classify each cache directory.
         foreach ($units as $unit) {
@@ -176,6 +205,30 @@ final class SweepTranscodeCacheHandler
     }
 
     /**
+     * The disc menu sessions with files on disk by reported unit, each with whether a worker
+     * may still write them. The files are listed before the sessions are looked up: a session
+     * exists before its files, so every listed session that still exists is found.
+     *
+     * @return array<string, array{Uuid, bool}>
+     */
+    private function discMenuSessionsOnDisk(): array
+    {
+        $onDisk = $this->discMenuFiles->sessionIds();
+        if ($onDisk === []) {
+            return [];
+        }
+        $inUse = $this->discMenuSessions->retainingFiles($onDisk)
+            |> (static fn (array $ids): array => array_map(static fn (Uuid $id): string => $id->toString(), $ids))
+            |> array_flip(...);
+        $units = [];
+        foreach ($onDisk as $sessionId) {
+            $units[self::DISC_MENU_UNIT_PREFIX . $sessionId->toString()] = [$sessionId, isset($inUse[$sessionId->toString()])];
+        }
+
+        return $units;
+    }
+
+    /**
      * Has the video got a job that is still encoding, or a session touched
      * within the active-playback window?
      */
@@ -248,12 +301,17 @@ final class SweepTranscodeCacheHandler
         }
         $deleted[$unit] = true;
         $bytesFreed += $size;
+        $this->logDeletion($unit, $size, $dryRun);
+
+        return true;
+    }
+
+    private function logDeletion(string $unit, int $size, bool $dryRun): void
+    {
         $this->logger->debug('Cache sweep: {action} cache directory {directory} ({bytes} bytes).', [
             'action' => $dryRun ? 'would delete' : 'deleted',
             'directory' => $unit,
             'bytes' => $size,
         ]);
-
-        return true;
     }
 }

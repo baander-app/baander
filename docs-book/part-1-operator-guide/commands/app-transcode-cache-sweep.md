@@ -31,6 +31,8 @@ A unit is never deleted while it is in use: a video whose transcode job is still
 
 The age limit is checked first. If the cache is still over the budget afterwards, the remaining idle units are evicted, least recently written first, until it fits. The scheduler accepts `ttl-hours`, `max-gb` and `dry-run` as job parameters.
 
+The sweep also deletes the files a stopped media worker left of a disc menu session that no worker can run again, whatever their age, and reports them as `disc-menus/<session>`. A session that is still preparing or held by a live worker claim keeps its files, and the age limit and size budget never apply to them; their bytes count in the cache totals.
+
 ## Exit codes
 
 | Code | Meaning |

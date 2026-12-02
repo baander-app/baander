@@ -41450,7 +41450,7 @@
                             },
                             "menu": {
                                 "type": "boolean",
-                                "description": "Whether the disc's authored menu can be opened. Only DVD backups offer it."
+                                "description": "Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video."
                             }
                         },
                         "required": [
