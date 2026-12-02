@@ -995,6 +995,10 @@ export const DeliveryRequestQualityTier = {
   '1080p': '1080p',
   '1440p': '1440p',
   '4K': '4K',
+  '6K': '6K',
+  '8K': '8K',
+  '10K': '10K',
+  '12K': '12K',
 } as const;
 
 export interface DeliveryRequest {
@@ -1891,6 +1895,10 @@ export const CreateTranscodeSessionRequestQualityTier = {
   '1080p': '1080p',
   '1440p': '1440p',
   '4K': '4K',
+  '6K': '6K',
+  '8K': '8K',
+  '10K': '10K',
+  '12K': '12K',
 } as const;
 
 export type CreateTranscodeSessionRequestAudioProfile = typeof CreateTranscodeSessionRequestAudioProfile[keyof typeof CreateTranscodeSessionRequestAudioProfile];
@@ -5094,6 +5102,10 @@ export const VideoPlaybackInformationResourceQualityChoicesItemId = {
   '1080p': '1080p',
   '1440p': '1440p',
   '4K': '4K',
+  '6K': '6K',
+  '8K': '8K',
+  '10K': '10K',
+  '12K': '12K',
 } as const;
 
 export type VideoPlaybackInformationResourceQualityChoicesItem = {
@@ -7317,6 +7329,10 @@ export const PostTranscodeSessionCreateBodyQualityTier = {
   '1080p': '1080p',
   '1440p': '1440p',
   '4K': '4K',
+  '6K': '6K',
+  '8K': '8K',
+  '10K': '10K',
+  '12K': '12K',
 } as const;
 
 export type PostTranscodeSessionCreateBodyAudioProfile = typeof PostTranscodeSessionCreateBodyAudioProfile[keyof typeof PostTranscodeSessionCreateBodyAudioProfile];
@@ -12122,6 +12138,10 @@ export const PostStreamSigningSignBodyQualityTier = {
   '1080p': '1080p',
   '1440p': '1440p',
   '4K': '4K',
+  '6K': '6K',
+  '8K': '8K',
+  '10K': '10K',
+  '12K': '12K',
 } as const;
 
 export type PostStreamSigningSignBody = {

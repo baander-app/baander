@@ -101,9 +101,10 @@ smaller than every tier still offers `source`, and no tier upscales.
 `source` asks for the source's own frame: the original file, a copy, or an encode
 at the source's coded size with its sample aspect ratio and no scale filter, in
 that order. Delivery refuses it with `requested_quality_unavailable` for a
-destination smaller than the source. It refuses an encode the quality policy does
-not qualify through the smallest tier at least as tall as the source, or 4K for a
-taller source. A video delivery decision carries `sourceQualityAvailable`, which
+destination smaller than the source. It also refuses an encode that the worker's
+encoder cannot take at the source frame, or that the quality policy does not qualify
+through the reference tier: the smallest tier at least as tall as the source, or 12K,
+the tallest tier, for a taller source. A video delivery decision carries `sourceQualityAvailable`, which
 judges the same destination and selection at the source quality without starting
 a copy. It is null where the decision ended before that judgement, such as for an
 unavailable audio or subtitle selection. The player lists `source` only while the

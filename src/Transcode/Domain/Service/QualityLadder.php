@@ -9,18 +9,11 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 final class QualityLadder
 {
     /**
-     * @return QualityTier[]
+     * @return list<QualityTier>
      */
     public static function defaultTiers(): array
     {
-        return [
-            QualityTier::p360(),
-            QualityTier::p480(),
-            QualityTier::p720(),
-            QualityTier::p1080(),
-            QualityTier::p1440(),
-            QualityTier::p4K(),
-        ];
+        return QualityTier::ladder();
     }
 
     /**

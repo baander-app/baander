@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Domain\Service;
 
 use App\Transcode\Domain\Service\VideoProcessingRules;
+use App\Transcode\Domain\ValueObject\QualityTier;
 use PHPUnit\Framework\TestCase;
 
 final class VideoProcessingRulesTest extends TestCase
@@ -141,5 +142,13 @@ final class VideoProcessingRulesTest extends TestCase
         $init = VideoProcessingRules::initSegmentFlags('libx265');
 
         $this->assertSame($codec, $init);
+    }
+
+    public function testAnHevcEncodeDeclaresTheLevelOfItsFramesReferenceTier(): void
+    {
+        self::assertSame(QualityTier::p1080()->rfc6381Codec, VideoProcessingRules::codecRfc6381('libx265', 1080));
+        self::assertSame(QualityTier::fromString('8K')->rfc6381Codec, VideoProcessingRules::codecRfc6381('hevc_nvenc', 4320));
+        self::assertSame('hvc1.1.6.L189.B0', VideoProcessingRules::codecRfc6381('libx265', 5000), 'a frame between 8K and 10K takes 10K\'s level');
+        self::assertSame('hvc1.1.6.L210.B0', VideoProcessingRules::codecRfc6381('libx265', 8640), 'a frame above the ladder takes its top level');
     }
 }

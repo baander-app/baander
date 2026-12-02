@@ -243,6 +243,35 @@ final class SegmentEncoderStreamArgsTest extends TestCase
         self::assertContains((string) $tier->bufferSize, $args);
     }
 
+    #[DataProvider('encodersOf8K')]
+    public function testAn8KTierEncodeScalesToItsFrameAtItsRates(HardwareAccelerator $accelerator, string $codec): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput(['streams' => [['codec_type' => 'video', 'width' => 12288, 'height' => 6912]]]);
+        $tier = QualityTier::fromString('8K');
+        $encoder = $this->encoder($accelerator, $codec);
+
+        $filters = $encoder->buildVideoFilters($probe, $tier);
+        $args = $encoder->buildStreamArgs(VideoSourceInput::file('/source.mkv'), $tier, $filters, '/output');
+
+        self::assertStringContainsString('7680:4320', $args[array_search('-vf', $args, true) + 1]);
+        self::assertSame(['56000000', '84000000', '112000000'], [
+            $args[array_search('-b:v', $args, true) + 1],
+            $args[array_search('-maxrate', $args, true) + 1],
+            $args[array_search('-bufsize', $args, true) + 1],
+        ]);
+        self::assertSame([$codec, 'hvc1'], [$args[array_search('-c:v', $args, true) + 1], $args[array_search('-tag:v', $args, true) + 1]]);
+        // The encoder signals the level its frame, rate and bitrates need; the tier declares level 6.2.
+        self::assertNotContains('-level', $args);
+        self::assertSame('hvc1.1.6.L186.B0', $tier->rfc6381Codec);
+    }
+
+    /** @return iterable<string, array{HardwareAccelerator, string}> */
+    public static function encodersOf8K(): iterable
+    {
+        yield 'libx265' => [HardwareAccelerator::None, 'libx265'];
+        yield 'NVENC HEVC' => [HardwareAccelerator::Nvenc, 'hevc_nvenc'];
+    }
+
     public function testBuildStreamArgsIncludesVideoFiltersWhenProvided(): void
     {
         $args = $this->encoder()->buildStreamArgs(

@@ -4,20 +4,43 @@ Use this reference to interpret video quality, job state, playback controls and 
 
 ## Quality Tiers
 
-The `transcode` capability's encoded quality ladder defines six HEVC tiers. The client selects a tier at session creation time based on its capabilities and available bandwidth. Original and copied video retain the source's encoded quality.
+The `transcode` capability's encoded quality ladder defines ten HEVC tiers. The client selects a tier at session creation time based on its capabilities and available bandwidth. Original and copied video retain the source's encoded quality.
 
-| Tier | Resolution | Video Bitrate | Max Bitrate | Buffer Size | Codec |
-|------|-----------|---------------|-------------|-------------|-------|
-| 360p | 640 x 360 | 800 kbps | 1.2 Mbps | 1.6 Mbps | hvc1 |
-| 480p | 854 x 480 | 1.4 Mbps | 2.1 Mbps | 2.8 Mbps | hvc1 |
-| 720p | 1280 x 720 | 2.8 Mbps | 4.2 Mbps | 5.6 Mbps | hvc1 |
-| 1080p | 1920 x 1080 | 5 Mbps | 7.5 Mbps | 10 Mbps | hvc1 |
-| 1440p | 2560 x 1440 | 10 Mbps | 15 Mbps | 20 Mbps | hvc1 |
-| 4K | 3840 x 2160 | 20 Mbps | 30 Mbps | 40 Mbps | hvc1 |
+| Tier | Menu label | Resolution | Video Bitrate | Max Bitrate | Buffer Size | Declared codec |
+|------|------------|------------|---------------|-------------|-------------|----------------|
+| 360p | 360p | 640 x 360 | 800 kbps | 1.2 Mbps | 1.6 Mbps | `hvc1.1.6.L93.B0` |
+| 480p | 480p | 854 x 480 | 1.4 Mbps | 2.1 Mbps | 2.8 Mbps | `hvc1.1.6.L93.B0` |
+| 720p | 720p | 1280 x 720 | 2.8 Mbps | 4.2 Mbps | 5.6 Mbps | `hvc1.1.6.L93.B0` |
+| 1080p | 1080p | 1920 x 1080 | 5 Mbps | 7.5 Mbps | 10 Mbps | `hvc1.1.6.L120.B0` |
+| 1440p | 1440p | 2560 x 1440 | 10 Mbps | 15 Mbps | 20 Mbps | `hvc1.1.6.L150.B0` |
+| 4K | 2160p / 4K | 3840 x 2160 | 20 Mbps | 30 Mbps | 40 Mbps | `hvc1.1.6.L186.B0` |
+| 6K | 3456p / 6K | 6144 x 3456 | 40 Mbps | 60 Mbps | 80 Mbps | `hvc1.1.6.L186.B0` |
+| 8K | 4320p / 8K | 7680 x 4320 | 56 Mbps | 84 Mbps | 112 Mbps | `hvc1.1.6.L186.B0` |
+| 10K | 5760p / 10K | 10240 x 5760 | 88 Mbps | 132 Mbps | 176 Mbps | `hvc1.1.6.L189.B0` |
+| 12K | 6912p / 12K | 12288 x 6912 | 114 Mbps | 171 Mbps | 228 Mbps | `hvc1.1.6.L210.B0` |
 
-The table describes the HEVC ladder. Published manifests describe the actual worker-selected video and audio codecs for that generation.
+The table describes the HEVC ladder. Published manifests describe the video and audio codecs the worker actually produced for that generation, including the level its encoder signalled.
 
-The quality menu offers, and a session accepts, every tier no taller than the source. A source taller than wide also loses the tiers wider than itself. Each tier's frame is 16:9, but the encoder keeps the source's display aspect, so a 4:3 DVD still plays at 4:3. On Auto, playback starts 360p, 720p and 1080p up to the source's height; a source of 480 to 719 lines starts 360p and 480p instead. The video encoder slots and the user's session share limit how many of these tiers start, keeping the lowest.
+The quality menu offers, and a session accepts, every tier that is no taller than the source, that the quality policy qualifies, and whose frame the worker's encoder takes. A source taller than wide also loses the tiers wider than itself. Delivery refuses, and the player hides, a tier larger than the destination's maximum resolution. Each tier's frame is 16:9, but the encoder keeps the source's display aspect, so a 4:3 DVD still plays at 4:3. On Auto, playback starts 360p, 720p and 1080p up to the source's height; a source of 480 to 719 lines starts 360p and 480p instead. The video encoder slots and the user's session share limit how many of these tiers start, keeping the lowest.
+
+### Tiers above 4K
+
+A larger frame of the same picture needs fewer bits per pixel, so a tier above 4K scales 4K's 20 Mbps by the 0.75th power of its pixel count over 4K's and rounds to an even Mbps. Its peak rate and buffer are 1.5 and 2 times that rate, as for every tier. 6K and 8K declare HEVC level 6.2, as 4K does. 10K and 12K declare the lowest level whose Main tier holds the frame at the 30 frames per second an encode is capped to, with the tier's peak rate and buffer: level 6.3 for 10K and level 7 for 12K. x265 4.0, the encoder in the worker image, signals the same levels for these frames at 30 frames per second. Baander does not claim that browsers decode these tiers.
+
+The worker's encoder decides which of these tiers a deployment offers:
+
+| Worker encoder | Largest frame | Tiers above 4K |
+|----------------|---------------|----------------|
+| `libx265` (default) | No limit | 6K, 8K, 10K, 12K |
+| `libx264` | 8192 x 4352, the frame of H.264 level 6.2 | 6K, 8K |
+| `libsvtav1` | 4096 x 2304 | None |
+| A hardware encoder: NVENC, VAAPI, Quick Sync, AMF or VideoToolbox | Measured at worker start | The tiers within the measured frame |
+
+Test encodes in the worker image back the `libx265` and `libsvtav1` rows. `libx264` encodes larger frames too, but H.264 defines no level above 6.2, so the ladder stops at that level's frame. SVT-AV1 4.0 marks frames of 8K and above as experimental, and one 6K test frame took it over 4 GB of memory, so it keeps the 4K ladder.
+
+A hardware encoder's limit depends on the device generation, so the worker measures it at start. Once the encoder qualifies, the worker encodes one frame on its device at each of 6144 x 3456, 7680 x 4320, 8192 x 4320 (DCI 8K), 10240 x 5760 and 12288 x 6912 in turn. Each trial may run for 10 seconds, and the first refusal or timeout ends the measurement. The worker reports the largest frame that encoded with its encoder capabilities; when the 6144 x 3456 trial already fails, the encoder keeps 4096 x 2304. On an AMD Radeon RX 9070 the `hevc_vaapi` and `av1_vaapi` encoders each measured 8192 x 4320, in 2.3 and 1.7 seconds; the driver refused 10240 x 5760. A refusal returns in well under a second, so a device that takes no frame above 4096 x 2304 adds almost nothing to startup.
+
+Until a worker reports its encoder, the ladder stops at 4096 x 2304. A start that names a tier or a source frame larger than the encoder takes is refused before any encode begins.
 
 ### Source quality
 
@@ -27,7 +50,7 @@ The quality menu lists **Source** first after Auto, labelled with the source's h
 2. A stream copy of H.264 video and AAC audio into fragmented MP4, where the browser plays those codecs but not the source's container.
 3. An encode at the source's own frame. The encoder keeps the coded width and height and the sample aspect ratio, and adds no scale filter. Deinterlacing, HDR tone mapping and the 30 fps cap apply as they do for the tiers. A frame with an odd width or height is rounded down to even dimensions.
 
-A source-quality encode takes its bitrates from the smallest tier at least as tall as the source, or from 4K for a taller source, scaled by the ratio of the source frame's pixels to that tier's frame. A 1920 x 1080 source therefore encodes at the 1080p tier's 5 Mbps, and a 720 x 480 DVD at 1.18 Mbps instead of 480p's 1.4 Mbps. The same tier qualifies the encode under the quality policy. A disc title is always encoded, so a DVD title plays at 720 x 480 with its sample aspect ratio and a Blu-ray title at its own frame size.
+A source-quality encode takes its bitrates from the smallest tier at least as tall as the source, or from 12K, the tallest tier, for a taller source, scaled by the ratio of the source frame's pixels to that tier's frame. A 1920 x 1080 source therefore encodes at the 1080p tier's 5 Mbps, a 720 x 480 DVD at 1.18 Mbps instead of 480p's 1.4 Mbps, and a 5120 x 2880 source at 27.8 Mbps from the 6K tier. The same tier qualifies the encode under the quality policy, so a source taller than 4K needs a worker encoder that takes that tier's frame. A disc title is always encoded, so a DVD title plays at 720 x 480 with its sample aspect ratio and a Blu-ray title at its own frame size.
 
 The menu offers Source only where delivery finds one of these paths for the destination. Each delivery decision reports whether the destination plays the source quality with the current audio and subtitle selection. As for the tiers, an encode uses the worker's video encoder, and delivery does not check that codec against the destination. Source is absent when the destination's maximum resolution is below the source, because the source quality never scales down. It is also absent when only an encode would serve it and the server runs no video encoding, as on a `remux` deployment, or when the quality policy does not qualify that encode. Subtitle burn-in, audio track and timing choices, and changing quality during playback work as they do for the tiers.
 

@@ -12,6 +12,7 @@ use App\Tests\Fixtures\QoL\InMemoryAlgorithmProfileStore;
 use App\QoL\Domain\ValueObject\UtilizationSample;
 use App\QoL\Infrastructure\Transcode\BudgetGuard;
 use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\QualityLadderPort;
 use PHPUnit\Framework\TestCase;
 
@@ -71,7 +72,7 @@ final class BudgetGuardTest extends TestCase
                 activeStreams: 1,
             ));
         }
-        $governor = new StreamGovernor($model, new QualityLadderPort(), new InMemoryAlgorithmProfileStore());
+        $governor = new StreamGovernor($model, new QualityLadderPort(new WorkerEncoderCapabilitiesSnapshotStore(sys_get_temp_dir() . '/baander-unreported-worker/worker-encoder-capabilities.json')), new InMemoryAlgorithmProfileStore());
         $governor->activate();
 
         return $governor;

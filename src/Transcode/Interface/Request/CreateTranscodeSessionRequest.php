@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Interface\Request;
 
 use App\Shared\Domain\Model\PublicId;
+use App\Transcode\Application\DTO\RequestedQuality;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints\Choice;
 use Symfony\Component\Validator\Constraints\Length;
@@ -33,7 +34,7 @@ use Symfony\Component\Validator\Constraints\Uuid;
         ),
         'qualityTier' => new OA\Schema(
             type: 'string',
-            enum: ['360p', '480p', '720p', '1080p', '1440p', '4K'],
+            enum: RequestedQuality::TIERS,
             example: '1080p',
             default: '1080p',
         ),
@@ -86,7 +87,7 @@ final readonly class CreateTranscodeSessionRequest
         #[Length(exactly: PublicId::LENGTH)]
         #[Regex(pattern: PublicId::REGEX)]
         public string $videoId = '',
-        #[Choice(choices: ['360p', '480p', '720p', '1080p', '1440p', '4K'])]
+        #[Choice(choices: RequestedQuality::TIERS)]
         public string $qualityTier = '1080p',
         #[Choice(choices: [
             'mobile_mono',

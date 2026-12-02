@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\QoL;
 
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
+use App\QoL\Domain\Port\QualityLadderPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Port\TranscodeStreamingPortInterface;
-use App\Transcode\Domain\Service\QualityLadder;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -26,6 +26,7 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
     public function __construct(
         private TranscodeStreamingPortInterface  $inner,
         private AllowedQualityTiersPortInterface $allowedTiers,
+        private QualityLadderPortInterface       $ladder,
         private LoggerInterface                  $logger,
     ) {}
 
@@ -60,7 +61,7 @@ final readonly class QualityFilteringStreamingDecorator implements TranscodeStre
         $allowed = $this->allowedTiers->allowedTierNames();
 
         // During learning, all tiers are allowed — no filtering needed
-        if (count($allowed) === count(QualityLadder::defaultTiers())) {
+        if (count($allowed) === count($this->ladder->defaultTierNames())) {
             return $manifest;
         }
 

@@ -41,6 +41,7 @@ use App\Shared\Infrastructure\Swoole\Control\ServerControlOperationRegistry;
 use App\Shared\Infrastructure\Swoole\Control\SocketServerControlClient;
 use App\Shared\Infrastructure\Swoole\Control\SwooleServerWorkers;
 use App\Tests\Unit\QoL\QoLPublicIds;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\QualityLadderPort;
 use Psr\Log\NullLogger;
 use Swoole\Http\Request as SwooleRequest;
@@ -115,7 +116,7 @@ mkdir($stateDir, 0755, true);
 // The services of one web server, built before the workers fork, as the container is.
 $profiles = new AlgorithmProfileTable($stateDir, new NullLogger());
 $profiles->boot();
-$governor = new StreamGovernor(new LearningModel(), new QualityLadderPort(), $profiles);
+$governor = new StreamGovernor(new LearningModel(), new QualityLadderPort(new WorkerEncoderCapabilitiesSnapshotStore($directory . '/worker-encoder-capabilities.json')), $profiles);
 $fingerprint = new class implements EncoderProfileFingerprintPortInterface {
     public function getName(): string
     {

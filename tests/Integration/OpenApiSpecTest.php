@@ -11,13 +11,17 @@ use App\Shared\Interface\DTO\CursorPaginatedResponse;
 use App\Shared\Interface\DTO\PaginatedResponse;
 use App\Shared\Application\Port\OpenApiExporterInterface;
 use App\Shared\Interface\Controller\OpenApiController;
+use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Interface\Request\CreateTranscodeSessionRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionProperty;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Validator\Constraints\Choice;
 
 final class OpenApiSpecTest extends KernelTestCase
 {
@@ -245,6 +249,39 @@ final class OpenApiSpecTest extends KernelTestCase
             self::assertTrue($selection['nullable']);
             self::assertSame([['$ref' => '#/components/schemas/PlaybackMediaResource']], $selection['allOf']);
         }
+    }
+
+    public function test_every_quality_tier_enumeration_lists_the_ladder(): void
+    {
+        $tierEnums = [];
+        $collect = static function (mixed $node, string $path) use (&$collect, &$tierEnums): void {
+            if (!is_array($node)) {
+                return;
+            }
+            if (is_array($node['enum'] ?? null) && array_intersect(['360p', '1080p', '4K'], $node['enum']) !== []) {
+                $tierEnums[$path] = $node['enum'];
+            }
+            foreach ($node as $key => $child) {
+                $collect($child, $path . '/' . $key);
+            }
+        };
+        $collect($this->getSpec(), '#');
+
+        foreach ([
+            '#/components/schemas/DeliveryRequest/properties/qualityTier',
+            '#/components/schemas/CreateTranscodeSessionRequest/properties/qualityTier',
+            '#/components/schemas/VideoPlaybackInformationResource/properties/qualityChoices/items/properties/id',
+            '#/paths//api/stream/sign/post/requestBody/content/application/json/schema/properties/qualityTier',
+            '#/paths//api/transcode/sessions//post/requestBody/content/application/json/schema/properties/qualityTier',
+        ] as $path) {
+            self::assertArrayHasKey($path, $tierEnums);
+        }
+        foreach ($tierEnums as $path => $enum) {
+            $tiers = array_values(array_filter($enum, static fn(mixed $choice): bool => $choice !== QualityTier::SOURCE && $choice !== null));
+            self::assertSame(QualityTier::NAMES, $tiers, $path);
+        }
+        $choice = new ReflectionProperty(CreateTranscodeSessionRequest::class, 'qualityTier')->getAttributes(Choice::class)[0]->newInstance();
+        self::assertSame(QualityTier::NAMES, $choice->choices);
     }
 
     public function test_song_list_sort_enum_lists_the_supported_fields(): void

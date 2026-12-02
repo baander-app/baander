@@ -13,14 +13,14 @@ namespace App\QoL\Domain\Port;
 interface QualityLadderPortInterface
 {
     /**
-     * Default quality tier names, ascending (e.g. ['360p','480p','720p','1080p','1440p','4K']).
+     * Names of the tiers the deployment's encoder can produce, shortest frame first.
      *
      * @return list<string>
      */
     public function defaultTierNames(): array;
 
     /**
-     * Default quality tiers as primitives, ascending.
+     * The tiers of defaultTierNames() as primitives, shortest frame first.
      *
      * @return list<array{name: string, videoBitrate: int}>
      */

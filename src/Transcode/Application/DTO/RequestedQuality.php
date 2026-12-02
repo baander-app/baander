@@ -12,6 +12,12 @@ final readonly class RequestedQuality
 {
     public const string SOURCE = QualityTier::SOURCE;
 
+    /** The ladder's tier names, for API schemas and request validation. */
+    public const array TIERS = QualityTier::NAMES;
+
+    /** Every manual quality: the source quality, then the ladder's tiers. */
+    public const array CHOICES = [self::SOURCE, ...self::TIERS];
+
     /**
      * @param ?int $width the tier's frame width; null for the source quality, which delivers the source's frame
      * @param ?int $height the tier's frame height; null for the source quality

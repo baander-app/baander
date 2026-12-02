@@ -1364,7 +1364,11 @@
                                             "720p",
                                             "1080p",
                                             "1440p",
-                                            "4K"
+                                            "4K",
+                                            "6K",
+                                            "8K",
+                                            "10K",
+                                            "12K"
                                         ]
                                     },
                                     "audioProfile": {
@@ -1432,11 +1436,18 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error",
+                        "description": "Validation error, or a quality tier the source does not fit or the quality policy does not qualify (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` the tier); the lowest tier serves a source shorter than every tier",
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ValidationError"
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/ApiError"
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -28077,7 +28088,11 @@
                                             "720p",
                                             "1080p",
                                             "1440p",
-                                            "4K"
+                                            "4K",
+                                            "6K",
+                                            "8K",
+                                            "10K",
+                                            "12K"
                                         ]
                                     },
                                     "requestId": {
@@ -32523,6 +32538,10 @@
                             "1080p",
                             "1440p",
                             "4K",
+                            "6K",
+                            "8K",
+                            "10K",
+                            "12K",
                             null
                         ],
                         "default": null
@@ -33791,7 +33810,11 @@
                             "720p",
                             "1080p",
                             "1440p",
-                            "4K"
+                            "4K",
+                            "6K",
+                            "8K",
+                            "10K",
+                            "12K"
                         ],
                         "default": "1080p",
                         "example": "1080p"
@@ -38177,7 +38200,11 @@
                                         "720p",
                                         "1080p",
                                         "1440p",
-                                        "4K"
+                                        "4K",
+                                        "6K",
+                                        "8K",
+                                        "10K",
+                                        "12K"
                                     ]
                                 },
                                 "label": {

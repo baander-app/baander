@@ -10,13 +10,13 @@ use PHPUnit\Framework\TestCase;
 
 class QualityLadderTest extends TestCase
 {
-    public function testDefaultTiersReturnsSixTiers(): void
+    public function testDefaultTiersAreTheNamedTiers(): void
     {
         $tiers = QualityLadder::defaultTiers();
 
-        $this->assertCount(6, $tiers);
+        $this->assertSame(QualityTier::NAMES, array_map(static fn(QualityTier $tier): string => $tier->name, $tiers));
         $this->assertSame('360p', $tiers[0]->name);
-        $this->assertSame('4K', $tiers[5]->name);
+        $this->assertSame('12K', $tiers[array_key_last($tiers)]->name);
     }
 
     public function testDefaultTiersAreSortedByResolution(): void
@@ -56,9 +56,8 @@ class QualityLadderTest extends TestCase
 
     public function testTierForResolutionWithVeryHighValue(): void
     {
-        $tier = QualityLadder::tierForResolution(4000);
-        $this->assertNotNull($tier);
-        $this->assertSame('4K', $tier->name);
+        $this->assertSame('6K', QualityLadder::tierForResolution(3500)?->name);
+        $this->assertSame('12K', QualityLadder::tierForResolution(17280)?->name);
     }
 
     public function testRfc6381CodecString(): void

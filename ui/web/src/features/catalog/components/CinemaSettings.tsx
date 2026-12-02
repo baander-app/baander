@@ -73,8 +73,7 @@ function audioTrackLabel(track: VideoAudioTrack) {
 
 function qualityLabel(id: string, choices: VideoQualityChoice[] = []) {
   if (id === 'auto') return 'Auto'
-  if (id === 'source') return choices.find((choice) => choice.id === 'source')?.label ?? 'Source'
-  return id === '4K' ? '2160p / 4K' : id
+  return choices.find((choice) => choice.id === id)?.label ?? (id === 'source' ? 'Source' : id)
 }
 
 export function CinemaSettings({
@@ -161,7 +160,7 @@ export function CinemaSettings({
             </SelectItem>
             {qualities.map((item) => (
               <SelectItem key={item.id} value={item.id}>
-                {item.id === '4K' ? '2160p / 4K' : item.label}
+                {item.label}
               </SelectItem>
             ))}
           </SelectContent>

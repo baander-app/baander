@@ -1724,6 +1724,7 @@ deptrac:
     'Catalog Resources':
       - 'Catalog Movie Resource Contract'
       - 'Catalog Member Viewing Contract'
+      - 'Transcode Quality Contract'
       - Core
       - 'Catalog Application'
       - 'Shared Application'

@@ -77,6 +77,11 @@ final readonly class EncodePresentationAdapter implements EncodePresentationPort
             throw new TranscodeStartupUnavailableException();
         }
         $tier = $command->getQualityTier();
+        // Every start passes here, including one that names a tier directly: a frame larger than the
+        // worker's encoder takes would fail each of its segment encodes.
+        if (!$snapshot->profile->encodesFrame($tier->width, $tier->height)) {
+            throw new TranscodeStartupUnavailableException();
+        }
         // The source's own identity, not the stored video hash: a disc title keeps its video while a
         // changed disc revision must not reuse what an earlier revision produced.
         return EncodePresentationIdentity::derive(

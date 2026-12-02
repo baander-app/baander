@@ -37,7 +37,7 @@ provide that runtime. Creation, start and readiness compare the execution
 container's devices, groups and GPU requests with the admitted recipe. The
 containers still carry no CPU or memory limits.
 
-At worker start, media control runs a test encode with the accelerator's HEVC encoder on the configured device, at 640x360, the smallest tier the ladder encodes. When `VIDEO_ENCODER` names the same accelerator's H.264 encoder, such as `h264_vaapi`, media control tests and uses that one instead. If the test encode fails, media control stops instead of encoding in software, and the worker deployment does not become ready.
+At worker start, media control runs a test encode with the accelerator's HEVC encoder on the configured device, at 640x360, the smallest tier the ladder encodes. When `VIDEO_ENCODER` names the same accelerator's H.264 encoder, such as `h264_vaapi`, media control tests and uses that one instead. If the test encode fails, media control stops instead of encoding in software, and the worker deployment does not become ready. Once it passes, media control measures the encoder's largest frame with one-frame trial encodes, which decide the tiers above 4K the deployment offers; [Tiers above 4K](video-transcoding.md#tiers-above-4k) describes the measurement.
 
 Its `worker_media_failure` log line then carries `"reason": "hardware_encoder_unavailable"` with the encoder, the device and the last lines of FFmpeg's output. Without a hardware encoder, the worker qualifies the software encoder that `VIDEO_ENCODER` names when it is `libx264`, `libx265` or `libsvtav1`, and `libx265` otherwise. `VIDEO_ENCODER` alone never selects a hardware encoder.
 

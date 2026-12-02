@@ -93,6 +93,23 @@ final class EncodePresentationAdapterTest extends TestCase
         ));
     }
 
+    public function testAFrameLargerThanTheWorkersEncoderTakesIsRefusedBeforeAdmission(): void
+    {
+        $video = $this->video();
+        $snapshots = new WorkerEncoderCapabilitiesSnapshotStore($this->snapshotPath);
+        $snapshots->publish(EncoderProfile::fromEncoderName('hevc_nvenc')->withMaxFrame(8192, 4320), 1.0, 'worker');
+        $start = static fn(string $tier): CreateTranscodeSessionCommand => new CreateTranscodeSessionCommand(
+            Uuid::generate(),
+            $video->getId(),
+            QualityTier::fromString($tier),
+            AudioProfile::streamingStereo(),
+        );
+
+        self::assertSame('encode', $this->adapter($video, $snapshots)->select($start('8K'))->mode);
+        $this->expectException(TranscodeStartupUnavailableException::class);
+        $this->adapter($video, $snapshots)->select($start('10K'));
+    }
+
     public function testMissingScanMetadataRejectsUnverifiablePresentation(): void
     {
         $video = Video::create('/media/source.mkv', 'source-hash');

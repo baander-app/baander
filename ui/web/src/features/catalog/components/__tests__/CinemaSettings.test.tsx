@@ -142,6 +142,30 @@ describe('CinemaSettings quality', () => {
     expect(screen.getByRole('option', { name: '2160p / 4K' })).toBeVisible()
   })
 
+  it('names every tier by the label the server sends and keeps the destination limit above 4K', () => {
+    useVideoPresentation.getState().publish({
+      qualityLimits: { maxWidth: 7680, maxHeight: 4320 },
+      pendingQuality: '8K'
+    })
+    render(
+      <CinemaSettings
+        information={{
+          ...information,
+          qualityChoices: [
+            ...information.qualityChoices,
+            { id: '8K', label: '4320p / 8K', width: 7680, height: 4320 },
+            { id: '12K', label: '6912p / 12K', width: 12288, height: 6912 }
+          ]
+        }}
+        local
+      />
+    )
+    expect(screen.getByText(/Changing quality to/)).toHaveTextContent('Changing quality to 4320p / 8K')
+    openQuality()
+    expect(screen.getByRole('option', { name: '4320p / 8K' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: '6912p / 12K' })).toBeNull()
+  })
+
   it('explains unavailable manual choices for sources with unknown dimensions', () => {
     render(
       <CinemaSettings information={{ ...information, qualityChoices: [] }} local />

@@ -15,6 +15,13 @@ use JsonSerializable;
  */
 final readonly class EncoderProfile implements JsonSerializable
 {
+    /** The frame assumed of every encoder, 4096x2304: it holds the 4K tier and DCI 4K. */
+    public const array COMMON_FRAME = [4096, 2304];
+
+    /**
+     * @param array{int, int}|null $maxFrame the largest frame, as width and height, a hardware encoder
+     *        encoded at worker start; null where it was not measured
+     */
     public function __construct(
         public HardwareAccelerator $accelerator,
         public string $encoder,
@@ -22,6 +29,7 @@ final readonly class EncoderProfile implements JsonSerializable
         public string $hwaccelMethod,
         public string $hwaccelDevice,
         public string $hwaccelOutputFormat,
+        public ?array $maxFrame = null,
     ) {
     }
 
@@ -59,6 +67,37 @@ final readonly class EncoderProfile implements JsonSerializable
             hwaccelDevice: $devicePath ?: $accel->defaultDevicePath(),
             hwaccelOutputFormat: $accel->hwaccelOutputFormat(),
         );
+    }
+
+    /**
+     * Whether the encoder takes a frame this large. libx265 takes every frame of the ladder: x265 4.0
+     * encodes 12288x6912 at HEVC level 7. libx264 stops at 8192x4352, the frame of H.264's top level
+     * 6.2. A hardware encoder takes the largest frame it encoded at worker start, whose limit varies
+     * with the device generation. SVT-AV1 marks frames of 8K and more experimental and needs over 4 GB
+     * for one 6K frame, so it keeps the common frame, as does a hardware encoder never measured.
+     */
+    public function encodesFrame(int $width, int $height): bool
+    {
+        [$maxWidth, $maxHeight] = match (true) {
+            $this->encoder === 'libx265' => [PHP_INT_MAX, PHP_INT_MAX],
+            $this->encoder === 'libx264' => [8192, 4352],
+            $this->isHardware() => $this->maxFrame ?? self::COMMON_FRAME,
+            default => self::COMMON_FRAME,
+        };
+
+        return $width <= $maxWidth && $height <= $maxHeight;
+    }
+
+    /** The profile with the largest frame its encoder encoded. */
+    public function withMaxFrame(int $width, int $height): self
+    {
+        return clone($this, ['maxFrame' => [$width, $height]]);
+    }
+
+    /** Whether a worker takes the frame: within its last observed encoder's limit, or the common frame before it has reported one. */
+    public static function workerEncodes(?self $profile, int $width, int $height): bool
+    {
+        return $profile?->encodesFrame($width, $height) ?? ($width <= self::COMMON_FRAME[0] && $height <= self::COMMON_FRAME[1]);
     }
 
     /**
@@ -110,18 +149,11 @@ final readonly class EncoderProfile implements JsonSerializable
     {
         $decoder = $this->accelerator->decoderForCodec($sourceCodec);
 
-        return new self(
-            accelerator: $this->accelerator,
-            encoder: $this->encoder,
-            decoder: $decoder,
-            hwaccelMethod: $this->hwaccelMethod,
-            hwaccelDevice: $this->hwaccelDevice,
-            hwaccelOutputFormat: $this->hwaccelOutputFormat,
-        );
+        return clone($this, ['decoder' => $decoder]);
     }
 
     /**
-     * @return array{accelerator: string, encoder: string, decoder: string, hwaccelMethod: string, hwaccelDevice: string, hwaccelOutputFormat: string}
+     * @return array{accelerator: string, encoder: string, decoder: string, hwaccelMethod: string, hwaccelDevice: string, hwaccelOutputFormat: string, maxFrame: array{int, int}|null}
      */
     public function jsonSerialize(): array
     {
@@ -132,13 +164,14 @@ final readonly class EncoderProfile implements JsonSerializable
             'hwaccelMethod' => $this->hwaccelMethod,
             'hwaccelDevice' => $this->hwaccelDevice,
             'hwaccelOutputFormat' => $this->hwaccelOutputFormat,
+            'maxFrame' => $this->maxFrame,
         ];
     }
 
     /**
      * Reconstruct from serialized array (JSON payload or cached state).
      *
-     * @param array{accelerator?: string, encoder?: string, decoder?: string, hwaccelMethod?: string, hwaccelDevice?: string, hwaccelOutputFormat?: string} $data
+     * @param array{accelerator?: string, encoder?: string, decoder?: string, hwaccelMethod?: string, hwaccelDevice?: string, hwaccelOutputFormat?: string, maxFrame?: mixed} $data
      */
     public static function fromArray(array $data): self
     {
@@ -149,7 +182,21 @@ final readonly class EncoderProfile implements JsonSerializable
             hwaccelMethod: (string) ($data['hwaccelMethod'] ?? ''),
             hwaccelDevice: (string) ($data['hwaccelDevice'] ?? ''),
             hwaccelOutputFormat: (string) ($data['hwaccelOutputFormat'] ?? ''),
+            maxFrame: self::frame($data['maxFrame'] ?? null),
         );
+    }
+
+    /**
+     * A serialized frame: a list of a positive width and height, or null for any other value.
+     *
+     * @return array{int, int}|null
+     */
+    public static function frame(mixed $value): ?array
+    {
+        return is_array($value) && array_is_list($value) && count($value) === 2
+            && is_int($value[0]) && is_int($value[1]) && $value[0] > 0 && $value[1] > 0
+            ? [$value[0], $value[1]]
+            : null;
     }
 
     public function equals(self $other): bool

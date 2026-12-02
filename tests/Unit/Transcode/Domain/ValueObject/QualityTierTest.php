@@ -33,16 +33,7 @@ class QualityTierTest extends TestCase
 
     public function testAllTiersUseHvc1Codec(): void
     {
-        $tiers = [
-            QualityTier::p360(),
-            QualityTier::p480(),
-            QualityTier::p720(),
-            QualityTier::p1080(),
-            QualityTier::p1440(),
-            QualityTier::p4K(),
-        ];
-
-        foreach ($tiers as $tier) {
+        foreach (QualityTier::ladder() as $tier) {
             $this->assertSame('hvc1', $tier->codec, "Tier {$tier->name} should use hvc1 codec");
             $this->assertNotEmpty($tier->rfc6381Codec, "Tier {$tier->name} should have an RFC 6381 codec string");
             $this->assertGreaterThan($tier->videoBitrate, $tier->maxBitrate, "Tier {$tier->name} maxBitrate should exceed videoBitrate");
@@ -57,14 +48,75 @@ class QualityTierTest extends TestCase
         $this->assertEquals(QualityTier::p1080(), QualityTier::fromString('1080p'));
         $this->assertEquals(QualityTier::p4K(), QualityTier::fromString('4K'));
         $this->assertEquals(QualityTier::p4K(), QualityTier::fromString('2160p'));
+        $this->assertSame('8K', QualityTier::fromString('8k')->name);
+        $this->assertSame('8K', QualityTier::fromString('4320p')->name);
+        $this->assertSame('12K', QualityTier::fromString('6912P')->name);
+    }
+
+    public function testEveryNameReadsBackItsLadderTier(): void
+    {
+        self::assertSame(QualityTier::NAMES, array_map(static fn(QualityTier $tier): string => $tier->name, QualityTier::ladder()));
+        foreach (QualityTier::ladder() as $index => $tier) {
+            $heightName = sprintf('%dp', $tier->height);
+            self::assertEquals($tier, QualityTier::fromString($tier->name));
+            self::assertEquals($tier, QualityTier::fromString($heightName));
+            if ($index > 0) {
+                self::assertGreaterThan(QualityTier::ladder()[$index - 1]->height, $tier->height, 'the ladder runs shortest frame first');
+            }
+        }
+    }
+
+    /** @param array{int, int, int} $bitrates */
+    #[DataProvider('tiersAbove4K')]
+    public function testTiersAbove4KAre16By9FramesWithTheirDeclaredHevcLevel(
+        string $name,
+        int $width,
+        int $height,
+        array $bitrates,
+        string $rfc6381Codec,
+        string $label,
+    ): void {
+        $tier = QualityTier::fromString($name);
+
+        self::assertSame([$name, $width, $height], [$tier->name, $tier->width, $tier->height]);
+        self::assertSame($width * 9, $height * 16);
+        self::assertSame($bitrates, [$tier->videoBitrate, $tier->maxBitrate, $tier->bufferSize]);
+        self::assertSame(['hvc1', $rfc6381Codec], [$tier->codec, $tier->rfc6381Codec]);
+        self::assertSame($label, $tier->label());
+    }
+
+    /** @return iterable<string, array{string, int, int, array{int, int, int}, string, string}> */
+    public static function tiersAbove4K(): iterable
+    {
+        yield '6K at level 6.2' => ['6K', 6144, 3456, [40_000_000, 60_000_000, 80_000_000], 'hvc1.1.6.L186.B0', '3456p / 6K'];
+        yield '8K at level 6.2' => ['8K', 7680, 4320, [56_000_000, 84_000_000, 112_000_000], 'hvc1.1.6.L186.B0', '4320p / 8K'];
+        yield '10K at level 6.3' => ['10K', 10240, 5760, [88_000_000, 132_000_000, 176_000_000], 'hvc1.1.6.L189.B0', '5760p / 10K'];
+        yield '12K at level 7' => ['12K', 12288, 6912, [114_000_000, 171_000_000, 228_000_000], 'hvc1.1.6.L210.B0', '6912p / 12K'];
+    }
+
+    public function testTiersAbove4KScale4KsRateByThePixelCountToTheThreeQuarterPower(): void
+    {
+        $fourK = QualityTier::p4K();
+        $above = array_filter(QualityTier::ladder(), static fn(QualityTier $tier): bool => $tier->height > $fourK->height);
+        self::assertNotEmpty($above);
+        foreach ($above as $tier) {
+            $rate = $fourK->videoBitrate * (($tier->width * $tier->height) / ($fourK->width * $fourK->height)) ** 0.75;
+            self::assertSame((int) round($rate / 2_000_000) * 2_000_000, $tier->videoBitrate, $tier->name);
+        }
+    }
+
+    public function testATierNamedByItsHeightIsLabelledByIt(): void
+    {
+        self::assertSame('1080p', QualityTier::p1080()->label());
+        self::assertSame('2160p / 4K', QualityTier::p4K()->label());
     }
 
     public function testFromStringWithInvalidTierThrowsException(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Unknown quality tier: "8k"');
+        $this->expectExceptionMessage('Unknown quality tier: "16K"');
 
-        QualityTier::fromString('8k');
+        QualityTier::fromString('16K');
     }
 
     public function testEquals(): void
@@ -121,7 +173,10 @@ class QualityTierTest extends TestCase
         yield 'full HD frame matches the 1080p tier' => [1920, 1080, '1080p', 1920, 1080, [5_000_000, 7_500_000, 10_000_000]];
         yield 'scope frame takes the next taller tier' => [1920, 800, '1080p', 1920, 800, [3_704_000, 5_556_000, 7_407_000]];
         yield 'frame below the smallest tier' => [320, 240, '360p', 320, 240, [267_000, 400_000, 533_000]];
-        yield 'frame above 4K scales up from 4K' => [7680, 4320, '4K', 7680, 4320, [80_000_000, 120_000_000, 160_000_000]];
+        yield '5K frame takes the 6K tier' => [5120, 2880, '6K', 5120, 2880, [27_778_000, 41_667_000, 55_556_000]];
+        yield '8K frame matches the 8K tier' => [7680, 4320, '8K', 7680, 4320, [56_000_000, 84_000_000, 112_000_000]];
+        yield '12K frame matches the 12K tier' => [12288, 6912, '12K', 12288, 6912, [114_000_000, 171_000_000, 228_000_000]];
+        yield 'frame above 12K scales up from 12K' => [15360, 8640, '12K', 15360, 8640, [178_125_000, 267_188_000, 356_250_000]];
         yield 'odd frame rounds down to even' => [721, 481, '480p', 720, 480, [1_180_000, 1_770_000, 2_361_000]];
     }
 
@@ -151,44 +206,38 @@ class QualityTierTest extends TestCase
         $this->assertArrayHasKey('rfc6381Codec', $serialized);
     }
 
-    public function testPerTierRfc6381CodecStringsAreDistinct(): void
+    public function testPerTierRfc6381CodecStrings(): void
     {
-        $tiers = [
-            'p360'  => QualityTier::p360(),
-            'p480'  => QualityTier::p480(),
-            'p720'  => QualityTier::p720(),
-            'p1080' => QualityTier::p1080(),
-            'p1440' => QualityTier::p1440(),
-            'p4K'   => QualityTier::p4K(),
-        ];
+        $ladder = QualityTier::ladder();
+        $codecs = array_combine(QualityTier::NAMES, array_map(static fn(QualityTier $tier): string => $tier->rfc6381Codec, $ladder));
 
-        // Verify expected codec strings for each tier
-        $this->assertSame('hvc1.1.6.L93.B0', $tiers['p360']->rfc6381Codec);
-        $this->assertSame('hvc1.1.6.L93.B0', $tiers['p480']->rfc6381Codec);
-        $this->assertSame('hvc1.1.6.L93.B0', $tiers['p720']->rfc6381Codec);
-        $this->assertSame('hvc1.1.6.L120.B0', $tiers['p1080']->rfc6381Codec);
-        $this->assertSame('hvc1.1.6.L150.B0', $tiers['p1440']->rfc6381Codec);
-        $this->assertSame('hvc1.1.6.L186.B0', $tiers['p4K']->rfc6381Codec);
+        self::assertSame(
+            [
+                '360p' => 'hvc1.1.6.L93.B0',
+                '480p' => 'hvc1.1.6.L93.B0',
+                '720p' => 'hvc1.1.6.L93.B0',
+                '1080p' => 'hvc1.1.6.L120.B0',
+                '1440p' => 'hvc1.1.6.L150.B0',
+                '4K' => 'hvc1.1.6.L186.B0',
+                '6K' => 'hvc1.1.6.L186.B0',
+                '8K' => 'hvc1.1.6.L186.B0',
+                '10K' => 'hvc1.1.6.L189.B0',
+                '12K' => 'hvc1.1.6.L210.B0',
+            ],
+            $codecs,
+        );
     }
 
-    public function testRfc6381CodecIncreasesWithResolution(): void
+    public function testRfc6381CodecLevelNeverFallsAsTheFrameGrows(): void
     {
-        // Higher tiers should have >= Level of lower tiers.
-        // Extract the numeric level (e.g. L93 → 93) for correct numeric comparison,
-        // since lexicographic comparison fails for L93 vs L120.
-        $extractLevel = static fn(string $codec): int => (int) preg_replace('/.*L(\d+).*/', '$1', $codec);
+        // The numeric level (L93 → 93), since L93 sorts after L120 as text.
+        $levels = array_map(
+            static fn(QualityTier $tier): int => (int) preg_replace('/.*L(\d+).*/', '$1', $tier->rfc6381Codec),
+            QualityTier::ladder(),
+        );
+        $sorted = $levels;
+        sort($sorted);
 
-        $this->assertLessThan(
-            $extractLevel(QualityTier::p1080()->rfc6381Codec),
-            $extractLevel(QualityTier::p720()->rfc6381Codec),
-        );
-        $this->assertLessThan(
-            $extractLevel(QualityTier::p1440()->rfc6381Codec),
-            $extractLevel(QualityTier::p1080()->rfc6381Codec),
-        );
-        $this->assertLessThan(
-            $extractLevel(QualityTier::p4K()->rfc6381Codec),
-            $extractLevel(QualityTier::p1440()->rfc6381Codec),
-        );
+        self::assertSame($sorted, $levels);
     }
 }

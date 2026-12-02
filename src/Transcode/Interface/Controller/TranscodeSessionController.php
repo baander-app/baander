@@ -16,6 +16,7 @@ use App\Transcode\Application\Command\PauseTranscodeSessionCommand;
 use App\Transcode\Application\Command\ResumeTranscodeSessionCommand;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
 use App\Transcode\Application\Command\UpdateTranscodeSessionCommand;
+use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Application\Port\PlaybackPortInterface;
 use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
@@ -77,7 +78,7 @@ final class TranscodeSessionController
                         ),
                         'qualityTier' => new OA\Schema(
                             type: 'string',
-                            enum: ['360p', '480p', '720p', '1080p', '1440p', '4K'],
+                            enum: RequestedQuality::TIERS,
                         ),
                         'audioProfile' => new OA\Schema(
                             type: 'string',
@@ -125,9 +126,9 @@ final class TranscodeSessionController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error',
+                description: 'Validation error, or a quality tier the source does not fit or the quality policy does not qualify (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` the tier); the lowest tier serves a source shorter than every tier',
                 content: new OA\MediaType\Json(
-                    schema: new OA\Schema(ref: ValidationError::class),
+                    schema: new OA\Schema(oneOf: [new OA\Schema(ref: ValidationError::class), new OA\Schema(ref: ApiError::class)]),
                 ),
             ),
             new OA\Response(
@@ -156,6 +157,7 @@ final class TranscodeSessionController
         $video = $this->publicView->videoId(PublicId::fromString($payload->videoId))
             ?? throw new NotFoundHttpException('Video not found.');
         $this->playback->assertAccess($video);
+        $this->playback->assertTierAvailable($video, $payload->qualityTier);
 
         $envelope = $this->commandBus->dispatch(new CreateTranscodeSessionCommand(
             userId: Uuid::fromString($user->getId()),

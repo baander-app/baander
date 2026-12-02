@@ -48,6 +48,18 @@ final class WorkerEncoderCapabilitiesSnapshotStoreTest extends TestCase
         self::assertGreaterThanOrEqual(time() - 5, $snapshot->observedAt);
     }
 
+    public function testAMeasuredFrameRoundTripsAndAMalformedOneIsUnavailable(): void
+    {
+        $store = new WorkerEncoderCapabilitiesSnapshotStore($this->path);
+        $store->publish(EncoderProfile::fromEncoderName('hevc_vaapi', '/dev/dri/renderD128')->withMaxFrame(7680, 4320), 1.0, 'worker-baander');
+        self::assertSame([7680, 4320], $store->read()?->profile->maxFrame);
+
+        $published = json_decode((string) file_get_contents($this->path), true, flags: JSON_THROW_ON_ERROR);
+        $published['profile']['maxFrame'] = [7680, 0];
+        file_put_contents($this->path, json_encode($published, JSON_THROW_ON_ERROR));
+        self::assertNull($store->read());
+    }
+
     public function testHistoricalObservationRemainsEvidenceWithoutClaimingLiveness(): void
     {
         $store = new WorkerEncoderCapabilitiesSnapshotStore($this->path);

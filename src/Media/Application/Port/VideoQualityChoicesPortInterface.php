@@ -14,6 +14,9 @@ interface VideoQualityChoicesPortInterface
      */
     public function choices(?int $sourceWidth, ?int $sourceHeight): array;
 
-    /** Whether the quality policy admits encoding a source of this frame at its own size. */
+    /**
+     * Whether a source of this frame can be encoded at its own size: the quality policy admits it, and
+     * the worker's encoder takes the frame.
+     */
     public function encodesSource(int $sourceWidth, int $sourceHeight): bool;
 }

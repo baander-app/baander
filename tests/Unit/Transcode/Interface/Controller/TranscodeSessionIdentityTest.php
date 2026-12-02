@@ -11,6 +11,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Transcode\PublicViewStub;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\Command\UpdateTranscodePositionCommand;
+use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Application\Port\PlaybackPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Query\TranscodeSessionQueryPort;
@@ -114,6 +115,7 @@ final class TranscodeSessionIdentityTest extends TestCase
         $this->expectNoCalls($sessions, TranscodeSessionPortInterface::class);
         $playback = $this->createMock(PlaybackPortInterface::class);
         $playback->expects(self::once())->method('assertAccess')->with($video);
+        $playback->expects(self::once())->method('assertTierAvailable')->with($video, '720p');
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::once())->method('dispatch')->willReturnCallback(
             static function (CreateTranscodeSessionCommand $command) use ($owner, $video, $session, $requestId): Envelope {
@@ -133,6 +135,23 @@ final class TranscodeSessionIdentityTest extends TestCase
         $body = json_decode((string) $response->getContent(), true);
         self::assertIsArray($body);
         self::assertSame($session->getPublicId()->toString(), $body['publicId']);
+    }
+
+    public function testATierTheSourceCannotTakeIsRefusedBeforeDispatch(): void
+    {
+        $owner = Uuid::generate();
+        $videoModel = Video::create('/video.mp4', 'hash');
+        $security = $this->createStub(Security::class);
+        $security->method('getUser')->willReturn(new SecurityUser($owner->toString(), 'viewer@baander.app', ''));
+        $playback = $this->createMock(PlaybackPortInterface::class);
+        $playback->expects(self::once())->method('assertTierAvailable')->with($videoModel->getId(), '12K')
+            ->willThrowException(RequestedQualityUnavailableException::for('12K'));
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::never())->method('dispatch');
+        $controller = new TranscodeSessionController($security, $bus, $this->createStub(TranscodeSessionPortInterface::class), $playback, new PublicViewStub($videoModel->getId()));
+
+        $this->expectException(RequestedQualityUnavailableException::class);
+        $controller->create(new CreateTranscodeSessionRequest(videoId: $videoModel->getPublicId()->toString(), qualityTier: '12K', requestId: Uuid::generate()->toString()));
     }
 
     #[DataProvider('seekResults')]

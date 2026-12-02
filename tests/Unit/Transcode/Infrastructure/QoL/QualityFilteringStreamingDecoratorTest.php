@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\QoL;
 
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
+use App\QoL\Domain\Port\QualityLadderPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\MediaTrack;
@@ -15,6 +16,8 @@ use Psr\Log\NullLogger;
 
 final class QualityFilteringStreamingDecoratorTest extends TestCase
 {
+    private const array THROUGH_4K = ['360p', '480p', '720p', '1080p', '1440p', '4K'];
+
     private const HLS = "#EXTM3U\n"
         . "#EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720\n"
         . "/api/stream/abc/media.m3u8?tier=720p\n"
@@ -60,7 +63,7 @@ final class QualityFilteringStreamingDecoratorTest extends TestCase
         );
         $allowedTiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $allowedTiers->method('allowedTierNames')->willReturn(['720p']);
-        $decorator = new QualityFilteringStreamingDecorator($inner, $allowedTiers, new NullLogger());
+        $decorator = new QualityFilteringStreamingDecorator($inner, $allowedTiers, $this->ladder(self::THROUGH_4K), new NullLogger());
 
         $manifest = $decorator->getDashManifest(Uuid::generate(), [['jobId' => (new PublicId())->toString(), 'generation' => 3]], 2000000000);
 
@@ -80,7 +83,7 @@ final class QualityFilteringStreamingDecoratorTest extends TestCase
         $inner->method('getDashManifest')->willReturn($dash);
         $tiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $tiers->method('allowedTierNames')->willReturn([]);
-        $decorator = new QualityFilteringStreamingDecorator($inner, $tiers, new NullLogger());
+        $decorator = new QualityFilteringStreamingDecorator($inner, $tiers, $this->ladder(self::THROUGH_4K), new NullLogger());
         $renditions = [['jobId' => (new PublicId())->toString(), 'generation' => 3]];
         $video = Uuid::generate();
 
@@ -115,13 +118,34 @@ final class QualityFilteringStreamingDecoratorTest extends TestCase
         self::assertSame('subtitles', $decorator->getSubtitleManifest($jobId, 'en', 3, 2000000000));
     }
 
+    public function testAWorkerWhoseEncoderStopsBelowTheLadderTopStillAllowsEveryTierItEncodes(): void
+    {
+        $hls = self::HLS . "#EXT-X-STREAM-INF:BANDWIDTH=1\n/api/stream/abc/media.m3u8?tier=copy\n";
+        $inner = $this->createStub(TranscodeStreamingPortInterface::class);
+        $inner->method('getMasterManifest')->willReturn($hls);
+        $allowedTiers = $this->createStub(AllowedQualityTiersPortInterface::class);
+        $allowedTiers->method('allowedTierNames')->willReturn([...self::THROUGH_4K, '6K', '8K']);
+        $decorator = new QualityFilteringStreamingDecorator($inner, $allowedTiers, $this->ladder([...self::THROUGH_4K, '6K', '8K']), new NullLogger());
+
+        self::assertSame($hls, $decorator->getMasterManifest(Uuid::generate(), [['jobId' => (new PublicId())->toString(), 'generation' => 3]], 2000000000));
+    }
+
+    /** @param list<string> $names */
+    private function ladder(array $names): QualityLadderPortInterface
+    {
+        $ladder = $this->createStub(QualityLadderPortInterface::class);
+        $ladder->method('defaultTierNames')->willReturn($names);
+
+        return $ladder;
+    }
+
     private function decorator(TranscodeStreamingPortInterface $inner, bool $restricted): QualityFilteringStreamingDecorator
     {
         $allowedTiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $allowedTiers->method('allowedTierNames')->willReturn($restricted
             ? ['360p', '480p', '720p', '1080p', '1440p']
-            : ['360p', '480p', '720p', '1080p', '1440p', '4K']);
+            : self::THROUGH_4K);
 
-        return new QualityFilteringStreamingDecorator($inner, $allowedTiers, new NullLogger());
+        return new QualityFilteringStreamingDecorator($inner, $allowedTiers, $this->ladder(self::THROUGH_4K), new NullLogger());
     }
 }

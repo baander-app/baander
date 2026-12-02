@@ -13,7 +13,7 @@ use App\QoL\Domain\ValueObject\AlgorithmProfile;
 use App\QoL\Domain\ValueObject\UtilizationSample;
 use App\Shared\Domain\Model\Uuid;
 use App\QoL\Domain\Port\QualityLadderPortInterface;
-use App\Transcode\Domain\Service\QualityLadder;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\QualityLadderPort;
 use PHPUnit\Framework\TestCase;
 
@@ -73,10 +73,7 @@ class StreamGovernorTest extends TestCase
     {
         $governor = $this->createGovernor();
 
-        $allowed = $governor->getAllowedTiers();
-        $allTiers = array_map(static fn($t) => $t->name, QualityLadder::defaultTiers());
-
-        $this->assertSame(array_values($allTiers), $allowed);
+        $this->assertSame($this->qualityLadderPort()->defaultTierNames(), $governor->getAllowedTiers());
     }
 
     public function testAllocateStreamTracksActiveStreams(): void
@@ -272,7 +269,7 @@ class StreamGovernorTest extends TestCase
 
     private function qualityLadderPort(): QualityLadderPortInterface
     {
-        return new QualityLadderPort();
+        return new QualityLadderPort(new WorkerEncoderCapabilitiesSnapshotStore(sys_get_temp_dir() . '/baander-unreported-worker/worker-encoder-capabilities.json'));
     }
 
     /**

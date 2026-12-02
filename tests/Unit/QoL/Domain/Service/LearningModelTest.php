@@ -166,6 +166,14 @@ class LearningModelTest extends TestCase
         $this->assertEqualsWithDelta($originalPredict, $restored->predict(1080, 5_000_000, false), 0.001);
     }
 
+    public function testATierTallerThanEveryTrainedSampleExtrapolatesTheFittedCost(): void
+    {
+        $model = $this->trainModelWithKnownRelationship(hardwareAccelerated: false);
+
+        // 12K: 5 + 20 * (6912 / 2160) + 40 * (114M / 20M) = 5 + 64 + 228
+        $this->assertEqualsWithDelta(297.0, $model->predict(6912, 114_000_000, false), 0.001);
+    }
+
     /**
      * Train both encode kinds with known linear relationships so predict() outputs are deterministic.
      * Formula: cpu = 5 + 20*(height/2160) + 40*(bitrate/20M), 10 lower for hardware encodes.

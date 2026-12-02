@@ -82,17 +82,30 @@ final class HardwareCapabilitiesProberTest extends TestCase
 
     public function testRemoteStartupQualifiesTheConfiguredHardwareEncoderOnItsDevice(): void
     {
+        $submitted = [];
         $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::once())->method('submit')->with(self::callback(static function (array $argv): bool {
-            return in_array('hevc_vaapi', $argv, true) && in_array('vaapi=vaapi_0:/dev/dri/renderD129', $argv, true)
-                && in_array('format=nv12,hwupload', $argv, true) && !in_array('libx265', $argv, true)
-                // Hardware encoders refuse frames below their minimum size; RDNA4 HEVC needs 384 pixels across.
-                && in_array('nullsrc=s=640x360:d=0.1', $argv, true);
-        }), 30)->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
+        $client->expects(self::exactly(6))->method('submit')->willReturnCallback(static function (array $argv, float $timeout) use (&$submitted): NativeExecutionHandle {
+            $submitted[] = [$argv, $timeout];
+
+            return new NativeExecutionHandle(str_repeat('a', 64), 1);
+        });
         $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
         $client->method('release')->willReturn(true);
         ProcessExecutor::configureNativeExecution($client);
         $profile = $this->configuredProber('vaapi', '/dev/dri/renderD129')->probeForWorker();
+
+        [$validation, $timeout] = $submitted[0];
+        self::assertSame(30.0, $timeout);
+        self::assertTrue(in_array('hevc_vaapi', $validation, true) && in_array('vaapi=vaapi_0:/dev/dri/renderD129', $validation, true)
+            && in_array('format=nv12,hwupload', $validation, true) && !in_array('libx265', $validation, true)
+            // Hardware encoders refuse frames below their minimum size; RDNA4 HEVC needs 384 pixels across.
+            && in_array('nullsrc=s=640x360:d=0.1', $validation, true));
+        foreach (array_slice($submitted, 1) as [$trial, $timeout]) {
+            self::assertSame(10.0, $timeout);
+            self::assertContains('vaapi=vaapi_0:/dev/dri/renderD129', $trial, 'a trial encodes on the configured device');
+            self::assertSame('1', $trial[array_search('-frames:v', $trial, true) + 1]);
+        }
+        self::assertSame([12288, 6912], $profile->maxFrame);
 
         self::assertSame(HardwareAccelerator::Vaapi, $profile->accelerator);
         self::assertSame('hevc_vaapi', $profile->encoder);
@@ -103,7 +116,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
     public function testConfiguredH264EncoderSettingSelectsTheAcceleratorsH264Encoder(): void
     {
         $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::once())->method('submit')->with(self::callback(static fn (array $argv): bool => in_array('h264_vaapi', $argv, true)), 30)
+        $client->expects(self::atLeastOnce())->method('submit')->with(self::callback(static fn (array $argv): bool => in_array('h264_vaapi', $argv, true)))
             ->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
         $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
         $client->method('release')->willReturn(true);
@@ -115,8 +128,8 @@ final class HardwareCapabilitiesProberTest extends TestCase
     public function testConfiguredNvencOpensNoDevice(): void
     {
         $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::once())->method('submit')->with(self::callback(static fn (array $argv): bool => in_array('hevc_nvenc', $argv, true)
-            && !in_array('-init_hw_device', $argv, true)), 30)->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
+        $client->expects(self::atLeastOnce())->method('submit')->with(self::callback(static fn (array $argv): bool => in_array('hevc_nvenc', $argv, true)
+            && !in_array('-init_hw_device', $argv, true)))->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
         $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
         $client->method('release')->willReturn(true);
         ProcessExecutor::configureNativeExecution($client);
@@ -182,6 +195,8 @@ final class HardwareCapabilitiesProberTest extends TestCase
             execResults: [
                 // validateEncoder: hwaccel + nullsrc test encode
                 new ExecResult('', 0),
+                // the first trial frame is refused
+                new ExecResult('', 1),
             ],
         );
         $prober->probeForWorker();
@@ -190,6 +205,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->assertSame(HardwareAccelerator::Nvenc, $profile->accelerator);
         $this->assertSame('hevc_nvenc', $profile->encoder);
         $this->assertTrue($profile->isHardware());
+        $this->assertSame(EncoderProfile::COMMON_FRAME, $profile->maxFrame);
     }
 
     public function testExplicitHardwareEncoderFallsBackOnValidationFailure(): void
@@ -219,6 +235,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
             execResults: [
                 // validateEncoder for VAAPI (needs init_hw_device + hwupload)
                 new ExecResult('', 0),
+                new ExecResult('', 1),
             ],
         );
         $prober->probeForWorker();
@@ -373,7 +390,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $prober->probeForWorker(); // Should not re-probe
         $secondProfile = $prober->getProfile();
 
-        $this->assertSame(3, $execCallCount); // hwaccels + encoders + validate
+        $this->assertSame(8, $execCallCount); // hwaccels + encoders + validate + five trial frames
         $this->assertTrue($firstProfile->equals($secondProfile));
     }
 
@@ -452,6 +469,67 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->assertStringContainsString('hevc_nvenc', $capturedCmd);
     }
 
+    public function testAHardwareEncoderMeasuresItsLargestFrameAscendingUntilTheFirstRefusal(): void
+    {
+        $trials = [];
+        $prober = TestableHardwareCapabilitiesProber::createWithCallback(
+            logger: $this->logger,
+            preferredEncoder: 'hevc_vaapi',
+            hwAccelDevice: '/dev/dri/renderD128',
+            callback: static function (string $cmd) use (&$trials): ExecResult {
+                if (!str_contains($cmd, '-frames:v 1')) {
+                    return new ExecResult('', 0);
+                }
+                preg_match('/nullsrc=s=(\d+x\d+)/', $cmd, $frame);
+                $trials[] = $frame[1];
+
+                return new ExecResult('', $frame[1] === '10240x5760' ? 1 : 0);
+            },
+        );
+
+        $profile = $prober->probeForWorker();
+
+        self::assertSame(['6144x3456', '7680x4320', '8192x4320', '10240x5760'], $trials, 'no frame above the first refusal is tried');
+        self::assertSame([8192, 4320], $profile->maxFrame);
+        self::assertSame([10, 10, 10, 10], $prober->timeouts(trialsOnly: true));
+    }
+
+    public function testATrialThatTimesOutCountsAsARefusal(): void
+    {
+        $prober = TestableHardwareCapabilitiesProber::createWithCallback(
+            logger: $this->logger,
+            preferredEncoder: 'hevc_nvenc',
+            callback: static fn (string $cmd): ExecResult => new ExecResult('', str_contains($cmd, 's=7680x4320') ? -1 : 0),
+        );
+
+        self::assertSame([6144, 3456], $prober->probeForWorker()->maxFrame);
+    }
+
+    public function testAProbeCommandStillRunningAtItsTimeoutIsKilledAndFails(): void
+    {
+        $prober = new class(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(LoggerInterface::class)) extends HardwareCapabilitiesProber {
+            /** @param list<string> $command */
+            public function exitCodeOf(array $command, int $timeoutSeconds): int
+            {
+                $this->exec($command, $timeoutSeconds);
+
+                return $this->lastExitCode;
+            }
+        };
+        $started = hrtime(true);
+
+        self::assertSame(-1, $prober->exitCodeOf(['sleep', '5'], 1));
+        self::assertLessThan(4.0, (hrtime(true) - $started) / 1e9);
+        self::assertSame(0, $prober->exitCodeOf(['true'], 1));
+    }
+
+    public function testSoftwareEncodersKeepTheirKnownLimitsWithoutTrials(): void
+    {
+        $prober = TestableHardwareCapabilitiesProber::create(logger: $this->logger, preferredEncoder: 'libx264');
+
+        self::assertNull($prober->probeForWorker()->maxFrame);
+    }
+
     private function configuredProber(string $accelerator, ?string $device, string $preferredEncoder = ''): HardwareCapabilitiesProber
     {
         $profile = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12, hardware: new HardwareEncoder($accelerator, $device));
@@ -516,6 +594,17 @@ class TestableHardwareCapabilitiesProber extends HardwareCapabilitiesProber
     /** @var \Closure(string): ExecResult|null */
     private ?\Closure $callback = null;
 
+    /** @var list<array{string, int}> each command run and its timeout */
+    private array $runs = [];
+
+    /** @return list<int> */
+    public function timeouts(bool $trialsOnly = false): array
+    {
+        $runs = array_filter($this->runs, static fn (array $run): bool => !$trialsOnly || str_contains($run[0], '-frames:v 1'));
+
+        return array_values(array_map(static fn (array $run): int => $run[1], $runs));
+    }
+
     /**
      * @param list<ExecResult> $execResults
      */
@@ -548,9 +637,10 @@ class TestableHardwareCapabilitiesProber extends HardwareCapabilitiesProber
         return $instance;
     }
 
-    protected function exec(array $command): string
+    protected function exec(array $command, int $timeoutSeconds = 30): string
     {
         $cmd = implode(' ', $command);
+        $this->runs[] = [$cmd, $timeoutSeconds];
         if ($this->callback !== null) {
             $result = ($this->callback)($cmd);
             $this->lastExitCode = $result->exitCode;

@@ -843,10 +843,11 @@ describes the API and runtime contract.
 The manual video quality `source`, which delivers the source at its own frame size
 by the first path the destination plays: the original file, then a copy, then an
 encode at the source's coded size and sample aspect ratio. The encode takes its
-bitrates from the smallest tier at least as tall as the source, or 4K for a taller
-source, scaled by pixel count, and that tier's qualification admits it. The source
-quality never scales down to a smaller destination, and the quality menu offers it
-only where the latest delivery decision found it playable.
+bitrates from its reference tier, scaled by pixel count: the smallest tier at least as
+tall as the source, or 12K, the tallest tier, for a taller source. That tier's
+qualification admits the encode when the worker's encoder takes the source frame. The
+source quality never scales down to a smaller destination, and the quality menu offers
+it only where the latest delivery decision found it playable.
 *Avoid: original quality, which reads as the original file only.*
 
 ### Published presentation

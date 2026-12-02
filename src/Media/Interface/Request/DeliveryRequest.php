@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Media\Interface\Request;
 
+use App\Transcode\Application\DTO\RequestedQuality;
 use OpenApi\Spec as OA;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -117,7 +118,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             description: 'A manual quality: `source` delivers the source\'s own frame, a tier name an encode at that tier; null is Auto.',
             type: 'string',
             nullable: true,
-            enum: ['source', '360p', '480p', '720p', '1080p', '1440p', '4K', null],
+            enum: [...RequestedQuality::CHOICES, null],
             default: null,
         ),
     ],

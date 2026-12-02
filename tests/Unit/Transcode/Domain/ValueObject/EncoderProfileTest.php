@@ -6,10 +6,55 @@ namespace App\Tests\Unit\Transcode\Domain\ValueObject;
 
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
+use App\Transcode\Domain\ValueObject\QualityTier;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class EncoderProfileTest extends TestCase
 {
+    /**
+     * @param list<string> $tiers
+     * @param array{int, int}|null $measured
+     */
+    #[DataProvider('encoderFrames')]
+    public function testAnEncoderTakesTheLadderTiersWithinItsFrameLimit(string $encoder, array $tiers, ?array $measured = null): void
+    {
+        $profile = EncoderProfile::fromEncoderName($encoder);
+        if ($measured !== null) {
+            $profile = $profile->withMaxFrame(...$measured);
+        }
+        $encodable = array_values(array_filter(QualityTier::ladder(), static fn(QualityTier $tier): bool => $profile->encodesFrame($tier->width, $tier->height)));
+
+        self::assertSame($tiers, array_map(static fn(QualityTier $tier): string => $tier->name, $encodable));
+    }
+
+    /** @return iterable<string, array{0: string, 1: list<string>, 2?: array{int, int}}> */
+    public static function encoderFrames(): iterable
+    {
+        $through4K = ['360p', '480p', '720p', '1080p', '1440p', '4K'];
+        yield 'libx265 takes every tier' => ['libx265', [...$through4K, '6K', '8K', '10K', '12K']];
+        yield 'libx264 stops at H.264 level 6.2' => ['libx264', [...$through4K, '6K', '8K']];
+        yield 'NVENC HEVC measured at DCI 8K' => ['hevc_nvenc', [...$through4K, '6K', '8K'], [8192, 4320]];
+        yield 'NVENC HEVC never measured keeps the common frame' => ['hevc_nvenc', $through4K];
+        yield 'VAAPI measured at 8K' => ['hevc_vaapi', [...$through4K, '6K', '8K'], [7680, 4320]];
+        yield 'VAAPI measured at 12K' => ['hevc_vaapi', [...$through4K, '6K', '8K', '10K', '12K'], [12288, 6912]];
+        yield 'NVENC H.264 keeps the common frame' => ['h264_nvenc', $through4K];
+        yield 'SVT-AV1 keeps the common frame' => ['libsvtav1', $through4K];
+        yield 'VAAPI keeps the common frame' => ['hevc_vaapi', $through4K];
+        yield 'Quick Sync keeps the common frame' => ['hevc_qsv', $through4K];
+        yield 'AMF keeps the common frame' => ['hevc_amf', $through4K];
+        yield 'VideoToolbox keeps the common frame' => ['hevc_videotoolbox', $through4K];
+    }
+
+    public function testAWorkerThatHasNotReportedKeepsTheCommonFrame(): void
+    {
+        self::assertTrue(EncoderProfile::workerEncodes(null, 4096, 2160));
+        self::assertFalse(EncoderProfile::workerEncodes(null, 6144, 3456));
+        self::assertTrue(EncoderProfile::workerEncodes(EncoderProfile::software(), 6144, 3456));
+        self::assertFalse(EncoderProfile::fromEncoderName('hevc_nvenc')->withMaxFrame(8192, 4320)->encodesFrame(8640, 3600), 'a frame wider than NVENC took');
+        self::assertFalse(EncoderProfile::software('libsvtav1')->withMaxFrame(12288, 6912)->encodesFrame(6144, 3456), 'a software encoder keeps its known limit');
+    }
+
     public function testSoftwareProfileDefaults(): void
     {
         $profile = EncoderProfile::software();

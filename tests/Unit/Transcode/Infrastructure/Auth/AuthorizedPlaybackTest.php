@@ -15,6 +15,7 @@ use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Application\DTO\HeldTranscodeSession;
 use App\Transcode\Application\DTO\PlaybackEndReason;
+use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\EncodePresentationPort;
@@ -23,6 +24,7 @@ use App\Transcode\Application\Port\TranscodeSessionSharePort;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
+use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -472,6 +474,49 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'cancelled job' => [[360 => $row('cancelled', 'cancelled', 'cancelled'), 720 => $row('cancelled', 'cancelled', 'cancelled')], PlaybackEndReason::Cancelled];
         yield 'cancelled session of a finished presentation' => [[360 => $row('completed', 'cancelled', 'cancelled')], PlaybackEndReason::Cancelled];
         yield 'finished presentation that gave way to another start' => [[360 => $row('completed', 'cancelled', 'complete')], PlaybackEndReason::Expired];
+    }
+
+    #[DataProvider('namedTiers')]
+    public function testATierNamedAtCreationMustFitTheSourceAndBeQualified(int $width, int $height, string $tier, bool $available, bool $qualified = true): void
+    {
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
+        $videoId = new Uuid();
+        $connection->insert('videos', ['id' => $videoId->toString(), 'height' => $height, 'width' => $width]);
+        $tiers = $this->createStub(AllowedQualityTiersPortInterface::class);
+        $tiers->method('qualifiedTierNames')->willReturn($qualified ? QualityTier::NAMES : ['360p', '480p', '720p']);
+        $playback = new AuthorizedPlayback(
+            $this->createStub(Security::class),
+            $connection,
+            $this->createStub(MessageBusInterface::class),
+            new MockClock(),
+            $tiers,
+            $this->freeSessionShare(),
+            $this->presentations(),
+            $this->createStub(MediaExecutionPolicyInterface::class),
+        );
+        if (!$available) {
+            $this->expectException(RequestedQualityUnavailableException::class);
+        }
+        try {
+            $playback->assertTierAvailable($videoId, $tier);
+            self::assertTrue($available);
+        } catch (RequestedQualityUnavailableException $refusal) {
+            self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => QualityTier::fromString($tier)->name], $refusal->details);
+            throw $refusal;
+        } finally {
+            $connection->close();
+        }
+    }
+
+    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: bool, 4?: bool}> */
+    public static function namedTiers(): iterable
+    {
+        yield '12K of a 1080p source upscales' => [1920, 1080, '12K', false];
+        yield '1080p of a 1080p source' => [1920, 1080, '1080p', true];
+        yield '360p of a 300-line source, as on Auto' => [400, 300, '360p', true];
+        yield '480p of a 300-line source upscales' => [400, 300, '480p', false];
+        yield 'unqualified tier of a large enough source' => [3840, 2160, '1080p', false, false];
     }
 
     private function presentations(): EncodePresentationPort

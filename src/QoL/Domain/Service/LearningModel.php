@@ -27,6 +27,15 @@ final class LearningModel
 
     private const int FEATURES = 3;
 
+    /**
+     * Feature scales that keep the normal equation well conditioned. Least-squares predictions do not
+     * depend on them, so a taller tier extrapolates without a change here; they stay fixed because
+     * persisted coefficients were fitted under them.
+     */
+    private const float HEIGHT_SCALE = 2160.0;
+
+    private const float BITRATE_SCALE = 20_000_000.0;
+
     /** @var list<UtilizationSample> */
     private array $samples = [];
 
@@ -242,7 +251,7 @@ final class LearningModel
     /** @return list<float> */
     private static function features(int $sourceHeight, int $targetBitrate): array
     {
-        return [1.0, $sourceHeight / 2160.0, $targetBitrate / 20_000_000.0];
+        return [1.0, $sourceHeight / self::HEIGHT_SCALE, $targetBitrate / self::BITRATE_SCALE];
     }
 
     /** @return 'software'|'hardware' */

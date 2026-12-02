@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import type { VideoPlaybackInformationResourceQualityChoicesItemId } from '@/shared/api-client/gen/endpoints'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 
 export interface VideoChapter {
@@ -16,7 +17,7 @@ export interface VideoAudioTrack {
   isDefault: boolean
 }
 export interface VideoQualityChoice {
-  id: 'source' | '360p' | '480p' | '720p' | '1080p' | '1440p' | '4K'
+  id: VideoPlaybackInformationResourceQualityChoicesItemId
   label: string
   width: number
   height: number

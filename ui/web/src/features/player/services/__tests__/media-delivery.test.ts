@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DeliveryResource } from '@/shared/api-client/gen/endpoints'
+import { DeliveryRequestQualityTier, type DeliveryResource } from '@/shared/api-client/gen/endpoints'
 import translations from '@/shared/i18n/locales/en/translation.json'
 import {
   detectDestinationCapabilities,
@@ -12,7 +12,8 @@ const { deliver, supportsHls } = vi.hoisted(() => ({
   supportsHls: vi.fn(() => false)
 }))
 
-vi.mock('@/shared/api-client/gen/endpoints', () => ({
+vi.mock('@/shared/api-client/gen/endpoints', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>()),
   postStreamDelivery: deliver
 }))
 vi.mock('hls.js', () => ({ default: { isSupported: supportsHls } }))
@@ -168,7 +169,7 @@ describe('media delivery negotiation', () => {
     )
   })
 
-  it.each(['360p', '480p', '720p', '1080p', '1440p', '4K'] as const)(
+  it.each(Object.values(DeliveryRequestQualityTier).filter((tier) => tier !== 'source'))(
     'forwards the requested %s resolution to delivery negotiation',
     async (qualityTier) => {
       deliver.mockResolvedValue({ kind: 'encoded', requestId, selection })

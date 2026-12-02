@@ -109,18 +109,13 @@ final class VideoProcessingRules
     }
 
     /**
-     * Map an encoder name to the RFC 6381 codec string used in HLS/DASH manifests.
+     * Map an encoder name to the RFC 6381 codec string used in HLS/DASH manifests. An HEVC encode
+     * declares the level of the frame's reference tier.
      */
     public static function codecRfc6381(string $encoder, int $height = 1080): string
     {
         return match ($encoder) {
-            'libx265', 'hevc_nvenc', 'hevc_vaapi', 'hevc_videotoolbox', 'hevc_qsv', 'hevc_amf' => match (true) {
-                $height <= 480 => 'hvc1.1.6.L93.B0',
-                $height <= 720 => 'hvc1.1.6.L120.B0',
-                $height <= 1080 => 'hvc1.1.6.L150.B0',
-                $height <= 2160 => 'hvc1.1.6.L186.B0',
-                default => 'hvc1.1.6.L186.B0',
-            },
+            'libx265', 'hevc_nvenc', 'hevc_vaapi', 'hevc_videotoolbox', 'hevc_qsv', 'hevc_amf' => QualityTier::reference($height)->rfc6381Codec,
             'libx264', 'h264_nvenc', 'h264_vaapi', 'h264_videotoolbox', 'h264_qsv', 'h264_amf' => 'avc1.64001f',
             'libsvtav1' => 'av01.0.05M.08',
             default => 'hvc1.1.6.L93.B0',

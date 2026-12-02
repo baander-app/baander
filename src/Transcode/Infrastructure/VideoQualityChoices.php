@@ -8,12 +8,15 @@ use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Domain\Service\QualityLadder;
+use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 
 final readonly class VideoQualityChoices implements VideoQualityChoicesPortInterface
 {
     public function __construct(
         private AllowedQualityTiersPortInterface $qualityPolicy,
+        private WorkerEncoderCapabilitiesSnapshotStore $snapshots,
     ) {
     }
 
@@ -38,7 +41,7 @@ final readonly class VideoQualityChoices implements VideoQualityChoicesPortInter
             }
             $choices[] = [
                 'id' => $tier->name,
-                'label' => $tier->name === '4K' ? '2160p / 4K' : $tier->name,
+                'label' => $tier->label(),
                 'width' => $tier->width,
                 'height' => $tier->height,
             ];
@@ -49,8 +52,13 @@ final readonly class VideoQualityChoices implements VideoQualityChoicesPortInter
 
     public function encodesSource(int $sourceWidth, int $sourceHeight): bool
     {
-        return self::framed($sourceWidth, $sourceHeight)
-            && in_array(QualityTier::source($sourceWidth, $sourceHeight)->qualifyingTier()->name, $this->qualityPolicy->qualifiedTierNames(), true);
+        if (!self::framed($sourceWidth, $sourceHeight)) {
+            return false;
+        }
+        $frame = QualityTier::source($sourceWidth, $sourceHeight);
+
+        return in_array($frame->qualifyingTier()->name, $this->qualityPolicy->qualifiedTierNames(), true)
+            && EncoderProfile::workerEncodes($this->snapshots->read()?->profile, $frame->width, $frame->height);
     }
 
     private static function framed(int $width, int $height): bool

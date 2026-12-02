@@ -16,6 +16,7 @@ use App\QoL\Infrastructure\Swoole\LearningDataPersister;
 use App\QoL\Infrastructure\Swoole\MidStreamMonitor;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\QoL\InMemoryAlgorithmProfileStore;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
 use App\Transcode\Infrastructure\Transcode\QualityLadderPort;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -35,7 +36,7 @@ final class MidStreamMonitorTest extends TestCase
         for ($i = 0; $i < LearningModel::MIN_SAMPLES; $i++) {
             $model->addSample(new UtilizationSample(10.0, 30.0, 1080, 'h264', false, 5_000_000, '1080p', 1));
         }
-        $this->governor = new StreamGovernor($model, new QualityLadderPort(), new InMemoryAlgorithmProfileStore());
+        $this->governor = new StreamGovernor($model, new QualityLadderPort(new WorkerEncoderCapabilitiesSnapshotStore(sys_get_temp_dir() . '/baander-unreported-worker/worker-encoder-capabilities.json')), new InMemoryAlgorithmProfileStore());
         $this->governor->activate();
         $fingerprint = $this->createStub(EncoderProfileFingerprintPortInterface::class);
         $fingerprint->method('getName')->willReturn('none/libx265');

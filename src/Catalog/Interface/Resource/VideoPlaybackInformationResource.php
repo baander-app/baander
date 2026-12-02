@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\Interface\Resource;
 
 use App\Shared\Interface\Resource\AbstractResource;
+use App\Transcode\Application\DTO\RequestedQuality;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
@@ -15,7 +16,7 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(
                 properties: [
-                    'id' => new OA\Schema(type: 'string', enum: ['source', '360p', '480p', '720p', '1080p', '1440p', '4K']),
+                    'id' => new OA\Schema(type: 'string', enum: RequestedQuality::CHOICES),
                     'label' => new OA\Schema(type: 'string'),
                     'width' => new OA\Schema(type: 'integer'),
                     'height' => new OA\Schema(type: 'integer'),
