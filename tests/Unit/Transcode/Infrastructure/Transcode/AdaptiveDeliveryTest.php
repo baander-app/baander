@@ -11,6 +11,7 @@ use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Support\PublishedPresentationFixture;
+use App\Tests\Unit\Transcode\AcceptingTranscodeStartup;
 use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
@@ -58,6 +59,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 final class AdaptiveDeliveryTest extends TestCase
 {
+    use AcceptingTranscodeStartup;
     use FreeTranscodeSessionShare;
 
     private string $root;
@@ -151,6 +153,7 @@ final class AdaptiveDeliveryTest extends TestCase
             $presentations,
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(VideoQualityChoicesPortInterface::class),
+            $this->acceptingStartup($this->connection),
         );
         $jobs = $this->createMock(TranscodeJobRepositoryInterface::class);
         $jobs->expects(self::never())->method('findActiveByVideo');

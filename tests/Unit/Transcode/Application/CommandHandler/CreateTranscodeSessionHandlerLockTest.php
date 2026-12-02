@@ -24,6 +24,7 @@ use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionSharePort;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AacImplementation;
@@ -90,7 +91,7 @@ final class CreateTranscodeSessionHandlerLockTest extends TestCase
             self::assertFalse($this->insideTransaction, 'Waiting cannot hold the producer transaction.');
             $this->sleeps[] = $seconds;
         });
-        $this->handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $this->jobs, $this->sessions, $storage, $this->ownership, $transaction, $sleeper, $presentations, $this->settings(), $this->freeSessionShare($this->share));
+        $this->handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $this->jobs, $this->sessions, $storage, $this->ownership, $transaction, new TranscodeStartupWait($this->ownership, $sleeper), $presentations, $this->settings(), $this->freeSessionShare($this->share));
     }
 
     private function snapshot(string $outcome): TranscodeRuntimeSnapshot

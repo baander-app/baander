@@ -21,6 +21,7 @@ use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
 use App\Transcode\Application\Port\PlaybackPortInterface;
 use App\Transcode\Application\Service\TranscodeSessionShare;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\QualityTier;
@@ -54,6 +55,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         private EncodePresentationPort $presentations,
         private MediaExecutionPolicyInterface $executionPolicy,
         private VideoQualityChoicesPortInterface $qualityChoices,
+        private TranscodeStartupWait $startupWait,
         private DeploymentProfile $deploymentProfile = new DeploymentProfile(),
     ) {}
 
@@ -248,12 +250,13 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             selectedSubtitleKey: $selectedSubtitleKey,
             subtitleOffsetMs: $subtitleOffsetMs,
             selectedSubtitleRevision: $selectedSubtitleRevision,
+            awaitAcceptance: false,
         ), $tiers);
         // Every tier selects its presentation, after the policy check the handler makes first, before the
         // first tier makes room: a start refused for its library confinement or its probe ends no session.
         $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
         $commands = array_map(fn (CreateTranscodeSessionCommand $command): CreateTranscodeSessionCommand => $command->withPresentation($this->presentations->select($command)), $commands);
-        $jobIds = [];
+        $sessions = [];
         $created = [];
         foreach ($commands as $command) {
             try {
@@ -272,8 +275,11 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             if (!array_any($held, static fn (Uuid $id): bool => $id->equals($session->getId()))) {
                 $created[] = $session->getId();
             }
-            $jobIds[] = $session->getJobId()->toString();
+            $sessions[] = $session;
         }
+        // Every tier is admitted before any is awaited, so workers accept them in parallel.
+        $this->startupWait->await($sessions, $requestId);
+        $jobIds = array_map(static fn (TranscodeSession $session): string => $session->getJobId()->toString(), $sessions);
         return $this->sessionsForJobs($videoId, $requestId, $jobIds, true);
     }
 

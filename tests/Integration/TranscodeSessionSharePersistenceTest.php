@@ -45,6 +45,7 @@ use App\Transcode\Application\Service\DiscMenuSessions;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Application\Service\TranscodeSessionControl;
 use App\Transcode\Application\Service\TranscodeSessionShare;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
@@ -439,6 +440,63 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
         self::assertSame(6, $this->held($connection, $user));
     }
 
+    /** A player whose start answer did not arrive signs the start again, as the same client request. */
+    public function testAStartRepeatedForItsPlaybackHandsBackItsSessionsAndTakesNoMoreOfTheShare(): void
+    {
+        $connection = $this->isolate();
+        $user = Uuid::generate();
+        $stack = $this->stack($user, 8);
+        $film = $this->video(1080);
+        $request = Uuid::generate()->toString();
+
+        $first = $stack['playback']->start($film, $request);
+        $again = $stack['playback']->start($film, $request);
+
+        self::assertCount(3, $first);
+        self::assertEquals($first, $again);
+        self::assertSame(3, (int) $connection->fetchOne('SELECT count(*) FROM transcode_sessions WHERE video_id = ?', [$film->toString()]));
+        self::assertSame(3, $this->held($connection, $user));
+    }
+
+    /**
+     * One tier finds a worker and the other none before the deadline: the start answers that it is
+     * unavailable, keeps the accepted tier for its client and leaves nothing pending. The client's
+     * next start, once a slot is free, gets the kept session back and starts the other tier anew.
+     */
+    public function testAStartWhoseTierNoWorkerAcceptedKeepsTheAcceptedTierForItsNextAttempt(): void
+    {
+        $connection = $this->isolate();
+        $user = Uuid::generate();
+        $stack = $this->stack($user, 2);
+        $other = $this->seed($stack, Uuid::generate(), $this->video(), 'other-viewer', '720p', '5 seconds');
+        $film = $this->video(1080);
+        $request = Uuid::generate()->toString();
+        $tiers = static fn (): array => $connection->fetchAllKeyValue(
+            'SELECT j.quality_tier_name, s.id || \':\' || s.state || \':\' || r.outcome || \':\' || j.reference_count FROM transcode_jobs j'
+            . ' JOIN transcode_runtime_state r ON r.job_id = j.id JOIN transcode_sessions s ON s.id = r.session_id WHERE j.video_id = ? ORDER BY j.quality_tier_name',
+            [$film->toString()],
+        );
+
+        try {
+            $stack['playback']->start($film, $request);
+            self::fail('A tier no worker accepted fails the start.');
+        } catch (TranscodeStartupUnavailableException) {
+        }
+        $first = $tiers();
+        [$kept] = explode(':', $first['360p']);
+        self::assertStringEndsWith(':pending:accepted:1', $first['360p']);
+        self::assertStringEndsWith(':failed:refused:0', $first['720p'], 'The tier no worker accepted is refused and releases its job.');
+
+        $connection->executeStatement("UPDATE transcode_runtime_state SET outcome = 'cancelled' WHERE session_id = ?", [$other->toString()]);
+        $again = $stack['playback']->start($film, $request);
+
+        self::assertCount(2, $again);
+        $second = $tiers();
+        self::assertSame($kept, explode(':', $second['360p'])[0], 'The accepted tier is handed back.');
+        self::assertStringEndsWith(':pending:accepted:1', $second['720p']);
+        self::assertSame(2, $this->held($connection, $user));
+    }
+
     public function testASessionStartedThroughTheSessionEndpointCountsLikeASignedStart(): void
     {
         $connection = $this->isolate();
@@ -482,7 +540,7 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
         $user = Uuid::generate();
         $raced = false;
         $stack = null;
-        // While the first tier waits for its worker, another start of the same user fills the share.
+        // Once the first tier is admitted, another start of the same user fills the share before the second.
         $stack = $this->stack($user, 8, function () use (&$raced, &$stack, $user): void {
             if ($raced) {
                 return;
@@ -955,11 +1013,11 @@ PHP;
      * while fewer executions than the slots of the video kind run: the video slots, or under remux the
      * shared copy slots.
      *
-     * @param (\Closure(): void)|null $whileWaiting runs each time a start waits for its worker
+     * @param (\Closure(): void)|null $afterAdmission runs each time a start has admitted one of its tiers
      * @param EncodePresentationPort|null $presentations selects each tier's presentation, the same one for every tier by default
      * @return array{connection: Connection, runtime: TranscodeRuntimeState, playback: AuthorizedPlayback, controller: TranscodeSessionController, copy: CopyPresentationService, share: TranscodeSessionShare, profile: DeploymentProfile}
      */
-    private function stack(Uuid $user, int $slots, ?\Closure $whileWaiting = null, bool $remux = false, ?EncodePresentationPort $presentations = null, int $sessionsPerUser = 6): array
+    private function stack(Uuid $user, int $slots, ?\Closure $afterAdmission = null, bool $remux = false, ?EncodePresentationPort $presentations = null, int $sessionsPerUser = 6): array
     {
         $connection = $this->manager->getConnection();
         $transaction = self::transaction($connection);
@@ -972,8 +1030,7 @@ PHP;
         $sessions = new TranscodeSessionService($repository, new TranscodeSessionControl($repository, $runtime, $jobs, $transaction));
         $worker = new MediaWorkerIdentity('baander.app:workers', str_repeat('c', 32), 'media', 1);
         $sleeper = $this->createStub(SleeperInterface::class);
-        $sleeper->method('sleep')->willReturnCallback(static function () use ($connection, $runtime, $worker, $slots, $whileWaiting): void {
-            $whileWaiting?->__invoke();
+        $sleeper->method('sleep')->willReturnCallback(static function () use ($connection, $runtime, $worker, $slots): void {
             if ((int) $connection->fetchOne("SELECT count(*) FROM transcode_runtime_state WHERE outcome IN ('accepted', 'ready')") >= $slots) {
                 return;
             }
@@ -989,14 +1046,21 @@ PHP;
         }
         $profile = $remux ? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: $slots) : new DeploymentProfile(videoEncoderSlots: $slots);
         $share = self::share($connection, $runtime, $profile, $sessionsPerUser);
-        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $sleeper, $presentations, self::settings($sessionsPerUser), $share);
-        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([CreateTranscodeSessionCommand::class => [$handler]]))]);
+        $startup = new TranscodeStartupWait($runtime, $sleeper);
+        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $startup, $presentations, self::settings($sessionsPerUser), $share);
+        $admit = static function (CreateTranscodeSessionCommand $command) use ($handler, $afterAdmission): TranscodeSession {
+            $session = $handler($command);
+            $afterAdmission?->__invoke();
+
+            return $session;
+        };
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([CreateTranscodeSessionCommand::class => [$admit]]))]);
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn(new SecurityUser($user->toString(), 'viewer@baander.app', '', ['ROLE_ADMIN']));
         $security->method('isGranted')->willReturn(true);
         $tiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $tiers->method('qualifiedTierNames')->willReturn(['360p', '480p', '720p', '1080p', '1440p', '4K']);
-        $playback = new AuthorizedPlayback($security, $connection, $bus, new NativeClock(), $tiers, $share, $presentations, new MediaExecutionPolicy($profile), $this->createStub(VideoQualityChoicesPortInterface::class), $profile);
+        $playback = new AuthorizedPlayback($security, $connection, $bus, new NativeClock(), $tiers, $share, $presentations, new MediaExecutionPolicy($profile), $this->createStub(VideoQualityChoicesPortInterface::class), $startup, $profile);
         $publicView = $this->createStub(TranscodePublicViewInterface::class);
         $publicView->method('videoId')->willReturnCallback(static function (PublicId $video) use ($connection): ?Uuid {
             $id = $connection->fetchOne('SELECT id FROM videos WHERE public_id = ?', [$video->toString()]);

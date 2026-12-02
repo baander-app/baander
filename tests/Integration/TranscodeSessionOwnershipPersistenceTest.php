@@ -37,6 +37,7 @@ use App\Transcode\Application\Service\StaleTranscodeSessionExpiry;
 use App\Transcode\Application\Service\TranscodePlaybackControl;
 use App\Transcode\Application\Service\TranscodeSessionControl;
 use App\Transcode\Application\Service\TranscodeSessionShare;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Model\TranscodeSession;
@@ -178,6 +179,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(VideoQualityChoicesPortInterface::class),
+            new TranscodeStartupWait($runtime, $this->createStub(SleeperInterface::class)),
         );
         foreach ($expected as $request => $sessions) {
             self::assertSame($sessions, array_map(static fn (PublicId $id): string => $id->toString(), $playback->findSessions($video, $request, [PublicId::fromString(array_key_first($sessions))])));
@@ -325,6 +327,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(VideoQualityChoicesPortInterface::class),
+            new TranscodeStartupWait($runtime, $this->createStub(SleeperInterface::class)),
         );
         $playback->touchSessions([$ids['paused'][2]]);
         self::assertTrue((bool) $connection->fetchOne("SELECT updated_at > clock_timestamp() - interval '1 minute' FROM transcode_sessions WHERE id = ?", [$ids['paused'][1]->toString()]));
@@ -470,6 +473,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(VideoQualityChoicesPortInterface::class),
+            new TranscodeStartupWait($runtime, $this->createStub(SleeperInterface::class)),
         );
         self::assertSame([], $playback->findSessions($video, 'held-client', [$job->getPublicId()]));
         self::assertSame(PlaybackEndReason::Expired, $playback->endReason($video, 'held-client', [$job->getPublicId()]));
@@ -569,6 +573,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             new DeploymentProfile(),
             new NativeClock(),
         );
+        $startup = new TranscodeStartupWait($runtime, $sleeper);
         $handler = new CreateTranscodeSessionHandler(
             new MediaExecutionPolicy(new DeploymentProfile()),
             $jobService,
@@ -576,7 +581,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $storage,
             $runtime,
             $transaction,
-            $sleeper,
+            $startup,
             $presentations,
             $settings,
             $share,
@@ -612,6 +617,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $presentations,
             new MediaExecutionPolicy(new DeploymentProfile()),
             $this->createStub(VideoQualityChoicesPortInterface::class),
+            $startup,
         );
         $endPresentation = function (PublicId $session) use (
             $connection,

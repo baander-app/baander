@@ -7,12 +7,11 @@ namespace App\Transcode\Application\CommandHandler;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Application\Service\TranscodeSessionShare;
-use App\Shared\Application\Port\SleeperInterface;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
-use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
@@ -27,8 +26,6 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 final readonly class CreateTranscodeSessionHandler
 {
-    private const int STARTUP_POLLS = 50;
-
     public function __construct(
         private MediaExecutionPolicy $executionPolicy,
         private TranscodeJobPortInterface $jobPort,
@@ -36,7 +33,7 @@ final readonly class CreateTranscodeSessionHandler
         private TranscodeStoragePortInterface $storagePort,
         private TranscodeExecutionOwnershipPort $ownership,
         private TransactionPortInterface $transaction,
-        private SleeperInterface $sleeper,
+        private TranscodeStartupWait $startupWait,
         private EncodePresentationPort $presentations,
         private SystemSettingsPortInterface $settings,
         private TranscodeSessionShare $share,
@@ -84,25 +81,10 @@ final readonly class CreateTranscodeSessionHandler
         });
 
         // The transaction is committed before a worker can accept the execution.
-        for ($poll = 0; $poll < self::STARTUP_POLLS; $poll++) {
-            $runtime = $this->ownership->find($session->getJobId());
-            if ($runtime !== null && $runtime->sessionId->equals($session->getId())) {
-                if ($runtime->outcome === 'complete' || ($runtime->ownershipLive && in_array($runtime->outcome, ['accepted', 'ready'], true))) {
-                    return $session;
-                }
-                if (in_array($runtime->outcome, ['refused', 'failed', 'cancelled'], true)) {
-                    throw new TranscodeStartupUnavailableException();
-                }
-            }
-            $this->sleeper->sleep(0.1);
+        if ($command->awaitAcceptance) {
+            $this->startupWait->await([$session], $command->requestId);
         }
-        $expired = $this->ownership->expireAdmission($session->getJobId(), $session->getId(), $runtime->requestId ?? $command->requestId);
-        if (!$expired) {
-            $runtime = $this->ownership->find($session->getJobId());
-            if ($runtime !== null && $runtime->sessionId->equals($session->getId()) && ($runtime->outcome === 'complete' || ($runtime->ownershipLive && in_array($runtime->outcome, ['accepted', 'ready'], true)))) {
-                return $session;
-            }
-        }
-        throw new TranscodeStartupUnavailableException();
+
+        return $session;
     }
 }

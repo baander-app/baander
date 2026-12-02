@@ -20,6 +20,7 @@ use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\Repository\TranscodeJobRepositoryInterface;
@@ -124,7 +125,7 @@ final class OwnedTranscodeJobTest extends TestCase
         $transaction->method('run')->willReturnCallback(static fn(callable $operation): mixed => $operation());
         $presentations = $this->createStub(EncodePresentationPort::class);
         $presentations->method('select')->willReturn(new PresentationSelection('encode', 'source-hash', 0, 1, 'mp4', 'encoder-config'));
-        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $jobs, $sessions, $storage, $ownership, $transaction, $this->createStub(SleeperInterface::class), $presentations, $this->settings(), $this->freeSessionShare());
+        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $jobs, $sessions, $storage, $ownership, $transaction, new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class)), $presentations, $this->settings(), $this->freeSessionShare());
         $video = Uuid::generate();
         $alice = Uuid::generate();
         $bob = Uuid::generate();

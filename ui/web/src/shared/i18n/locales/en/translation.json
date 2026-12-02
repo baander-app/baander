@@ -152,8 +152,11 @@
     "nowPlaying": "Now playing",
     "sessionLimit_one": "This account already holds the {{count}} video session the server allows, and it is in use. Stop playback on another device and try again.",
     "sessionLimit_other": "This account already holds the {{count}} video sessions the server allows, and they are in use. Stop playback on another device and try again.",
+    "qualityUnavailable": "The chosen quality is not available for this video, so it plays in Auto quality.",
+    "startUnavailable": "The server could not start this video. Try again in a moment.",
     "compatibility": {
       "unknown": "This item cannot play on this device with the server’s current playback settings.",
+      "requested_quality_unavailable": "The chosen quality is not available for this video.",
       "destination_media_unsupported": "This device does not report support for a playable media format.",
       "browser_rejected_source": "This browser could not play the available media. No other compatible version is available with the server’s current playback settings.",
       "source_stream_metadata_unavailable": "Playback needs stream information that is missing. Scan this item again to update it.",

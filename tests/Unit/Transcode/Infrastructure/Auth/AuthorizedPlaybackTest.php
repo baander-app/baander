@@ -7,20 +7,26 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Auth;
 use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
+use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Unit\Transcode\AcceptingTranscodeStartup;
 use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
+use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Application\DTO\HeldTranscodeSession;
+use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
 use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
+use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeSessionSharePort;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
@@ -41,6 +47,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 final class AuthorizedPlaybackTest extends TestCase
 {
+    use AcceptingTranscodeStartup;
     use FreeTranscodeSessionShare;
 
     /** @param list<int> $expectedHeights */
@@ -134,6 +141,7 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->presentations(),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->qualityChoices($qualified),
+            $this->acceptingStartup($connection),
             new DeploymentProfile(videoEncoderSlots: $videoSlots),
         );
         if (!$allowed) {
@@ -245,13 +253,59 @@ final class AuthorizedPlaybackTest extends TestCase
         ]);
         $store->method('lock')->willReturnCallback(static fn (Uuid $session): HeldTranscodeSession => new HeldTranscodeSession($session, $created->getJobId(), $videoId, $requestId, '720p', new \DateTimeImmutable(), false));
         $store->expects(self::once())->method('end')->with(self::callback(static fn (HeldTranscodeSession $session): bool => $session->sessionId->equals($created->getId())));
-        $playback = new AuthorizedPlayback($security, $connection, $bus, new MockClock(), $this->qualityTiers(), $this->freeSessionShare($store), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
+        $playback = new AuthorizedPlayback($security, $connection, $bus, new MockClock(), $this->qualityTiers(), $this->freeSessionShare($store), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $this->acceptingStartup($connection));
 
         try {
             $playback->start($videoId, $requestId);
             self::fail('The third tier was refused.');
         } catch (HandlerFailedException $failure) {
             self::assertInstanceOf(TranscodeSessionLimitException::class, HandlerFailure::cause($failure));
+        } finally {
+            $connection->close();
+        }
+    }
+
+    public function testEveryTierIsAdmittedBeforeAnyIsAwaited(): void
+    {
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
+        $connection->executeStatement('CREATE TABLE transcode_jobs (id TEXT PRIMARY KEY, public_id TEXT, owner_user_id TEXT, video_id TEXT, height INTEGER, status TEXT, request_id TEXT)');
+        $connection->executeStatement("CREATE TABLE transcode_sessions (id TEXT PRIMARY KEY, public_id TEXT, user_id TEXT, video_id TEXT, job_id TEXT, updated_at TEXT, state TEXT NOT NULL DEFAULT 'active')");
+        $connection->executeStatement('CREATE TABLE transcode_runtime_state (job_id TEXT PRIMARY KEY, session_id TEXT, request_id TEXT)');
+        $userId = new Uuid();
+        $videoId = new Uuid();
+        $requestId = new Uuid()->toString();
+        $connection->insert('videos', ['id' => $videoId->toString(), 'height' => 1080, 'width' => 1920]);
+        $security = $this->createStub(Security::class);
+        $security->method('getUser')->willReturn(new SecurityUser($userId->toString(), 'test@baander.app', ''));
+        $security->method('isGranted')->willReturn(true);
+        $events = [];
+        $bus = $this->createStub(MessageBusInterface::class);
+        $bus->method('dispatch')->willReturnCallback(static function (CreateTranscodeSessionCommand $command) use ($connection, $userId, $videoId, $requestId, &$events): Envelope {
+            self::assertFalse($command->awaitAcceptance, 'The start waits for its tiers itself.');
+            $session = TranscodeSession::create($userId, new Uuid(), $videoId, AudioProfile::streamingStereo());
+            $job = $session->getJobId()->toString();
+            $connection->insert('transcode_jobs', ['id' => $job, 'public_id' => new PublicId()->toString(), 'owner_user_id' => $userId->toString(), 'video_id' => $videoId->toString(), 'height' => $command->getQualityTier()->height, 'status' => 'pending', 'request_id' => $requestId]);
+            $connection->insert('transcode_sessions', ['id' => $session->getId()->toString(), 'public_id' => $session->getPublicId()->toString(), 'user_id' => $userId->toString(), 'video_id' => $videoId->toString(), 'job_id' => $job]);
+            $connection->insert('transcode_runtime_state', ['job_id' => $job, 'session_id' => $session->getId()->toString(), 'request_id' => $requestId]);
+            $events[] = 'admit ' . $command->getQualityTier()->name;
+
+            return new Envelope($command, [new HandledStamp($session, 'test-handler')]);
+        });
+        $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $ownership->method('find')->willReturnCallback(static function (Uuid $job) use ($connection, $requestId, &$events): TranscodeRuntimeSnapshot {
+            $events[] = 'await ' . $connection->fetchOne('SELECT height FROM transcode_jobs WHERE id = ?', [$job->toString()]) . 'p';
+            $session = (string) $connection->fetchOne('SELECT session_id FROM transcode_runtime_state WHERE job_id = ?', [$job->toString()]);
+
+            return new TranscodeRuntimeSnapshot($job, Uuid::fromString($session), $requestId, new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 1, 1, 'accepted', null, null, true);
+        });
+        $startup = new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class));
+        $playback = new AuthorizedPlayback($security, $connection, $bus, new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $startup);
+
+        try {
+            self::assertCount(3, $playback->start($videoId, $requestId));
+            // Workers accept the admitted tiers in parallel, so the start waits for the slowest tier, not their sum.
+            self::assertSame(['admit 360p', 'admit 720p', 'admit 1080p', 'await 360p', 'await 720p', 'await 1080p'], $events);
         } finally {
             $connection->close();
         }
@@ -288,7 +342,7 @@ final class AuthorizedPlaybackTest extends TestCase
             'updated_at' => '2026-11-10 10:00:00.000000+00:00',
         ]);
         $clock = new MockClock(new \DateTimeImmutable('2026-11-10 12:00:00', new \DateTimeZone('UTC')));
-        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), $clock, $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
+        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), $clock, $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $this->acceptingStartup($connection));
         $signs = static fn(string $id): string => (string) $connection->fetchOne('SELECT updated_at FROM transcode_sessions WHERE id = :id', ['id' => $id]);
         try {
             $playback->touchSessions([$paused, $playing, $foreign]);
@@ -379,7 +433,7 @@ final class AuthorizedPlaybackTest extends TestCase
             'job_id' => 'copy-job',
         ]);
         $connection->insert('transcode_runtime_state', ['job_id' => 'copy-job', 'session_id' => 'copy-session', 'request_id' => $requestId]);
-        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
+        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $this->acceptingStartup($connection));
         try {
             self::assertSame([$job->toString()], array_keys($this->currentSessions($playback, $video, $requestId, $job)));
             self::assertSame($session->toString(), $this->currentSessions($playback, $video, $requestId, $job)[$job->toString()]->toString());
@@ -459,7 +513,7 @@ final class AuthorizedPlaybackTest extends TestCase
             'status' => 'failed',
             'request_id' => new Uuid()->toString(),
         ]);
-        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
+        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $this->acceptingStartup($connection));
         try {
             self::assertSame($held, array_keys($playback->findSessions($video, $requestId, $named)));
             if ($reason !== null) {
@@ -505,6 +559,7 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->presentations(),
             $this->createStub(MediaExecutionPolicyInterface::class),
             new VideoQualityChoices($tiers, self::unreportedWorker()),
+            $this->acceptingStartup(),
         );
         if ($frame === null) {
             $this->expectException(RequestedQualityUnavailableException::class);
@@ -585,7 +640,7 @@ final class AuthorizedPlaybackTest extends TestCase
         $videoId = new Uuid();
         $connection->insert('transcode_jobs', ['id' => $jobId->toString(), 'video_id' => $videoId->toString(), 'owner_user_id' => $owner->toString()]);
         $connection->insert('transcode_jobs', ['id' => $ownerlessJobId->toString(), 'video_id' => $videoId->toString(), 'owner_user_id' => null]);
-        $playback = new AuthorizedPlayback($this->createStub(Security::class), $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
+        $playback = new AuthorizedPlayback($this->createStub(Security::class), $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $this->acceptingStartup($connection));
 
         try {
             self::assertTrue($playback->findOwnedTranscodeJobVideoId($jobId, $owner)?->equals($videoId));

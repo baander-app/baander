@@ -167,6 +167,8 @@ A session's sign of life is the last playback report, playback control or stream
 
 An ended session's client sees it as expired and may start again, which counts toward the limit like any other start.
 
+A start waits up to five seconds for the media worker to accept it. The worker accepts the quality tiers of one start in parallel, so a start of three tiers waits as long as its slowest tier. If a tier is not accepted in time, for example while the worker pair restarts, the start is refused with `503` and `Retry-After: 2`. The web player then tries the start again for the same playback and gets back the sessions an earlier attempt started. After 90 seconds without a start, the start fails.
+
 A web player that leaves its stream ends the session itself: a closed tab, a reload and a move to another site send the cancellation as the page unloads. A tab that crashed, or that could not send it, is ended by the server once the browser tab has held no playback registration for a minute; a scheduled job checks every minute. A tab the browser suspends, such as on a sleeping laptop, is ended the same way, and its player starts a new session at the same position when it wakes. A client that holds no playback registration, such as one that only signed a stream URL, keeps its session until it has gone 24 hours without a sign of life. A session whose encode has finished holds no encoder, so it also stays after its tab closes, until it too has gone 24 hours without a sign of life. See [app:transcode:job:cleanup](../commands/app-transcode-job-cleanup.md).
 
 ## Disc menus

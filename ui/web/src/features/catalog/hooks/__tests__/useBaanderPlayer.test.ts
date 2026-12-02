@@ -243,10 +243,34 @@ function gone(reason: string) {
   })
 }
 
-function unavailable() {
+function unavailable(retryAfter?: string) {
   return Object.assign(new Error('Unavailable'), {
     isAxiosError: true,
-    response: { status: 503, data: {} }
+    response: { status: 503, headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter }, data: {} }
+  })
+}
+
+// A start that failed for good: the server's error, which no attempt repeats.
+function broken() {
+  return Object.assign(new Error('Request failed with status code 500'), {
+    isAxiosError: true,
+    response: { status: 500, data: {} }
+  })
+}
+
+function qualityUnavailable(qualityTier: string) {
+  return Object.assign(new Error('Request failed with status code 422'), {
+    isAxiosError: true,
+    response: {
+      status: 422,
+      data: {
+        error: {
+          message: 'The requested quality is unavailable.',
+          code: 422,
+          details: { reason: 'requested_quality_unavailable', qualityTier }
+        }
+      }
+    }
   })
 }
 
@@ -1303,6 +1327,30 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(signs).toHaveLength(1)
   })
 
+  it('signs a start again as the same playback request when its answer did not arrive', async () => {
+    let starts = 0
+    sign = (body) => {
+      if (body.refresh !== true && ++starts === 1) {
+        throw Object.assign(new Error('timeout of 15000ms exceeded'), { isAxiosError: true, code: 'ECONNABORTED' })
+      }
+      return server
+    }
+    const { rendered } = await mount()
+
+    await waitFor(() => expect(attachments()).toBe(1), { timeout: 3000 })
+    expect(rendered.result.current.state).not.toBe('error')
+    const signings = vi.mocked(AXIOS_INSTANCE.post).mock.calls.filter(([path]) => path === '/api/stream/sign')
+    const startSignings = signings.filter(([, body]) => (body as SignBody).refresh !== true)
+    expect(startSignings).toHaveLength(2)
+    expect((startSignings[1]![1] as { requestId: string }).requestId).toBe((startSignings[0]![1] as { requestId: string }).requestId)
+    // A start waits on the server for its media workers; a refresh only reads.
+    expect(startSignings.map(([, , config]) => config?.timeout)).toEqual([15_000, 15_000])
+    await waitFor(() => expect(signs.some((body) => body.refresh === true)).toBe(true), { timeout: 3000 })
+    const refresh = vi.mocked(AXIOS_INSTANCE.post).mock.calls
+      .find(([path, body]) => path === '/api/stream/sign' && (body as SignBody).refresh === true)
+    expect(refresh?.[2]?.timeout).toBe(5000)
+  })
+
   it.each([
     ['delivery negotiation', 'negotiate'],
     ['stream signing', 'sign']
@@ -1363,26 +1411,34 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(signs.filter((body) => body.refresh !== true)).toHaveLength(2)
   })
 
-  it('does not loop when the new start is unavailable', async () => {
+  it('signs an unavailable new start again for the same playback instead of restarting it again', async () => {
     const { rendered } = await mount()
+    const second: Snapshot = {
+      ...first,
+      jobId: 'job-2',
+      jobIds: ['job-2'],
+      sessionId: 'session-2',
+      renditionSet: 'job-2.1',
+      url: 'https://media.baander.app/signed/master.m3u8?set=job-2.1'
+    }
     let starts = 0
     sign = (body) => {
-      if (body.refresh === true) throw gone('expired')
-      if (++starts > 0) throw unavailable()
+      if (body.refresh === true) {
+        if (server.sessionId === 'session-1') throw gone('expired')
+        return server
+      }
+      // No media worker accepted the first two attempts of the new start.
+      if (++starts < 3) throw unavailable('1')
+      server = second
       return server
     }
 
-    await waitFor(
-      () => {
-        expect(rendered.result.current.state).toBe('error')
-      },
-      { timeout: 4000 }
-    )
-    const sent = signs.length
-    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await waitFor(() => expect(attachments()).toBe(2), { timeout: 6000 })
 
-    expect(starts).toBe(1)
-    expect(signs).toHaveLength(sent)
+    expect(starts).toBe(3)
+    expect(rendered.result.current.state).not.toBe('error')
+    // One restart: its attempts sign the same start and negotiate no new delivery.
+    expect(negotiateMediaDelivery).toHaveBeenCalledTimes(2)
   })
 
   it('begins at zero with one seek when it is prepared to play at the source end', async () => {
@@ -2118,6 +2174,135 @@ describe('useBaanderPlayer sessions and source end', () => {
       )
     }
   )
+
+  it('continues in Auto when a restart finds the chosen quality no longer offered', async () => {
+    const { rendered, state, video } = await mount({ seekable: 223.59 })
+    state.time = 70
+    server = { ...first, jobId: 'quality-job', jobIds: ['quality-job'], sessionId: 'quality-session', renditionSet: 'quality-job.1' }
+    vi.mocked(negotiateMediaDelivery).mockResolvedValueOnce({ kind: 'encoded', jobId: 'quality-job' } as never)
+    let change!: Promise<void>
+    act(() => {
+      change = rendered.result.current.presentationCommands.setQuality('480p')
+    })
+    await waitFor(() => expect(seeks()).toContain(70))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await change
+    })
+    expect(rendered.result.current.settings.quality).toBe('480p')
+    const attached = attachments()
+
+    // The 480p session expires; the restart's negotiation finds 480p no longer offered.
+    const auto: Snapshot = { ...first, jobId: 'auto-job', jobIds: ['auto-job'], sessionId: 'auto-session', renditionSet: 'auto-job.1' }
+    vi.mocked(negotiateMediaDelivery).mockResolvedValueOnce({ kind: 'incompatible', reason: 'requested_quality_unavailable' } as never)
+    sign = (body) => {
+      if (body.refresh === true && server.sessionId === 'quality-session') throw gone('expired')
+      if (body.refresh !== true) server = auto
+      return server
+    }
+
+    await waitFor(() => expect(attachments()).toBe(attached + 1), { timeout: 4000 })
+
+    expect(rendered.result.current.state).not.toBe('error')
+    expect(rendered.result.current.settings.quality).toBe('auto')
+    expect(rendered.result.current.error).toBe(
+      'The chosen quality is not available for this video, so it plays in Auto quality.'
+    )
+    expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ qualityTier: expect.anything() }),
+      expect.any(AbortSignal),
+      expect.any(Function)
+    )
+  })
+
+  it('plays Auto when delivery no longer offers the quality a change names', async () => {
+    const { rendered, state, video } = await mount({ seekable: 223.59 })
+    state.time = 70
+    server = { ...first, jobId: 'auto-job', jobIds: ['auto-job'], sessionId: 'auto-session', renditionSet: 'auto-job.1' }
+    vi.mocked(negotiateMediaDelivery)
+      .mockResolvedValueOnce({ kind: 'incompatible', reason: 'requested_quality_unavailable' } as never)
+      .mockResolvedValueOnce({ kind: 'encoded', jobId: 'auto-job' } as never)
+    const negotiated = vi.mocked(negotiateMediaDelivery).mock.calls.length
+    let change!: Promise<void>
+    act(() => {
+      change = rendered.result.current.presentationCommands.setQuality('1080p')
+    })
+    await waitFor(() => expect(seeks()).toContain(70))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await change
+    })
+
+    expect(rendered.result.current.state).not.toBe('error')
+    expect(rendered.result.current.error).toBe(
+      'The chosen quality is not available for this video, so it plays in Auto quality.'
+    )
+    expect(rendered.result.current.settings).toMatchObject({ quality: 'auto', pendingQuality: null })
+    expect(vi.mocked(negotiateMediaDelivery).mock.calls.slice(negotiated).map(([input]) => input.qualityTier))
+      .toEqual(['1080p', undefined])
+    expect(signs.some((body) => (body as { qualityTier?: string }).qualityTier === '1080p')).toBe(false)
+  })
+
+  it('stops retrying a start while its tab is fenced and runs one start after rearming', async () => {
+    sign = (body) => {
+      if (body.refresh !== true) throw unavailable('1')
+      return server
+    }
+    const { rendered } = await mount()
+    const recovery = rendered.result.current.execution.localRecovery
+    const starts = () => signs.filter((body) => body.refresh !== true).length
+    act(() => {
+      recovery.fence()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 1300))
+    const fenced = starts()
+    await new Promise((resolve) => setTimeout(resolve, 1300))
+    expect(starts()).toBe(fenced)
+
+    act(() => {
+      recovery.rearmAfterRegistration()
+      recovery.rearmAfterRegistration()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 2500))
+
+    // One start retrying once a second signs about three times in 2.5 seconds; two would sign six.
+    expect(starts() - fenced).toBeGreaterThan(0)
+    expect(starts() - fenced).toBeLessThanOrEqual(3)
+    expect(rendered.result.current.state).not.toBe('error')
+  }, 12_000)
+
+  it('plays Auto and says so when the server refuses the quality a change names', async () => {
+    const { rendered, state, video } = await mount({ seekable: 223.59 })
+    state.time = 70
+    sign = (body) => {
+      if (body.refresh !== true && (body as { qualityTier?: string }).qualityTier === '1080p') throw qualityUnavailable('1080p')
+      return server
+    }
+    server = { ...first, jobId: 'auto-job', jobIds: ['auto-job'], sessionId: 'auto-session', renditionSet: 'auto-job.1' }
+    vi.mocked(negotiateMediaDelivery).mockResolvedValueOnce({ kind: 'encoded', jobId: 'quality-job' } as never)
+    let change!: Promise<void>
+    act(() => {
+      change = rendered.result.current.presentationCommands.setQuality('1080p')
+    })
+    await waitFor(() => expect(seeks()).toContain(70))
+    await act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+      await change
+    })
+
+    expect(rendered.result.current.state).not.toBe('error')
+    expect(rendered.result.current.error).toBe(
+      'The chosen quality is not available for this video, so it plays in Auto quality.'
+    )
+    expect(rendered.result.current.settings).toMatchObject({ quality: 'auto', pendingQuality: null })
+    const starts = signs.filter((body) => body.refresh !== true) as Array<{ qualityTier?: string }>
+    expect(starts.slice(-2).map((body) => body.qualityTier)).toEqual(['1080p', undefined])
+    expect(negotiateMediaDelivery).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ qualityTier: expect.anything() }),
+      expect.any(AbortSignal),
+      expect.any(Function)
+    )
+  })
 
   it('records whether the destination plays the source quality and requests it like a tier', async () => {
     const { rendered, state, video } = await mount({ seekable: 223.59 })
@@ -2860,7 +3045,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       sign = (body) => {
         if (!failed) {
           failed = true
-          throw unavailable()
+          throw broken()
         }
         return initialSign(body)
       }
@@ -2900,7 +3085,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       async (path: string, body?: unknown) => {
         if (path === '/api/stream/sign') {
           attempts++
-          if (attempts === 1) throw unavailable()
+          if (attempts === 1) throw broken()
           if (attempts === 2) {
             return new Promise((resolve) => {
               recover = () => resolve({ data: server })
@@ -2939,7 +3124,7 @@ describe('useBaanderPlayer sessions and source end', () => {
     const { rendered, state, video } = await mount({ seekable: 223.59 })
     state.time = 70
     sign = () => {
-      throw unavailable()
+      throw broken()
     }
     await act(async () => {
       await expect(

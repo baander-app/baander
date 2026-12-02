@@ -1,4 +1,12 @@
 import { retrySubtitlePreparation } from '@/features/player/services/subtitle-preparation'
+import {
+  isRequestedQualityUnavailable,
+  isTransientPlaybackStartFailure,
+  PLAYBACK_START_TIMEOUT_MS,
+  playbackStartUnavailableMessage,
+  qualityUnavailableMessage,
+  retryPlaybackStart
+} from '@/features/player/services/playback-start'
 import type { ViewingAction } from '../services/video-viewing-reporter'
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react'
 import { isAxiosError, isCancel } from 'axios'
@@ -397,6 +405,8 @@ export function useBaanderPlayer({
     let presentationSessionId: string | null = null
     let stopping = false
     let pendingRefreshes = 0
+    // Initial refreshes in flight: each may be retrying a start, and a tab runs one start at a time.
+    let startingRefreshes = 0
     let recoveringPresentation = false
     let presentationRestore: {
       position: number
@@ -685,6 +695,15 @@ export function useBaanderPlayer({
     }
 
     const refresh = async (initial = false, presentation?: number, requestSignal = abort.signal) => {
+      if (!initial) return signPlayback(false, presentation, requestSignal)
+      startingRefreshes++
+      try {
+        return await signPlayback(true, presentation, requestSignal)
+      } finally {
+        startingRefreshes--
+      }
+    }
+    const signPlayback = async (initial: boolean, presentation: number | undefined, requestSignal: AbortSignal) => {
       requestSignal.throwIfAborted()
       if (informationRef.current?.subtitleTracks.length) await prepareSubtitles(abort.signal)
       if (!active() || terminal || recoveryFenced.current || stopping) return
@@ -705,6 +724,8 @@ export function useBaanderPlayer({
         }
       }
       pendingRefreshes++
+      let starting = false
+      let qualityRefused = false
       try {
         const requestId = await (clientRequestId ??= getPlaybackClientRequestId(
           abort.signal
@@ -760,8 +781,10 @@ export function useBaanderPlayer({
           delivery = decision
           rememberSourceQuality(decision)
         }
-        if (delivery.kind === 'incompatible')
+        if (delivery.kind === 'incompatible') {
+          qualityRefused = delivery.reason === 'requested_quality_unavailable'
           throw new MediaCompatibilityError(delivery.reason)
+        }
         let data: PlaybackSnapshot
         if (delivery.kind === 'original' || delivery.kind === 'cached') {
           data = {
@@ -780,7 +803,10 @@ export function useBaanderPlayer({
           }
         } else {
           const signingDelivery = delivery
-          const result = await retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
+          starting =
+            signingDelivery.kind === 'encoded' &&
+            (initial || snapshot === null || snapshot.sessionId === null)
+          const sign = () => retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
             '/api/stream/sign',
             {
               path: signingDelivery.selection?.transport === 'dash'
@@ -794,8 +820,7 @@ export function useBaanderPlayer({
               ...(qualityPreference === 'auto'
                 ? {}
                 : { qualityTier: qualityPreference }),
-              ...(signingDelivery.kind === 'encoded' &&
-              (initial || snapshot === null || snapshot.sessionId === null)
+              ...(starting
                 ? {}
                 : {
                     refresh: true,
@@ -809,8 +834,13 @@ export function useBaanderPlayer({
                       : {})
                   })
             },
-            { signal: requestSignal, timeout: 5000 }
+            // A start waits on the server for media workers to accept it; a refresh only reads.
+            { signal: requestSignal, timeout: starting ? PLAYBACK_START_TIMEOUT_MS : 5000 }
           ), requestSignal, () => !superseded())
+          // A fenced tab stops trying; rearming it after registration starts again.
+          const result = starting
+            ? await retryPlaybackStart(sign, requestSignal, () => !superseded() && !recoveryFenced.current)
+            : await sign()
           data = result.data
         }
         rememberSession(data.sessionId)
@@ -1152,6 +1182,23 @@ export function useBaanderPlayer({
         }
       } catch (error) {
         if (superseded()) return
+        if (recoveryFenced.current && error instanceof DOMException && error.name === 'AbortError') return
+        // A start or a restart that names a quality the video no longer offers plays in Auto
+        // instead of ending playback. On Auto the refusal ends it as before.
+        if (
+          qualityPreference !== 'auto' &&
+          (qualityRefused || (starting && isRequestedQualityUnavailable(error))) &&
+          active()
+        ) {
+          qualityPreference = 'auto'
+          acceptedQuality = 'auto'
+          requestedPresentation = { ...requestedPresentation, quality: 'auto' }
+          delivery = null
+          setSettings((current) => ({ ...current, quality: 'auto', pendingQuality: null }))
+          setError(qualityUnavailableMessage())
+          await refresh(true, presentation, requestSignal)
+          return
+        }
         const refusal =
           error instanceof MediaCompatibilityError
             ? error
@@ -1179,6 +1226,11 @@ export function useBaanderPlayer({
         if (!initial && snapshot && transient) {
           observedDeliveryInterruption = true
           return
+        }
+        // The start's retries ran out: the server could not get the video started.
+        if (starting && isTransientPlaybackStartFailure(error) && active()) {
+          terminalError = new Error(playbackStartUnavailableMessage())
+          setError(terminalError.message)
         }
         fail()
       } finally {
@@ -2150,7 +2202,7 @@ export function useBaanderPlayer({
         fence,
         rearmAfterRegistration: () => {
           recoveryFenced.current = false
-          if (!snapshot) refresh(true).catch(() => fail())
+          if (!snapshot && startingRefreshes === 0) refresh(true).catch(() => fail())
         }
       },
       ready,
@@ -2384,7 +2436,7 @@ export function useBaanderPlayer({
           assertOwned()
           const capabilities = await detectDestinationCapabilities(video, 'video')
           assertOwned()
-          const decision = await negotiateMediaDelivery(
+          const negotiate = (quality: QualityPreference) => negotiateMediaDelivery(
             {
               kind: 'video',
               id: videoId,
@@ -2392,13 +2444,27 @@ export function useBaanderPlayer({
               requestId,
               ...audio,
               ...subtitleFields(),
-              ...(selection.quality === 'auto'
+              ...(quality === 'auto'
                 ? {}
-                : { qualityTier: selection.quality })
+                : { qualityTier: quality })
             },
             requestSignal,
             () => owned() && !requestSignal.aborted
           )
+          let quality = selection.quality
+          let decision = await negotiate(quality)
+          // A quality the video does not offer plays in Auto, as a refused start does.
+          if (
+            quality !== 'auto' &&
+            decision.kind === 'incompatible' &&
+            decision.reason === 'requested_quality_unavailable'
+          ) {
+            assertOwned()
+            quality = 'auto'
+            requestedPresentation = { ...requestedPresentation, quality }
+            setError(qualityUnavailableMessage())
+            decision = await negotiate(quality)
+          }
           if (decision.kind === 'copy' && decision.sessionId) {
             presentationSessionId = decision.sessionId
           }
@@ -2408,7 +2474,7 @@ export function useBaanderPlayer({
             throw new MediaCompatibilityError(decision.reason)
           }
           audioSelection = audio
-          qualityPreference = selection.quality
+          qualityPreference = quality
           playbackStarted = !restoring.paused
           restart = { position: cursor(), paused: restoring.paused }
           delivery = decision
@@ -2426,7 +2492,8 @@ export function useBaanderPlayer({
           }, requestSignal)
           assertOwned()
           acceptedAudio = audio
-          acceptedQuality = selection.quality
+          // The start falls back to Auto when the server no longer offers the chosen quality.
+          acceptedQuality = qualityPreference
           rememberSubtitle()
           presentationRestore = null
           setSettings((current) => ({

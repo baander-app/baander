@@ -31,6 +31,7 @@ use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Repository\DiscBackupObservation;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
+use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -41,7 +42,9 @@ use App\Tests\Integration\OwnershipPersistenceHarness;
 use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
+use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\VideoProbePortInterface;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
 use Doctrine\DBAL\Connection;
@@ -1039,6 +1042,7 @@ final class DiscTitleBindingTest extends TestCase
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(VideoQualityChoicesPortInterface::class),
+            new TranscodeStartupWait($this->createStub(TranscodeExecutionOwnershipPort::class), $this->createStub(SleeperInterface::class)),
         );
     }
 

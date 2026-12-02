@@ -32,6 +32,8 @@ final readonly class CreateTranscodeSessionCommand
         public ?string $selectedSubtitleKey = null,
         public int $subtitleOffsetMs = 0,
         public ?string $selectedSubtitleRevision = null,
+        /** False when the caller admits several tiers and waits for all of them together. */
+        public bool $awaitAcceptance = true,
     ) {
         if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
             throw new \InvalidArgumentException('Invalid selected subtitle revision.');
