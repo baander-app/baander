@@ -208,6 +208,8 @@ final class PushedAuthorizationRequestEndpointTest extends RateLimitTestCase
     /** @param array<string, string> $form */
     private function push(array $form, ?string $proof = null, string $ip = '198.51.100.90'): Response
     {
+        // The route charges the sender's address before it looks at the client.
+        $this->trackLimiter('oauth_par_ip', $ip);
         $server = ['REMOTE_ADDR' => $ip];
         if ($proof !== null) {
             $server['HTTP_DPOP'] = $proof;
