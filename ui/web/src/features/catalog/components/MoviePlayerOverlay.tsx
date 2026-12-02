@@ -12,7 +12,8 @@ import {
   VolumeX,
   Maximize,
   Settings2,
-  ListVideo
+  ListVideo,
+  Disc3
 } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog } from '@/shared/components/ui/dialog'
@@ -186,6 +187,11 @@ interface MoviePlayerOverlayProps {
   sourceDuration?: number
   startSeconds?: number
   onClose: () => void
+  /**
+   * Offered while a title a disc menu started plays. It takes the viewer's position to the disc's
+   * menu and answers whether it did; the player then closes.
+   */
+  onDiscMenu?: (position: number) => boolean
 }
 
 function remotePlaybackStatus(
@@ -263,7 +269,8 @@ export function MoviePlayerOverlay({
   videoId: initialVideoId,
   sourceDuration: initialSourceDuration = 0,
   startSeconds = 0,
-  onClose
+  onClose,
+  onDiscMenu
 }: MoviePlayerOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -720,6 +727,16 @@ export function MoviePlayerOverlay({
               />
             </VolumeWrap>
             <PlaybackDestinationSelector />
+            {onDiscMenu ? (
+              <CinemaButton
+                label="Disc menu"
+                onClick={() => {
+                  if (onDiscMenu(displayedTime)) close()
+                }}
+              >
+                <Disc3 size={20} />
+              </CinemaButton>
+            ) : null}
             <CinemaButton
               label="Chapters"
               aria-expanded={panel === 'chapters'}

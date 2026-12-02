@@ -15,10 +15,14 @@ use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup;
 use App\Tests\Fixtures\Catalog\TvPlaybackPlacement;
 use App\Tests\Functional\TestCase;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuButton;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuInput;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuOverlay;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
 use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
 use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +31,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class DiscMenuControllerTest extends TestCase
 {
     private User $member;
+    private Uuid $player;
     private DiscMenuFiles $files;
     /** @var list<Uuid> */
     private array $opened = [];
@@ -35,6 +40,7 @@ final class DiscMenuControllerTest extends TestCase
     {
         parent::setUp();
         $this->member = $this->createTestUser();
+        $this->player = Uuid::v7();
         $this->files = new DiscMenuFiles((string) ($_SERVER['CONVERT_STORAGE_PATH'] ?? $_ENV['CONVERT_STORAGE_PATH']));
     }
 
@@ -80,65 +86,121 @@ final class DiscMenuControllerTest extends TestCase
     /** @return iterable<string, array{array<string, mixed>}> */
     public static function invalidOpenings(): iterable
     {
-        yield 'empty video' => [['videoPublicId' => '']];
-        yield 'numeric video' => [['videoPublicId' => 12]];
-        yield 'malformed video' => [['videoPublicId' => 'not-a-public-id']];
+        $player = Uuid::v7()->toString();
+        yield 'empty video' => [['videoPublicId' => '', 'requestId' => $player]];
+        yield 'numeric video' => [['videoPublicId' => 12, 'requestId' => $player]];
+        yield 'malformed video' => [['videoPublicId' => 'not-a-public-id', 'requestId' => $player]];
+        yield 'no player' => [['videoPublicId' => new PublicId()->toString()]];
+        yield 'malformed player' => [['videoPublicId' => new PublicId()->toString(), 'requestId' => 'player-1']];
     }
 
     /** @param array<string, mixed> $body */
     #[DataProvider('invalidOpenings')]
-    public function testOpeningValidatesTheVideo(array $body): void
+    public function testOpeningValidatesTheVideoAndThePlayer(array $body): void
     {
         self::assertSame(422, $this->authenticatedRequest('POST', '/api/disc-menus', $this->member, $body)->getStatusCode());
     }
 
-    public function testOnlyTheOwnerReadsTheSessionAndItsFiles(): void
+    public function testOnlyThePlayerReadsTheSessionAndItsFiles(): void
     {
         $session = $this->openedSession();
         $stranger = $this->createTestUser();
-        $base = '/api/disc-menus/' . $session->toString();
 
-        self::assertSame(404, $this->authenticatedRequest('GET', $base, $stranger)->getStatusCode());
-        self::assertSame(404, $this->authenticatedRequest('GET', '/api/disc-menus/' . Uuid::v7()->toString(), $this->member)->getStatusCode());
-        $read = $this->authenticatedRequest('GET', $base, $this->member);
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session), $stranger)->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, player: Uuid::v7()), $this->member)->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path(Uuid::v7()), $this->member)->getStatusCode());
+        self::assertSame(422, $this->authenticatedRequest('GET', '/api/disc-menus/' . $session->toString(), $this->member)->getStatusCode());
+        self::assertSame(422, $this->authenticatedRequest('GET', '/api/disc-menus/' . $session->toString() . '?requestId=player', $this->member)->getStatusCode());
+        $read = $this->authenticatedRequest('GET', $this->path($session), $this->member);
         self::assertSame(200, $read->getStatusCode());
         self::assertSame('preparing', $this->json($read)['data']['status']);
 
-        self::assertSame(404, $this->authenticatedRequest('GET', $base . '/presentations/1', $this->member)->getStatusCode());
-        self::assertSame(404, $this->authenticatedRequest('GET', $base . '/overlays/2', $this->member)->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, '/presentations/1'), $this->member)->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, '/overlays/2'), $this->member)->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, '/overlays/2/action'), $this->member)->getStatusCode());
         $this->files->directory($session);
         file_put_contents($this->files->presentationPath($session, 1), 'menu video');
         file_put_contents($this->files->overlayPath($session, 2), 'menu overlay');
+        file_put_contents($this->files->actionOverlayPath($session, 2), 'pressed overlay');
 
-        $presentation = $this->authenticatedRequest('GET', $base . '/presentations/1', $this->member);
+        $presentation = $this->authenticatedRequest('GET', $this->path($session, '/presentations/1'), $this->member);
         self::assertSame(200, $presentation->getStatusCode());
         self::assertSame('video/mp4', $presentation->headers->get('Content-Type'));
         self::assertSame('menu video', $this->body($presentation));
-        $overlay = $this->authenticatedRequest('GET', $base . '/overlays/2', $this->member);
+        $overlay = $this->authenticatedRequest('GET', $this->path($session, '/overlays/2'), $this->member);
         self::assertSame(200, $overlay->getStatusCode());
         self::assertSame('image/png', $overlay->headers->get('Content-Type'));
         self::assertSame('menu overlay', $this->body($overlay));
+        $action = $this->authenticatedRequest('GET', $this->path($session, '/overlays/2/action'), $this->member);
+        self::assertSame(200, $action->getStatusCode());
+        self::assertSame('image/png', $action->headers->get('Content-Type'));
+        self::assertSame('pressed overlay', $this->body($action));
 
-        self::assertSame(404, $this->authenticatedRequest('GET', $base . '/presentations/1', $stranger)->getStatusCode());
-        self::assertSame(404, $this->authenticatedRequest('GET', $base . '/overlays/2', $stranger)->getStatusCode());
-        foreach (['/presentations/0', '/presentations/one', '/overlays/-2', '/overlays/1.5'] as $path) {
-            self::assertSame(404, $this->authenticatedRequest('GET', $base . $path, $this->member)->getStatusCode(), $path);
+        foreach (['/presentations/1', '/overlays/2', '/overlays/2/action'] as $file) {
+            self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, $file), $stranger)->getStatusCode(), $file);
+            self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, $file, Uuid::v7()), $this->member)->getStatusCode(), $file);
+        }
+        foreach (['/presentations/0', '/presentations/one', '/overlays/-2', '/overlays/1.5', '/overlays/0/action'] as $file) {
+            self::assertSame(404, $this->authenticatedRequest('GET', $this->path($session, $file), $this->member)->getStatusCode(), $file);
         }
     }
 
-    public function testInputIsAcceptedOnlyWhileAMenuShowsAndReachesTheRuntimeAsCommandLines(): void
+    public function testTheSessionShowsItsStillsActionImagesAndStartedTitle(): void
     {
         $session = $this->openedSession();
-        $input = '/api/disc-menus/' . $session->toString() . '/input';
+        $store = new DiscMenuSessionStore($this->entityManager);
+        $claim = $this->claim($store, $session);
+        self::assertTrue($store->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(
+            [new DiscMenuPresentation(1, 'still', '16:9', 720, 576, true, 8.5)],
+            new DiscMenuOverlay(3, 1, 2, [new DiscMenuButton(2, 10, 20, 110, 60)], true),
+        ), 0));
+
+        $menu = $this->json($this->authenticatedRequest('GET', $this->path($session), $this->member))['data'];
+
+        self::assertSame(
+            [['sequence' => 1, 'mode' => 'still', 'aspect' => '16:9', 'width' => 720, 'height' => 576, 'ready' => true, 'stillSeconds' => 8.5]],
+            $menu['presentations'],
+        );
+        self::assertSame('/api/disc-menus/' . $session->toString() . '/overlays/3/action', $menu['overlay']['actionUrl']);
+
+        $video = new PublicId();
+        self::assertTrue($store->publish($claim, DiscMenuStatus::Content, new DiscMenuState(
+            title: new DiscMenuTitle($video, 17, 3819.673333, 'en', 'es', 1, 2, 0, 1),
+        ), 0));
+        $content = $this->json($this->authenticatedRequest('GET', $this->path($session), $this->member))['data'];
+
+        self::assertSame('content', $content['status']);
+        self::assertSame([
+            'videoPublicId' => $video->toString(),
+            'number' => 1,
+            'sequence' => 2,
+            'chapter' => 17,
+            'startSeconds' => 3819.673333,
+            'audioStream' => 0,
+            'audioLanguage' => 'en',
+            'subtitleStream' => 1,
+            'subtitleLanguage' => 'es',
+        ], $content['title']);
+        self::assertNull($content['overlay']);
+    }
+
+    public function testInputIsAcceptedWhileItsStatusTakesItAndReachesTheRuntimeAsCommandLines(): void
+    {
+        $session = $this->openedSession();
+        $input = $this->path($session, '/input');
 
         $early = $this->authenticatedRequest('POST', $input, $this->member, ['kind' => 'key', 'key' => 'up']);
         self::assertSame(409, $early->getStatusCode());
         self::assertSame('disc_menu_not_in_menu', $this->json($early)['error']['details']['reason']);
 
         $store = new DiscMenuSessionStore($this->entityManager);
-        $claim = $store->claim($session, 'functional-worker', 30) ?? throw new \LogicException('The session could not be claimed.');
+        $claim = $this->claim($store, $session);
         self::assertTrue($store->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
         self::assertSame(404, $this->authenticatedRequest('POST', $input, $this->createTestUser(), ['kind' => 'key', 'key' => 'up'])->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('POST', $this->path($session, '/input', Uuid::v7()), $this->member, ['kind' => 'key', 'key' => 'up'])->getStatusCode());
+        $ended = $this->authenticatedRequest('POST', $input, $this->member, ['kind' => 'ended', 'title' => 1]);
+        self::assertSame(409, $ended->getStatusCode());
+        self::assertSame('disc_menu_not_in_title', $this->json($ended)['error']['details']['reason']);
 
         foreach ([
             ['kind' => 'key', 'key' => 'up'],
@@ -151,11 +213,28 @@ final class DiscMenuControllerTest extends TestCase
             self::assertSame('menu', $this->json($accepted)['data']['status']);
         }
 
+        self::assertTrue($store->publish($claim, DiscMenuStatus::Content, new DiscMenuState(title: new DiscMenuTitle(new PublicId(), 3, 412.0, null, null)), 4));
+        $key = $this->authenticatedRequest('POST', $input, $this->member, ['kind' => 'key', 'key' => 'enter']);
+        self::assertSame(409, $key->getStatusCode());
+        self::assertSame('disc_menu_not_in_menu', $this->json($key)['error']['details']['reason']);
+        foreach ([
+            ['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => 3825.2],
+            ['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => 0],
+            ['kind' => 'ended', 'title' => 1],
+        ] as $body) {
+            $accepted = $this->authenticatedRequest('POST', $input, $this->member, $body);
+            self::assertSame(202, $accepted->getStatusCode(), json_encode($body, JSON_THROW_ON_ERROR));
+            self::assertSame('content', $this->json($accepted)['data']['status']);
+        }
+
         self::assertEquals([
             new DiscMenuInput(1, 'key up'),
             new DiscMenuInput(2, 'pointer 12 34'),
             new DiscMenuInput(3, 'activate 0 1919'),
             new DiscMenuInput(4, 'menu title'),
+            new DiscMenuInput(5, 'menu root 1 3825.200'),
+            new DiscMenuInput(6, 'menu root 1 0.000'),
+            new DiscMenuInput(7, 'ended 1'),
         ], $store->inputsAfter($claim, 0));
     }
 
@@ -173,6 +252,17 @@ final class DiscMenuControllerTest extends TestCase
         yield 'textual coordinate' => [['kind' => 'activate', 'x' => '12', 'y' => 0]];
         yield 'unsupported menu' => [['kind' => 'menu', 'menu' => 'chapter']];
         yield 'menu with a key' => [['kind' => 'menu', 'menu' => 'root', 'key' => 'up']];
+        yield 'menu with a title but no position' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1]];
+        yield 'menu with a position but no title' => [['kind' => 'menu', 'menu' => 'root', 'seconds' => 12.5]];
+        yield 'menu at a negative position' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => -0.5]];
+        yield 'menu beyond a day' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => 86_400.5]];
+        yield 'menu at title zero' => [['kind' => 'menu', 'menu' => 'root', 'title' => 0, 'seconds' => 1]];
+        yield 'menu at a textual position' => [['kind' => 'menu', 'menu' => 'root', 'title' => 1, 'seconds' => '12.5']];
+        yield 'ended without a title' => [['kind' => 'ended']];
+        yield 'ended with a position' => [['kind' => 'ended', 'title' => 1, 'seconds' => 12.5]];
+        yield 'ended beyond the title range' => [['kind' => 'ended', 'title' => 100_000]];
+        yield 'ended with a menu' => [['kind' => 'ended', 'title' => 1, 'menu' => 'root']];
+        yield 'key with a title' => [['kind' => 'key', 'key' => 'up', 'title' => 1]];
     }
 
     /** @param array<string, mixed> $body */
@@ -181,55 +271,94 @@ final class DiscMenuControllerTest extends TestCase
     {
         $session = $this->openedSession();
         $store = new DiscMenuSessionStore($this->entityManager);
-        $claim = $store->claim($session, 'functional-worker', 30) ?? throw new \LogicException('The session could not be claimed.');
-        self::assertTrue($store->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
+        $claim = $this->claim($store, $session);
+        self::assertTrue($store->publish($claim, DiscMenuStatus::Content, new DiscMenuState(), 0));
 
-        $response = $this->authenticatedRequest('POST', '/api/disc-menus/' . $session->toString() . '/input', $this->member, $body);
+        $response = $this->authenticatedRequest('POST', $this->path($session, '/input'), $this->member, $body);
 
         self::assertSame(422, $response->getStatusCode());
         self::assertSame([], $store->inputsAfter($claim, 0));
     }
 
-    public function testClosingIsLimitedToTheOwnerAndRepeatable(): void
+    public function testTwoPlayersOfOneMemberKeepTheirOwnSessionsOnTheSameDisc(): void
     {
-        $session = $this->openedSession();
-        $path = '/api/disc-menus/' . $session->toString();
+        $video = $this->video(DiscFormat::Dvd);
+        $secondPlayer = Uuid::v7();
+        $first = $this->openedSession($video);
+        $second = $this->openedSession($video, $secondPlayer);
+        $store = new DiscMenuSessionStore($this->entityManager);
+        $firstClaim = $this->claim($store, $first);
+        $secondClaim = $this->claim($store, $second);
+        self::assertTrue($store->publish($firstClaim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
+        self::assertTrue($store->publish($secondClaim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
 
-        self::assertSame(204, $this->authenticatedRequest('DELETE', $path, $this->createTestUser())->getStatusCode());
-        self::assertSame('preparing', $this->json($this->authenticatedRequest('GET', $path, $this->member))['data']['status']);
+        self::assertSame(202, $this->authenticatedRequest('POST', $this->path($first, '/input'), $this->member, ['kind' => 'key', 'key' => 'down'])->getStatusCode());
+        self::assertSame(202, $this->authenticatedRequest('POST', $this->path($second, '/input', $secondPlayer), $this->member, ['kind' => 'key', 'key' => 'right'])->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('POST', $this->path($second, '/input'), $this->member, ['kind' => 'key', 'key' => 'up'])->getStatusCode());
+        self::assertSame(404, $this->authenticatedRequest('GET', $this->path($second), $this->member)->getStatusCode());
+        self::assertSame(204, $this->authenticatedRequest('DELETE', $this->path($second), $this->member)->getStatusCode());
 
-        $closed = $this->authenticatedRequest('DELETE', $path, $this->member)->getStatusCode();
-        $repeated = $this->authenticatedRequest('DELETE', $path, $this->member)->getStatusCode();
-        self::assertSame([204, 204], [$closed, $repeated]);
-        self::assertSame(204, $this->authenticatedRequest('DELETE', '/api/disc-menus/' . Uuid::v7()->toString(), $this->member)->getStatusCode());
-        self::assertSame('closed', $this->json($this->authenticatedRequest('GET', $path, $this->member))['data']['status']);
+        self::assertEquals([new DiscMenuInput(1, 'key down')], $store->inputsAfter($firstClaim, 0));
+        self::assertEquals([new DiscMenuInput(1, 'key right')], $store->inputsAfter($secondClaim, 0));
+        self::assertSame('menu', $this->json($this->authenticatedRequest('GET', $this->path($first), $this->member))['data']['status']);
+        self::assertSame('menu', $this->json($this->authenticatedRequest('GET', $this->path($second, player: $secondPlayer), $this->member))['data']['status']);
     }
 
-    public function testOpeningAnotherMenuClosesTheMembersPreviousOne(): void
+    public function testClosingIsLimitedToThePlayerAndRepeatable(): void
+    {
+        $session = $this->openedSession();
+
+        self::assertSame(204, $this->authenticatedRequest('DELETE', $this->path($session), $this->createTestUser())->getStatusCode());
+        self::assertSame(204, $this->authenticatedRequest('DELETE', $this->path($session, player: Uuid::v7()), $this->member)->getStatusCode());
+        self::assertSame('preparing', $this->json($this->authenticatedRequest('GET', $this->path($session), $this->member))['data']['status']);
+
+        $closed = $this->authenticatedRequest('DELETE', $this->path($session), $this->member)->getStatusCode();
+        $repeated = $this->authenticatedRequest('DELETE', $this->path($session), $this->member)->getStatusCode();
+        self::assertSame([204, 204], [$closed, $repeated]);
+        self::assertSame(204, $this->authenticatedRequest('DELETE', $this->path(Uuid::v7()), $this->member)->getStatusCode());
+        self::assertSame(422, $this->authenticatedRequest('DELETE', '/api/disc-menus/' . $session->toString(), $this->member)->getStatusCode());
+        self::assertSame('closed', $this->json($this->authenticatedRequest('GET', $this->path($session), $this->member))['data']['status']);
+    }
+
+    public function testOpeningAnotherMenuClosesThePlayersPreviousOne(): void
     {
         $first = $this->openedSession();
         $second = $this->openedSession();
 
-        self::assertSame('closed', $this->json($this->authenticatedRequest('GET', '/api/disc-menus/' . $first->toString(), $this->member))['data']['status']);
-        self::assertSame('preparing', $this->json($this->authenticatedRequest('GET', '/api/disc-menus/' . $second->toString(), $this->member))['data']['status']);
+        self::assertSame('closed', $this->json($this->authenticatedRequest('GET', $this->path($first), $this->member))['data']['status']);
+        self::assertSame('preparing', $this->json($this->authenticatedRequest('GET', $this->path($second), $this->member))['data']['status']);
     }
 
-    private function openedSession(): Uuid
+    private function openedSession(?PublicId $video = null, ?Uuid $player = null): Uuid
     {
-        $response = $this->open($this->member, $this->video(DiscFormat::Dvd));
+        $response = $this->open($this->member, $video ?? $this->video(DiscFormat::Dvd), $player);
         self::assertSame(201, $response->getStatusCode());
 
         return Uuid::fromString($this->json($response)['data']['id']);
     }
 
-    private function open(User $user, PublicId $video): Response
+    private function open(User $user, PublicId $video, ?Uuid $player = null): Response
     {
-        $response = $this->authenticatedRequest('POST', '/api/disc-menus', $user, ['videoPublicId' => $video->toString()]);
+        $response = $this->authenticatedRequest('POST', '/api/disc-menus', $user, [
+            'videoPublicId' => $video->toString(),
+            'requestId' => ($player ?? $this->player)->toString(),
+        ]);
         if ($response->getStatusCode() === 201) {
             $this->opened[] = Uuid::fromString($this->json($response)['data']['id']);
         }
 
         return $response;
+    }
+
+    /** A session route as the given player, by default the test's own. */
+    private function path(Uuid $session, string $suffix = '', ?Uuid $player = null): string
+    {
+        return sprintf('/api/disc-menus/%s%s?requestId=%s', $session->toString(), $suffix, ($player ?? $this->player)->toString());
+    }
+
+    private function claim(DiscMenuSessionStore $store, Uuid $session): DiscMenuSessionClaim
+    {
+        return $store->claim($session, 'functional-worker-' . $session->toString(), 30) ?? throw new \LogicException('The session could not be claimed.');
     }
 
     /** A video the member may play; a format makes it a title of a disc backup of that format. */

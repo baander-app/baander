@@ -10,6 +10,11 @@ use InvalidArgumentException;
 /**
  * What a session shows: the presentations since the last authored navigation, the current
  * overlay, the started title and any failure. Stored as one JSON document.
+ *
+ * @phpstan-type PresentationDocument array{sequence: int, mode: string, aspect: string, width: int, height: int, ready: bool, stillSeconds: float|null}
+ * @phpstan-type ButtonDocument array{number: int, x1: int, y1: int, x2: int, y2: int}
+ * @phpstan-type OverlayDocument array{revision: int, presentation: int, button: int, buttons: list<ButtonDocument>, action: bool}
+ * @phpstan-type TitleDocument array{videoPublicId: string, number: int, sequence: int, chapter: int, startSeconds: float, audioStream: int|null, audioLanguage: string|null, subtitleStream: int|null, subtitleLanguage: string|null}
  */
 final readonly class DiscMenuState
 {
@@ -22,7 +27,7 @@ final readonly class DiscMenuState
     ) {
     }
 
-    /** @return array{presentations: list<array{sequence: int, mode: string, aspect: string, width: int, height: int, ready: bool}>, overlay: array{revision: int, presentation: int, button: int, buttons: list<array{number: int, x1: int, y1: int, x2: int, y2: int}>}|null, title: array{videoPublicId: string, chapter: int, startSeconds: float, audioLanguage: string|null, subtitleLanguage: string|null}|null, error: string|null} */
+    /** @return array{presentations: list<PresentationDocument>, overlay: OverlayDocument|null, title: TitleDocument|null, error: string|null} */
     public function toArray(): array
     {
         return [
@@ -33,6 +38,7 @@ final readonly class DiscMenuState
                 'width' => $presentation->width,
                 'height' => $presentation->height,
                 'ready' => $presentation->ready,
+                'stillSeconds' => $presentation->stillSeconds,
             ], $this->presentations),
             'overlay' => $this->overlay === null ? null : [
                 'revision' => $this->overlay->revision,
@@ -45,12 +51,17 @@ final readonly class DiscMenuState
                     'x2' => $button->x2,
                     'y2' => $button->y2,
                 ], $this->overlay->buttons),
+                'action' => $this->overlay->action,
             ],
             'title' => $this->title === null ? null : [
                 'videoPublicId' => $this->title->videoPublicId->toString(),
+                'number' => $this->title->number,
+                'sequence' => $this->title->sequence,
                 'chapter' => $this->title->chapter,
                 'startSeconds' => $this->title->startSeconds,
+                'audioStream' => $this->title->audioStream,
                 'audioLanguage' => $this->title->audioLanguage,
+                'subtitleStream' => $this->title->subtitleStream,
                 'subtitleLanguage' => $this->title->subtitleLanguage,
             ],
             'error' => $this->error,
@@ -74,6 +85,7 @@ final readonly class DiscMenuState
                 (int) $item['width'],
                 (int) $item['height'],
                 (bool) $item['ready'],
+                isset($item['stillSeconds']) ? (float) $item['stillSeconds'] : null,
             );
         }, array_values((array) ($data['presentations'] ?? [])));
         $overlay = is_array($data['overlay'] ?? null) ? new DiscMenuOverlay(
@@ -87,6 +99,7 @@ final readonly class DiscMenuState
                 (int) $button['x2'],
                 (int) $button['y2'],
             ), array_values((array) $data['overlay']['buttons'])),
+            (bool) $data['overlay']['action'],
         ) : null;
         $title = is_array($data['title'] ?? null) ? new DiscMenuTitle(
             PublicId::fromString((string) $data['title']['videoPublicId']),
@@ -94,6 +107,10 @@ final readonly class DiscMenuState
             (float) $data['title']['startSeconds'],
             isset($data['title']['audioLanguage']) ? (string) $data['title']['audioLanguage'] : null,
             isset($data['title']['subtitleLanguage']) ? (string) $data['title']['subtitleLanguage'] : null,
+            (int) $data['title']['number'],
+            (int) $data['title']['sequence'],
+            isset($data['title']['audioStream']) ? (int) $data['title']['audioStream'] : null,
+            isset($data['title']['subtitleStream']) ? (int) $data['title']['subtitleStream'] : null,
         ) : null;
 
         return new self($presentations, $overlay, $title, isset($data['error']) ? (string) $data['error'] : null);

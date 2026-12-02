@@ -17,6 +17,7 @@ use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\LiveUpdates\LiveSubscription;
 use App\Shared\Application\LiveUpdates\LiveSubscriptions;
+use App\Shared\Application\Port\DiscMenuPushInterface;
 use App\Shared\Application\Port\ListeningSessionInteractionInterface;
 use App\Shared\Application\Port\WebSocketIdentityLookupInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -77,6 +78,7 @@ final class WebSocketController extends AbstractWebSocketController
         private readonly ListeningSessionInteractionInterface $listeningSessions,
         private readonly WebSocketIdentityLookupInterface $identities,
         private readonly LiveSubscriptions $liveSubscriptions,
+        private readonly DiscMenuPushInterface $discMenus,
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
@@ -207,6 +209,8 @@ final class WebSocketController extends AbstractWebSocketController
             'session.reconcile' => $this->handlePlaybackCoordination($fd, $userId, $payload, 'reconcile'),
             'session.snapshot' => $this->handlePlaybackCoordination($fd, $userId, $payload, 'snapshot'),
             'transcode.position' => $this->handleTranscodePosition($fd, $userId, $payload),
+            'disc_menu.watch' => $this->handleDiscMenuWatch($fd, $userId, $payload),
+            'disc_menu.unwatch' => $this->discMenus->unwatch($fd, is_string($payload['sessionId'] ?? null) ? $payload['sessionId'] : null),
             default => $this->pusher->pushToConnection($fd, [
                 'type' => 'error',
                 'message' => sprintf('Unknown message type: "%s"', $type),
@@ -250,6 +254,26 @@ final class WebSocketController extends AbstractWebSocketController
             return;
         }
         $this->liveSubscriptions->subscribe($fd, Uuid::fromString($userId));
+    }
+
+    /**
+     * Pushes the player's disc menu session to this connection from now on. The first push
+     * answers the watch; a refused watch leaves the player reading the session over HTTP.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    private function handleDiscMenuWatch(int $fd, string $userId, array $payload): void
+    {
+        $sessionId = $payload['sessionId'] ?? null;
+        $clientId = $payload['requestId'] ?? null;
+        if (!is_string($sessionId) || !is_string($clientId)
+            || !$this->discMenus->watch($fd, Uuid::fromString($userId), $sessionId, $clientId)
+        ) {
+            $this->pusher->pushToConnection($fd, [
+                'type' => 'disc_menu.watch_refused',
+                'sessionId' => is_string($sessionId) ? mb_substr($sessionId, 0, 64) : null,
+            ]);
+        }
     }
 
     /** Records a frame and answers how many frames the connection sent in the last second. */
@@ -747,6 +771,7 @@ final class WebSocketController extends AbstractWebSocketController
     {
         $userId = $this->fdUsers[$fd] ?? null;
         $this->liveSubscriptions->unsubscribe($fd);
+        $this->discMenus->unwatch($fd);
         $this->listeningSessions->disconnectPlayback($fd);
         $this->registry->removeConnection($fd);
         unset($this->fdUsers[$fd], $this->rateLimitWindows[$fd], $this->closingFds[$fd], $this->playbackEndpoints[$fd], $this->connectionGenerations[$fd]);

@@ -13,32 +13,55 @@ export interface DiscMenuControls {
   skipToMenu: () => void
   ended: (sequence: number) => void
   failPlayback: () => void
+  /** Calls the root menu from the playing title at the viewer's position; answers whether it went out. */
+  returnToMenu: (seconds: number) => boolean
+  /** Reports that playback of the started title reached its end. */
+  titleEnded: () => void
   close: () => void
 }
 
+export interface DiscMenuHandlers {
+  /** A title the disc started, once for each new start. */
+  onTitle: (title: DiscMenuTitle) => void
+  /** The disc shows a menu again after a title. */
+  onMenu: () => void
+  /** The disc refused a menu call from playback and stays in the title. */
+  onMenuRefused?: () => void
+}
+
 /**
- * Opens a private menu session for a disc source while mounted and releases it on unmount. A
- * remount, including StrictMode's replay, starts a new session; the replaced one is released as
- * soon as its create answers.
+ * Opens a private menu session for a disc source while a source is given and releases it when the
+ * source goes or the component unmounts. The session outlives the menu overlay: it stays open
+ * while a title it started plays. A remount, including StrictMode's replay, starts a new session;
+ * the replaced one is released as soon as its create answers.
  */
 export function useDiscMenuSession(
-  videoPublicId: string,
-  onTitle: (title: DiscMenuTitle) => void
+  videoPublicId: string | null,
+  handlers: DiscMenuHandlers
 ): { view: DiscMenuView; controls: DiscMenuControls } {
   const [view, setView] = useState(INITIAL_DISC_MENU_VIEW)
   const controller = useRef<DiscMenuController | null>(null)
-  const handOff = useEffectEvent(onTitle)
+  const handOff = useEffectEvent((title: DiscMenuTitle) => handlers.onTitle(title))
+  const showMenu = useEffectEvent(() => handlers.onMenu())
+  const keepPlaying = useEffectEvent(() => handlers.onMenuRefused?.())
 
   useEffect(() => {
+    if (videoPublicId === null) {
+      return
+    }
+
     const current = new DiscMenuController(videoPublicId, {
       publish: setView,
-      onTitle: title => handOff(title)
+      onTitle: title => handOff(title),
+      onMenu: () => showMenu(),
+      onMenuRefused: () => keepPlaying()
     })
     controller.current = current
     current.start()
 
     return () => {
       current.close()
+      setView(INITIAL_DISC_MENU_VIEW)
 
       if (controller.current === current) {
         controller.current = null
@@ -53,6 +76,8 @@ export function useDiscMenuSession(
     skipToMenu: () => controller.current?.skipToMenu(),
     ended: sequence => controller.current?.ended(sequence),
     failPlayback: () => controller.current?.failPlayback(),
+    returnToMenu: seconds => controller.current?.returnToMenu(seconds) ?? false,
+    titleEnded: () => controller.current?.titleEnded(),
     close: () => controller.current?.close()
   }), [])
 

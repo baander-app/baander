@@ -90,6 +90,46 @@ final class DiscMenuRuntimeProcessTest extends TestCase
         self::assertSame(['PATH' => '/usr/bin:/bin'], $start['environment']);
     }
 
+    public function testAnOverlayCarriesItsActionImageAfterTheHighlightImage(): void
+    {
+        $action = "\x89PNG\r\n\x1a\n" . 'activated-pixels';
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
+            [
+                'send' => [
+                    'type' => 'overlay',
+                    'presentation' => 1,
+                    'button' => 1,
+                    'buttons' => [['number' => 1, 'x1' => 10, 'y1' => 20, 'x2' => 110, 'y2' => 60]],
+                    'width' => 720,
+                    'height' => 480,
+                    'bytes' => strlen(self::PNG),
+                    'actionBytes' => strlen($action),
+                ],
+                'payload64' => base64_encode(self::PNG . $action),
+            ],
+            ['send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 1, 'buttons' => [], 'width' => 720, 'height' => 480, 'actionBytes' => 0], 'payload64' => base64_encode(self::PNG)],
+            ['send' => ['type' => 'presentation', 'sequence' => 2, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1], 'stillSeconds' => 4.5]],
+            ['send' => ['type' => 'presentation', 'sequence' => 3, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1], 'stillSeconds' => null]],
+            ['send' => ['type' => 'ignored', 'command' => 'key left']],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        try {
+            $messages = $this->readUntil($runtime, static fn (array $messages): bool => count($messages) >= 6);
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertSame(
+            ['ready', 'overlay', 'overlay', 'presentation', 'presentation', 'ignored'],
+            array_map(static fn (DiscMenuRuntimeMessage $message): string => $message->type, $messages),
+        );
+        self::assertSame([self::PNG, $action], [$messages[1]->payload, $messages[1]->actionPayload]);
+        self::assertSame([self::PNG, ''], [$messages[2]->payload, $messages[2]->actionPayload]);
+        self::assertSame([4.5, null], [$messages[3]->optionalNumber('stillSeconds'), $messages[4]->optionalNumber('stillSeconds')]);
+        self::assertSame('key left', $messages[5]->text('command'));
+    }
+
     public function testCommandsGoOutAsSingleLinesAndStopReapsTheRuntime(): void
     {
         $scenario = self::scenario($this->directory, [
@@ -198,14 +238,73 @@ final class DiscMenuRuntimeProcessTest extends TestCase
             [['send' => ['type' => 'title', 'titleKey' => 'bluray:playlist:00800', 'chapter' => 1, 'audioLanguage' => null, 'subtitleLanguage' => null]]],
             'A title message has invalid fields.',
         ];
+        yield 'action image that is not a PNG' => [
+            [[
+                'send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 1, 'buttons' => [], 'width' => 720, 'height' => 480, 'bytes' => strlen(self::PNG), 'actionBytes' => 6],
+                'payload64' => base64_encode(self::PNG . 'GIF89a'),
+            ]],
+            'not a PNG image',
+        ];
+        yield 'action image over 2 MiB' => [
+            [[
+                'send' => ['type' => 'overlay', 'presentation' => 1, 'button' => 1, 'buttons' => [], 'width' => 720, 'height' => 480, 'actionBytes' => DiscMenuRuntimeProcess::OVERLAY_BYTES + 1],
+                'payload64' => base64_encode(self::PNG),
+            ]],
+            'A overlay message has invalid fields.',
+        ];
+        yield 'action image on a cell' => [
+            [['send' => ['type' => 'cell', 'cell' => 1, 'actionBytes' => 1], 'payload' => 'x']],
+            'A cell message has invalid fields.',
+        ];
+        yield 'negative still time' => [
+            [['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1], 'stillSeconds' => -1]]],
+            'A presentation message has invalid fields.',
+        ];
+        yield 'audio stream beyond the disc limit' => [
+            [['send' => ['type' => 'title', 'titleKey' => 'dvd:title:1', 'title' => 1, 'chapter' => 1, 'audio' => 8, 'audioLanguage' => null, 'subtitleLanguage' => null]]],
+            'A title message has invalid fields.',
+        ];
+        yield 'title time that is not a number' => [
+            [['send' => ['type' => 'title', 'titleKey' => 'dvd:title:1', 'title' => 1, 'chapter' => 1, 'seconds' => '12.5', 'audioLanguage' => null, 'subtitleLanguage' => null]]],
+            'A title message has invalid fields.',
+        ];
     }
 
     public function testOnlyTheRuntimeInputGrammarIsForwarded(): void
     {
-        foreach (['key up', 'key enter', 'pointer 0 0', 'activate 719 479', 'menu root', 'menu subtitle'] as $command) {
+        $accepted = [
+            'key up',
+            'key enter',
+            'pointer 0 0',
+            'activate 719 479',
+            'menu root',
+            'menu subtitle',
+            'menu root 1 3825.200',
+            'menu title 99999 86400.000',
+            'ended 1',
+            'ended 12',
+        ];
+        foreach ($accepted as $command) {
             self::assertTrue(DiscMenuRuntimeProcess::accepts($command), $command);
         }
-        foreach (['stop', "key up\nstop", 'key up ', 'pointer 1 2 3', 'pointer -1 2', 'activate 12345 1', 'menu angle', ''] as $command) {
+        $refused = [
+            'stop',
+            "key up\nstop",
+            'key up ',
+            'pointer 1 2 3',
+            'pointer -1 2',
+            'activate 12345 1',
+            'menu angle',
+            '',
+            'menu root 1',
+            'menu root 0 1.000',
+            'menu root 1 1.5',
+            'menu root 1 -1.000',
+            'ended',
+            'ended 0',
+            'ended 1 2',
+        ];
+        foreach ($refused as $command) {
             self::assertFalse(DiscMenuRuntimeProcess::accepts($command), $command);
         }
     }

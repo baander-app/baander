@@ -11,7 +11,7 @@ final class Version20261201210000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Keep private disc menu sessions with their published state, queued input and worker claim.';
+        return 'Keep private disc menu sessions of one player each, with their published state, queued input and worker claim.';
     }
 
     public function up(Schema $schema): void
@@ -20,6 +20,7 @@ final class Version20261201210000 extends AbstractMigration
             CREATE TABLE disc_menu_sessions (
                 id UUID NOT NULL,
                 owner_user_id UUID NOT NULL,
+                client_id UUID NOT NULL,
                 video_id UUID NOT NULL,
                 video_public_id TEXT NOT NULL,
                 status TEXT NOT NULL,
@@ -43,6 +44,7 @@ final class Version20261201210000 extends AbstractMigration
         $this->addSql('CREATE INDEX idx_disc_menu_sessions_owner_user_id_status ON disc_menu_sessions (owner_user_id, status)');
         $this->addSql('CREATE INDEX idx_disc_menu_sessions_video_id ON disc_menu_sessions (video_id)');
         $this->addSql("CREATE INDEX idx_disc_menu_sessions_created_at_id ON disc_menu_sessions (created_at, id) WHERE status = 'preparing'");
+        $this->addSql("CREATE UNIQUE INDEX uniq_disc_menu_sessions_owner_user_id_client_id ON disc_menu_sessions (owner_user_id, client_id) WHERE status IN ('preparing', 'menu', 'content')");
         $this->addSql('ALTER TABLE disc_menu_sessions ADD CONSTRAINT fk_disc_menu_sessions_owner_user_id FOREIGN KEY (owner_user_id) REFERENCES users (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE disc_menu_sessions ADD CONSTRAINT fk_disc_menu_sessions_video_id FOREIGN KEY (video_id) REFERENCES videos (id) ON DELETE CASCADE NOT DEFERRABLE');
     }

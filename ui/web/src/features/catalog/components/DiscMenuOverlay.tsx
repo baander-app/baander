@@ -26,11 +26,10 @@ import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type {
   DiscMenuKey,
-  DiscMenuPresentation,
-  DiscMenuTitle
+  DiscMenuPresentation
 } from '../api/disc-menu-api'
-import { useDiscMenuSession } from '../hooks/use-disc-menu-session'
-import type { DiscMenuPicture } from '../services/disc-menu-session'
+import type { DiscMenuControls } from '../hooks/use-disc-menu-session'
+import type { DiscMenuHighlight, DiscMenuPicture, DiscMenuView } from '../services/disc-menu-session'
 import { CinemaButton } from './CinemaControls'
 
 const Overlay = styled(DialogPrimitive.Content)`
@@ -187,12 +186,12 @@ const DIRECTION_BUTTONS = [
 
 export interface DiscMenuOverlayProps {
   open: boolean
-  videoPublicId: string
   title: string
-  /** Called when the overlay closes, including right before either handoff below. */
+  /** The disc menu session this overlay shows; it lives on while a title it started plays. */
+  view: DiscMenuView
+  controls: DiscMenuControls
+  /** The viewer closes the disc menu, which ends its session. */
   onClose: () => void
-  /** Called once when the disc's authored navigation starts a title. */
-  onTitle: (title: DiscMenuTitle) => void
   /** Offered beside a menu failure; called after onClose. */
   onPlayFeature?: () => void
 }
@@ -202,7 +201,7 @@ export function DiscMenuOverlay({ open, ...props }: DiscMenuOverlayProps) {
     return null
   }
 
-  return <DiscMenuDialog key={props.videoPublicId} {...props} />
+  return <DiscMenuDialog {...props} />
 }
 
 /** Maps a pixel offset across the display box onto a coded frame coordinate. */
@@ -293,6 +292,11 @@ function DiscMenuVideo({
   )
 }
 
+/** The activated image of a highlight while its button was just activated, otherwise the selected one. */
+function highlightImage(highlight: DiscMenuHighlight, activated: number | null): Blob {
+  return activated === highlight.overlay.revision && highlight.action ? highlight.action : highlight.blob
+}
+
 function DiscMenuHighlightImage({ blob }: { blob: Blob }) {
   const ref = useRef<HTMLImageElement>(null)
 
@@ -302,20 +306,16 @@ function DiscMenuHighlightImage({ blob }: { blob: Blob }) {
 }
 
 function DiscMenuDialog({
-  videoPublicId,
   title,
+  view,
+  controls,
   onClose,
-  onTitle,
   onPlayFeature
 }: Omit<DiscMenuOverlayProps, 'open'>) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const restoreFocus = useRef<HTMLElement | null>(null)
   const [mutedByPolicy, setMutedByPolicy] = useState(false)
-  const { view, controls } = useDiscMenuSession(videoPublicId, menuTitle => {
-    onClose()
-    onTitle(menuTitle)
-  })
   const { session, picture, highlight, failure } = view
   const sequence = picture?.presentation.sequence
   const shownHighlight =
@@ -441,7 +441,7 @@ function DiscMenuDialog({
                 onAutoplayMuted={() => setMutedByPolicy(true)}
                 onFailure={controls.failPlayback}
               />
-              {shownHighlight ? <DiscMenuHighlightImage blob={shownHighlight.blob} /> : null}
+              {shownHighlight ? <DiscMenuHighlightImage blob={highlightImage(shownHighlight, view.activated)} /> : null}
             </Frame>
           ) : (
             <span role="status">Preparing the disc menu…</span>

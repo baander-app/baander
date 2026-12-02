@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\DiscMenu;
 
 use App\Shared\Infrastructure\Worker\OutputTail;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
 use JsonException;
 use LogicException;
@@ -32,7 +33,11 @@ final class DiscMenuRuntimeProcess
     private const int BUTTON_LIMIT = 63;
     private const int PRESENTATION_CELL_LIMIT = 4096;
     private const string PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
-    private const string COMMAND_PATTERN = '/\A(?:key (?:up|down|left|right|enter)|(?:pointer|activate) [0-9]{1,4} [0-9]{1,4}|menu (?:root|title|chapter|audio|subtitle))\z/D';
+    private const string COMMAND_PATTERN = '/\A(?:key (?:up|down|left|right|enter)|(?:pointer|activate) [0-9]{1,4} [0-9]{1,4}'
+        . '|menu (?:root|title|chapter|audio|subtitle)(?: [1-9][0-9]{0,4} [0-9]{1,5}\.[0-9]{3})?|ended [1-9][0-9]{0,4})\z/D';
+    /** Largest logical stream number a title message may report: 8 audio and 32 subpicture streams. */
+    private const int AUDIO_STREAM_LIMIT = 7;
+    private const int SUBTITLE_STREAM_LIMIT = 31;
 
     private string $output = '';
     private ?DiscMenuRuntimeMessage $header = null;
@@ -273,21 +278,42 @@ final class DiscMenuRuntimeProcess
                     continue;
                 }
                 $this->header = $message;
-                $this->payloadBytes = $bytes;
+                // An overlay carries its action image right after the highlight image.
+                $this->payloadBytes = $bytes + self::actionBytes($message->fields);
             }
             if (strlen($this->output) < $this->payloadBytes) {
                 break;
             }
             $payload = substr($this->output, 0, $this->payloadBytes);
             $this->output = substr($this->output, $this->payloadBytes);
-            if ($this->header->type === 'overlay' && !str_starts_with($payload, self::PNG_SIGNATURE)) {
-                throw self::invalid('An overlay payload is not a PNG image.');
-            }
-            $messages[] = new DiscMenuRuntimeMessage($this->header->type, $this->header->fields, $payload);
+            $messages[] = $this->header->type === 'overlay'
+                ? self::overlay($this->header, $payload)
+                : new DiscMenuRuntimeMessage($this->header->type, $this->header->fields, $payload);
             $this->header = null;
         }
 
         return $messages;
+    }
+
+    /** @param array<string, mixed> $fields */
+    private static function actionBytes(array $fields): int
+    {
+        $bytes = $fields['actionBytes'] ?? 0;
+
+        return is_int($bytes) ? $bytes : 0;
+    }
+
+    /** Splits an overlay payload into its highlight image and its optional action image, both PNG. */
+    private static function overlay(DiscMenuRuntimeMessage $header, string $payload): DiscMenuRuntimeMessage
+    {
+        $actionBytes = self::actionBytes($header->fields);
+        $highlight = substr($payload, 0, strlen($payload) - $actionBytes);
+        $action = substr($payload, strlen($highlight));
+        if (!str_starts_with($highlight, self::PNG_SIGNATURE) || ($action !== '' && !str_starts_with($action, self::PNG_SIGNATURE))) {
+            throw self::invalid('An overlay payload is not a PNG image.');
+        }
+
+        return new DiscMenuRuntimeMessage($header->type, $header->fields, $highlight, $action);
     }
 
     private static function decode(string $line): DiscMenuRuntimeMessage
@@ -315,7 +341,10 @@ final class DiscMenuRuntimeProcess
             'stopped' => true,
             default => throw self::invalid('The message type ' . substr($type, 0, 64) . ' is unknown.'),
         };
-        if (!$valid || (array_key_exists('bytes', $fields) && !in_array($type, ['cell', 'overlay'], true))) {
+        if (!$valid
+            || (array_key_exists('bytes', $fields) && !in_array($type, ['cell', 'overlay'], true))
+            || (array_key_exists('actionBytes', $fields) && $type !== 'overlay')
+        ) {
             throw self::invalid(sprintf('A %s message has invalid fields.', $type));
         }
 
@@ -337,7 +366,24 @@ final class DiscMenuRuntimeProcess
             && array_is_list($cells)
             && $cells !== []
             && count($cells) <= self::PRESENTATION_CELL_LIMIT
-            && array_all($cells, static fn (mixed $cell): bool => self::integerIn($cell, 1, PHP_INT_MAX));
+            && array_all($cells, static fn (mixed $cell): bool => self::integerIn($cell, 1, PHP_INT_MAX))
+            && self::validStillSeconds($fields);
+    }
+
+    /**
+     * A presentation may state its authored still time in seconds; null, or no field, is an
+     * infinite still. The session keeps the time of a `still` presentation only.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private static function validStillSeconds(array $fields): bool
+    {
+        $seconds = $fields['stillSeconds'] ?? null;
+        if ($seconds === null) {
+            return true;
+        }
+
+        return self::numberIn($seconds, 0, DiscMenuControl::MAX_SECONDS);
     }
 
     /** @param array<string, mixed> $fields */
@@ -350,6 +396,7 @@ final class DiscMenuRuntimeProcess
             && self::integerIn($fields['width'] ?? null, 1, self::COORDINATE_LIMIT)
             && self::integerIn($fields['height'] ?? null, 1, self::COORDINATE_LIMIT)
             && self::integerIn($fields['bytes'] ?? null, 1, self::OVERLAY_BYTES)
+            && self::integerIn($fields['actionBytes'] ?? 0, 0, self::OVERLAY_BYTES)
             && is_array($buttons)
             && array_is_list($buttons)
             && count($buttons) <= self::BUTTON_LIMIT
@@ -366,21 +413,36 @@ final class DiscMenuRuntimeProcess
             );
     }
 
-    /** @param array<string, mixed> $fields */
+    /**
+     * The title number, title time and stream numbers are optional; a stream number of -1 means
+     * no stream is active.
+     *
+     * @param array<string, mixed> $fields
+     */
     private static function validTitle(array $fields): bool
     {
         $language = static fn (mixed $code): bool => $code === null || (is_string($code) && preg_match('/\A[a-z]{2}\z/D', $code) === 1);
+        $optional = static fn (string $field, callable $valid): bool => !array_key_exists($field, $fields) || $valid($fields[$field]);
 
         return is_string($fields['titleKey'] ?? null)
             && preg_match('/\Advd:title:[1-9][0-9]{0,4}\z/D', $fields['titleKey']) === 1
             && self::integerIn($fields['chapter'] ?? null, 0, 999)
             && $language($fields['audioLanguage'] ?? null)
-            && $language($fields['subtitleLanguage'] ?? null);
+            && $language($fields['subtitleLanguage'] ?? null)
+            && $optional('title', static fn (mixed $title): bool => self::integerIn($title, 1, DiscMenuControl::MAX_TITLE))
+            && $optional('seconds', static fn (mixed $seconds): bool => self::numberIn($seconds, 0, DiscMenuControl::MAX_SECONDS))
+            && $optional('audio', static fn (mixed $stream): bool => self::integerIn($stream, -1, self::AUDIO_STREAM_LIMIT))
+            && $optional('subtitle', static fn (mixed $stream): bool => self::integerIn($stream, -1, self::SUBTITLE_STREAM_LIMIT));
     }
 
     private static function integerIn(mixed $value, int $minimum, int $maximum): bool
     {
         return is_int($value) && $value >= $minimum && $value <= $maximum;
+    }
+
+    private static function numberIn(mixed $value, int $minimum, int $maximum): bool
+    {
+        return (is_int($value) || (is_float($value) && is_finite($value))) && $value >= $minimum && $value <= $maximum;
     }
 
     private static function invalid(string $reason): DiscMenuFailure

@@ -74,6 +74,9 @@ The controller dispatches messages by `type` field:
 | `session.snapshot` | Both | Request the current playback snapshot (client to server) or receive the updated playback snapshot (server to client reply and `PlaybackCommandRelay` push) |
 | `session.error` | Server to client | Error reply for a `session.*` operation |
 | `transcode.position` | Client to server | Report the playback position of a transcode session; answered with `transcode.position_ack` |
+| `disc_menu.watch` | Client to server | Watch a disc menu session by `sessionId` and the `requestId` of the player that opened it; answered with its current `disc_menu.state`, or `disc_menu.watch_refused` for an unknown session or another player's |
+| `disc_menu.state` | Server to client | The watched session as `GET /api/disc-menus/{id}` returns it, pushed by `DiscMenuPushRelay` each time its `revision` advances. The relay reads the revisions of the worker's watched sessions every 50 ms and stops watching a session after pushing its final state |
+| `disc_menu.unwatch` | Client to server | Stop watching one session, or every session of the connection when `sessionId` is absent; closing the connection does the same |
 | `error` | Server to client | Error response with message |
 
 Rate limiting is enforced per connection: 30 messages per second. Exceeding this returns an `error` message and the excess messages are dropped.

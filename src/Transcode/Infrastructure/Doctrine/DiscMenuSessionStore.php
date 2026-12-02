@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Doctrine;
 
-use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuInput;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
@@ -24,14 +24,14 @@ use InvalidArgumentException;
 /**
  * Reads go through the mapping as DQL and return plain rows, never managed entities. A row is
  * changed by one DQL update whose predicate is the guard; the worker's writes are fenced by its
- * claim token. The database clock stamps every instant. One statement stays SQL, for the reason
- * given where it stands.
+ * claim token, the player's by its owner and playback client. The database clock stamps every
+ * instant. One statement stays SQL, for the reason given where it stands.
  */
 final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterface
 {
     private const string ENTITY = DiscMenuSessionEntity::class;
-    private const string OPEN = "('preparing', 'menu')";
-    /** Seconds a recorded client read stays current before a poll records it again. */
+    private const string OPEN = "('preparing', 'menu', 'content')";
+    /** Seconds a recorded client read stays current before a read records it again. */
     private const int READ_INTERVAL_SECONDS = 5;
     /** Queued commands kept per session; older ones are dropped as new ones arrive. */
     private const int RETAINED_INPUTS = 32;
@@ -43,19 +43,20 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     {
     }
 
-    public function open(Uuid $sessionId, Uuid $ownerId, PublicId $videoPublicId): DiscMenuSessionView
+    public function open(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView
     {
-        $this->connection()->transactional(function () use ($sessionId, $ownerId, $videoPublicId): void {
-            // Serializes the opens of one owner, so two concurrent opens cannot both stay open.
-            // DQL has no advisory lock.
+        $this->connection()->transactional(function () use ($sessionId, $ownerId, $clientId, $videoPublicId): void {
+            // Serializes the opens of one player, so the close below always sees the session a
+            // concurrent open inserted and the unique index of open sessions never refuses the
+            // insert. DQL has no advisory lock.
             $this->connection()->executeQuery(
                 'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
-                ['key' => 'disc-menu-session-owner:' . $ownerId->toString()],
+                ['key' => 'disc-menu-session-player:' . $ownerId->toString() . ':' . $clientId->toString()],
             );
             $this->change(
-                'UPDATE ' . self::ENTITY . " s SET s.status = 'closed', s.updatedAt = CURRENT_TIMESTAMP()"
-                . ' WHERE s.ownerUserId = :owner AND s.status IN ' . self::OPEN,
-                ['owner' => $ownerId],
+                'UPDATE ' . self::ENTITY . " s SET s.status = 'closed', s.revision = s.revision + 1, s.updatedAt = CURRENT_TIMESTAMP()"
+                . ' WHERE s.ownerUserId = :owner AND s.clientId = :client AND s.status IN ' . self::OPEN,
+                ['owner' => $ownerId, 'client' => $clientId],
             );
             // DQL has no INSERT. The statement resolves the video by its public ID and stamps the
             // database clock in one step, which a unit-of-work insert could only do after reading
@@ -63,16 +64,17 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             $inserted = $this->connection()->executeStatement(
                 <<<'SQL'
                     INSERT INTO disc_menu_sessions (
-                        id, owner_user_id, video_id, video_public_id, status, revision, state, inputs,
+                        id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
                         last_input_sequence, forwarded_input_sequence, client_read_at, created_at, updated_at
                     )
-                    SELECT :id, :owner, v.id, v.public_id, 'preparing', 0, :state, '[]', 0, 0,
+                    SELECT :id, :owner, :client, v.id, v.public_id, 'preparing', 0, :state, '[]', 0, 0,
                         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
                     FROM videos v WHERE v.public_id = :video
                     SQL,
                 [
                     'id' => $sessionId->toString(),
                     'owner' => $ownerId->toString(),
+                    'client' => $clientId->toString(),
                     'state' => new DiscMenuState()->toArray(),
                     'video' => $videoPublicId->toString(),
                 ],
@@ -83,48 +85,81 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             }
         });
 
-        return $this->read($sessionId, $ownerId) ?? throw new \LogicException('An opened disc menu session disappeared.');
+        return $this->read($sessionId, $ownerId, $clientId) ?? throw new \LogicException('An opened disc menu session disappeared.');
     }
 
-    public function read(Uuid $sessionId, Uuid $ownerId): ?DiscMenuSessionView
+    public function read(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): ?DiscMenuSessionView
     {
         $result = $this->rows(
             'SELECT s, CASE WHEN s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS) . ' THEN true ELSE false END AS stale'
-            . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.ownerUserId = :owner',
-            ['id' => $sessionId, 'owner' => $ownerId],
+            . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.ownerUserId = :owner AND s.clientId = :client',
+            ['id' => $sessionId, 'owner' => $ownerId, 'client' => $clientId],
         )[0] ?? null;
         if ($result === null) {
             return null;
         }
         $row = $result[0];
         if ($result['stale'] === true && DiscMenuStatus::from($row['status'])->isOpen()) {
-            $this->change(
-                'UPDATE ' . self::ENTITY . ' s SET s.clientReadAt = CURRENT_TIMESTAMP()'
-                . ' WHERE s.id = :id AND s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS),
-                ['id' => $sessionId],
-            );
+            $this->recordReads([$sessionId->toString()]);
         }
 
         return self::view($row);
     }
 
-    public function queueInput(Uuid $sessionId, Uuid $ownerId, string $command): ?DiscMenuSessionView
+    public function changedSince(array $watched): array
     {
+        if ($watched === []) {
+            return [];
+        }
+        $rows = $this->rows(
+            'SELECT s.id, s.ownerUserId, s.clientId, s.status, s.revision,'
+            . ' CASE WHEN s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS) . ' THEN true ELSE false END AS stale'
+            . ' FROM ' . self::ENTITY . ' s WHERE s.id IN (:ids)',
+            ['ids' => array_map(strval(...), array_keys($watched))],
+        );
+        $stale = [];
+        $changed = [];
+        foreach ($rows as $row) {
+            $watch = $watched[$row['id']->toString()] ?? null;
+            if ($watch === null || !$watch['owner']->equals($row['ownerUserId']) || !$watch['client']->equals($row['clientId'])) {
+                continue;
+            }
+            if ($row['stale'] === true && DiscMenuStatus::from($row['status'])->isOpen()) {
+                $stale[] = $row['id']->toString();
+            }
+            if ($row['revision'] > $watch['revision']) {
+                $changed[] = $row['id']->toString();
+            }
+        }
+        $this->recordReads($stale);
+        if ($changed === []) {
+            return [];
+        }
+
+        return array_map(
+            self::view(...),
+            $this->rows('SELECT s FROM ' . self::ENTITY . ' s WHERE s.id IN (:ids) ORDER BY s.id', ['ids' => $changed]),
+        );
+    }
+
+    public function queueInput(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, DiscMenuControl $control): ?DiscMenuSessionView
+    {
+        $command = $control->command;
         if ($command === '' || strlen($command) > self::COMMAND_BYTES || preg_match('/[^\x20-\x7e]/', $command) === 1) {
             throw new InvalidArgumentException('A disc menu command is one line of printable ASCII.');
         }
 
-        return $this->connection()->transactional(function () use ($sessionId, $ownerId, $command): ?DiscMenuSessionView {
+        return $this->connection()->transactional(function () use ($sessionId, $ownerId, $clientId, $control, $command): ?DiscMenuSessionView {
             $row = $this->rows(
-                'SELECT s FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.ownerUserId = :owner',
-                ['id' => $sessionId, 'owner' => $ownerId],
+                'SELECT s FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.ownerUserId = :owner AND s.clientId = :client',
+                ['id' => $sessionId, 'owner' => $ownerId, 'client' => $clientId],
                 lock: true,
             )[0] ?? null;
             if ($row === null) {
                 return null;
             }
-            if ($row['status'] !== DiscMenuStatus::Menu->value) {
-                throw new ConflictException('The disc menu is not showing a menu.', ['reason' => 'disc_menu_not_in_menu']);
+            if (!$control->acceptedIn(DiscMenuStatus::from($row['status']))) {
+                throw $control->refusal();
             }
             $sequence = $row['lastInputSequence'] + 1;
             $inputs = [
@@ -142,12 +177,12 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         });
     }
 
-    public function close(Uuid $sessionId, Uuid $ownerId): void
+    public function close(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): void
     {
         $this->change(
-            'UPDATE ' . self::ENTITY . " s SET s.status = 'closed', s.updatedAt = CURRENT_TIMESTAMP()"
-            . ' WHERE s.id = :id AND s.ownerUserId = :owner AND s.status IN ' . self::OPEN,
-            ['id' => $sessionId, 'owner' => $ownerId],
+            'UPDATE ' . self::ENTITY . " s SET s.status = 'closed', s.revision = s.revision + 1, s.updatedAt = CURRENT_TIMESTAMP()"
+            . ' WHERE s.id = :id AND s.ownerUserId = :owner AND s.clientId = :client AND s.status IN ' . self::OPEN,
+            ['id' => $sessionId, 'owner' => $ownerId, 'client' => $clientId],
         );
     }
 
@@ -261,6 +296,10 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
 
     public function publish(DiscMenuSessionClaim $claim, DiscMenuStatus $status, DiscMenuState $state, int $forwardedInputSequence): bool
     {
+        if (!$status->isOpen()) {
+            throw new InvalidArgumentException('A published disc menu session stays open; a final status finishes it.');
+        }
+
         return $this->change(
             'UPDATE ' . self::ENTITY . ' s SET s.status = :status, s.state = :state, s.forwardedInputSequence = :forwarded,'
             . ' s.revision = s.revision + 1, s.updatedAt = CURRENT_TIMESTAMP()'
@@ -296,6 +335,19 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
                 ['id' => $claim->sessionId, 'token' => $claim->token],
             );
         });
+    }
+
+    /** @param list<string> $sessionIds */
+    private function recordReads(array $sessionIds): void
+    {
+        if ($sessionIds === []) {
+            return;
+        }
+        $this->change(
+            'UPDATE ' . self::ENTITY . ' s SET s.clientReadAt = CURRENT_TIMESTAMP()'
+            . ' WHERE s.id IN (:ids) AND s.clientReadAt < ' . self::before(self::READ_INTERVAL_SECONDS),
+            ['ids' => $sessionIds],
+        );
     }
 
     private function connection(): Connection
@@ -358,6 +410,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
         return new DiscMenuSessionView(
             $row['id'],
             $row['ownerUserId'],
+            $row['clientId'],
             PublicId::fromString($row['videoPublicId']),
             DiscMenuStatus::from($row['status']),
             $row['revision'],

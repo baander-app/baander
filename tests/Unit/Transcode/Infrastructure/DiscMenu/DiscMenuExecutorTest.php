@@ -66,6 +66,7 @@ final class DiscMenuExecutorTest extends TestCase
         $this->sessions->queue(2, 'stop', $firstMenuReady);
         $this->sessions->queue(3, 'key enter', $firstMenuReady);
         $this->sessions->queue(4, 'activate 50 60', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [3]);
+        $this->sessions->queue(5, 'ended 2', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastStatus() === DiscMenuStatus::Content);
         $scenario = $this->scenario([
             self::READY,
             ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'cell-one-a'],
@@ -84,19 +85,37 @@ final class DiscMenuExecutorTest extends TestCase
             ['await' => 1],
             ['send' => ['type' => 'navigate', 'reason' => 'activate']],
             ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:2', 'title' => 2, 'chapter' => 3, 'seconds' => 0.0, 'audio' => 1, 'audioLanguage' => 'fr', 'subtitle' => -1, 'subtitleLanguage' => null]],
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
         ]);
         $events = $this->directory . '/events';
-        // A regression that never reaches the title ends as an interrupted session instead of hanging.
+        // A regression that never reaches the end ends as an interrupted session instead of hanging.
         $deadline = hrtime(true) + 10_000_000_000;
 
         $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId), $this->title(2, $featurette, [0.0, 100.5, 200.25])], events: $events)
             ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
 
-        self::assertSame(DiscMenuStatus::Content, $this->sessions->finished['status'] ?? null);
-        $title = $this->sessions->finished['state']->title;
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        $content = $this->sessions->published[array_key_last($this->sessions->published)];
+        self::assertSame(DiscMenuStatus::Content, $content['status']);
+        $title = $content['state']->title;
         self::assertNotNull($title);
         self::assertTrue($title->videoPublicId->equals($featurette));
-        self::assertSame([3, 200.25, 'fr', null], [$title->chapter, $title->startSeconds, $title->audioLanguage, $title->subtitleLanguage]);
+        self::assertSame(
+            [2, 1, 3, 200.25, 1, 'fr', null, null],
+            [
+                $title->number,
+                $title->sequence,
+                $title->chapter,
+                $title->startSeconds,
+                $title->audioStream,
+                $title->audioLanguage,
+                $title->subtitleStream,
+                $title->subtitleLanguage,
+            ],
+        );
+        self::assertSame([], $content['state']->presentations, 'The menu is gone once the title plays.');
+        self::assertNull($content['state']->overlay);
         self::assertSame(
             [[1, ['cell-one-acell-one-b']], [2, ['cell-two']], [3, ['cell-three']]],
             array_map(static fn (array $encode): array => [$encode['sequence'], $encode['cells']], $this->encoder->encodes),
@@ -112,6 +131,7 @@ final class DiscMenuExecutorTest extends TestCase
                 [DiscMenuStatus::Menu, [[3, false]], null],
                 [DiscMenuStatus::Menu, [[3, false]], [3, 3, 1]],
                 [DiscMenuStatus::Menu, [[3, true]], [3, 3, 1]],
+                [DiscMenuStatus::Content, [], null],
             ],
             array_map(static fn (array $publish): array => [
                 $publish['status'],
@@ -124,7 +144,7 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertCount(2, $this->sessions->published[2]['state']->overlay->buttons ?? []);
         $log = DiscMenuRuntimeProcessTest::log($scenario);
         self::assertSame(
-            [['command' => 'key down'], ['command' => 'key enter'], ['command' => 'activate 50 60'], ['command' => 'stop']],
+            [['command' => 'key down'], ['command' => 'key enter'], ['command' => 'activate 50 60'], ['command' => 'ended 2'], ['command' => 'stop']],
             array_slice($log, 1),
         );
         self::assertDirectoryDoesNotExist('/proc/' . $log[0]['pid']);
@@ -139,6 +159,105 @@ final class DiscMenuExecutorTest extends TestCase
                 ['disc_menu_presentation_ready', 'activate'],
             ],
             array_map(static fn (array $event): array => [$event['event'], $event['trigger'] ?? null], $recorded),
+        );
+    }
+
+    public function testATitleKeepsTheRuntimeForAMenuCallFromPlaybackAndAResume(): void
+    {
+        $actions = [];
+        $this->sessions->onPublish(function (DiscMenuStatus $status, DiscMenuState $state) use (&$actions): void {
+            if ($state->overlay?->action === true) {
+                $actions[$state->overlay->revision] = file_get_contents($this->files->actionOverlayPath($this->claim->sessionId, $state->overlay->revision));
+            }
+        });
+        $playing = static fn (int $sequence): \Closure => static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastTitle()?->sequence === $sequence;
+        $this->sessions->queue(1, 'activate 50 60', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $this->sessions->queue(2, 'menu root 1 125.500', $playing(1));
+        $this->sessions->queue(3, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [2]);
+        $this->sessions->queue(4, 'menu root 1 130.000', $playing(2));
+        $this->sessions->queue(5, 'key down', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [3]);
+        $this->sessions->queue(6, 'ended 1', $playing(3));
+        $title = static fn (float $seconds, int $chapter = 2): array => [
+            'send' => [
+                'type' => 'title',
+                'titleKey' => 'dvd:title:1',
+                'title' => 1,
+                'chapter' => $chapter,
+                'seconds' => $seconds,
+                'audio' => 1,
+                'audioLanguage' => 'de',
+                'subtitle' => 3,
+                'subtitleLanguage' => 'es',
+            ],
+        ];
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'menu-still'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'still', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1], 'stillSeconds' => 4.5]],
+            self::overlay(1, 1, 'main'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            $title(61.2),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'menu']],
+            ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => 'resume-menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 2, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [2]]],
+            self::overlay(2, 1, 'resume', 'resume-pressed'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            $title(125.5),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'menu']],
+            ['send' => ['type' => 'cell', 'cell' => 3], 'payload' => 'chapter-menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 3, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [3]]],
+            self::overlay(3, 1, 'chapters'),
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+            // The VM clock at a chosen chapter's entry lies outside that chapter here.
+            $title(0.0, 3),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId, [0.0, 60.0, 900.0])])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        $titles = array_map(static fn (array $publish): ?array => $publish['status'] === DiscMenuStatus::Content ? [
+            $publish['state']->title?->sequence,
+            $publish['state']->title?->startSeconds,
+            $publish['state']->title?->number,
+            $publish['state']->title?->audioStream,
+            $publish['state']->title?->subtitleStream,
+        ] : null, $this->sessions->published)
+            |> array_filter(...)
+            |> array_values(...);
+        self::assertSame(
+            [[1, 60.0, 1, 1, 3], [2, 125.5, 1, 1, 3], [3, 900.0, 1, 1, 3]],
+            $titles,
+            'A chosen chapter starts at its table start; after a menu call the runtime\'s time counts only inside the chapter.',
+        );
+        $returned = array_find(
+            $this->sessions->published,
+            static fn (array $publish): bool => $publish['state']->presentations !== [] && $publish['state']->presentations[0]->sequence === 2,
+        );
+        self::assertNotNull($returned);
+        self::assertSame(DiscMenuStatus::Menu, $returned['status']);
+        self::assertNull($returned['state']->title, 'The menu replaced the title on screen.');
+        self::assertSame(4.5, $this->sessions->published[0]['state']->presentations[0]->stillSeconds);
+        self::assertSame([2 => self::png('resume-pressed')], $actions);
+        self::assertSame(
+            [
+                ['command' => 'activate 50 60'],
+                ['command' => 'menu root 1 125.500'],
+                ['command' => 'key enter'],
+                ['command' => 'menu root 1 130.000'],
+                ['command' => 'key down'],
+                ['command' => 'ended 1'],
+                ['command' => 'stop'],
+            ],
+            array_slice(DiscMenuRuntimeProcessTest::log($scenario), 1),
         );
     }
 
@@ -315,8 +434,10 @@ final class DiscMenuExecutorTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private static function overlay(int $presentation, int $button, string $pixels): array
+    private static function overlay(int $presentation, int $button, string $pixels, ?string $actionPixels = null): array
     {
+        $action = $actionPixels === null ? '' : self::png($actionPixels);
+
         return [
             'send' => [
                 'type' => 'overlay',
@@ -328,8 +449,10 @@ final class DiscMenuExecutorTest extends TestCase
                 ],
                 'width' => 720,
                 'height' => 480,
+                'bytes' => strlen(self::png($pixels)),
+                'actionBytes' => strlen($action),
             ],
-            'payload64' => base64_encode(self::png($pixels)),
+            'payload64' => base64_encode(self::png($pixels) . $action),
         ];
     }
 

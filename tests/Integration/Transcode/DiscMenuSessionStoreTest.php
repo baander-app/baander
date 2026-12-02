@@ -10,14 +10,17 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Integration\OwnershipPersistenceHarness;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuInput;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuOverlay;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
 use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use PHPUnit\Framework\TestCase;
 
 final class DiscMenuSessionStoreTest extends TestCase
@@ -52,75 +55,139 @@ final class DiscMenuSessionStoreTest extends TestCase
         $this->assertSchemaComparisonIsClean(['disc_menu_sessions']);
     }
 
-    public function testOpeningASessionClosesTheOwnersOtherOpenSessionsOnly(): void
+    public function testOpeningASessionClosesOnlyThePlayersOtherOpenSession(): void
     {
         $owner = $this->createUser();
-        $other = $this->createUser();
-        $first = $this->store()->open(Uuid::v7(), $owner, $this->video());
-        $neighbour = $this->store()->open(Uuid::v7(), $other, $this->video());
+        $player = Uuid::v7();
+        $secondPlayer = Uuid::v7();
+        $first = $this->open($owner, $player);
+        $sameMemberElsewhere = $this->open($owner, $secondPlayer);
+        $neighbour = $this->open($this->createUser(), $player);
         $this->menu($first->id);
 
-        $second = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $second = $this->open($owner, $player);
 
         self::assertSame(DiscMenuStatus::Preparing, $second->status);
         self::assertSame(0, $second->revision);
         self::assertTrue($second->ownerId->equals($owner));
+        self::assertTrue($second->clientId->equals($player));
         self::assertTrue($second->videoPublicId->equals($this->video()));
         self::assertEquals(new DiscMenuState(), $second->state);
-        self::assertSame(DiscMenuStatus::Closed, $this->store()->read($first->id, $owner)?->status);
-        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($neighbour->id, $other)?->status);
+        $closed = $this->store()->read($first->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Closed, $closed?->status);
+        self::assertSame(2, $closed->revision, 'A close advances the revision, so a watching player receives it.');
+        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($sameMemberElsewhere->id, $owner, $secondPlayer)?->status);
+        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($neighbour->id, $neighbour->ownerId, $player)?->status);
+    }
+
+    public function testAPlayerHasOneOpenSessionAtATime(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $this->open($owner, $player);
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        $this->manager->getConnection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO disc_menu_sessions (
+                    id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
+                    last_input_sequence, forwarded_input_sequence, client_read_at, created_at, updated_at
+                )
+                SELECT :id, :owner, :client, v.id, v.public_id, 'content', 0, '{}', '[]', 0, 0, now(), now(), now()
+                FROM videos v WHERE v.public_id = :video
+                SQL,
+            ['id' => Uuid::v7()->toString(), 'owner' => $owner->toString(), 'client' => $player->toString(), 'video' => $this->video()->toString()],
+        );
     }
 
     public function testOpeningASessionForAnUnknownVideoChangesNothing(): void
     {
         $owner = $this->createUser();
-        $open = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $open = $this->open($owner, $player);
 
         try {
-            $this->store()->open(Uuid::v7(), $owner, new PublicId());
+            $this->store()->open(Uuid::v7(), $owner, $player, new PublicId());
             self::fail('An unknown video opened a session.');
         } catch (NotFoundException) {
         }
 
-        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($open->id, $owner)?->status);
+        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($open->id, $owner, $player)?->status);
     }
 
-    public function testOnlyTheOwnerReadsASessionAndAReadIsRecordedAtMostEveryFiveSeconds(): void
+    public function testOnlyThePlayerReadsASessionAndAReadIsRecordedAtMostEveryFiveSeconds(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
 
-        self::assertNull($this->store()->read($session->id, $this->createUser()));
-        self::assertNull($this->store()->read(Uuid::v7(), $owner));
+        self::assertNull($this->store()->read($session->id, $this->createUser(), $player));
+        self::assertNull($this->store()->read($session->id, $owner, Uuid::v7()), 'Another player of the same member.');
+        self::assertNull($this->store()->read(Uuid::v7(), $owner, $player));
 
         $this->age($session->id, 'client_read_at', 3);
         $recent = $this->column($session->id, 'client_read_at');
-        self::assertNotNull($this->store()->read($session->id, $owner));
+        self::assertNotNull($this->store()->read($session->id, $owner, $player));
         self::assertSame($recent, $this->column($session->id, 'client_read_at'));
 
         $this->age($session->id, 'client_read_at', 10);
         $stale = $this->column($session->id, 'client_read_at');
-        self::assertNotNull($this->store()->read($session->id, $owner));
+        self::assertNotNull($this->store()->read($session->id, $owner, $player));
         self::assertNotSame($stale, $this->column($session->id, 'client_read_at'));
         self::assertSame($this->now(), $this->column($session->id, 'client_read_at'));
+    }
+
+    public function testAWatchReturnsOnlyNewerSessionsOfTheWatchingPlayerAndKeepsThemAlive(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+        $other = $this->open($owner, Uuid::v7());
+        $claim = $this->claim($session->id);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 0));
+        $watch = fn (DiscMenuSessionView $view, Uuid $client, int $revision): array => [
+            $view->id->toString() => ['owner' => $owner, 'client' => $client, 'revision' => $revision],
+        ];
+
+        $current = $watch($session, $player, 1);
+        $byAnotherPlayer = $watch($session, Uuid::v7(), 0);
+        $ofAnotherPlayer = $watch($other, $player, -1);
+
+        self::assertSame([], $this->store()->changedSince([]));
+        self::assertSame([], $this->store()->changedSince($current), 'The player already shows revision 1.');
+        self::assertSame([], $this->store()->changedSince($byAnotherPlayer), 'Another player cannot watch the session.');
+        self::assertSame([], $this->store()->changedSince($ofAnotherPlayer), 'Nor can the player watch another player\'s session.');
+
+        $this->age($session->id, 'client_read_at', 10);
+        $changed = $this->store()->changedSince([...$watch($session, $player, 0), ...$watch($other, $other->clientId, 0)]);
+
+        self::assertCount(1, $changed);
+        self::assertTrue($changed[0]->id->equals($session->id));
+        self::assertSame(1, $changed[0]->revision);
+        self::assertSame(DiscMenuStatus::Menu, $changed[0]->status);
+        self::assertEquals($this->menuState(), $changed[0]->state);
+        self::assertSame($this->now(), $this->column($session->id, 'client_read_at'), 'A watched session counts as read.');
     }
 
     public function testInputIsNumberedBoundedAndOnlyAcceptedWhileAMenuShows(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
 
         try {
-            $this->store()->queueInput($session->id, $owner, 'key down');
+            $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
             self::fail('A preparing session accepted input.');
-        } catch (ConflictException) {
+        } catch (ConflictException $refused) {
+            self::assertSame('disc_menu_not_in_menu', $refused->details['reason'] ?? null);
         }
-        self::assertNull($this->store()->queueInput($session->id, $this->createUser(), 'key down'));
+        self::assertNull($this->store()->queueInput($session->id, $this->createUser(), $player, DiscMenuControl::key('down')));
+        self::assertNull($this->store()->queueInput($session->id, $owner, Uuid::v7(), DiscMenuControl::key('down')));
 
         $claim = $this->claim($session->id);
         self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
         for ($index = 1; $index <= 40; ++$index) {
-            $this->store()->queueInput($session->id, $owner, 'pointer ' . $index . ' 7');
+            $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::pointer($index, 7));
         }
 
         $inputs = $this->store()->inputsAfter($claim, 0);
@@ -134,16 +201,55 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertSame([], $this->store()->inputsAfter(new DiscMenuSessionClaim($session->id, 'lost', $owner, $this->video()), 0));
         self::assertSame(40, (int) $this->column($session->id, 'last_input_sequence'));
 
-        $this->store()->finish($claim, DiscMenuStatus::Content, new DiscMenuState());
+        try {
+            $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::ended(1));
+            self::fail('A menu accepted the end of a title.');
+        } catch (ConflictException $refused) {
+            self::assertSame('disc_menu_not_in_title', $refused->details['reason'] ?? null);
+        }
+
+        $this->store()->finish($claim, DiscMenuStatus::Closed, new DiscMenuState());
         $this->expectException(ConflictException::class);
-        $this->store()->queueInput($session->id, $owner, 'key enter');
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::menu('root'));
+    }
+
+    public function testATitleKeepsTheSessionOpenForAMenuCallAndTheTitlesEnd(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+        $claim = $this->claim($session->id);
+        $title = new DiscMenuState(title: new DiscMenuTitle($this->video(), 3, 412.0, null, 'en', 1, 1, 0, 2));
+
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, $title, 0));
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'Content keeps its runtime.');
+        try {
+            $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('enter'));
+            self::fail('Title playback accepted a menu key.');
+        } catch (ConflictException $refused) {
+            self::assertSame('disc_menu_not_in_menu', $refused->details['reason'] ?? null);
+        }
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::menu('root', 1, 3825.2));
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::ended(1));
+
+        self::assertEquals(
+            [new DiscMenuInput(1, 'menu root 1 3825.200'), new DiscMenuInput(2, 'ended 1')],
+            $this->store()->inputsAfter($claim, 0),
+        );
+        $view = $this->store()->read($session->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Content, $view?->status);
+        self::assertEquals($title, $view->state);
+
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 2), 'The disc returned to its menu.');
+        $this->store()->close($session->id, $owner, $player);
+        self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
     }
 
     public function testAClaimHoldsTheSessionUntilItsLeaseExpires(): void
     {
         $owner = $this->createUser();
-        $older = $this->store()->open(Uuid::v7(), $this->createUser(), $this->video());
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $older = $this->open($this->createUser(), Uuid::v7());
+        $session = $this->open($owner, Uuid::v7());
         $this->age($older->id, 'created_at', 5);
 
         self::assertEquals([$older->id, $session->id], $this->store()->pending(10));
@@ -170,11 +276,12 @@ final class DiscMenuSessionStoreTest extends TestCase
     public function testAReclaimedMenuStartsOverWithoutReplayingEarlierInput(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
         $claim = $this->claim($session->id);
         self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 0));
-        $this->store()->queueInput($session->id, $owner, 'key down');
-        $this->store()->queueInput($session->id, $owner, 'key enter');
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('enter'));
         $this->expire($session->id);
 
         self::assertSame([], $this->store()->pending(10), 'A menu whose worker stopped is not waiting for a first runtime.');
@@ -182,20 +289,21 @@ final class DiscMenuSessionStoreTest extends TestCase
 
         self::assertNotNull($next);
         self::assertSame([], $this->store()->inputsAfter($next, 0));
-        $view = $this->store()->read($session->id, $owner);
+        $view = $this->store()->read($session->id, $owner, $player);
         self::assertSame(DiscMenuStatus::Preparing, $view?->status);
         self::assertEquals(new DiscMenuState(), $view->state);
         self::assertSame(2, $view->revision);
 
         self::assertTrue($this->store()->publish($next, DiscMenuStatus::Menu, $this->menuState(), 2));
-        $this->store()->queueInput($session->id, $owner, 'key up');
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('up'));
         self::assertEquals([new DiscMenuInput(3, 'key up')], $this->store()->inputsAfter($next, 2));
     }
 
     public function testASilentClientFailsTheSessionOnRenewal(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
         $claim = $this->claim($session->id);
         self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 0));
 
@@ -204,7 +312,7 @@ final class DiscMenuSessionStoreTest extends TestCase
         $this->age($session->id, 'client_read_at', self::SILENCE + 1);
         self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
 
-        $view = $this->store()->read($session->id, $owner);
+        $view = $this->store()->read($session->id, $owner, $player);
         self::assertSame(DiscMenuStatus::Failed, $view?->status);
         self::assertSame(2, $view->revision);
         self::assertNotNull($view->state->error);
@@ -215,54 +323,39 @@ final class DiscMenuSessionStoreTest extends TestCase
     public function testPublishingIsFencedByTheClaimAndAdvancesTheRevision(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
         $claim = $this->claim($session->id);
         $state = $this->menuState();
 
         self::assertFalse($this->store()->publish(new DiscMenuSessionClaim($session->id, 'forged', $owner, $this->video()), DiscMenuStatus::Menu, $state, 0));
         self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $state, 0));
-        $this->store()->queueInput($session->id, $owner, 'key down');
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
         self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $state, 1));
 
-        $view = $this->store()->read($session->id, $owner);
+        $view = $this->store()->read($session->id, $owner, $player);
         self::assertSame(DiscMenuStatus::Menu, $view?->status);
         self::assertSame(2, $view->revision);
         self::assertEquals($state, $view->state);
         self::assertSame(1, (int) $this->column($session->id, 'forwarded_input_sequence'));
 
-        $this->store()->close($session->id, $owner);
+        $this->store()->close($session->id, $owner, $player);
         self::assertFalse($this->store()->publish($claim, DiscMenuStatus::Menu, $state, 1));
         self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
-    }
-
-    public function testAPublishedTitleEndsTheMenuUntilTheWorkerFinishes(): void
-    {
-        $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
-        $claim = $this->claim($session->id);
-        $title = new DiscMenuState(title: new DiscMenuTitle($this->video(), 3, 412.0, null, 'en'));
-
-        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, $title, 0));
-        self::assertFalse($this->store()->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
-        $this->store()->finish($claim, DiscMenuStatus::Closed, new DiscMenuState());
-
-        $view = $this->store()->read($session->id, $owner);
-        self::assertSame(DiscMenuStatus::Content, $view?->status);
-        self::assertEquals($title, $view->state);
-        self::assertNull($this->column($session->id, 'claim_token'));
     }
 
     public function testFinishingStoresTheFinalStateAndReleasesTheClaim(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
         $claim = $this->claim($session->id);
-        $title = new DiscMenuState(title: new DiscMenuTitle($this->video(), 17, 2950.5, 'en', null));
+        $title = new DiscMenuState(title: new DiscMenuTitle($this->video(), 17, 2950.5, 'en', null, 1, 1, 0, null));
 
-        $this->store()->finish($claim, DiscMenuStatus::Content, $title);
+        $this->store()->finish($claim, DiscMenuStatus::Closed, $title);
 
-        $view = $this->store()->read($session->id, $owner);
-        self::assertSame(DiscMenuStatus::Content, $view?->status);
+        $view = $this->store()->read($session->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Closed, $view?->status);
         self::assertEquals($title, $view->state);
         self::assertSame(1, $view->revision);
         self::assertNull($this->column($session->id, 'claim_token'));
@@ -273,28 +366,37 @@ final class DiscMenuSessionStoreTest extends TestCase
     public function testFinishingAfterTheOwnerClosedKeepsTheCloseAndReleasesTheClaim(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
         $claim = $this->claim($session->id);
 
-        $this->store()->close($session->id, $owner);
-        $this->store()->close($session->id, $owner);
-        $this->store()->close(Uuid::v7(), $owner);
+        $this->store()->close($session->id, $owner, $player);
+        $this->store()->close($session->id, $owner, $player);
+        $this->store()->close(Uuid::v7(), $owner, $player);
         $this->store()->finish($claim, DiscMenuStatus::Failed, new DiscMenuState(error: 'runtime stopped'));
 
-        $view = $this->store()->read($session->id, $owner);
+        $view = $this->store()->read($session->id, $owner, $player);
         self::assertSame(DiscMenuStatus::Closed, $view?->status);
+        self::assertSame(1, $view->revision, 'A repeated close changes nothing.');
         self::assertNull($view->state->error);
         self::assertNull($this->column($session->id, 'claim_token'));
     }
 
-    public function testClosingIsLimitedToTheOwner(): void
+    public function testClosingIsLimitedToThePlayer(): void
     {
         $owner = $this->createUser();
-        $session = $this->store()->open(Uuid::v7(), $owner, $this->video());
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
 
-        $this->store()->close($session->id, $this->createUser());
+        $this->store()->close($session->id, $this->createUser(), $player);
+        $this->store()->close($session->id, $owner, Uuid::v7());
 
-        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($session->id, $owner)?->status);
+        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($session->id, $owner, $player)?->status);
+    }
+
+    private function open(Uuid $owner, Uuid $client): DiscMenuSessionView
+    {
+        return $this->store()->open(Uuid::v7(), $owner, $client, $this->video());
     }
 
     private function claim(Uuid $sessionId): DiscMenuSessionClaim
@@ -310,8 +412,8 @@ final class DiscMenuSessionStoreTest extends TestCase
     private function menuState(): DiscMenuState
     {
         return new DiscMenuState(
-            [new DiscMenuPresentation(1, 'loop', '4:3', 720, 480, true)],
-            new DiscMenuOverlay(2, 1, 1, []),
+            [new DiscMenuPresentation(1, 'loop', '4:3', 720, 480, true), new DiscMenuPresentation(2, 'still', '4:3', 720, 480, false, 4.5)],
+            new DiscMenuOverlay(2, 1, 1, [], true),
         );
     }
 

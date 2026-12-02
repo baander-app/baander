@@ -42,6 +42,11 @@ final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
         return $this->directory($sessionId) . '/overlay-' . $revision . '.png';
     }
 
+    public function actionOverlayPath(Uuid $sessionId, int $revision): string
+    {
+        return $this->directory($sessionId) . '/action-' . $revision . '.png';
+    }
+
     public function remove(Uuid $sessionId): void
     {
         $this->removed[] = $sessionId->toString();

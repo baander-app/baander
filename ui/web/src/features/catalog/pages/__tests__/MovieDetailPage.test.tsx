@@ -10,13 +10,45 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render } from '../../../../../tests/test-utils'
+import type { DiscMenuTitle } from '../../api/disc-menu-api'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { MovieDetailPage } from '../MovieDetailPage'
 
-const { request, playingVideo, firstSource } = vi.hoisted(() => ({
+const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
   request: vi.fn(),
   playingVideo: { publicId: 'last-video', titleId: 'movie' },
   firstSource: { current: { kind: 'file', format: null, menu: false } as { kind: string; format: string | null; menu: boolean } },
+  /** The page's disc menu session as the mocked hook reports it. */
+  discMenu: {
+    sources: [] as (string | null)[],
+    status: 'menu' as 'menu' | 'content',
+    handlers: null as { onTitle: (title: DiscMenuTitle) => void; onMenu: () => void; onMenuRefused?: () => void } | null,
+    returnToMenu: vi.fn<(seconds: number) => boolean>(),
+    titleEnded: vi.fn<() => void>(),
+  },
+}))
+
+const SCENE: DiscMenuTitle = {
+  videoPublicId: 'scene-title',
+  number: 1,
+  sequence: 1,
+  chapter: 17,
+  startSeconds: 3819.673333,
+  audioStream: 0,
+  audioLanguage: 'en',
+  subtitleStream: null,
+  subtitleLanguage: null,
+}
+
+vi.mock('@/features/catalog/hooks/use-disc-menu-session', () => ({
+  useDiscMenuSession: (videoPublicId: string | null, handlers: NonNullable<typeof discMenu.handlers>) => {
+    if (discMenu.sources.at(-1) !== videoPublicId) discMenu.sources.push(videoPublicId)
+    discMenu.handlers = handlers
+    return {
+      view: { session: videoPublicId === null ? null : { status: discMenu.status } },
+      controls: { returnToMenu: discMenu.returnToMenu, titleEnded: discMenu.titleEnded },
+    }
+  },
 }))
 
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
@@ -95,18 +127,14 @@ vi.mock('@/features/catalog/components/WorkPeople', () => ({
   WorkPeople: () => <section aria-label="Credits" />
 }))
 vi.mock('@/features/catalog/components/DiscMenuOverlay', () => ({
-  DiscMenuOverlay: ({ open, videoPublicId, onClose, onTitle }: {
-    open: boolean
-    videoPublicId: string
-    onClose: () => void
-    onTitle: (title: { videoPublicId: string; chapter: number; startSeconds: number; audioLanguage: string | null; subtitleLanguage: string | null }) => void
-  }) => open ? (
+  DiscMenuOverlay: ({ open, onClose }: { open: boolean; onClose: () => void }) => open ? (
     <section aria-label="Disc menu fixture">
-      <span>Menu of {videoPublicId}</span>
+      <span>Menu of {discMenu.sources.at(-1)}</span>
       <button type="button" onClick={() => {
-        onClose()
-        onTitle({ videoPublicId: 'scene-title', chapter: 17, startSeconds: 3819.673333, audioLanguage: 'en', subtitleLanguage: null })
+        discMenu.status = 'content'
+        discMenu.handlers?.onTitle(SCENE)
       }}>Choose scene</button>
+      <button type="button" onClick={onClose}>Leave menu</button>
     </section>
   ) : null
 }))
@@ -118,6 +146,11 @@ afterEach(cleanup)
 beforeEach(() => {
   request.mockReset().mockResolvedValue(undefined)
   firstSource.current = { kind: 'file', format: null, menu: false }
+  discMenu.sources = []
+  discMenu.status = 'menu'
+  discMenu.handlers = null
+  discMenu.returnToMenu.mockReset().mockReturnValue(true)
+  discMenu.titleEnded.mockReset()
   playingVideo.publicId = 'last-video'
   playingVideo.titleId = 'movie'
   useVideoPresentation.getState().publish({ videoId: 'last-video', error: null })
@@ -294,7 +327,7 @@ describe('movie player launcher', () => {
     })
   })
 
-  it('opens the disc menu of a DVD version and plays the title it selects', async () => {
+  async function chooseDiscScene() {
     firstSource.current = { kind: 'disc', format: 'dvd', menu: true }
     playingVideo.publicId = 'unrelated-video'
     renderMovie()
@@ -305,11 +338,17 @@ describe('movie player launcher', () => {
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · DVD' }))
     fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
 
-    const discMenu = await screen.findByRole('region', { name: 'Disc menu fixture' })
-    expect(discMenu).toHaveTextContent('Menu of first-video')
-    fireEvent.click(within(discMenu).getByRole('button', { name: 'Choose scene' }))
+    const menu = await screen.findByRole('region', { name: 'Disc menu fixture' })
+    expect(menu).toHaveTextContent('Menu of first-video')
+    fireEvent.click(within(menu).getByRole('button', { name: 'Choose scene' }))
 
-    await waitFor(() => expect(request).toHaveBeenCalledExactlyOnceWith({
+    await screen.findByRole('dialog', { name: 'Fixture movie' })
+  }
+
+  it('opens the disc menu of a DVD version and plays the title it selects', async () => {
+    await chooseDiscScene()
+
+    expect(request).toHaveBeenCalledExactlyOnceWith({
       action: 'load',
       media: {
         kind: 'video',
@@ -318,7 +357,64 @@ describe('movie player launcher', () => {
       },
       position: 3819.673333,
       desiredState: 'playing',
-    }))
+    })
     expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
+    expect(discMenu.sources).toEqual([null, 'first-video'])
+  })
+
+  it('returns from the playing disc title to the disc menu and keeps its session', async () => {
+    await chooseDiscScene()
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Disc menu' }))
+
+    expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toBeInTheDocument()
+    expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(0)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument())
+    expect(discMenu.sources).toEqual([null, 'first-video'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Leave menu' }))
+
+    expect(discMenu.sources).toEqual([null, 'first-video', null])
+  })
+
+  it('plays the disc title on from where the viewer left it when the disc refuses the menu call', async () => {
+    await chooseDiscScene()
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Disc menu' }))
+    await screen.findByRole('region', { name: 'Disc menu fixture' })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument())
+    request.mockClear()
+
+    act(() => discMenu.handlers?.onMenuRefused?.())
+
+    expect(await screen.findByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      action: 'load',
+      media: expect.objectContaining({ publicId: 'scene-title' }),
+      position: 0,
+    }))
+    expect(discMenu.sources).toEqual([null, 'first-video'])
+  })
+
+  it('reports the end of a disc title and ends the disc session when its player closes', async () => {
+    await chooseDiscScene()
+
+    act(() => useVideoPresentation.getState().publish({ videoId: 'scene-title', state: 'ended' }))
+
+    expect(discMenu.titleEnded).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Back' }))
+
+    await waitFor(() => expect(discMenu.sources).toEqual([null, 'first-video', null]))
+    expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
+  })
+
+  it('offers no disc menu in the player of an ordinary title', async () => {
+    renderMovie()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+
+    const player = await screen.findByRole('dialog', { name: 'Fixture movie' })
+    expect(within(player).queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
   })
 })

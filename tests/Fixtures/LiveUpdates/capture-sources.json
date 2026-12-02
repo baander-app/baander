@@ -1297,7 +1297,7 @@
       "table": "disc_menu_sessions",
       "mapping": "src/Transcode/Infrastructure/Doctrine/Entity/DiscMenuSessionEntity.php",
       "classification": "excluded",
-      "reason": "A private disc menu session is read only by its owner's player, which polls it, and by the media worker that holds its claim."
+      "reason": "A private disc menu session is read only by the player that opened it and by the media worker that holds its claim. The player receives its changes from DiscMenuPushRelay on the WebSocket and reads it over HTTP while the socket is down, so a query-family hint would carry nothing it lacks."
     },
     {
       "table": "eq_profile_recoveries",

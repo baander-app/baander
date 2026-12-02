@@ -1,0 +1,58 @@
+import { useEffect, useEffectEvent, useRef } from 'react'
+import type { DiscMenuTitle } from '../api/disc-menu-api'
+import { useVideoPresentation } from '../stores/video-presentation-store'
+import { discTrackChoice } from '../utils/disc-tracks'
+import { useVideoPlaybackInformation } from './use-video-playback-information'
+
+/**
+ * Follows this tab's playback of a title a disc menu started. Once the local player presents the
+ * title and its track list is known, it selects the audio and subtitle the menu chose, once per
+ * start of the title; a subtitle the player cannot select is left as it is. When playback of the
+ * title reaches its end, it reports that end.
+ */
+export function useDiscTitlePlayback(title: DiscMenuTitle | null, onEnded: () => void): void {
+  const videoId = useVideoPresentation(state => state.videoId)
+  const playerState = useVideoPresentation(state => state.state)
+  const commands = useVideoPresentation(state => state.commands)
+  const available = useVideoPresentation(state => state.controlsAvailable)
+  const subtitles = useVideoPresentation(state => state.subtitles)
+  const information = useVideoPlaybackInformation(title?.videoPublicId ?? '')
+  const audioApplied = useRef<number | null>(null)
+  const subtitleApplied = useRef<number | null>(null)
+  const reportEnd = useEffectEvent(onEnded)
+  const presenting = title !== null && videoId === title.videoPublicId
+
+  useEffect(() => {
+    if (!presenting || !available || !commands || !information.data) {
+      return
+    }
+
+    const choice = discTrackChoice(information.data, title)
+    const { audioStreamIndex, audioOffsetMs, subtitle, reportError } = useVideoPresentation.getState()
+
+    if (audioApplied.current !== title.sequence) {
+      audioApplied.current = title.sequence
+
+      if (choice.audioIndex !== null && choice.audioIndex !== audioStreamIndex) {
+        commands.setAudio(choice.audioIndex, audioOffsetMs).catch(reportError)
+      }
+    }
+
+    // The selectable subtitles can arrive after the track list.
+    const selectable = choice.subtitleKey === 'off' || subtitles.some(item => item.id === choice.subtitleKey)
+
+    if (subtitleApplied.current !== title.sequence && choice.subtitleKey !== null && selectable) {
+      subtitleApplied.current = title.sequence
+
+      if (choice.subtitleKey !== subtitle) {
+        commands.setSubtitle(choice.subtitleKey)
+      }
+    }
+  }, [presenting, available, commands, information.data, subtitles, title])
+
+  useEffect(() => {
+    if (presenting && playerState === 'ended') {
+      reportEnd()
+    }
+  }, [presenting, playerState])
+}

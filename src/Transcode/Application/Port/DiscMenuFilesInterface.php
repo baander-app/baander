@@ -24,6 +24,9 @@ interface DiscMenuFilesInterface
     /** RGBA PNG of one overlay revision. */
     public function overlayPath(Uuid $sessionId, int $revision): string;
 
+    /** RGBA PNG of one overlay revision with the selected button in its activated colours. */
+    public function actionOverlayPath(Uuid $sessionId, int $revision): string;
+
     /** Removes the session directory and everything in it. */
     public function remove(Uuid $sessionId): void;
 }

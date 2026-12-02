@@ -13,11 +13,15 @@ use LogicException;
  */
 final readonly class DiscMenuRuntimeMessage
 {
-    /** @param array<string, mixed> $fields */
+    /**
+     * @param array<string, mixed> $fields
+     * @param string               $actionPayload an overlay's second image, with the selected button activated
+     */
     public function __construct(
         public string $type,
         public array $fields,
         public string $payload = '',
+        public string $actionPayload = '',
     ) {
     }
 
@@ -26,6 +30,22 @@ final readonly class DiscMenuRuntimeMessage
         $value = $this->fields[$field] ?? null;
 
         return is_int($value) ? $value : throw new LogicException(sprintf('Field %s is not an integer.', $field));
+    }
+
+    public function optionalInteger(string $field): ?int
+    {
+        return ($this->fields[$field] ?? null) === null ? null : $this->integer($field);
+    }
+
+    public function optionalNumber(string $field): ?float
+    {
+        $value = $this->fields[$field] ?? null;
+
+        return match (true) {
+            $value === null => null,
+            is_int($value), is_float($value) => (float) $value,
+            default => throw new LogicException(sprintf('Field %s is not a number.', $field)),
+        };
     }
 
     public function text(string $field): string

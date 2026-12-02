@@ -6,11 +6,13 @@ namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
 
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuInput;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionClaim;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use Closure;
 use LogicException;
@@ -58,22 +60,39 @@ final class InMemoryDiscMenuSessionStore implements DiscMenuSessionStoreInterfac
         return array_values(array_map(static fn ($presentation): int => $presentation->sequence, $ready));
     }
 
-    public function open(Uuid $sessionId, Uuid $ownerId, PublicId $videoPublicId): DiscMenuSessionView
+    /** The status of the newest publish, or null before the first. */
+    public function lastStatus(): ?DiscMenuStatus
+    {
+        return $this->published[array_key_last($this->published) ?? -1]['status'] ?? null;
+    }
+
+    /** The title of the newest publish. */
+    public function lastTitle(): ?DiscMenuTitle
+    {
+        return $this->published[array_key_last($this->published) ?? -1]['state']->title ?? null;
+    }
+
+    public function open(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView
     {
         throw new LogicException('The worker never opens a session.');
     }
 
-    public function read(Uuid $sessionId, Uuid $ownerId): ?DiscMenuSessionView
+    public function read(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): ?DiscMenuSessionView
     {
         throw new LogicException('The worker never reads a session as its owner.');
     }
 
-    public function queueInput(Uuid $sessionId, Uuid $ownerId, string $command): ?DiscMenuSessionView
+    public function changedSince(array $watched): array
+    {
+        throw new LogicException('The worker never watches a session for its player.');
+    }
+
+    public function queueInput(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, DiscMenuControl $control): ?DiscMenuSessionView
     {
         throw new LogicException('The worker never queues input.');
     }
 
-    public function close(Uuid $sessionId, Uuid $ownerId): void
+    public function close(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): void
     {
         throw new LogicException('The worker never closes a session as its owner.');
     }

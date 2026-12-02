@@ -44,6 +44,11 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
         return $this->file($sessionId, 'overlay', $revision, 'png');
     }
 
+    public function actionOverlayPath(Uuid $sessionId, int $revision): string
+    {
+        return $this->file($sessionId, 'action', $revision, 'png');
+    }
+
     public function remove(Uuid $sessionId): void
     {
         new Filesystem()->remove($this->sessionDirectory($sessionId));

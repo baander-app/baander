@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import styled from 'styled-components'
@@ -25,6 +25,8 @@ import { MetadataAttribution } from '../components/MetadataAttribution'
 import { VideoActionMenu } from '../components/VideoActionMenu'
 import { DiscMenuOverlay } from '../components/DiscMenuOverlay'
 import type { DiscMenuTitle } from '../api/disc-menu-api'
+import { useDiscMenuSession } from '../hooks/use-disc-menu-session'
+import { useDiscTitlePlayback } from '../hooks/use-disc-title-playback'
 import { useVideoDetailPlayback } from '../components/use-video-detail-playback'
 import { useMovieItemActions } from '@/features/movies/hooks/use-movie-item-actions'
 
@@ -88,9 +90,18 @@ const Watched = styled.p`
   color: var(--color-muted-foreground);
 `
 
+/** An open disc menu session of this page and whether its menu is on screen; it stays open while a title it started plays. */
+interface DiscMenuSessionState {
+  videoPublicId: string
+  visible: boolean
+}
+
 function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string }) {
   const [selectedVersionId, setSelectedVersionId] = useState<string>()
-  const [discMenuOpen, setDiscMenuOpen] = useState(false)
+  const [discMenu, setDiscMenu] = useState<DiscMenuSessionState | null>(null)
+  const [discTitle, setDiscTitle] = useState<DiscMenuTitle | null>(null)
+  /** Where the viewer left the disc title for its menu, to play on from if the disc refuses the call. */
+  const menuCallPosition = useRef<number | null>(null)
   const playback = useVideoDetailPlayback()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
@@ -130,6 +141,47 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       title: data.title,
       duration: data.videos.find(item => item.publicId === title.videoPublicId)?.duration ?? null,
     })
+  }
+
+  const disc = useDiscMenuSession(discMenu?.videoPublicId ?? null, {
+    onTitle: title => {
+      setDiscMenu(current => current && { ...current, visible: false })
+      setDiscTitle(title)
+      playDiscTitle(title)
+    },
+    onMenu: () => {
+      setDiscMenu(current => current && { ...current, visible: true })
+      playback.close()
+    },
+    onMenuRefused: () => {
+      // The disc has no menu to show from here: the title plays on from where the viewer left it.
+      setDiscMenu(current => current && { ...current, visible: false })
+      if (discTitle) playDiscTitle({ ...discTitle, startSeconds: menuCallPosition.current ?? discTitle.startSeconds })
+    },
+  })
+  const playingDiscTitle = discMenu !== null && !discMenu.visible && disc.view.session?.status === 'content'
+    ? discTitle
+    : null
+
+  useDiscTitlePlayback(playingDiscTitle, disc.controls.titleEnded)
+
+  function endDiscMenu() {
+    setDiscMenu(null)
+    setDiscTitle(null)
+  }
+
+  /** Takes the viewer from the playing disc title back to the disc's menu at the current position. */
+  function returnToDiscMenu(position: number): boolean {
+    if (!disc.controls.returnToMenu(position)) return false
+    menuCallPosition.current = position
+    setDiscMenu(current => current && { ...current, visible: true })
+    return true
+  }
+
+  function closePlayer() {
+    playback.close()
+    // Leaving a disc title's playback other than for its menu ends the disc session.
+    setDiscMenu(current => (current?.visible ? current : null))
   }
 
   const menu = useMovieItemActions({ movie: data, inDetail: true, onPlay: play })
@@ -173,7 +225,11 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
               </DropdownMenu>
             ) : null}
             {video?.source.menu ? (
-              <Button variant="outline" size="lg" onClick={() => setDiscMenuOpen(true)}>
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => setDiscMenu({ videoPublicId: video.publicId, visible: true })}
+              >
                 Disc menu
               </Button>
             ) : null}
@@ -203,17 +259,19 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         <MovieMetadata movie={movie} />
         <WorkPeople kind="movie" publicId={publicId} />
       </PageContainer>
-      <ActiveVideoOverlay active={playback.active} onClose={playback.close} />
-      {video?.source.menu ? (
-        <DiscMenuOverlay
-          open={discMenuOpen}
-          videoPublicId={video.publicId}
-          title={data.title}
-          onClose={() => setDiscMenuOpen(false)}
-          onTitle={playDiscTitle}
-          onPlayFeature={play}
-        />
-      ) : null}
+      <ActiveVideoOverlay
+        active={playback.active}
+        onClose={closePlayer}
+        onDiscMenu={playingDiscTitle ? returnToDiscMenu : undefined}
+      />
+      <DiscMenuOverlay
+        open={discMenu?.visible ?? false}
+        title={data.title}
+        view={disc.view}
+        controls={disc.controls}
+        onClose={endDiscMenu}
+        onPlayFeature={play}
+      />
     </>
   )
 }

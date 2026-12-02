@@ -19,9 +19,10 @@ use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * A member's private disc menu sessions. Opening one checks the viewer's playback access and the
- * disc's menu support before any session or capacity is taken; every later call answers only the
- * session's owner, and another owner's session looks like an unknown one.
+ * A member's private disc menu sessions, one per player. Opening one checks the viewer's playback
+ * access and the disc's menu support before any session or capacity is taken; every later call
+ * answers only the session's owner through the playback client that opened it, and another
+ * owner's or client's session looks like an unknown one.
  */
 final readonly class DiscMenuSessions
 {
@@ -38,7 +39,7 @@ final readonly class DiscMenuSessions
      * @throws NotFoundException when the video is unknown or the viewer may not play it
      * @throws ConflictException when the video is no disc title or its disc has no supported menu
      */
-    public function open(Uuid $ownerId, PublicId $videoPublicId): DiscMenuSessionView
+    public function open(Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView
     {
         $videoId = $this->publicView->videoId($videoPublicId) ?? throw self::videoNotFound();
         try {
@@ -52,51 +53,54 @@ final readonly class DiscMenuSessions
             throw new ConflictException('Menus of this disc format are not supported yet.', ['reason' => 'disc_menu_unsupported']);
         }
 
-        return $this->store->open(new Uuid(), $ownerId, $videoPublicId);
+        return $this->store->open(new Uuid(), $ownerId, $clientId, $videoPublicId);
     }
 
-    /** @throws NotFoundException for an unknown or another owner's session */
-    public function read(Uuid $sessionId, Uuid $ownerId): DiscMenuSessionView
+    /** @throws NotFoundException for an unknown or another player's session */
+    public function read(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): DiscMenuSessionView
     {
-        return $this->store->read($sessionId, $ownerId) ?? throw self::sessionNotFound();
+        return $this->store->read($sessionId, $ownerId, $clientId) ?? throw self::sessionNotFound();
     }
 
     /**
-     * @throws NotFoundException for an unknown or another owner's session
-     * @throws ConflictException when the session is not showing a menu
+     * @throws NotFoundException for an unknown or another player's session
+     * @throws ConflictException when the session's status does not take the input
      */
-    public function input(Uuid $sessionId, Uuid $ownerId, DiscMenuControl $control): DiscMenuSessionView
+    public function input(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, DiscMenuControl $control): DiscMenuSessionView
     {
-        return $this->store->queueInput($sessionId, $ownerId, $control->command) ?? throw self::sessionNotFound();
+        return $this->store->queueInput($sessionId, $ownerId, $clientId, $control) ?? throw self::sessionNotFound();
     }
 
-    public function close(Uuid $sessionId, Uuid $ownerId): void
+    public function close(Uuid $sessionId, Uuid $ownerId, Uuid $clientId): void
     {
-        $this->store->close($sessionId, $ownerId);
+        $this->store->close($sessionId, $ownerId, $clientId);
     }
 
     /**
      * Where the presentation's video is or will be written.
      *
-     * @throws NotFoundException for an unknown or another owner's session
+     * @throws NotFoundException for an unknown or another player's session
      */
-    public function presentationPath(Uuid $sessionId, Uuid $ownerId, int $sequence): string
+    public function presentationPath(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, int $sequence): string
     {
-        $this->read($sessionId, $ownerId);
+        $this->read($sessionId, $ownerId, $clientId);
 
         return $this->files->presentationPath($sessionId, $sequence);
     }
 
     /**
-     * Where the overlay image of the revision is or will be written.
+     * Where the overlay image of the revision is or will be written; with the action flag, the
+     * image of the selected button in its activated colours.
      *
-     * @throws NotFoundException for an unknown or another owner's session
+     * @throws NotFoundException for an unknown or another player's session
      */
-    public function overlayPath(Uuid $sessionId, Uuid $ownerId, int $revision): string
+    public function overlayPath(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, int $revision, bool $action = false): string
     {
-        $this->read($sessionId, $ownerId);
+        $this->read($sessionId, $ownerId, $clientId);
 
-        return $this->files->overlayPath($sessionId, $revision);
+        return $action
+            ? $this->files->actionOverlayPath($sessionId, $revision)
+            : $this->files->overlayPath($sessionId, $revision);
     }
 
     private static function videoNotFound(): NotFoundException

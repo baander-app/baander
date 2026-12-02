@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\DTO\DiscMenu;
 
-/** Authored cells that play once, loop, or end in a held still, as one browser video. */
+/**
+ * Authored cells that play once, loop, or end in a held still, as one browser video. A still
+ * holds for its authored time in seconds, or until input when that time is null; the runtime
+ * times a finite still and continues navigation itself.
+ */
 final readonly class DiscMenuPresentation
 {
     public const array MODES = ['once', 'loop', 'still'];
@@ -21,11 +25,12 @@ final readonly class DiscMenuPresentation
         public int $width,
         public int $height,
         public bool $ready,
+        public ?float $stillSeconds = null,
     ) {
     }
 
     public function ready(): self
     {
-        return new self($this->sequence, $this->mode, $this->aspect, $this->width, $this->height, true);
+        return new self($this->sequence, $this->mode, $this->aspect, $this->width, $this->height, true, $this->stillSeconds);
     }
 }

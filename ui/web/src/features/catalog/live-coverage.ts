@@ -684,7 +684,7 @@ export const catalogLiveCoverage = [
     policy: {
       kind: 'demand',
       reason:
-        'An open disc menu polls its own private session and reads the presentation videos and highlight images that session names; nothing outlives the overlay, so there is nothing to refresh.'
+        'A player\'s private disc menu session reaches it as `disc_menu.state` frames on the shared socket, with HTTP reads that keep the session alive and take over while the socket is down; the player reads the presentation videos and highlight images that session names. Nothing outlives the session, so there is nothing to refresh.'
     },
     audiences: ['user'],
     sourceTables: [],
@@ -692,7 +692,8 @@ export const catalogLiveCoverage = [
     sources: [
       '/api/disc-menus/{id}',
       '/api/disc-menus/{id}/presentations/{sequence}',
-      '/api/disc-menus/{id}/overlays/{revision}'
+      '/api/disc-menus/{id}/overlays/{revision}',
+      '/api/disc-menus/{id}/overlays/{revision}/action'
     ],
     keyVariants: [],
     dependentFamilies: [],

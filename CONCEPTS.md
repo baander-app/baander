@@ -501,11 +501,15 @@ revision refreshes the title's stream probe and presentation identity while the
 
 ### Disc menu session
 
-A private session in which a member navigates a DVD's authored menu. A media
-worker holds a video slot for it and runs the confined menu runtime, which turns
-menu cells into browser videos and the authored highlight into overlay images.
-Only the owner reads or feeds it. An authored title choice ends the session and
-hands the bound Video and chapter start to ordinary playback.
+A private session in which one player navigates a disc's authored menu. It is
+keyed by the member and the player's playback client, so two players of one
+member keep separate sessions. A media worker holds a video slot for it and runs
+the confined menu runtime, which turns menu cells into browser videos and the
+authored highlight into overlay images. Only the owning player reads or feeds
+it, and state changes reach that player over the WebSocket. An authored title
+choice hands the bound Video and position to ordinary playback. The session stays
+open while the title plays, so the player can call the menu again from the
+viewer's position or report the title's end.
 
 ### Provider order
 

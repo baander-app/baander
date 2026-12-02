@@ -1787,10 +1787,12 @@ export interface CreateDiscMenuRequest {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   videoPublicId: string;
+  /** Stable playback client session identifier of the player that opens the menu; every later request on the session names it */
+  requestId: string;
 }
 
 /**
- * `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`
+ * `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`
  */
 export type DiscMenuInputRequestKind = typeof DiscMenuInputRequestKind[keyof typeof DiscMenuInputRequestKind];
 
@@ -1800,6 +1802,7 @@ export const DiscMenuInputRequestKind = {
   pointer: 'pointer',
   activate: 'activate',
   menu: 'menu',
+  ended: 'ended',
 } as const;
 
 /**
@@ -1830,7 +1833,7 @@ export const DiscMenuInputRequestMenu = {
 } as const;
 
 export interface DiscMenuInputRequest {
-  /** `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu` */
+  /** `key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title` */
   kind: DiscMenuInputRequestKind;
   /**
      * The remote key, for kind `key` only
@@ -1856,6 +1859,20 @@ export interface DiscMenuInputRequest {
      * @nullable
      */
   menu?: DiscMenuInputRequestMenu;
+  /**
+     * The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing when kind `menu` is called from playback
+     * @minimum 1
+     * @maximum 99999
+     * @nullable
+     */
+  title?: number | null;
+  /**
+     * The viewer's position in that title in seconds, for kind `menu` called from playback
+     * @minimum 0
+     * @maximum 86400
+     * @nullable
+     */
+  seconds?: number | null;
 }
 
 export type CreateTranscodeSessionRequestQualityTier = typeof CreateTranscodeSessionRequestQualityTier[keyof typeof CreateTranscodeSessionRequestQualityTier];
@@ -6332,7 +6349,7 @@ export interface FailedMessageResource {
 }
 
 /**
- * `preparing` until a media worker shows the menu, `menu` while it takes input, then `content` once a title started, or `failed` or `closed`
+ * `preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed`
  */
 export type DiscMenuSessionStatus = typeof DiscMenuSessionStatus[keyof typeof DiscMenuSessionStatus];
 
@@ -6380,6 +6397,12 @@ export type DiscMenuSessionPresentationsItem = {
   height: number;
   /** Whether the presentation video can be fetched */
   ready: boolean;
+  /**
+     * For mode `still`, how long the disc holds the last frame before it continues by itself; null holds it until input
+     * @minimum 0
+     * @nullable
+     */
+  stillSeconds: number | null;
 };
 
 export type DiscMenuSessionOverlayButtonsItem = {
@@ -6403,10 +6426,15 @@ export type DiscMenuSessionOverlay = {
   button: number;
   /** Button rectangles in coded frame pixels; both corners are inclusive */
   buttons: DiscMenuSessionOverlayButtonsItem[];
+  /**
+     * Path of the image with the selected button in its activated colours, shown from activation until the next overlay or presentation; null when the button has no distinct activated state. Fetch it with the session's `requestId`.
+     * @nullable
+     */
+  actionUrl: string | null;
 } | null;
 
 /**
- * The title the authored navigation started, as the Video and chapter start that play it
+ * The title the authored navigation started, as the Video and position that play it
  * @nullable
  */
 export type DiscMenuSessionTitle = {
@@ -6416,23 +6444,55 @@ export type DiscMenuSessionTitle = {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   videoPublicId: string;
+  /**
+     * The disc's title number; a menu call from playback and the end of the title name it
+     * @minimum 1
+     * @maximum 99999
+     */
+  number: number;
+  /**
+     * Counts the titles this session started; a higher one is a new start, even of the same title
+     * @minimum 1
+     */
+  sequence: number;
   /** @minimum 1 */
   chapter: number;
-  /** @minimum 0 */
+  /**
+     * Where playback starts on the title's timeline
+     * @minimum 0
+     */
   startSeconds: number;
-  /** @nullable */
+  /**
+     * The disc's logical audio stream number active at the start, from 0
+     * @minimum 0
+     * @nullable
+     */
+  audioStream: number | null;
+  /**
+     * ISO 639-1 code of that audio stream
+     * @nullable
+     */
   audioLanguage: string | null;
-  /** @nullable */
+  /**
+     * The disc's logical subpicture stream shown at the start, from 0; null when subtitles are off
+     * @minimum 0
+     * @nullable
+     */
+  subtitleStream: number | null;
+  /**
+     * ISO 639-1 code of that subpicture stream
+     * @nullable
+     */
   subtitleLanguage: string | null;
 } | null;
 
 export interface DiscMenuSession {
   /** Session identifier */
   id: string;
-  /** `preparing` until a media worker shows the menu, `menu` while it takes input, then `content` once a title started, or `failed` or `closed` */
+  /** `preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed` */
   status: DiscMenuSessionStatus;
   /**
-     * Advances with every published change of the session state
+     * Advances with every change of the session; a player applies a session only when its revision is above the one it shows
      * @minimum 0
      */
   revision: number;
@@ -6444,7 +6504,7 @@ export interface DiscMenuSession {
      */
   overlay: DiscMenuSessionOverlay;
   /**
-     * The title the authored navigation started, as the Video and chapter start that play it
+     * The title the authored navigation started, as the Video and position that play it
      * @nullable
      */
   title: DiscMenuSessionTitle;
@@ -11843,12 +11903,42 @@ export type PostDiscMenuCreate201 = {
   data: DiscMenuSession;
 };
 
+export type GetDiscMenuShowParams = {
+  /** Playback client session identifier of the player that opened the session */
+  requestId: string;
+};
+
 export type GetDiscMenuShow200 = {
   data: DiscMenuSession;
 };
 
+export type DeleteDiscMenuCloseParams = {
+  /** Playback client session identifier of the player that opened the session */
+  requestId: string;
+};
+
+export type PostDiscMenuInputParams = {
+  /** Playback client session identifier of the player that opened the session */
+  requestId: string;
+};
+
 export type PostDiscMenuInput202 = {
   data: DiscMenuSession;
+};
+
+export type GetDiscMenuPresentationParams = {
+  /** Playback client session identifier of the player that opened the session */
+  requestId: string;
+};
+
+export type GetDiscMenuOverlayParams = {
+  /** Playback client session identifier of the player that opened the session */
+  requestId: string;
+};
+
+export type GetDiscMenuOverlayActionParams = {
+  /** Playback client session identifier of the player that opened the session */
+  requestId: string;
 };
 
 export type GetStreamMasterManifestParams = {
@@ -45022,7 +45112,7 @@ export const getPostDiscMenuCreateUrl = () => {
 }
 
 /**
- * Closes the member's other open disc menu sessions. A media worker then prepares the menu; poll the session until it shows one.
+ * Closes the other open disc menu session of the same player. A media worker then prepares the menu; read the session, or watch it on the WebSocket with `disc_menu.watch`, until it shows one.
  * @summary Open the disc menu of a disc title
  */
 export const postDiscMenuCreate = async (createDiscMenuRequest: CreateDiscMenuRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDiscMenuCreate201> => {
@@ -45075,7 +45165,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostDiscMenuCreateMutationVariables = {data: BodyType<CreateDiscMenuRequest>}
 
     /**
- * Closes the member's other open disc menu sessions. A media worker then prepares the menu; poll the session until it shows one.
+ * Closes the other open disc menu session of the same player. A media worker then prepares the menu; read the session, or watch it on the WebSocket with `disc_menu.watch`, until it shows one.
  * @summary Open the disc menu of a disc title
  */
 export const usePostDiscMenuCreate = <TError = ErrorType<ApiError | ValidationError>,
@@ -45089,21 +45179,30 @@ export const usePostDiscMenuCreate = <TError = ErrorType<ApiError | ValidationEr
       return useMutation(getPostDiscMenuCreateMutationOptions(options), queryClient);
     }
 
-export const getGetDiscMenuShowUrl = (id: string,) => {
+export const getGetDiscMenuShowUrl = (id: string,
+    params: GetDiscMenuShowParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/disc-menus/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/api/disc-menus/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/api/disc-menus/${encodeURIComponent(String(id))}`
 }
 
 /**
- * Polling keeps the session alive; a session nobody reads for a while fails.
+ * A read keeps the session alive; a session nobody reads or watches for a while fails.
  * @summary Read a disc menu session
  */
-export const getDiscMenuShow = async (id: string, options?: Parameters<typeof customInstance>[1]): Promise<GetDiscMenuShow200> => {
+export const getDiscMenuShow = async (id: string,
+    params: GetDiscMenuShowParams, options?: Parameters<typeof customInstance>[1]): Promise<GetDiscMenuShow200> => {
 
-  return customInstance<GetDiscMenuShow200>(getGetDiscMenuShowUrl(id),
+  return customInstance<GetDiscMenuShow200>(getGetDiscMenuShowUrl(id,params),
   {
     ...options,
     method: 'GET'
@@ -45116,23 +45215,25 @@ export const getDiscMenuShow = async (id: string, options?: Parameters<typeof cu
 
 
 
-export const getGetDiscMenuShowQueryKey = (id: string,) => {
+export const getGetDiscMenuShowQueryKey = (id: string,
+    params?: GetDiscMenuShowParams,) => {
     return [
-    `/api/disc-menus/${id}`
+    `/api/disc-menus/${id}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetDiscMenuShowQueryOptions = <TData = Awaited<ReturnType<typeof getDiscMenuShow>>, TError = ErrorType<ApiError>>(id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+export const getGetDiscMenuShowQueryOptions = <TData = Awaited<ReturnType<typeof getDiscMenuShow>>, TError = ErrorType<ApiError>>(id: string,
+    params: GetDiscMenuShowParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuShowQueryKey(id);
+  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuShowQueryKey(id,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuShow>>> = ({ signal }) => getDiscMenuShow(id, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuShow>>> = ({ signal }) => getDiscMenuShow(id,params, { signal, ...requestOptions });
 
 
 
@@ -45146,11 +45247,12 @@ export type GetDiscMenuShowQueryError = ErrorType<ApiError>
 
 
 /**
- * Polling keeps the session alive; a session nobody reads for a while fails.
+ * A read keeps the session alive; a session nobody reads or watches for a while fails.
  * @summary Read a disc menu session
  */
 export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenuShow>>, TError = ErrorType<ApiError>>(
- id: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>> & Pick<
+ id: string,
+    params: GetDiscMenuShowParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getDiscMenuShow>>,
           TError,
@@ -45160,11 +45262,12 @@ export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenu
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Polling keeps the session alive; a session nobody reads for a while fails.
+ * A read keeps the session alive; a session nobody reads or watches for a while fails.
  * @summary Read a disc menu session
  */
 export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenuShow>>, TError = ErrorType<ApiError>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>> & Pick<
+ id: string,
+    params: GetDiscMenuShowParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getDiscMenuShow>>,
           TError,
@@ -45174,23 +45277,25 @@ export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenu
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Polling keeps the session alive; a session nobody reads for a while fails.
+ * A read keeps the session alive; a session nobody reads or watches for a while fails.
  * @summary Read a disc menu session
  */
 export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenuShow>>, TError = ErrorType<ApiError>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ id: string,
+    params: GetDiscMenuShowParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Polling keeps the session alive; a session nobody reads for a while fails.
+ * A read keeps the session alive; a session nobody reads or watches for a while fails.
  * @summary Read a disc menu session
  */
 export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenuShow>>, TError = ErrorType<ApiError>>(
- id: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ id: string,
+    params: GetDiscMenuShowParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetDiscMenuShowQueryOptions(id,options)
+  const queryOptions = getGetDiscMenuShowQueryOptions(id,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -45203,21 +45308,30 @@ export function useGetDiscMenuShow<TData = Awaited<ReturnType<typeof getDiscMenu
 
 
 
-export const getDeleteDiscMenuCloseUrl = (id: string,) => {
+export const getDeleteDiscMenuCloseUrl = (id: string,
+    params: DeleteDiscMenuCloseParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/disc-menus/${encodeURIComponent(String(id))}`
+  return stringifiedParams.length > 0 ? `/api/disc-menus/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/api/disc-menus/${encodeURIComponent(String(id))}`
 }
 
 /**
- * Closing a final, unknown or another member's session changes nothing.
+ * Closing a final, unknown or another player's session changes nothing.
  * @summary Close a disc menu session
  */
-export const deleteDiscMenuClose = async (id: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+export const deleteDiscMenuClose = async (id: string,
+    params: DeleteDiscMenuCloseParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
 
-  return customInstance<void>(getDeleteDiscMenuCloseUrl(id),
+  return customInstance<void>(getDeleteDiscMenuCloseUrl(id,params),
   {
     ...options,
     method: 'DELETE'
@@ -45247,9 +45361,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDiscMenuClose>>, DeleteDiscMenuCloseMutationVariables> = (props) => {
-          const {id} = props ?? {};
+          const {id,params} = props ?? {};
 
-          return  deleteDiscMenuClose(id,requestOptions)
+          return  deleteDiscMenuClose(id,params,requestOptions)
         }
 
 
@@ -45262,10 +45376,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeleteDiscMenuCloseMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDiscMenuClose>>>
 
     export type DeleteDiscMenuCloseMutationError = ErrorType<ApiError>
-    export type DeleteDiscMenuCloseMutationVariables = {id: string}
+    export type DeleteDiscMenuCloseMutationVariables = {id: string;params: DeleteDiscMenuCloseParams}
 
     /**
- * Closing a final, unknown or another member's session changes nothing.
+ * Closing a final, unknown or another player's session changes nothing.
  * @summary Close a disc menu session
  */
 export const useDeleteDiscMenuClose = <TError = ErrorType<ApiError>,
@@ -45279,21 +45393,30 @@ export const useDeleteDiscMenuClose = <TError = ErrorType<ApiError>,
       return useMutation(getDeleteDiscMenuCloseMutationOptions(options), queryClient);
     }
 
-export const getPostDiscMenuInputUrl = (id: string,) => {
+export const getPostDiscMenuInputUrl = (id: string,
+    params: PostDiscMenuInputParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/disc-menus/${encodeURIComponent(String(id))}/input`
+  return stringifiedParams.length > 0 ? `/api/disc-menus/${encodeURIComponent(String(id))}/input?${stringifiedParams}` : `/api/disc-menus/${encodeURIComponent(String(id))}/input`
 }
 
 /**
  * @summary Send an input to a disc menu
  */
 export const postDiscMenuInput = async (id: string,
-    discMenuInputRequest: DiscMenuInputRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostDiscMenuInput202> => {
+    discMenuInputRequest: DiscMenuInputRequest,
+    params: PostDiscMenuInputParams, options?: Parameters<typeof customInstance>[1]): Promise<PostDiscMenuInput202> => {
 
-  return customInstance<PostDiscMenuInput202>(getPostDiscMenuInputUrl(id),
+  return customInstance<PostDiscMenuInput202>(getPostDiscMenuInputUrl(id,params),
   {
     ...options,
     method: 'POST',
@@ -45323,9 +45446,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof postDiscMenuInput>>, PostDiscMenuInputMutationVariables> = (props) => {
-          const {id,data} = props ?? {};
+          const {id,data,params} = props ?? {};
 
-          return  postDiscMenuInput(id,data,requestOptions)
+          return  postDiscMenuInput(id,data,params,requestOptions)
         }
 
 
@@ -45338,7 +45461,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostDiscMenuInputMutationResult = NonNullable<Awaited<ReturnType<typeof postDiscMenuInput>>>
     export type PostDiscMenuInputMutationBody = BodyType<DiscMenuInputRequest>
     export type PostDiscMenuInputMutationError = ErrorType<ApiError | ValidationError>
-    export type PostDiscMenuInputMutationVariables = {id: string;data: BodyType<DiscMenuInputRequest>}
+    export type PostDiscMenuInputMutationVariables = {id: string;data: BodyType<DiscMenuInputRequest>;params: PostDiscMenuInputParams}
 
     /** @summary Send an input to a disc menu */
 export const usePostDiscMenuInput = <TError = ErrorType<ApiError | ValidationError>,
@@ -45353,21 +45476,30 @@ export const usePostDiscMenuInput = <TError = ErrorType<ApiError | ValidationErr
     }
 
 export const getGetDiscMenuPresentationUrl = (id: string,
-    sequence: string,) => {
+    sequence: string,
+    params: GetDiscMenuPresentationParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/disc-menus/${encodeURIComponent(String(id))}/presentations/${encodeURIComponent(String(sequence))}`
+  return stringifiedParams.length > 0 ? `/api/disc-menus/${encodeURIComponent(String(id))}/presentations/${encodeURIComponent(String(sequence))}?${stringifiedParams}` : `/api/disc-menus/${encodeURIComponent(String(id))}/presentations/${encodeURIComponent(String(sequence))}`
 }
 
 /**
  * @summary Get a presentation video of a disc menu session
  */
 export const getDiscMenuPresentation = async (id: string,
-    sequence: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+    sequence: string,
+    params: GetDiscMenuPresentationParams, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
 
-  return customInstance<Blob>(getGetDiscMenuPresentationUrl(id,sequence),
+  return customInstance<Blob>(getGetDiscMenuPresentationUrl(id,sequence,params),
   {
     ...options,
     method: 'GET'
@@ -45381,24 +45513,26 @@ export const getDiscMenuPresentation = async (id: string,
 
 
 export const getGetDiscMenuPresentationQueryKey = (id: string,
-    sequence: string,) => {
+    sequence: string,
+    params?: GetDiscMenuPresentationParams,) => {
     return [
-    `/api/disc-menus/${id}/presentations/${sequence}`
+    `/api/disc-menus/${id}/presentations/${sequence}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
 export const getGetDiscMenuPresentationQueryOptions = <TData = Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError = ErrorType<ApiError>>(id: string,
-    sequence: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+    sequence: string,
+    params: GetDiscMenuPresentationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuPresentationQueryKey(id,sequence);
+  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuPresentationQueryKey(id,sequence,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuPresentation>>> = ({ signal }) => getDiscMenuPresentation(id,sequence, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuPresentation>>> = ({ signal }) => getDiscMenuPresentation(id,sequence,params, { signal, ...requestOptions });
 
 
 
@@ -45414,7 +45548,8 @@ export type GetDiscMenuPresentationQueryError = ErrorType<ApiError>
 /** @summary Get a presentation video of a disc menu session */
 export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError = ErrorType<ApiError>>(
  id: string,
-    sequence: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>> & Pick<
+    sequence: string,
+    params: GetDiscMenuPresentationParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getDiscMenuPresentation>>,
           TError,
@@ -45426,7 +45561,8 @@ export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof get
 /** @summary Get a presentation video of a disc menu session */
 export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError = ErrorType<ApiError>>(
  id: string,
-    sequence: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>> & Pick<
+    sequence: string,
+    params: GetDiscMenuPresentationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getDiscMenuPresentation>>,
           TError,
@@ -45438,17 +45574,19 @@ export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof get
 /** @summary Get a presentation video of a disc menu session */
 export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError = ErrorType<ApiError>>(
  id: string,
-    sequence: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+    sequence: string,
+    params: GetDiscMenuPresentationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get a presentation video of a disc menu session */
 export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError = ErrorType<ApiError>>(
  id: string,
-    sequence: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+    sequence: string,
+    params: GetDiscMenuPresentationParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuPresentation>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetDiscMenuPresentationQueryOptions(id,sequence,options)
+  const queryOptions = getGetDiscMenuPresentationQueryOptions(id,sequence,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -45462,21 +45600,30 @@ export function useGetDiscMenuPresentation<TData = Awaited<ReturnType<typeof get
 
 
 export const getGetDiscMenuOverlayUrl = (id: string,
-    revision: string,) => {
+    revision: string,
+    params: GetDiscMenuOverlayParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/disc-menus/${encodeURIComponent(String(id))}/overlays/${encodeURIComponent(String(revision))}`
+  return stringifiedParams.length > 0 ? `/api/disc-menus/${encodeURIComponent(String(id))}/overlays/${encodeURIComponent(String(revision))}?${stringifiedParams}` : `/api/disc-menus/${encodeURIComponent(String(id))}/overlays/${encodeURIComponent(String(revision))}`
 }
 
 /**
  * @summary Get an overlay image of a disc menu session
  */
 export const getDiscMenuOverlay = async (id: string,
-    revision: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+    revision: string,
+    params: GetDiscMenuOverlayParams, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
 
-  return customInstance<Blob>(getGetDiscMenuOverlayUrl(id,revision),
+  return customInstance<Blob>(getGetDiscMenuOverlayUrl(id,revision,params),
   {
     ...options,
     method: 'GET'
@@ -45490,24 +45637,26 @@ export const getDiscMenuOverlay = async (id: string,
 
 
 export const getGetDiscMenuOverlayQueryKey = (id: string,
-    revision: string,) => {
+    revision: string,
+    params?: GetDiscMenuOverlayParams,) => {
     return [
-    `/api/disc-menus/${id}/overlays/${revision}`
+    `/api/disc-menus/${id}/overlays/${revision}`, ...(params ? [params] : [])
     ] as const;
     }
 
 
 export const getGetDiscMenuOverlayQueryOptions = <TData = Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError = ErrorType<ApiError>>(id: string,
-    revision: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+    revision: string,
+    params: GetDiscMenuOverlayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuOverlayQueryKey(id,revision);
+  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuOverlayQueryKey(id,revision,params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuOverlay>>> = ({ signal }) => getDiscMenuOverlay(id,revision, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuOverlay>>> = ({ signal }) => getDiscMenuOverlay(id,revision,params, { signal, ...requestOptions });
 
 
 
@@ -45523,7 +45672,8 @@ export type GetDiscMenuOverlayQueryError = ErrorType<ApiError>
 /** @summary Get an overlay image of a disc menu session */
 export function useGetDiscMenuOverlay<TData = Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError = ErrorType<ApiError>>(
  id: string,
-    revision: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>> & Pick<
+    revision: string,
+    params: GetDiscMenuOverlayParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getDiscMenuOverlay>>,
           TError,
@@ -45535,7 +45685,8 @@ export function useGetDiscMenuOverlay<TData = Awaited<ReturnType<typeof getDiscM
 /** @summary Get an overlay image of a disc menu session */
 export function useGetDiscMenuOverlay<TData = Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError = ErrorType<ApiError>>(
  id: string,
-    revision: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>> & Pick<
+    revision: string,
+    params: GetDiscMenuOverlayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getDiscMenuOverlay>>,
           TError,
@@ -45547,17 +45698,156 @@ export function useGetDiscMenuOverlay<TData = Awaited<ReturnType<typeof getDiscM
 /** @summary Get an overlay image of a disc menu session */
 export function useGetDiscMenuOverlay<TData = Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError = ErrorType<ApiError>>(
  id: string,
-    revision: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+    revision: string,
+    params: GetDiscMenuOverlayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Get an overlay image of a disc menu session */
 export function useGetDiscMenuOverlay<TData = Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError = ErrorType<ApiError>>(
  id: string,
-    revision: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+    revision: string,
+    params: GetDiscMenuOverlayParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlay>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetDiscMenuOverlayQueryOptions(id,revision,options)
+  const queryOptions = getGetDiscMenuOverlayQueryOptions(id,revision,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetDiscMenuOverlayActionUrl = (id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/disc-menus/${encodeURIComponent(String(id))}/overlays/${encodeURIComponent(String(revision))}/action?${stringifiedParams}` : `/api/disc-menus/${encodeURIComponent(String(id))}/overlays/${encodeURIComponent(String(revision))}/action`
+}
+
+/**
+ * The overlay revision with its selected button drawn in the colours the disc shows while that button is activated. Only an overlay whose `actionUrl` is set has one.
+ * @summary Get the activated-button image of a disc menu overlay
+ */
+export const getDiscMenuOverlayAction = async (id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams, options?: Parameters<typeof customInstance>[1]): Promise<Blob> => {
+
+  return customInstance<Blob>(getGetDiscMenuOverlayActionUrl(id,revision,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetDiscMenuOverlayActionQueryKey = (id: string,
+    revision: string,
+    params?: GetDiscMenuOverlayActionParams,) => {
+    return [
+    `/api/disc-menus/${id}/overlays/${revision}/action`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetDiscMenuOverlayActionQueryOptions = <TData = Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError = ErrorType<ApiError>>(id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDiscMenuOverlayActionQueryKey(id,revision,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>> = ({ signal }) => getDiscMenuOverlayAction(id,revision,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined && revision !== null && revision !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDiscMenuOverlayActionQueryResult = NonNullable<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>>
+export type GetDiscMenuOverlayActionQueryError = ErrorType<ApiError>
+
+
+/**
+ * The overlay revision with its selected button drawn in the colours the disc shows while that button is activated. Only an overlay whose `actionUrl` is set has one.
+ * @summary Get the activated-button image of a disc menu overlay
+ */
+export function useGetDiscMenuOverlayAction<TData = Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError = ErrorType<ApiError>>(
+ id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDiscMenuOverlayAction>>,
+          TError,
+          Awaited<ReturnType<typeof getDiscMenuOverlayAction>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The overlay revision with its selected button drawn in the colours the disc shows while that button is activated. Only an overlay whose `actionUrl` is set has one.
+ * @summary Get the activated-button image of a disc menu overlay
+ */
+export function useGetDiscMenuOverlayAction<TData = Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError = ErrorType<ApiError>>(
+ id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDiscMenuOverlayAction>>,
+          TError,
+          Awaited<ReturnType<typeof getDiscMenuOverlayAction>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The overlay revision with its selected button drawn in the colours the disc shows while that button is activated. Only an overlay whose `actionUrl` is set has one.
+ * @summary Get the activated-button image of a disc menu overlay
+ */
+export function useGetDiscMenuOverlayAction<TData = Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError = ErrorType<ApiError>>(
+ id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The overlay revision with its selected button drawn in the colours the disc shows while that button is activated. Only an overlay whose `actionUrl` is set has one.
+ * @summary Get the activated-button image of a disc menu overlay
+ */
+export function useGetDiscMenuOverlayAction<TData = Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError = ErrorType<ApiError>>(
+ id: string,
+    revision: string,
+    params: GetDiscMenuOverlayActionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDiscMenuOverlayAction>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDiscMenuOverlayActionQueryOptions(id,revision,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

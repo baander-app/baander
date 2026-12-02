@@ -26788,7 +26788,7 @@
                     "Disc menus"
                 ],
                 "summary": "Open the disc menu of a disc title",
-                "description": "Closes the member's other open disc menu sessions. A media worker then prepares the menu; poll the session until it shows one.",
+                "description": "Closes the other open disc menu session of the same player. A media worker then prepares the menu; read the session, or watch it on the WebSocket with `disc_menu.watch`, until it shows one.",
                 "operationId": "post_disc_menu_create",
                 "requestBody": {
                     "content": {
@@ -26868,9 +26868,19 @@
                     "Disc menus"
                 ],
                 "summary": "Read a disc menu session",
-                "description": "Polling keeps the session alive; a session nobody reads for a while fails.",
+                "description": "A read keeps the session alive; a session nobody reads or watches for a while fails.",
                 "operationId": "get_disc_menu_show",
                 "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "query",
+                        "description": "Playback client session identifier of the player that opened the session",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
                     {
                         "name": "id",
                         "in": "path",
@@ -26911,7 +26921,17 @@
                         }
                     },
                     "404": {
-                        "description": "No such session of the member",
+                        "description": "No such session of the player",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The playback client identifier is missing or invalid",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -26927,9 +26947,19 @@
                     "Disc menus"
                 ],
                 "summary": "Close a disc menu session",
-                "description": "Closing a final, unknown or another member's session changes nothing.",
+                "description": "Closing a final, unknown or another player's session changes nothing.",
                 "operationId": "delete_disc_menu_close",
                 "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "query",
+                        "description": "Playback client session identifier of the player that opened the session",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
                     {
                         "name": "id",
                         "in": "path",
@@ -26953,6 +26983,16 @@
                                 }
                             }
                         }
+                    },
+                    "422": {
+                        "description": "The playback client identifier is missing or invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -26965,6 +27005,16 @@
                 "summary": "Send an input to a disc menu",
                 "operationId": "post_disc_menu_input",
                 "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "query",
+                        "description": "Playback client session identifier of the player that opened the session",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
                     {
                         "name": "id",
                         "in": "path",
@@ -27015,7 +27065,7 @@
                         }
                     },
                     "404": {
-                        "description": "No such session of the member",
+                        "description": "No such session of the player",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27025,7 +27075,7 @@
                         }
                     },
                     "409": {
-                        "description": "The session is not showing a menu (`error.details.reason` is `disc_menu_not_in_menu`)",
+                        "description": "The session is not showing a menu for a menu input (`error.details.reason` is `disc_menu_not_in_menu`), or not playing a title for kind `ended` (`disc_menu_not_in_title`). A menu call is taken during a menu and during title playback.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27055,6 +27105,16 @@
                 "summary": "Get a presentation video of a disc menu session",
                 "operationId": "get_disc_menu_presentation",
                 "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "query",
+                        "description": "Playback client session identifier of the player that opened the session",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
                     {
                         "name": "id",
                         "in": "path",
@@ -27092,7 +27152,17 @@
                         }
                     },
                     "404": {
-                        "description": "No such session of the member, or the presentation is not ready",
+                        "description": "No such session of the player, or the presentation is not ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The playback client identifier is missing or invalid",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -27112,6 +27182,16 @@
                 "summary": "Get an overlay image of a disc menu session",
                 "operationId": "get_disc_menu_overlay",
                 "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "query",
+                        "description": "Playback client session identifier of the player that opened the session",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
                     {
                         "name": "id",
                         "in": "path",
@@ -27149,7 +27229,95 @@
                         }
                     },
                     "404": {
-                        "description": "No such session of the member, or the overlay is not ready",
+                        "description": "No such session of the player, or the overlay is not ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The playback client identifier is missing or invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/disc-menus/{id}/overlays/{revision}/action": {
+            "get": {
+                "tags": [
+                    "Disc menus"
+                ],
+                "summary": "Get the activated-button image of a disc menu overlay",
+                "description": "The overlay revision with its selected button drawn in the colours the disc shows while that button is activated. Only an overlay whose `actionUrl` is set has one.",
+                "operationId": "get_disc_menu_overlay_action",
+                "parameters": [
+                    {
+                        "name": "requestId",
+                        "in": "query",
+                        "description": "Playback client session identifier of the player that opened the session",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[13-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "[1-9][0-9]{0,8}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "RGBA PNG of the activated overlay revision",
+                        "content": {
+                            "image/png": {}
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such session of the player, or the overlay has no activated image",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The playback client identifier is missing or invalid",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -33504,10 +33672,17 @@
                         "pattern": "^[0-9a-zA-Z_-]{21}$",
                         "default": "",
                         "example": "0123456789abABCD_-xyz"
+                    },
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Stable playback client session identifier of the player that opens the menu; every later request on the session names it",
+                        "default": ""
                     }
                 },
                 "required": [
-                    "videoPublicId"
+                    "videoPublicId",
+                    "requestId"
                 ]
             },
             "DiscMenuInputRequest": {
@@ -33515,12 +33690,13 @@
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "description": "`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`",
+                        "description": "`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`",
                         "enum": [
                             "key",
                             "pointer",
                             "activate",
-                            "menu"
+                            "menu",
+                            "ended"
                         ]
                     },
                     "key": {
@@ -33562,6 +33738,22 @@
                             "title",
                             null
                         ],
+                        "default": null
+                    },
+                    "title": {
+                        "type": "integer",
+                        "description": "The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing when kind `menu` is called from playback",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 99999,
+                        "default": null
+                    },
+                    "seconds": {
+                        "type": "number",
+                        "description": "The viewer's position in that title in seconds, for kind `menu` called from playback",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 86400,
                         "default": null
                     }
                 },
@@ -39799,7 +39991,7 @@
                     },
                     "status": {
                         "type": "string",
-                        "description": "`preparing` until a media worker shows the menu, `menu` while it takes input, then `content` once a title started, or `failed` or `closed`",
+                        "description": "`preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed`",
                         "enum": [
                             "preparing",
                             "menu",
@@ -39810,7 +40002,7 @@
                     },
                     "revision": {
                         "type": "integer",
-                        "description": "Advances with every published change of the session state",
+                        "description": "Advances with every change of the session; a player applies a session only when its revision is above the one it shows",
                         "minimum": 0
                     },
                     "presentations": {
@@ -39851,6 +40043,12 @@
                                 "ready": {
                                     "type": "boolean",
                                     "description": "Whether the presentation video can be fetched"
+                                },
+                                "stillSeconds": {
+                                    "type": "number",
+                                    "description": "For mode `still`, how long the disc holds the last frame before it continues by itself; null holds it until input",
+                                    "nullable": true,
+                                    "minimum": 0
                                 }
                             },
                             "required": [
@@ -39859,7 +40057,8 @@
                                 "aspect",
                                 "width",
                                 "height",
-                                "ready"
+                                "ready",
+                                "stillSeconds"
                             ]
                         }
                     },
@@ -39910,18 +40109,24 @@
                                         "y2"
                                     ]
                                 }
+                            },
+                            "actionUrl": {
+                                "type": "string",
+                                "description": "Path of the image with the selected button in its activated colours, shown from activation until the next overlay or presentation; null when the button has no distinct activated state. Fetch it with the session's `requestId`.",
+                                "nullable": true
                             }
                         },
                         "required": [
                             "revision",
                             "presentation",
                             "button",
-                            "buttons"
+                            "buttons",
+                            "actionUrl"
                         ]
                     },
                     "title": {
                         "type": "object",
-                        "description": "The title the authored navigation started, as the Video and chapter start that play it",
+                        "description": "The title the authored navigation started, as the Video and position that play it",
                         "nullable": true,
                         "properties": {
                             "videoPublicId": {
@@ -39930,28 +40135,58 @@
                                 "maxLength": 21,
                                 "pattern": "^[0-9a-zA-Z_-]{21}$"
                             },
+                            "number": {
+                                "type": "integer",
+                                "description": "The disc's title number; a menu call from playback and the end of the title name it",
+                                "minimum": 1,
+                                "maximum": 99999
+                            },
+                            "sequence": {
+                                "type": "integer",
+                                "description": "Counts the titles this session started; a higher one is a new start, even of the same title",
+                                "minimum": 1
+                            },
                             "chapter": {
                                 "type": "integer",
                                 "minimum": 1
                             },
                             "startSeconds": {
                                 "type": "number",
+                                "description": "Where playback starts on the title's timeline",
+                                "minimum": 0
+                            },
+                            "audioStream": {
+                                "type": "integer",
+                                "description": "The disc's logical audio stream number active at the start, from 0",
+                                "nullable": true,
                                 "minimum": 0
                             },
                             "audioLanguage": {
                                 "type": "string",
+                                "description": "ISO 639-1 code of that audio stream",
                                 "nullable": true
+                            },
+                            "subtitleStream": {
+                                "type": "integer",
+                                "description": "The disc's logical subpicture stream shown at the start, from 0; null when subtitles are off",
+                                "nullable": true,
+                                "minimum": 0
                             },
                             "subtitleLanguage": {
                                 "type": "string",
+                                "description": "ISO 639-1 code of that subpicture stream",
                                 "nullable": true
                             }
                         },
                         "required": [
                             "videoPublicId",
+                            "number",
+                            "sequence",
                             "chapter",
                             "startSeconds",
+                            "audioStream",
                             "audioLanguage",
+                            "subtitleStream",
                             "subtitleLanguage"
                         ]
                     },

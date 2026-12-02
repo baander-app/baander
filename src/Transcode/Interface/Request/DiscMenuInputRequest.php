@@ -11,14 +11,15 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * One member input to a disc menu: a direction or Enter key, a pointer moved to or activating a
- * coded frame position, or a call of the disc's root or title menu. Each kind takes exactly its
- * own fields.
+ * coded frame position, a call of the disc's root or title menu, or the end of the title the
+ * session started. A menu call from title playback names the title and the viewer's position in
+ * it. Each kind takes exactly its own fields.
  */
 #[OA\Schema(
     type: 'object',
     properties: [
         'kind' => new OA\Schema(
-            description: '`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`',
+            description: '`key` takes `key`; `pointer` and `activate` take `x` and `y`; `menu` takes `menu`, and `title` with `seconds` together when called from title playback; `ended` takes `title`',
             type: 'string',
             enum: self::KINDS,
         ),
@@ -52,13 +53,31 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
             enum: [...DiscMenuControl::MENUS, null],
             default: null,
         ),
+        'title' => new OA\Schema(
+            description: 'The disc title number the session reported in `title.number`: the title that ended for kind `ended`, or the title playing when kind `menu` is called from playback',
+            type: 'integer',
+            nullable: true,
+            minimum: 1,
+            maximum: DiscMenuControl::MAX_TITLE,
+            default: null,
+        ),
+        'seconds' => new OA\Schema(
+            description: 'The viewer\'s position in that title in seconds, for kind `menu` called from playback',
+            type: 'number',
+            nullable: true,
+            minimum: 0,
+            maximum: DiscMenuControl::MAX_SECONDS,
+            default: null,
+        ),
     ],
     required: ['kind'],
     component: 'DiscMenuInputRequest',
 )]
 final readonly class DiscMenuInputRequest
 {
-    public const array KINDS = ['key', 'pointer', 'activate', 'menu'];
+    public const array KINDS = ['key', 'pointer', 'activate', 'menu', 'ended'];
+
+    private const array FIELDS = ['key', 'x', 'y', 'menu', 'title', 'seconds'];
 
     public function __construct(
         #[Assert\NotBlank]
@@ -72,29 +91,38 @@ final readonly class DiscMenuInputRequest
         public ?int $y = null,
         #[Assert\Choice(choices: DiscMenuControl::MENUS)]
         public ?string $menu = null,
+        #[Assert\Range(min: 1, max: DiscMenuControl::MAX_TITLE)]
+        public ?int $title = null,
+        #[Assert\Range(min: 0, max: DiscMenuControl::MAX_SECONDS)]
+        public ?float $seconds = null,
     ) {
     }
 
     #[Assert\Callback]
     public function validateFields(ExecutionContextInterface $context): void
     {
-        $expected = match ($this->kind) {
-            'key' => ['key'],
-            'pointer', 'activate' => ['x', 'y'],
-            'menu' => ['menu'],
-            default => null,
+        [$required, $optional] = match ($this->kind) {
+            'key' => [['key'], []],
+            'pointer', 'activate' => [['x', 'y'], []],
+            'menu' => [['menu'], ['title', 'seconds']],
+            'ended' => [['title'], []],
+            default => [null, null],
         };
-        if ($expected === null) {
+        if ($required === null) {
             return;
         }
-        foreach (['key', 'x', 'y', 'menu'] as $field) {
+        foreach (self::FIELDS as $field) {
             $present = $this->{$field} !== null;
-            $wanted = in_array($field, $expected, true);
-            if ($wanted && !$present) {
+            if (in_array($field, $required, true) && !$present) {
                 $context->buildViolation('This value is required for this kind of input.')->atPath($field)->addViolation();
-            } elseif (!$wanted && $present) {
+            } elseif (!in_array($field, [...$required, ...$optional], true) && $present) {
                 $context->buildViolation('This value is not accepted for this kind of input.')->atPath($field)->addViolation();
             }
+        }
+        if ($this->kind === 'menu' && ($this->title === null) !== ($this->seconds === null)) {
+            $context->buildViolation('A menu call names the title and the position in it together.')
+                ->atPath($this->title === null ? 'title' : 'seconds')
+                ->addViolation();
         }
     }
 
@@ -105,7 +133,8 @@ final readonly class DiscMenuInputRequest
             'key' => DiscMenuControl::key((string) $this->key),
             'pointer' => DiscMenuControl::pointer((int) $this->x, (int) $this->y),
             'activate' => DiscMenuControl::activate((int) $this->x, (int) $this->y),
-            default => DiscMenuControl::menu((string) $this->menu),
+            'ended' => DiscMenuControl::ended((int) $this->title),
+            default => DiscMenuControl::menu((string) $this->menu, $this->title, $this->seconds),
         };
     }
 }

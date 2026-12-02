@@ -1,11 +1,16 @@
+import { apiPath } from '@/shared/api-client/api-path'
+import { authenticatedTransport, type LiveTransportListener } from '@/shared/live/transport'
+import { getPlaybackClientRequestId } from '@/features/session/services/playback-session-coordinator'
 import {
   closeDiscMenu,
   createDiscMenu,
   discMenuOpenErrorMessage,
   discMenuOverlayPath,
   discMenuPresentationPath,
+  pushedDiscMenuSession,
   readDiscMenu,
   readDiscMenuMedia,
+  refusedDiscMenuWatch,
   sendDiscMenuInput,
   type DiscMenuButton,
   type DiscMenuInput,
@@ -16,7 +21,14 @@ import {
   type DiscMenuTitle
 } from '../api/disc-menu-api'
 
+/** How often a session is read while nothing pushes its changes. */
 export const DISC_MENU_POLL_MS = 250
+/** While the server pushes the session, a slow read only keeps it alive and catches a lost push. */
+export const DISC_MENU_PUSHED_POLL_MS = 5_000
+/** While a title plays, the session changes only after this player's own input. */
+export const DISC_MENU_CONTENT_POLL_MS = 2_000
+/** The longest title position a menu call may name, one day. */
+const MAX_TITLE_SECONDS = 86_400
 
 export const DISC_MENU_LOST = 'The disc menu stopped responding. Close it and open it again.'
 export const DISC_MENU_FAILED = 'The disc menu stopped working. Close it and open it again.'
@@ -31,16 +43,19 @@ export interface DiscMenuPicture {
   blob: Blob
 }
 
-/** The latest loaded highlight image and the overlay state it draws. */
+/** The latest loaded highlight image, its activated variant when it has one, and the overlay state they draw. */
 export interface DiscMenuHighlight {
   overlay: DiscMenuOverlay
   blob: Blob
+  action: Blob | null
 }
 
 export interface DiscMenuView {
   session: DiscMenuSession | null
   picture: DiscMenuPicture | null
   highlight: DiscMenuHighlight | null
+  /** The overlay revision whose button was just activated; its action image shows until the next overlay. */
+  activated: number | null
   canSkip: boolean
   failure: string | null
   notice: string | null
@@ -50,14 +65,32 @@ export const INITIAL_DISC_MENU_VIEW: DiscMenuView = {
   session: null,
   picture: null,
   highlight: null,
+  activated: null,
   canSkip: false,
   failure: null,
   notice: null
 }
 
+/** The shared WebSocket as the controller uses it: frames in, a watch out. */
+export interface DiscMenuPushChannel {
+  retain: () => () => void
+  subscribe: (listener: LiveTransportListener) => () => void
+  send: (message: object) => void
+  isConnected: () => boolean
+}
+
 export interface DiscMenuControllerOptions {
   publish: (view: DiscMenuView) => void
+  /** A title the disc started; called once for each new start. */
   onTitle: (title: DiscMenuTitle) => void
+  /** The disc shows a menu again after a title, by a menu call or by the title's end. */
+  onMenu?: () => void
+  /** The disc refused a menu call from playback and stays in the title. */
+  onMenuRefused?: () => void
+  /** The playback client identity that keys the session to this player. */
+  clientId?: (signal: AbortSignal) => Promise<string>
+  /** Where pushed session states arrive; null reads the session over HTTP only. */
+  push?: DiscMenuPushChannel | null
 }
 
 interface Cursor {
@@ -78,10 +111,16 @@ export function buttonAt(
   return buttons.find(button => x >= button.x1 && x <= button.x2 && y >= button.y1 && y <= button.y2)
 }
 
+/** Whether a presentation gives way to the next one once it has played: a once, or a still the disc times itself. */
+function passes(presentation: DiscMenuPresentation): boolean {
+  return presentation.mode === 'once' || (presentation.mode === 'still' && presentation.stillSeconds !== null)
+}
+
 /**
  * The presentation to show for a cursor. Sequences are unique within a session, so a cursor whose
  * sequence has left the list belongs to a list that restarted, which begins again at its first
- * entry. A finished `once` entry gives way to the next entry as soon as that entry is ready.
+ * entry. A finished `once` entry, or a finished still that the disc times itself, gives way to
+ * the next entry as soon as that entry is ready; a still held until input stays.
  */
 function targetPresentation(
   presentations: readonly DiscMenuPresentation[],
@@ -93,7 +132,7 @@ function targetPresentation(
     return presentations[0]
   }
 
-  if (cursor.ended && current.mode === 'once') {
+  if (cursor.ended && passes(current)) {
     const next = presentations.find(item => item.sequence > current.sequence)
 
     if (next?.ready) {
@@ -113,17 +152,34 @@ function skippable(view: DiscMenuView, cursor: Cursor | null): boolean {
   return !view.failure && last !== undefined && last.sequence !== target?.sequence
 }
 
+/** Which session statuses take an input: menu input while a menu shows, a menu call also during a title, the end only during one. */
+function takes(input: DiscMenuInput, status: DiscMenuSession['status'] | undefined): boolean {
+  switch (input.kind) {
+    case 'menu':
+      return status === 'menu' || status === 'content'
+    case 'ended':
+      return status === 'content'
+    default:
+      return status === 'menu'
+  }
+}
+
 /**
- * One server-side menu session from create to release. One poll is in flight at a time, and
- * inputs go out one at a time in the order they were given, so the server sees key presses in
- * order. A session state replaces the applied one only when its revision is higher.
+ * One server-side menu session of this player, from create to release. The session stays open
+ * while a title it started plays, so the player can call the menu again or report the title's
+ * end. The server pushes each change on the shared WebSocket; HTTP reads keep the session alive
+ * and take over at the fast interval while the push is down. One read is in flight at a time,
+ * and inputs go out one at a time in the order they were given, so the server sees key presses
+ * in order. A session state replaces the applied one only when its revision is higher.
  */
 export class DiscMenuController {
   private readonly videoPublicId: string
   private readonly options: DiscMenuControllerOptions
+  private readonly push: DiscMenuPushChannel | null
   private readonly reads = new AbortController()
   private readonly inputs: DiscMenuInput[] = []
   private view = INITIAL_DISC_MENU_VIEW
+  private requestId: string | null = null
   private cursor: Cursor | null = null
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private polling = false
@@ -132,32 +188,47 @@ export class DiscMenuController {
   private pointer: { revision: number; button: number } | null = null
   private pictureLoad: MediaLoad | null = null
   private highlightLoad: MediaLoad | null = null
+  private pushLive = false
+  private stopPush: (() => void) | null = null
   private closed = false
   private released = false
-  private handedOff = false
+  private handedOff = 0
+  private endedTitle = 0
+  /** The start of the title a menu call from playback left, until the disc answers it. */
+  private menuCall: number | null = null
 
   constructor(videoPublicId: string, options: DiscMenuControllerOptions) {
     this.videoPublicId = videoPublicId
     this.options = options
+    this.push = options.push === undefined ? authenticatedTransport : options.push
   }
 
   start(): void {
-    createDiscMenu(this.videoPublicId).then(
-      session => {
-        if (this.closed) {
-          this.release(session.id)
-          return
-        }
+    const clientId = this.options.clientId ?? getPlaybackClientRequestId
 
-        this.apply(session)
-        this.schedulePoll()
-      },
-      error => {
-        if (!this.closed) {
-          this.publish({ failure: discMenuOpenErrorMessage(error) })
+    clientId(this.reads.signal)
+      .then(async requestId => {
+        this.requestId = requestId
+
+        return createDiscMenu(this.videoPublicId, requestId)
+      })
+      .then(
+        session => {
+          if (this.closed) {
+            this.release(session.id)
+            return
+          }
+
+          this.apply(session)
+          this.watch()
+          this.schedulePoll()
+        },
+        error => {
+          if (!this.closed) {
+            this.publish({ failure: discMenuOpenErrorMessage(error) })
+          }
         }
-      }
-    )
+      )
   }
 
   /** Stops all reads and releases the server session unless the server already ended it. */
@@ -175,10 +246,15 @@ export class DiscMenuController {
   }
 
   key(key: DiscMenuKey): void {
+    if (key === 'enter') {
+      this.flash()
+    }
+
     this.enqueue({ kind: 'key', key })
   }
 
   activate(x: number, y: number): void {
+    this.flash()
     this.enqueue({ kind: 'activate', x, y })
   }
 
@@ -239,8 +315,44 @@ export class DiscMenuController {
     this.publish({})
   }
 
+  /**
+   * Calls the disc's root menu from the playing title at the viewer's position, so an authored
+   * resume returns there. Answers whether the call went out.
+   */
+  returnToMenu(seconds: number): boolean {
+    const title = this.playingTitle()
+
+    if (!title) {
+      return false
+    }
+
+    const position = Math.min(MAX_TITLE_SECONDS, Math.max(0, Math.round(seconds * 1000) / 1000))
+    this.menuCall = title.sequence
+    this.enqueue({ kind: 'menu', menu: 'root', title: title.number, seconds: position })
+
+    return true
+  }
+
+  /** Reports once per started title that its playback reached the end; the disc then runs what follows it. */
+  titleEnded(): void {
+    const title = this.playingTitle()
+
+    if (!title || title.sequence === this.endedTitle) {
+      return
+    }
+
+    this.endedTitle = title.sequence
+    this.enqueue({ kind: 'ended', title: title.number })
+  }
+
   failPlayback(): void {
     this.fail(DISC_MENU_PLAYBACK_FAILED)
+  }
+
+  private playingTitle(): DiscMenuTitle | null {
+    const session = this.view.session
+
+    return this.live() && session?.status === 'content' ? session.title : null
   }
 
   private apply(next: DiscMenuSession): void {
@@ -257,23 +369,56 @@ export class DiscMenuController {
       return
     }
 
-    if (next.status === 'content' || next.status === 'closed') {
+    if (next.status === 'closed') {
       this.released = true
       this.halt()
-    }
-
-    if (next.status === 'closed') {
+      // A title the disc started just before navigation ended still plays.
+      this.handOff(next.title)
       this.publish({ failure: DISC_MENU_CLOSED })
       return
+    }
+
+    if (next.status === 'content') {
+      this.showTitle(next.title, current?.status === 'content')
+      return
+    }
+
+    this.menuCall = null
+
+    if (current?.status === 'content') {
+      this.schedulePoll()
+      this.options.onMenu?.()
     }
 
     this.present()
     this.loadHighlight()
     this.publish({})
+  }
 
-    if (next.title && !this.handedOff) {
-      this.handedOff = true
-      this.options.onTitle(next.title)
+  /**
+   * The menu left the screen for a title: its pictures go, and a new start goes to the player. A
+   * newer state of the same title after a menu call from playback means the disc refused the call.
+   */
+  private showTitle(title: DiscMenuTitle | null, stillPlaying: boolean): void {
+    this.cursor = null
+    this.pointer = null
+    this.abortMedia()
+    this.publish({ picture: null, highlight: null, activated: null })
+    this.schedulePoll()
+
+    if (stillPlaying && title !== null && title.sequence === this.menuCall) {
+      this.menuCall = null
+      this.options.onMenuRefused?.()
+    }
+
+    this.handOff(title)
+  }
+
+  private handOff(title: DiscMenuTitle | null): void {
+    if (title && title.sequence > this.handedOff) {
+      this.handedOff = title.sequence
+      this.menuCall = null
+      this.options.onTitle(title)
     }
   }
 
@@ -295,6 +440,11 @@ export class DiscMenuController {
     clearTimeout(this.pollTimer)
     this.reads.abort()
     this.inputs.length = 0
+    this.abortMedia()
+    this.unwatch()
+  }
+
+  private abortMedia(): void {
     this.pictureLoad?.abort.abort()
     this.pictureLoad = null
     this.highlightLoad?.abort.abort()
@@ -302,38 +452,123 @@ export class DiscMenuController {
   }
 
   private release(id: string): void {
-    if (this.released) {
+    if (this.released || !this.requestId) {
       return
     }
 
     this.released = true
     // The server closes a session a minute after its last read, so a lost close needs no retry.
-    closeDiscMenu(id).catch(() => undefined)
+    closeDiscMenu(id, this.requestId).catch(() => undefined)
   }
 
   /** Whether the session still runs: not closed, not failed and not ended by the server. */
   private live(): boolean {
     const status = this.view.session?.status
 
-    return !this.closed && !this.view.failure && (status === 'preparing' || status === 'menu')
+    return !this.closed && !this.view.failure && (status === 'preparing' || status === 'menu' || status === 'content')
   }
 
   private accepting(): boolean {
     return this.live() && this.view.session?.status === 'menu'
   }
 
+  /** Asks the server to push this session's changes on the shared WebSocket, now and after every reconnect. */
+  private watch(): void {
+    const push = this.push
+
+    if (!push || this.stopPush) {
+      return
+    }
+
+    const releaseTransport = push.retain()
+    const unsubscribe = push.subscribe({
+      onOpen: () => this.sendWatch(),
+      onMessage: message => this.receive(message),
+      onClose: () => this.pushDown()
+    })
+    this.stopPush = () => {
+      unsubscribe()
+      releaseTransport()
+    }
+    this.sendWatch()
+  }
+
+  private sendWatch(): void {
+    const session = this.view.session
+
+    if (session && this.requestId && this.live() && this.push?.isConnected()) {
+      this.push.send({ type: 'disc_menu.watch', sessionId: session.id, requestId: this.requestId })
+    }
+  }
+
+  private unwatch(): void {
+    const session = this.view.session
+
+    if (this.stopPush && session && this.push?.isConnected()) {
+      this.push.send({ type: 'disc_menu.unwatch', sessionId: session.id })
+    }
+
+    this.stopPush?.()
+    this.stopPush = null
+    this.pushLive = false
+  }
+
+  private receive(message: unknown): void {
+    const session = this.view.session
+
+    if (!session || !this.live()) {
+      return
+    }
+
+    const pushed = pushedDiscMenuSession(message, session.id)
+
+    if (pushed) {
+      const wasLive = this.pushLive
+      this.pushLive = true
+      this.apply(pushed)
+
+      if (!wasLive) {
+        this.schedulePoll()
+      }
+
+      return
+    }
+
+    if (refusedDiscMenuWatch(message, session.id)) {
+      this.pushDown()
+    }
+  }
+
+  /** The push stopped: read now and keep reading at the fast interval until a push arrives again. */
+  private pushDown(): void {
+    if (!this.pushLive) {
+      return
+    }
+
+    this.pushLive = false
+    this.poll()
+  }
+
+  private pollInterval(): number {
+    if (this.pushLive) {
+      return DISC_MENU_PUSHED_POLL_MS
+    }
+
+    return this.view.session?.status === 'content' ? DISC_MENU_CONTENT_POLL_MS : DISC_MENU_POLL_MS
+  }
+
   private schedulePoll(): void {
     clearTimeout(this.pollTimer)
 
     if (this.live()) {
-      this.pollTimer = setTimeout(() => this.poll(), DISC_MENU_POLL_MS)
+      this.pollTimer = setTimeout(() => this.poll(), this.pollInterval())
     }
   }
 
   private poll(): void {
     const session = this.view.session
 
-    if (!session || !this.live()) {
+    if (!session || !this.requestId || !this.live()) {
       return
     }
 
@@ -344,7 +579,7 @@ export class DiscMenuController {
 
     clearTimeout(this.pollTimer)
     this.polling = true
-    readDiscMenu(session.id, this.reads.signal).then(
+    readDiscMenu(session.id, this.requestId, this.reads.signal).then(
       next => {
         this.polling = false
         this.apply(next)
@@ -367,7 +602,7 @@ export class DiscMenuController {
   }
 
   private enqueue(input: DiscMenuInput): void {
-    if (!this.accepting()) {
+    if (!this.live() || !takes(input, this.view.session?.status)) {
       return
     }
 
@@ -385,23 +620,24 @@ export class DiscMenuController {
   private drain(): void {
     const session = this.view.session
 
-    if (this.sending || !session) {
+    if (this.sending || !session || !this.requestId) {
       return
     }
 
-    if (!this.accepting()) {
-      this.inputs.length = 0
-      return
-    }
-
+    const status = session.status
     const input = this.inputs.shift()
 
     if (!input) {
       return
     }
 
+    if (!this.live() || !takes(input, status)) {
+      this.drain()
+      return
+    }
+
     this.sending = true
-    sendDiscMenuInput(session.id, input, this.reads.signal).then(
+    sendDiscMenuInput(session.id, this.requestId, input, this.reads.signal).then(
       next => {
         this.sending = false
 
@@ -410,7 +646,12 @@ export class DiscMenuController {
         }
 
         this.apply(next)
-        this.poll()
+
+        // A pushed session arrives by itself; without the push the change is read at once.
+        if (!this.pushLive) {
+          this.poll()
+        }
+
         this.drain()
       },
       () => {
@@ -427,8 +668,25 @@ export class DiscMenuController {
     )
   }
 
+  /** Shows the selected button in its activated colours until the next overlay replaces it. */
+  private flash(): void {
+    const highlight = this.view.highlight
+
+    if (
+      !this.accepting() ||
+      !highlight?.action ||
+      highlight.overlay.revision !== this.view.session?.overlay?.revision ||
+      this.view.activated === highlight.overlay.revision
+    ) {
+      return
+    }
+
+    this.publish({ activated: highlight.overlay.revision })
+  }
+
   private present(): void {
     const session = this.view.session
+    const requestId = this.requestId
     const target = targetPresentation(session?.presentations ?? [], this.cursor)
 
     if (this.pictureLoad && this.pictureLoad.key !== target?.sequence) {
@@ -438,6 +696,7 @@ export class DiscMenuController {
 
     if (
       !session ||
+      !requestId ||
       !this.live() ||
       !target?.ready ||
       this.pictureLoad ||
@@ -448,14 +707,14 @@ export class DiscMenuController {
 
     const load = { key: target.sequence, abort: new AbortController() }
     this.pictureLoad = load
-    readDiscMenuMedia(discMenuPresentationPath(session.id, target.sequence), load.abort.signal).then(
+    readDiscMenuMedia(discMenuPresentationPath(session.id, target.sequence), requestId, load.abort.signal).then(
       blob => {
         if (this.pictureLoad !== load) {
           return
         }
 
         this.pictureLoad = null
-        this.publish({ picture: { presentation: target, blob } })
+        this.publish({ picture: { presentation: target, blob }, activated: null })
       },
       () => {
         if (!load.abort.signal.aborted) {
@@ -468,6 +727,7 @@ export class DiscMenuController {
 
   private loadHighlight(): void {
     const session = this.view.session
+    const requestId = this.requestId
     const overlay = session?.overlay
 
     if (this.highlightLoad && this.highlightLoad.key !== overlay?.revision) {
@@ -477,6 +737,7 @@ export class DiscMenuController {
 
     if (
       !session ||
+      !requestId ||
       !overlay ||
       !this.live() ||
       this.highlightLoad ||
@@ -486,15 +747,22 @@ export class DiscMenuController {
     }
 
     const load = { key: overlay.revision, abort: new AbortController() }
+    // Only the server's statement that an action image exists is taken from it; the path is built here.
+    const actionPath = overlay.actionUrl === null
+      ? null
+      : apiPath`/api/disc-menus/${session.id}/overlays/${overlay.revision}/action`
     this.highlightLoad = load
-    readDiscMenuMedia(discMenuOverlayPath(session.id, overlay.revision), load.abort.signal).then(
-      blob => {
+    Promise.all([
+      readDiscMenuMedia(discMenuOverlayPath(session.id, overlay.revision), requestId, load.abort.signal),
+      actionPath === null ? null : readDiscMenuMedia(actionPath, requestId, load.abort.signal)
+    ]).then(
+      ([blob, action]) => {
         if (this.highlightLoad !== load) {
           return
         }
 
         this.highlightLoad = null
-        this.publish({ highlight: { overlay, blob } })
+        this.publish({ highlight: { overlay, blob, action }, activated: null })
       },
       () => {
         if (!load.abort.signal.aborted) {

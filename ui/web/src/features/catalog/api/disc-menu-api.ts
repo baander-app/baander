@@ -13,6 +13,8 @@ export interface DiscMenuPresentation {
   width: number
   height: number
   ready: boolean
+  /** For a still, how long the disc holds it before it continues by itself; null holds it until input. */
+  stillSeconds: number | null
 }
 
 /** A highlight button in coded frame coordinates; both corners are inclusive. */
@@ -29,13 +31,23 @@ export interface DiscMenuOverlay {
   presentation: number
   button: number
   buttons: DiscMenuButton[]
+  /** The selected button in its activated colours, shown from activation until the next overlay. */
+  actionUrl: string | null
 }
 
 export interface DiscMenuTitle {
   videoPublicId: string
+  /** The disc's title number, named again when the player returns to the menu or the title ends. */
+  number: number
+  /** Counts the titles the session started; a higher one is a new start. */
+  sequence: number
   chapter: number
   startSeconds: number
+  /** The disc's logical audio stream, from 0. */
+  audioStream: number | null
   audioLanguage: string | null
+  /** The disc's logical subpicture stream, from 0; null when subtitles are off. */
+  subtitleStream: number | null
   subtitleLanguage: string | null
 }
 
@@ -55,38 +67,45 @@ export type DiscMenuInput =
   | { kind: 'key'; key: DiscMenuKey }
   | { kind: 'pointer'; x: number; y: number }
   | { kind: 'activate'; x: number; y: number }
-  | { kind: 'menu'; menu: 'root' | 'title' }
+  | { kind: 'menu'; menu: 'root' | 'title'; title?: number; seconds?: number }
+  | { kind: 'ended'; title: number }
 
 interface Envelope<T> {
   data: T
 }
 
-export async function createDiscMenu(videoPublicId: string): Promise<DiscMenuSession> {
-  const response = await AXIOS_INSTANCE.post<Envelope<DiscMenuSession>>('/api/disc-menus', { videoPublicId })
+/** Every request on a session names the playback client that opened it. */
+function client(requestId: string): { params: { requestId: string } } {
+  return { params: { requestId } }
+}
+
+export async function createDiscMenu(videoPublicId: string, requestId: string): Promise<DiscMenuSession> {
+  const response = await AXIOS_INSTANCE.post<Envelope<DiscMenuSession>>('/api/disc-menus', { videoPublicId, requestId })
 
   return response.data.data
 }
 
-export async function readDiscMenu(id: string, signal: AbortSignal): Promise<DiscMenuSession> {
+export async function readDiscMenu(id: string, requestId: string, signal: AbortSignal): Promise<DiscMenuSession> {
   const path = apiPath`/api/disc-menus/${id}`
-  const response = await AXIOS_INSTANCE.get<Envelope<DiscMenuSession>>(path, { signal })
+  const response = await AXIOS_INSTANCE.get<Envelope<DiscMenuSession>>(path, { ...client(requestId), signal })
 
   return response.data.data
 }
 
 export async function sendDiscMenuInput(
   id: string,
+  requestId: string,
   input: DiscMenuInput,
   signal: AbortSignal
 ): Promise<DiscMenuSession> {
   const path = apiPath`/api/disc-menus/${id}/input`
-  const response = await AXIOS_INSTANCE.post<Envelope<DiscMenuSession>>(path, input, { signal })
+  const response = await AXIOS_INSTANCE.post<Envelope<DiscMenuSession>>(path, input, { ...client(requestId), signal })
 
   return response.data.data
 }
 
-export async function closeDiscMenu(id: string): Promise<void> {
-  await AXIOS_INSTANCE.delete(apiPath`/api/disc-menus/${id}`)
+export async function closeDiscMenu(id: string, requestId: string): Promise<void> {
+  await AXIOS_INSTANCE.delete(apiPath`/api/disc-menus/${id}`, client(requestId))
 }
 
 export function discMenuPresentationPath(id: string, sequence: number): string {
@@ -98,8 +117,8 @@ export function discMenuOverlayPath(id: string, revision: number): string {
 }
 
 /** Media elements cannot send the client's credentials, so presentation videos and overlay images arrive as blobs. */
-export async function readDiscMenuMedia(path: string, signal: AbortSignal): Promise<Blob> {
-  const response = await AXIOS_INSTANCE.get<Blob>(path, { responseType: 'blob', signal })
+export async function readDiscMenuMedia(path: string, requestId: string, signal: AbortSignal): Promise<Blob> {
+  const response = await AXIOS_INSTANCE.get<Blob>(path, { ...client(requestId), responseType: 'blob', signal })
 
   return response.data
 }
@@ -144,4 +163,25 @@ function errorBodyMessage(body: unknown): string | undefined {
   const { message } = body.error
 
   return typeof message === 'string' && message !== '' ? message : undefined
+}
+
+/**
+ * A `disc_menu.state` frame the server pushes on the shared WebSocket for a watched session.
+ * Anything else, including a frame for another session, is not one.
+ */
+export function pushedDiscMenuSession(message: unknown, sessionId: string): DiscMenuSession | null {
+  if (!isRecord(message) || message.type !== 'disc_menu.state' || !isRecord(message.data)) {
+    return null
+  }
+
+  const { data } = message
+
+  return data.id === sessionId && typeof data.revision === 'number' && typeof data.status === 'string'
+    ? (data as unknown as DiscMenuSession)
+    : null
+}
+
+/** Whether a frame refuses this session's watch, which leaves the session to HTTP reads. */
+export function refusedDiscMenuWatch(message: unknown, sessionId: string): boolean {
+  return isRecord(message) && message.type === 'disc_menu.watch_refused' && message.sessionId === sessionId
 }
