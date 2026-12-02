@@ -176,8 +176,15 @@ final class AdmissionLedgerTest extends TestCase
 
     public function testStalePeersParkEvenWithFreshController(): void
     {
-        $this->ledger->publishDecision(4, 'demand', [], 12);
-        self::assertFalse($this->ledger->acquire($this->identity(), 1, $this->request(), 12));
+        $stale = 10 + WorkerPeerHandshake::STALE_AFTER_SECONDS;
+        $this->ledger->publishDecision(4, 'demand', [], $stale);
+        self::assertFalse($this->ledger->acquire($this->identity(), 1, $this->request(), $stale));
+    }
+
+    public function testPeersDelayedByAStallShorterThanTheBoundStillAdmit(): void
+    {
+        $this->ledger->publishDecision(4, 'demand', [], 13);
+        self::assertTrue($this->ledger->acquire($this->identity(), 1, $this->request(), 13));
     }
 
     public function testForeignGenerationIsRejected(): void

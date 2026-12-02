@@ -76,7 +76,9 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $nextResourceSample = 0.0;
             $launchAttempts = 0;
             $definitions = $this->definitions($configuration);
-            $authority = new LeaseAuthority($configuration->namespace, $configuration->bootId, $configuration->unit === 'control' ? 30 : 3, $configuration->unit === 'control' ? 10 : 2, 0.1, $configuration->unit === 'execution');
+            $authority = $configuration->unit === 'control'
+                ? LeaseAuthority::control($configuration->namespace, $configuration->bootId)
+                : LeaseAuthority::observer($configuration->namespace, $configuration->bootId);
             $runtime = new LeasedWorkerRuntime($definitions, $configuration->childProcessCeiling,
                 $authority,
                 function (WorkerDefinition $definition, WorkerLaunchIdentity $identity) use ($authority, $environment, $configuration, &$stopRequested, &$launchAttempts): WorkerChildProcess {
@@ -87,7 +89,13 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     ++$launchAttempts;
                     return WorkerChildProcess::start($definition->argv, $definition->directory, STDOUT, STDERR, $childEnvironment);
                 },
-                fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start($request, $this->projectDirectory, $now, 1.5, $environment),
+                fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start(
+                    $request,
+                    $this->projectDirectory,
+                    $now,
+                    LeaseAgentProcess::TIMEOUT_SECONDS,
+                    $environment,
+                ),
                 admissionGate: function () use ($authority, $configuration, $environment, $peer, $resourceSampler, &$native, &$nativeReady, &$epoch, &$ledger, &$resourceChannel, &$nextResourceSample): bool {
                     $now = hrtime(true) / 1e9;
                     $lease = $authority->lease($now);

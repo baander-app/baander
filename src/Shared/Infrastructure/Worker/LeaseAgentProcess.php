@@ -10,6 +10,10 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class LeaseAgentProcess
 {
+    /** Each helper is a fresh PHP process and database connection; a stalled host slows both. */
+    public const float TIMEOUT_SECONDS = 2.0;
+    /** Outcomes the helper could not confirm, unlike a denial the database returned. */
+    public const array UNCONFIRMED_CATEGORIES = ['timeout', 'process_failed', 'database_error'];
     private const MAX_OUTPUT_BYTES = 8192;
     /** @var resource */
     private mixed $stdout;
@@ -34,7 +38,7 @@ final class LeaseAgentProcess
      * @param array<string, mixed> $request
      * @param array<string, string>|null $environment Null inherits the process environment; no .env loading
      */
-    public static function start(array $request, string $projectDirectory, float $now, float $timeoutSeconds = 2.0, ?array $environment = null): self
+    public static function start(array $request, string $projectDirectory, float $now, float $timeoutSeconds = self::TIMEOUT_SECONDS, ?array $environment = null): self
     {
         $request = self::validateRequest($request);
         if (!is_finite($now) || $now < 0 || !is_finite($timeoutSeconds) || $timeoutSeconds <= 0 || $timeoutSeconds > 60) {

@@ -11,6 +11,14 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final class WorkerPeerHandshake
 {
+    /**
+     * A peer heartbeat this old means the peer stopped. Every supervisor tick publishes one, so
+     * only a stall delays it; the bound matches the stall the lease windows survive.
+     */
+    public const float STALE_AFTER_SECONDS = LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS;
+    /** Both units read the host's monotonic clock; this covers only the gap between two reads. */
+    public const float FUTURE_TOLERANCE_SECONDS = 0.25;
+
     private readonly string $directory;
     private bool $established = false;
 
@@ -84,9 +92,15 @@ final class WorkerPeerHandshake
             || ($value['bootId'] ?? null) !== $this->bootId || ($value['unit'] ?? null) !== $peer
             || !is_int($value['epoch'] ?? null) || $value['epoch'] < 1 || ($epoch !== null && $value['epoch'] !== $epoch)
             || !is_bool($value['ready'] ?? null) || !is_bool($value['draining'] ?? null)
-            || (!is_int($value['time'] ?? null) && !is_float($value['time'] ?? null)) || !is_finite((float) $value['time'])
-            || $value['time'] > $now + 0.25 || $now - $value['time'] >= 2.0 || $value['draining']) {
-            throw new \RuntimeException('Worker peer identity, authority or heartbeat lost.');
+            || (!is_int($value['time'] ?? null) && !is_float($value['time'] ?? null)) || !is_finite((float) $value['time'])) {
+            throw new \RuntimeException('Worker peer identity or authority lost.');
+        }
+        // Separate failure sites: the supervisor records only the source line of a drain cause.
+        if ($value['time'] > $now + self::FUTURE_TOLERANCE_SECONDS || $now - $value['time'] >= self::STALE_AFTER_SECONDS) {
+            throw new \RuntimeException('Worker peer heartbeat lost.');
+        }
+        if ($value['draining']) {
+            throw new \RuntimeException('Worker peer is draining.');
         }
         if (!$value['ready']) {
             return $this->waiting($now);

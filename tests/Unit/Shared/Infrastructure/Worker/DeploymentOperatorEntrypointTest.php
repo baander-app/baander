@@ -79,6 +79,41 @@ final class DeploymentOperatorEntrypointTest extends TestCase
         $this->assertInvalid(['reconcile-create', $manifest, $credentials], 'reconcile-create');
     }
 
+    /** The reply stays bounded and secret-free; stderr names each cause's class and source line. */
+    public function testUnconfirmedActionNamesWhereItFailedWithoutMessages(): void
+    {
+        $manifest = $this->write('manifest.json', json_encode(self::manifest(), JSON_THROW_ON_ERROR));
+        // A refused loopback port fails the first database operation after configuration.
+        $credentials = $this->write('credentials.json', json_encode([
+            'controllerDatabaseUrl' => 'postgresql://operator:' . self::SECRET . '@127.0.0.1:1/baander',
+            'runtimeEnvironment' => [
+                'APP_ENV' => 'prod', 'APP_DEBUG' => '0', 'APP_SECRET' => self::SECRET,
+                'DATABASE_URL' => 'postgresql://runtime:' . self::SECRET . '@db.baander.app/baander',
+                'DATABASE_CONTROL_URL' => 'postgresql://runtime_control:' . self::SECRET . '@db.baander.app/baander_control',
+                'REDIS_URL' => 'redis://redis.baander.app', 'MESSENGER_TRANSPORT_DSN' => 'redis://redis.baander.app/messages',
+            ],
+        ], JSON_THROW_ON_ERROR));
+        [$exit, $stdout, $stderr] = $this->invoke(['status', $manifest, $credentials], ['APP_HOME' => '/var/www/html']);
+        self::assertSame(1, $exit);
+        self::assertSame(
+            json_encode(['success' => false, 'action' => 'status', 'error' => 'operation_unconfirmed'], JSON_THROW_ON_ERROR) . "\n",
+            $stdout,
+        );
+        $diagnostic = json_decode($stderr, true, 8, JSON_THROW_ON_ERROR);
+        self::assertIsArray($diagnostic);
+        self::assertSame(['event', 'action', 'causes'], array_keys($diagnostic));
+        self::assertSame(['worker_operator_unconfirmed', 'status'], [$diagnostic['event'], $diagnostic['action']]);
+        self::assertIsArray($diagnostic['causes']);
+        self::assertNotSame([], $diagnostic['causes']);
+        foreach ($diagnostic['causes'] as $cause) {
+            self::assertIsArray($cause);
+            self::assertSame(['error', 'source'], array_keys($cause));
+            self::assertMatchesRegularExpression('/\A[A-Za-z0-9_.]+\.php:\d+\z/D', $cause['source']);
+        }
+        self::assertStringNotContainsString(self::SECRET, $stderr);
+        self::assertStringNotContainsString('127.0.0.1', $stderr);
+    }
+
     /** @param list<string> $arguments */
     private function assertInvalid(array $arguments, ?string $action): void
     {
@@ -94,9 +129,10 @@ final class DeploymentOperatorEntrypointTest extends TestCase
 
     /**
      * @param list<string> $arguments
+     * @param array<string,string> $environment
      * @return array{?int,string,string}
      */
-    private function invoke(array $arguments): array
+    private function invoke(array $arguments, array $environment = []): array
     {
         $stdout = tmpfile();
         $stderr = tmpfile();
@@ -105,7 +141,7 @@ final class DeploymentOperatorEntrypointTest extends TestCase
         $project = dirname(__DIR__, 5);
         $child = null;
         try {
-            $child = WorkerChildProcess::start([PHP_BINARY, $project . '/bin/worker-deployment.php', ...$arguments], $project, $stdout, $stderr, []);
+            $child = WorkerChildProcess::start([PHP_BINARY, $project . '/bin/worker-deployment.php', ...$arguments], $project, $stdout, $stderr, $environment);
             $deadline = hrtime(true) / 1e9 + 5;
             while ($child->poll(hrtime(true) / 1e9)) {
                 if (hrtime(true) / 1e9 >= $deadline) {

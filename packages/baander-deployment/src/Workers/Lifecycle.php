@@ -21,6 +21,8 @@ use Baander\Deployment\Profiles\ContainerMeasurement;
 
 class Lifecycle
 {
+    private const int RECONCILE_ATTEMPTS = 3;
+
     /** @param array<string,string> $environment */
     public function __construct(private readonly StateStore $store, private readonly CommandExecutor $runner, private readonly array $environment) {}
 
@@ -377,7 +379,7 @@ CODE;
         } catch (\Throwable $error) {
             $log = $record['directory'] . '/operator-' . hash('sha256', $action) . '.log';
             $recorded = $this->writeDiagnostic($log, $result, $documents['credentials']);
-            throw new \RuntimeException(
+            throw new OperatorOutcomeUnconfirmed(
                 'Worker ' . $action . ' was not confirmed; inspect ' . ($recorded ? $log : 'status') . ' and use explicit recovery.',
                 previous: $error,
             );
@@ -748,7 +750,7 @@ CODE;
             return;
         }
         $this->phase($record, 'retirement_unconfirmed');
-        $status = $this->invoke($record, 'status');
+        $status = $this->reconcile($record, 'status');
         if (
             ($status['namespace'] ?? null) === ($record['namespace'] ?? null)
             && ($status['bootId'] ?? null) === ($record['boot_id'] ?? null)
@@ -772,12 +774,42 @@ CODE;
             $this->cleanupControllerTag($record);
             return;
         }
-        $result = $this->invoke($record, 'recover');
+        $result = $this->reconcile($record, 'recover');
         if (($result['state'] ?? null) !== 'retired') {
             throw new \RuntimeException('Worker retirement was not confirmed; the instance remains blocked.');
         }
         $this->cleanupIpc($record);
         $this->phase($record, 'retired');
         $this->cleanupControllerTag($record);
+    }
+
+    /**
+     * Runs a read-only or resumable operator action again when the operator ran but did not
+     * confirm its outcome. Recovery commits each unit's proof separately and resumes after the
+     * last committed one, and only the proofs of both units release the namespace, so a repeat
+     * cannot skip containment. A timed-out, cancelled or signalled run throws a command failure
+     * instead and is not repeated: its Docker work can still be running.
+     *
+     * @param array<string,mixed> $record
+     * @return array<string,mixed>
+     */
+    private function reconcile(array $record, string $action): array
+    {
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                return $this->invoke($record, $action);
+            } catch (OperatorOutcomeUnconfirmed $error) {
+                if ($attempt >= self::RECONCILE_ATTEMPTS) {
+                    throw $error;
+                }
+                $this->retryDelay();
+            }
+        }
+    }
+
+    /** Gives a loaded Docker daemon time before the next reconciliation attempt. */
+    protected function retryDelay(): void
+    {
+        usleep(10_000_000);
     }
 }

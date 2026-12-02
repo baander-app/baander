@@ -54,13 +54,9 @@ final class LeasedWorkerRuntime
             if ($this->agent !== null && !$this->agent->poll($this->now())) {
                 $reply = $this->agent->takeResult();
                 $this->agent = null;
-                if (!$this->draining) {
-                    $grant = $reply !== null && $reply['success'] && $reply['lease'] !== null
-                        ? new DeploymentLease($reply['lease']['namespace'], $reply['lease']['bootId'], $reply['lease']['epoch']) : null;
-                    if ($reply === null || !$this->authority->accept($reply['sequence'], $grant, $this->now())) {
-                        $this->failure = 'lease_reply_rejected';
-                        $this->authority->revoke($this->now());
-                    }
+                if (!$this->draining && !$this->settle($reply)) {
+                    $this->failure = 'lease_reply_rejected';
+                    $this->authority->revoke($this->now());
                 }
             }
             if ($this->draining || $this->authority->isRevoked($this->now())) {
@@ -91,6 +87,26 @@ final class LeasedWorkerRuntime
             }
             throw $error;
         }
+    }
+
+    /**
+     * A grant or a denial settles the request. An outcome the helper could not confirm leaves the
+     * confirmed grant in force, and the next tick issues another request.
+     *
+     * @param array{action: string, sequence: int, success: bool, category: string, lease: ?array{namespace: string, bootId: string, epoch: int}}|null $reply
+     */
+    private function settle(?array $reply): bool
+    {
+        if ($reply === null) {
+            return false;
+        }
+        if (in_array($reply['category'], LeaseAgentProcess::UNCONFIRMED_CATEGORIES, true)) {
+            return $this->authority->abandon($reply['sequence'], $this->now());
+        }
+        $grant = $reply['success'] && $reply['lease'] !== null
+            ? new DeploymentLease($reply['lease']['namespace'], $reply['lease']['bootId'], $reply['lease']['epoch']) : null;
+
+        return $this->authority->accept($reply['sequence'], $grant, $this->now());
     }
 
     /** Cancel lease work and signal all children; no containment acknowledgment or lease release occurs here. */

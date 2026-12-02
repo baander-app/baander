@@ -179,7 +179,7 @@ try {
         'deploymentProfile' => json_decode($manifest->deploymentProfile->toJson(), true, flags: JSON_THROW_ON_ERROR), ...$result,
     ]];
     $exitCode = $success ? 0 : 3;
-} catch (Throwable) {
+} catch (Throwable $error) {
     if ($operationOwnsBoot && isset($retirements, $manifest)) {
         try {
             $retirements->requestRetirement($manifest->namespace, $manifest->bootId);
@@ -191,6 +191,20 @@ try {
     $response = ['success' => false, 'action' => $action,
         'error' => $configured ? 'operation_unconfirmed' : 'invalid_configuration'];
     $exitCode = $configured ? 1 : 2;
+    if ($configured) {
+        // Class and source line only, never messages or traces.
+        $causes = [];
+        for ($cause = $error; $cause !== null && count($causes) < 4; $cause = $cause->getPrevious()) {
+            $causes[] = ['error' => $cause::class, 'source' => basename($cause->getFile()) . ':' . $cause->getLine()];
+        }
+        $diagnostic = json_encode(
+            ['event' => 'worker_operator_unconfirmed', 'action' => $action, 'causes' => $causes],
+            JSON_INVALID_UTF8_SUBSTITUTE,
+        );
+        if ($diagnostic !== false) {
+            fwrite(STDERR, $diagnostic . "\n");
+        }
+    }
 } finally {
     if ($connection !== null) {
         try {

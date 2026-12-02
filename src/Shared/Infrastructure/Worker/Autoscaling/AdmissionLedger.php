@@ -8,6 +8,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
+use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /** Serializes receive admission independently of handlers and transport I/O. */
@@ -418,7 +419,12 @@ final class AdmissionLedger
                 throw new \RuntimeException('Foreign admission peer heartbeat.');
             }
             $this->number($peer['time'] ?? null);
-            if (($peer['ready'] ?? null) !== true || ($peer['draining'] ?? null) !== false || $peer['time'] > $now + 0.25 || $now - $peer['time'] >= 2.0) { return false; }
+            if (($peer['ready'] ?? null) !== true || ($peer['draining'] ?? null) !== false
+                || $peer['time'] > $now + WorkerPeerHandshake::FUTURE_TOLERANCE_SECONDS
+                || $now - $peer['time'] >= WorkerPeerHandshake::STALE_AFTER_SECONDS
+            ) {
+                return false;
+            }
         }
         return true;
     }

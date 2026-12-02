@@ -334,4 +334,6 @@ Actions return bounded JSON on stdout. Exit codes are `0` for a confirmed result
 `1` for `operation_unconfirmed`, `2` for `invalid_configuration`, and `3` for an
 action that ran but did not succeed, such as a denied creation or start or a
 recovery that left retirement unconfirmed. The external `timeout` command may return its
-own exit code without JSON. Error output contains no credentials or raw diagnostics.
+own exit code without JSON. Neither stream carries credentials or exception messages.
+An `operation_unconfirmed` action also writes one `worker_operator_unconfirmed` JSON
+line to stderr. It names the exception class and source line of each cause, up to four.

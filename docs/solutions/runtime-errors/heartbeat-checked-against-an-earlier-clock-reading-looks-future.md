@@ -1,6 +1,7 @@
 ---
 title: A heartbeat checked against a clock read before it looks as if it came from the future
 date: 2026-11-04
+last_updated: 2026-12-03
 category: runtime-errors
 module: Shared worker infrastructure (worker peer handshake and admission)
 problem_type: runtime_error
@@ -30,7 +31,7 @@ The worker supervisor compares its peer's heartbeat time with a monotonic clock 
 
 ## What Didn't Work
 
-- **Reading the failure as a lost peer.** The exception message names identity, authority and heartbeat loss together, and the check behind it has many conditions (`WorkerPeerHandshake.php:82-88`). The sampler evidence ruled most of them out: the heartbeats were fresh, the epoch was unchanged, no unit was draining, and the namespace, boot identity and deployment profile stay fixed for the life of a boot. The only condition left was the upper bound, `$value['time'] > $now + 0.25`, a heartbeat from the future.
+- **Reading the failure as a lost peer.** The exception message names identity, authority and heartbeat loss together, and the check behind it had many conditions (`WorkerPeerHandshake.php:82-88` at the time; since 2026-12-03 identity or authority, heartbeat age and a draining peer throw from separate sites, so the recorded source names the cause). The sampler evidence ruled most of them out: the heartbeats were fresh, the epoch was unchanged, no unit was draining, and the namespace, boot identity and deployment profile stay fixed for the life of a boot. The only condition left was the upper bound, `$value['time'] > $now + 0.25`, a heartbeat from the future.
 - **An earlier run that left nothing to diagnose.** A drill run on this branch had already lost its deployment under load with no recorded cause. That run is the reason the supervisor now records the first drain cause, with the exception class and source location (commit 6e4259aa8, "fix(worker): record why a unit drained and keep kill-order samples small (U5)"; `WorkerSupervisorRunner.php:154`). This failure was diagnosable only because of that record. By this session's account, that earlier loss came at about 185 s into the run. It was plausibly the same defect, but that is not proven: the run recorded no cause.
 
 ## Solution
@@ -51,7 +52,7 @@ $peer = new WorkerPeerHandshake(/* ... */, $configuration->deploymentProfile,
     static fn (): float => hrtime(true) / 1e9);
 ```
 
-A heartbeat ahead of the later reading is still rejected, and a heartbeat two seconds old still fails as stale. In `tests/Unit/Shared/Infrastructure/Worker/WorkerPeerHandshakeTest.php`, `testHeartbeatPublishedWhileTheObserverStalledIsFresh` covers a heartbeat published during the stall (accepted) and one ahead of the later reading (rejected). `testStaleObservationWithoutAClockRejectsAFresherHeartbeat` shows that a reader with no clock still rejects the fresh heartbeat, which is the failure the fix addresses. The existing `testPeerRequiresMatchingEpochAndLiveHeartbeat` keeps the two-second staleness case. After the fix, the 8 + 12 load proof passed with no containment.
+A heartbeat ahead of the later reading is still rejected, and a heartbeat older than `WorkerPeerHandshake::STALE_AFTER_SECONDS` still fails as stale (2 s when this was written; 6 s since 2026-12-03, equal to the execution unit's observe margin). In `tests/Unit/Shared/Infrastructure/Worker/WorkerPeerHandshakeTest.php`, `testHeartbeatPublishedWhileTheObserverStalledIsFresh` covers a heartbeat published during the stall (accepted) and one ahead of the later reading (rejected). `testStaleObservationWithoutAClockRejectsAFresherHeartbeat` shows that a reader with no clock still rejects the fresh heartbeat, which is the failure the fix addresses. The existing `testPeerRequiresMatchingEpochAndLiveHeartbeat` keeps the staleness case. After the fix, the 8 + 12 load proof passed with no containment.
 
 ## Why This Works
 
@@ -62,12 +63,12 @@ Taking `max($now, clock())` after the file read restores the intended meaning. A
 ## Prevention
 
 - **Read "now" after the observation it bounds, or bound with a second reading taken after it.** Do this whenever a check compares a timestamp written by another process with a clock reading. A caller-supplied `$now` is stale by the time a later step reads a file, takes a lock or waits on a socket.
-- **Know where the same pattern still lives.** Every other `$now + 0.25` bound in `src/` is in the autoscaling code and judges a timestamp against a `$now` read earlier. At the time of writing each of them fails soft, but none is free:
+- **Know where the same pattern still lives.** Every other `$now + 0.25` bound in `src/` (now `WorkerPeerHandshake::FUTURE_TOLERANCE_SECONDS`) is in the autoscaling code and judges a timestamp against a `$now` read earlier. At the time of writing each of them fails soft, but none is free:
 
   | Site | Bound on | What a false "future" reading does |
   |---|---|---|
   | `AdmissionLedger.php:96` (`tryAcquire`) | The controller's last decision time | Parks the slot and returns `false`. `OrdinaryAdmissionTransport::get()` returns no message for that poll. `$now` is read before waiting for the admission lock (at most 50 ms), so lock contention widens the gap. |
-  | `AdmissionLedger.php:421` (`peersReady`) | Both units' heartbeats | Returns `false`, so the slot parks for that poll. A foreign heartbeat identity still throws. `peersReady()` also backs `authorityValid()` (`AdmissionLedger.php:163-167`). In `AutoscalingRunner::tick` a false result makes the policy degrade the target to zero, `authority_unavailable` (`AutoscalingPolicy.php:42-43`), and `slotSummary()` counts no slot as known; `AutoscalingStatus::snapshot()` reports `unavailable`. |
+  | `AdmissionLedger.php:421` (`peersReady`; lines 423-424 since 2026-12-03) | Both units' heartbeats | Returns `false`, so the slot parks for that poll. A foreign heartbeat identity still throws. `peersReady()` also backs `authorityValid()` (`AdmissionLedger.php:163-167`). In `AutoscalingRunner::tick` a false result makes the policy degrade the target to zero, `authority_unavailable` (`AutoscalingPolicy.php:42-43`), and `slotSummary()` counts no slot as known; `AutoscalingStatus::snapshot()` reports `unavailable`. |
   | `ResourceChannel.php:69-70` (`read`) | The resource sample time | Throws `Future resource sample.` inside a `try`; the `catch` at line 73 returns an `unavailable` observation with the fault `cgroup_unavailable`. |
   | `AutoscalingPolicy.php:149` (`fresh`) and `:195` (evidence ages) | Queue, resource and pool sample times | `:195` only reports the age as null in the decision evidence. A sample that fails `fresh()` skips the severe-pressure check and fails `validEvidence()`. The policy then degrades the ordinary admission target to at most one, `measurements_unavailable`, and resets its recovery count. It needs two new valid samples before it scales again (`AutoscalingPolicy.php:50-61`). An unavailable resource reading from `ResourceChannel` takes the same path. |
   | `AutoscalingStatus.php:31` (`snapshot`) and `:54` (`slotSummary`) | The controller's decision time and each slot's last-seen time | `snapshot()`, used by `bin/worker-autoscaling-status.php`, reports the state as `unavailable`. `slotSummary()` also feeds the autoscaler's pool observation (`AutoscalingRunner.php:82-83`). A free slot seen "in the future" counts as disconnected, not known, so the known slot count falls short and the policy degrades the same way. |

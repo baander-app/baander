@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Worker\LeasedWorkerRuntime;
 use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Shared\Infrastructure\Worker\WorkerDefinition;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** Real process coordination; helper replies are controlled here, real PostgreSQL is covered separately. */
@@ -32,13 +33,28 @@ final class LeasedWorkerRuntimeTest extends TestCase
         file_put_contents($this->directory . '/bin/worker-lease-agent.php', <<<'PHP'
 <?php
 $r = json_decode(base64_decode($argv[1]), true, flags: JSON_THROW_ON_ERROR);
-if ($r['action'] === 'renew' && getenv('LEASE_FIXTURE_MODE') === 'hang') {
+$mode = getenv('LEASE_FIXTURE_MODE');
+if ($r['action'] === 'renew' && $mode === 'hang') {
     pcntl_async_signals(true);
     pcntl_signal(SIGTERM, SIG_IGN);
     file_put_contents(__DIR__.'/renew.ready', 'ready');
     while (true) { usleep(10000); }
 }
-$ok = getenv('LEASE_FIXTURE_MODE') !== 'deny';
+// The first renewal gets no confirmed answer; later ones succeed.
+$first = $r['action'] === 'renew' && in_array($mode, ['database-error-once', 'hang-once'], true) && !is_file(__DIR__.'/renew.unconfirmed');
+if ($first) {
+    file_put_contents(__DIR__.'/renew.unconfirmed', 'unconfirmed');
+    if ($mode === 'hang-once') {
+        while (true) { usleep(10000); }
+    }
+    echo json_encode(['action'=>$r['action'], 'sequence'=>$r['sequence'], 'success'=>false,
+        'category'=>'database_error', 'lease'=>null], JSON_THROW_ON_ERROR);
+    exit(0);
+}
+if ($r['action'] === 'renew') {
+    file_put_contents(__DIR__.'/renew.answered', 'answered');
+}
+$ok = $mode !== 'deny' && !($mode === 'deny-renewal' && $r['action'] === 'renew');
 echo json_encode(['action'=>$r['action'], 'sequence'=>$r['sequence'], 'success'=>$ok,
     'category'=>$ok ? ($r['action']==='acquire' ? 'acquired' : 'renewed') : 'denied',
     'lease'=>$ok ? ['namespace'=>$r['namespace'], 'bootId'=>$r['bootId'], 'epoch'=>$r['epoch'] ?? 1] : null], JSON_THROW_ON_ERROR);
@@ -106,6 +122,52 @@ PHP);
         self::assertSame(1, $this->launches);
     }
 
+    /**
+     * A renewal helper that answers with a database error, or that a stall keeps from answering
+     * before its deadline, costs a retry: the confirmed grant still holds and the next renewal
+     * extends it.
+     */
+    #[DataProvider('unconfirmedRenewals')]
+    public function testUnconfirmedRenewalIsRetriedWithinTheConfirmedDeadline(string $mode): void
+    {
+        $runtime = $this->createRuntime($mode, helperTimeout: 0.5);
+        $this->await($this->hasLaunchedWorker(...));
+        $this->now = 3.0; // Past renewal threshold 2.9, before effective deadline 4.9.
+        $this->await(fn (): bool => is_file($this->directory . '/bin/renew.unconfirmed'));
+        $this->now = 3.6; // Past the helper's own deadline of 3.5.
+        $worker = $runtime->snapshot()['first']['pid'];
+        // The runtime settles a reply in the tick that reaps its helper.
+        $this->await(fn (): bool => $this->children() === [$worker]);
+        $this->now = 4.2; // Past the retry gap, before the first grant's deadline 4.9.
+        $this->await(fn (): bool => is_file($this->directory . '/bin/renew.answered') && $this->children() === [$worker]);
+        self::assertNull($runtime->failureCode());
+        $this->now = 7.5; // Past the first grant's deadline 4.9, within the renewed one (7.9 or later).
+        $runtime->tick();
+        self::assertNull($runtime->failureCode());
+        $row = $runtime->snapshot()['first'];
+        self::assertTrue($runtime->isReady(['first' => ['pid' => $row['pid'], 'identity' => $row['identity']]]));
+        self::assertSame(1, $this->launches);
+    }
+
+    /** @return iterable<string,array{string}> */
+    public static function unconfirmedRenewals(): iterable
+    {
+        yield 'database error' => ['database-error-once'];
+        yield 'helper timeout' => ['hang-once'];
+    }
+
+    public function testDeniedRenewalStillDrainsAtOnce(): void
+    {
+        $runtime = $this->createRuntime('deny-renewal');
+        $this->await($this->hasLaunchedWorker(...));
+        $this->now = 3.0;
+        $this->await(static fn (): bool => $runtime->failureCode() !== null);
+        self::assertSame('lease_reply_rejected', $runtime->failureCode());
+        self::assertFalse($runtime->isReady([]));
+        $this->await($runtime->areDirectChildrenReaped(...));
+        self::assertSame(1, $this->launches);
+    }
+
     public function testAuthorityIsRecheckedBetweenSiblingLaunches(): void
     {
         $runtime = $this->createRuntime(advanceDuringLaunch: true, workers: 2);
@@ -164,7 +226,7 @@ PHP);
             static fn (): never => throw new \LogicException('No helper should launch.'));
     }
 
-    private function createRuntime(string $mode = 'success', bool $advanceDuringLaunch = false, int $workers = 1, ?\Closure $gate = null): LeasedWorkerRuntime
+    private function createRuntime(string $mode = 'success', bool $advanceDuringLaunch = false, int $workers = 1, ?\Closure $gate = null, float $helperTimeout = 10): LeasedWorkerRuntime
     {
         $definitions = [$this->definition('first')];
         if ($workers === 2) {
@@ -181,7 +243,7 @@ PHP);
                 }
                 return $child;
             },
-            fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start($request, $this->directory, $now, 10, ['LEASE_FIXTURE_MODE' => $mode]),
+            fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start($request, $this->directory, $now, $helperTimeout, ['LEASE_FIXTURE_MODE' => $mode]),
             fn (): float => $this->now, $gate);
     }
 
@@ -224,6 +286,26 @@ PHP);
     private function hasLaunchedWorker(): bool
     {
         return $this->launches === 1;
+    }
+
+    /**
+     * Direct children of this process, unreaped ones included.
+     *
+     * @return list<int>
+     */
+    private function children(): array
+    {
+        $children = [];
+        foreach (glob('/proc/[0-9]*/stat') ?: [] as $file) {
+            $stat = @file_get_contents($file);
+            // The parent PID is the second field after the parenthesised command name.
+            if (is_string($stat) && preg_match('/\) \S (\d+) /', $stat, $match) === 1 && (int) $match[1] === getmypid()) {
+                $children[] = (int) basename(dirname($file));
+            }
+        }
+        sort($children);
+
+        return $children;
     }
 
     private function hasProcessExited(int $pid): bool

@@ -193,7 +193,11 @@ execution logs. [Monitoring](../operations/README.md) connects these signals to 
 
 When using `scripts/deploy-preset.php`, keep its private state directory and use
 its `stop` and `start` actions for replacement. They retain named data volumes and
-recover the saved worker record before starting the selected release. The direct
+recover the saved worker record before starting the selected release. When a
+controller `status` or `recover` reply is unconfirmed, they run that action again,
+up to three attempts in all and 10 seconds apart; recovery resumes after the last
+proof it committed. They do not repeat a controller run that timed out or was
+interrupted. The direct
 worker-controller procedure below applies when managing the pair separately.
 
 A web worker reload or web drain does not retire the worker deployment. The
@@ -207,6 +211,21 @@ drain. The supervisors allow 35 seconds before exiting for container teardown if
 children remain; external stop handling needs a longer grace period. A
 `worker_supervisor_stopped` log records direct-child drain completion, not proof
 that every descendant is contained or that the deployment is ready to replace.
+
+A host stall of up to about 5 seconds does not drain the pair. Control starts each
+lease renewal with 20 of its 30 seconds left, and execution starts each lease
+observation with 6 of its 8 seconds left. A fresh helper process runs each check. A
+helper that does not answer within 2 seconds, or that returns a database error, is
+started again half a second later, until the window of the last confirmed check
+ends. A denial ends authority at once, as does the end of that window. A peer
+heartbeat counts as lost after 6 seconds.
+
+Retirement still drains both units within a few seconds. The retirement request
+denies the next lease check and fails the authority checks of the media coordinator
+and the scheduler. The drained units exit with status 1, and their
+`worker_supervisor_stopped` cause names the denied lease reply
+(`lease_reply_rejected`), the draining peer or a child that lost its authority. After
+a retirement request, none of these causes is a fault.
 
 Controller actions reserve ownership before submitting Docker work. Preserve
 these recovery conditions when a command times out, is interrupted or returns an

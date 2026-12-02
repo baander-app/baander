@@ -13,6 +13,7 @@ use Baander\Configuration\ApplicationLayout;
 use Baander\Deployment\Profiles\ImageProfile;
 use Baander\Deployment\Workers\Configuration;
 use Baander\Deployment\Workers\Lifecycle;
+use Baander\Deployment\Workers\OperatorOutcomeUnconfirmed;
 use Baander\Deployment\Workers\StateStore;
 use Baander\Filesystem\AtomicFile;
 use Baander\Images\Inventory\Collector;
@@ -21,6 +22,7 @@ use Baander\Process\Execution\ProcessResult;
 use Baander\Tests\Tooling\Support\DevDataRunner;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerCommandExecutor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class WorkerLifecycleTest extends TestCase
@@ -286,7 +288,7 @@ final class WorkerLifecycleTest extends TestCase
         try {
             $lifecycle->invoke($record, 'status');
             self::fail('Failed operator accepted.');
-        } catch (\RuntimeException) {
+        } catch (OperatorOutcomeUnconfirmed) {
         }
         $paths = glob($record['directory'] . '/operator-measurements/status-*.json');
         self::assertCount(1, $paths);
@@ -434,6 +436,121 @@ final class WorkerLifecycleTest extends TestCase
             'operator_image' => 'sha256:' . str_repeat('b', 64),
             'target' => DevelopmentCommandExecutor::target($this->directory . '/docker'),
             'controller_tag' => 'baander-worker-controller:preset-proof-' . str_repeat('a', 32)];
+    }
+
+    /** Recovery commits each proof on its own, so a run that ended unconfirmed resumes where it stopped. */
+    public function testUnconfirmedRecoveryIsRetriedUntilTheBootIsRetired(): void
+    {
+        $lifecycle = $this->retiringLifecycle([
+            new OperatorOutcomeUnconfirmed('Worker recover was not confirmed; inspect status and use explicit recovery.'),
+            ['state' => 'retired'],
+        ]);
+        $record = $this->runningRecord();
+        $lifecycle->retire($record);
+        self::assertSame(['status', 'recover', 'recover'], $lifecycle->actions);
+        self::assertSame('retired', $record['phase']);
+        self::assertSame('retired', $this->store->load()['phase']);
+    }
+
+    public function testRecoveryRetriesAreBounded(): void
+    {
+        $unconfirmed = new OperatorOutcomeUnconfirmed('Worker recover was not confirmed; inspect status and use explicit recovery.');
+        $lifecycle = $this->retiringLifecycle([$unconfirmed, $unconfirmed, $unconfirmed, ['state' => 'retired']]);
+        $record = $this->runningRecord();
+        try {
+            $lifecycle->retire($record);
+            self::fail('Repeated unconfirmed recovery accepted.');
+        } catch (OperatorOutcomeUnconfirmed $error) {
+            self::assertSame($unconfirmed, $error);
+        }
+        self::assertSame(['status', 'recover', 'recover', 'recover'], $lifecycle->actions);
+        self::assertSame('retirement_unconfirmed', $this->store->load()['phase']);
+    }
+
+    /** A timed-out or interrupted operator can still have Docker work in flight; a local refusal is final. */
+    #[DataProvider('unrepeatedRecoveryFailures')]
+    public function testRecoveryThatDidNotRunToAnUnconfirmedReplyIsNotRepeated(\RuntimeException $failure): void
+    {
+        $lifecycle = $this->retiringLifecycle([$failure, ['state' => 'retired']]);
+        $record = $this->runningRecord();
+        try {
+            $lifecycle->retire($record);
+            self::fail('Failed recovery accepted.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($failure, $error);
+        }
+        self::assertSame(['status', 'recover'], $lifecycle->actions);
+    }
+
+    /** @return iterable<string,array{\RuntimeException}> */
+    public static function unrepeatedRecoveryFailures(): iterable
+    {
+        yield 'timeout' => [new CommandFailure('operator timed out', 124)];
+        yield 'interruption' => [new CommandFailure('operator was interrupted', 143)];
+        yield 'missing inputs' => [
+            new \RuntimeException('Worker operator inputs are missing or unreadable; preserve the saved ownership record.'),
+        ];
+    }
+
+    /**
+     * @param list<array<string,mixed>|\Throwable> $recoveries
+     * @return Lifecycle&object{actions: list<string>}
+     */
+    private function retiringLifecycle(array $recoveries): Lifecycle
+    {
+        $missingTag = 'Error response from daemon: No such image: baander-worker-controller:preset-proof-' . str_repeat('a', 32);
+        $runner = new DevDataRunner(static fn(array $arguments): string|ProcessResult => match (true) {
+            in_array('info', $arguments, true) => '{"ID":"daemon"}',
+            in_array('inspect', $arguments, true) => new ProcessResult(1, null, false, false, '', $missingTag, 0),
+            default => '',
+        });
+        return new class ($this->store, $runner, getenv(), $recoveries) extends Lifecycle {
+            /** @var list<string> */
+            public array $actions = [];
+
+            /** @param array<string,string> $environment
+             * @param list<array<string,mixed>|\Throwable> $recoveries
+             */
+            public function __construct(StateStore $store, DevDataRunner $runner, array $environment, private array $recoveries)
+            {
+                parent::__construct($store, $runner, $environment);
+            }
+
+            public function invoke(array $record, string $action): array
+            {
+                $this->actions[] = $action;
+                if ($action === 'status') {
+                    return [
+                        'namespace' => $record['namespace'],
+                        'bootId' => $record['boot_id'],
+                        'retirement' => 'none',
+                        'reservation' => 'this_boot',
+                        'units' => ['control' => [], 'execution' => []],
+                    ];
+                }
+                $outcome = array_shift($this->recoveries) ?? throw new \LogicException('No recovery outcome left.');
+                if ($outcome instanceof \Throwable) {
+                    throw $outcome;
+                }
+                return $outcome;
+            }
+
+            protected function retryDelay(): void {}
+        };
+    }
+
+    /** @return array<string,mixed> */
+    private function runningRecord(): array
+    {
+        $directory = $this->directory . '/workers/' . str_repeat('a', 32);
+        mkdir($directory, 0700, true);
+        return [
+            ...$this->retiredRecord(),
+            'phase' => 'ready',
+            'directory' => $directory,
+            'ipc_volume' => 'preset-proof-ipc-' . str_repeat('a', 32),
+            'cleanup_budget' => 10.0,
+        ];
     }
 
     public function testUncertainCreationIsSavedWithoutDevelopmentInstanceState(): void

@@ -80,10 +80,11 @@ final class AutoscalingRunnerTest extends TestCase
     {
         $this->ledger->publishDecision(1, 'startup', [], 10);
         $this->ledger->acquire(new WorkerLaunchIdentity('worker.baander.app', $this->boot, 'consumer-0', 1), 1, str_repeat('b', 32), 10) |> self::assertTrue(...);
-        $decision = $this->tick(12);
+        $stale = 10 + WorkerPeerHandshake::STALE_AFTER_SECONDS;
+        $decision = $this->tick($stale);
         self::assertSame(0, $decision->target);
         self::assertSame('authority_unavailable', $decision->reason);
-        self::assertSame(str_repeat('b', 32), $this->ledger->snapshot(12)['slots']['consumer-0']['requestId']);
+        self::assertSame(str_repeat('b', 32), $this->ledger->snapshot($stale)['slots']['consumer-0']['requestId']);
     }
 
     public function testFatalOwnershipThrowsAndLeavesLedgerUntouched(): void

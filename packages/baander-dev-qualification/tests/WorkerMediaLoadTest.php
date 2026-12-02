@@ -105,15 +105,15 @@ final class WorkerMediaLoadTest extends TestCase
         $samples = [['type' => 'sample', 'monotonic' => 100.0, 'uptime' => 110.0]];
         $agents = [
             ['type' => 'leaseAgent', 'action' => 'renew', 'seconds' => .21, 'reapedBy' => 115.0],
-            ['type' => 'leaseAgent', 'action' => 'renew', 'seconds' => 1.6, 'reapedBy' => 150.0],
+            ['type' => 'leaseAgent', 'action' => 'renew', 'seconds' => 2.1, 'reapedBy' => 150.0],
             ['type' => 'leaseAgent', 'action' => 'observe', 'seconds' => .4, 'reapedBy' => 112.0],
         ];
         $leases = MediaLoad::leases(['control' => [...$samples, ...$agents]], 104.0, 120.0);
-        self::assertSame(1.5, $leases['deadlineSeconds']);
+        self::assertSame(2.0, $leases['deadlineSeconds']);
         self::assertSame(['renew' => 2, 'observe' => 1], $leases['control']['actions']);
         self::assertSame(1, $leases['control']['runHelpers']);
         self::assertSame(.21, $leases['control']['runLifetime']['maxSeconds']);
-        self::assertSame([1.6], array_column($leases['control']['overDeadline'], 'seconds'));
+        self::assertSame([2.1], array_column($leases['control']['overDeadline'], 'seconds'));
     }
 
     public function testVideoMarginsComeFromSteadyProgressAndTheEncoderNamesThePath(): void

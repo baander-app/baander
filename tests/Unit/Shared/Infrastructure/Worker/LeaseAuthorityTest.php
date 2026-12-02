@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
 use App\Shared\Infrastructure\Worker\DeploymentLease;
+use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Shared\Infrastructure\Worker\LeaseAuthority;
+use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -132,6 +134,86 @@ final class LeaseAuthorityTest extends TestCase
         self::assertNull($authority->request(2));
     }
 
+    public function testUnconfirmedRenewalKeepsTheConfirmedGrantAndAllowsAnotherRequest(): void
+    {
+        $authority = $this->authority();
+        $authority->request(0);
+        self::assertTrue($authority->accept(1, $this->grant(), 1));
+        self::assertSame(2, $authority->request(7.9)['sequence'] ?? null);
+        self::assertTrue($authority->abandon(2, 9));
+        self::assertTrue($authority->hasAuthority(9));
+        self::assertNull($authority->request(9.499));
+        self::assertSame(
+            ['action' => 'renew', 'sequence' => 3, 'namespace' => self::NAMESPACE, 'bootId' => self::BOOT, 'epoch' => 7, 'ttlSeconds' => 10],
+            $authority->request(9.5),
+        );
+        self::assertTrue($authority->accept(3, $this->grant(), 9.6));
+        self::assertTrue($authority->hasAuthority(19.399));
+        self::assertFalse($authority->hasAuthority(19.4));
+    }
+
+    public function testUnconfirmedRenewalsCannotExtendAuthorityPastTheConfirmedDeadline(): void
+    {
+        $authority = $this->authority();
+        $authority->request(0);
+        $authority->accept(1, $this->grant(), 1);
+        $authority->request(7.9);
+        self::assertTrue($authority->abandon(2, 9.2));
+        self::assertSame(3, $authority->request(9.8)['sequence'] ?? null);
+        self::assertFalse($authority->hasAuthority(9.9));
+        self::assertTrue($authority->isRevoked(9.9));
+        self::assertFalse($authority->abandon(3, 9.9));
+        self::assertFalse($authority->accept(3, $this->grant(), 9.9));
+        self::assertNull($authority->request(10));
+    }
+
+    public function testUnconfirmedAcquisitionRevokes(): void
+    {
+        $authority = $this->authority();
+        $authority->request(0);
+        self::assertFalse($authority->abandon(1, 1));
+        self::assertTrue($authority->isRevoked(1));
+        self::assertNull($authority->request(2));
+    }
+
+    public function testUnconfirmedOutcomeOfAnotherRequestChangesNothing(): void
+    {
+        $authority = $this->authority();
+        $authority->request(0);
+        $authority->accept(1, $this->grant(), 1);
+        $authority->request(7.9);
+        self::assertFalse($authority->abandon(1, 8));
+        self::assertTrue($authority->accept(2, $this->grant(), 8.5));
+        self::assertTrue($authority->hasAuthority(17.7));
+    }
+
+    public function testUnconfirmedObservationKeepsObserverAuthority(): void
+    {
+        $authority = LeaseAuthority::observer(self::NAMESPACE, self::BOOT);
+        self::assertSame('observe', $authority->request(0)['action'] ?? null);
+        self::assertTrue($authority->accept(1, $this->grant(), 0.5));
+        self::assertSame('observe', $authority->request(2)['action'] ?? null);
+        self::assertTrue($authority->abandon(2, 3.9));
+        self::assertNull($authority->request(3.9));
+        self::assertSame(3, $authority->request(4.4)['sequence'] ?? null);
+        self::assertTrue($authority->hasAuthority(7.899));
+        self::assertFalse($authority->hasAuthority(7.9));
+    }
+
+    /**
+     * Execution's observation margin is as long as the peer heartbeat bound and fits two timed-out
+     * attempts with their retry gaps; control can retry its renewal for that long before
+     * execution's observations are denied.
+     */
+    public function testLeaseWindowsCoverTheHeartbeatStallBound(): void
+    {
+        $stall = WorkerPeerHandshake::STALE_AFTER_SECONDS;
+        $attempt = LeaseAgentProcess::TIMEOUT_SECONDS + LeaseAuthority::RETRY_GAP_SECONDS;
+        self::assertGreaterThanOrEqual($stall, LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS);
+        self::assertGreaterThanOrEqual(2 * $attempt, LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS);
+        self::assertGreaterThanOrEqual($stall, LeaseAuthority::CONTROL_RENEW_AHEAD_SECONDS - LeaseAuthority::OBSERVER_TTL_SECONDS);
+    }
+
     public function testRenewedGrantCannotChangeEpoch(): void
     {
         $authority = $this->authority();
@@ -213,11 +295,11 @@ final class LeaseAuthorityTest extends TestCase
         $authority = $this->authority();
         $authority->request(2);
         try {
-            if ($method === 'accept') {
-                $authority->accept(1, $this->grant(), 1);
-            } else {
-                $authority->$method(1);
-            }
+            match ($method) {
+                'accept' => $authority->accept(1, $this->grant(), 1),
+                'abandon' => $authority->abandon(1, 1),
+                default => $authority->$method(1),
+            };
             self::fail('A regressing clock must be rejected.');
         } catch (InvalidArgumentException) {
             self::assertTrue($authority->isRevoked(2));
@@ -227,7 +309,7 @@ final class LeaseAuthorityTest extends TestCase
     /** @return iterable<string,array{string}> */
     public static function clockMethods(): iterable
     {
-        foreach (['request', 'accept', 'hasAuthority', 'isRevoked', 'lease', 'revoke'] as $method) {
+        foreach (['request', 'accept', 'abandon', 'hasAuthority', 'isRevoked', 'lease', 'revoke'] as $method) {
             yield $method => [$method];
         }
     }

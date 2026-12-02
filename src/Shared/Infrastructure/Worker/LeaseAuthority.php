@@ -7,12 +7,30 @@ namespace App\Shared\Infrastructure\Worker;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Conservatively translates committed lease replies into local monotonic authority. */
+/**
+ * Conservatively translates committed lease replies into local monotonic authority.
+ *
+ * Local authority ends at the start of the last confirmed request plus the TTL less the safety
+ * margin. A renewal commits expires_at = commit time + TTL and an observation requires the lease
+ * to outlive the observation by its TTL, so local authority never outlasts the database lease.
+ * The renewal margins leave room for retries through a host stall of about 5 s: control
+ * renews while 20 s of its lease remain, and execution observes while 6 s of its window remain.
+ */
 #[Exclude]
 final class LeaseAuthority
 {
+    public const int CONTROL_TTL_SECONDS = 30;
+    public const float CONTROL_RENEW_AHEAD_SECONDS = 20.0;
+    /** Execution observations require the control lease to outlive them by this much. */
+    public const int OBSERVER_TTL_SECONDS = 8;
+    public const float OBSERVER_RENEW_AHEAD_SECONDS = 6.0;
+    /** A refused connection answers at once; the gap keeps retries from starting helpers back to back. */
+    public const float RETRY_GAP_SECONDS = 0.5;
+    private const float SAFETY_MARGIN_SECONDS = 0.1;
+
     private ?DeploymentLease $grant = null;
     private ?float $deadline = null;
+    private ?float $retryAt = null;
     private ?float $lastTime = null;
     private ?int $pendingSequence = null;
     private ?float $pendingDeadline = null;
@@ -36,6 +54,31 @@ final class LeaseAuthority
         }
     }
 
+    /** The control unit acquires and renews the deployment lease. */
+    public static function control(string $namespace, string $bootId): self
+    {
+        return new self(
+            $namespace,
+            $bootId,
+            self::CONTROL_TTL_SECONDS,
+            self::CONTROL_RENEW_AHEAD_SECONDS,
+            self::SAFETY_MARGIN_SECONDS,
+        );
+    }
+
+    /** The execution unit observes the lease that control holds. */
+    public static function observer(string $namespace, string $bootId): self
+    {
+        return new self(
+            $namespace,
+            $bootId,
+            self::OBSERVER_TTL_SECONDS,
+            self::OBSERVER_RENEW_AHEAD_SECONDS,
+            self::SAFETY_MARGIN_SECONDS,
+            observer: true,
+        );
+    }
+
     /**
      * Reserve one asynchronous request. No database or process work runs here.
      *
@@ -46,6 +89,7 @@ final class LeaseAuthority
         $this->advance($now);
         if ($this->revoked || $this->pendingSequence !== null
             || ($this->deadline !== null && $now < $this->deadline - $this->renewAheadSeconds)
+            || ($this->retryAt !== null && $now < $this->retryAt)
         ) {
             return null;
         }
@@ -90,6 +134,30 @@ final class LeaseAuthority
         return true;
     }
 
+    /**
+     * The helper could not confirm an outcome for the current request. Without a confirmed grant
+     * this revokes: an acquisition that committed unacknowledged denies every later one by this
+     * boot. With one, the request is dropped and another may follow after the retry gap; the
+     * confirmed deadline still bounds authority, and a renewal that committed unacknowledged
+     * only extends the database lease.
+     */
+    public function abandon(int $sequence, float $now): bool
+    {
+        $this->advance($now);
+        if ($this->revoked || $this->pendingSequence !== $sequence) {
+            return false;
+        }
+        $this->pendingSequence = null;
+        $this->pendingDeadline = null;
+        if ($this->grant === null) {
+            $this->revoked = true;
+            return false;
+        }
+        $this->retryAt = $now + self::RETRY_GAP_SECONDS;
+
+        return true;
+    }
+
     public function hasAuthority(float $now): bool
     {
         $this->advance($now);
@@ -104,7 +172,7 @@ final class LeaseAuthority
         return $this->revoked;
     }
 
-    /** Helper timeout, invalid framing and explicit shutdown permanently close authority. */
+    /** Invalid framing, an unconfirmed acquisition and explicit shutdown permanently close authority. */
     public function revoke(float $now): void
     {
         $this->advance($now);

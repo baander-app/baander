@@ -126,7 +126,7 @@ fails the receipt when any of these holds:
   failed;
 - PostgreSQL backends exceeded 20 application, 8 control or 32 in total, or the
   application pool was saturated in fewer than half of the run's samples;
-- a lease helper outlived its 1.5-second deadline, or the native daemon took a
+- a lease helper outlived its 2-second deadline, or the native daemon took a
   second or more to answer a new peer;
 - a stream lacks its margin or encoded on the other path.
 

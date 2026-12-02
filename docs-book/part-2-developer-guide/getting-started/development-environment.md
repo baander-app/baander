@@ -117,9 +117,13 @@ application image's FFmpeg check and leave the instance on its current release. 
 selection and keeps the instance's own checkout.
 
 Updates prepare immutable images before stopping writers. Migration checks run
-before advancing the instance, and readiness includes the worker pair. A blocked
-migration or uncertain worker retirement requires inspection; repeated timer ticks
-do not authorize a reset or database rollback.
+before advancing the instance, and readiness includes the worker pair. When the
+update retires the old worker boot, it repeats an operator `status` or `recover`
+whose reply was unconfirmed, up to three attempts in all and 10 seconds apart. A
+blocked migration, or a worker retirement that stays unconfirmed after those
+attempts, requires inspection; repeated timer ticks do not authorize a reset or
+database rollback. The operator log named in the failure gives the class and source
+line where the last attempt stopped.
 
 ## Previews and browser verification
 

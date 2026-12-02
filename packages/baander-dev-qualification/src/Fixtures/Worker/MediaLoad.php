@@ -23,7 +23,7 @@ final class MediaLoad
         'hardware' => 'tests/Fixtures/Worker/deployment-profile-load-hardware.json',
     ];
     /** The supervisor rejects a lease helper reply it first observes at or after this many seconds. */
-    public const float LEASE_DEADLINE_SECONDS = 1.5;
+    public const float LEASE_DEADLINE_SECONDS = 2.0;
     /** A media child's native request fails once the daemon has not answered within this many seconds. */
     public const float NATIVE_RPC_DEADLINE_SECONDS = 1.0;
     private const string DIRECT_URL = 'postgresql://baander:test-only-database-password@postgres:5432/worker_operator_test?serverVersion=18&charset=utf8';
