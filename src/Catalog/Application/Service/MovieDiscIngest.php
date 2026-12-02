@@ -24,7 +24,9 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Port\VideoProbePortInterface;
+use DateTimeImmutable;
 use InvalidArgumentException;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -34,10 +36,15 @@ use Throwable;
  * as a version, and each other title that can play from start to end as an extra. A bonus disc's
  * feature, under half the length of the movie's longest version or disc feature from another source,
  * is an extra too. Every title stays bound for authored menus. Titles are probed outside the write
- * transaction, and only when their binding is new, was probed for another revision of the disc, or
- * has no usable probe; a title whose probe fails is bound with an empty probe and is not playable. A
- * DVD title shorter than a second holds only cells under a second, which FFmpeg's DVD demuxer refuses
- * as padding, so it is bound the same way without a probe.
+ * transaction, and only when their binding is new or was probed for another revision of the disc, or
+ * when their last probe failed a day or more ago. A title whose probe fails is not playable; its
+ * stored probe holds only the time of the failure. A DVD title shorter than a second holds only cells
+ * under a second, which FFmpeg's DVD demuxer refuses as padding, so it is bound with an empty probe
+ * and never probed.
+ *
+ * The write takes the backup's and its folder's import keys, then the rows of the backup's movie and
+ * of every movie its titles are placed on, in ID order: an ingest that judges a movie's discs holds
+ * that movie's row, so the discs of one movie in different folders are judged one after the other.
  *
  * @phpstan-import-type DiscMetadata from DiscBackupObserved
  * @phpstan-import-type DiscTitleMetadata from DiscBackupObserved
@@ -47,8 +54,16 @@ final readonly class MovieDiscIngest
     /** A shorter title is a menu transition, a bumper or padding, not something to watch. */
     public const float EXTRA_MINIMUM_SECONDS = 30.0;
 
+    /** A title whose probe failed is probed again this long after the failure, or when the disc changes. */
+    public const int PROBE_RETRY_SECONDS = 86_400;
+
     /** Marks a backup's feature placement in its stored parse, also while a bonus disc lists it as an extra. */
     private const string DISC_FEATURE = 'discFeature';
+
+    /** The key of the failure time a title whose probe failed stores in place of a probe. */
+    private const string PROBE_FAILED_AT = 'probeFailedAt';
+
+    private const string PROBE_FAILED_AT_FORMAT = 'Y-m-d\TH:i:s.uP';
 
     public function __construct(
         private LibraryDiscBackupsInterface $backups,
@@ -61,6 +76,7 @@ final readonly class MovieDiscIngest
         private LibraryMediaFilesInterface $mediaFiles,
         private TransactionPortInterface $transaction,
         private LoggerInterface $logger,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -87,29 +103,30 @@ final readonly class MovieDiscIngest
             return false;
         }
         $revision = DiscSourceRevision::of(self::metadata($backup));
-        $probes = $this->probeOutdatedTitles($backup, $paths, $revision);
+        $probes = $this->probeDueTitles($backup, $paths, $revision);
 
-        return $this->transaction->run(fn (): bool => $this->bind($backupId, $paths, $revision, $probes));
+        return $this->transaction->run(fn (): bool => $this->bind($backup, $paths, $revision, $probes));
     }
 
     /**
-     * @param array<string, array<string, mixed>> $probes stored probes by title key; an empty probe failed
+     * @param DiscBackupObserved $observed the observation the probes were taken from; its library and path never change
+     * @param array<string, array<string, mixed>> $probes stored probes by title key; one without a video stream failed
      */
-    private function bind(Uuid $backupId, ResolvedDiscBackup $paths, string $revision, array $probes): bool
+    private function bind(DiscBackupObserved $observed, ResolvedDiscBackup $paths, string $revision, array $probes): bool
     {
-        $backup = $this->confirmed($backupId);
+        $backupId = $observed->backupId;
         // The delete hold is taken before the import identities, in the order file imports take them.
-        if ($backup === null || $this->mediaFiles->isHeldByDeleteForImport($backup->libraryId)) {
+        if ($this->mediaFiles->isHeldByDeleteForImport($observed->libraryId)) {
             return false;
         }
-        $name = $this->names->parse($backup->relativePath);
-        $folder = $name->folderPath !== '' ? $name->folderPath : $backup->relativePath;
+        $folder = $this->folder($observed);
         $this->placements->lockImportIdentities([
             'disc-backup:' . $backupId->toString(),
-            'video-movie-folder:' . $backup->libraryId->toString() . ':' . $folder,
+            'video-movie-folder:' . $observed->libraryId->toString() . ':' . $folder,
         ]);
-        // A newer scan changed the disc while this one probed; its own message binds that revision.
-        if (DiscSourceRevision::of(self::metadata($backup)) !== $revision) {
+        // Read under the keys: a newer scan that changed the disc while this one probed binds that revision itself.
+        $backup = $this->confirmed($backupId);
+        if ($backup === null || DiscSourceRevision::of(self::metadata($backup)) !== $revision) {
             return false;
         }
 
@@ -122,8 +139,8 @@ final readonly class MovieDiscIngest
         }
         // A title the disc no longer lists keeps its binding, and the placement it held goes.
         $titleVideos = array_map(static fn (BoundDiscTitle $title): Uuid => $title->binding->videoId, $bound) + $videoIds;
-        $placed = $this->placedTitles($backup->libraryId, $titleVideos);
-        $movie = $this->movieFor($backup, $placed, $feature);
+        [$placed, $movieId] = $this->lockMovies($backup, $folder, $titleVideos, $feature);
+        $movie = ($movieId === null ? null : $this->movies->findByUuid($movieId)) ?? $this->createMovie($backup);
         $rivals = $this->rivals($movie, $titleVideos);
         // Whole seconds, as the rivals' Videos store them, so each disc is judged alike from either side.
         $featureSeconds = (int) round(array_column($titles, 'duration', 'key')[$feature]);
@@ -140,7 +157,8 @@ final readonly class MovieDiscIngest
 
     /**
      * Binds each title the disc lists to its Video. The titles that are new or probed again are
-     * written together: one read for Videos their hashes already name, one flush, one binding write.
+     * written together: one read for Videos their hashes already name, one flush, one binding write
+     * for the bindings that are new or name another revision.
      *
      * @param list<DiscTitleMetadata> $titles
      * @param array<string, BoundDiscTitle> $bound the backup's bindings before this ingest, by title key
@@ -171,7 +189,9 @@ final readonly class MovieDiscIngest
             $video = $stored[$hash] ?? Video::create(path: $paths->backupPath, hash: $hash, duration: (int) round($title['duration']));
             $this->applyProbe($video, $probes[$title['key']] ?? [], $title);
             $videos[] = $video;
-            $bindings[] = new DiscTitleBinding($video->getId(), $backupId, DiscTitle::fromKey($title['key']), $revision);
+            if (($bound[$title['key']] ?? null)?->binding->sourceRevision !== $revision) {
+                $bindings[] = new DiscTitleBinding($video->getId(), $backupId, DiscTitle::fromKey($title['key']), $revision);
+            }
             $videoIds[$title['key']] = $video->getId();
         }
         $this->videos->saveAll($videos);
@@ -217,29 +237,52 @@ final readonly class MovieDiscIngest
     }
 
     /**
-     * The movie a placement of this backup already names, the feature's first, else the movie of the
-     * backup's folder, else a new movie.
+     * Locks the rows of the movie the backup belongs on and of every movie its titles are placed on,
+     * in ID order, and reads the placements again under those locks until they name no other movie.
+     * The movie the backup belongs on is the one a placement of the backup names, the feature's
+     * first, else the movie of the backup's folder; null when neither exists.
      *
-     * @param array<string, VideoPlacement> $placed by title key
+     * @param array<string, Uuid> $titleVideos every bound title, by title key
+     * @return array{array<string, VideoPlacement>, Uuid|null} the titles' placements by title key, and that movie
      */
-    private function movieFor(DiscBackupObserved $backup, array $placed, string $feature): Movie
+    private function lockMovies(DiscBackupObserved $backup, string $folder, array $titleVideos, string $feature): array
+    {
+        $locked = [];
+        while (true) {
+            $placed = $this->placedTitles($backup->libraryId, $titleVideos);
+            $movieId = ($placed[$feature] ?? null)?->getMovieId();
+            foreach ($placed as $placement) {
+                $movieId ??= $placement->getMovieId();
+            }
+            $movieId ??= $this->movies->findByPlacementFolder($backup->libraryId, $folder)?->getId();
+            $placedOn = array_map(static fn (VideoPlacement $placement): ?Uuid => $placement->getMovieId(), array_values($placed));
+            $owners = [];
+            foreach ([$movieId, ...$placedOn] as $owner) {
+                if ($owner !== null && !isset($locked[$owner->toString()])) {
+                    $owners[$owner->toString()] = $owner;
+                }
+            }
+            if ($owners === []) {
+                return [$placed, $movieId];
+            }
+            $this->movies->lockForImport(array_values($owners));
+            $locked += $owners;
+        }
+    }
+
+    /** The folder whose movie the backup belongs to; a backup at the library root is its own folder. */
+    private function folder(DiscBackupObserved $backup): string
     {
         $name = $this->names->parse($backup->relativePath);
-        $folder = $name->folderPath !== '' ? $name->folderPath : $backup->relativePath;
-        $movieId = ($placed[$feature] ?? null)?->getMovieId();
-        foreach ($placed as $placement) {
-            $movieId ??= $placement->getMovieId();
-        }
 
-        return ($movieId === null ? null : $this->movies->findByUuid($movieId))
-            ?? $this->movies->findByPlacementFolder($backup->libraryId, $folder)
-            ?? $this->createMovie($backup->libraryId, $name->title, $name->year, $backup->relativePath);
+        return $name->folderPath !== '' ? $name->folderPath : $backup->relativePath;
     }
 
     /**
      * The movie's versions and disc features from other sources, with their stored length. A bonus
      * disc's feature is listed as an extra but still counts, so every disc feature of the movie is
-     * judged against the same longest length whichever disc a scan reaches first.
+     * judged against the same longest length whichever disc a scan reaches first. Read under the
+     * movie's lock, so the lengths come from the database rather than from earlier loads.
      *
      * @param array<string, Uuid> $own this backup's title Videos
      * @return list<array{placement: VideoPlacement, seconds: int}>
@@ -252,7 +295,7 @@ final readonly class MovieDiscIngest
             if (isset($ownIds[$placement->getVideoId()->toString()])) {
                 continue;
             }
-            $seconds = $this->videos->findByUuid($placement->getVideoId())?->getDuration() ?? 0;
+            $seconds = $this->videos->findFreshByUuid($placement->getVideoId())?->getDuration() ?? 0;
             $rivals[] = ['placement' => $placement, 'seconds' => $seconds];
         }
 
@@ -409,10 +452,11 @@ final readonly class MovieDiscIngest
         return $created;
     }
 
-    private function createMovie(Uuid $libraryId, string $title, ?int $year, string $relativePath): Movie
+    private function createMovie(DiscBackupObserved $backup): Movie
     {
+        $name = $this->names->parse($backup->relativePath);
         // A disc folder at the library root has no folder of its own to name the movie.
-        $movie = Movie::create($libraryId, trim($title) !== '' ? $title : $relativePath, $year);
+        $movie = Movie::create($backup->libraryId, trim($name->title) !== '' ? $name->title : $backup->relativePath, $name->year);
         $this->movies->persist($movie);
         $this->movies->flush();
 
@@ -420,7 +464,7 @@ final readonly class MovieDiscIngest
     }
 
     /** @return array<string, array<string, mixed>> */
-    private function probeOutdatedTitles(DiscBackupObserved $backup, ResolvedDiscBackup $paths, string $revision): array
+    private function probeDueTitles(DiscBackupObserved $backup, ResolvedDiscBackup $paths, string $revision): array
     {
         $bound = $this->bindings->findBoundByBackup($backup->backupId);
         $metadata = self::metadata($backup);
@@ -428,7 +472,7 @@ final readonly class MovieDiscIngest
         foreach ($metadata['titles'] as $title) {
             $stored = $bound[$title['key']] ?? null;
             $padding = $metadata['format'] === 'dvd' && $title['duration'] < 1.0;
-            if ($stored !== null && $stored->binding->sourceRevision === $revision && ($padding || isset($stored->probe['videoStreamIndex']))) {
+            if ($stored !== null && $stored->binding->sourceRevision === $revision && ($padding || !$this->isProbeDue($stored->probe))) {
                 continue;
             }
             $probes[$title['key']] = $padding ? [] : $this->probeTitle($backup, $paths, $title);
@@ -438,8 +482,26 @@ final readonly class MovieDiscIngest
     }
 
     /**
+     * A usable probe is not due again for its revision. A failed one is due a day after the failure,
+     * and at once when it records no failure time.
+     *
+     * @param array<string, mixed> $probe
+     */
+    private function isProbeDue(array $probe): bool
+    {
+        if (isset($probe['videoStreamIndex'])) {
+            return false;
+        }
+        $failedAt = $probe[self::PROBE_FAILED_AT] ?? null;
+        $failed = is_string($failedAt) ? DateTimeImmutable::createFromFormat(self::PROBE_FAILED_AT_FORMAT, $failedAt) : false;
+
+        return $failed === false
+            || $this->clock->now()->getTimestamp() - $failed->getTimestamp() >= self::PROBE_RETRY_SECONDS;
+    }
+
+    /**
      * @param DiscTitleMetadata $title
-     * @return array<string, mixed> the stored probe, empty when the title cannot be opened
+     * @return array<string, mixed> the stored probe; for a title that cannot be opened, the time of the failure alone
      */
     private function probeTitle(DiscBackupObserved $backup, ResolvedDiscBackup $paths, array $title): array
     {
@@ -451,11 +513,12 @@ final readonly class MovieDiscIngest
                 'title' => $title['key'],
                 'error' => $failure->getMessage(),
             ]);
-
-            return [];
+            $probe = [];
         }
 
-        return $probe['videoStreamIndex'] === null ? [] : $probe;
+        return isset($probe['videoStreamIndex'])
+            ? $probe
+            : [self::PROBE_FAILED_AT => $this->clock->now()->format(self::PROBE_FAILED_AT_FORMAT)];
     }
 
     /**
@@ -466,8 +529,8 @@ final readonly class MovieDiscIngest
      */
     private function applyProbe(Video $video, array $probe, array $title): void
     {
-        if ($probe === []) {
-            $video->updateProbe([]);
+        if (!isset($probe['videoStreamIndex'])) {
+            $video->updateProbe($probe);
             $video->updateMetadata(duration: (int) round($title['duration']));
 
             return;

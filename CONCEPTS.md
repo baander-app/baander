@@ -493,17 +493,21 @@ backup's feature and becomes a version of the movie, unless the backup is a
 [bonus disc](#bonus-disc). Each other linear title with a video stream that lasts
 30 seconds or more, rounded to whole seconds, becomes an [extra](#extra) of the
 same movie. A title that stops qualifying, or leaves the disc's title table, loses
-its placement but keeps its binding. A backup that disappears and returns keeps
-its Video IDs, so resume positions survive. Members who can read the library can
-play any bound title, including one only an authored menu reaches.
+its placement but keeps its binding. A title whose stream probe fails cannot play;
+scans probe it again a day after the failure, or as soon as the disc's
+[source revision](#disc-source-revision) changes. A backup that disappears and
+returns keeps its Video IDs, so resume positions survive. Members who can read the
+library can play any bound title, including one only an authored menu reaches.
 
 ### Bonus disc
 
 A [disc backup](#disc-backup) whose feature runs under half the length of the
 longest version or disc feature that another source gives its movie. It adds only
 extras, its feature among them. Every disc on a movie is judged against the same
-longest length, so the order of scanning does not matter. A version that a file
-adds takes effect at the disc's next scan.
+longest length, so the order of scanning does not matter. Two scans that judge
+discs of one movie at the same time take turns, also when the discs lie in
+different folders, so neither uses a length the other is still changing. A version
+that a file adds takes effect at the disc's next scan.
 
 ### Disc source revision
 

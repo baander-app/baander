@@ -240,6 +240,15 @@ Compare key-sorted forms before assigning, as `DiscBackupEntity::observe()` does
 [the learning](../../../../docs/solutions/performance-issues/doctrine-rewrites-a-jsonb-array-field-on-every-flush-when-its-keys-come-back-reordered.md)
 has the measurements and the `ctid` guard test.
 
+`MovieDiscIngest` takes its `disc-backup:` and `video-movie-folder:` import keys,
+then `MovieRepository::lockForImport()` locks the rows of the movies its placements
+name in ID order with `FOR NO KEY UPDATE` (SQL; DQL has no such mode) and re-reads
+the placements with `HINT_REFRESH` until no new movie appears. Disc ingests of one
+movie take turns with each other, also across folders, and with `lockForPlacement`
+(`FOR UPDATE`). `tests/Integration/Catalog/DiscJudgingRaceTest.php` shows the second
+ingest waiting on a `movies` tuple on PostgreSQL 18; without the lock it waited on a
+`video_placements` row and judged with the length the first ingest was replacing.
+
 `LibraryRepository` claims a library in one statement (a `SELECT … FOR UPDATE`
 CTE feeding a conditional `UPDATE`), so a refused claimant reads the winner's
 claim kind from the same locked row, and `releaseClaim()` uses PostgreSQL 18

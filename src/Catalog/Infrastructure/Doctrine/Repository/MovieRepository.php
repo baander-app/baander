@@ -219,6 +219,25 @@ final class MovieRepository implements MovieRepositoryInterface
         return $entity instanceof MovieEntity ? $this->toDomain($entity) : null;
     }
 
+    public function lockForImport(array $ids): void
+    {
+        $connection = $this->entityManager->getConnection();
+        // A row lock taken outside a transaction ends with its own statement.
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Lock movies for an import inside the transaction that writes their placements.');
+        }
+        if ($ids === []) {
+            return;
+        }
+        // SQL because DQL has no FOR NO KEY UPDATE, the mode that leaves inserts referring to the movie
+        // unblocked. Rows are locked in the order ORDER BY returns them.
+        $connection->executeQuery(
+            'SELECT id FROM movies WHERE id IN (:ids) ORDER BY id FOR NO KEY UPDATE',
+            ['ids' => array_map(static fn (Uuid $id): string => $id->toString(), $ids)],
+            ['ids' => ArrayParameterType::STRING],
+        )->free();
+    }
+
     public function findByPublicId(PublicId $publicId): ?Movie
     {
         $entity = $this->entityManager

@@ -55,6 +55,7 @@ use Psr\Log\NullLogger;
 use RuntimeException;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\Proxy\ContextualProxy;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -80,10 +81,12 @@ final class DiscTitleBindingTest extends TestCase
     private \ArrayObject $probed;
     /** @var array<string, true> */
     private array $unreadable = [];
+    private MockClock $clock;
 
     protected function setUp(): void
     {
         $this->startTransaction();
+        $this->clock = new MockClock('2026-12-02 20:00:00', 'UTC');
         $this->probed = new \ArrayObject();
         $this->root = sys_get_temp_dir() . '/baander-disc-' . bin2hex(random_bytes(6));
         mkdir($this->root . '/Heat (1995)', 0o755, true);
@@ -178,8 +181,8 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame($videos, $this->boundVideos($backup));
         self::assertSame($versions, $this->versions($backup));
         self::assertSame($extras, $this->extras($backup));
-        // Only the title that could not be opened is probed again.
-        self::assertSame(['dvd:title:8'], array_slice($this->probed->getArrayCopy(), $probes));
+        // The title that could not be opened waits for a changed disc or a day before it is probed again.
+        self::assertCount($probes, $this->probed);
 
         // The disc drops title 5 and lists title 9; title 8 opens now.
         unset($this->unreadable['dvd:title:8']);
@@ -224,6 +227,47 @@ final class DiscTitleBindingTest extends TestCase
         }
 
         self::assertSame(count($repeat[6]), count($repeat[30]), implode("\n", $repeat[30]));
+    }
+
+    /**
+     * A title whose probe fails stores the time of the failure and is probed again a day later, or
+     * when the disc changes. Until then a rescan of the unchanged disc writes no row.
+     */
+    public function testATitleWhoseProbeFailedIsProbedAgainADayLaterAndAnUnchangedRescanWritesNoRow(): void
+    {
+        $this->unreadable['dvd:title:3'] = true;
+        $backup = $this->observe($this->metadata());
+        $this->ingest($backup);
+        $videos = $this->boundVideos($backup);
+        $failed = $videos['dvd:title:3'];
+        self::assertSame(['probeFailedAt' => '2026-12-02T20:00:00.000000+00:00'], $this->storedProbe($failed));
+        $rows = $this->rowVersions($failed);
+
+        $this->clock->modify('+1 day -1 second');
+        $this->manager->clear();
+        $writes = array_filter($this->statements(fn () => $this->ingest($backup)), self::isWrite(...));
+
+        self::assertSame([], array_values($writes), 'A rescan of the unchanged disc writes no row.');
+        self::assertSame($rows, $this->rowVersions($failed));
+        self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3'], $this->probed->getArrayCopy());
+
+        $this->clock->modify('+1 second');
+        $this->ingest($backup);
+
+        self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3', 'dvd:title:3'], $this->probed->getArrayCopy());
+        self::assertSame(['probeFailedAt' => '2026-12-03T20:00:00.000000+00:00'], $this->storedProbe($failed));
+        self::assertSame($rows['binding'], $this->rowVersions($failed)['binding'], 'The binding keeps its revision and is not written.');
+
+        unset($this->unreadable['dvd:title:3']);
+        $this->clock->modify('+1 day');
+        $this->ingest($backup);
+
+        self::assertArrayHasKey('videoStreamIndex', $this->storedProbe($failed));
+        self::assertSame(
+            ['dvd:title:1' => true, 'dvd:title:2' => true, 'dvd:title:3' => true],
+            $this->availability($videos, LibraryReadScope::restricted([$this->library])),
+        );
+        self::assertSame(['dvd:title:1', 'dvd:title:3'], array_keys($this->extras($backup)));
     }
 
     public function testABatchedBindingWriteRefusesAVideoBoundToAnotherTitle(): void
@@ -360,7 +404,8 @@ final class DiscTitleBindingTest extends TestCase
 
         self::assertSame($videos, $this->boundVideos($backup));
         self::assertSame(['dvd:title:1' => true, 'dvd:title:2' => true, 'dvd:title:3' => false], $this->availability($videos, $scope));
-        self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3', 'dvd:title:3'], $this->probed->getArrayCopy());
+        // The returned disc lists the same titles, so the title that failed waits out its day.
+        self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3'], $this->probed->getArrayCopy());
     }
 
     public function testChangedMetadataRefreshesTheProbeAndPresentationIdentityAndMovesTheFeatureWithinTheMovie(): void
@@ -755,6 +800,7 @@ final class DiscTitleBindingTest extends TestCase
             $this->service(LibraryMediaFilesInterface::class),
             $this->service(TransactionPortInterface::class),
             new NullLogger(),
+            $this->clock,
         );
     }
 
@@ -889,6 +935,33 @@ final class DiscTitleBindingTest extends TestCase
         }
 
         return array_values($sent->getArrayCopy());
+    }
+
+    private static function isWrite(string $sql): bool
+    {
+        return preg_match('/^\s*(INSERT|UPDATE|DELETE|MERGE)\b/i', $sql) === 1;
+    }
+
+    /**
+     * The physical row versions of a title's Video and binding; a write of either moves its row.
+     *
+     * @return array{video: string, binding: string}
+     */
+    private function rowVersions(string $video): array
+    {
+        return [
+            'video' => (string) $this->connection()->fetchOne('SELECT ctid::text FROM videos WHERE id = ?', [$video]),
+            'binding' => (string) $this->connection()->fetchOne('SELECT ctid::text FROM video_disc_titles WHERE video_id = ?', [$video]),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function storedProbe(string $video): array
+    {
+        $probe = json_decode((string) $this->connection()->fetchOne('SELECT probe FROM videos WHERE id = ?', [$video]), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($probe);
+
+        return $probe;
     }
 
     /** @return array<string, string> video UUIDs by title key, in title order */
