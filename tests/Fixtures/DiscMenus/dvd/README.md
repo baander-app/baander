@@ -7,7 +7,19 @@ eight seconds of PAL 720×576 video, two AC3 tone tracks labeled English and Ger
 requests at zero and four seconds. Encoded chapter boundaries follow MPEG keyframes.
 The BLUE SCENE 2 button executes the authored jump to the second chapter of the
 blue title. A solid box in each title changes from red to green at four seconds.
-The authored menu returns after either title finishes.
+The authored menu returns after either title finishes. Each button is drawn
+yellow while selected and lime when activated.
+
+A title menu, which the runtime's `menu title` command opens, has three more
+buttons in the same positions ([title-buttons.xml](title-buttons.xml)). LONG
+TITLE plays title 3: 70 seconds of video that shows its running time, with
+chapters at 0, 30 and 60 seconds. Title 3 is longer than 60 seconds, so the
+runtime reports it for title playback instead of playing it inline. When it
+ends, its post command plays the red title, which returns to the first menu.
+RESUME resumes the title from which a menu was called, at the recorded point;
+when no title called a menu, navigation stops. TIMED STILL plays title 4, one
+second of video followed by a 3-second still, and then returns to the first
+menu. Titles 3 and 4 carry the same two audio tracks as titles 1 and 2.
 
 Install Bash, coreutils, FFmpeg with `drawtext`, ImageMagick, dvdauthor (including
 spumux), and genisoimage. Run the generator from the repository root.

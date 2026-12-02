@@ -1,9 +1,13 @@
 #ifndef BAANDER_DISC_SPU_H
 #define BAANDER_DISC_SPU_H
 
+#include <dvdread/nav_types.h>
+
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <vector>
 
@@ -186,6 +190,29 @@ private:
     std::size_t expected_ = 0;
     std::size_t limit_;
 };
+
+/* The colour entries of a button's colour group in the highlight information: one
+ * for the selected state and one for the activated state. Colour group 0 leaves the
+ * button without highlight colours. */
+struct ButtonColours {
+    std::uint32_t select = 0;
+    std::uint32_t action = 0;
+};
+
+/* The number of buttons the highlight information defines, bounded by its table. */
+inline int buttonCount(const pci_t &pci)
+{
+    if (!pci.hli.hl_gi.hli_ss) return 0;
+    return std::min(pci.hli.hl_gi.btn_ns & 0x3f, static_cast<int>(std::size(pci.hli.btnit)));
+}
+
+inline ButtonColours buttonColours(const pci_t &pci, int button)
+{
+    if (button < 1 || button > buttonCount(pci)) return {};
+    const unsigned group = pci.hli.btnit[button - 1].btn_coln;
+    if (group == 0) return {};
+    return {pci.hli.btn_colit.btn_coli[group - 1][0], pci.hli.btn_colit.btn_coli[group - 1][1]};
+}
 
 /* Calls visit(substream, payload, length) for every private stream 1 packet in a
  * 2048-byte program stream pack. */

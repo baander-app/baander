@@ -1,0 +1,9 @@
+<subpictures format="PAL">
+  <stream>
+    <spu start="00:00:00.00" highlight="highlight.png" select="select.png" force="yes">
+      <button name="long" x0="90" y0="220" x1="602" y1="286" up="still" down="resume"/>
+      <button name="resume" x0="90" y0="340" x1="602" y1="406" up="long" down="still"/>
+      <button name="still" x0="90" y0="460" x1="602" y1="526" up="resume" down="long"/>
+    </spu>
+  </stream>
+</subpictures>

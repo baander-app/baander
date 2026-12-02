@@ -1,0 +1,90 @@
+#ifndef BAANDER_DISC_BLURAY_CONFINEMENT_H
+#define BAANDER_DISC_BLURAY_CONFINEMENT_H
+
+/* The Blu-ray runtime uses the shared descriptor pinning and syscall filter, but
+ * not the single-layer source rule. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "confinement.h"
+#pragma GCC diagnostic pop
+
+#include <string>
+#include <vector>
+
+namespace baander::disc {
+
+constexpr __u64 HandledAccess = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE
+    | LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR | LANDLOCK_ACCESS_FS_REMOVE_DIR
+    | LANDLOCK_ACCESS_FS_REMOVE_FILE | LANDLOCK_ACCESS_FS_MAKE_CHAR | LANDLOCK_ACCESS_FS_MAKE_DIR
+    | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_SOCK | LANDLOCK_ACCESS_FS_MAKE_FIFO
+    | LANDLOCK_ACCESS_FS_MAKE_BLOCK | LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_REFER
+    | LANDLOCK_ACCESS_FS_TRUNCATE;
+constexpr __u64 ReadAccess = LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR;
+constexpr __u64 ScratchAccess = ReadAccess | LANDLOCK_ACCESS_FS_WRITE_FILE | LANDLOCK_ACCESS_FS_TRUNCATE
+    | LANDLOCK_ACCESS_FS_MAKE_REG | LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE
+    | LANDLOCK_ACCESS_FS_REMOVE_DIR;
+/* Landlock refuses directory rights on a rule for a regular file. */
+constexpr __u64 FileAccess = LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE
+    | LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_TRUNCATE;
+
+inline bool allowBeneath(int rules, int fd, __u64 access)
+{
+    struct stat status{};
+    if (fstat(fd, &status) != 0) return false;
+    landlock_path_beneath_attr rule{};
+    rule.allowed_access = S_ISDIR(status.st_mode) ? access : (access & FileAccess);
+    rule.parent_fd = fd;
+    return syscall(SYS_landlock_add_rule, rules, LANDLOCK_RULE_PATH_BENEATH, &rule, 0) == 0;
+}
+
+/* A runtime path the image does not install grants nothing. */
+inline bool allowPath(int rules, const std::string &path, __u64 access)
+{
+    const int fd = open(path.c_str(), O_PATH | O_CLOEXEC);
+    if (fd < 0) return errno == ENOENT;
+    const bool added = allowBeneath(rules, fd, access);
+    close(fd);
+    return added;
+}
+
+/* Landlock ABI 3 adds the truncate right that the handled set names. */
+inline int createRuleset()
+{
+    if (syscall(SYS_landlock_create_ruleset, nullptr, 0, LANDLOCK_CREATE_RULESET_VERSION) < 3) return -1;
+    landlock_ruleset_attr attributes{};
+    attributes.handled_access_fs = HandledAccess;
+    return static_cast<int>(syscall(SYS_landlock_create_ruleset, &attributes, sizeof(attributes), 0));
+}
+
+inline bool enforce(int rules, bool added)
+{
+    const bool valid = added && syscall(SYS_landlock_restrict_self, rules, 0) == 0;
+    close(rules);
+    return valid;
+}
+
+/* The first Landlock layer grants reads within the backup and the runtime files a
+ * BD-J title loads after confinement, and read-write access within the private
+ * session scratch. It also sets no-new-privileges and the shared syscall filter.
+ * Threads created later, including the JVM's, inherit both. */
+inline bool confineBluray(int sourceFd, int scratchFd, const std::vector<std::string> &runtimeReads)
+{
+    const int rules = createRuleset();
+    if (rules < 0) return false;
+    bool added = allowBeneath(rules, sourceFd, ReadAccess) && allowBeneath(rules, scratchFd, ScratchAccess);
+    for (const auto &path : runtimeReads) added = added && allowPath(rules, path, ReadAccess);
+    added = added && prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0;
+    return enforce(rules, added) && deny_network();
+}
+
+/* A stacked layer for a disc without BD-J titles: reads within the backup only.
+ * Landlock layers intersect, so the scratch and runtime files become unreachable. */
+inline bool narrowToSource(int sourceFd)
+{
+    const int rules = createRuleset();
+    return rules >= 0 && enforce(rules, allowBeneath(rules, sourceFd, ReadAccess));
+}
+
+} // namespace baander::disc
+
+#endif

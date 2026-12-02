@@ -113,8 +113,8 @@ RUN set -xe && \
     grep -v '^#' /opt/baander/ffmpeg-runtime-packages.txt | DEBIAN_FRONTEND=noninteractive xargs apt-get install -yqq -o=Dpkg::Use-Pty=0 && \
     rm -rf /var/lib/apt/lists/*
 
-# Build the disc metadata reader and the DVD menu runtime against the same
-# libraries as the worker.
+# Build the disc metadata reader and the DVD and Blu-ray menu runtime against
+# the same libraries as the worker.
 FROM base AS builder-disc-probe
 RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
@@ -678,6 +678,16 @@ CMD ["/usr/local/bin/start-web.sh"]
 # The trusted deployment controller supplies immutable identity, explicit budgets
 # and restart=no. No wrapper or init process may sit above the worker supervisor.
 FROM production AS worker
+# BD-J disc menus run inside the menu runtime's process with libbluray's Java
+# classes and the Java 21 runtime they were qualified with. libbluray loads the
+# JRE's X11 AWT library without opening a display, which the headless JRE lacks.
+USER root
+RUN set -xe && \
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
+        libbluray-bdj openjdk-21-jre && \
+    rm -rf /var/lib/apt/lists/*
+USER www-data
 HEALTHCHECK NONE
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/start-worker.sh"]

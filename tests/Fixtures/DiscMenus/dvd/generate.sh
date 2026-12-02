@@ -33,7 +33,7 @@ else
 fi
 
 mkdir -- "$output_dir"
-cp -- "$source_dir/buttons.xml" "$source_dir/disc.xml" "$output_dir/"
+cp -- "$source_dir/buttons.xml" "$source_dir/title-buttons.xml" "$source_dir/disc.xml" "$output_dir/"
 cd -- "$output_dir"
 trap 'echo "Generation failed; inspect $output_dir/generation.log" >&2' ERR
 
@@ -45,6 +45,28 @@ trap 'echo "Generation failed; inspect $output_dir/generation.log" >&2' ERR
         -f lavfi -i 'anullsrc=r=48000:cl=stereo' \
         -vf "drawtext=text='BAANDER ORIGINAL DVD':fontsize=35:fontcolor=white:x=60:y=80,drawtext=text='RED TITLE':fontsize=32:fontcolor=white:x=120:y=235,drawtext=text='BLUE TITLE':fontsize=32:fontcolor=white:x=120:y=355,drawtext=text='BLUE SCENE 2':fontsize=32:fontcolor=white:x=120:y=475" \
         -target pal-dvd -aspect 4:3 -t 1 menu.mpg
+
+    ffmpeg -hide_banner -loglevel warning -y \
+        -f lavfi -i 'color=c=0x2d1b3d:s=720x576:r=25:d=1' \
+        -f lavfi -i 'anullsrc=r=48000:cl=stereo' \
+        -vf "drawtext=text='BAANDER TITLE MENU':fontsize=35:fontcolor=white:x=60:y=80,drawtext=text='LONG TITLE':fontsize=32:fontcolor=white:x=120:y=235,drawtext=text='RESUME':fontsize=32:fontcolor=white:x=120:y=355,drawtext=text='TIMED STILL':fontsize=32:fontcolor=white:x=120:y=475" \
+        -target pal-dvd -aspect 4:3 -t 1 title-menu.mpg
+
+    ffmpeg -hide_banner -loglevel warning -y \
+        -f lavfi -i 'color=c=0x1b4332:s=720x576:r=25:d=70' \
+        -f lavfi -i 'sine=frequency=330:sample_rate=48000:duration=70' \
+        -f lavfi -i 'sine=frequency=550:sample_rate=48000:duration=70' \
+        -map 0:v -map 1:a -map 2:a \
+        -vf "drawtext=text='ORIGINAL LONG TITLE':fontsize=40:fontcolor=white:x=60:y=240,drawtext=text='%{pts\:hms}':fontsize=40:fontcolor=white:x=60:y=320" \
+        -target pal-dvd -b:v 1500k -b:a 192k -aspect 4:3 -t 70 long.mpg
+
+    ffmpeg -hide_banner -loglevel warning -y \
+        -f lavfi -i 'color=c=0x7b2cbf:s=720x576:r=25:d=1' \
+        -f lavfi -i 'anullsrc=r=48000:cl=stereo' \
+        -f lavfi -i 'anullsrc=r=48000:cl=stereo' \
+        -map 0:v -map 1:a -map 2:a \
+        -vf "drawtext=text='ORIGINAL TIMED STILL':fontsize=40:fontcolor=white:x=60:y=240" \
+        -target pal-dvd -b:a 192k -aspect 4:3 -t 1 still.mpg
 
     for color in red blue; do
         ffmpeg -hide_banner -loglevel warning -y \
@@ -66,6 +88,7 @@ trap 'echo "Generation failed; inspect $output_dir/generation.log" >&2' ERR
     done
 
     spumux buttons.xml < menu.mpg > menu-buttons.mpg
+    spumux title-buttons.xml < title-menu.mpg > title-menu-buttons.mpg
     dvdauthor -x disc.xml
     genisoimage -quiet -dvd-video -V BAANDER_DVD -o authored-dvd.iso folder
     sha256sum authored-dvd.iso folder/VIDEO_TS/* > SHA256SUMS

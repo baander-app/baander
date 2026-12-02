@@ -1,3 +1,4 @@
+#include "../src/menu_protocol.h"
 #include "../src/overlay.h"
 #include "../src/spu.h"
 
@@ -139,6 +140,143 @@ static void encodesRgbaPng()
     EXPECT(png.compare(png.size() - 8, 4, "IEND") == 0);
 }
 
+/* Decodes a PNG written by encodePng: one IDAT chunk of unfiltered RGBA rows. */
+static std::vector<Rgba> decodeOwnPng(const std::string &png, int width, int height)
+{
+    const std::size_t stride = 1 + 4 * static_cast<std::size_t>(width);
+    std::vector<unsigned char> raw(static_cast<std::size_t>(height) * stride);
+    uLongf rawLength = static_cast<uLongf>(raw.size());
+    if (png.size() < 41 || png.size() < 41 + bigEndian(png, 33)
+        || uncompress(raw.data(), &rawLength, reinterpret_cast<const Bytef *>(png.data() + 41), bigEndian(png, 33))
+               != Z_OK
+        || rawLength != raw.size()) {
+        return {};
+    }
+    std::vector<Rgba> pixels;
+    for (int y = 0; y < height; ++y) {
+        const unsigned char *row = raw.data() + static_cast<std::size_t>(y) * stride + 1;
+        for (int x = 0; x < width; ++x) pixels.push_back({row[4 * x], row[4 * x + 1], row[4 * x + 2], row[4 * x + 3]});
+    }
+    return pixels;
+}
+
+/* Inside the selected button, code 1 takes colour index 2 (black) in the select
+ * colours and colour index 3 (red) in the action colours. */
+static void encodesTheActionColoursAsASecondImage()
+{
+    const auto picture = decodeSubpicture(sampleUnit());
+    if (!picture) return;
+    std::array<std::uint32_t, 16> lookup{};
+    lookup[1] = 0x00eb8080;
+    lookup[2] = 0x00108080;
+    lookup[3] = 0x0051f05a;
+    const std::uint32_t select = (2U << 20) | (15U << 4);
+    const std::uint32_t action = (3U << 20) | (15U << 4);
+    const Highlight highlight{1, 10, 20, 10, 21, select};
+    const auto images = encodeOverlayStates(16, 24, &*picture, lookup, highlight, action);
+    EXPECT(!images.select.empty() && !images.action.empty() && images.action != images.select);
+    const auto selected = decodeOwnPng(images.select, 16, 24);
+    const auto activated = decodeOwnPng(images.action, 16, 24);
+    EXPECT(selected.size() == 16 * 24 && activated.size() == 16 * 24);
+    if (selected.size() != 16 * 24 || activated.size() != 16 * 24) return;
+    const Rgba black = selected[20 * 16 + 10], red = activated[20 * 16 + 10];
+    EXPECT(black.r == 0 && black.g == 0 && black.b == 0 && black.a == 255);
+    EXPECT(red.r > 200 && red.g < 40 && red.b < 40 && red.a == 255);
+    EXPECT(selected[20 * 16 + 11] == activated[20 * 16 + 11] && selected[20 * 16 + 11].r == 255);
+
+    const auto same = encodeOverlayStates(16, 24, &*picture, lookup, highlight, select);
+    EXPECT(!same.select.empty() && same.action.empty());
+    const auto unselected = encodeOverlayStates(16, 24, &*picture, lookup, Highlight{}, action);
+    EXPECT(!unselected.select.empty() && unselected.action.empty());
+}
+
+/* Colour group 2 of the highlight information holds the button's select colours in
+ * its first entry and its action colours in its second. */
+static void readsTheSelectAndActionColoursOfAButton()
+{
+    pci_t pci{};
+    pci.hli.hl_gi.hli_ss = 1;
+    pci.hli.hl_gi.btn_ns = 2;
+    pci.hli.btnit[0].btn_coln = 2;
+    pci.hli.btnit[1].btn_coln = 0;
+    pci.hli.btn_colit.btn_coli[0][0] = 0x11111111;
+    pci.hli.btn_colit.btn_coli[0][1] = 0x22222222;
+    pci.hli.btn_colit.btn_coli[1][0] = 0x33333333;
+    pci.hli.btn_colit.btn_coli[1][1] = 0x44444444;
+    const ButtonColours colours = buttonColours(pci, 1);
+    EXPECT(colours.select == 0x33333333 && colours.action == 0x44444444);
+    const ButtonColours uncoloured = buttonColours(pci, 2);
+    EXPECT(uncoloured.select == 0 && uncoloured.action == 0);
+    EXPECT(buttonColours(pci, 3).select == 0 && buttonColours(pci, 0).select == 0);
+    pci.hli.hl_gi.btn_ns = 63;
+    EXPECT(buttonCount(pci) == 36);
+    pci.hli.hl_gi.hli_ss = 0;
+    EXPECT(buttonCount(pci) == 0 && buttonColours(pci, 1).select == 0);
+}
+
+static void parsesMenuCommandsWithAndWithoutAPosition()
+{
+    const Command plain = parseCommand("menu title");
+    EXPECT(plain.kind == Command::Kind::Menu && plain.word == "title" && !plain.ticks);
+    const Command placed = parseCommand("menu root 1 3825.2");
+    EXPECT(placed.kind == Command::Kind::Menu && placed.word == "root" && placed.title == 1);
+    EXPECT(placed.ticks == 344268000);
+    EXPECT(parseCommand("menu chapter 99 0").ticks == 0);
+    EXPECT(parseCommand("menu root 12 3819.673333333").ticks == 343770600);
+    EXPECT(parseCommand("menu root 1 0.000005556").ticks == 1);
+    EXPECT(parseCommand("menu audio 1 999999.999999999").ticks == 90000000000);
+    for (const char *line : {"menu root 1", "menu root 0 5", "menu root 01 5", "menu root 100 5", "menu root 1 -5",
+                             "menu root 1 nan", "menu root 1 inf", "menu root 1 0x10", "menu root 1 1e3",
+                             "menu root 1 5.", "menu root 1 .5", "menu root 1 1.0000000001", "menu root 1 1234567",
+                             "menu root 1 5 6", "menu root  1 5", "menu angle 1 5", "menu root 1 5 "}) {
+        EXPECT(parseCommand(line).kind == Command::Kind::Invalid);
+    }
+}
+
+static void parsesInputCommands()
+{
+    EXPECT(parseCommand("stop").kind == Command::Kind::Stop);
+    const Command key = parseCommand("key enter");
+    EXPECT(key.kind == Command::Kind::Key && key.word == "enter");
+    const Command pointer = parseCommand("pointer 719 575");
+    EXPECT(pointer.kind == Command::Kind::Pointer && pointer.x == 719 && pointer.y == 575);
+    const Command activate = parseCommand("activate 0 1919");
+    EXPECT(activate.kind == Command::Kind::Activate && activate.x == 0 && activate.y == 1919);
+    for (const char *line : {"", "stop ", "key", "key escape", "key up down", "pointer 1", "pointer -1 2",
+                             "pointer 12345 1", "activate 1 2 3", "ended", "ended 0", "ended 100", "ended 1 2"}) {
+        EXPECT(parseCommand(line).kind == Command::Kind::Invalid);
+    }
+}
+
+/* An "ended" command names the title the runtime reported; any other title, or no
+ * playing title at all, is refused. */
+static void endsOnlyThePlayingTitle()
+{
+    const Command ended = parseCommand("ended 2");
+    EXPECT(ended.kind == Command::Kind::Ended && ended.title == 2);
+    EXPECT(endsReportedTitle(ended, 2));
+    EXPECT(!endsReportedTitle(ended, 1));
+    EXPECT(!endsReportedTitle(ended, std::nullopt));
+    EXPECT(!endsReportedTitle(parseCommand("menu root 2 1"), 2));
+}
+
+static void reportsTheTimeOfAFiniteStill()
+{
+    EXPECT(stillSeconds(10) == 10);
+    EXPECT(stillSeconds(254) == 254);
+    EXPECT(!stillSeconds(0xff).has_value());
+    EXPECT(!stillSeconds(0xff + 10).has_value());
+    EXPECT(stillSeconds(0) == 0);
+    const PresentationFields still{4, "still", false, 720, 576, false, {7, 8}, 10};
+    EXPECT(presentationMessage(still)
+           == "{\"type\":\"presentation\",\"sequence\":4,\"mode\":\"still\",\"domain\":\"menu\",\"width\":720,"
+              "\"height\":576,\"aspect\":\"4:3\",\"cells\":[7,8],\"stillSeconds\":10}");
+    const PresentationFields loop{5, "loop", true, 720, 480, true, {9}, std::nullopt};
+    EXPECT(presentationMessage(loop)
+           == "{\"type\":\"presentation\",\"sequence\":5,\"mode\":\"loop\",\"domain\":\"title\",\"width\":720,"
+              "\"height\":480,\"aspect\":\"16:9\",\"cells\":[9],\"stillSeconds\":null}");
+}
+
 int main()
 {
     decodesRunLengthFieldsAndControls();
@@ -148,6 +286,12 @@ int main()
     convertsLimitedRangeColours();
     recoloursPixelsInsideTheSelectedButton();
     encodesRgbaPng();
+    encodesTheActionColoursAsASecondImage();
+    readsTheSelectAndActionColoursOfAButton();
+    parsesMenuCommandsWithAndWithoutAPosition();
+    parsesInputCommands();
+    endsOnlyThePlayingTitle();
+    reportsTheTimeOfAFiniteStill();
     if (failures) return EXIT_FAILURE;
     std::puts("menu checks passed");
     return EXIT_SUCCESS;

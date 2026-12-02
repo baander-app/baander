@@ -1,4 +1,6 @@
+#include "bluray_menu.h"
 #include "confinement.h"
+#include "menu_protocol.h"
 #include "overlay.h"
 #include "spu.h"
 
@@ -10,58 +12,50 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
 #include <vector>
 
+/* libdvdnav 6.1 exports this seek without declaring it. It finds the VOBU for a
+ * program chain time through the title set's time map, or by interpolating within
+ * the cell when the map is unusable. Mode 0 is the only implemented mode. */
+extern "C" dvdnav_status_t dvdnav_jump_to_sector_by_time(dvdnav_t *self, uint64_t time_in_pts_ticks, int32_t mode);
+
 /* Runs the authored DVD-Video navigation of one confined backup.
  *
  * Standard input carries one command per line: "key up|down|left|right|enter",
- * "pointer X Y", "activate X Y", "menu root|title|chapter|audio|subtitle" and
- * "stop". Coordinates are coded frame pixels.
+ * "pointer X Y", "activate X Y", "menu root|title|chapter|audio|subtitle" with an
+ * optional "TITLE SECONDS" position, "ended TITLE" and "stop". Coordinates are
+ * coded frame pixels.
  *
  * Standard output carries one JSON object per line. A message with a "bytes" field
- * is followed by exactly that many payload bytes. "cell" messages stream the
- * program stream packs of one navigation cell in chunks of at most 1 MiB. A
- * "presentation" message closes a run of complete cells that plays once, loops,
- * or ends in an infinite still. An "overlay" message carries the composed
- * subpicture and button highlight as an RGBA PNG. A long title is reported with a
+ * is followed by exactly that many payload bytes, and an overlay's "actionBytes"
+ * follow those. "cell" messages stream the program stream packs of one navigation
+ * cell in chunks of at most 1 MiB. A "presentation" message closes a run of
+ * complete cells that plays once, loops, or ends in a still. An "overlay" message
+ * carries the composed subpicture with the selected button in its select colours,
+ * then in its action colours, as RGBA PNGs. A long title is reported with a
  * "title" message for ordinary title playback; short titles play inline as
  * presentations. */
 
 namespace {
 
 using namespace baander::disc;
+using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t CommandLimit = 128;
 constexpr std::size_t ChunkLimit = 1024U * 1024U;
 constexpr std::size_t OverlayLimit = 2U * 1024U * 1024U;
 constexpr std::size_t PresentationLimit = 96U * 1024U * 1024U;
 constexpr long ReadBudget = 160000;
-constexpr std::int64_t InlineTitleTicks = 60LL * 90000LL;
-
-std::string jsonString(const std::string &value)
-{
-    std::string out = "\"";
-    for (unsigned char c : value) {
-        if (c == '"' || c == '\\') {
-            out += '\\';
-            out += static_cast<char>(c);
-        } else if (c < 0x20) {
-            char escaped[8];
-            std::snprintf(escaped, sizeof(escaped), "\\u%04x", c);
-            out += escaped;
-        } else {
-            out += static_cast<char>(c);
-        }
-    }
-    return out + "\"";
-}
+constexpr std::int64_t InlineTitleTicks = 60LL * TicksPerSecond;
 
 std::string language(std::uint16_t code)
 {
@@ -69,29 +63,6 @@ std::string language(std::uint16_t code)
     if (first < 'a' || first > 'z' || second < 'a' || second > 'z') return "null";
     return jsonString(std::string{first, second});
 }
-
-class Output {
-public:
-    explicit Output(int fd) : fd_(fd) {}
-
-    bool send(const std::string &json, const std::string &payload = {})
-    {
-        std::string message = json;
-        message += '\n';
-        message += payload;
-        std::size_t written = 0;
-        while (written < message.size()) {
-            const ssize_t result = write(fd_, message.data() + written, message.size() - written);
-            if (result < 0 && errno == EINTR) continue;
-            if (result <= 0) return false;
-            written += static_cast<std::size_t>(result);
-        }
-        return true;
-    }
-
-private:
-    int fd_;
-};
 
 /* Domain, title set, program chain and cell number identify an authored cell. */
 using CellKey = std::tuple<int, int, int, int>;
@@ -109,6 +80,22 @@ struct Presentation {
     bool wide = false;
 };
 
+/* A position menu call waits until the VM has entered the requested title. */
+struct PendingMenu {
+    DVDMenuID_t menu;
+    std::int64_t ticks;
+    std::string line;
+};
+
+/* The program chains of an ending title that were sought to their last VOBU. */
+struct Ending {
+    int title = 0;
+    std::set<int> chains;
+    int chain = 0;
+    int tailCell = 0;
+    bool sought = true;
+};
+
 enum class Phase { Running, Waiting, Content, Stopped };
 
 class Navigator {
@@ -123,6 +110,11 @@ public:
             if (phase_ == Phase::Running) {
                 step();
                 if (++sinceCommands_ % 64 == 0) readCommands(0);
+            } else if (stillDeadline_) {
+                const auto remaining
+                    = std::chrono::ceil<std::chrono::milliseconds>(*stillDeadline_ - Clock::now()).count();
+                if (remaining > 0) readCommands(static_cast<int>(remaining));
+                else endStill();
             } else {
                 readCommands(-1);
             }
@@ -149,6 +141,11 @@ private:
     int domain_ = 0, titleSet_ = 0;
     std::string input_;
     int sentButton_ = -1;
+    std::optional<Clock::time_point> stillDeadline_;
+    bool titlePending_ = false;
+    std::optional<int> playingTitle_;
+    std::optional<PendingMenu> pendingMenu_;
+    std::optional<Ending> ending_;
 
     void send(const std::string &json, const std::string &payload = {})
     {
@@ -178,15 +175,26 @@ private:
             return;
         }
         switch (event) {
-        case DVDNAV_BLOCK_OK:
         case DVDNAV_NAV_PACKET:
+            if (titlePending_) {
+                startTitle();
+                break;
+            }
+            capture(block.data(), length);
+            break;
+        case DVDNAV_BLOCK_OK:
             capture(block.data(), length);
             break;
         case DVDNAV_STILL_FRAME: {
             dvdnav_still_event_t still{};
             std::memcpy(&still, block.data(), sizeof(still));
-            if (still.length == 0xff) settle("still", true);
-            else dvdnav_still_skip(nav_);
+            const auto seconds = stillSeconds(still.length);
+            if (seconds == 0) {
+                dvdnav_still_skip(nav_);
+                break;
+            }
+            settle("still", true, seconds);
+            if (seconds) stillDeadline_ = Clock::now() + std::chrono::seconds(*seconds);
             break;
         }
         case DVDNAV_WAIT:
@@ -233,13 +241,18 @@ private:
     void enterCell(const dvdnav_cell_change_event_t &cell)
     {
         flushChunk();
+        titlePending_ = false;
+        if (pendingMenu_ && openPendingMenu(cell.pgc_length)) return;
         int32_t title = 0, programChain = 0, program = 0;
         dvdnav_current_title_program(nav_, &title, &programChain, &program);
+        if (ending_ && continueEnding(title, programChain, cell.cellN)) return;
         const CellKey key{domain_, titleSet_, programChain, cell.cellN};
         if (dvdnav_is_domain_vts(nav_) && cell.pgc_length > InlineTitleTicks) {
             emitPresentation("once", presentation_.cells);
             presentation_ = {};
-            startTitle();
+            /* Reported at the next NAV packet, whose cell elapsed time places a
+             * resume inside the cell. */
+            titlePending_ = true;
             return;
         }
         if (stableCells_.count(key)) {
@@ -301,28 +314,24 @@ private:
         chunk_.clear();
     }
 
-    void emitPresentation(const char *mode, const std::vector<CapturedCell> &cells)
+    void emitPresentation(const char *mode, const std::vector<CapturedCell> &cells,
+                          std::optional<int> stillTime = std::nullopt)
     {
         flushChunk();
         if (cells.empty()) return;
-        std::string indices = "[";
-        for (const auto &cell : cells) indices += (indices.size() > 1 ? "," : "") + std::to_string(cell.index);
-        indices += ']';
-        ++sequence_;
-        send("{\"type\":\"presentation\",\"sequence\":" + std::to_string(sequence_) + ",\"mode\":"
-             + jsonString(mode) + ",\"domain\":"
-             + jsonString(presentation_.domain == DVD_DOMAIN_VTSTitle ? "title" : "menu")
-             + ",\"width\":" + std::to_string(presentation_.width) + ",\"height\":"
-             + std::to_string(presentation_.height) + ",\"aspect\":"
-             + jsonString(presentation_.wide ? "16:9" : "4:3") + ",\"cells\":" + indices + "}");
+        PresentationFields fields{++sequence_, mode, presentation_.domain == DVD_DOMAIN_VTSTitle,
+                                  presentation_.width, presentation_.height, presentation_.wide, {}, stillTime};
+        for (const auto &cell : cells) fields.cells.push_back(cell.index);
+        send(presentationMessage(fields));
     }
 
-    /* A loop or an infinite still waits for input. A return to the cells of the
-     * presentation that last waited settles again without emitting it twice. */
-    void settle(const char *mode, bool emit)
+    /* A loop or a still waits for input; a finite still also waits for its time.
+     * A return to the cells of the presentation that last waited settles again
+     * without emitting it twice. */
+    void settle(const char *mode, bool emit, std::optional<int> stillTime = std::nullopt)
     {
         if (emit && !presentation_.cells.empty()) {
-            emitPresentation(mode, presentation_.cells);
+            emitPresentation(mode, presentation_.cells, stillTime);
             stableCells_.clear();
             for (const auto &cell : presentation_.cells) stableCells_.insert(cell.key);
         }
@@ -334,13 +343,21 @@ private:
         sendOverlay();
     }
 
+    void endStill()
+    {
+        stillDeadline_.reset();
+        dvdnav_still_skip(nav_);
+        phase_ = Phase::Running;
+        blocks_ = 0;
+    }
+
     /* The button register can outlive the menu that set it. Direction keys and
      * activation refuse an out-of-range register, so the first button is selected. */
     void selectValidButton()
     {
         pci_t *pci = dvdnav_get_current_nav_pci(nav_);
         int32_t button = 0;
-        const int count = pci ? (pci->hli.hl_gi.btn_ns & 0x3f) : 0;
+        const int count = pci ? buttonCount(*pci) : 0;
         if (count > 0 && dvdnav_get_current_highlight(nav_, &button) == DVDNAV_STATUS_OK
             && (button < 1 || button > count)) {
             dvdnav_button_select(nav_, pci, 1);
@@ -364,8 +381,9 @@ private:
         std::uint32_t width = 720, height = 480;
         dvdnav_get_video_resolution(nav_, &width, &height);
         Highlight highlight;
+        ButtonColours colours;
         std::string buttons = "[";
-        const int count = pci ? (pci->hli.hl_gi.btn_ns & 0x3f) : 0;
+        const int count = pci ? buttonCount(*pci) : 0;
         for (int number = 1; number <= count; ++number) {
             dvdnav_highlight_area_t area{};
             if (dvdnav_get_highlight_area(pci, number, 0, &area) != DVDNAV_STATUS_OK) continue;
@@ -374,29 +392,32 @@ private:
                 + ",\"y1\":" + std::to_string(area.sy) + ",\"x2\":" + std::to_string(area.ex)
                 + ",\"y2\":" + std::to_string(area.ey) + "}";
             if (number == button) {
+                colours = buttonColours(*pci, number);
                 highlight = {number, static_cast<int>(area.sx), static_cast<int>(area.sy),
-                             static_cast<int>(area.ex), static_cast<int>(area.ey), area.palette};
+                             static_cast<int>(area.ex), static_cast<int>(area.ey), colours.select};
             }
         }
         buttons += ']';
-        const auto pixels = composeOverlay(static_cast<int>(width), static_cast<int>(height),
-                                           count > 0 ? activeSubpicture() : nullptr, lookup_, highlight);
-        const std::string png = encodePng(static_cast<int>(width), static_cast<int>(height), pixels);
-        if (png.empty() || png.size() > OverlayLimit) {
+        const auto images = encodeOverlayStates(static_cast<int>(width), static_cast<int>(height),
+                                                count > 0 ? activeSubpicture() : nullptr, lookup_, highlight,
+                                                colours.action);
+        if (images.select.empty() || images.select.size() > OverlayLimit || images.action.size() > OverlayLimit) {
             fail("menu overlay could not be encoded within its size limit");
             return;
         }
         send("{\"type\":\"overlay\",\"presentation\":" + std::to_string(sequence_) + ",\"button\":"
                  + std::to_string(button) + ",\"buttons\":" + buttons + ",\"width\":" + std::to_string(width)
-                 + ",\"height\":" + std::to_string(height) + ",\"bytes\":" + std::to_string(png.size()) + "}",
-             png);
+                 + ",\"height\":" + std::to_string(height) + ",\"bytes\":" + std::to_string(images.select.size())
+                 + ",\"actionBytes\":" + std::to_string(images.action.size()) + "}",
+             images.select + images.action);
     }
 
     /* The VM entered a long title: report it for ordinary title playback. The
-     * chapter is the authored part of title; its start comes from the title's
-     * chapter table. */
+     * chapter is the authored part of title. The time is the program chain time of
+     * the VOBU the VM entered, so a resume reports its own position. */
     void startTitle()
     {
+        titlePending_ = false;
         int32_t title = 0, part = 0;
         dvdnav_current_title_info(nav_, &title, &part);
         const int audio = dvdnav_get_active_audio_stream(nav_);
@@ -405,7 +426,8 @@ private:
         const int subtitleStream = subtitleShown ? (subtitle & 0x1f) : -1;
         send("{\"type\":\"title\",\"titleKey\":" + jsonString("dvd:title:" + std::to_string(title))
              + ",\"title\":" + std::to_string(title) + ",\"chapter\":" + std::to_string(part)
-             + ",\"seconds\":" + std::to_string(static_cast<double>(dvdnav_get_current_time(nav_)) / 90000.0)
+             + ",\"seconds\":"
+             + std::to_string(static_cast<double>(dvdnav_get_current_time(nav_)) / TicksPerSecond)
              + ",\"audio\":" + std::to_string(audio) + ",\"audioLanguage\":"
              + (audio >= 0 ? language(dvdnav_audio_stream_to_lang(nav_, static_cast<std::uint8_t>(audio))) : "null")
              + ",\"subtitle\":" + std::to_string(subtitleStream) + ",\"subtitleLanguage\":"
@@ -413,6 +435,7 @@ private:
                               : "null")
              + "}");
         stableCells_.clear();
+        playingTitle_ = title;
         phase_ = Phase::Content;
     }
 
@@ -442,29 +465,48 @@ private:
         send("{\"type\":\"ignored\",\"command\":" + jsonString(line) + "}");
     }
 
+    /* Drops what the earlier navigation captured, waited for or reported. */
+    void resetNavigation()
+    {
+        presentation_ = {};
+        chunk_.clear();
+        phase_ = Phase::Running;
+        blocks_ = 0;
+        stillDeadline_.reset();
+        titlePending_ = false;
+        playingTitle_.reset();
+        pendingMenu_.reset();
+        ending_.reset();
+    }
+
     void navigate(const char *reason)
     {
         send(std::string("{\"type\":\"navigate\",\"reason\":") + jsonString(reason) + "}");
-        presentation_ = {};
-        phase_ = Phase::Running;
-        blocks_ = 0;
+        resetNavigation();
     }
 
     void command(const std::string &line)
     {
-        char word[16] = {0};
-        int x = 0, y = 0;
         if (line.size() > CommandLimit) {
             fail("command exceeded its length limit");
             return;
         }
-        if (line == "stop") {
+        const Command parsed = parseCommand(line);
+        switch (parsed.kind) {
+        case Command::Kind::Stop:
             phase_ = Phase::Stopped;
             return;
-        }
-        if (std::sscanf(line.c_str(), "menu %15s", word) == 1) {
-            callMenu(word, line);
+        case Command::Kind::Menu:
+            callMenu(parsed, line);
             return;
+        case Command::Kind::Ended:
+            endTitle(parsed, line);
+            return;
+        case Command::Kind::Invalid:
+            ignore(line);
+            return;
+        default:
+            break;
         }
         if (phase_ != Phase::Waiting) {
             ignore(line);
@@ -473,20 +515,19 @@ private:
         pci_t *pci = dvdnav_get_current_nav_pci(nav_);
         dvdnav_status_t status = DVDNAV_STATUS_ERR;
         bool activates = false;
-        if (std::sscanf(line.c_str(), "key %15s", word) == 1) {
-            const std::string key = word;
-            if (key == "up") status = dvdnav_upper_button_select(nav_, pci);
-            else if (key == "down") status = dvdnav_lower_button_select(nav_, pci);
-            else if (key == "left") status = dvdnav_left_button_select(nav_, pci);
-            else if (key == "right") status = dvdnav_right_button_select(nav_, pci);
-            else if (key == "enter") {
+        if (parsed.kind == Command::Kind::Key) {
+            if (parsed.word == "up") status = dvdnav_upper_button_select(nav_, pci);
+            else if (parsed.word == "down") status = dvdnav_lower_button_select(nav_, pci);
+            else if (parsed.word == "left") status = dvdnav_left_button_select(nav_, pci);
+            else if (parsed.word == "right") status = dvdnav_right_button_select(nav_, pci);
+            else {
                 status = dvdnav_button_activate(nav_, pci);
                 activates = true;
             }
-        } else if (std::sscanf(line.c_str(), "pointer %d %d", &x, &y) == 2) {
-            status = dvdnav_mouse_select(nav_, pci, x, y);
-        } else if (std::sscanf(line.c_str(), "activate %d %d", &x, &y) == 2) {
-            status = dvdnav_mouse_activate(nav_, pci, x, y);
+        } else if (parsed.kind == Command::Kind::Pointer) {
+            status = dvdnav_mouse_select(nav_, pci, parsed.x, parsed.y);
+        } else {
+            status = dvdnav_mouse_activate(nav_, pci, parsed.x, parsed.y);
             activates = true;
         }
         if (status != DVDNAV_STATUS_OK) {
@@ -497,21 +538,102 @@ private:
         else sendOverlay();
     }
 
-    void callMenu(const std::string &which, const std::string &line)
+    bool enterMenu(DVDMenuID_t menu)
+    {
+        return dvdnav_menu_call(nav_, menu) == DVDNAV_STATUS_OK
+            || (menu == DVD_MENU_Root && dvdnav_menu_call(nav_, DVD_MENU_Title) == DVDNAV_STATUS_OK);
+    }
+
+    /* The position form plays the title first, so that its program chain is current
+     * when the menu is called from the requested time. */
+    void callMenu(const Command &parsed, const std::string &line)
     {
         static const std::map<std::string, DVDMenuID_t> menus = {
             {"root", DVD_MENU_Root}, {"title", DVD_MENU_Title}, {"chapter", DVD_MENU_Part},
             {"audio", DVD_MENU_Audio}, {"subtitle", DVD_MENU_Subpicture}};
-        const auto found = menus.find(which);
-        const bool called = found != menus.end()
-            && (dvdnav_menu_call(nav_, found->second) == DVDNAV_STATUS_OK
-                || (found->second == DVD_MENU_Root && dvdnav_menu_call(nav_, DVD_MENU_Title) == DVDNAV_STATUS_OK));
-        if (!called) {
+        const DVDMenuID_t menu = menus.at(parsed.word);
+        if (!parsed.ticks) {
+            if (!enterMenu(menu)) {
+                ignore(line);
+                return;
+            }
+            stableCells_.clear();
+            navigate("menu");
+            return;
+        }
+        int32_t titles = 0;
+        if (dvdnav_get_number_of_titles(nav_, &titles) != DVDNAV_STATUS_OK || parsed.title > titles
+            || dvdnav_title_play(nav_, parsed.title) != DVDNAV_STATUS_OK) {
             ignore(line);
             return;
         }
+        resetNavigation();
+        pendingMenu_ = PendingMenu{menu, *parsed.ticks, line};
+    }
+
+    /* The VM entered the requested title. Placing it at the requested time before
+     * the menu call makes that time the resume point. The time-map seek fails past
+     * the last cell and can step beyond a cell in its last VOBUs, so the time is
+     * held one second before the program chain's end. The sector search, which a
+     * still refuses, covers a failed time-map seek; failing both leaves the title
+     * start. If no menu answers, navigation continues in the title. */
+    bool openPendingMenu(std::int64_t programChainTicks)
+    {
+        const PendingMenu pending = *pendingMenu_;
+        pendingMenu_.reset();
+        const std::int64_t ticks
+            = std::min(pending.ticks, std::max<std::int64_t>(0, programChainTicks - TicksPerSecond));
+        if (ticks > 0
+            && dvdnav_jump_to_sector_by_time(nav_, static_cast<std::uint64_t>(ticks), 0) != DVDNAV_STATUS_OK) {
+            dvdnav_sector_search(nav_, 1, SEEK_END);
+        }
+        if (!enterMenu(pending.menu)) {
+            ignore(pending.line);
+            return false;
+        }
         stableCells_.clear();
         navigate("menu");
+        return true;
+    }
+
+    /* The viewer reached the end of the reported title: run its post commands from
+     * the last VOBU of its program chain and follow where they lead. */
+    void endTitle(const Command &parsed, const std::string &line)
+    {
+        int32_t title = 0, programChain = 0, program = 0;
+        if (phase_ != Phase::Content || !endsReportedTitle(parsed, playingTitle_)
+            || dvdnav_current_title_program(nav_, &title, &programChain, &program) != DVDNAV_STATUS_OK
+            || dvdnav_sector_search(nav_, 1, SEEK_END) != DVDNAV_STATUS_OK) {
+            ignore(line);
+            return;
+        }
+        resetNavigation();
+        ending_ = Ending{title, {programChain}, programChain};
+    }
+
+    /* While a title ends, the cells from its last VOBU play out unreported, and a
+     * further program chain of the same title is sought to its end as well. Any
+     * other cell, including a return to a chain that already ended, ends the
+     * ending. */
+    bool continueEnding(int title, int programChain, int cellNumber)
+    {
+        Ending &ending = *ending_;
+        if (dvdnav_is_domain_vts(nav_) && title == ending.title) {
+            if (ending.sought && programChain == ending.chain) {
+                ending.sought = false;
+                ending.tailCell = cellNumber;
+                return true;
+            }
+            if (!ending.sought && programChain == ending.chain && cellNumber > ending.tailCell) return true;
+            if (!ending.chains.count(programChain) && dvdnav_sector_search(nav_, 1, SEEK_END) == DVDNAV_STATUS_OK) {
+                ending.chains.insert(programChain);
+                ending.chain = programChain;
+                ending.sought = true;
+                return true;
+            }
+        }
+        ending_.reset();
+        return false;
     }
 };
 
@@ -519,6 +641,7 @@ private:
 
 int main(int argc, char **argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "bluray") == 0) return baander::disc::runBlurayMenu(argc, argv);
     if (argc != 4 || std::strcmp(argv[1], "dvd") != 0 || argv[2][0] != '/') {
         std::fprintf(stderr, "Usage: %s dvd ABSOLUTE_LIBRARY_ROOT RELATIVE_BACKUP\n", argv[0]);
         return 2;

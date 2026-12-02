@@ -1,0 +1,277 @@
+#include "../src/bluray_confinement.h"
+#include "../src/bluray_overlay.h"
+
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <zlib.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <string>
+#include <vector>
+
+using namespace baander::disc;
+
+static int failures = 0;
+
+#define EXPECT(condition)                                                              \
+    do {                                                                               \
+        if (!(condition)) {                                                            \
+            std::fprintf(stderr, "%s:%d: expected %s\n", __FILE__, __LINE__, #condition); \
+            ++failures;                                                                \
+        }                                                                              \
+    } while (0)
+
+static std::uint32_t bigEndian(const std::string &data, std::size_t offset)
+{
+    return (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset])) << 24)
+        | (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 1])) << 16)
+        | (static_cast<std::uint32_t>(static_cast<unsigned char>(data[offset + 2])) << 8)
+        | static_cast<unsigned char>(data[offset + 3]);
+}
+
+/* The chunks of a PNG with verified checksums, and its filtered rows inflated. */
+struct DecodedPng {
+    std::map<std::string, std::string> chunks;
+    std::string rows;
+};
+
+static DecodedPng decodePng(const std::string &png)
+{
+    DecodedPng decoded;
+    EXPECT(png.compare(0, 8, std::string("\x89PNG\r\n\x1a\n", 8)) == 0);
+    std::string data;
+    for (std::size_t offset = 8; offset + 12 <= png.size();) {
+        const std::uint32_t length = bigEndian(png, offset);
+        const std::string type = png.substr(offset + 4, 4);
+        const std::string body = png.substr(offset + 8, length);
+        EXPECT(bigEndian(png, offset + 8 + length)
+               == crc32(0L, reinterpret_cast<const Bytef *>(png.data() + offset + 4), length + 4));
+        decoded.chunks[type] += body;
+        offset += 12 + length;
+    }
+    const std::string &compressed = decoded.chunks["IDAT"];
+    const std::uint32_t width = bigEndian(decoded.chunks["IHDR"], 0), height = bigEndian(decoded.chunks["IHDR"], 4);
+    const std::size_t bytesPerPixel = decoded.chunks["IHDR"][9] == 3 ? 1 : 4;
+    uLongf length = static_cast<uLongf>(height * (1 + width * bytesPerPixel));
+    decoded.rows.assign(length, '\0');
+    EXPECT(uncompress(reinterpret_cast<Bytef *>(decoded.rows.data()), &length,
+                      reinterpret_cast<const Bytef *>(compressed.data()), static_cast<uLong>(compressed.size()))
+           == Z_OK);
+    EXPECT(length == decoded.rows.size());
+    return decoded;
+}
+
+static unsigned char rowByte(const DecodedPng &png, int width, int bytesPerPixel, int x, int y, int channel = 0)
+{
+    const std::size_t stride = 1 + static_cast<std::size_t>(width) * bytesPerPixel;
+    return static_cast<unsigned char>(png.rows[y * stride + 1 + x * bytesPerPixel + channel]);
+}
+
+static std::array<BD_PG_PALETTE_ENTRY, 256> testPalette()
+{
+    std::array<BD_PG_PALETTE_ENTRY, 256> palette{};
+    palette[1] = {235, 128, 128, 255};
+    palette[2] = {235, 128, 128, 0};
+    palette[3] = {63, 240, 102, 128};
+    return palette;
+}
+
+static void convertsPaletteEntriesPerDefinition()
+{
+    const Rgba white = paletteColour({235, 128, 128, 255}, true);
+    const Rgba black = paletteColour({16, 128, 128, 0}, false);
+    EXPECT(white.r == 255 && white.g == 255 && white.b == 255 && white.a == 255);
+    EXPECT(black.r == 0 && black.g == 0 && black.b == 0 && black.a == 0);
+    /* BT.709 red is Y 63, Cr 240, Cb 102; BT.601 reads the same entry as a darker red. */
+    const Rgba hd = paletteColour({63, 240, 102, 200}, true);
+    const Rgba sd = paletteColour({63, 240, 102, 200}, false);
+    EXPECT(hd.r == 255 && hd.g <= 1 && hd.b <= 1 && hd.a == 200);
+    EXPECT(sd.r == 233 && sd.g == 0 && sd.b == 2);
+}
+
+/* Rows end with a zero-length run. The plane starts transparent at index 0xff, and
+ * a plane taller than 576 lines is high definition. */
+static void drawsRunLengthRowsAndMarksVisibleButtons()
+{
+    const auto palette = testPalette();
+    IndexedPlane plane;
+    EXPECT(plane.initialize(8, 720));
+    plane.setPalette(palette.data());
+    const std::vector<BD_PG_RLE_ELEM> runs = {{2, 1}, {1, 0xff}, {0, 0}, {3, 3}, {0, 0}};
+    EXPECT(plane.draw(2, 1, 3, 2, runs.data()));
+    EXPECT(plane.visible());
+    EXPECT(plane.buttons().size() == 1 && (plane.buttons()[0] == Area{2, 1, 4, 2}));
+    const DecodedPng png = decodePng(plane.png());
+    EXPECT(png.chunks.at("IHDR")[9] == 3);
+    EXPECT(rowByte(png, 8, 1, 2, 1) == 1 && rowByte(png, 8, 1, 3, 1) == 1 && rowByte(png, 8, 1, 4, 1) == 0xff);
+    EXPECT(rowByte(png, 8, 1, 2, 2) == 3 && rowByte(png, 8, 1, 0, 0) == 0xff);
+    const std::string &colours = png.chunks.at("PLTE");
+    const std::string &alpha = png.chunks.at("tRNS");
+    EXPECT(colours.size() == 768 && alpha.size() == 256);
+    EXPECT(static_cast<unsigned char>(colours[3]) == 255 && static_cast<unsigned char>(alpha[1]) == 255);
+    EXPECT(static_cast<unsigned char>(colours[9]) == 255 && static_cast<unsigned char>(colours[10]) <= 1);
+    EXPECT(static_cast<unsigned char>(alpha[3]) == 128 && static_cast<unsigned char>(alpha[0xff]) == 0);
+    IndexedPlane standard;
+    standard.initialize(2, 576);
+    standard.setPalette(palette.data());
+    EXPECT(static_cast<unsigned char>(decodePng(standard.png()).chunks.at("PLTE")[9]) == 233);
+}
+
+static void ignoresInvisibleObjectsAsButtons()
+{
+    const auto palette = testPalette();
+    IndexedPlane plane;
+    plane.initialize(8, 4);
+    plane.setPalette(palette.data());
+    const std::vector<BD_PG_RLE_ELEM> runs = {{4, 2}, {0, 0}};
+    EXPECT(plane.draw(0, 0, 4, 1, runs.data()));
+    EXPECT(!plane.visible() && plane.buttons().empty());
+}
+
+static void refusesRunsOutsideTheirRectangle()
+{
+    IndexedPlane plane;
+    plane.initialize(8, 4);
+    const std::vector<BD_PG_RLE_ELEM> overrun = {{4, 1}, {0, 0}};
+    const std::vector<BD_PG_RLE_ELEM> shortRow = {{2, 1}, {0, 0}};
+    const std::vector<BD_PG_RLE_ELEM> wideIndex = {{3, 256}, {0, 0}};
+    EXPECT(!plane.draw(0, 0, 3, 1, overrun.data()));
+    EXPECT(!plane.draw(0, 0, 3, 1, shortRow.data()));
+    EXPECT(!plane.draw(0, 0, 3, 1, wideIndex.data()));
+    EXPECT(!plane.draw(6, 0, 3, 1, shortRow.data()));
+    EXPECT(!plane.wipe(0, 3, 1, 2));
+    IndexedPlane closed;
+    EXPECT(!closed.draw(0, 0, 3, 1, shortRow.data()));
+}
+
+static void mergesStatesAndWipesButtons()
+{
+    const auto palette = testPalette();
+    IndexedPlane plane;
+    plane.initialize(16, 8);
+    plane.setPalette(palette.data());
+    const std::vector<BD_PG_RLE_ELEM> normal = {{2, 1}, {0, 0}};
+    const std::vector<BD_PG_RLE_ELEM> selected = {{4, 1}, {0, 0}, {4, 1}, {0, 0}};
+    plane.draw(1, 1, 2, 1, normal.data());
+    plane.draw(1, 1, 4, 2, selected.data());
+    plane.draw(8, 4, 2, 1, normal.data());
+    EXPECT(plane.buttons().size() == 2 && (plane.buttons()[0] == Area{1, 1, 4, 2}));
+    EXPECT(plane.wipe(0, 0, 6, 3));
+    EXPECT(plane.buttons().size() == 1 && plane.buttons()[0].x1 == 8);
+    plane.clear();
+    EXPECT(plane.buttons().empty() && !plane.visible());
+}
+
+static void limitsButtonsToTheProtocolTable()
+{
+    const auto palette = testPalette();
+    IndexedPlane plane;
+    plane.initialize(128, 2);
+    plane.setPalette(palette.data());
+    const std::vector<BD_PG_RLE_ELEM> dot = {{1, 1}, {0, 0}};
+    for (int x = 0; x < 100; ++x) plane.draw(x, 0, 1, 1, dot.data());
+    EXPECT(plane.buttons().size() == ButtonLimit);
+}
+
+static void composesStraightAlphaArgb()
+{
+    ArgbPlane plane;
+    EXPECT(plane.initialize(4, 2));
+    EXPECT(!plane.visible());
+    const std::vector<std::uint32_t> pixels = {0x80ff0000, 0xff00ff00, 0xdeadbeef, 0x00000000, 0xff0000ff, 0xdeadbeef};
+    EXPECT(plane.draw(1, 0, 2, 2, 3, pixels.data()));
+    EXPECT(!plane.draw(3, 0, 2, 1, 2, pixels.data()));
+    EXPECT(!plane.draw(0, 0, 3, 1, 2, pixels.data()));
+    EXPECT(plane.visible());
+    const DecodedPng png = decodePng(plane.png());
+    EXPECT(png.chunks.at("IHDR")[9] == 6);
+    EXPECT(rowByte(png, 4, 4, 1, 0, 0) == 255 && rowByte(png, 4, 4, 1, 0, 1) == 0 && rowByte(png, 4, 4, 1, 0, 3) == 128);
+    EXPECT(rowByte(png, 4, 4, 2, 0, 1) == 255 && rowByte(png, 4, 4, 2, 1, 2) == 255);
+    EXPECT(rowByte(png, 4, 4, 1, 1, 3) == 0 && rowByte(png, 4, 4, 0, 0, 3) == 0);
+}
+
+static bool readable(const std::string &path)
+{
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) close(fd);
+    return fd >= 0;
+}
+
+static bool creatable(const std::string &path)
+{
+    const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd >= 0) close(fd);
+    return fd >= 0;
+}
+
+static void touch(const std::string &path)
+{
+    FILE *file = std::fopen(path.c_str(), "w");
+    if (file) std::fclose(file);
+}
+
+/* Runs one confined scenario in a child; the child's status is its failure count. */
+template <typename Scenario>
+static void inChild(Scenario scenario)
+{
+    const pid_t child = fork();
+    if (child == 0) {
+        failures = 0;
+        scenario();
+        _exit(failures > 255 ? 255 : failures);
+    }
+    int status = 0;
+    EXPECT(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+static void layersReadsScratchAndNarrowing()
+{
+    char base[] = "/tmp/baander-bluray-confinement-XXXXXX";
+    if (!mkdtemp(base)) {
+        EXPECT(false);
+        return;
+    }
+    const std::string root = base;
+    for (const char *name : {"/disc", "/sibling", "/runtime", "/scratch"}) mkdir((root + name).c_str(), 0700);
+    touch(root + "/disc/index.bdmv");
+    touch(root + "/sibling/secret");
+    touch(root + "/runtime/libjvm.so");
+    touch(root + "/runtime-file.jar");
+    inChild([&] {
+        const int source = open((root + "/disc").c_str(), O_PATH | O_CLOEXEC);
+        const int scratch = open((root + "/scratch").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC);
+        EXPECT(confineBluray(source, scratch, {root + "/runtime", root + "/runtime-file.jar", root + "/missing"}));
+        EXPECT(readable(root + "/disc/index.bdmv"));
+        EXPECT(readable(root + "/runtime/libjvm.so") && readable(root + "/runtime-file.jar"));
+        EXPECT(!readable(root + "/sibling/secret") && errno == EACCES);
+        EXPECT(creatable(root + "/scratch/cache.jar") && mkdir((root + "/scratch/tmp").c_str(), 0700) == 0);
+        EXPECT(!creatable(root + "/disc/written") && !creatable(root + "/runtime/written"));
+        EXPECT(socket(AF_INET, SOCK_STREAM, 0) < 0 && errno == EPERM);
+        EXPECT(narrowToSource(source));
+        EXPECT(readable(root + "/disc/index.bdmv"));
+        EXPECT(!readable(root + "/runtime/libjvm.so") && !readable(root + "/scratch/cache.jar"));
+        EXPECT(!creatable(root + "/scratch/later"));
+    });
+    for (const char *name : {"/disc/index.bdmv", "/sibling/secret", "/runtime/libjvm.so", "/runtime-file.jar",
+                             "/scratch/cache.jar"}) {
+        unlink((root + name).c_str());
+    }
+    for (const char *name : {"/disc", "/sibling", "/runtime", "/scratch/tmp", "/scratch", ""}) rmdir((root + name).c_str());
+}
+
+int main()
+{
+    convertsPaletteEntriesPerDefinition();
+    drawsRunLengthRowsAndMarksVisibleButtons();
+    ignoresInvisibleObjectsAsButtons();
+    refusesRunsOutsideTheirRectangle();
+    mergesStatesAndWipesButtons();
+    limitsButtonsToTheProtocolTable();
+    composesStraightAlphaArgb();
+    layersReadsScratchAndNarrowing();
+    if (failures) return EXIT_FAILURE;
+    std::puts("Blu-ray menu checks passed");
+    return EXIT_SUCCESS;
+}

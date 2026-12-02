@@ -30,6 +30,16 @@ notices belonging to bundled or installed dependencies.
   `/usr/share/doc/libdvdread8t64/copyright` and `/usr/share/doc/zlib1g/copyright`
   in the worker image. Distribution review covers the linked runtime and its
   corresponding source. [Menu runtime build](packages/baander-disc-runtime/Makefile)
+- The Blu-ray menu runtime in the same binary links to Debian's libbluray
+  (LGPL-2.1-or-later). For BD-J menus the worker image installs `libbluray-bdj`
+  (LGPL-2.1-or-later), whose Java classes run in the OpenJDK 21 runtime from
+  `openjdk-21-jre` and `openjdk-21-jre-headless` (GPL-2.0 with the Classpath
+  exception; the copyright file lists further component licenses). Their
+  copyright files are at `/usr/share/doc/libbluray2/copyright`,
+  `/usr/share/doc/libbluray-bdj/copyright` and
+  `/usr/share/doc/openjdk-21-jre-headless/copyright`, which `openjdk-21-jre`
+  shares, in the worker image. The JRE's own dependencies keep their Debian
+  copyright files under `/usr/share/doc`. [Runtime image](Dockerfile)
 - The web movie player bundles HLS.js 1.7.3. Its upstream attribution is retained
   in [hls.js-LICENSE.txt](public/licenses/hls.js-LICENSE.txt), alongside the complete
   [Apache-2.0 license](public/licenses/Apache-2.0.txt), in the public assets.

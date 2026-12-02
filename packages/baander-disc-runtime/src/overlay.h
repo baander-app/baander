@@ -15,6 +15,8 @@ namespace baander::disc {
 
 struct Rgba {
     std::uint8_t r = 0, g = 0, b = 0, a = 0;
+
+    friend bool operator==(const Rgba &, const Rgba &) = default;
 };
 
 /* Colour-lookup entries hold 8-bit Y, Cr and Cb in bits 16-23, 8-15 and 0-7.
@@ -114,6 +116,32 @@ inline std::string encodePng(int width, int height, const std::vector<Rgba> &pix
     appendChunk(png, "IDAT", compressed);
     appendChunk(png, "IEND", {});
     return png;
+}
+
+/* An empty select image means encoding failed. */
+struct OverlayImages {
+    std::string select;
+    /* Empty when the action colours compose the same image as the select colours. */
+    std::string action;
+};
+
+/* Encodes the overlay twice: with the highlighted button in its select colours, as
+ * shown while the button is selected, and in its action colours, as shown when the
+ * button is activated. */
+inline OverlayImages encodeOverlayStates(int width, int height, const Subpicture *picture,
+                                         const std::array<std::uint32_t, 16> &lookup,
+                                         const Highlight &highlight, std::uint32_t actionPalette)
+{
+    const auto selected = composeOverlay(width, height, picture, lookup, highlight);
+    Highlight activation = highlight;
+    activation.palette = actionPalette;
+    const auto activated = composeOverlay(width, height, picture, lookup, activation);
+    OverlayImages images{encodePng(width, height, selected), {}};
+    if (activated != selected) {
+        images.action = encodePng(width, height, activated);
+        if (images.action.empty()) images.select.clear();
+    }
+    return images;
 }
 
 } // namespace baander::disc

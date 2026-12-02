@@ -94,34 +94,156 @@ zlib development headers. Debian packages are `g++`, `libdvdnav-dev` and
 "$scratch/baander-disc-menu" dvd /absolute/library/root 'Film/Disc 1.iso'
 ```
 
-Standard input takes one command per line, at most 128 bytes:
-`key up|down|left|right|enter`, `pointer X Y`, `activate X Y`,
-`menu root|title|chapter|audio|subtitle` and `stop`. Coordinates are coded frame
-pixels, for example 720×480 for NTSC. End of input stops the runtime.
+Standard input takes one command per line, at most 128 bytes, with single
+spaces between words:
+
+| Command | Effect |
+| --- | --- |
+| `key up\|down\|left\|right\|enter` | Moves the highlight or activates the selected button. |
+| `pointer X Y`, `activate X Y` | Selects or activates the button at a coded frame pixel, for example within 720×480 for NTSC. Coordinates have one to four digits. |
+| `menu root\|title\|chapter\|audio\|subtitle` | Calls the menu. A missing root menu falls back to the title menu. |
+| `menu KIND TITLE SECONDS` | Plays title `TITLE` (1–99), places it at `SECONDS` on the title timeline, then calls the menu. An authored resume continues from there. `SECONDS` has up to six integer and nine fractional digits. |
+| `ended TITLE` | The viewer reached the end of the title the runtime reported last. The runtime places its navigation at the title's last VOBU and runs the post commands. |
+| `stop` | Ends the runtime, as does the end of input. |
+
+Any other line is answered with `ignored`, as is a call to a menu the disc lacks
+and an `ended` that names a title other than the one reported last.
 
 Standard output carries version 1 of the protocol as one JSON object per line.
 A message with a `bytes` field is followed by exactly that many payload bytes.
+An `overlay` is followed by `bytes` and then `actionBytes` more.
 
 | Message | Meaning |
 | --- | --- |
 | `ready` | Navigation opened the disc. |
 | `cell` | Program stream packs of one numbered navigation cell, in chunks of at most 1 MiB. |
-| `presentation` | Complete cells that play `once`, `loop` or end in an infinite `still`, with domain, coded size and display aspect. |
-| `overlay` | The composed subpicture and selected-button highlight as an RGBA PNG of at most 2 MiB, with the button rectangles and the presentation they belong to. |
+| `presentation` | Complete cells that play `once`, `loop` or end in a `still`, with domain, coded size and display aspect. `stillSeconds` is the authored still time of a finite still and `null` otherwise. |
+| `overlay` | Two RGBA PNGs of at most 2 MiB each: the composed subpicture with the selected button in its select colours, then with that button in its action colours. `actionBytes` is 0 when both colour sets draw the same image. The message also carries the button rectangles and the presentation they belong to. |
 | `navigate` | An activation or menu call moved the navigation. Later presentations replace the earlier ones. |
-| `title` | Navigation entered a title longer than 60 seconds. It reports the title key, chapter, active audio and subtitle streams and their languages. |
+| `title` | Navigation entered a title longer than 60 seconds. It reports the title key, chapter, title time in `seconds`, active audio and subtitle streams and their languages. |
 | `ignored`, `error`, `stopped` | A refused command, a fatal failure, or the end of navigation. |
 
 A presentation ends at a program chain change, at a cell the presentation
-already contains, or at an infinite still. The cells before a repeated cell play
-once, and the repeated cells loop. Cells keep their own timestamps, so a
-consumer transcodes each cell separately and joins the results. Short titles,
-such as warnings and authored transitions, play inline as presentations.
-The runtime waits for input during a loop or an infinite still and skips timed
-stills. A disc can leave the button register pointing beyond the current menu's
-buttons; the runtime then selects the first button, because libdvdnav refuses
-direction keys and activation from that state. Highlights use the selection
-colours of the first button group. Each navigation reads at most 160,000 blocks
-before it must settle. [Menu runtime](src/menu.cpp) ·
-[Subpicture decoding](src/spu.h) · [Overlay composition](src/overlay.h) ·
-[Menu checks](tests/menu_test.cpp)
+already contains, or at a still. The cells before a repeated cell play once, and
+the repeated cells loop. Cells keep their own timestamps, so a consumer
+transcodes each cell separately and joins the results. Short titles, such as
+warnings and authored transitions, play inline as presentations.
+
+The runtime waits for input during a loop or a still. A finite still also ends
+when its authored time has passed. The runtime starts that timer when its
+navigation reaches the still, which is usually before the viewer sees it, and
+continues without a `navigate` message. Cell and program chain still times add
+up; a sum of 255 seconds or more lasts until input. A disc can leave the button
+register pointing beyond the current menu's buttons; the runtime then selects the
+first button, because libdvdnav refuses direction keys and activation from that
+state. The runtime reads the buttons of the disc's first button group, and each
+button's colour group supplies its select and action colours. Each navigation
+reads at most 160,000 blocks before it must settle.
+
+The `seconds` of a `title` message is the program chain time of the first VOBU
+the navigation entered. At a chapter start it is the sum of the earlier cells'
+authored times. libdvdnav counts an NTSC frame in those times as 1/30 second,
+while the metadata reader uses 1001/30000 second, so the runtime's chapter
+starts can be a few milliseconds earlier. After a resume, `seconds` is the time
+of the VOBU the navigation resumed at. The position form seeks with libdvdnav's
+time map, which fails past the last cell and can step beyond a cell in its last
+VOBUs, so the runtime holds the requested time at least one second before the
+program chain's end. On an NTSC feature film, resumes landed 0.1 to 0.7 seconds
+after the requested time, and a request past the end resumed 1.4 seconds before
+it.
+
+The position seek and `ended` act on the program chain the title starts in,
+which is the whole title when the title has one program chain. When the post
+commands enter a further program chain of the same title, `ended` skips that
+chain to its end as well. The runtime then emits whatever the post commands lead
+to, without a `navigate` message: presentations, a `title`, or `stopped`.
+[Menu runtime](src/menu.cpp) ·
+[Command parsing](src/menu_protocol.h) · [Subpicture decoding](src/spu.h) ·
+[Overlay composition](src/overlay.h) · [Menu checks](tests/menu_test.cpp)
+
+# Blu-ray menu runtime
+
+The same `baander-disc-menu` binary runs the authored HDMV or BD-J navigation of
+one Blu-ray backup with libbluray when its first argument is `bluray`. The backup
+is an ISO, a disc folder or its `BDMV` directory, given in the scoped form. The
+fourth argument is an absolute session scratch directory. It must belong to the
+runtime's user and grant no access to group or others. The runtime creates
+`cache`, `persistent` and `tmp` in it, which only BD-J uses; the caller removes
+the scratch after the runtime exits. Building the binary also needs
+`libbluray-dev`.
+
+```sh
+"$scratch/baander-disc-menu" bluray /absolute/library/root 'Film/Disc 1.iso' /absolute/session/scratch
+```
+
+The runtime speaks version 1 of the DVD protocol, with these differences:
+
+| Message or command | Blu-ray behaviour |
+| --- | --- |
+| `ready` | `format` is `bluray`, with the `libbluray` version and `bdj`, whether the backup has BD-J titles. |
+| `cell` | One play item of a playlist as BDAV transport stream packets of 192 bytes. FFmpeg reads a presentation with the concat demuxer and the `concat,mpegts` format whitelist. |
+| `presentation` | `container` is `mpegts`. `stillSeconds` is the authored still time of a timed still and `null` otherwise. |
+| `overlay` | HDMV sends the interactive graphics plane as an indexed PNG. Its buttons are the graphics objects drawn on the current page, numbered in drawing order. BD-J sends its ARGB plane as an RGBA PNG without buttons. `button` is 0 because libbluray does not expose the selected button; the image shows it. `actionBytes` is 0: HDMV draws the activated button when it is pressed, and the runtime sends that frame as an overlay before `navigate`. |
+| `title` | `titleKey` is the metadata reader's playlist identity, for example `bluray:playlist:00002`, and `title` is the playlist number. `seconds` and `chapter` are on the playlist timeline. `audio` and `subtitle` index the playlist's stream table from 0, and their languages are ISO 639-2 codes such as `eng`. |
+| `menu root\|title` | Calls the top menu. Blu-ray has no chapter, audio or subtitle menus, so those are ignored. The position form seeks the reported title first, so an authored resume button resumes there. |
+| `ended TITLE` | Continues after the end of the reported playlist, where the disc's program runs its next commands, after a `navigate` with reason `ended`. |
+| `popup TITLE SECONDS` | Opens the HDMV pop-up menu of the reported title at the viewer's position, or closes the open one. |
+
+The runtime reports a playlist of at least 60 seconds as a title, except in the
+HDMV top menu. In an HDMV movie title it reports the playlist at once. Interactive
+HDMV titles and BD-J titles can play either a menu or a title, so the runtime
+holds back the playlist's first 16 MiB. An always-on HDMV page makes the playlist
+a menu; a pop-up menu, or reaching 16 MiB, makes it a title. A BD-J playlist is a
+title when the title's Java code hides its graphics within 300 ms of starting it.
+A playlist that ends within the held bytes is a menu, unless BD-J hid its
+graphics for it. libbluray starts reading at the entry point before an authored
+mark, so a title starts at the first playlist mark or play item within the
+following 1.1 seconds.
+
+A play item that repeats within a presentation makes the rest of it loop. HDMV
+closes its menu graphics at the loop point, so the runtime reads on, without
+capturing, until the next pass draws the page. Infinite stills wait for input;
+the runtime times finite stills and then continues. While a BD-J title waits for
+input, the runtime polls libbluray every 20 ms and sends the plane 60 ms after
+its last flush. Without a playlist, a BD-J overlay belongs to presentation 0.
+
+A pop-up opens over a title the runtime reported. The runtime seeks the title to
+the given position and reads ahead, at most 64 MiB, until libbluray accepts the
+pop-up key. It stops two 6,144-byte units before the playlist's end, because
+reading the end would run the title's next commands. Pop-up overlays belong to
+presentation 0 and carry `popup: true`; a closing overlay carries `popup: false`.
+Keys, pointer and activation then go to the pop-up. A command that jumps within
+the title reports the title again at its new position. A command that leaves the
+title navigates as from a menu.
+
+Each navigation reads at most 1 GiB before it must settle, and a presentation is
+at most 256 MiB. Backups that still need AACS or BD+ decryption are refused.
+
+Confinement uses two Landlock layers and the shared syscall filter. The first
+layer grants reads within the backup and within the runtime files a BD-J title
+loads after confinement: the Java 21 runtime, its `/etc` configuration,
+libbluray's Java archives, the multiarch library directory, the dynamic linker
+cache and the fontconfig files and fonts. It grants read-write access within the
+scratch. A backup without BD-J titles then stacks a second layer that grants
+reads within the backup only. The JVM runs inside the runtime's process with
+`JAVA_TOOL_OPTIONS` that disable its performance data file, select the serial
+collector, bound its code cache and metaspace, and move its temporary directory
+and home into the scratch. The JVM cannot read `/proc/self/maps`; it warns that
+it cannot locate the primordial thread's stack and continues.
+[Blu-ray runtime](src/bluray_menu.cpp) · [Graphics planes](src/bluray_overlay.h) ·
+[Blu-ray confinement](src/bluray_confinement.h) ·
+[libbluray API](https://videolan.videolan.me/libbluray/bluray_8h.html)
+
+`make check` adds the plane, PNG and layered confinement checks. With
+`BLURAY_FIXTURES` set to a directory that holds the generated `hdmv`,
+`popup/ORIGINAL_POPUP` and `bdj` folders and their images, it also builds a
+runtime that reports titles from 11 seconds and drives it through the folder and
+image of each fixture. That check needs Python 3 and the Java 21 runtime. When
+FFmpeg is installed, it also decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
+[Fixture check](tests/bluray_fixture_check.py) ·
+[Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)
+
+```sh
+make -C packages/baander-disc-runtime OUTPUT="$scratch/baander-disc-probe" \
+  BLURAY_FIXTURES=/absolute/scratch/new-disc-fixtures check
+```

@@ -1,7 +1,15 @@
 <dvdauthor dest="folder">
   <vmgm>
     <fpc>jump titleset 1 menu;</fpc>
-    <menus><video format="pal"/></menus>
+    <menus>
+      <video format="pal" aspect="4:3"/>
+      <pgc entry="title">
+        <vob file="title-menu-buttons.mpg" pause="inf"/>
+        <button name="long">jump title 3;</button>
+        <button name="resume">resume;</button>
+        <button name="still">jump title 4;</button>
+      </pgc>
+    </menus>
   </vmgm>
   <titleset>
     <menus>
@@ -23,6 +31,14 @@
       </pgc>
       <pgc>
         <vob file="blue.mpg" chapters="0,4"/>
+        <post>call menu;</post>
+      </pgc>
+      <pgc>
+        <vob file="long.mpg" chapters="0,30,60"/>
+        <post>jump title 1;</post>
+      </pgc>
+      <pgc>
+        <vob file="still.mpg" pause="3"/>
         <post>call menu;</post>
       </pgc>
     </titles>
