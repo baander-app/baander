@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\Transcode;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -149,6 +150,7 @@ final class AdaptiveDeliveryTest extends TestCase
             $this->freeSessionShare(),
             $presentations,
             $this->createStub(MediaExecutionPolicyInterface::class),
+            $this->createStub(VideoQualityChoicesPortInterface::class),
         );
         $jobs = $this->createMock(TranscodeJobRepositoryInterface::class);
         $jobs->expects(self::never())->method('findActiveByVideo');

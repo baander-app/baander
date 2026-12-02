@@ -1885,10 +1885,14 @@ export interface DiscMenuInputRequest {
   seconds?: number | null;
 }
 
+/**
+ * A manual quality: `source` encodes the source's own frame, a tier name that tier.
+ */
 export type CreateTranscodeSessionRequestQualityTier = typeof CreateTranscodeSessionRequestQualityTier[keyof typeof CreateTranscodeSessionRequestQualityTier];
 
 
 export const CreateTranscodeSessionRequestQualityTier = {
+  source: 'source',
   '360p': '360p',
   '480p': '480p',
   '720p': '720p',
@@ -1935,6 +1939,7 @@ export interface CreateTranscodeSessionRequest {
   videoId: string;
   /** Stable playback client session identifier */
   requestId: string;
+  /** A manual quality: `source` encodes the source's own frame, a tier name that tier. */
   qualityTier?: CreateTranscodeSessionRequestQualityTier;
   audioProfile?: CreateTranscodeSessionRequestAudioProfile;
   /**
@@ -7319,10 +7324,14 @@ export type PostTranscodeJobCleanup200 = {
   data?: PostTranscodeJobCleanup200Data;
 };
 
+/**
+ * A manual quality: `source` encodes the source's own frame, a tier name that tier.
+ */
 export type PostTranscodeSessionCreateBodyQualityTier = typeof PostTranscodeSessionCreateBodyQualityTier[keyof typeof PostTranscodeSessionCreateBodyQualityTier];
 
 
 export const PostTranscodeSessionCreateBodyQualityTier = {
+  source: 'source',
   '360p': '360p',
   '480p': '480p',
   '720p': '720p',
@@ -7369,6 +7378,7 @@ export type PostTranscodeSessionCreateBody = {
   videoId: string;
   /** Stable playback client session identifier */
   requestId: string;
+  /** A manual quality: `source` encodes the source's own frame, a tier name that tier. */
   qualityTier?: PostTranscodeSessionCreateBodyQualityTier;
   audioProfile?: PostTranscodeSessionCreateBodyAudioProfile;
   priority?: PostTranscodeSessionCreateBodyPriority;

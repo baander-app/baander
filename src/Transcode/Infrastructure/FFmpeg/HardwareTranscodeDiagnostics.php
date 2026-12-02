@@ -8,6 +8,7 @@ use App\Transcode\Application\DTO\HardwareTranscodeDiagnosticsReport;
 use App\Transcode\Application\Port\HardwareTranscodeDiagnosticsInterface;
 use App\Transcode\Domain\Service\VideoProcessingRules;
 use App\Transcode\Domain\ValueObject\AacImplementation;
+use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\HardwareAccelerator;
 use App\Transcode\Domain\ValueObject\QualityTier;
 
@@ -94,6 +95,8 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
             hwaccelOutputFormat: $profile->hwaccelOutputFormat,
             isHardware: $profile->isHardware(),
             bitrateMultiplier: $multiplier,
+            maxEncodeFrame: self::maxEncodeFrame($profile),
+            largestTier: self::largestTier($profile),
             hwaccelFlags: $profile->hwaccelInputFlags(),
             decoderFlags: $profile->decoderFlags(),
             sourceDecoders: $sourceDecoders,
@@ -101,5 +104,24 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
             acceleratorReference: $refRows,
             aacImplementations: $aacRows,
         );
+    }
+
+    /** A hardware encoder whose worker reported no measurement keeps the common frame; software encoders are never measured. */
+    private static function maxEncodeFrame(EncoderProfile $profile): string
+    {
+        return match (true) {
+            $profile->maxFrame !== null => sprintf('%dx%d (measured at worker start)', ...$profile->maxFrame),
+            $profile->isHardware() => sprintf('not measured (%dx%d applies)', ...EncoderProfile::COMMON_FRAME),
+            default => 'not measured (software encoder)',
+        };
+    }
+
+    /** The tallest ladder tier whose frame the encoder takes: the frame limit in the ladder's terms. */
+    private static function largestTier(EncoderProfile $profile): string
+    {
+        $tallestFirst = array_reverse(QualityTier::ladder());
+
+        return array_find($tallestFirst, static fn(QualityTier $tier): bool => $profile->encodesFrame($tier->width, $tier->height))->name
+            ?? '(none)';
     }
 }

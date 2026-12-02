@@ -11,6 +11,7 @@ use App\Shared\Interface\DTO\CursorPaginatedResponse;
 use App\Shared\Interface\DTO\PaginatedResponse;
 use App\Shared\Application\Port\OpenApiExporterInterface;
 use App\Shared\Interface\Controller\OpenApiController;
+use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Interface\Request\CreateTranscodeSessionRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -280,8 +281,14 @@ final class OpenApiSpecTest extends KernelTestCase
             $tiers = array_values(array_filter($enum, static fn(mixed $choice): bool => $choice !== QualityTier::SOURCE && $choice !== null));
             self::assertSame(QualityTier::NAMES, $tiers, $path);
         }
+        foreach ([
+            '#/components/schemas/CreateTranscodeSessionRequest/properties/qualityTier',
+            '#/paths//api/transcode/sessions//post/requestBody/content/application/json/schema/properties/qualityTier',
+        ] as $path) {
+            self::assertSame(RequestedQuality::CHOICES, $tierEnums[$path], $path);
+        }
         $choice = new ReflectionProperty(CreateTranscodeSessionRequest::class, 'qualityTier')->getAttributes(Choice::class)[0]->newInstance();
-        self::assertSame(QualityTier::NAMES, $choice->choices);
+        self::assertSame(RequestedQuality::CHOICES, $choice->choices);
     }
 
     public function test_song_list_sort_enum_lists_the_supported_fields(): void

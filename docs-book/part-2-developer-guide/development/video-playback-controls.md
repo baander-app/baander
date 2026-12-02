@@ -104,7 +104,9 @@ that order. Delivery refuses it with `requested_quality_unavailable` for a
 destination smaller than the source. It also refuses an encode that the worker's
 encoder cannot take at the source frame, or that the quality policy does not qualify
 through the reference tier: the smallest tier at least as tall as the source, or 12K,
-the tallest tier, for a taller source. A video delivery decision carries `sourceQualityAvailable`, which
+the tallest tier, for a taller source. Session creation and stream signing refuse such
+a `source` encode by the same rule, with `422` and `requested_quality_unavailable`
+rather than `503` with `Retry-After`. A video delivery decision carries `sourceQualityAvailable`, which
 judges the same destination and selection at the source quality without starting
 a copy. It is null where the decision ended before that judgement, such as for an
 unavailable audio or subtitle selection. The player lists `source` only while the

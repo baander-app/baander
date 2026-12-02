@@ -1,6 +1,6 @@
 # debug:hw-transcode
 
-Show the hardware encoder profile the media worker resolved, with sample FFmpeg commands. The command does not probe hardware itself. A media worker with video encoder slots probes the hardware when it starts and publishes what it found to `CONVERT_STORAGE_PATH/worker-encoder-capabilities.json`; the command reads that last observation and names the worker that made it and when. From it the command prints the active `EncoderProfile`, the FFmpeg input/decoder flags it produces, per-source-codec decoder resolution, sample encode commands for each quality tier, and a reference table of all hardware accelerators. Use this to verify that GPU detection and hardware transcoding are configured correctly.
+Show the hardware encoder profile the media worker resolved, with sample FFmpeg commands. The command does not probe hardware itself. A media worker with video encoder slots probes the hardware when it starts and publishes what it found to `CONVERT_STORAGE_PATH/worker-encoder-capabilities.json`; the command reads that last observation and names the worker that made it and when. From it the command prints the active `EncoderProfile` with the largest frame its encoder takes, the FFmpeg input/decoder flags it produces, per-source-codec decoder resolution, sample encode commands for each quality tier, and a reference table of all hardware accelerators. Use this to verify that GPU detection and hardware transcoding are configured correctly.
 
 ## Quick start
 
@@ -12,7 +12,7 @@ make exec cmd="php bin/console debug:hw-transcode"
 
 The output is organized into sections:
 
-- **Resolved Encoder Profile** — accelerator, encoder, decoder, hwaccel method/device/output format, whether the profile is hardware-backed, and the bitrate multiplier.
+- **Resolved Encoder Profile** — accelerator, encoder, decoder, hwaccel method/device/output format, whether the profile is hardware-backed, the bitrate multiplier, the encoder's largest frame, and the tallest quality tier it takes. **Max Encode Frame** shows the result of the hardware encoder's trials at worker start: the largest trial frame that encoded, or 4096x2304 when none did. It reads `not measured (4096x2304 applies)` when the worker reported no measurement for its hardware encoder, and `not measured (software encoder)` for `libx265`, `libx264` and `libsvtav1`, whose limits are fixed. **Largest Tier** names the tallest tier within the encoder's limit, such as `12K` for `libx265`.
 - **FFmpeg Input Flags** — the hwaccel flags and decoder flags the profile generates.
 - **Decoder Resolution Per Source Codec** (hardware profiles only) — which decoder is selected for `h264`, `hevc`, `av1`, `mpeg2video`, and `vp9` sources.
 - **Sample FFmpeg Commands** — a full init-segment encode command for each quality tier (720p, 1080p, 4K) against an h264 source.

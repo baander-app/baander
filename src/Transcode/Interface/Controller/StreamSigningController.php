@@ -152,6 +152,13 @@ final class StreamSigningController
                 ),
             ),
             new OA\Response(
+                response: '422',
+                description: 'The source quality cannot be encoded: the quality policy does not qualify its reference tier, or the worker\'s encoder does not take the source frame (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` is `source`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '503',
                 description: 'Transcode startup is temporarily unavailable',
                 headers: [

@@ -221,7 +221,6 @@ deptrac:
       - App\Transcode\Application\Command\UpdateTranscodePositionCommand
     App\Transcode\Interface\Controller\TranscodeSessionController:
       - App\Transcode\Domain\ValueObject\AudioProfile
-      - App\Transcode\Domain\ValueObject\QualityTier
       - App\Transcode\Domain\ValueObject\SessionPriority
     App\UserPreference\Interface\Controller\AccentColorController:
       - App\Auth\Infrastructure\Security\SecurityUser

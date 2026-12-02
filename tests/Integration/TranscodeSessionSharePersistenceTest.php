@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Catalog\Application\Port\DiscTitleSource;
+use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Exception\ConflictException;
@@ -995,7 +996,7 @@ PHP;
         $security->method('isGranted')->willReturn(true);
         $tiers = $this->createStub(AllowedQualityTiersPortInterface::class);
         $tiers->method('qualifiedTierNames')->willReturn(['360p', '480p', '720p', '1080p', '1440p', '4K']);
-        $playback = new AuthorizedPlayback($security, $connection, $bus, new NativeClock(), $tiers, $share, $presentations, new MediaExecutionPolicy($profile), $profile);
+        $playback = new AuthorizedPlayback($security, $connection, $bus, new NativeClock(), $tiers, $share, $presentations, new MediaExecutionPolicy($profile), $this->createStub(VideoQualityChoicesPortInterface::class), $profile);
         $publicView = $this->createStub(TranscodePublicViewInterface::class);
         $publicView->method('videoId')->willReturnCallback(static function (PublicId $video) use ($connection): ?Uuid {
             $id = $connection->fetchOne('SELECT id FROM videos WHERE public_id = ?', [$video->toString()]);

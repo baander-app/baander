@@ -7,9 +7,9 @@ namespace App\Transcode\Application\Exception;
 use App\Shared\Application\Exception\InvalidInputException;
 
 /**
- * A start named a tier the source does not fit or the quality policy does not qualify. HTTP answers
- * 422 with the reason and the tier in the error details, the reason delivery reports for the same
- * refusal.
+ * A start named a tier the source does not fit or the quality policy does not qualify, or the source
+ * quality where it cannot be encoded. HTTP answers 422 with the reason and the quality in the error
+ * details, the reason delivery reports for the same refusal.
  */
 final class RequestedQualityUnavailableException extends InvalidInputException
 {

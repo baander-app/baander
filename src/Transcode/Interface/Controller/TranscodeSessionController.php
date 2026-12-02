@@ -22,7 +22,6 @@ use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Query\TranscodeSessionQueryPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
-use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\SessionPriority;
 use App\Transcode\Interface\Request\CreateTranscodeSessionRequest;
 use App\Transcode\Interface\Request\UpdateTranscodeSessionRequest;
@@ -77,8 +76,9 @@ final class TranscodeSessionController
                             format: 'uuid',
                         ),
                         'qualityTier' => new OA\Schema(
+                            description: 'A manual quality: `source` encodes the source\'s own frame, a tier name that tier.',
                             type: 'string',
-                            enum: RequestedQuality::TIERS,
+                            enum: RequestedQuality::CHOICES,
                         ),
                         'audioProfile' => new OA\Schema(
                             type: 'string',
@@ -126,7 +126,7 @@ final class TranscodeSessionController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, or a quality tier the source does not fit or the quality policy does not qualify (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` the tier); the lowest tier serves a source shorter than every tier',
+                description: 'Validation error, or a quality the video cannot get (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` the quality): a tier the source does not fit or the quality policy does not qualify, or `source` for a frame that is unknown, whose reference tier the policy does not qualify, or that the worker\'s encoder does not take; the lowest tier serves a source shorter than every tier',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(oneOf: [new OA\Schema(ref: ValidationError::class), new OA\Schema(ref: ApiError::class)]),
                 ),
@@ -157,12 +157,12 @@ final class TranscodeSessionController
         $video = $this->publicView->videoId(PublicId::fromString($payload->videoId))
             ?? throw new NotFoundHttpException('Video not found.');
         $this->playback->assertAccess($video);
-        $this->playback->assertTierAvailable($video, $payload->qualityTier);
+        $tier = $this->playback->availableTier($video, $payload->qualityTier);
 
         $envelope = $this->commandBus->dispatch(new CreateTranscodeSessionCommand(
             userId: Uuid::fromString($user->getId()),
             videoId: $video,
-            qualityTier: QualityTier::fromString($payload->qualityTier),
+            qualityTier: $tier,
             audioProfile: AudioProfile::fromString($payload->audioProfile),
             priority: SessionPriority::from($payload->priority),
             requestId: Uuid::fromString($payload->requestId)->toString(),

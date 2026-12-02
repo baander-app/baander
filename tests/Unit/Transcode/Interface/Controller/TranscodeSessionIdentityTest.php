@@ -17,6 +17,7 @@ use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Query\TranscodeSessionQueryPort;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
+use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Interface\Controller\TranscodeSessionController;
 use App\Transcode\Interface\Request\CreateTranscodeSessionRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -115,7 +116,7 @@ final class TranscodeSessionIdentityTest extends TestCase
         $this->expectNoCalls($sessions, TranscodeSessionPortInterface::class);
         $playback = $this->createMock(PlaybackPortInterface::class);
         $playback->expects(self::once())->method('assertAccess')->with($video);
-        $playback->expects(self::once())->method('assertTierAvailable')->with($video, '720p');
+        $playback->expects(self::once())->method('availableTier')->with($video, '720p')->willReturn(QualityTier::p720());
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::once())->method('dispatch')->willReturnCallback(
             static function (CreateTranscodeSessionCommand $command) use ($owner, $video, $session, $requestId): Envelope {
@@ -144,7 +145,7 @@ final class TranscodeSessionIdentityTest extends TestCase
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn(new SecurityUser($owner->toString(), 'viewer@baander.app', ''));
         $playback = $this->createMock(PlaybackPortInterface::class);
-        $playback->expects(self::once())->method('assertTierAvailable')->with($videoModel->getId(), '12K')
+        $playback->expects(self::once())->method('availableTier')->with($videoModel->getId(), '12K')
             ->willThrowException(RequestedQualityUnavailableException::for('12K'));
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::never())->method('dispatch');
@@ -152,6 +153,31 @@ final class TranscodeSessionIdentityTest extends TestCase
 
         $this->expectException(RequestedQualityUnavailableException::class);
         $controller->create(new CreateTranscodeSessionRequest(videoId: $videoModel->getPublicId()->toString(), qualityTier: '12K', requestId: Uuid::generate()->toString()));
+    }
+
+    public function testTheSourceQualityCreatesASessionAtTheFrameThePortResolved(): void
+    {
+        $owner = Uuid::generate();
+        $videoModel = Video::create('/video.mkv', 'hash');
+        $session = TranscodeSession::create($owner, Uuid::generate(), $videoModel->getId(), AudioProfile::streamingStereo());
+        $security = $this->createStub(Security::class);
+        $security->method('getUser')->willReturn(new SecurityUser($owner->toString(), 'viewer@baander.app', ''));
+        $playback = $this->createMock(PlaybackPortInterface::class);
+        $playback->expects(self::once())->method('availableTier')->with($videoModel->getId(), 'source')
+            ->willReturn(QualityTier::source(720, 480));
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(
+            static function (CreateTranscodeSessionCommand $command) use ($session): Envelope {
+                self::assertSame(['source', 720, 480], [$command->getQualityTier()->name, $command->getQualityTier()->width, $command->getQualityTier()->height]);
+
+                return new Envelope($command, [new HandledStamp($session, 'test-handler')]);
+            },
+        );
+        $controller = new TranscodeSessionController($security, $bus, $this->createStub(TranscodeSessionPortInterface::class), $playback, new PublicViewStub($videoModel->getId()));
+
+        $response = $controller->create(new CreateTranscodeSessionRequest(videoId: $videoModel->getPublicId()->toString(), qualityTier: 'source', requestId: Uuid::generate()->toString()));
+
+        self::assertSame(201, $response->getStatusCode());
     }
 
     #[DataProvider('seekResults')]

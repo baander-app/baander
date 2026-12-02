@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\Auth;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Application\DTO\DeploymentProfile;
@@ -26,6 +27,8 @@ use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
+use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
+use App\Transcode\Infrastructure\VideoQualityChoices;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -55,6 +58,7 @@ final class AuthorizedPlaybackTest extends TestCase
         bool $qualified = true,
         int $videoSlots = 8,
         int $sessionsPerUser = 6,
+        bool $refused = false,
     ): void {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
@@ -82,7 +86,7 @@ final class AuthorizedPlaybackTest extends TestCase
         $security->method('isGranted')->willReturn($actor === 'admin');
         $bus = $this->createMock(MessageBusInterface::class);
         $heights = [];
-        $bus->expects($allowed && !$unavailable ? $this->exactly(count($expectedHeights)) : $this->never())->method('dispatch')
+        $bus->expects($allowed && !$unavailable && !$refused ? $this->exactly(count($expectedHeights)) : $this->never())->method('dispatch')
             ->willReturnCallback(static function (CreateTranscodeSessionCommand $command) use ($userId, $videoId, $requestId, $connection, $qualityTier, $sourceWidth, &$heights): Envelope {
                 self::assertTrue($command->getUserId()->equals($userId));
                 self::assertTrue($command->getVideoId()->equals($videoId));
@@ -131,10 +135,13 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->freeSessionShare(sessionsPerUser: $sessionsPerUser),
             $this->presentations(),
             $this->createStub(MediaExecutionPolicyInterface::class),
+            $this->qualityChoices($qualified),
             new DeploymentProfile(videoEncoderSlots: $videoSlots),
         );
         if (!$allowed) {
             $this->expectException(AccessDeniedException::class);
+        } elseif ($refused) {
+            $this->expectException(RequestedQualityUnavailableException::class);
         } elseif ($unavailable) {
             $this->expectException(TranscodeStartupUnavailableException::class);
         }
@@ -146,7 +153,7 @@ final class AuthorizedPlaybackTest extends TestCase
         }
     }
 
-    /** @return iterable<array{0: string, 1: bool, 2: bool, 3?: ?int, 4?: list<int>, 5?: ?string, 6?: ?int, 7?: bool, 8?: bool, 9?: int, 10?: int}> */
+    /** @return iterable<array{0: string, 1: bool, 2: bool, 3?: ?int, 4?: list<int>, 5?: ?string, 6?: ?int, 7?: bool, 8?: bool, 9?: int, 10?: int, 11?: bool}> */
     public static function actors(): iterable
     {
         yield ['member', true, true];
@@ -201,7 +208,9 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'source quality of a portrait frame' => ['member', true, true, 1920, [1920], 'source', 1080];
         yield 'source quality with one video slot' => ['member', true, true, 1080, [1080], 'source', 1920, false, true, 1];
         yield 'source quality of an unknown frame' => ['member', true, true, null, [], 'source', 1920, true];
-        yield 'source quality whose reference tier is not qualified' => ['member', true, true, 1080, [], 'source', 1920, true, false];
+        yield 'source quality whose reference tier is not qualified' => ['member', true, true, 1080, [], 'source', 1920, false, false, 8, 6, true];
+        yield 'source quality of a frame wider than the worker\'s encoder takes' => ['member', true, true, 2160, [], 'source', 5120, false, true, 8, 6, true];
+        yield 'source quality of a DCI 4K frame the common frame holds' => ['member', true, true, 2160, [2160], 'source', 4096];
         yield 'source quality still requires library access' => ['unrelated', true, false, 1080, [], 'source', 1920];
 
     }
@@ -235,7 +244,7 @@ final class AuthorizedPlaybackTest extends TestCase
         ]);
         $store->method('lock')->willReturnCallback(static fn (Uuid $session): HeldTranscodeSession => new HeldTranscodeSession($session, $created->getJobId(), $videoId, $requestId, '720p', new \DateTimeImmutable(), false));
         $store->expects(self::once())->method('end')->with(self::callback(static fn (HeldTranscodeSession $session): bool => $session->sessionId->equals($created->getId())));
-        $playback = new AuthorizedPlayback($security, $connection, $bus, new MockClock(), $this->qualityTiers(), $this->freeSessionShare($store), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class));
+        $playback = new AuthorizedPlayback($security, $connection, $bus, new MockClock(), $this->qualityTiers(), $this->freeSessionShare($store), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
 
         try {
             $playback->start($videoId, $requestId);
@@ -278,7 +287,7 @@ final class AuthorizedPlaybackTest extends TestCase
             'updated_at' => '2026-11-10 10:00:00.000000+00:00',
         ]);
         $clock = new MockClock(new \DateTimeImmutable('2026-11-10 12:00:00', new \DateTimeZone('UTC')));
-        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), $clock, $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class));
+        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), $clock, $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
         $signs = static fn(string $id): string => (string) $connection->fetchOne('SELECT updated_at FROM transcode_sessions WHERE id = :id', ['id' => $id]);
         try {
             $playback->touchSessions([$paused, $playing, $foreign]);
@@ -369,7 +378,7 @@ final class AuthorizedPlaybackTest extends TestCase
             'job_id' => 'copy-job',
         ]);
         $connection->insert('transcode_runtime_state', ['job_id' => 'copy-job', 'session_id' => 'copy-session', 'request_id' => $requestId]);
-        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class));
+        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
         try {
             self::assertSame([$job->toString()], array_keys($this->currentSessions($playback, $video, $requestId, $job)));
             self::assertSame($session->toString(), $this->currentSessions($playback, $video, $requestId, $job)[$job->toString()]->toString());
@@ -449,7 +458,7 @@ final class AuthorizedPlaybackTest extends TestCase
             'status' => 'failed',
             'request_id' => new Uuid()->toString(),
         ]);
-        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class));
+        $playback = new AuthorizedPlayback($security, $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
         try {
             self::assertSame($held, array_keys($playback->findSessions($video, $requestId, $named)));
             if ($reason !== null) {
@@ -477,7 +486,7 @@ final class AuthorizedPlaybackTest extends TestCase
     }
 
     #[DataProvider('namedTiers')]
-    public function testATierNamedAtCreationMustFitTheSourceAndBeQualified(int $width, int $height, string $tier, bool $available, bool $qualified = true): void
+    public function testAQualityNamedAtCreationMustBeOneTheSourceCanGet(int $width, int $height, string $quality, ?string $frame, bool $qualified = true): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
@@ -494,29 +503,38 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->freeSessionShare(),
             $this->presentations(),
             $this->createStub(MediaExecutionPolicyInterface::class),
+            new VideoQualityChoices($tiers, self::unreportedWorker()),
         );
-        if (!$available) {
+        if ($frame === null) {
             $this->expectException(RequestedQualityUnavailableException::class);
         }
         try {
-            $playback->assertTierAvailable($videoId, $tier);
-            self::assertTrue($available);
+            $tier = $playback->availableTier($videoId, $quality);
+            self::assertSame($frame, sprintf('%s %dx%d', $tier->name, $tier->width, $tier->height));
         } catch (RequestedQualityUnavailableException $refusal) {
-            self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => QualityTier::fromString($tier)->name], $refusal->details);
+            self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => RequestedQuality::fromString($quality)->id], $refusal->details);
             throw $refusal;
         } finally {
             $connection->close();
         }
     }
 
-    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: bool, 4?: bool}> */
+    /** @return iterable<string, array{0: int, 1: int, 2: string, 3: ?string, 4?: bool}> */
     public static function namedTiers(): iterable
     {
-        yield '12K of a 1080p source upscales' => [1920, 1080, '12K', false];
-        yield '1080p of a 1080p source' => [1920, 1080, '1080p', true];
-        yield '360p of a 300-line source, as on Auto' => [400, 300, '360p', true];
-        yield '480p of a 300-line source upscales' => [400, 300, '480p', false];
-        yield 'unqualified tier of a large enough source' => [3840, 2160, '1080p', false, false];
+        yield '12K of a 1080p source upscales' => [1920, 1080, '12K', null];
+        yield '1080p of a 1080p source' => [1920, 1080, '1080p', '1080p 1920x1080'];
+        yield '2160p names the 4K tier' => [3840, 2160, '2160p', '4K 3840x2160'];
+        yield '360p of a 300-line source, as on Auto' => [400, 300, '360p', '360p 640x360'];
+        yield '480p of a 300-line source upscales' => [400, 300, '480p', null];
+        yield 'unqualified tier of a large enough source' => [3840, 2160, '1080p', null, false];
+        yield 'source of an NTSC DVD frame' => [720, 480, 'source', 'source 720x480'];
+        yield 'source of an odd frame, rounded down to even dimensions' => [721, 481, 'source', 'source 720x480'];
+        yield 'source of a DCI 4K frame' => [4096, 2160, 'source', 'source 4096x2160'];
+        yield 'source of a frame wider than the worker\'s encoder takes' => [5120, 2160, 'source', null];
+        yield 'source of an 8K frame before a worker reports a larger frame' => [7680, 4320, 'source', null];
+        yield 'source whose reference tier is not qualified' => [1920, 1080, 'source', null, false];
+        yield 'source of an unknown frame' => [0, 0, 'source', null];
     }
 
     private function presentations(): EncodePresentationPort
@@ -525,6 +543,18 @@ final class AuthorizedPlaybackTest extends TestCase
         $presentations->method('select')->willReturn(new PresentationSelection('encode', 'source', 0, 1, 'mp4', 'configuration'));
 
         return $presentations;
+    }
+
+    /** Delivery's source-quality rule before any worker has reported its encoder. */
+    private function qualityChoices(bool $qualified = true): VideoQualityChoicesPortInterface
+    {
+        return new VideoQualityChoices($this->qualityTiers($qualified), self::unreportedWorker());
+    }
+
+    /** A worker that has not reported its encoder: every encode keeps the common 4096x2304 frame. */
+    private static function unreportedWorker(): WorkerEncoderCapabilitiesSnapshotStore
+    {
+        return new WorkerEncoderCapabilitiesSnapshotStore(sys_get_temp_dir() . '/baander-absent-capabilities-' . bin2hex(random_bytes(6)) . '.json');
     }
 
     private function qualityTiers(bool $qualified = true): AllowedQualityTiersPortInterface
@@ -554,7 +584,7 @@ final class AuthorizedPlaybackTest extends TestCase
         $videoId = new Uuid();
         $connection->insert('transcode_jobs', ['id' => $jobId->toString(), 'video_id' => $videoId->toString(), 'owner_user_id' => $owner->toString()]);
         $connection->insert('transcode_jobs', ['id' => $ownerlessJobId->toString(), 'video_id' => $videoId->toString(), 'owner_user_id' => null]);
-        $playback = new AuthorizedPlayback($this->createStub(Security::class), $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class));
+        $playback = new AuthorizedPlayback($this->createStub(Security::class), $connection, $this->createStub(MessageBusInterface::class), new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices());
 
         try {
             self::assertTrue($playback->findOwnedTranscodeJobVideoId($jobId, $owner)?->equals($videoId));

@@ -1358,7 +1358,9 @@
                                     },
                                     "qualityTier": {
                                         "type": "string",
+                                        "description": "A manual quality: `source` encodes the source's own frame, a tier name that tier.",
                                         "enum": [
+                                            "source",
                                             "360p",
                                             "480p",
                                             "720p",
@@ -1436,7 +1438,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, or a quality tier the source does not fit or the quality policy does not qualify (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` the tier); the lowest tier serves a source shorter than every tier",
+                        "description": "Validation error, or a quality the video cannot get (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` the quality): a tier the source does not fit or the quality policy does not qualify, or `source` for a frame that is unknown, whose reference tier the policy does not qualify, or that the worker's encoder does not take; the lowest tier serves a source shorter than every tier",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -28231,6 +28233,16 @@
                             }
                         }
                     },
+                    "422": {
+                        "description": "The source quality cannot be encoded: the quality policy does not qualify its reference tier, or the worker's encoder does not take the source frame (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` is `source`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "503": {
                         "description": "Transcode startup is temporarily unavailable",
                         "headers": {
@@ -33804,7 +33816,9 @@
                     },
                     "qualityTier": {
                         "type": "string",
+                        "description": "A manual quality: `source` encodes the source's own frame, a tier name that tier.",
                         "enum": [
+                            "source",
                             "360p",
                             "480p",
                             "720p",

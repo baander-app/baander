@@ -168,7 +168,7 @@ Endpoints are split between session management and streaming delivery.
 |--------|------|---------|
 | GET | `/api/transcode/sessions` | List active transcoding sessions for the authenticated user |
 | GET | `/api/transcode/sessions/list` | List all transcoding sessions for the authenticated user |
-| POST | `/api/transcode/sessions` | Create a new session |
+| POST | `/api/transcode/sessions` | Create a new session at a named tier or `source`; a quality the video cannot get answers `422` with reason `requested_quality_unavailable` |
 | GET | `/api/transcode/sessions/{publicId}` | Get a single session |
 | PATCH | `/api/transcode/sessions/{publicId}` | Update a session |
 | PATCH | `/api/transcode/sessions/{publicId}/pause` | Pause a session |
@@ -190,7 +190,7 @@ Endpoints are split between session management and streaming delivery.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/api/stream/sign` | Sign a master manifest URL for playback (token and DPoP proof required; library membership checked) |
+| POST | `/api/stream/sign` | Sign a master manifest URL for playback (token and DPoP proof required; library membership checked); a `source` quality that cannot be encoded answers `422` with reason `requested_quality_unavailable` |
 | GET | `/api/transcode/{videoId}/quality-ladder` | Available quality tiers (token and DPoP proof required; library membership checked) |
 | GET | `/api/transcode/{videoId}/master.m3u8` | HLS master manifest (signed URL) |
 | GET | `/api/transcode/{videoId}/manifest.mpd` | DASH manifest (signed URL) |
@@ -299,4 +299,4 @@ Encoding runs in the worker deployment pair, not in the web server. The control 
 | `app:transcode:session:show` (`TranscodeSessionShowCommand`) | Show one transcode session by `PublicId` (CLI counterpart of `GET /api/transcode/sessions/{publicId}`) |
 | `app:transcode:job:cleanup` (`TranscodeJobCleanupCommand`) | Remove transcode jobs that no session uses, with their output (CLI counterpart of `POST /api/transcode/jobs/cleanup`) |
 | `app:transcode:cache-sweep` (`SweepTranscodeCacheCommand`) | Sweep old transcode segment cache directories (TTL + LRU size budget; schedulable console command) |
-| `debug:hw-transcode` (`DebugHwTranscodeCommand`) | Show the last worker-published hardware encoder profile and sample FFmpeg commands |
+| `debug:hw-transcode` (`DebugHwTranscodeCommand`) | Show the last worker-published hardware encoder profile, its largest encode frame and sample FFmpeg commands |

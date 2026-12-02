@@ -29,6 +29,7 @@ use App\Library\Application\Port\LibraryDiscBackupsInterface;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Repository\DiscBackupObservation;
+use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -1037,6 +1038,7 @@ final class DiscTitleBindingTest extends TestCase
             $this->freeSessionShare(),
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
+            $this->createStub(VideoQualityChoicesPortInterface::class),
         );
     }
 

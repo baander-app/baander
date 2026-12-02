@@ -9,6 +9,7 @@ use App\Transcode\Application\DTO\HardwareTranscodeDiagnosticsReport;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Infrastructure\FFmpeg\HardwareTranscodeDiagnostics;
 use App\Transcode\Infrastructure\FFmpeg\WorkerEncoderCapabilitiesSnapshotStore;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class HardwareTranscodeDiagnosticsTest extends TestCase
@@ -21,6 +22,8 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertSame('none', $report->accelerator);
         self::assertSame('libx265', $report->encoder);
         self::assertSame(1.25, $report->bitrateMultiplier);
+        self::assertSame('not measured (software encoder)', $report->maxEncodeFrame);
+        self::assertSame('12K', $report->largestTier);
         self::assertSame('', $report->hwaccelFlags);
         self::assertSame('', $report->decoderFlags);
         self::assertSame([], $report->sourceDecoders);
@@ -44,6 +47,8 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertSame('', $report->decoder);
         self::assertSame('', $report->decoderFlags);
         self::assertSame('-hwaccel cuda -hwaccel_output_format cuda', $report->hwaccelFlags);
+        self::assertSame('not measured (4096x2304 applies)', $report->maxEncodeFrame, 'a worker that reported no measurement');
+        self::assertSame('4K', $report->largestTier);
         self::assertSame([
             'h264' => 'h264_cuvid',
             'hevc' => 'hevc_cuvid',
@@ -53,6 +58,24 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         ], $report->sourceDecoders);
         self::assertStringStartsWith('/usr/bin/ffmpeg -y -hwaccel cuda -hwaccel_output_format cuda -c:v h264_cuvid -format_whitelist mov,matroska,avi,asf -protocol_whitelist file -i source.mkv -c:v hevc_nvenc', $report->sampleCommands['720p']);
         self::assertSame([['bac', 'libbac', 'Yes', 'Yes'], ['fdk_aac', 'libfdk_aac', 'No', 'No'], ['ffmpeg', 'aac', 'Yes', 'Yes']], $report->aacImplementations);
+    }
+
+    #[DataProvider('encoderFrames')]
+    public function testReportsTheEncodersLargestFrameAndTheTallestTierItTakes(EncoderProfile $profile, string $maxEncodeFrame, string $largestTier): void
+    {
+        $report = $this->inspectPublishedProfile($profile, 1.0);
+
+        self::assertSame($maxEncodeFrame, $report->maxEncodeFrame);
+        self::assertSame($largestTier, $report->largestTier);
+    }
+
+    /** @return iterable<string, array{EncoderProfile, string, string}> */
+    public static function encoderFrames(): iterable
+    {
+        yield 'VAAPI measured at DCI 8K' => [EncoderProfile::fromEncoderName('hevc_vaapi', '/dev/dri/renderD128')->withMaxFrame(8192, 4320), '8192x4320 (measured at worker start)', '8K'];
+        yield 'NVENC measured at the common frame' => [EncoderProfile::fromEncoderName('hevc_nvenc')->withMaxFrame(4096, 2304), '4096x2304 (measured at worker start)', '4K'];
+        yield 'libx264 at H.264 level 6.2' => [EncoderProfile::software('libx264'), 'not measured (software encoder)', '8K'];
+        yield 'libsvtav1 at the common frame' => [EncoderProfile::software('libsvtav1'), 'not measured (software encoder)', '4K'];
     }
 
     public function testMissingWorkerEvidenceIsUnavailable(): void

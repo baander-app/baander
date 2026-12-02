@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Auth;
 
+use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
@@ -52,6 +53,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         private TranscodeSessionShare $share,
         private EncodePresentationPort $presentations,
         private MediaExecutionPolicyInterface $executionPolicy,
+        private VideoQualityChoicesPortInterface $qualityChoices,
         private DeploymentProfile $deploymentProfile = new DeploymentProfile(),
     ) {}
 
@@ -303,36 +305,62 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         return array_slice($tiers, 0, max(1, $tierLimit));
     }
 
-    public function assertTierAvailable(Uuid $videoId, string $qualityTier): void
+    public function availableTier(Uuid $videoId, string $quality): QualityTier
     {
-        $tier = QualityTier::fromString($qualityTier);
-        $source = $this->connection->fetchAssociative(
-            'SELECT width, height FROM videos WHERE id = :videoId',
-            ['videoId' => $videoId->toString()],
-        );
-        $fits = $source !== false && $tier->fitsSource((int) $source['width'], (int) $source['height']);
-        if ((!$fits && !$tier->equals(QualityTier::ladder()[0])) || !in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
+        $requested = RequestedQuality::fromString($quality);
+        [$width, $height] = $this->sourceFrame($videoId);
+        if ($requested->isSource()) {
+            return $this->sourceTier($width, $height);
+        }
+        $tier = QualityTier::fromString($requested->id);
+        $fits = $tier->fitsSource($width, $height) || $tier->equals(QualityTier::ladder()[0]);
+        if (!$fits || !in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
             throw RequestedQualityUnavailableException::for($tier->name);
         }
+
+        return $tier;
     }
 
-    /** The source quality encodes the source's frame and qualifies through the tier its bitrates come from. */
     private function manualTier(Uuid $videoId, string $qualityTier): QualityTier
     {
         $requested = RequestedQuality::fromString($qualityTier);
+        [$width, $height] = $this->sourceFrame($videoId);
+        if (!$requested->fitsSource($width, $height)) {
+            throw new TranscodeStartupUnavailableException();
+        }
+        if ($requested->isSource()) {
+            return $this->sourceTier($width, $height);
+        }
+        $tier = QualityTier::fromString($requested->id);
+        if (!in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
+            throw new TranscodeStartupUnavailableException();
+        }
+        return $tier;
+    }
+
+    /**
+     * The source quality encodes the source's frame under the rule delivery applies: the quality policy
+     * qualifies the tier its bitrates come from, and the worker's encoder takes the frame. A refusal
+     * holds until the policy or the worker's encoder changes, so it is a client error rather than a
+     * startup to retry, and it comes before any session gives way.
+     */
+    private function sourceTier(int $width, int $height): QualityTier
+    {
+        if (!$this->qualityChoices->encodesSource($width, $height)) {
+            throw RequestedQualityUnavailableException::for(RequestedQuality::SOURCE);
+        }
+
+        return QualityTier::source($width, $height);
+    }
+
+    /** @return array{int, int} the source's frame; 0 for a dimension the video does not record */
+    private function sourceFrame(Uuid $videoId): array
+    {
         $source = $this->connection->fetchAssociative(
             'SELECT width, height FROM videos WHERE id = :videoId',
             ['videoId' => $videoId->toString()],
         );
-        if ($source === false || !$requested->fitsSource((int) $source['width'], (int) $source['height'])) {
-            throw new TranscodeStartupUnavailableException();
-        }
-        $tier = $requested->isSource()
-            ? QualityTier::source((int) $source['width'], (int) $source['height'])
-            : QualityTier::fromString($requested->id);
-        if (!in_array($tier->qualifyingTier()->name, $this->qualityTiers->qualifiedTierNames(), true)) {
-            throw new TranscodeStartupUnavailableException();
-        }
-        return $tier;
+
+        return $source === false ? [0, 0] : [(int) $source['width'], (int) $source['height']];
     }
 }

@@ -6,7 +6,9 @@ namespace App\Tests\Unit\Transcode\Interface\Controller;
 
 use App\Catalog\Domain\Model\Video;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Infrastructure\EventListener\ExceptionSubscriber;
 use App\Transcode\Application\DTO\PlaybackEndReason;
+use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use App\Transcode\Application\Port\PlaybackPortInterface;
 use App\Transcode\Application\Port\StreamAuthPortInterface;
@@ -14,8 +16,12 @@ use App\Transcode\Application\Port\TranscodeStreamingPortInterface;
 use App\Transcode\Interface\Controller\StreamSigningController;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use Symfony\Component\Translation\IdentityTranslator;
 
 final class StreamSigningSecurityTest extends TestCase
 {
@@ -213,6 +219,39 @@ final class StreamSigningSecurityTest extends TestCase
         ], JSON_THROW_ON_ERROR)) |> $controller->sign(...);
 
         self::assertSame(200, $response->getStatusCode());
+    }
+
+    public function testASourceQualityTheVideoCannotGetIsAClientErrorRatherThanARetry(): void
+    {
+        $video = Video::create('/video.mkv', 'hash');
+        $playback = $this->createMock(PlaybackPortInterface::class);
+        $playback->expects(self::once())->method('start')
+            ->with($video->getId(), self::REQUEST_ID, null, 0, 'source')
+            ->willThrowException(RequestedQualityUnavailableException::for('source'));
+        $streaming = $this->createMock(TranscodeStreamingPortInterface::class);
+        $streaming->expects(self::never())->method('getPlaybackState');
+        $controller = new StreamSigningController($this->createStub(StreamAuthPortInterface::class), $playback, $this->videos($video), $streaming);
+        $request = Request::create('https://baander.app/api/stream/sign', 'POST', content: json_encode([
+            'path' => '/api/transcode/' . $video->getPublicId() . '/master.m3u8',
+            'requestId' => self::REQUEST_ID,
+            'qualityTier' => 'source',
+        ], JSON_THROW_ON_ERROR));
+
+        try {
+            $controller->sign($request);
+            self::fail('The refusal must reach the exception subscriber.');
+        } catch (RequestedQualityUnavailableException $refusal) {
+            $event = new ExceptionEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST, $refusal);
+            (new ExceptionSubscriber($this->createStub(LoggerInterface::class), new IdentityTranslator()))($event);
+        }
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(422, $response->getStatusCode());
+        self::assertFalse($response->headers->has('Retry-After'));
+        $body = json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => 'source'], $body['error']['details'] ?? null);
     }
 
     public function testSigningRejectsAnUnknownQualityBeforeAdmittingPlayback(): void

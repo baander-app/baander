@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Session\Application\Port\PlaybackClientPresenceInterface;
 use App\Session\Domain\Model\Device\Device;
@@ -176,6 +177,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $this->freeSessionShare(),
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
+            $this->createStub(VideoQualityChoicesPortInterface::class),
         );
         foreach ($expected as $request => $sessions) {
             self::assertSame($sessions, array_map(static fn (PublicId $id): string => $id->toString(), $playback->findSessions($video, $request, [PublicId::fromString(array_key_first($sessions))])));
@@ -322,6 +324,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $this->freeSessionShare(),
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
+            $this->createStub(VideoQualityChoicesPortInterface::class),
         );
         $playback->touchSessions([$ids['paused'][2]]);
         self::assertTrue((bool) $connection->fetchOne("SELECT updated_at > clock_timestamp() - interval '1 minute' FROM transcode_sessions WHERE id = ?", [$ids['paused'][1]->toString()]));
@@ -466,6 +469,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $this->freeSessionShare(),
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
+            $this->createStub(VideoQualityChoicesPortInterface::class),
         );
         self::assertSame([], $playback->findSessions($video, 'held-client', [$job->getPublicId()]));
         self::assertSame(PlaybackEndReason::Expired, $playback->endReason($video, 'held-client', [$job->getPublicId()]));
@@ -607,6 +611,7 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
             $share,
             $presentations,
             new MediaExecutionPolicy(new DeploymentProfile()),
+            $this->createStub(VideoQualityChoicesPortInterface::class),
         );
         $endPresentation = function (PublicId $session) use (
             $connection,

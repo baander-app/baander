@@ -14,8 +14,9 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Displays the last worker-published hardware transcoding observation.
  *
- * Displays the diagnostic report with hwaccel flags, decoder flags, and sample FFmpeg
- * commands for each quality tier. It never probes hardware in this process.
+ * Displays the diagnostic report with the encoder's largest frame, hwaccel flags, decoder
+ * flags, and sample FFmpeg commands for each quality tier. It never probes hardware in this
+ * process.
  *
  * Usage: php bin/console debug:hw-transcode
  */
@@ -57,6 +58,8 @@ final class DebugHwTranscodeCommand extends Command
                 ['HWAccel Output Format', $report->hwaccelOutputFormat ?: '(none)'],
                 ['Is Hardware', $report->isHardware ? 'Yes' : 'No (software)'],
                 ['Bitrate Multiplier', sprintf('%.2f', $report->bitrateMultiplier)],
+                ['Max Encode Frame', $report->maxEncodeFrame],
+                ['Largest Tier', $report->largestTier],
             ],
         );
 

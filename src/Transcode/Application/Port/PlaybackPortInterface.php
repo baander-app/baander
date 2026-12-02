@@ -8,6 +8,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
+use App\Transcode\Domain\ValueObject\QualityTier;
 
 interface PlaybackPortInterface extends PlaybackAccessInterface
 {
@@ -37,13 +38,15 @@ interface PlaybackPortInterface extends PlaybackAccessInterface
     public function touchSessions(array $sessionIds): void;
 
     /**
-     * Refuses a tier named directly at session creation that the source does not fit or the quality
-     * policy does not qualify. The ladder's lowest tier serves a source shorter than every tier, as on
-     * Auto.
+     * The tier a quality named directly at session creation encodes: a ladder tier, or for the source
+     * quality the source's own frame. Refuses a tier the source does not fit or the quality policy does
+     * not qualify, and the source quality where delivery would not encode it: an unknown frame, a
+     * reference tier the policy does not qualify, or a frame the worker's encoder does not take. The
+     * ladder's lowest tier serves a source shorter than every tier, as on Auto.
      *
      * @throws RequestedQualityUnavailableException
      */
-    public function assertTierAvailable(Uuid $videoId, string $qualityTier): void;
+    public function availableTier(Uuid $videoId, string $quality): QualityTier;
 
     /** @return array<string, PublicId> The admitted jobs mapped to their session public IDs. */
     public function start(

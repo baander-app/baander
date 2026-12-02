@@ -33,8 +33,9 @@ use Symfony\Component\Validator\Constraints\Uuid;
             default: '',
         ),
         'qualityTier' => new OA\Schema(
+            description: 'A manual quality: `source` encodes the source\'s own frame, a tier name that tier.',
             type: 'string',
-            enum: RequestedQuality::TIERS,
+            enum: RequestedQuality::CHOICES,
             example: '1080p',
             default: '1080p',
         ),
@@ -87,7 +88,7 @@ final readonly class CreateTranscodeSessionRequest
         #[Length(exactly: PublicId::LENGTH)]
         #[Regex(pattern: PublicId::REGEX)]
         public string $videoId = '',
-        #[Choice(choices: RequestedQuality::TIERS)]
+        #[Choice(choices: RequestedQuality::CHOICES)]
         public string $qualityTier = '1080p',
         #[Choice(choices: [
             'mobile_mono',
