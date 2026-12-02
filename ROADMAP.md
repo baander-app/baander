@@ -3,8 +3,8 @@
 ## Resume here
 
 Choose work from the [retained plans](docs/plans/) and the open items below.
-The [disc menu preview checkpoint](#disc-menu-preview-checkpoint-2026-12-01-evening)
-records the first interactive DVD menu and its remaining work.
+The [disc menu checkpoint](#disc-menu-checkpoint-2026-12-02) records the
+Blu-ray runtime, per-player sessions and the remaining disc work.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -25,6 +25,102 @@ adapter. VLC trials supply comparison captures. The built worker's package
 inventory contained no VLC or libVLC packages. The Baander developer reviews
 menu artwork, highlights and navigation in the browser preview before release.
 [Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+### Disc menu checkpoint (2026-12-02)
+
+Master `c2d3acbbf` adds Blu-ray menu navigation to the runtime, the DVD
+resume, end-of-title, timed-still and action-colour behaviours, one menu
+session per player with state pushed over the WebSocket, and the published
+FFmpeg image with disc inputs. This list of remaining work replaces the list in
+the 2026-12-01 checkpoint below.
+[Menu runtime](packages/baander-disc-runtime/README.md) ·
+[Concepts](CONCEPTS.md#disc-menu-session)
+
+| Commit | Change |
+| --- | --- |
+| `6651f3146` | Pins `ffmpeg-baander-static@sha256:615f852c2d7d…` (GitHub run 46726008188, built from `97d89f472`) and gates the runtime image on the disc list. The gate accepts `bsf` and `muxer` entries; the base list names the `noise` filter and `framecrc` muxer of the copy keyframe listing. |
+| `67deee4e5` | The Transcode page and the threat model describe the stream-copied keyframe listing (about 58 bytes per keyframe, some 18,000 keyframes within the output bound). |
+| `3b137dc5d` | Sessions keyed by member and playback client; `disc_menu.watch`/`state`/`unwatch` over the WebSocket with HTTP fallback; `content` status keeps the runtime; menu call from the viewer's position and `ended` input; audio choice applied to playback; action image and `stillSeconds` in the adapter and overlay. |
+| `7b4499aab` | DVD: `menu KIND TITLE SECONDS`, `ended TITLE`, timed stills, action-colour PNGs, strict command parser. Blu-ray: `baander-disc-menu bluray …` for HDMV and BD-J with pop-up support; the worker image installs `libbluray-bdj` and `openjdk-21-jre`. |
+
+The lead ran these checks:
+
+- The capability gate on the pinned image passed the base list (50
+  capabilities) and the disc list (5); a list with an absent filter and muxer
+  failed. `ImageCatalogTest` passed 5 tests, `ToolingSourcePolicyTest` 46.
+- On the merged tree of `3b137dc5d` and `7b4499aab`: the focused unit run
+  (Transcode, Catalog, live-update capture, WebSocket controller, mutation route
+  inventory) passed 3,042 ordinary and 279 native tests;
+  `DiscMenuControllerTest`, `DiscMenuSessionStoreTest`,
+  `InitialSchemaMigrationTest` and `DiscTitleBindingTest` passed 24 and 60; the
+  web catalog and live-update coverage tests passed 728; typecheck, ESLint on
+  the changed web files, PHPStan on the changed PHP files, Deptrac (0
+  violations) and the import check passed; a fresh OpenAPI export equalled
+  `openapi.json`.
+- Runtime, built in a trixie container: `make check` passed the confinement,
+  DVD menu and Blu-ray menu checks. `tests/bluray_fixture_check.py` passed the
+  synthetic HDMV, pop-up and BD-J backups from folders and images inside
+  `baander-worker:bluray-menu`, as www-data, read-only, without network. On
+  Harry Potter Disc 1 the merged binary reached title 1 chapter 17 by keys at
+  3,819.666667 s, resumed at 3,900.6 s after `menu root 1 3900` and Enter, and
+  ignored `ended 2`.
+
+Workers reported, not rerun by the lead: a worker image built from the Blu-ray
+tree, with no VLC packages and a 257 MB Java layer; mutation runs that failed
+the DVD (8) and Blu-ray (3) checks; Disc 1 runs of the end-of-title path
+(title 1's post commands lead to the Special Features menu) and a 5 s timed
+still; a store-level timing harness in which key to new state fell from a
+161.6 ms mean with 250 ms polling to 48.0 ms with the 50 ms relay.
+
+Owner decisions on 2026-12-02: DVD seeks anchor at cell starts; BD-J ships
+with the full Java runtime and a later trim; a parked menu runtime releases its
+video slot while the title plays; `make ci` starts the database lanes alongside
+the other lanes.
+
+Remaining work:
+
+1. **DVD timeline.** A worker found two causes of the 0.56 s offset: FFmpeg's
+   dvdvideo seek labels the keyframe it lands on with the requested time (3.2 s
+   off at 3,798 s), and the metadata reader counted NTSC frames as 1/30 s
+   (chapter 17 is at 3,823.486333 s, not 3,819.673333 s). Its fix, entering at
+   the chapter start and trimming, measured +4.5 ms at chapter 17 but slows the
+   first segment; cell-start anchoring is in progress and not merged. The menu
+   runtime still reports libdvdnav's 1/30 s times.
+2. **Menu behaviour.** Subtitle choices have no effect: disc titles list no
+   subtitle tracks, because subtitle extraction and burn-in open the source as a
+   file. Auto-action buttons, a dropped-cells case when a short title returns to
+   a settled loop, and `navigate` reasons after `ended` and a timed still are
+   open in the runtime.
+3. **Sessions.** Releasing the slot of a parked runtime, failing sessions whose
+   worker died, symmetric lease checks, a progress deadline for a stalled
+   runtime message, Range responses under Swoole (a plain `BinaryFileResponse`
+   sends the whole file) and refusing menus in remux deployments are open.
+   Startup to the first menu frame still waits for each presentation's encode.
+4. **Blu-ray in the application.** The PHP adapter does not start the Blu-ray
+   runtime, lift the DVD-only gates, or carry pop-ups; no real Blu-ray disc has
+   run. Trim the 257 MB Java layer.
+5. **Coverage.** Tests for lease expiry, claim races, malformed runtime
+   messages, runner scheduling, Range requests and the worker job exist in a
+   worker tree and await the session changes. The worker job test cannot run
+   the real runtime: the CI image has neither the runtime nor the DVD fixture
+   tools.
+6. **Live updates.** `library_disc_backups` and `video_disc_titles` are still
+   excluded from capture; work is in progress.
+7. **Disc 2.** Title 19 is a 0.5 s padding title (one frame, no audio); a fix
+   that binds such titles without probing is not merged. FFmpeg stops title 34,
+   the placed feature, at 74.1 s, where its cell 3 jumps back to cell 2.
+8. **Copy playback from the start.** The browser retest of *Kampen Om
+   Næsbygaard* after `bf8f7324b` and the cleanup of leaked transcode sessions
+   are open.
+9. **CI on master.** A worker found that the database lanes did not hang: with
+   coverage they need about 80–85 minutes against the 3,600 s budget, and
+   `--no-progress` hid their progress. A no-coverage run of both lanes ended
+   with 7 failures (three preference controllers now answer 204, and a
+   filmography page makes 7 queries); fixes and the concurrent lanes are in
+   progress. `baander-database:latest` does not exist on this host.
+10. **Commit claims guard.** It judges a check by its latest run and cannot tell
+    a stale run or a different artifact.
+11. **Code review** of the disc work has not run.
 
 ### Disc menu preview checkpoint (2026-12-01, evening)
 
