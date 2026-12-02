@@ -45,16 +45,76 @@ static void dvd_frame_time_uses_the_authored_rate(void)
     dvd_time_t ntsc = {.frame_u = 0xe9};
     assert(dvd_time(&ntsc, &ticks));
     assert(ticks == 29 * 3003);
+    ntsc = (dvd_time_t){.hour = 0x01, .minute = 0x02, .second = 0x03, .frame_u = 0xe9};
+    assert(dvd_time(&ntsc, &ticks));
+    assert(ticks == (UINT64_C(3723) * 30 + 29) * 3003);
+    dvd_time_t ntsc_second = {.second = 0x01, .frame_u = 0xc0};
+    assert(dvd_time(&ntsc_second, &ticks));
+    assert(ticks == CLOCK_RATE + 90);
     dvd_time_t invalid = {.frame_u = 0x65};
     assert(!dvd_time(&invalid, &ticks));
     invalid = (dvd_time_t){.minute = 0x6a};
     assert(!dvd_time(&invalid, &ticks));
 }
 
+static void dvd_search_time_counts_as_libdvdnav_does(void)
+{
+    dvd_time_t ntsc = {.hour = 0x01, .minute = 0x02, .second = 0x03, .frame_u = 0xe9};
+    assert(dvd_search_time(&ntsc) == UINT64_C(3723) * CLOCK_RATE + 29 * 3000);
+    dvd_time_t pal = {.second = 0x59, .frame_u = 0x64};
+    assert(dvd_search_time(&pal) == UINT64_C(59) * CLOCK_RATE + 24 * 3600);
+    assert(dvd_cell_is_padding(&(dvd_time_t){.frame_u = 0xe9}));
+    assert(!dvd_cell_is_padding(&pal));
+}
+
+static void dvd_search_offset_lands_on_the_block(void)
+{
+    uint64_t offset = 0;
+    const uint64_t sectors = 62398, length = 168 * CLOCK_RATE + 5 * 3000;
+    for (uint64_t block = 0; block < sectors; block += 997) {
+        assert(dvd_search_offset(block, sectors, length, &offset));
+        assert(offset * sectors / length == block);
+        assert(!offset || (offset - 1) * sectors / length < block);
+    }
+    assert(dvd_search_offset(0, sectors, length, &offset) && offset == 0);
+    assert(!dvd_search_offset(sectors, sectors, length, &offset));
+    assert(!dvd_search_offset(3, 10, 5, &offset));
+}
+
+static void pts_delta_crosses_the_wrap(void)
+{
+    assert(pts_delta(7507, 0) == 7507);
+    assert(pts_delta(100, PTS_MODULO - 200) == 300);
+    assert(pts_delta(PTS_MODULO - 200, 100) == -300);
+}
+
+static void pack_video_pts_reads_the_first_video_picture(void)
+{
+    unsigned char block[DVD_VIDEO_LB_LEN] = {0, 0, 1, 0xba, 0x44};
+    unsigned char audio[] = {0, 0, 1, 0xbd, 0, 4, 0x81, 0x80, 0x05};
+    unsigned char video[] = {0, 0, 1, 0xe0, 0, 8, 0x81, 0x80, 0x05, 0x21, 0x00, 0x01, 0x3a, 0xa7};
+    memcpy(block + 14, audio, sizeof(audio) - 3);
+    block[14 + 5] = 3;
+    memcpy(block + 14 + 9, video, sizeof(video));
+    uint64_t pts = 0;
+    assert(pack_video_pts(block, &pts));
+    assert(pts == 7507);
+    block[14 + 9 + 3] = 0xc0;
+    assert(!pack_video_pts(block, &pts));
+    assert(!is_nav_pack(block));
+    unsigned char nav[DVD_VIDEO_LB_LEN] = {0, 0, 1, 0xba, 0x44};
+    memcpy(nav + 38, (unsigned char[]){0, 0, 1, 0xbf, 0x03, 0xd4, 0x00}, 7);
+    assert(is_nav_pack(nav));
+}
+
 int main(void)
 {
     dvd_chapters_include_every_program_cell();
     dvd_frame_time_uses_the_authored_rate();
+    dvd_search_time_counts_as_libdvdnav_does();
+    dvd_search_offset_lands_on_the_block();
+    pts_delta_crosses_the_wrap();
+    pack_video_pts_reads_the_first_video_picture();
     puts("Disc metadata arithmetic checks passed");
     return 0;
 }

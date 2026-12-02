@@ -80,6 +80,26 @@ final class NativeDiscProbeTest extends TestCase
         new NativeDiscProbe()->probe('/media/movies', 'Film/VIDEO_TS', 'dvd');
     }
 
+    public function testADvdTitleKeepsItsEntryPoints(): void
+    {
+        $probe = $this->probeDvd('{"format":"dvd","titles":[{"key":"dvd:title:1","number":1,"duration":60,"chapters":[{"number":1,"start":0,"end":60}],'
+            . '"entryPoints":[{"search":0,"start":0.1},{"search":29.7,"start":31.1}]},'
+            . '{"key":"dvd:title:2","number":2,"duration":0.5,"chapters":[{"number":1,"start":0,"end":0.5}],"entryPoints":[]}]}');
+
+        self::assertSame(
+            [['search' => 0.0, 'start' => 0.1], ['search' => 29.7, 'start' => 31.1]],
+            $probe['titles'][0]['entryPoints'] ?? null,
+        );
+        self::assertSame([], $probe['titles'][1]['entryPoints'] ?? null);
+    }
+
+    public function testEntryPointsOutOfOrderAreRefused(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->probeDvd('{"format":"dvd","titles":[{"key":"dvd:title:1","number":1,"duration":60,"chapters":[{"number":1,"start":0,"end":60}],'
+            . '"entryPoints":[{"search":30,"start":31},{"search":29,"start":32}]}]}');
+    }
+
     public function testAConfirmedTimeoutLeavesTheDiscUnconfirmed(): void
     {
         $executor = $this->createMock(NativeExecutionClientInterface::class);
@@ -87,5 +107,17 @@ final class NativeDiscProbeTest extends TestCase
         ProcessExecutor::configureNativeExecution($executor);
 
         self::assertNull(new NativeDiscProbe()->probe('/media/movies', 'Film/VIDEO_TS', 'dvd'));
+    }
+
+    /** @return array{format: 'dvd'|'bluray', titles: list<array<string, mixed>>}|null */
+    private function probeDvd(string $stdout): ?array
+    {
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturn(new NativeExecutionHandle(str_repeat('c', 64), 1));
+        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => $stdout]);
+        $client->method('release')->willReturn(true);
+        ProcessExecutor::configureNativeExecution($client);
+
+        return new NativeDiscProbe()->probe('/media/movies', 'Film/VIDEO_TS', 'dvd');
     }
 }

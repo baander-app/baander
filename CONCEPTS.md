@@ -511,6 +511,16 @@ choice hands the bound Video and position to ordinary playback. The session stay
 open while the title plays, so the player can call the menu again from the
 viewer's position or report the title's end.
 
+### Disc entry point
+
+A place in a DVD title where playback can start exactly: each cell start and
+roughly every 30 seconds inside a cell, a VOBU whose first block the metadata
+reader can address. It records the time to pass to FFmpeg's DVD seek, chosen so
+the seek lands on that VOBU, and the presentation time at which the VOBU's first
+keyframe plays. A DVD seek enters at the latest entry point before the target
+and trims the remainder; a title without entry points enters at its chapter
+start.
+
 ### Provider order
 
 The order in which a library tries its metadata providers. A new TV library tries

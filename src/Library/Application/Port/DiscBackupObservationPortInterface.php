@@ -18,7 +18,7 @@ interface DiscBackupObservationPortInterface
      * Metadata is retained only for paths confirmed by this scan.
      *
      * @param list<DiscCandidate> $candidates
-     * @param array<string, array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>}>}> $probeMetadataByPath
+     * @param array<string, array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>}>}> $probeMetadataByPath
      * @return list<DiscBackupObserved> every observation of the library after reconciliation, by path
      *
      * @phpstan-impure

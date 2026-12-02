@@ -108,14 +108,18 @@ final class FFmpegArguments
 
     /**
      * The options that open a library video source. A DVD title forces the `dvdvideo` demuxer and
-     * names the title; a Blu-ray playlist opens a `bluray:` URL, and FFmpeg hands the unconsumed
-     * `playlist` option to that protocol when it opens the URL.
+     * names the title, and a later entry chapter starts the title's timeline at zero on that
+     * chapter's first frame; a Blu-ray playlist opens a `bluray:` URL, and FFmpeg hands the
+     * unconsumed `playlist` option to that protocol when it opens the URL.
      *
      * @return list<string>
      */
-    public static function videoSourceClause(VideoSourceInput $source): array
+    public static function videoSourceClause(VideoSourceInput $source, int $chapter = 1): array
     {
         $title = $source->discTitle;
+        if ($chapter < 1 || ($chapter > 1 && $title?->format !== DiscFormat::Dvd)) {
+            throw new \InvalidArgumentException('Only a DVD title opens at a chapter.');
+        }
         if ($title === null) {
             return self::inputClause($source->path, FFmpegInputKind::LibraryVideo);
         }
@@ -123,7 +127,7 @@ final class FFmpegArguments
         return match ($title->format) {
             DiscFormat::Dvd => self::whitelistedInput(
                 FFmpegInputKind::DvdTitle,
-                ['-f', 'dvdvideo', '-title', (string) $title->number],
+                ['-f', 'dvdvideo', '-title', (string) $title->number, ...($chapter > 1 ? ['-chapter_start', (string) $chapter] : [])],
                 $source->path,
             ),
             DiscFormat::Bluray => self::whitelistedInput(

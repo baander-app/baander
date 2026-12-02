@@ -12,7 +12,7 @@ use InvalidArgumentException;
  * Captured with the scan transaction that reconciled one disc backup observation, so Catalog
  * learns of every committed observation and of none that rolled back.
  *
- * @phpstan-type ObservedMetadata array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>}>}
+ * @phpstan-type ObservedMetadata array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>}>}
  */
 final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
 {
@@ -96,7 +96,7 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
         ];
     }
 
-    /** @return array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>} */
+    /** @return array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>} */
     private static function title(mixed $title): array
     {
         if (!is_array($title) || !is_string($title['key'] ?? null) || !is_int($title['number'] ?? null)
@@ -104,7 +104,7 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
             throw new InvalidArgumentException('Disc backup event titles must hold a key, a number and a chapter list.');
         }
 
-        return [
+        $result = [
             'key' => $title['key'],
             'number' => $title['number'],
             'duration' => self::seconds($title['duration'] ?? null),
@@ -120,6 +120,28 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
                 ];
             }, $title['chapters']),
         ];
+        // A title table read before the reader listed entry points has none.
+        if (array_key_exists('entryPoints', $title)) {
+            $result['entryPoints'] = self::entryPoints($title['entryPoints']);
+        }
+
+        return $result;
+    }
+
+    /** @return list<array{search: float, start: float}> */
+    private static function entryPoints(mixed $entryPoints): array
+    {
+        if (!is_array($entryPoints) || !array_is_list($entryPoints)) {
+            throw new InvalidArgumentException('Disc backup event entry points must be a list.');
+        }
+
+        return array_map(static function (mixed $entryPoint): array {
+            if (!is_array($entryPoint)) {
+                throw new InvalidArgumentException('Disc backup event entry points must hold a search time and a start.');
+            }
+
+            return ['search' => self::seconds($entryPoint['search'] ?? null), 'start' => self::seconds($entryPoint['start'] ?? null)];
+        }, $entryPoints);
     }
 
     /** A JSON number without a fraction decodes as an integer. */

@@ -49,15 +49,31 @@ selected `BDMV` directory. Neighboring disc content stays outside its read scope
 [Confinement](src/confinement.h)
 
 The JSON has `format` and `titles` fields. Each title contains `key`, `number`,
-`duration` and `chapters`. Each chapter contains `number`, `start` and `end`.
-Durations and positions are seconds with nine decimal places, measured on the
-title timeline from zero. Chapter numbers start at one.
+`duration` and `chapters`. Each chapter contains `number`, `start` and `end`. A
+DVD title also contains `entryPoints`. Each entry point contains `search` and
+`start`. Durations and positions are seconds with nine decimal places, measured
+on the title timeline from zero. Chapter numbers start at one.
 
 DVD identity uses the disc's logical title number, for example `dvd:title:2`.
 The reader follows the IFO title, part, program-chain and cell tables. Each chapter
 includes the cells through the next part or the end of its program chain.
-Alternative angle cells contribute the first angle's duration. DVD frame times
-use the authored PAL or NTSC rate. [DVD parsing](src/probe.c)
+Alternative angle cells contribute the first angle's duration. A cell's playback
+time is a time code at its authored rate. An NTSC time code counts 30 frames to
+the second, and each frame lasts 1001/30000 s, so chapter starts and durations
+match the title's presentation timestamps. [DVD parsing](src/probe.c)
+
+An entry point is a time at which a DVD time search lands exactly. A time search
+in libdvdnav finds the cell by summing the program chain's cell lengths as time
+code, interpolates a block within that cell's block range, and starts at the VOBU
+at or before that block. FFmpeg's DVD demuxer then stamps the first keyframe it
+reads with the requested time. `search` is a time whose interpolation lands on the
+first block of a VOBU, and `start` is where that VOBU's first video picture plays
+in the title. The reader lists the start of every cell that is at least a second
+long and, unless the cell is interleaved, a VOBU about every 30 seconds inside it.
+For each listed VOBU it reads the NAV pack and the first video packet after it.
+Entry points cover the program chain in which the title starts. A title has none
+when it has alternative angles, forbids time play, or has chapters that leave that
+program chain and return to it.
 
 Blu-ray identity uses the playlist number, for example
 `bluray:playlist:00001`. The `number` field is that playlist number and can be zero.
@@ -68,8 +84,10 @@ associate those identities with authored playback and feature choices.
 [Playlist and chapter API](https://videolan.videolan.me/libbluray/bluray_8h.html)
 
 The arithmetic checks exercise DVD chapters spanning several programs and cells,
-first-angle duration and PAL/NTSC frame conversion. Synthetic fixture verification
-uses the generated DVD and Blu-ray folders and images. Compare the JSON from both
+first-angle duration and PAL/NTSC frame conversion. They also cover time search
+lengths, the search offset that lands on a given block, presentation timestamp
+wrap and reading the PTS of a pack's first video picture. Synthetic fixture
+verification uses the generated DVD and Blu-ray folders and images. Compare the JSON from both
 representations to verify the same title identities and chapter timeline.
 [Arithmetic checks](tests/probe_test.c) ·
 [Disc fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)

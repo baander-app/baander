@@ -104,9 +104,15 @@ final readonly class VideoService implements VideoPortInterface
             $disc->backup->libraryId,
             $paths->backupPath,
             $disc->bound->binding->title,
+            array_map(static fn (array $chapter): float => $chapter['start'], $disc->title['chapters']),
+            $disc->title['entryPoints'] ?? [],
         );
     }
 
+    /**
+     * @param list<float> $chapterStarts
+     * @param list<array{search: float, start: float}> $entryPoints
+     */
     private static function metadata(
         Video $video,
         string $path,
@@ -118,6 +124,8 @@ final readonly class VideoService implements VideoPortInterface
         Uuid $libraryId,
         string $indexedPath,
         ?DiscTitle $discTitle = null,
+        array $chapterStarts = [],
+        array $entryPoints = [],
     ): VideoSourceMetadata {
         $probe = $video->getProbe();
 
@@ -149,6 +157,8 @@ final readonly class VideoService implements VideoPortInterface
             libraryId: $libraryId,
             indexedPath: $indexedPath,
             discTitle: $discTitle,
+            chapterStarts: $chapterStarts,
+            entryPoints: $entryPoints,
         );
     }
 

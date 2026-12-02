@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
+use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Port\FFmpegPortInterface;
@@ -34,6 +36,13 @@ final class VideoSourceInputTest extends TestCase
     private const string FILE = '/library/Films/Heat (1995)/Heat.mkv';
     private const string DVD_FOLDER = '/library/Films/Heat (1995)/VIDEO_TS';
     private const string BLURAY_ROOT = '/library/Films/Heat (1995)';
+    private const string DVD_IMAGE = '/library/Films/Heat (1995)/Heat.iso';
+    /** Where three time searches land; a search counts nominal time code seconds. */
+    private const array ENTRY_POINTS = [
+        ['search' => 0.0, 'start' => 0.1],
+        ['search' => 30.0, 'start' => 31.5],
+        ['search' => 60.0, 'start' => 62.25],
+    ];
 
     /** @return iterable<string, array{VideoSourceInput, list<string>}> */
     public static function sources(): iterable
@@ -87,8 +96,18 @@ final class VideoSourceInputTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{VideoSourceInput, list<string>}> */
+    public static function demuxerSeekedSources(): iterable
+    {
+        foreach (self::sources() as $name => $source) {
+            if (!$source[0]->isDvdTitle()) {
+                yield $name => $source;
+            }
+        }
+    }
+
     /** @param list<string> $clause */
-    #[DataProvider('sources')]
+    #[DataProvider('demuxerSeekedSources')]
     public function testTheEncoderOpensTheTitleForTheVideoAndTheSecondAudioInput(VideoSourceInput $source, array $clause): void
     {
         $arguments = $this->encoder()->buildStreamArgs(
@@ -132,6 +151,219 @@ final class VideoSourceInputTest extends TestCase
         self::assertSame($clause, array_slice($probe, -$length));
         self::assertSame($clause, array_slice($packets, -$length));
         self::assertSame([$clause], self::inputClauses($subtitles, $length));
+    }
+
+    /**
+     * The start 3,798 s lies in chapter 16. Both inputs enter the title at that chapter, whose first
+     * frame is time zero; their filters drop the chapter before the start and move the start to
+     * zero, and neither input seeks.
+     */
+    public function testADvdSeekEntersBothInputsAtTheChapterThatHoldsTheStart(): void
+    {
+        $arguments = $this->encoder()->buildStreamArgs(
+            self::chapteredTitle(),
+            QualityTier::p360(),
+            'scale=640:360:flags=fast_bilinear',
+            '/output',
+            633,
+            audioFilters: 'aformat=channel_layouts=stereo',
+            sourceFrameRate: 29.97,
+        );
+        $clause = self::dvdClause(1, 16, self::DVD_IMAGE);
+
+        self::assertSame([$clause, $clause], self::openings($arguments, $clause));
+        self::assertNotContains('-ss', $arguments);
+        self::assertNotContains('-itsoffset', $arguments);
+        self::assertSame(['trim=start=147.850000,setpts=PTS-147.850000/TB,scale=640:360:flags=fast_bilinear'], self::values($arguments, '-vf'));
+        self::assertSame(
+            ['atrim=start=147.850000,asetpts=PTS-147.850000/TB,aformat=channel_layouts=stereo,aresample=first_pts=0,apad=packet_size=1024'],
+            self::values($arguments, '-af'),
+        );
+    }
+
+    /** @return iterable<string, array{int, int, string, string}> */
+    public static function dvdStarts(): iterable
+    {
+        yield 'inside the first chapter' => [1, 1, 'trim=start=6.000000,setpts=PTS-6.000000/TB', 'atrim=start=6.000000,asetpts=PTS-6.000000/TB'];
+        yield 'on a chapter start' => [2, 2, 'trim=start=0.000000', 'atrim=start=0.000000'];
+        yield 'past the last chapter start' => [1000, 3, 'trim=start=5880.000000,setpts=PTS-5880.000000/TB', 'atrim=start=5880.000000,asetpts=PTS-5880.000000/TB'];
+    }
+
+    /** Chapter 2 starts at 12 s and chapter 3 at 120 s; a segment lasts 6 s. */
+    #[DataProvider('dvdStarts')]
+    public function testADvdSeekMovesTheStartOfTheEnteredChapterToZero(int $segment, int $chapter, string $videoLead, string $audioLead): void
+    {
+        $source = VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 2), [0.0, 12.0, 120.0]);
+        $arguments = $this->encoder()->buildStreamArgs($source, QualityTier::p360(), '', '/output', $segment);
+        $clause = self::dvdClause(2, $chapter, self::DVD_FOLDER);
+
+        self::assertSame([$clause, $clause], self::openings($arguments, $clause));
+        self::assertNotContains('-ss', $arguments);
+        self::assertSame([$videoLead], self::values($arguments, '-vf'));
+        self::assertStringStartsWith($audioLead . ',aresample=first_pts=0', self::values($arguments, '-af')[0]);
+    }
+
+    public function testADvdTitleFromItsStartOpensWithoutAnEntryChapterOrLead(): void
+    {
+        $arguments = $this->encoder()->buildStreamArgs(self::chapteredTitle(), QualityTier::p360(), 'scale=640:360:flags=fast_bilinear', '/output', 0);
+        $clause = self::dvdClause(1, 1, self::DVD_IMAGE);
+
+        self::assertSame([$clause, $clause], self::openings($arguments, $clause));
+        self::assertNotContains('-itsoffset', $arguments);
+        self::assertNotContains('-ss', $arguments);
+        self::assertSame(['scale=640:360:flags=fast_bilinear'], self::values($arguments, '-vf'));
+        self::assertStringStartsWith('aresample=first_pts=0', self::values($arguments, '-af')[0]);
+    }
+
+    /**
+     * A delayed track reads audio from before the video start, and an advanced one from after it.
+     * The audio input enters the chapter that holds its own start, and audio read from before the
+     * title start is moved later, leaving the leading silence to the resampler.
+     *
+     * @return iterable<string, array{int, int, int, string}>
+     */
+    public static function dvdAudioCorrections(): iterable
+    {
+        yield 'delayed at a seek' => [3, 8000, 1, 'atrim=start=10.000000,asetpts=PTS-10.000000/TB'];
+        yield 'advanced at a seek' => [1, -8000, 2, 'atrim=start=2.000000,asetpts=PTS-2.000000/TB'];
+        yield 'advanced from the title start' => [0, -5000, 1, 'atrim=start=5.000000,asetpts=PTS-5.000000/TB'];
+        yield 'delayed past the title start' => [1, 8000, 1, 'asetpts=PTS+2.000000/TB'];
+    }
+
+    #[DataProvider('dvdAudioCorrections')]
+    public function testADvdAudioCorrectionEntersTheAudioInputAtItsOwnChapter(int $segment, int $audioOffsetMs, int $chapter, string $lead): void
+    {
+        $source = VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 2), [0.0, 12.0, 120.0]);
+        $arguments = $this->encoder()->buildStreamArgs($source, QualityTier::p360(), '', '/output', $segment, audioOffsetMs: $audioOffsetMs);
+        $clause = self::dvdClause(2, $chapter, self::DVD_FOLDER);
+
+        self::assertSame($clause, self::openings($arguments, $clause)[1]);
+        self::assertNotContains('-ss', $arguments);
+        self::assertNotContains('-itsoffset', $arguments);
+        self::assertStringStartsWith($lead . ',aresample=first_pts=0', self::values($arguments, '-af')[0]);
+    }
+
+    public function testOnlyADvdTitleEntersAtAChapter(): void
+    {
+        $title = self::chapteredTitle();
+
+        self::assertSame([1, 0.0], $title->entryChapterAt(0.0));
+        self::assertSame([16, 3650.15], $title->entryChapterAt(3820.499999));
+        self::assertSame([17, 3820.5], $title->entryChapterAt(3820.5));
+        self::assertSame([1, 0.0], VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 1))->entryChapterAt(500.0));
+        $starts = array_map(static fn(int $index): float => $index * 10.0, range(0, 117));
+        self::assertSame([99, 980.0], VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 1), $starts)->entryChapterAt(1150.0), 'The demuxer enters at most chapter 99.');
+        self::assertSame($title->chapterStarts, $title->at('/source')->chapterStarts);
+        self::assertSame([], VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800), [0.0, 60.0])->chapterStarts);
+
+        foreach ([
+            static fn(): array => FFmpegArguments::videoSourceClause(VideoSourceInput::file(self::FILE), 2),
+            static fn(): array => FFmpegArguments::videoSourceClause(VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800)), 2),
+            static fn(): array => FFmpegArguments::videoSourceClause($title, 0),
+            static fn(): VideoSourceInput => VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 1), [0.0, 60.0, 30.0]),
+            static fn(): VideoSourceInput => VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 1), [1.0, 60.0]),
+            static fn(): VideoSourceInput => VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 1), [0.0, INF]),
+        ] as $invalid) {
+            try {
+                $invalid();
+                self::fail('An invalid chapter entry was accepted.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+    }
+
+    public function testTheCatalogSourceCarriesTheChapterStartsOfADvdTitleOnly(): void
+    {
+        $metadata = static fn(?DiscTitle $title): VideoSourceMetadata => new VideoSourceMetadata(
+            new Uuid(),
+            '123456789012345678901',
+            self::DVD_FOLDER,
+            'VIDEO_TS',
+            0,
+            'application/octet-stream',
+            str_repeat('d', 64),
+            'dvdvideo',
+            'mpeg2video',
+            0,
+            [],
+            720,
+            480,
+            29.97,
+            600.0,
+            discTitle: $title,
+            chapterStarts: [0.0, 120.5],
+            entryPoints: self::ENTRY_POINTS,
+        );
+        $dvd = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Dvd, 1)));
+        $bluray = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800)));
+
+        self::assertSame([0.0, 120.5], $dvd->chapterStarts);
+        self::assertSame(self::ENTRY_POINTS, $dvd->entryPoints);
+        self::assertSame([[], []], [$bluray->chapterStarts, $bluray->entryPoints]);
+    }
+
+    /**
+     * The title's first keyframe plays 0.1 s after its start, so a title entered at its start is moved
+     * later by that much; a later entry point names the time search that lands on it.
+     *
+     * @return iterable<string, array{int, int, list<string>, list<string>, int, string, string}>
+     */
+    public static function dvdEntryPoints(): iterable
+    {
+        yield 'from the title start' => [0, 0, [], [], 1, 'setpts=PTS+0.100000/TB', 'asetpts=PTS+0.100000/TB'];
+        yield 'inside the first entry' => [1, 0, [], [], 1, 'trim=start=5.900000,setpts=PTS-5.900000/TB', 'atrim=start=5.900000,asetpts=PTS-5.900000/TB'];
+        yield 'past an entry point' => [10, 0, ['-ss', '30.000000'], ['-ss', '30.000000'], 1, 'trim=start=28.500000,setpts=PTS-28.500000/TB', 'atrim=start=28.500000,asetpts=PTS-28.500000/TB'];
+        yield 'audio from an earlier entry point' => [11, 8000, ['-ss', '60.000000'], ['-ss', '30.000000'], 1, 'trim=start=3.750000,setpts=PTS-3.750000/TB', 'atrim=start=26.500000,asetpts=PTS-26.500000/TB'];
+        yield 'in a chapter the entry points do not cover' => [100, 0, [], [], 3, 'trim=start=0.000000', 'atrim=start=0.000000'];
+    }
+
+    /**
+     * Chapter 2 starts at 250 s and chapter 3 at 600 s; a segment lasts 6 s.
+     *
+     * @param list<string> $videoSeek
+     * @param list<string> $audioSeek
+     */
+    #[DataProvider('dvdEntryPoints')]
+    public function testADvdSeekEntersAtTheEntryPointBeforeTheStart(
+        int $segment,
+        int $audioOffsetMs,
+        array $videoSeek,
+        array $audioSeek,
+        int $chapter,
+        string $videoLead,
+        string $audioLead,
+    ): void {
+        $arguments = $this->encoder()->buildStreamArgs(self::entryPointTitle(), QualityTier::p360(), '', '/output', $segment, audioOffsetMs: $audioOffsetMs);
+        $video = [...$videoSeek, ...self::dvdClause(2, $chapter, self::DVD_FOLDER)];
+        $audio = [...$audioSeek, ...self::dvdClause(2, $chapter, self::DVD_FOLDER)];
+
+        self::assertSame($video, self::openings($arguments, $video)[0]);
+        self::assertSame($audio, self::openings($arguments, $audio)[1]);
+        self::assertNotContains('-itsoffset', $arguments);
+        self::assertSame([$videoLead], self::values($arguments, '-vf'));
+        self::assertStringStartsWith($audioLead . ',aresample=first_pts=0', self::values($arguments, '-af')[0]);
+    }
+
+    public function testEntryPointsAreEnteredInOrderAndMustAscend(): void
+    {
+        $title = self::entryPointTitle();
+
+        self::assertSame([1, null, 0.1], $title->entryAt(0.0));
+        self::assertSame([1, 30.0, 31.5], $title->entryAt(61.0));
+        self::assertSame([2, null, 250.0], $title->entryAt(250.0));
+
+        foreach ([
+            [['search' => 0.0, 'start' => 0.1], ['search' => 0.0, 'start' => 0.2]],
+            [['search' => 0.0, 'start' => 0.1], ['search' => 1.0, 'start' => 0.1]],
+            [['search' => -1.0, 'start' => 0.1]],
+            [['search' => 0.0, 'start' => NAN]],
+        ] as $points) {
+            try {
+                VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 2), [], $points);
+                self::fail('Entry points out of order were accepted.');
+            } catch (InvalidArgumentException) {
+            }
+        }
     }
 
     public function testAStreamCopyRefusesADiscTitle(): void
@@ -223,6 +455,43 @@ final class VideoSourceInputTest extends TestCase
 
         self::assertSame($scale, array_last($chain), 'The scaler is given the tier size and derives the output SAR itself.');
         self::assertSame([], array_values($overrides));
+    }
+
+    /** Seventeen chapters: the first fifteen 200 s apart, then two that do not fall on a segment boundary. */
+    private static function chapteredTitle(): VideoSourceInput
+    {
+        $starts = array_map(static fn(int $index): float => $index * 200.0, range(0, 14));
+
+        return VideoSourceInput::disc(self::DVD_IMAGE, new DiscTitle(DiscFormat::Dvd, 1), [...$starts, 3650.15, 3820.5]);
+    }
+
+    private static function entryPointTitle(): VideoSourceInput
+    {
+        return VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 2), [0.0, 250.0, 600.0], self::ENTRY_POINTS);
+    }
+
+    /** @return list<string> */
+    private static function dvdClause(int $title, int $chapter, string $path): array
+    {
+        return ['-format_whitelist', 'dvdvideo,mpeg', '-protocol_whitelist', 'file', '-f', 'dvdvideo', '-title', (string) $title,
+            ...($chapter > 1 ? ['-chapter_start', (string) $chapter] : []), '-i', $path];
+    }
+
+    /**
+     * Each `-i` with its path and the arguments before it, as many as the expected clause holds.
+     *
+     * @param list<string> $arguments
+     * @param list<string> $clause
+     * @return list<list<string>>
+     */
+    private static function openings(array $arguments, array $clause): array
+    {
+        $length = count($clause);
+
+        return array_map(
+            static fn(int $index): array => array_slice($arguments, $index - $length + 2, $length),
+            array_keys($arguments, '-i', true),
+        );
     }
 
     /**

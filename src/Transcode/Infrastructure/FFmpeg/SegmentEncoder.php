@@ -178,22 +178,38 @@ final class SegmentEncoder
         if ($sourceTimestampOrigin !== null && (!is_finite($sourceTimestampOrigin) || $sourceTimestampOrigin < 0.0)) {
             throw new \InvalidArgumentException('Invalid source timestamp origin.');
         }
+        $dvd = $source->isDvdTitle();
+        if ($dvd && $sourceTimestampOrigin !== null) {
+            throw new \InvalidArgumentException('A DVD title timeline starts at zero.');
+        }
         if (!is_finite($sourceDuration) || $sourceDuration < 0.0) {
             throw new \InvalidArgumentException('Invalid source duration.');
         }
         $sparse = is_finite($sourceFrameRate) && $sourceFrameRate > 0.0 && $sourceFrameRate < 1.0;
         $seeking = $startSegment !== null && $startSegment > 0;
+        $sourceStart = $seeking ? $startSegment * self::SEGMENT_DURATION : 0.0;
+        // Seek the audio source before applying its source-clock correction.
+        // Positive correction retains the preceding content at a video seek;
+        // only a source-start clamp introduces leading silence.
+        $audioOffset = $audioOffsetMs / 1000;
+        $audioStart = max(0.0, $sourceStart - $audioOffset - ($sparse && $seeking ? 1 / $sourceFrameRate : 0.0));
         if ($sparse) {
             $videoFilters = ($videoFilters === '' ? '' : $videoFilters . ',') . 'fps=1:start_time=0:round=up';
             if ($seeking && $hasAudio) {
                 $audioFilters = 'atrim=start=0' . ($audioFilters === '' ? '' : ',' . $audioFilters);
             }
         }
+        $videoInput = $audioInput = null;
+        if ($dvd) {
+            [$videoInput, $lead] = self::dvdTitleOpening($source, $sourceStart, 0.0, 'trim', 'setpts');
+            $videoFilters = implode(',', array_filter([$lead, $videoFilters], static fn(string $filter): bool => $filter !== ''));
+            [$audioInput, $lead] = self::dvdTitleOpening($source, $audioStart, $audioStart - $sourceStart + $audioOffset, 'atrim', 'asetpts');
+            $audioFilters = implode(',', array_filter([$lead, $audioFilters], static fn(string $filter): bool => $filter !== ''));
+        }
         // Pad and trim audio to the selected video's end. FFmpeg 7's -shortest
         // holds up to ten seconds of frames before publication and drops the
         // final audio frame that crosses the video end; it remains only for
         // callers that cannot name that end.
-        $sourceStart = $seeking ? $startSegment * self::SEGMENT_DURATION : 0.0;
         $audioEnd = $sourceDuration > $sourceStart ? $sourceDuration - $sourceStart : null;
         if ($hasAudio) {
             $audioFilters = ($audioFilters === '' ? '' : $audioFilters . ',') . 'aresample=first_pts=0,apad=packet_size=1024'
@@ -230,7 +246,8 @@ final class SegmentEncoder
 
         array_push($args, ...FFmpegArguments::input($this->encoderProfile));
 
-        $seekInput = $seeking && !($sourceTimestampOrigin !== null && $sparse && $sourceStart < 1 / $sourceFrameRate);
+        // A DVD title is entered where its timeline is known exactly; its filters place the start.
+        $seekInput = !$dvd && $seeking && !($sourceTimestampOrigin !== null && $sparse && $sourceStart < 1 / $sourceFrameRate);
         if ($sourceTimestampOrigin !== null) {
             array_push(
                 $args,
@@ -252,17 +269,12 @@ final class SegmentEncoder
             }
         }
 
-        array_push($args, ...FFmpegArguments::videoSourceClause($source));
+        array_push($args, ...($videoInput ?? FFmpegArguments::videoSourceClause($source)));
 
         // Independent audio EOF lets silence publish before video ends. Sparse
         // video cues can follow newer audio packets, so retain one frame interval
         // of audio preroll without changing the generation's clock.
         if ($hasAudio) {
-            // Seek the audio source before applying its source-clock correction.
-            // Positive correction retains the preceding content at a video seek;
-            // only a source-start clamp introduces leading silence.
-            $audioOffset = $audioOffsetMs / 1000;
-            $audioStart = max(0.0, $sourceStart - $audioOffset - ($sparse && $seeking ? 1 / $sourceFrameRate : 0.0));
             array_push($args, '-threads', '2', '-vn', '-sn', '-dn');
             if ($sourceTimestampOrigin !== null) {
                 array_push(
@@ -275,10 +287,10 @@ final class SegmentEncoder
                         -($sourceTimestampOrigin + $sourceStart) + $audioOffset,
                     ),
                 );
-            } elseif ($audioStart - $sourceStart + $audioOffset !== 0.0) {
+            } elseif (!$dvd && $audioStart - $sourceStart + $audioOffset !== 0.0) {
                 array_push($args, '-itsoffset', sprintf('%.6f', $audioStart - $sourceStart + $audioOffset));
             }
-            if ($audioStart > 0.0) {
+            if (!$dvd && $audioStart > 0.0) {
                 array_push($args, '-ss', sprintf('%.6f', ($sourceTimestampOrigin ?? 0.0) + $audioStart));
                 if ($sparse) {
                     $args[] = '-noaccurate_seek';
@@ -289,7 +301,7 @@ final class SegmentEncoder
             if ($aacImplementation !== null && $sourceAudioCodec === 'aac') {
                 array_push($args, sprintf('-c:a:%d', $audioStreamIndex), $aacImplementation->decoderName());
             }
-            array_push($args, ...FFmpegArguments::videoSourceClause($source));
+            array_push($args, ...($audioInput ?? FFmpegArguments::videoSourceClause($source)));
         }
 
         if ($subtitleBurnIn?->bitmap) {
@@ -459,6 +471,36 @@ final class SegmentEncoder
             codec: $tier->codec,
             rfc6381Codec: $tier->rfc6381Codec,
         );
+    }
+
+    /**
+     * Opens a DVD title where it can be entered exactly before a source position, and returns that
+     * input with the filters that drop what precedes the position and move the position to `$shift`
+     * on the output timeline.
+     *
+     * The dvdvideo demuxer stamps the first keyframe it reads after a time search with the requested
+     * time. libdvdnav interpolates the VOBU from the cell's block range, so a search lands exactly only
+     * at the entry points the disc reader lists; a chapter entry starts the timeline at zero on the
+     * chapter's first keyframe. The filters shift the timestamps because FFmpeg treats a negative
+     * input offset on a demuxer with timestamp discontinuities as an inter-stream discontinuity and
+     * removes it.
+     *
+     * @param 'trim'|'atrim' $trim
+     * @param 'setpts'|'asetpts' $setpts
+     * @return array{list<string>, string} the input options and clause, and the filters that lead its chain
+     */
+    private static function dvdTitleOpening(VideoSourceInput $source, float $position, float $shift, string $trim, string $setpts): array
+    {
+        [$chapter, $search, $entryStart] = $source->entryAt($position);
+        $lead = $position - $entryStart;
+        $filters = $position > 0.0 && $lead >= 0.0 ? [sprintf('%s=start=%.6f', $trim, $lead)] : [];
+        $delta = round($shift - $lead, 6);
+        if ($delta !== 0.0) {
+            $filters[] = sprintf('%s=PTS%+.6f/TB', $setpts, $delta);
+        }
+        $seek = $search === null ? [] : ['-ss', sprintf('%.6f', $search)];
+
+        return [[...$seek, ...FFmpegArguments::videoSourceClause($source, $chapter)], implode(',', $filters)];
     }
 
     private static function filterPath(string $path): string

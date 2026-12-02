@@ -230,6 +230,8 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame('application/octet-stream', $source->mimeType);
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/D', $source->hash);
         self::assertSame(600.0, $source->duration);
+        self::assertSame([0.0, 120.5], $source->chapterStarts);
+        self::assertSame([['search' => 0.0, 'start' => 0.1], ['search' => 118.0, 'start' => 120.5]], $source->entryPoints);
         self::assertSame(0, $source->videoStreamIndex);
         self::assertNull($this->service(VideoPortInterface::class)->getSourceMetadata(
             $this->publicId($videos['dvd:title:1']),
@@ -244,6 +246,26 @@ final class DiscTitleBindingTest extends TestCase
             ['start' => 120.5, 'end' => 600.0, 'title' => ''],
         ], $information['chapters']);
         self::assertSame([], $information['subtitleTracks']);
+    }
+
+    /** FFmpeg's DVD demuxer refuses a title whose cells all last under a second as padding. */
+    public function testASubSecondDvdTitleIsBoundAsUnplayableWithoutAProbe(): void
+    {
+        $metadata = $this->metadata();
+        $metadata['titles'][] = ['key' => 'dvd:title:4', 'number' => 4, 'duration' => 0.5, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 0.5]]];
+        $backup = $this->observe($metadata);
+
+        $this->ingest($backup);
+        $this->ingest($backup);
+        $videos = $this->boundVideos($backup);
+
+        self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3', 'dvd:title:4'], array_keys($videos));
+        self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3'], $this->probed->getArrayCopy());
+        self::assertSame('[]', $this->connection()->fetchOne('SELECT probe FROM videos WHERE id = ?', [$videos['dvd:title:4']]));
+        self::assertSame(
+            ['dvd:title:1' => true, 'dvd:title:2' => true, 'dvd:title:3' => true, 'dvd:title:4' => false],
+            $this->availability($videos, LibraryReadScope::restricted([$this->library])),
+        );
     }
 
     public function testTheLookupResolvesBothDirectionsOnlyForAPlayableTitle(): void
@@ -442,6 +464,7 @@ final class DiscTitleBindingTest extends TestCase
                     'number' => 1,
                     'duration' => 600.0,
                     'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 120.5], ['number' => 2, 'start' => 120.5, 'end' => 600.0]],
+                    'entryPoints' => [['search' => 0.0, 'start' => 0.1], ['search' => 118.0, 'start' => 120.5]],
                 ],
                 ['key' => 'dvd:title:2', 'number' => 2, 'duration' => 6000.0, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 6000.0]]],
                 ['key' => 'dvd:title:3', 'number' => 3, 'duration' => 6000.0, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 6000.0]]],

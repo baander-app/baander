@@ -32,7 +32,8 @@ use Throwable;
  * titles stay bound for authored menus without becoming versions or extras. Titles are probed
  * outside the write transaction, and only when their binding is new, was probed for another
  * revision of the disc, or has no usable probe; a title whose probe fails is bound with an empty
- * probe and is not playable.
+ * probe and is not playable. A DVD title shorter than a second holds only cells under a second,
+ * which FFmpeg's DVD demuxer refuses as padding, so it is bound the same way without a probe.
  *
  * @phpstan-import-type DiscMetadata from DiscBackupObserved
  * @phpstan-import-type DiscTitleMetadata from DiscBackupObserved
@@ -233,13 +234,15 @@ final readonly class MovieDiscIngest
     private function probeOutdatedTitles(DiscBackupObserved $backup, ResolvedDiscBackup $paths, string $revision): array
     {
         $bindings = $this->bindings->findByBackup($backup->backupId);
+        $metadata = self::metadata($backup);
         $probes = [];
-        foreach (self::metadata($backup)['titles'] as $title) {
+        foreach ($metadata['titles'] as $title) {
             $binding = $bindings[$title['key']] ?? null;
-            if ($binding !== null && $binding->sourceRevision === $revision && $this->isPlayable($binding->videoId)) {
+            $padding = $metadata['format'] === 'dvd' && $title['duration'] < 1.0;
+            if ($binding !== null && $binding->sourceRevision === $revision && ($padding || $this->isPlayable($binding->videoId))) {
                 continue;
             }
-            $probes[$title['key']] = $this->probeTitle($backup, $paths, $title);
+            $probes[$title['key']] = $padding ? [] : $this->probeTitle($backup, $paths, $title);
         }
 
         return $probes;

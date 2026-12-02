@@ -20,6 +20,11 @@ final readonly class VideoSourceMetadata
      * @param DiscTitle|null $discTitle the selected title of a disc backup; `filePath` is then the path FFmpeg
      *                                  opens, confined to the library: the ISO image, the `VIDEO_TS` folder
      *                                  of a DVD folder, or the folder that holds a Blu-ray `BDMV`
+     * @param list<float> $chapterStarts a disc title's chapter starts in seconds on its timeline, chapter N at
+     *                                   index N-1, as the disc's title table states them; empty for a file
+     * @param list<array{search: float, start: float}> $entryPoints the times a DVD time search reaches exactly
+     *                                   in the title, each with where the keyframe it lands on plays; empty when
+     *                                   the disc reader listed none
      */
     public function __construct(
         public Uuid $videoId,
@@ -48,6 +53,8 @@ final readonly class VideoSourceMetadata
         public ?Uuid $libraryId = null,
         public ?string $indexedPath = null,
         public ?DiscTitle $discTitle = null,
+        public array $chapterStarts = [],
+        public array $entryPoints = [],
     ) {
     }
 }

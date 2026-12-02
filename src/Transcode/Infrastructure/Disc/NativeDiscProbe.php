@@ -12,6 +12,7 @@ use UnexpectedValueException;
 /**
  * @phpstan-import-type DiscProbeMetadata from DiscProbePortInterface
  * @phpstan-import-type DiscChapter from DiscProbePortInterface
+ * @phpstan-import-type DiscEntryPoint from DiscProbePortInterface
  */
 final class NativeDiscProbe implements DiscProbePortInterface
 {
@@ -64,12 +65,16 @@ final class NativeDiscProbe implements DiscProbePortInterface
             }
             $seen[$key] = true;
             $duration = self::seconds($title['duration'] ?? null);
-            $result[] = [
+            $entry = [
                 'key' => $key,
                 'number' => $number,
                 'duration' => $duration,
                 'chapters' => self::readChapters($title['chapters'] ?? null, $duration),
             ];
+            if ($format === 'dvd' && array_key_exists('entryPoints', $title)) {
+                $entry['entryPoints'] = self::readEntryPoints($title['entryPoints'], $duration);
+            }
+            $result[] = $entry;
         }
 
         return ['format' => $format, 'titles' => $result];
@@ -95,6 +100,33 @@ final class NativeDiscProbe implements DiscProbePortInterface
             }
             $result[] = ['number' => $number, 'start' => $start, 'end' => $end];
             $previousEnd = $end;
+        }
+
+        return $result;
+    }
+
+    /**
+     * The times a DVD time search reaches exactly, each with where the keyframe it lands on plays.
+     *
+     * @return list<DiscEntryPoint>
+     */
+    private static function readEntryPoints(mixed $entryPoints, float $duration): array
+    {
+        if (!is_array($entryPoints) || !array_is_list($entryPoints)) {
+            throw new UnexpectedValueException('Disc metadata has an invalid entry point table.');
+        }
+        $result = [];
+        foreach ($entryPoints as $entryPoint) {
+            if (!is_array($entryPoint)) {
+                throw new UnexpectedValueException('Disc metadata has an invalid entry point.');
+            }
+            $search = self::seconds($entryPoint['search'] ?? null);
+            $start = self::seconds($entryPoint['start'] ?? null);
+            $previous = array_last($result);
+            if ($start > $duration || ($previous !== null && ($search <= $previous['search'] || $start <= $previous['start']))) {
+                throw new UnexpectedValueException('Disc metadata has an invalid entry point timeline.');
+            }
+            $result[] = ['search' => $search, 'start' => $start];
         }
 
         return $result;

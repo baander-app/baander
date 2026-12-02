@@ -6,7 +6,8 @@ namespace App\Transcode\Application\Port;
 
 /**
  * @phpstan-type DiscChapter array{number: int, start: float, end: float}
- * @phpstan-type DiscTitle array{key: string, number: int, duration: float, chapters: list<DiscChapter>}
+ * @phpstan-type DiscEntryPoint array{search: float, start: float}
+ * @phpstan-type DiscTitle array{key: string, number: int, duration: float, chapters: list<DiscChapter>, entryPoints?: list<DiscEntryPoint>}
  * @phpstan-type DiscProbeMetadata array{format: 'dvd'|'bluray', titles: list<DiscTitle>}
  */
 interface DiscProbePortInterface

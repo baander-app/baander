@@ -15,7 +15,8 @@ use InvalidArgumentException;
  * asynchronously and reads the current observation again before acting on it.
  *
  * @phpstan-type DiscChapterMetadata array{number: int, start: float, end: float}
- * @phpstan-type DiscTitleMetadata array{key: string, number: int, duration: float, chapters: list<DiscChapterMetadata>}
+ * @phpstan-type DiscEntryPointMetadata array{search: float, start: float}
+ * @phpstan-type DiscTitleMetadata array{key: string, number: int, duration: float, chapters: list<DiscChapterMetadata>, entryPoints?: list<DiscEntryPointMetadata>}
  * @phpstan-type DiscMetadata array{format: 'dvd'|'bluray', titles: list<DiscTitleMetadata>}
  */
 final readonly class DiscBackupObserved

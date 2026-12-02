@@ -2,6 +2,7 @@
 
 #include <dvdread/dvd_reader.h>
 #include <dvdread/ifo_read.h>
+#include <dvdread/nav_read.h>
 #include <libbluray/bluray.h>
 
 #include <inttypes.h>
@@ -17,18 +18,32 @@
 
 #define MAX_TITLES 100000U
 #define MAX_CHAPTERS 65535U
+#define MAX_ENTRY_POINTS 65535U
 #define CLOCK_RATE 90000U
+/* Nominal time between entry points inside one cell. */
+#define ENTRY_POINT_STEP (30U * CLOCK_RATE)
+/* Blocks after a NAV pack searched for the VOBU's first video picture. */
+#define VOBU_SCAN_BLOCKS 8U
+#define PTS_MODULO (UINT64_C(1) << 33)
 
 typedef struct {
     uint64_t start;
     uint64_t end;
 } Chapter;
 
+/* A time a DVD time search can name, and where the keyframe it lands on plays in the title. */
+typedef struct {
+    uint64_t search;
+    uint64_t start;
+} EntryPoint;
+
 typedef struct {
     uint32_t number;
     uint64_t duration;
     uint32_t chapter_count;
     Chapter *chapters;
+    uint32_t entry_count;
+    EntryPoint *entries;
 } Title;
 
 typedef struct {
@@ -47,6 +62,7 @@ static void clear_disc(Disc *disc)
 {
     for (uint32_t i = 0; i < disc->title_count; i++) {
         free(disc->titles[i].chapters);
+        free(disc->titles[i].entries);
     }
     free(disc->titles);
 }
@@ -95,9 +111,215 @@ static int dvd_time(const dvd_time_t *time, uint64_t *ticks)
         || (frames && rate != 0x40 && rate != 0xc0) || (rate == 0x40 && frames >= 25)) {
         return fail("DVD cell has an invalid playback time");
     }
-    *ticks = ((uint64_t)hours * 3600 + minutes * 60U + seconds) * CLOCK_RATE;
-    *ticks += frames * (rate == 0x40 ? 3600U : 3003U);
+    uint64_t whole = (uint64_t)hours * 3600 + minutes * 60U + seconds;
+    /* An NTSC time code counts 30 frames to the second, and each frame lasts 1001/30000 s. */
+    *ticks = rate == 0xc0 ? (whole * 30U + frames) * 3003U : whole * CLOCK_RATE + frames * 3600U;
     return 1;
+}
+
+/* The cell length libdvdnav's time search counts, digit for digit as dvdnav_convert_time() reads
+ * the time code: whole seconds at the clock rate and frames at 3000 ticks under a 30 fps time
+ * code, 3600 otherwise. */
+static uint64_t dvd_search_time(const dvd_time_t *time)
+{
+    uint64_t seconds = ((time->hour >> 4) * 10U + (time->hour & 15U)) * 3600U
+        + ((time->minute >> 4) * 10U + (time->minute & 15U)) * 60U + (time->second >> 4) * 10U + (time->second & 15U);
+    uint64_t frames = ((time->frame_u & 0x30U) >> 4) * 10U + (time->frame_u & 15U);
+    return seconds * CLOCK_RATE + frames * ((time->frame_u & 0x80) ? 3000U : 3600U);
+}
+
+/* FFmpeg's DVD demuxer skips a cell shorter than a whole second as padding when it starts reading. */
+static int dvd_cell_is_padding(const dvd_time_t *time)
+{
+    return !time->hour && !time->minute && !time->second;
+}
+
+/* The offset into a cell that a time search names so that libdvdnav's interpolation, which floors
+ * offset * sectors / length, picks exactly `sector` blocks into the cell. The smallest such offset
+ * exists while the cell has no more blocks than ticks. */
+static int dvd_search_offset(uint64_t sector, uint64_t sectors, uint64_t length, uint64_t *offset)
+{
+    if (!sectors || !length || sector >= sectors) {
+        return 0;
+    }
+    *offset = (sector * length + sectors - 1) / sectors;
+    return *offset * sectors / length == sector;
+}
+
+/* The difference of two 33-bit presentation timestamps across a wrap. */
+static int64_t pts_delta(uint64_t later, uint64_t earlier)
+{
+    uint64_t delta = (later - earlier) & (PTS_MODULO - 1);
+    return delta >= PTS_MODULO / 2 ? (int64_t)delta - (int64_t)PTS_MODULO : (int64_t)delta;
+}
+
+/* The PTS of the first video picture that starts in a program stream pack. */
+static int pack_video_pts(const unsigned char *block, uint64_t *pts)
+{
+    if (block[0] || block[1] || block[2] != 1 || block[3] != 0xba || (block[4] & 0xc0) != 0x40) {
+        return 0;
+    }
+    size_t at = 14U + (block[13] & 7U);
+    while (at + 14 <= DVD_VIDEO_LB_LEN && !block[at] && !block[at + 1] && block[at + 2] == 1) {
+        unsigned id = block[at + 3];
+        size_t length = ((size_t)block[at + 4] << 8) | block[at + 5];
+        if (id == 0xe0 && (block[at + 7] & 0x80)) {
+            const unsigned char *field = block + at + 9;
+            *pts = ((uint64_t)(field[0] & 0x0e) << 29) | ((uint64_t)field[1] << 22)
+                | ((uint64_t)(field[2] & 0xfe) << 14) | ((uint64_t)field[3] << 7) | (field[4] >> 1);
+            return 1;
+        }
+        at += 6 + length;
+    }
+    return 0;
+}
+
+/* A VOBU's start presentation time from its NAV pack, and the PTS of its first video picture, the
+ * keyframe FFmpeg's DVD demuxer starts on after a time search. */
+/* A NAV pack: a pack whose PCI packet sits after the system header. */
+static int is_nav_pack(const unsigned char *block)
+{
+    return !block[0] && !block[1] && block[2] == 1 && block[3] == 0xba
+        && !block[38] && !block[39] && block[40] == 1 && block[41] == 0xbf && !block[44];
+}
+
+static int vobu_times(dvd_file_t *file, uint32_t sector, uint32_t *vobu_start, uint64_t *keyframe)
+{
+    unsigned char block[DVD_VIDEO_LB_LEN];
+    if (DVDReadBlocks(file, (int)sector, 1, block) != 1 || !is_nav_pack(block)) {
+        return 0;
+    }
+    pci_t pci;
+    navRead_PCI(&pci, block + 45);
+    *vobu_start = pci.pci_gi.vobu_s_ptm;
+    for (uint32_t i = 1; i <= VOBU_SCAN_BLOCKS; i++) {
+        /* A VOBU without video ends at the next NAV pack. */
+        if (DVDReadBlocks(file, (int)(sector + i), 1, block) != 1 || is_nav_pack(block)) {
+            return 0;
+        }
+        if (pack_video_pts(block, keyframe)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The last VOBU that starts at or before a block, as the address map lists it. */
+static uint32_t vobu_at(const vobu_admap_t *map, uint32_t entries, uint32_t block)
+{
+    uint32_t low = 0, high = entries;
+    while (low < high) {
+        uint32_t middle = low + (high - low) / 2;
+        if (map->vobu_start_sectors[middle] <= block) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low ? map->vobu_start_sectors[low - 1] : 0;
+}
+
+static int append_entry(Title *title, uint64_t search, uint64_t start)
+{
+    if (title->entry_count) {
+        const EntryPoint *last = &title->entries[title->entry_count - 1];
+        if (search <= last->search || start <= last->start) {
+            return 1;
+        }
+    }
+    if (title->entry_count == MAX_ENTRY_POINTS) {
+        return 0;
+    }
+    if (!(title->entry_count & (title->entry_count - 1))) {
+        size_t capacity = title->entry_count ? (size_t)title->entry_count * 2 : 16;
+        EntryPoint *grown = realloc(title->entries, capacity * sizeof(*grown));
+        if (!grown) {
+            return 0;
+        }
+        title->entries = grown;
+    }
+    title->entries[title->entry_count++] = (EntryPoint){.search = search, .start = start};
+    return 1;
+}
+
+/*
+ * The points a DVD time search reaches exactly, in the program chain the title starts in: each cell
+ * start and a VOBU about every ENTRY_POINT_STEP inside a cell. libdvdnav finds the cell by summing
+ * cell lengths, interpolates a block from the cell's block range, and lands on the VOBU at or before
+ * that block; FFmpeg stamps the first keyframe it then reads with the requested time. A search time
+ * whose interpolation hits a VOBU's first block lands there, and that VOBU's keyframe PTS places it
+ * on the title timeline. A title with angles, one that forbids time play, or one whose chapters
+ * leave and re-enter that program chain gets no entry points; playback then enters at chapters.
+ */
+static void dvd_entry_points(dvd_reader_t *reader, const ifo_handle_t *ifo, const title_info_t *source,
+                             const ttu_t *parts, Title *title)
+{
+    if (!parts->nr_of_ptts || source->nr_of_angles > 1 || source->pb_ty.title_or_time_play
+        || !ifo->vts_vobu_admap || !ifo->vts_vobu_admap->vobu_start_sectors) {
+        return;
+    }
+    uint16_t pgcn = parts->ptt[0].pgcn;
+    const pgc_t *pgc = ifo->vts_pgcit->pgci_srp[pgcn - 1].pgc;
+    if (pgc->prohibited_ops.title_or_time_play) {
+        return;
+    }
+    int left = 0;
+    for (uint32_t i = 1; i < parts->nr_of_ptts; i++) {
+        if (parts->ptt[i].pgcn != pgcn) {
+            left = 1;
+        } else if (left || parts->ptt[i].pgn <= parts->ptt[i - 1].pgn) {
+            return;
+        }
+    }
+    const vobu_admap_t *map = ifo->vts_vobu_admap;
+    uint32_t vobus = (map->last_byte + 1U - VOBU_ADMAP_SIZE) / VOBU_ADMAP_SIZE;
+    dvd_file_t *file = DVDOpenFile(reader, source->title_set_nr, DVD_READ_TITLE_VOBS);
+    if (!file) {
+        return;
+    }
+    unsigned entry_cell = pgc->program_map[parts->ptt[0].pgn - 1];
+    uint64_t search = 0, start = 0;
+    int valid = 1;
+    for (unsigned number = 1; valid && number <= pgc->nr_of_cells; number++) {
+        const cell_playback_t *cell = &pgc->cell_playback[number - 1];
+        if (cell->block_type == BLOCK_TYPE_ANGLE_BLOCK && cell->block_mode != BLOCK_MODE_FIRST_CELL) {
+            continue;
+        }
+        uint64_t length = dvd_search_time(&cell->playback_time);
+        uint64_t duration = 0, keyframe;
+        uint32_t cell_start_ptm, last_vobu = 0;
+        /* The chapters validated every cell from the entry cell on. */
+        int have_cell_start = number >= entry_cell && dvd_time(&cell->playback_time, &duration)
+            && !dvd_cell_is_padding(&cell->playback_time) && cell->last_sector >= cell->first_sector
+            && vobu_times(file, cell->first_sector, &cell_start_ptm, &keyframe);
+        uint64_t sectors = (uint64_t)cell->last_sector - cell->first_sector + 1;
+        /* Interleaved cells share their block range, so only the cell's first VOBU is its own. */
+        uint64_t step = cell->interleaved ? length : ENTRY_POINT_STEP;
+        for (uint64_t offset = 0; have_cell_start && valid && offset < length; offset += step) {
+            uint32_t vobu = vobu_at(map, vobus, (uint32_t)(offset * sectors / length + cell->first_sector));
+            uint64_t landing;
+            uint32_t vobu_start;
+            if (vobu < cell->first_sector || (offset && vobu == last_vobu)
+                || !dvd_search_offset(vobu - cell->first_sector, sectors, length, &landing)
+                || !vobu_times(file, vobu, &vobu_start, &keyframe)) {
+                continue;
+            }
+            last_vobu = vobu;
+            int64_t into = pts_delta(keyframe, cell_start_ptm);
+            if (into < 0 && (uint64_t)-into > start) {
+                continue;
+            }
+            valid = append_entry(title, search + landing, (uint64_t)((int64_t)start + into));
+        }
+        search += length;
+        if (number >= entry_cell) {
+            start += duration;
+        }
+    }
+    DVDCloseFile(file);
+    if (!valid) {
+        title->entry_count = 0;
+    }
 }
 
 static void dvd_log(void *opaque, dvd_logger_level_t level, const char *format, va_list args)
@@ -167,6 +389,7 @@ static int dvd_title(dvd_reader_t *reader, const title_info_t *source, Title *ti
         valid = dvd_chapter(ifo, parts, i, &title->chapters[i]);
         title->duration = title->chapters[i].end;
     }
+    if (valid) dvd_entry_points(reader, ifo, source, parts, title);
     ifoClose(ifo);
     return valid;
 }
@@ -267,7 +490,19 @@ static int emit(const Disc *disc)
             seconds(title->chapters[j].end);
             putchar('}');
         }
-        printf("]}");
+        putchar(']');
+        if (!strcmp(disc->format, "dvd")) {
+            printf(",\"entryPoints\":[");
+            for (uint32_t j = 0; j < title->entry_count; j++) {
+                printf("%s{\"search\":", j ? "," : "");
+                seconds(title->entries[j].search);
+                printf(",\"start\":");
+                seconds(title->entries[j].start);
+                putchar('}');
+            }
+            putchar(']');
+        }
+        putchar('}');
     }
     printf("]}\n");
     return fflush(stdout) == 0 && !ferror(stdout);
