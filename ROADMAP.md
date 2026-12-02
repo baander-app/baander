@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `99c1e9c3c` carries the commits below on top of the
+Master `a3af85f8d` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -51,6 +51,12 @@ separate work.
 | `7e6f85150` | A playback transfer whose state read gets no answer stays pending, is read again after 1 s, and fails after 30 s without an answer. |
 | `ffb7b7dc0` | Session create accepts `source`; signing refuses an unencodable Source with 422; `debug:hw-transcode` shows the measured encode frame. |
 | `99c1e9c3c` | The transcode cache sweep runs daily at 04:30 UTC; the 24 h idle rule also ends finished sessions; VAAPI encodes upload software-decoded frames and keep the sample aspect ratio. |
+| `e236837ca`, `030e32d8c` | The scheduler example creates the messenger sweep job; the cleanup page names the jobs it removes; [learning](docs/solutions/best-practices/a-browser-check-closed-without-leaving-its-page-stays-the-playback-runner.md) on browser checks that close without leaving the page. |
+| `0d86a16d5`, `79f353bd5` | Python-free tooling: nine fixture scripts ported to PHP, and the Blu-ray fixture generator rewritten in Node with its own UDF 2.50 image writer. |
+| `589813b2a` | A hardware encoder qualifies by decoding its own test encode; each accelerator tries HEVC, then H.264; signing refuses a permanently unavailable named tier with 422. |
+| `310a66309` | A start waits once for all its tiers; the web player retries a start that gets no answer for up to 90 s and falls back to Auto when a chosen quality is unavailable. |
+| `e699f2f9f` | libsvtav1 encodes with VBR and `maxsection-pct=150`; Quick Sync uses the look-ahead options FFmpeg 8.1 has; encoder options are checked against the image's FFmpeg. |
+| `a3af85f8d` | The disc menu runtimes keep every cell chunk within 1 MiB. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -89,42 +95,57 @@ that is permanently unavailable; the encoder qualification decodes its own test
 encode; the ten Python files are ported to PHP instead of excepted from
 `PythonBoundaryTest`; the reworded equalizer copy keeps its claims.
 
+Later the same night: the preview refreshed to `99c1e9c3c` played *Kampen* (13.0 s
+to first picture) and Harry Potter twice (21.3 s and 20.6 s) through the confine
+launcher, all passing. GitHub's `Public website` workflow passed on `e236837ca`, its
+first pass since 2026-11-28; every full `CI` run was cancelled by the next push.
+From about 20:47 to 23:05 the owner's persistent instance was down: at load 31–40,
+mostly the lead's parallel workers, the media workers' peer heartbeat went stale
+past its 2 s limit and their lease lapsed, the workers exited with restart policy
+`no`, and the updater then required explicit recovery. The lead checked that no
+migration lay between the last ready revision (`d4263b4ec`) and the target
+(`7c2f7d62d`), ran `make dev-recover`, and the instance became ready again,
+updating to `589813b2a` by 23:11.
+
 Remaining work:
 
-1. **Browser checks.** The preview refresh to `99c1e9c3c` is in progress. Not yet
-   seen in a browser: the Source quality, tiers above 4K, the faster menu, and disc
-   playback through the confine launcher in a real worker image.
-2. **CI on master.** `PythonBoundaryTest` fails until the Python port lands (in
-   progress). The PID 1 drain drill has never passed on GitHub; the web runtime's
-   PostgreSQL alert check failed once locally at load 20. GitHub has not run the
-   repairs yet.
-3. **`hevc_vaapi` on the RX 9070 (Mesa 25.0.7).** Output tagged `hvc1` carries
-   parameter sets in its init segment that differ from the stream's, so it decodes
-   wrongly; a qualification that decodes its own test encode is in progress. DVD
-   closed captions make `hevc_vaapi` run at about 0.15× real time; turning off the
-   A/53 caption SEI would fix the speed but drop captions from HEVC output, which
-   needs the owner.
-4. **Signing under load.** At load 31–40, `/api/stream/sign` took longer than the
-   client's 5 s timeout and Play failed; the cause is being traced. Signing still
-   answers 503 for a named tier that is permanently unavailable; the change to
-   422 is in progress.
-5. **Closed browsers.** A page that closes without a close report stays the
+1. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
+   4K, the faster menu, the signing retry, and the commits after `99c1e9c3c`.
+2. **Worker resilience.** A CPU stall longer than the 2 s heartbeat limit stops a
+   worker deployment for good until someone runs a recovery; this took the
+   persistent instance and the preview down. A fix is in progress.
+3. **Play-to-picture.** A resumed DVD title took about 21 s: an encode from the
+   start before the seek (1.5–2.5 s), a restarted encode from 18 s before the
+   resume point (8.8 s) and a 6 s client buffer (7.4–8.3 s). Work to cut it is in
+   progress. *Kampen* took 9.9 s and 13.0 s.
+4. **CI on master.** GitHub has not completed a `CI` run since the repairs, because
+   each push cancels the previous run; a verdict needs hours without pushes. The
+   PID 1 drain drill has never passed on GitHub, and the web runtime's PostgreSQL
+   alert check failed once locally at load 20. `bluray_fixture_check.py` in
+   `packages/baander-disc-runtime/tests` is Python outside the scanned roots.
+5. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
+   parameter sets that differ from the stream's; qualification now rejects it, so
+   this host encodes `h264_vaapi` and offers no tier above 4K. DVD closed captions
+   make `hevc_vaapi` run at about 0.15× real time; turning off the A/53 caption SEI
+   would drop captions from HEVC output and needs the owner. Software encoders
+   still qualify without a round trip, `FFmpegAdapter::encodeSegment` and the
+   `debug:hw-transcode` sample commands still pass `-maxrate` to libsvtav1, and the
+   declared AV1 codec string is always level 3.1; a fix is in progress. Quick Sync
+   and NVENC have not run on real hardware.
+6. **Closed browsers.** A page that closes without a close report stays the
    session's runner for up to 30 s, and a Play from another tab in that window
    fails after 20 s.
-6. **Blu-ray.** No real Blu-ray disc has run. Blu-ray direct stream is unchanged
-   from the evening list.
-7. **Confinement limits.** A hard link inside a backup to another file on the
+7. **Blu-ray.** No real Blu-ray disc has run. Blu-ray direct stream is unchanged
+   from the evening list. The VLC HDMV browser comparison passes about half its
+   runs, and less often since its probe moved to PHP.
+8. **Confinement limits.** A hard link inside a backup to another file on the
    same filesystem stays readable, and `/proc/<pid>/cmdline` of other processes
    is readable inside the domain.
-8. **Menu startup.** The first picture still waits for one whole encode (1.5–2.4 s
+9. **Menu startup.** The first picture still waits for one whole encode (1.5–2.4 s
    on Disc 1); since the reorder, an intro is ready later; BD-J startup was not
    measured.
-9. **Coverage.** The worker job test has no real-runtime case, and the scratch cap
-   ran only against the fake runtime.
-10. **Docs.** `app-transcode-job-cleanup.md` says cleanup removes every job without
-    a session, but it selects only pending and in-progress jobs; the example in
-    `app-scheduler-create.md` creates a console sweep job, which the sweep page
-    advises against.
+10. **Coverage.** The worker job test has no real-runtime case, and the scratch cap
+    ran only against the fake runtime.
 11. **Commit claims guard.** It judges a check by its latest run and cannot tell a
     stale run or a different artifact.
 
