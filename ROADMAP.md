@@ -6,6 +6,9 @@ Choose work from the [retained plans](docs/plans/) and the open items below.
 The [disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-evening)
 records the review fixes, the Source quality, disc extras and the remaining disc
 work.
+The [disc security review](#disc-security-review-december-2026) of 2026-12-02 records
+three reviewers' findings on `d97f1e6bb`, their proposed fixes and the owner's open
+decisions; no fix has been made in response to it.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -120,7 +123,9 @@ Open after this checkpoint:
    missing, 25 of them in code the menu runtime reaches; the lead has not
    verified the report. Debian has patched none. A newer libbluray is also the
    precondition for any Java version after 21: the JDK removed the Security
-   Manager call libbluray's start-up needs from Java 24 on.
+   Manager call libbluray's start-up needs from Java 24 on. The
+   [disc security review](#disc-security-review-december-2026) checked that
+   report and corrects its counts and its date.
 5. **BD-J text falls back on font packages that no Dockerfile line declares.**
 
 ### Disc playback checkpoint (2026-12-02, evening)
@@ -1187,6 +1192,656 @@ models hold the current control descriptions.
   Member song paths are stripped by callers rather than centrally. Public 6to4 and
   Teredo answers remain admitted when their embedded IPv4 address is public, as
   the owner decided.
+
+## Disc security review, December 2026
+
+On 2026-12-02 the owner asked for a security review of the disc playback code added
+since the [audit of 2026-11-24](#security-audit-and-review-november-2026), with the
+findings and proposed fixes recorded here. Three read-only reviewers examined commit
+`d97f1e6bb` that day and each wrote a report: one on the native disc menu runtime,
+BD-J and the worker image, one on the PHP sessions, endpoints and worker handling,
+and one on libbluray. The reports themselves are not kept, so this section carries
+their evidence. Every finding describes the tree at `d97f1e6bb`. No fix has been
+made in response to the review, and the
+[open decisions](#open-decisions-for-the-owner) are unanswered. Master has moved
+since: four later commits change code that findings describe and were not compared
+with them ([later commits](#not-covered-and-not-verified)). The code behind the two
+high findings in Baander's own runtime, N1 and N2, is unchanged at `ffb7b7dc0`.
+
+Each report's method limits what its rows claim.
+
+- **Native reviewer.** Read the code and ran probe discs against the worker image
+  built from the reviewed commit: a container without network or mounts, as
+  `www-data`, under a 2–3 GiB memory cap. The host had kernel 7.3.4 (Landlock ABI
+  11), Docker 29.9.2 with its built-in seccomp profile, and SELinux enabled. The disc
+  was the project's synthetic BD-J fixture with its JAR replaced by a probe Xlet; a
+  second copy carried dummy `AACS/Unit_Key_RO.inf` and `BDSVM/00000.svm` files.
+  "Reproduced" in an N row means a run in that container.
+- **Sessions reviewer.** Read the code and ran five tests on the development host
+  (PHP 8.5.12, `libdvdread.so.8.2.0`, FFmpeg 8.1.3), two of them with classes loaded
+  from the checkout. The CI image, the runtime, the JVM and the application were not
+  run, and no request went to a running instance.
+- **libbluray reviewer.** Read upstream's history, Debian's source and Baander's
+  calls into the library, cherry-picked the fixes in a scratch clone and listed the
+  packages of the worker image. Nothing was built, no test input was crafted and no
+  libbluray code was executed, so every libbluray row is a reading of the code.
+- **Lead.** Read the lines the tables attribute to the lead and checked three
+  upstream commits against upstream's tags and Debian's 1.3.4-1 source. The lead ran
+  none of the reproductions. Everything else is the reviewers' work.
+
+Line numbers are those of `d97f1e6bb`. The reports name most files without a
+directory; this table gives the directories in the tree of that commit. Other files
+carry their path where they are cited. `Dockerfile` is the one at the repository
+root. A libbluray file is marked as such, and its name and line numbers are the
+reviewer's, in Debian's 1.3.4 source unless a tag is named.
+
+| Files cited without a directory | Directory |
+| --- | --- |
+| `confinement.h`, `bluray_confinement.h`, `bluray_menu.cpp`, `menu.cpp`, `probe.c`, `bluray_overlay.h`, `protocol.h`, `spu.h`, `overlay.h`, `menu_protocol.h` | `packages/baander-disc-runtime/src/` |
+| `README.md`, `Makefile`, `tests/bluray_fixture_check.py` | `packages/baander-disc-runtime/` |
+| `DiscMenuExecutor.php`, `DiscMenuRuntimeProcess.php`, `DiscMenuSessionRun.php` | `src/Transcode/Infrastructure/DiscMenu/` |
+| `DiscMenuSessionStore.php` | `src/Transcode/Infrastructure/Doctrine/` |
+| `DiscMenuFiles.php` | `src/Transcode/Infrastructure/Storage/` |
+| `MediaWorkerRunner.php` | `src/Transcode/Infrastructure/Worker/` |
+| `SweepTranscodeCacheHandler.php` | `src/Transcode/Application/CommandHandler/` |
+| `DiscMenuSessions.php` | `src/Transcode/Application/Service/` |
+| `NativeDiscProbe.php` | `src/Transcode/Infrastructure/Disc/` |
+| `ProcessExecutor.php` | `src/Transcode/Infrastructure/FFmpeg/` |
+| `NativeExecutionDaemon.php`, `DeploymentContainerRecipe.php`, `DockerWorkerContainment.php` | `src/Shared/Infrastructure/Worker/` |
+
+The native report has 12 findings (2 high, 3 medium, 7 low) and the sessions report
+13 (3 medium, 10 low). N11 is recorded with L4, the same defect read from libbluray's
+side, which leaves 24 rows in the findings table. The libbluray report rates the 28
+missing C fixes one by one, "for Baander, not a CVSS score". Every severity is its
+reviewer's own.
+
+| Severity | Runtime, image and sessions | libbluray | Count |
+| --- | --- | --- | --- |
+| High | N1, N2 | L1 | 3 |
+| Medium | N3, N4, N5, S1, S2, S3 | L4 (with N11), L8, L9, L10 | 10 |
+| Low to medium | | L5, L11, L12, L13, L14 | 5 |
+| Low | N6, N7, N8, N9, N10, N12, S4 to S13 | L2, L3, L6, L7, L15, L16, L20, L21 | 24 |
+| Informational | | L17, L18, L19, L22, L23 | 5 |
+| Not reachable as Baander calls the library | | L24 to L28 | 5 |
+| Not rated by its reviewer | | The two open CVEs, libudfread 1.1.2 and FFmpeg's missing confinement; the two BD-J visibility changes are rated as without security effect | |
+
+### Findings in the runtime, the image and the sessions
+
+"Input and effect" gives the reviewer's account of the defect, and "Established" says
+how far it was tested and by whom. In an S row, "read" covers what the sessions
+report calls confirmed: the whole path was read, and tested only where a test is
+named.
+
+| Id | Severity | Where | Attacker | Input and effect | Established | Proposed fix |
+| --- | --- | --- | --- | --- | --- | --- |
+| N1 | High | `bluray_menu.cpp:1134-1137`; libbluray `src/libbluray/bdj/java/org/videolan/Libbluray.java:135-158` and `:392`; `_create_jvm` in libbluray's `src/libbluray/bdj/bdj.c` | Author of a Blu-ray backup with a BD-J title | A backup whose `BDMV/JAR/*.jar` carries its own Xlet, with a shared object in the backup or written by the Xlet into the scratch. No Java security manager is in force. On Java 18 and later `System.setSecurityManager` throws unless the JVM starts with `-Djava.security.manager=allow`. libbluray's reflection workaround stores the manager in a field, but `System.getSecurityManager()` returns `null` whenever the property is not `allow`, and neither libbluray nor the runtime passes the property. The Xlet runs with no restriction beyond the OS confinement, and `System.load` maps native code into the runtime. N2 to N6 are then reachable from a disc image alone, without a memory-safety defect in any library. | Reproduced by the native reviewer in the worker image (`JAVA_VERSION="21.0.13.1"`): `getSecurityManager -> null`, `stat /etc/shadow -> true`, `write /proc/self/fd/5 -> written`, `System.load of a library on the disc -> LOADED`, `System.loadLibrary(jsound) -> LOADED`, `setSecurityManager(null) -> CLEARED, now null`. The OS confinement still refused reading `/etc/passwd`, `Runtime.exec`, `socket(AF_INET)`, `socket(AF_UNIX)`, `kill` and listing a directory outside the grants. The lead read that the `JAVA_TOOL_OPTIONS` value at `bluray_menu.cpp:1134-1137` holds heap, code-cache and metaspace limits and two directory properties, and no `java.security.manager` option. The libbluray reviewer inferred the opposite without a run ([disagreement 1](#where-the-reports-disagree)). | Add `-Djava.security.manager=allow` to the options at `bluray_menu.cpp:1134` so libbluray's `BDJSecurityManager` takes effect on Java 21, and keep the OS confinement as the boundary, because the manager is deprecated and gone in Java 24. The native reviewer tried the option through `_JAVA_OPTIONS`: the manager was `org.videolan.BDJSecurityManager`; `System.load`, `System.loadLibrary`, the `/etc/shadow` stat, the write to `/proc/self/fd/5` and `setSecurityManager(null)` were refused; and one drive of three keys on the project's BD-J fixture gave the same messages with and without it (1 ready, 2 cell, 2 overlay, exit 0, no security exception). That is one drive, not the fixture check. |
+| N2 | High | `confinement.h:100-165` (the deny list in `filter_syscalls`); claim at `README.md:39-47` | Author of a disc. Any BD-J disc through N1; a DVD or HDMV disc only with a memory-safety defect in libdvdread, libdvdnav, libbluray or libudfread, because the probe, the DVD runtime and the narrowed HDMV runtime use the same filter | Native code in the runtime calls `prlimit64`, `sched_setaffinity` or `setpriority` on another process. The kernel lets a process change the resource limits, CPU affinity and priority of any process with the same uid; Landlock has no hook for these calls and the filter does not name them. `RLIMIT_CPU` set to 0 makes the kernel send `SIGKILL` itself, also to a PID namespace's first process. The disc ends, starves or cripples every process of the worker's user in the container: the worker supervisor at PID 1 (the comment at `Dockerfile:704-705` says nothing sits above it and `restart=no`), the media job and running FFmpeg transcodes. `RLIMIT_NOFILE`, `RLIMIT_AS` and `RLIMIT_FSIZE` of other processes can be lowered the same way. | Reproduced by the native reviewer: `prlimit64 read succeeded for 34 pids`, `sched_setaffinity(victim, cpu0) -> 0`, `setpriority(victim, 19) -> 0`, `prlimit64(victim, RLIMIT_CPU, {0,0}) -> 0`, `victim exit status: 137`. Aimed at the container's first process, the container exited with code 137 and `OOMKilled=false` before its own 15-second loop ended. `sched_setscheduler`, `sched_setattr`, `sched_setparam` and `ioprio_set` use the same same-owner permission and were not run. The lead read that the filter is a deny list that allows every other system call, so `prlimit64` and the scheduler calls pass. | In `filter_syscalls`, refuse `prlimit64`, `sched_setaffinity`, `sched_setscheduler`, `sched_setattr`, `sched_setparam`, `setpriority` and `ioprio_set` when the target argument is neither 0 nor the runtime's own pid, with a confinement check per call as the signal checks have. |
+| N3 | Medium | `confinement.h:100-165` (no rule for `fork`, `vfork`, `clone`, `clone3`, `setsid` or `prctl`); `bluray_menu.cpp:1093-1094` and `menu.cpp:682-683` (`PR_SET_PDEATHSIG`); `DiscMenuRuntimeProcess.php:214` (stop by pid; the libbluray reviewer cites `:208-214`); claim at `README.md:125-127` | As N2: native code in the runtime | The runtime forks. A forked child does not inherit the parent-death signal, and the process can clear its own. The parent stops the runtime by pid, which does not reach a child in its own session. A process then stays in the worker container after the session ended and after the scratch was removed, until the container restarts. It keeps the runtime's Landlock domain and filter, so it keeps using CPU and memory, keeps the inotify watches of N6, keeps the runtime's output pipe open (the parent's `exited()` at `DiscMenuRuntimeProcess.php:163` waits for end of file on it) and can call everything N2 lists. On kernels with Landlock ABI 3 to 5, which have no signal scoping, the `tgkill` rule allows the pid captured at start (`confinement.h:90`, `:160-164`), so a child that outlives the runtime may signal whichever process later receives that pid. | Reproduced by the native reviewer: `prctl(PR_SET_PDEATHSIG, 0)` returned 0; `fork() -> 48`, `orphan 48 started (session 48)`, and after the runtime had exited on `stop`, `orphan 48 exits, parent now 1`. The `tgkill` point was read, not run: no such kernel was available. The libbluray reviewer reached the same conclusion from the code and from `prctl` semantics, without a run. In the sessions reviewer's S5 test with a stand-in child, eight writers that outlived the kill of their parent kept `stop()` from returning within 10 seconds. The lead read that the filter lets `fork` and `prctl` pass and that `bluray_menu.cpp:1093-1094` sets the parent-death signal once at start. | Refuse `fork`, `vfork` and `clone` without `CLONE_THREAD` in the filter and answer `clone3` with `ENOSYS`, so glibc falls back to `clone`, whose flags the filter can read; the JVM needs only threads. The libbluray reviewer also names killing the runtime's whole process group. |
+| N4 | Medium | `bluray_confinement.h:72-84` (`RLIMIT_FSIZE` is the only limit set); `bluray_menu.cpp:1119`, `:1134-1137` (heap, code cache and metaspace bounds only); `README.md:280-287` | Author of a BD-J disc. Java alone suffices, and the security manager of N1 would not stop it: under it the probe still started a thread | An Xlet starts threads or allocates off-heap. Inside the runtime the limits read `Max processes unlimited`, `Max address space unlimited`, `Max cpu time unlimited`. On the worker the load takes every core from running transcodes for as long as the session lives. The heap is capped, but thread stacks (2 MiB each, from libbluray's `-Xss2048k`), direct buffers, mapped scratch files and, with native code, plain `malloc` are not. The session gives its video slot back while a reported title plays (`DiscMenuSessionRun::parkWhilePlaying`) and the JVM keeps running, so the load is then outside the slot accounting (S4). The scratch total is recorded as S3 and the shape of the scratch tree as S1. | Threads and limits reproduced by the native reviewer: a probe Xlet started 300 spinning threads, and seconds later the runtime showed 164 threads and 186 % CPU in a container with two CPUs. Memory was read, not run. The libbluray reviewer read the same absence of an address-space, process-count or CPU limit. | Give the BD-J runtime per-process bounds of its own before confinement: an address-space or memory limit sized for the JVM, a thread ceiling and a lowered priority. The native reviewer calls these limits on one helper, not container ceilings, and leaves their sizes to the owner ([decision 4](#open-decisions-for-the-owner)). |
+| N5 | Medium | `bluray_menu.cpp:1127-1128` (the protocol descriptor is a `dup` of standard output, kept at descriptor 5); `protocol.h:32-53`; `DiscMenuRuntimeProcess.php:358-391`; `DiscMenuSessionRun.php:230-247` | Author of a BD-J disc. Java alone is enough as shipped | Disc Java code reopens the protocol pipe through `/proc/self/fd/5`, because a pipe is not a file Landlock mediates; native code writes to the descriptor directly. Well-formed forged messages reach the parent between the runtime's own, so the native budgets (1 MiB chunks, 256 MiB presentation, 1 GiB navigation) do not bound what a BD-J session sends. On the parent's side, as the native reviewer read it: `cell` messages are appended to `cell-<n>.mpg` for any `n` with no cap on count or session bytes (`DiscMenuSessionRun::appendCell`), and a forged `title` hands playback to any playlist key of the backup. The forged `error` text is S9 and the error tail is S13. | Reproduced by the native reviewer. After the runtime's own `ready` the parent's stream carried `{"type":"error","message":"forged by native code on the disc"}` and `{"type":"error","message":"forged by disc Java code through fd 5"}`. The header validation in `DiscMenuRuntimeProcess::decode` held for every field that reviewer read. The parent-side consequences were read, not run, and handed to the sessions reviewer, whose report has no finding on a cap for cells or session bytes. The libbluray reviewer inferred the same reach within the validated protocol: "any cells, any PNG bytes after the signature, any playlist number of the same disc". | Treat the stream as hostile input in the parent: cap cells and bytes per session, and handle `error` text and the error tail as untrusted wherever they are logged or shown. Allowing the security manager (N1) closes the Java-only route, not the native one. |
+| S1 | Medium | `DiscMenuExecutor.php:98-100`; `DiscMenuFiles.php:72` and `:96`; `bin/worker-media-job.php:238-250`; `MediaWorkerRunner.php:274-300`; `SweepTranscodeCacheHandler.php:117` and `:126` | Author of a Blu-ray backup with BD-J titles. Any member who opens that disc's menu triggers it, knowingly or not | The session's scratch directory, `disc-menu-scratch/<session>`, is writable by the disc's Java code (`bluray_confinement.h:27-29`, `bluray_menu.cpp:1106-1150`), which reaches it as `/proc/self/fd/N`. Disc code creates nested directories whose path is under 4,096 bytes through the descriptor and over 4,096 bytes through the real path PHP uses, or a directory with mode 0: the filter denies the `chmod` family (`confinement.h:118-125`) but not a `mkdir` mode argument. `Filesystem::remove()` then throws from the executor's `finally`, the job script exits 1, `MediaWorkerRunner::reap()` throws, and the runner ends with every running video and audio job. The directory stays on disk under a session ID nothing reuses, so every later run of `app:transcode:cache-sweep` throws at `:117` or `:126` before it sweeps anything and the transcode cache is no longer bounded. Any member repeats the stop by opening the same disc again. | The sessions reviewer read the PHP path and ran its two calls on the host as uid 1000: `Filesystem::remove()` threw `IOException` for a tree deeper than the path limit and for a mode-0 directory, and `RecursiveDirectoryIterator` threw `UnexpectedValueException` for the mode-0 directory. The disc-side trigger is plausible and not run: it was not tried against the runtime, and that reviewer read neither libbluray's BD-J file rules nor what the supervisor does after the runner ends. The native reviewer read the same cleanup risk for a tree made by native code, not run. The lead read the `finally` without a catch at `DiscMenuExecutor.php:98-100` and the throw of "Media child exited unexpectedly; deployment containment is required." at `MediaWorkerRunner.php:298-299`, and did not trace the path between the two. | Catch removal failures in the executor's `finally` and in the sweep, per unit, and make `DiscMenuFiles::remove()` delete from a directory handle downwards, restoring owner permissions as it goes, so path length and modes cannot stop it. |
+| S2 | Medium | `DiscMenuSessionRun.php:308-313`, `:250-258`, `:360-363`, `:496-500`; `SweepTranscodeCacheHandler.php:116-124`; `DiscMenuSessionStore.php:260`; `config/packages/auth.yaml:293` | Signed-in user who may play any disc backup. No crafted disc is needed | `POST /api/disc-menus`, then `POST /api/disc-menus/{id}/input?requestId=<client>` with `{"kind":"key","key":"down"}` and `"up"` in turn at up to 30 a second, and a read each minute. Every overlay message writes a new `overlay-N.png` and, when the button has an activated image, an `action-N.png`. A new presentation list drops the array, not the `presentation-N.mp4` files, and the only deletions in the class are of cells. The sweep skips a session in use, and the store ends only a menu without input for 600 seconds. One or two PNG files per input stay in `disc-menus/<session>` while input continues: up to 5 million files a day from one user, at up to 2 MiB per image (`DiscMenuRuntimeProcess.php:28`). Converted-media storage or its inodes fill, and then every transcode fails for every user. | Read by the sessions reviewer, not run; sizes per overlay were not measured. The lead read that `DiscMenuSessionRun.php:308-313` writes a new file for every overlay revision and removes none there. | Delete the overlay, action and presentation files a newer published state replaces, keeping the previous revision for a fetch in flight, and fail a session whose directory passes a byte budget. |
+| S3, with the disk part of N4 | Medium | `DiscMenuFiles.php:56-68` (the native reviewer cites `:112-115` for the location); `DiscMenuExecutor.php:65`; `bluray_confinement.h:72-77` (the other two reviewers cite `:72-84`) | Author of a Blu-ray backup with BD-J titles | Disc Java code writes files into its persistent or temporary directory while the menu is open. Each file is capped at 256 MiB and the number of files is not, and nothing measures the scratch during a session: `DiscMenuFiles::bytes()` has one caller, the sweep. The scratch lies below the converted-media base path, so the disc fills that storage for as long as the session lives, which is at least the 60 seconds of client silence and normally the 10 minutes of menu idle time. Transcodes and other menus fail for every user until the session ends and the scratch is removed (S1 for when it is not). The runtime's README and the commit message of `a987fe915` already say "the scratch total is still unbounded". | Plausible, not run. The sessions reviewer read the PHP side and did not trace the write path through libbluray's BD-J storage rules. The native reviewer read that libbluray's manager permits writes below the persistent and binding-unit roots by a string-prefix test (libbluray `BDJSecurityManager.java:322-350`) and measured the per-file limit in the runtime (268435456/268435456). The libbluray reviewer read the same per-file cap. The lead read that `DiscMenuFiles.php:56-68` creates the scratch directory with mode 0700 and sets no size limit there. | Sessions reviewer: measure the session's directories on the renew tick (every two seconds) and fail the session past a budget, or mount the scratch root as a size-limited tmpfs. Native reviewer: a scratch total that ends the session when exceeded ([decision 6](#open-decisions-for-the-owner)). |
+| N6 | Low | `confinement.h:186-193` and `bluray_confinement.h:20-25` (Landlock handles opens, not `stat`, `readlink` or watches); `confinement.h:100-165` (no rule for `inotify_*` or `fanotify_*`) | Author of a disc: Java alone for `stat`, native code for inotify, because the JDK's watch service needs `socketpair`, which the filter refuses | Disc code sees the existence, size, owner and modification time of any path and the target of any symbolic link. With native code, an inotify watch on any directory the worker's user may read reports the names of files as they are created, opened or deleted there. On a server this shows which files in other libraries are being played and the names of the application's temporary files. The disc has no network, so it needs a way out: the overlay image shown to the viewer, or the forged messages of N5. | Reproduced by the native reviewer: `stat /etc/shadow exists=true length=634`, `/proc/1/cmdline exists=true` (a pid oracle), `inotify_add_watch(/tmp/work/watched) -> 1` on a directory inside the test container, then `orphan 48 saw file name 'private-file-name.txt' (mask 100)`, while opening the same directory for a listing was refused. | Refuse `inotify_init`, `inotify_init1`, `inotify_add_watch` and `fanotify_init` in the filter. The `stat` oracle cannot be filtered by path; record it as residual in the threat model unless the runtime gets a private mount namespace ([decision 12](#open-decisions-for-the-owner)). |
+| N7, with the libbluray reviewer's view | Low (native reviewer; the libbluray reviewer gives no rating) | `Dockerfile:109-114` (the libbluray reviewer cites `:113`); `bluray_menu.cpp:126-131`, `:1123`, `:1149`, `:1154`; libbluray `disc/aacs.c:91-117`, `disc/dec.c:176-186` and `:216` | Author of a Blu-ray backup with an `AACS/` directory | `libaacs0 0.11.1-4+b1` and `libbdplus0 0.2.0-4+b1` are in the image, and nothing in the repository asks for them: `libbluray2` recommends `libaacs0`, which recommends `libbdplus0`, and the FFmpeg runtime package list is installed without `--no-install-recommends`. libbluray loads libaacs with `dlopen` when a backup holds an AACS marker file and hands it the disc's AACS files; libbdplus is loaded but not initialised without a volume ID from libaacs. The runtime's first Landlock layer grants reads in `/usr/lib/<multiarch>` and is in force before `bd_open_disc`; the narrowing layer comes after it. So two libraries the feature has no use for, since encrypted backups are refused, parse the disc's AACS files in the worker. FFmpeg links the same `libbluray.so.2` and can load them too; the probe cannot, because its single layer denies the library directory. libaacs has an open CVE-2026-133306 (stack overflow in `aacs_resolve_path`, Debian urgency "unimportant"). | Reproduced by the native reviewer, who found both packages marked automatically installed in the worker and the production image: for a folder with `AACS/Unit_Key_RO.inf` and `BDSVM/00000.svm`, `LD_DEBUG=files` showed `calling init: /lib/x86_64-linux-gnu/libbdplus.so.0` and `…/libaacs.so.0` inside the confined runtime, followed by `Disc menu failed: the backup is encrypted`. The libbluray reviewer saw both packages with `dpkg-query` in the worker image and read the loading code and the Debian tracker entry. Neither reviewer read libaacs or libbdplus source or looked for a defect in them, and whether the CVE is reachable from a backup is not known. | Install that package list with `--no-install-recommends`, or purge both packages after it, and let an image gate fail when either library is present. The libbluray reviewer notes that this removes a capability in principle, so it is listed as [decision 3](#open-decisions-for-the-owner). |
+| N8 | Low | `Makefile:4-5`, `:33`, `:37-38` (`CFLAGS ?= -O2`, `CXXFLAGS ?= -O2`, no `LDFLAGS`); `Dockerfile:124-125` passes none | None on its own | Both helpers are built without hardening flags. They hand stack buffers to the disc libraries (`menu.cpp:167`, `bluray_menu.cpp:339`, `:1032`, `probe.c:189`), so a write past one of them by a library defect would meet no canary, and a corrupted GOT entry stays usable. | Reproduced by the native reviewer with `readelf` on `/usr/bin/baander-disc-menu` and `/usr/bin/baander-disc-probe` in the image: position-independent executable and non-executable stack, yes; `GNU_RELRO` present but no `BIND_NOW`; no `__stack_chk_fail` import; no `*_chk` imports; no IBT or shadow-stack note. | Default the Makefile to Debian's hardening set (`-fstack-protector-strong -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection -D_GLIBCXX_ASSERTIONS` and `-Wl,-z,relro,-z,now`) and check the installed binaries for it in the image build. |
+| N9 | Low | `bluray_menu.cpp:1026` (evaluated before the phase test at `:1027`) and `:1033-1043`; `DiscMenuSessionRun.php:426-432`; libbluray `bluray.c:2013-2016` | First part: a session member. Second part: the author of a disc | First: a member sends `popup N S` while no playlist has started, for example on a BD-J disc that shows graphics only. `info_->clip_count` is evaluated before the phase test while `info_` is still null, and the parent forwards any command its grammar accepts in any state. The runtime crashes and the member's own session fails. Second: a disc whose long title has an interactive graphics stream without a pop-up and a play item that ends in an infinite still before the last one. libbluray then returns 0 bytes with a `STILL_TIME` event on every call, the read-ahead loop never reaches one of its ends, and the runtime spins on one core and reads no commands, `stop` included, until the parent kills it. Both stay within one session. | First part reproduced by the native reviewer: `SIGSEGV … si_addr: 0x0000000000000010`, `Problematic frame: C [baander-disc-menu+0x1e48a]`, exit status 134. Second part plausible, not run. The forwarding in any state was handed to the sessions reviewer, whose report records the command grammar as sound and says nothing about state. | Test `info_` before line 1026 and bound the loop by empty reads, as `step()` does with `EmptyReadLimit`. |
+| N10 | Low | `bluray_menu.cpp:346-361`; compare `menu.cpp:173`, where the DVD runtime counts every call; libbluray `bluray.c:3645-3655` | Author of an HDMV disc | Movie objects jump between titles in a cycle without playing a playlist. `bytes_` grows only with data and any event resets `emptyReads_`; libbluray's own live-lock check counts only loops that yield no event, and each title jump yields one. The runtime stays in its running phase on one core, sends nothing and never fails, for as long as the client keeps the session alive. It holds one video slot, so the cost is that slot. By design rather than defect, the budgets reset after every timed still (`bluray_menu.cpp:832`, `menu.cpp:362`), so they bound one navigation, not a session. | Plausible. The native reviewer read both code bases and did not execute it, because it needs an authored movie object file. That reviewer asked for the libbluray reviewer's view; the libbluray report does not address it. | Count calls that return an event toward the navigation budget in `step()`. |
+| N12 | Low | `README.md:283-284`, `:123-125`, `:125-127`, `:39-41`; `tests/bluray_fixture_check.py:355`; `DiscMenuRuntimeProcess.php:104`; `NativeDiscProbe.php:28` | For the second statement, someone who can swap a directory of the library for a link. None for the others | README statements the code does not match. First, "cap its heap at 512 MiB": libbluray passes `-Xms256M -Xmx256M` in its own arguments, which are read after `JAVA_TOOL_OPTIONS` and win, and the fixture check only looks for the string `-Xmx512m`. The cap is tighter than documented, so this is a documentation and test defect, not a weakness. Second, "The worker starts it in the scoped form, with an absolute library root and a backup path relative to it": the parent passes `dirname($backupPath)` and `basename($backupPath)`, so `RESOLVE_BENEATH` holds the open inside the backup's parent directory and the components above it are resolved freely. The parent resolves the real path inside the library first (`LibraryDiscBackups::resolve`), which leaves a window between that check and the runtime's open. The metadata reader gets the real library root. Third, "it exits when its parent process does" and "the helper cannot signal a process outside its Landlock domain" hold for the runtime's own code and not for code a disc runs in it (N2, N3). | First statement measured by the native reviewer in the Xlet: `Runtime.maxMemory() = 259522560`. The others were read. | Pass the library root and the relative path, as the README says. The report names no fix for the other statements beyond calling the first a documentation and test defect. |
+| S4 | Low | `MediaWorkerRunner.php:206-208`, `:260-266`; `DiscMenuSessionRun.php:138-148`; `DiscMenuSessionStore.php:260`; `src/Transcode/Infrastructure/Doctrine/TranscodeSessionShareStore.php:48-59` | Signed-in user | Open a menu under six different `requestId` values, start a title in each, and read each session once a minute; the title itself need not be played. A `park` line frees the slot while the child stays in `$children`, `freeSlot()` counts only held slots, and the idle limit applies to `menu` only. Six PHP job children and six runtimes stay alive without a slot and without a time limit, per user. Live runtimes on a worker are bounded by users times the share, not by its video slots, which is the bound the project sizes hosts by. | Read by the sessions reviewer. Memory per runtime was not measured and the host's behaviour under that pressure was not traced; the report's figure of `-Xmx512m` per JVM conflicts with N12's measurement ([disagreement 2](#where-the-reports-disagree)). The native reviewer made the same point from the runtime's side (N4). | Cap parked disc menu children per worker in the deployment profile, and end a parked session after a bounded time so a menu call reopens it ([decision 5](#open-decisions-for-the-owner)). |
+| S5 | Low | `DiscMenuRuntimeProcess.php:261-267`, `:269-276`, `:139-160`, `:194-227`, `:283`; `bluray_menu.cpp:1128` | Author of a Blu-ray backup with BD-J titles | Disc Java code prints from several threads without pause. `drainErrors()` and `discardOutput()` read until a read comes back empty; only `drainOutput()` has a byte budget. While a drain runs, the session loop does nothing else: no lease renewal, no input, no stop check, and `stop()` reaches its 2-second kill only between drains. The PHP child spins on one core for the length of the drain, and a drain longer than the 15-second lease fails the session while its child still holds the slot. | The sessions reviewer tested the loop on the host with a stand-in shell child, not the runtime. With one writer the longest `read()` was 0.02 s. With 4, 8 and 12 parallel writers on a 16-core host the longest single `read()` in a 12-second sample was 4.5 s, 3.1 s and 5.2 s, against the 0.05 s the loop asks for; no call passed the lease. Whether a JVM reaches these write rates was not tested. The report says the case where writers outlive the kill "needs a runtime that forks"; N3 reproduced a fork. | Give `drainErrors()` and `discardOutput()` a per-call byte budget, as `drainOutput()` has. |
+| S6 | Low | `DiscMenuSessionRun.php:250-285`, `:503`; `DiscMenuSessionStore.php:317-339`; `DiscMenuRuntimeProcess.php:394-411`; `menu.cpp:57`, `:173`, `:258-283` | Author of a DVD | A menu domain chains thousands of short program chains by post commands. The runtime closes a presentation at each chain change and stops only at 160,000 read events per navigation; PHP bounds a message's cells at 4,096 but not the number of messages. With N presentations the session row's jsonb state is rewritten N times at a size that grows with N, the push relay sends the growing state to the watching socket on its 50 ms tick, and each presentation is queued for an FFmpeg encode. Ten thousand presentations mean gigabytes of row rewrites and WAL from one menu open. | Plausible. The sessions reviewer read the missing bound in PHP; how many presentations libdvdnav yields for such a disc was not run. | Fail the session when a navigation passes a small presentation count, such as 64 ([decision 7](#open-decisions-for-the-owner)). |
+| S7 | Low | `src/Library/Infrastructure/LibraryDiscBackups.php:67-86`; `src/Library/Infrastructure/Scanner/DiscFolderMembers.php:56-75`; `src/Catalog/Infrastructure/VideoService.php:87-93`; `src/Catalog/Infrastructure/VideoPlaybackInformationService.php:27`; `src/Media/Application/Service/DeliveryDecisionService.php:86`; `src/Media/Interface/Controller/OriginalMediaController.php:100`; `DiscMenuSessions.php:61`; `src/Auth/Infrastructure/Security/ApiRateLimitListener.php:64`; `src/Transcode/Infrastructure/Subtitle/SubtitleAssetDelivery.php:44-58` | Author of a folder backup with very many entries, for instance a `BDMV` tree padded with a million empty files, and a signed-in user who may play it | `GET /api/videos/{publicId}/playback-information` for a title of that backup, repeated within the generic limit of 30 a second. A signed subtitle asset URL of such a title has no generic limit, because `subtitle_asset_file` is exempt, and its delivery resolves the source at the start of each request and again after preparation. `resolve()` lists every directory of the tree and takes the real path of every entry, inside a web worker, on every source lookup of a disc title. A large enough tree holds a worker for seconds per request, and a few requests a second hold them all. For an ordinary backup of a few thousand files the walk is an added cost on each of these requests. | The sessions reviewer read the per-request walk. Its duration, and whether it yields to other coroutines, were not measured. The subtitle route needs a disc title whose subtitle key resolves and signs; that step was not traced. | Cache the verdict per backup against the tree's change (the scan's observation or the newest directory mtime) for a short time, and bound the entries walked. |
+| S8 | Low | `DiscMenuSessionStore.php:54-83`; `src/Transcode/Infrastructure/Doctrine/TranscodeForeignKeys.php:15-16` | Signed-in user | `POST /api/disc-menus` repeated with one `requestId`. Each open closes the previous session and inserts a new row, under the generic limit of 1,800 a minute only. No statement in `src`, `config`, `bin`, `scripts` or `packages` deletes from `disc_menu_sessions`; only the cascades of the foreign keys remove rows. That is up to 2.6 million rows a day per user, each kept with its last state and its last 32 inputs, in a table with four indexes. Ordinary use grows it too. | Read by the sessions reviewer. | Delete final sessions older than a day in the scheduled cache sweep. |
+| S9 | Low | `DiscMenuSessionRun.php:231-235`; `DiscMenuExecutor.php:89-90`, `:126`; `src/Transcode/Infrastructure/Doctrine/Entity/DiscMenuSessionEntity.php:55`; `DiscMenuRuntimeProcess.php:379` | As the sessions reviewer rated it: a runtime that a crafted disc has taken over, because the shipped runtime builds its messages from C strings, which cannot carry a NUL. N5 reproduced a write to the same stream by disc Java code ([disagreement 5](#where-the-reports-disagree)) | `{"type":"error","message":"\u0000"}` on the runtime's output. The parent checks only that the message is a string, copies up to 200 characters of it into the failure and stores it in a jsonb column. PostgreSQL refuses `\u0000` in jsonb, so `finish()` throws inside `fail()` and the exception leaves the child as in S1: the media worker stops. A session still `preparing` keeps its status, so a restarted worker claims it and stops again while the player keeps reading. | The sessions reviewer read the PHP side. The jsonb refusal is PostgreSQL's documented behaviour and was not run. | Store a fixed message for runtime errors, or strip control characters from the copied text, and catch a failing `finish()` in `fail()` so the lease lapses instead. |
+| S10 | Low | `DiscMenuSessions.php:57`, `:78-122`; `DiscMenuExecutor.php:108-116` | Signed-in user whose library access an administrator removes | The user keeps sending input and reads to a session opened before the removal. Playback access is checked at open; the read, input, presentation and overlay paths check owner and playback client only; the worker checks the library scope once, at claim. The user keeps navigating the disc's menus and fetching their video and overlays for as long as input continues. Starting a title is still refused, because the transcode start checks access. | Read by the sessions reviewer. | Check the owner's library scope for the session's video in `renew()` or on each read, and fail the session when it no longer holds. |
+| S11 | Low | `NativeDiscProbe.php:57-83`; `probe.c:19`; `ProcessExecutor.php:186`, `:210`; `src/Catalog/Application/Service/MovieDiscIngest.php:423-438`, `:150-180` | Author of a disc | A Blu-ray folder or image with thousands of small playlists. PHP accepts every title the probe lists. The probe allows 100,000; the 1 MiB output bound leaves several thousand, and a disc past it is skipped. One backup makes thousands of FFprobe runs in the ingest handler, thousands of Video rows, and an extra on the movie for every title of 30 seconds or more that probes. A title whose probe failed is probed again by each later ingest of the backup. | Read by the sessions reviewer; how often a backup is ingested again was not traced. | Bind at most a fixed number of titles per backup, longest first, and record a failed probe against the disc revision so it is not repeated ([decision 7](#open-decisions-for-the-owner)). |
+| S12 | Low | `src/Transcode/Domain/ValueObject/QualityTier.php:116-139`, `:142-148`, `:178-181`; `src/Transcode/Infrastructure/Auth/AuthorizedPlayback.php:319`; `src/Transcode/Application/DTO/RequestedQuality.php:40-45` | Signed-in user, once a library holds a source far wider than its height's tier | `POST /api/stream/sign` with `"qualityTier": "source"` for a 5120x1440 file, or for a crafted 8192x360 file. The source quality qualifies through the smallest tier at least as tall as the frame, and any source frame of at least 2 by 2 is accepted. The start is admitted as 1440p, or as 360p, and encodes 7.4 or 2.9 million pixels a frame: twice the 1440p tier, or twelve times the 360p tier the stream budget qualified. The encode still takes one slot. Width and height reach FFmpeg as integers. | The sessions reviewer read the arithmetic; the encode was not run. | Qualify the source quality through the smallest tier whose pixel count covers the frame's, not its height ([decision 9](#open-decisions-for-the-owner)). |
+| S13 | Low | `DiscMenuExecutor.php:120-125`, `:82-85` | Author of a disc, and a signed-in user who opens its menu repeatedly | A disc whose runtime writes at least 64 KiB of error output and then fails, and `POST /api/disc-menus` for it in a loop. About 64 KiB of disc-chosen text per failed session reaches the worker's log at `warning`, as often as a worker can start a session. Worker containers keep the Docker daemon's default log driver, which the threat model lists as a residual. | Plausible; the sessions reviewer did not measure the rate. The native reviewer read the same sink from the runtime's side: the logged tail is whatever the disc's Java code printed (N5). | Log the last 4 KiB, and keep the full tail at `debug`. |
+
+### libbluray 1.3.4 and its missing fixes
+
+The worker image built from `d97f1e6bb` holds Debian trixie's `libbluray2 1:1.3.4-1+b2`,
+`libbluray-bdj 1:1.3.4-1` and `libudfread0 1.1.2-1+b2`, and the menu runtime, the probe
+and FFmpeg all link the same `libbluray.so.2`. The reviewer established this with
+`dpkg-query -W` and `ldd` in a throwaway container of that image (`7ecdfc02cc69`)
+without network. The BD-J archives are Debian's 1.3.4 ones
+(`/usr/share/java/libbluray-j2se-1.3.4.jar`, `libbluray-awt-j2se-1.3.4.jar`) and the
+Java runtime is 21.0.13. Debian's source is upstream 1.3.4 with one documentation
+patch: the reviewer matched the `.dsc` SHA-256 values and found only the generated
+`bluray-version.h` in a `diff -rq` of `src/` against `git archive 1.3.4`, and the lead
+read that Debian's 1.3.4-1 source carries the one patch
+`0001-Do-not-download-image-from-the-web.patch`.
+
+Upstream has 134 commits between tag `1.3.4` (`bb5bc108`, 2022-11-04) and `1.5.2`
+(`9a9f9c7c`, 2026-12-01). The reviewer read the diff of every one that touches `src/`
+and counted a fix when its diff changes memory safety, integer handling, bounds,
+parser robustness or BD-J access.
+
+- **30 fixes are missing** from the shipped library: 28 in the C code and 2 BD-J
+  constructor-visibility changes. "Missing" rests on the source identity above and on
+  each fix cherry-picking onto tag `1.3.4` with a non-empty diff and no conflict. For
+  each row with a line reference the reviewer also read the unguarded code.
+- **23 of the 28 C fixes reach the menu runtime**, 12 FFmpeg's `bluray:` input (L8 to
+  L14 and L17 to L21) and 10 the probe (the same without L13 and L14). 5 are not
+  reachable as Baander calls the library.
+- **One is a heap write** (L1), reachable only in the menu runtime. The rest are
+  out-of-bounds reads, null dereferences, undefined behaviour, a leak and allocation
+  limits.
+- **Debian carries none of them as a patch.** Trixie and bookworm have `1:1.3.4-1`,
+  forky and sid `1:1.5.0-3` (sid also `1:1.4.1-2`), with no trixie-backports,
+  -security or -updates version. Sid's `1:1.5.0-3` carries only the documentation
+  patch, so no Debian release has the 1.5.1 or 1.5.2 fixes.
+- **The lead checked three of them** in upstream's history: `864cd2f6` (L1) and
+  `3357d079` (L8) are first contained in tag 1.5.1 and `6ce447b7` (L4) in 1.5.2, and
+  none is in tag 1.3.4. In Debian's source the lead read that `_join_fragments` in
+  libbluray `src/libbluray/decoders/graphics_processor.c` copies `p2->len - data_pos`
+  bytes with unsigned arithmetic and no check that `p2->len` exceeds `data_pos`, which
+  is what `864cd2f6` guards.
+
+The attacker in every row is the author of a Blu-ray backup, as a folder or an ISO.
+No row was triggered: exploitability is the reviewer's reading of the code. The
+proposed fix for all rows is one of the
+[options](#libbluray-options-and-recommendation) below. Each process reaches the
+library at a different moment:
+
+| Process | Started by | libbluray calls | What reaches the defects | Trigger |
+| --- | --- | --- | --- | --- |
+| `baander-disc-probe` (P) | `NativeDiscProbe.php:27-31`, 10 s timeout | `bd_open`, `bd_get_disc_info`, `bd_get_titles(TITLES_ALL, 0)`, `bd_get_title_info(i, 0)` for every playlist | Every `.mpls` and `.clpi` is parsed; an ISO goes through libudfread | A library scan, with no viewer action. Inferred: the scan path was not traced |
+| FFmpeg `bluray:` (F) | Native execution daemon, `NativeExecutionDaemon.php:326-327` | `bd_open`, `bd_get_disc_info`, `bd_select_playlist`, `bd_select_angle(0)`, `bd_read`, `bd_seek`, `bd_get_title_size` | One playlist and its clips; seeks. No graphics decoding, no HDMV VM, no BD-J | Playing or transcoding a title of the backup |
+| `baander-disc-menu` (M) | `DiscMenuRuntimeProcess.php:111-117` | `bd_open_disc`, `bd_register_overlay_proc`, `bd_register_argb_overlay_proc`, `bd_play`, `bd_read_ext`, `bd_user_input`, `bd_mouse_select`, `bd_menu_call`, `bd_seek`, `bd_seek_time`, `bd_get_playlist_info(…, 0)` | Everything above plus IG decoding, the HDMV VM and BD-J | Opening the disc's menu |
+
+The L numbers are the reviewer's own row numbers; the rows are sorted by severity.
+Dates are author dates.
+
+| Id | Upstream commit | Date | What it fixes | Unguarded code in the shipped 1.3.4 | Reaches | Severity for Baander |
+| --- | --- | --- | --- | --- | --- | --- |
+| L1 | `864cd2f6` graphics_processor: Fix OOB write on invalid input | 2026-08-05 | A second segment fragment shorter than its header makes `p2->len - data_pos` wrap; `memcpy` then copies about 4 GiB onto the heap | `decoders/graphics_processor.c:113` (length), `:128` (`memcpy`), `:182` (unconditional call) | M only: the IG stream of a clip, through `bd_read_ext` → `gc_decode_ts` (`bluray.c:2047`) and the IG sub-path preload (`bluray.c:2345`) | High. The only write: heap corruption whose outcome beyond a crash was not determined. The reviewer infers two shapes. A second fragment shorter than its header (six bytes suffice) makes the copy run about 4 GiB until it faults. When both fragments are short and their lengths sum to one less than the header, `realloc` is called with size 0, which in glibc frees the buffer, and the error path keeps the stale pointer (`:115-125`), so the buffer is used and freed again. The second shape needs stale bytes in the unzeroed PES buffer (`m2ts_demux.c:98`, `:192`) to pass the sequence test; whether a disc can arrange that was not established |
+| L4 | `6ce447b7` graphics_controller: check the cropping rectangle | 2026-11-20 | Crop rectangle taken from the stream unchecked | `decoders/graphics_controller.c:619-631`; `decoders/rle.c:91-93` walks `crop_y` lines with no end | M: composition objects of IG page effects (`graphics_controller.c:1343`, `:1369`) | Medium. Heap read of unbounded length, ending in a crash or in an image handed to Baander's decoder. N11 is the same defect read at Baander's end (below the table) |
+| L8 | `3357d079` _fill_mark(): sanitize clip_ref | 2026-08-06 | A playlist mark's play item reference indexes the clip list unchecked | `bdnav/navigation.c:549`; read unchecked at `bdnav/mpls_parse.c:725`; reused at `navigation.c:842`, `:884` | M, P, F at every playlist open. In M the stored reference is used again when HDMV or BD-J seeks to a mark (`bluray.c:3545`, `:3562`, `:1254`), which makes an out-of-range clip the current clip | Medium. Heap read at open in all three; crash with marks and no play items. Inferred: in M the stray clip pointer is then dereferenced further |
+| L9 | `c185c9b0` _parse_ep_map_stream(): clamp ref_ep_fine_id | 2026-08-05 | 18-bit fine-table index stored unchecked | `bdnav/clpi_parse.c:340`; used at `:476`, `:501`, `:560` | M, P, F | Medium. Heap read up to 2^18 entries past the table |
+| L10 | `f69ecfc3` clpi_lookup_spn(): empty ep_fine table | 2026-08-05 | Fine table used when empty | `clpi_parse.c:458-476` | M, P, F | Medium. Heap read |
+| L5 | `ad31fd1f` _decode_rle(): end runs with their line | 2026-11-20 | Runs may cross line ends; only the pixel total was checked | `decoders/pg_decode.c:139-180` | M | Low to medium. Feeds L4. Baander's own decoder refuses a crossing run (`bluray_overlay.h:136`) |
+| L11 | `9be605a5` clpi_find_stc_spn(): lower bound for stc_id | 2026-08-05 | Negative index into the STC sequence | `clpi_parse.c:429-430` | M, P, F | Low to medium. Read before the table |
+| L12 | `45f95490` clpi_lookup_spn(): negative map index | 2026-08-06 | Index -1 | `clpi_parse.c:527-528`, `:538` | M, P, F | Low to medium |
+| L13 | `734e1bb8` clpi_access_point(): no stream entry | 2026-08-05 | `entry[0]` of an empty table | `clpi_parse.c:556` | M, F (seeks, position queries) | Low to medium. Null dereference |
+| L14 | `8f311271` clpi_access_point(): negative map index | 2026-08-06 | Index -1 | `clpi_parse.c:590`, `:628` | M, F | Low to medium |
+| L2 | `b30174dd` graphics_processor: skip too short segments | 2026-08-05 | Sequence descriptor read without a length check | `graphics_processor.c:164`, `:179` | M | Low. Stale bytes inside the buffer's own allocation |
+| L3 | `bf835c49` m2ts_demux: buffer overread when parsing PTS/DTS | 2026-08-05 | PTS and DTS read without checking the PES header length | `decoders/m2ts_demux.c:183`, `:186` | M (the demuxer is called only from `graphics_processor.c:629`) | Low. A few bytes past a 188-byte packet |
+| L6 | `9bf4df65` _decode_rle(): signed integer overflow | 2026-08-06 | `width * height` in `int` | `pg_decode.c:125-127` | M | Low |
+| L7 | `70ba7d4b` _decode_rle(): limit initial allocation | 2026-08-06 | Allocation sized by declared dimensions | `pg_decode.c:127-132` | M | Low. Up to about 2 GiB requested |
+| L15 | `ad0c4472` Use correct angle | 2026-08-06 | A play item's clip array indexed with the title's angle | `navigation.c:552` | M, when the disc changes the angle (BD-J `selectAngle`, or the HDMV register write at `hdmv/hdmv_vm.c:730` restored at `bluray.c:3113`) | Low. One byte read past the array |
+| L16 | `d6ff1bb2` Check for empty playlist | 2026-01-20 | Searches index an empty clip list | `navigation.c:930`, `:1043-1046` | M; whether a disc can line it up was not determined. Not P. Not F: `_open_playlist` fails first (`bluray.c:2457`, `:619`) | Low. Crash |
+| L20 | `ea2abbbb` mpls_parse: NULL dereference in subpath cleanup | 2026-08-04 | Only after a failed `calloc` | `mpls_parse.c:679-687` | M, P, F | Low |
+| L21 | `71c5324e` mpls_parse: Fix leak (DV streams in STN) | 2025-12-24 | Leak per playlist parse | Allocated at `mpls_parse.c:390-403`, not freed in `_clean_stn` (`:413-435`) | M, P, F | Low |
+| L17 | `3626f53c` Fix possible integer overflow | 2026-01-20 | 32-bit wrap of file offsets in three parsers | `clpi_parse.c:345`, `mpls_parse.c:899`, `extdata_parse.c:62` | M, P, F | Informational. A seek to a wrapped offset in the same file |
+| L18 | `676f5e00` extension data start address type | 2026-01-20 | Signed type for an unsigned field | `extdata_parse.c:30`, `:38`, `:50` | M, P, F | Informational |
+| L19 | `9adf622c` bits: failed seek/read in refill, with its refactor `fe78b158` | 2026-08-06 | Read result used as a size unchecked | `util/bits.c:224`, `:251` | M, P, F (every metadata parse) | Informational. The reviewer found no over-read (correction 2 below) |
+| L22 | `4d5c25e7` hdmv_vm: integer overflow in GOTO | 2026-01-19 | `pc = dst - 1` | `hdmv/hdmv_vm.c:1086`; `pc` is `uint32_t` (`:52`) | M | Informational. Defined unsigned wrap |
+| L23 | `c43cb8be` hdmv_vm: avoid UB in shifts | 2026-08-04 | Shift counts of 32 or more | `hdmv_vm.c:1172-1175` | M | Informational |
+| L24 | `28bc30ad` nav_mark_search(): range check | 2026-08-06 | Off by one | `navigation.c:878` | None: the caller checks first (`bluray.c:1862-1863`) | Not reachable |
+| L25 | `8491b2a2` nav_chapter_search(): range check | 2026-08-06 | Off by one | `navigation.c:836` | None: callers check first (`bluray.c:1774-1775`, `:1801-1802`) | Not reachable |
+| L26 | `e47acdb7` nav_title_open(): angle range | 2026-08-06 | Angle argument unchecked | `navigation.c:746` | None: every caller passes 0 (`bluray.c:2507`, `:2522`, `:2563`, `:3530`; Baander's `bluray_menu.cpp:521` and `probe.c:491`; BD-J native `:206`) | Not reachable |
+| L27 | `eb96f039` sound_parse: 64-bit offsets | 2026-08-04 | 32-bit wrap | `bdnav/sound_parse.c:200` | None: `sound_get` is called only from `bd_get_sound_effect` (`bluray.c:3869`), which nothing calls | Not reachable |
+| L28 | `166ffc08` bits: check bs_read() bits count | 2026-08-06 | Count above 32 | `util/bits.c:171-229` | None: every caller passes a literal of 32 or less, except the splitting helper at `decoders/ig_decode.c:270` | Not reachable |
+
+- **L4 and N11, the crop rectangle from both ends.** The native reviewer's N11 (Low,
+  plausible, read on both sides and not reproduced) is where Baander reads the result:
+  `IndexedPlane::draw` at `bluray_overlay.h:125-144` reads `height` rows from `runs`
+  (`bluray_menu.cpp:295`). For an interactive-graphics effect whose composition object
+  sets the crop flag with `crop_x == crop_y == 0` and `crop_w == object->width`, the
+  callback receives `h = crop_h` from the disc together with the uncropped bitmap, and
+  nothing compares `crop_h` with the object's height (libbluray
+  `decoders/graphics_controller.c:599-637` and `:1343`; `pg_decode.c`,
+  `pg_decode_composition_object`). A zero-width object has the same shape, because
+  `_decode_rle` accepts any number of end-of-line elements. The attacker is the author
+  of an HDMV menu page with an effect sequence whose crop height exceeds its object.
+  `draw` reads run-length elements beyond the object's heap allocation until one fails
+  its row check, then reports invalid graphics and the session ends; a read that runs
+  off a mapping would crash the runtime instead. Both reviewers judge disclosure of
+  heap content through the overlay unlikely, because stray bytes reach the plane only
+  while they happen to form valid rows. The libbluray report does not mention N11. It
+  records that reviewer's own reading of `bluray_overlay.h:125-144` against
+  `graphics_controller.c:619-630`, which confirmed two observations of the earlier
+  triage: the loop has no element count, and with a width of 0 a zero-length run
+  always ends a row. Neither reading was tested.
+  Proposed fixes: the native reviewer asks for a patch that clamps the crop rectangle
+  to the object before the callback; the libbluray reviewer recommends the upstream
+  fix, which drops composition objects with a bad crop rectangle, and a `width > 0`
+  requirement in `IndexedPlane::draw`.
+- **Two BD-J changes, missing and without security effect for Baander.** `5bf465d4`
+  (2026-08-04, EventManager: make constructor protected; disc code could construct its
+  own `EventManager`) and `64bcf07f` (2026-08-04, NPTRate: make constructor
+  package-private; API conformance). They are missing because the 1.3.4 jar is
+  Debian's, and they are reached by a BD-J title. The reviewer rates both "None": all
+  Xlets of a disc come from the same author.
+- **Commits the reviewer looked at and did not count.** `448f8960` (BD-J, 2026-10-06)
+  runs a JAR whose signature cannot be verified as an unsigned application instead of
+  refusing it; it loosens behaviour and is not a fix. `d4eedb2b` adds a length check
+  before a `memcmp`; upstream says "There was no buffer overread (buffer is always 256
+  bytes or larger)", so the reviewer keeps it in the patch series and out of the 28;
+  counting it gives 29 C commits. `e106dd9c` ("Fix filesystem hooking in Java 25")
+  applies to Baander's Java: `java.io.File` names the field `FS` in 21.0.13 already
+  (OpenJDK `jdk-21.0.13-ga`, `File.java:155`), so 1.3.4's lookup of `fs` fails
+  (`bdj/java/java/io/BDFileSystem.java`, `init0`) and logs an error. The reviewer does
+  not count it on an inference: the wrapper is installed anyway by libbluray's patched
+  `DefaultFileSystem`, and access checks sit in `BDJSecurityManager`, not in the hook.
+  N1 reproduced that this manager is not in force. Counting both gives 32 missing
+  commits instead of 30. `a15ed91b` (`DSMCCObject.unload`) is functional, and
+  `0cceceea` enlarges `BD_ARGB_BUFFER` for a plane 1.5.0 introduces. Also functional:
+  `ea3e318b`, `1398cc90`, `955a0e56`, `a5bcac55`, `5a652116`, `f3c13c6e`, `46135354`,
+  `dc73a3d0`, `99145eab`, `4c785b60`.
+- **Two open CVEs that 1.5.2 does not fix.** The Debian security tracker lists both as
+  "undetermined" for bookworm, trixie, forky and sid, and
+  `git log 1.5.1..1.5.2 -- src/libbluray/bdnav/clpi_parse.c` is empty. CVE-2026-112282:
+  `clpi_access_point()` with an empty fine table. At 1.5.2 the function checks only
+  the stream count (`clpi_parse.c:572-582`) and the 1.5.1 clamp skips an empty table;
+  the shipped 1.3.4 has it at `clpi_parse.c:556-560`; it reaches M and F.
+  CVE-2026-112283: `_parse_extent_start_points()` allocates and fills `num_point`
+  32-bit entries from a 32-bit count (1.5.2 `clpi_parse.c:656-674`, shipped 1.3.4
+  `:639`); it reaches M, P and F and exhausts memory and CPU. Whether a fix exists
+  outside the public repository was not determined.
+- **libudfread 1.1.2 parses every ISO before libbluray sees a file**, in all three
+  consumers. Upstream hardened it in August 2026, after its last tag (1.2.0); the
+  ChangeLog at `b0bc695` calls that work 1.3.0 and it is untagged. The reviewer read
+  these in 1.1.2: a self-referencing allocation extent loops forever and can grow the
+  descriptor array each pass (`src/udfread.c:880-913`; fixed by `b83d45d`); the
+  descriptor count is added in 32 bits before `realloc` (`src/ecma167.c:365`;
+  `42f133a`, which upstream calls an OOB write, though the reviewer infers that
+  reaching the wrap needs about 2^32 descriptors of 12 bytes, so memory runs out first
+  on ordinary hosts); a Volume Descriptor Pointer loop has no bound
+  (`src/udfread.c:412-415`; `78a0896`); a zero extent length starts a runaway scan
+  (`src/udfread.c:1062`; `c9c260f`); and the directory cache is not thread safe
+  (`2d55d71`), which matters once BD-J threads open files. libbluray 1.5.2 pins its
+  bundled libudfread at `139a219` (2025-09-02), before that work, and Debian has
+  `1.1.2-1` in trixie, `1.2.0-3` in forky and `1.2.0-4` in sid, so no released
+  combination has it. The reviewer read 13 of about 25 candidate diffs.
+- **The decryption libraries** `libaacs0` and `libbdplus0` are N7.
+- **FFmpeg runs without Landlock or seccomp, as the reviewer read it.** It reaches L8
+  to L14 and L17 to L21, the two CVEs, libudfread and libaacs. The reviewer read that
+  every caller of `FFmpegArguments::videoSourceClause` hands its command to the native
+  execution client, or to a plain `proc_open` (`ProcessExecutor.php:130`) where no
+  client is configured, which is no more confined. The daemon starts FFmpeg with
+  `proc_open`, with `PATH`, `LANG`, `LC_ALL` and standard input from `/dev/null`,
+  behind `setsid`, `nice` and `choom` (`NativeExecutionDaemon.php:326-327`,
+  `:448-449`). A search of `src`, `scripts`, `bin` and `packages/baander-deployment`
+  for Landlock, seccomp, capability and security-option settings found only the
+  container flags `--cap-drop ALL --security-opt no-new-privileges`
+  (`DeploymentContainerRecipe.php:194`) and their inspection
+  (`DockerWorkerContainment.php:132-137`). The execution container's
+  environment holds `APP_SECRET`, `DATABASE_URL`, `REDIS_URL` and the other runtime
+  secrets (`docs-book/part-1-operator-guide/workers/worker-deployment.md:244-290`).
+  Inferred and not tested: code running in FFmpeg could read another process's
+  environment through `/proc`, read whatever `www-data` can read, and open connections
+  on the worker network. Through libbluray the reviewer found reads, crashes and
+  exhaustion, and no write except the libudfread one that needs tens of gigabytes, and
+  infers that the realistic outcome is a failed or hung transcode. FFmpeg decodes
+  every file of every library in the same unconfined process; the reviewer notes that
+  as a separate piece of work.
+- **The probe** has a single Landlock layer (read within the backup), the same seccomp
+  filter (`confinement.h:180-213`), three environment variables
+  (`NativeDiscProbe.php:30`) and a 10 s timeout. It reaches only reads, crashes and the
+  libudfread loops, and a crash or timeout makes it return no metadata for that
+  backup. It runs through `ProcessExecutor::exec` with a replaced environment
+  (`ProcessExecutor.php:48-60`, `:130`); in which process and container was not
+  determined.
+
+### Corrections to the earlier libbluray triage
+
+Item 4 of the [Trimmed Java runtime checkpoint](#trimmed-java-runtime-checkpoint-2026-12-02)
+carries the counts of an earlier triage: 30 of 31 security-relevant fixes missing, 25
+of them in code the menu runtime reaches. The reviewer assembled the fix list from the
+diffs before opening that triage, then compared.
+
+Confirmed: the 134 commits and the same 28 C commits; 30 fixes missing; the runtime
+reaching 25 (23 C and 2 BD-J), the probe 10 and FFmpeg 12; `864cd2f6` as the most
+serious; no Debian patch, for trixie by source identity and for sid by the same single
+patch on 1.5.0; the two CVEs open at tag 1.5.2; and unchanged signatures for the
+functions Baander and FFmpeg call, for the declarations the reviewer diffed in
+`bluray.h` (`bd_select_stream` changes its return type and nobody calls it). 1.5.2
+needs libudfread 1.2.0 or newer (`meson.build:198`) and trixie has 1.1.2, but Meson
+builds the `contrib/libudfread` subproject when the system has none, so trixie's
+version does not block a build that supplies that source. The soname and the build
+system change: 1.3.4 is libtool 6:3:4, `libbluray.so.2` (`libbluray.so.2.4.3` in the
+image); 1.4.0 is `3.0.0`, 1.4.1 `3.1.0` and 1.5.0 to 1.5.2 `4.0.0`; autotools were
+removed in `a3230e67`.
+
+Corrected:
+
+1. **"30 of 31".** The 31st commit, `448f8960`, is not a security fix; it relaxes JAR
+   handling. The count is 30 missing fixes: 28 in C and 2 BD-J visibility changes
+   without security effect here. Of the 28, the reviewer rates 5 as informational
+   (L17, L18, L19, L22, L23).
+2. **The outcome of `9adf622c`.** The triage inferred a read past the reader's 32 KiB
+   buffer after a failed read. The reviewer read the opposite: a failed read returns
+   -1, `bs->size` becomes `SIZE_MAX`, `bb_init` sets `p_end = p_start - 1`
+   (`util/bits.c:38-44`), and `bb_read` stops at `bb->p >= bb->p_end` (`:189`). That
+   relies on pointer wrap-around, which is undefined behaviour, but the reviewer found
+   no over-read.
+3. **Readable paths.** The triage lists the Java runtime's `/etc` configuration among
+   the granted reads. At `d97f1e6bb` it is not granted: `javaRuntimeReads()`
+   (`bluray_menu.cpp:126-140`) lists `/opt/baander/java`, `/usr/lib/<multiarch>`,
+   `/etc/ld.so.cache`, `/etc/fonts`, `/usr/share/fontconfig`, `/usr/share/fonts`,
+   `/var/cache/fontconfig` and the libbluray archives.
+4. **Heap bytes in an overlay image.** Possible in principle, small in practice (see
+   L4 and N11).
+
+Item 4 also dates 1.3.4 to December 2022; the reviewer gives the tag as `bb5bc108`,
+2022-11-04. Not rechecked: the triage's "Behaviour changes to re-qualify" list, its
+struct-by-struct API comparison and its reading of the user-operation mask code in
+1.5.2.
+
+### libbluray options and recommendation
+
+Feasibility as the reviewer checked it: trixie has meson 1.7.0-1, ninja 1.12.1-1 and
+ant 1.10.15-1; 1.5.2 needs Meson 0.60 or newer and, for the archives, ant and a JDK
+(`src/libbluray/bdj/meson.build:6-10`); the 1.3.4 tarball ships a generated `configure`
+with `--disable-bdjava-jar`; and the archive name carries the version
+(`bdj/bdj.c:57`), so a patched 1.3.4 keeps loading Debian's
+`libbluray-j2se-1.3.4.jar`.
+
+| Option | Closes | Needs and costs | Leaves open |
+| --- | --- | --- | --- |
+| A. Build libbluray 1.5.2 in a builder stage, in place of the Debian package | All 28 C fixes and the 2 BD-J ones | A Meson build pinned by commit; libudfread 1.2.0 or newer from source, as the bundled subproject or as its own stage; the BD-J archives built with ant and the JDK the Java stage already has, installed under `/usr/share/java` because the Landlock list names that path (`bluray_menu.cpp:132-137`); the runtime and probe rebuilt; FFmpeg rebuilt against `libbluray.so.4`, with `docker/ffmpeg/Dockerfile:227` and `docker/ffmpeg/runtime-packages.txt` changed; third-party notices updated. Behaviour changes to re-qualify against the fixtures and real discs: 1.4.1 adds user-operation restriction levels; 1.5.2 ends button commands after a link command, skips the rest of a clip after its OUT time, stops initialising "present" applications and starts the JVM with `-Xrs`; 1.5.2 also runs JARs with unverifiable signatures as unsigned (`448f8960`), so more discs start and more disc code runs | Both CVEs; libudfread's 2026 hardening, unless libudfread is built from its untagged master; future releases still have to be followed by hand |
+| B. Carry the fixes as patches on 1.3.4 | The 28 C fixes. The 2 BD-J changes can stay out: they need the archives rebuilt and bring nothing here | One builder stage that builds the 1.3.4 tarball with the series (autotools, `--disable-bdjava-jar`, Debian's `libudfread-dev`, `libxml2-dev`, `libfreetype-dev`, `libfontconfig-dev`), or a rebuilt Debian source package with the series in `debian/patches`. The result replaces `libbluray.so.2` for all three consumers. It keeps the soname, the ABI, Debian's 1.3.4 archives, the FFmpeg binary as built and the runtime's behaviour, except that `ad31fd1f` normalises line ends in decoded images (upstream: conforming images do not change) and `6ce447b7` drops composition objects with a bad crop rectangle. Evidence that it is cheap: the 28 fixes plus `fe78b158`, `d4eedb2b` and the cosmetic `d9b92792` apply to tag 1.3.4 in upstream order with no conflict, and the C-only cumulative diff is 13 files, +203/-62. Not compiled and not run | Both CVEs, unless two small local checks are added (an empty-table guard in `clpi_access_point` like `f69ecfc3`'s, and a bound on `num_point`); libudfread 1.1.2; every later upstream fix needs a manual backport |
+| C. Keep the Debian package and tighten confinement | No defect; it bounds the consequences | Menu runtime: address-space, process and CPU limits; a seccomp allow list in place of the deny list; a cap on the scratch as a whole; killing the runtime's whole process group or denying `fork`, so that no descendant outlives the session. The reviewer calls an allow list under a JVM laborious to get right. FFmpeg: a launcher that applies Landlock (read the source, write the output, no network) before `exec`. Hardware encoders need device `ioctl`s, so the filter cannot be the runtime's. The reviewer calls this valuable well beyond discs and a project of its own | Every defect. The write stays reachable, and so do the crashes |
+| D. Stop installing `libaacs0` and `libbdplus0` | Two parsers, which the reviewer calls unmaintained, that attacker-supplied AACS files reach in FFmpeg and in the layer-1 runtime (N7) | `--no-install-recommends` at `Dockerfile:113`; the FFmpeg image's own install at `docker/ffmpeg/Dockerfile:314` already has it. With libaacs present, FFmpeg's `bluray:` input could in principle decrypt an AACS backup if an operator supplied a key file. The README says encrypted backups are refused, the reviewer found no documented use, and whether anyone relies on it was not determined. The flag also drops any other recommended package of that list, so the image's package set should be diffed | The libbluray defects |
+| E. Wait for Debian | Nothing | None | The reviewer sees no sign of movement: the CVEs are "undetermined", sid sits at 1.5.0 without the 1.5.1 fixes, and trixie would need a security upload of a 2022 release |
+
+The report's text says 35 commits were cherry-picked onto tag `1.3.4` with no
+conflict and names 31 of them for option B. The reviewer's series list accounts for
+the difference: the 28 fixes, `fe78b158`, `d4eedb2b`, `d9b92792` and four BD-J commits
+(`a15ed91b`, `5bf465d4`, `64bcf07f`, `e106dd9c`).
+
+The reviewer recommends option B now: build libbluray 1.3.4 with the 28 C fixes, and
+with `fe78b158` and `d4eedb2b`, in a builder stage, and use that library for the
+runtime, the probe and FFmpeg. The reviewer would add the two small checks for the
+open CVEs to the same series and a `width > 0` requirement to `IndexedPlane::draw`,
+and verify with `make check` including the `BLURAY_FIXTURES` drives and the FFmpeg
+disc capability gate. Then, as separate work: option A when the menu runtime can be
+re-qualified against 1.5.x, which replaces the patch series with a pin (given the
+pre-release policy the owner may prefer to go there directly, at the price of the
+FFmpeg rebuild and the behaviour changes); libudfread built from upstream with the
+August 2026 hardening, or 1.1.2 patched, since neither option A nor B covers it; and
+confining FFmpeg.
+
+### Where the reports disagree
+
+The three reports were written separately. Where they contradict each other or rest
+on different premises, both statements stand here and none has been resolved.
+
+1. **Whether a Java security manager is in force.** The libbluray reviewer inferred
+   that it is: libbluray 1.3.4 refuses to start BD-J without its security manager and,
+   on Java 18 and newer, installs it through a reflection workaround (libbluray
+   `bdj/java/org/videolan/Libbluray.java:135-158`, `:392-395`); the method it calls,
+   `System.implSetSecurityManager`, exists in OpenJDK `jdk-21.0.13-ga`
+   (`System.java:437`); and the repository's BD-J fixture drive needs BD-J to start.
+   That reviewer did not run it and lists it as not verified. The native reviewer ran
+   it and got `getSecurityManager -> null` (N1). The libbluray report's reason for not
+   counting `e106dd9c` leans on the same manager. Both reports name Landlock and
+   seccomp, not the manager, as the boundary.
+2. **How much heap a BD-J runtime gets.** S4 quotes `-Xmx512m`, 128 MiB of metaspace
+   and 64 MiB of code cache from `bluray_menu.cpp:1134-1137`. The native reviewer
+   measured `Runtime.maxMemory() = 259522560` in the Xlet, because libbluray's own
+   `-Xms256M -Xmx256M` are read after `JAVA_TOOL_OPTIONS` and win (N12). S4's memory
+   per runtime was not measured.
+3. **What a compromised menu runtime reaches.** The libbluray reviewer concludes that
+   the confinement "holds against a full compromise of that process for files,
+   network, credentials and signals", that it affects other sessions "Not by signal.
+   By resources, yes", and that "a compromise of the menu runtime costs that session,
+   and resources shared with others". The native reviewer reproduced the end of
+   another process and of the container's first process through `prlimit64` (N2), and
+   reads of file metadata and file names outside the grants (N6). The two agree on
+   the rest: neither found a read of file contents outside the grants or network
+   access, and both read that the runtime's environment holds no credentials.
+4. **How severe the crop rectangle is.** The libbluray reviewer rates L4 Medium, for
+   the library's own unbounded heap read. The native reviewer rates N11 Low and
+   plausible, for the read in Baander's `draw`. N11 asks for the libbluray reviewer's
+   confirmation; the libbluray report was not written in answer to it.
+5. **Who can reach S9, and the kill case of S5.** S9 names a runtime that a crafted
+   disc has taken over, because the shipped runtime cannot send a NUL. N5 reproduced
+   disc Java code writing well-formed messages onto the protocol stream as shipped.
+   S5 says the case in which `stop()` did not return within 10 seconds needs a
+   runtime that forks; N3 reproduced a fork. Nobody ran either combination, and
+   neither S rating was revisited.
+6. **Whether a presentation is bounded.** The sessions report, under the web client,
+   says "A presentation blob has no client-side size cap; the server's
+   per-presentation capture limit bounds it", and names no line for that limit. N5
+   says the native budgets, the 256 MiB presentation among them, do not bound what a
+   BD-J session sends, and that the parent appends cells with no cap on count or
+   session bytes.
+
+### Checked and found sound
+
+The native reviewer found no critical defect: no read of file contents outside the
+grants, no network access and no code execution outside the runtime's Landlock
+domain. For code a disc runs inside the Blu-ray runtime, these were contained when
+measured with the probe disc: reading file contents outside the backup, the scratch,
+the Java runtime, the multiarch library directory and the font and linker-cache
+files; writing, creating or removing anything outside the scratch; links, sockets,
+FIFOs and device nodes anywhere; mode, owner, time and xattr changes; executing any
+file; any
+socket, `io_uring`, `ptrace`, `process_vm_*` and every `ioctl`; `kill`, `tkill`,
+`rt_sigqueueinfo`, `rt_tgsigqueueinfo`, `pidfd_send_signal`, `tgkill` outside the
+process and `F_SETOWN`/`F_SETSIG`; raising `RLIMIT_FSIZE` again; and credentials,
+since the environment holds `PATH`, `JAVA_TOOL_OPTIONS` and `XDG_CACHE_HOME` only. New
+user namespaces were refused in that test only because Docker's own profile refused
+`unshare`: outside the calls the deny list names, the filter is as strong as the
+container runtime's profile. The libbluray reviewer names what that leaves to the
+kernel (`unshare`, `bpf`, `keyctl`, `perf_event_open`, SysV IPC and others) and read
+that worker containers are created with `--cap-drop ALL --security-opt
+no-new-privileges` and no seccomp option (`DeploymentContainerRecipe.php:194`), so
+that Docker's default profile should apply on top; that is inferred, not verified.
+The native reviewer read these and found them sound:
+
+- **Descriptors and environment.** `close_range(3, UINT_MAX)` runs before the source
+  is opened (`probe.c:577`, `menu.cpp:684`, `bluray_menu.cpp:1095`), and the parent
+  passes `PATH` only (`DiscMenuRuntimeProcess.php:116`), so libbluray's environment
+  switches (`LIBAACS_PATH`, `LIBBDPLUS_PATH`, `BDJ_JVM_DEBUG`, `BD_DEBUG_FILE`) and
+  `JAVA_HOME` are out of reach.
+- **Source pinning and fail-closed order.** `openat2` with
+  `RESOLVE_BENEATH | RESOLVE_NO_MAGICLINKS`, an `O_PATH` descriptor, the Landlock rule
+  on that inode and opens through `/proc/self/fd` (`confinement.h:30-48`, `:180-208`).
+  Landlock below ABI 3, a failed rule, a failed `restrict_self` or a failed filter
+  stops the helper before a disc library is called.
+- **Filter program.** Architecture check with `KILL_PROCESS`, the x32 range refused,
+  and the jump offsets of the `fcntl` and `tgkill` blocks verified by hand
+  (`confinement.h:91-166`).
+- **Scratch.** Opened with `O_NOFOLLOW`, owner and mode checked
+  (`bluray_menu.cpp:1106-1112`). The grant has no `MAKE_SYM` and no `REFER`, so disc
+  code cannot plant a symbolic or hard link to a file outside for the parent's
+  cleanup to follow.
+- **Baander's own parsers and `probe.c`.** `spu.h`, `forEachPrivateStream`,
+  `overlay.h`, `menu_protocol.h`, `bluray_overlay.h` (`fitsPlane` on every draw and
+  wipe, planes at most 4096×4096, 63 button areas) and the title, stream and clip
+  indexes in `bluray_menu.cpp`. Every table index in `probe.c` is checked against the
+  count libdvdread allocated; its 64-bit products can wrap for an absurd cell length
+  into a wrong number that the parent's ordering check rejects.
+- **Command input and output budgets.** 128-byte lines, bounded `sscanf` widths and
+  coordinates checked before the cast (`bluray_menu.cpp:892-944`). For a runtime that
+  runs its own code: 1 MiB chunks, 2 MiB overlays, 96 MiB (DVD) and 256 MiB (Blu-ray)
+  presentations, 160,000 blocks or 1 GiB per navigation.
+- **Image.** Both helpers and the Java runtime are owned by root and not writable by
+  `www-data`; the Java launcher directory is removed; the gate script takes no input
+  from a disc; the package's tests are removed from the production stages
+  (`Dockerfile:697`).
+
+The sessions reviewer found no path by which one user reads or drives another user's
+session, and no disc-derived or user-derived value that reaches a shell, an FFmpeg
+option position or SQL text. One user's start can end another user's menu only under
+the 70-minute slot rule the
+[threat model](docs-book/part-2-developer-guide/architecture/application-threat-model.md)
+already accepts. Read and found sound:
+
+- **Session binding and WebSocket.** Every store call a player reaches filters on
+  session ID, owner and playback client (`DiscMenuSessionStore.php:85-105`,
+  `:149-192`); worker writes are fenced by the claim token and a live lease.
+  `disc_menu.watch` reads the session with the connection's user and the given client
+  before it registers a watch
+  (`src/Transcode/Infrastructure/Swoole/DiscMenuPushRelay.php:96-112`).
+- **Input, arguments and environment.** The command is built from enumerations and
+  bounded integers and matched against the grammar before it is written
+  (`DiscMenuRuntimeProcess.php:43-45`, `:168-178`). The runtime starts from an
+  argument array with `PATH` only (`:111-117`).
+- **FFmpeg command lines.** A disc title's number comes from the stored binding, never
+  from the request; `-title`, `-chapter_start` and `-playlist` take integers; inputs
+  are absolute paths after `-i`. The menu encode's `concat` list is written by PHP
+  from its own session paths. With the host's FFmpeg 8.1.3, a nested script naming
+  `/etc/hostname` or `../outside.mpg` was refused as "Unsafe file name" and one naming
+  a sibling file was opened. The image's FFmpeg build was not tested.
+- **Protocol reader.** Header size, payload sizes, field types and ranges, title keys,
+  language codes, button counts and coordinates are checked before use
+  (`DiscMenuRuntimeProcess.php:300-485`); file names are built from the session UUID
+  and integers.
+- **Library confinement and access.** The scan and every resolution walk the
+  `VIDEO_TS` or `BDMV` tree and refuse a member whose real path leaves it. A test with
+  the host's libdvdread showed that it reads files inside the `VIDEO_TS` path Baander
+  passes and not a file of the same name beside it; the image's build was not tested.
+  `AuthorizedPlayback::assertAccess()` admits a disc title through the backup's
+  library, and the menu worker checks the owner's scope again at claim. All seven disc
+  menu routes need the `library` scope
+  (`src/Auth/Infrastructure/Security/OAuth/ScopeRouteMap.php:260-266`).
+- **Probe output.** `NativeDiscProbe::readMetadata()` checks structure, keys and
+  timelines, and output past 1 MiB skips the disc. Output that fails the checks throws
+  out of the scan instead of skipping the disc; the reviewer found no disc input that
+  reaches this, because the shipped probe upholds the checks.
+- **Responses, logging and the web client.** File responses are `private, no-store`
+  with fixed types. The disc call sites log no secret; the log formatters were not
+  read. The web client rests on a search of seven files, not a full read, and no HTML
+  sink was found.
+- **Discovery.** The three commits in `src/Discovery` since 2026-11-24 are the audit's
+  pairing and limiter fixes, not disc work.
+
+The libbluray reviewer read the menu runtime's confinement and found these in the
+code, with the behaviour not tested: the parent passes only `PATH`; every descriptor
+above standard error is closed; the order is parent-death signal, file-size limit,
+Landlock and seccomp, and only then `bd_init`, so no thread exists before confinement
+(`bluray_menu.cpp:1094`, `:1095`, `:1119`, `:1123`, `:1140`); a first Landlock layer
+with reads within the backup and the listed runtime paths and read and write within
+the session scratch (`bluray_confinement.h:90-98`), with the execute right handled and
+granted nowhere (`:20-32`); and a second layer for a backup without BD-J, reads within
+the backup only (`:102-106`). The backup chooses the layer: one that declares a BD-J
+title keeps the first layer, and its HDMV titles still feed the graphics decoders.
+That reviewer found no route from the runtime to the database or Redis credentials;
+the `prlimit64` reach of N2 is disagreement 3.
+
+### Not covered and not verified
+
+- **Later commits on master.** The reviewers read `d97f1e6bb`, and the line numbers
+  here are that commit's. Four commits made on master later the same evening change
+  code that findings describe. Their subjects and messages were read for this record;
+  their code was not compared with any finding, so none is recorded as a fix.
+  `6ff74e0d1` probes a failed disc title again only after 24 hours or a changed source
+  revision (S11). `c5649d6f2` measures a Blu-ray menu session's scratch on each lease
+  renewal and fails the session above 1 GiB, and its message says
+  `DiscMenuFiles::remove()` and `bytes()` no longer throw on a directory the runtime
+  left without read or execute permission (S3, S1). `abb520d90` runs FFmpeg and
+  ffprobe on disc titles under a Landlock launcher (the FFmpeg reading above, option
+  C and decision 10). `ffb7b7dc0` refuses a Source the worker's encoder cannot take
+  with 422 (the admission S12 describes).
+
+  The lead read four places at `ffb7b7dc0` and tested none of them.
+  `packages/baander-disc-runtime/src/confinement.h` has not changed since
+  `d97f1e6bb`, and the `JAVA_TOOL_OPTIONS` value in `bluray_menu.cpp` is the same, so
+  N1, N2 and N3 describe that commit too. `DiscMenuFiles::remove()` removes each
+  session directory through the new `WorkerOwnedTree::remove()` in place of Symfony's
+  `Filesystem::remove()`, and `DiscMenuExecutor` passes
+  `DiscMenuSessionRun::SCRATCH_LIMIT_BYTES` to the session run. `DiscMenuSessionRun`
+  still writes one file for each overlay revision and removes none (S2).
+- **Disc libraries nobody reviewed.** libdvdread 6.1.3 and libdvdnav 6.1.1, on which
+  the DVD runtime and the metadata reader depend, and the libaacs and libbdplus
+  source. libudfread 1.1.2 was screened only: 13 of about 25 candidate diffs.
+- **FFmpeg.** The libbluray reviewer read that FFmpeg runs with no Landlock rule and
+  no seccomp filter. Nobody reviewed FFmpeg's disc inputs (`docker/ffmpeg/`), its
+  decoders, or a design for confining it; the native and sessions reviewers put its
+  confinement outside their scope.
+- **Nothing ran against libbluray.** The patch series is unbuilt and no defect was
+  triggered. Whether L1 goes beyond a crash, glibc's `realloc(ptr, 0)` behaviour
+  (stated from its documentation) and whether a disc can line up L16 were not
+  established.
+- **Handed over and not picked up.** The libbluray report does not address N10, which
+  the native reviewer asked to have shown to that reviewer. The sessions report has
+  no finding on a cap for cells or session bytes, or on `popup` being forwarded in any
+  state. The libbluray reviewer left open how long a spinning runtime or FFmpeg is
+  allowed to run; the other two reports give no limit for FFmpeg.
+- **Not traced.** The path from the executor's exception to the runner's (the lead);
+  what the worker supervisor does after the media runner ends; in which process and
+  container the probe runs, and that it runs on a scan without viewer action; how
+  often a backup is ingested again; the subtitle-key step of S7.
+- **Not run.** The lead ran none of the reproductions. No reviewer ran the runtime
+  package's own tests, a real disc or a fuzzer. The sessions reviewer ran neither the
+  runtime nor the application, so its sizes, rates and memory figures are from reading
+  unless a test is named.
+- **Platforms.** AArch64; kernels without Landlock ABI 6 (the `tgkill` point of N3 is
+  from reading); container runtimes other than Docker with its built-in profile;
+  hosts without SELinux. Not verified: that Docker's default seccomp profile is in
+  effect in the worker containers; the Landlock ABI of deployment hosts; whether the
+  worker uses SysV or POSIX IPC that the runtime could reach. Core dumps:
+  `RLIMIT_CORE` is unlimited in the runtime, and where a dump of an aborted JVM goes
+  was not tested.
+- **Kernel behaviour the libbluray reviewer relied on.** Landlock's ptrace
+  restriction, that Landlock does not govern executable mappings, and whether
+  `memfd_create` with `execveat` passes Landlock's execute rule.
+- **PHP code outside the sessions review.** `DiscBackupObservedHandler`,
+  `ScanLibraryHandler`, `FilesDiscoveredHandler`, the decoding of the disc backup event
+  payload, `DiscBackupObservation::reconcile()` and the disc-related console commands
+  (`MovieScanner` was read for the probe call only); the subtitle asset feature except
+  where a disc title's stream reaches the burn-in filter; the web client's quality
+  menu; whether WebSocket ticket issuance is limited by scope for delegated tokens;
+  the three share cases the earlier code review left unproven; `ui/electron`, the
+  generated API client and `openapi.json` beyond the route list.
+- **Upstream.** Whether upstream holds fixes for the two CVEs outside the public
+  repository, and whether its 1.5.2 release tarball bundles libudfread.
+
+### Open decisions for the owner
+
+Each question lists the options its reviewers named. None is answered here.
+
+1. **BD-J and the security manager (N1).** Pass `-Djava.security.manager=allow` to the
+   JVM, which the native reviewer tried on one fixture drive? The same reviewer notes
+   that refusing BD-J discs behind a setting removes N1 entirely but narrows a
+   capability.
+2. **Which libbluray.** Option B now and option A later, which the libbluray reviewer
+   recommends; option A directly, which the reviewer says the pre-release policy may
+   favour at the price of the FFmpeg rebuild and the behaviour changes; option C
+   alone, which fixes no defect; or option E, waiting for Debian? With option A:
+   take `448f8960`, which widens which BD-J discs run? With option B: add the two
+   local checks for the open CVEs to the series?
+3. **`libaacs0` and `libbdplus0` (N7, option D).** Stop installing them, with
+   `--no-install-recommends` or a purge and an image gate, or keep them? Removing them
+   removes, in principle, AACS decryption through FFmpeg's `bluray:` input with an
+   operator-supplied key file. The libbluray reviewer found no documented use and
+   could not tell whether anyone relies on it.
+4. **Bounds on one BD-J runtime (N4).** Set an address-space or memory limit, a thread
+   ceiling and a lowered priority on the runtime process, and at what sizes? The
+   native reviewer calls them limits on one helper, not container ceilings, and says
+   they narrow what a BD-J disc may use. [AGENTS.md](AGENTS.md) bounds capacity by
+   transcode slots.
+5. **Parked menu runtimes (S4).** Cap parked disc menu children per worker in the
+   deployment profile, and end a parked session after a bounded time so that a menu
+   call reopens it? The cap would be a bound beside the slot counts.
+6. **Disk budgets (S2, S3).** A byte budget per session directory that fails the
+   session, measured on the two-second renew tick; a size-limited tmpfs for the
+   scratch root; or both? No reviewer names a size.
+7. **Caps on what a disc or its runtime may send (N5, S6, S7, S11).** Cells and bytes
+   per session (N5, no figure named); presentations per navigation ("a small
+   presentation count, such as 64", S6); entries walked per folder backup (S7, no
+   figure named); titles bound per backup ("a fixed number", longest first, S11).
+   Each cap fails or shortens the discs that exceed it. Which caps, and at what
+   values?
+8. **Descendant processes (N3).** Refuse `fork`, `vfork` and non-thread `clone` in the
+   filter, as the native reviewer proposes; kill the runtime's whole process group;
+   or replace the deny list with a seccomp allow list, which the libbluray reviewer
+   calls laborious under a JVM?
+9. **Source quality admission (S12).** Qualify the source quality by pixel count
+   instead of height? That changes the tier some wide sources are admitted under.
+10. **FFmpeg confinement.** Plan it as work of its own? The libbluray reviewer names a
+    launcher that applies Landlock before `exec` and notes that hardware encoders need
+    device `ioctl`s.
+11. **libudfread.** Build it from upstream's untagged master with the August 2026
+    hardening, patch 1.1.2, or leave it? Neither option A nor B covers it.
+12. **The `stat` oracle (N6).** Record it as a residual in the threat model, or give
+    the runtime a private mount namespace?
 
 ## Typed roles, permissions and scopes
 
