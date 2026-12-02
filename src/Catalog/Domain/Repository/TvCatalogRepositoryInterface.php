@@ -45,6 +45,20 @@ interface TvCatalogRepositoryInterface
 
     public function findPlacement(Uuid $libraryId, Uuid $videoId): ?VideoPlacement;
 
+    /**
+     * @param list<Uuid> $videoIds
+     * @return array<string, VideoPlacement> the Videos' placements in the library, keyed by video UUID
+     */
+    public function findPlacementsByVideos(Uuid $libraryId, array $videoIds): array;
+
+    /**
+     * The movie's versions and those of its extras whose stored parse sets the given flag to true,
+     * without loading its other extras.
+     *
+     * @return list<VideoPlacement>
+     */
+    public function versionsAndFlaggedExtrasByMovie(Uuid $movieId, string $flag): array;
+
     /** @return list<VideoPlacement> */
     public function placementsBySeries(Uuid $seriesId): array;
 

@@ -184,6 +184,53 @@ final readonly class TvCatalogRepository implements TvCatalogRepositoryInterface
         return $entity instanceof VideoPlacementEntity ? VideoPlacement::reconstitute($entity->state()) : null;
     }
 
+    public function findPlacementsByVideos(Uuid $libraryId, array $videoIds): array
+    {
+        if ($videoIds === []) {
+            return [];
+        }
+        /** @var list<VideoPlacementEntity> $entities */
+        $entities = $this->placementQuery()
+            ->where('IDENTITY(placement.library) = :library')
+            ->andWhere('IDENTITY(placement.video) IN (:videos)')
+            ->setParameter('library', $libraryId, 'uuid')
+            ->setParameter('videos', array_map(static fn (Uuid $id): string => $id->toString(), $videoIds), ArrayParameterType::STRING)
+            ->orderBy('link.sortOrder', 'ASC')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+        $placements = [];
+        foreach ($entities as $entity) {
+            $placement = VideoPlacement::reconstitute($entity->state());
+            $placements[$placement->getVideoId()->toString()] = $placement;
+        }
+
+        return $placements;
+    }
+
+    public function versionsAndFlaggedExtrasByMovie(Uuid $movieId, string $flag): array
+    {
+        // DQL has no JSON path extraction for the stored parse.
+        $ids = $this->manager->getConnection()->fetchFirstColumn(
+            "SELECT id FROM video_placements WHERE movie_id = :movie AND (extra_kind IS NULL OR raw_parse -> CAST(:flag AS text) = 'true'::jsonb)",
+            ['movie' => $movieId->toString(), 'flag' => $flag],
+        );
+        if ($ids === []) {
+            return [];
+        }
+        /** @var list<VideoPlacementEntity> $entities */
+        $entities = $this->placementQuery()
+            ->where('placement.id IN (:ids)')
+            ->setParameter('ids', $ids, ArrayParameterType::STRING)
+            ->orderBy('placement.sortOrder', 'ASC')
+            ->addOrderBy('placement.id', 'ASC')
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return array_map(static fn (VideoPlacementEntity $entity): VideoPlacement => VideoPlacement::reconstitute($entity->state()), $entities);
+    }
+
     public function placementsBySeries(Uuid $seriesId): array
     {
         /** @var list<VideoPlacementEntity> $entities */

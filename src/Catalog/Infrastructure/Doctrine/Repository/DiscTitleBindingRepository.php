@@ -23,20 +23,20 @@ final readonly class DiscTitleBindingRepository implements DiscTitleBindingRepos
     {
     }
 
-    public function findByBackup(Uuid $discBackupId): array
+    public function findBoundByBackup(Uuid $discBackupId): array
     {
-        $bindings = [];
-        $rows = $this->query()
+        $bound = [];
+        $rows = $this->boundQuery()
             ->where('binding.discBackupId = :backup')
             ->setParameter('backup', $discBackupId, 'uuid')
             ->getQuery()
             ->getArrayResult();
         foreach ($rows as $row) {
-            $binding = self::binding($row);
-            $bindings[$binding->title->key()] = $binding;
+            $title = self::bound($row);
+            $bound[$title->binding->title->key()] = $title;
         }
 
-        return $bindings;
+        return $bound;
     }
 
     public function findBoundByVideoIds(array $videoIds): array
@@ -95,6 +95,42 @@ final readonly class DiscTitleBindingRepository implements DiscTitleBindingRepos
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
         $this->entityManager->detach($entity);
+    }
+
+    public function saveAll(array $bindings): void
+    {
+        if ($bindings === []) {
+            return;
+        }
+        // The upsert updates only a row of the same backup and title, so RETURNING omits a Video bound elsewhere.
+        $saved = $this->entityManager->getConnection()->fetchFirstColumn(
+            <<<'SQL'
+                INSERT INTO video_disc_titles (video_id, disc_backup_id, title_key, source_revision)
+                SELECT * FROM unnest(CAST(:videos AS uuid[]), CAST(:backups AS uuid[]), CAST(:keys AS text[]), CAST(:revisions AS text[]))
+                ON CONFLICT (video_id) DO UPDATE SET source_revision = EXCLUDED.source_revision
+                WHERE video_disc_titles.disc_backup_id = EXCLUDED.disc_backup_id AND video_disc_titles.title_key = EXCLUDED.title_key
+                RETURNING video_id
+                SQL,
+            [
+                'videos' => self::arrayLiteral(array_map(static fn (DiscTitleBinding $binding): string => $binding->videoId->toString(), $bindings)),
+                'backups' => self::arrayLiteral(array_map(static fn (DiscTitleBinding $binding): string => $binding->discBackupId->toString(), $bindings)),
+                'keys' => self::arrayLiteral(array_map(static fn (DiscTitleBinding $binding): string => $binding->title->key(), $bindings)),
+                'revisions' => self::arrayLiteral(array_map(static fn (DiscTitleBinding $binding): string => $binding->sourceRevision, $bindings)),
+            ],
+        );
+        if (count($saved) !== count($bindings)) {
+            throw new InvalidArgumentException('A disc title binding names a Video bound to another title.');
+        }
+    }
+
+    /**
+     * A PostgreSQL array literal of values that need no quoting: UUIDs, title keys and revision digests.
+     *
+     * @param list<string> $values
+     */
+    private static function arrayLiteral(array $values): string
+    {
+        return '{' . implode(',', $values) . '}';
     }
 
     private function boundQuery(): QueryBuilder

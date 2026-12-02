@@ -6,6 +6,7 @@ import { Button } from '@/shared/components/ui/button'
 import { ProgressBar } from '@/shared/components/progress-bar'
 import type { VideoExtraResource } from '@/shared/api-client/gen/endpoints'
 import { textRole } from '@/shared/theme'
+import { formatDuration } from '@/shared/utils/format-duration'
 import type { DetailPlaybackOptions } from './use-video-detail-playback'
 
 const Section = styled.section`
@@ -54,12 +55,25 @@ const ExtraName = styled.span`
   text-transform: capitalize;
 `
 
+const ExtraDisc = styled.span`
+  ${textRole('caption')}
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+`
+
 const Action = styled(Button)`
   justify-self: start;
 `
 
-function videoExtraLabel(kind: string) {
-  return kind.replaceAll('_', ' ').replace(/^./, initial => initial.toUpperCase())
+/** A disc title has no name of its own, so it is named by its number and length. */
+function videoExtraLabel(extra: VideoExtraResource) {
+  if (extra.disc) {
+    const title = `Title ${extra.disc.title}`
+
+    return extra.duration ? `${title} (${formatDuration(extra.duration)})` : title
+  }
+
+  return extra.kind.replaceAll('_', ' ').replace(/^./, initial => initial.toUpperCase())
 }
 
 interface ExtrasRowProps {
@@ -83,25 +97,32 @@ export function ExtrasRow({ extras, onPlay }: ExtrasRowProps) {
 
   if (!extras.length) return null
 
+  // Titles of several discs share numbers, so each then names its disc.
+  const discNames = new Set(extras.flatMap(extra => (extra.disc ? [extra.disc.name] : [])))
+  const namesDisc = discNames.size > 1
+
   function itemContent(extra: VideoExtraResource) {
     const position = extra.positionSeconds ?? 0
-    const label = videoExtraLabel(extra.kind)
+    const label = videoExtraLabel(extra)
+    const disc = namesDisc ? extra.disc?.name : undefined
+    const title = disc ? `${label} · ${disc}` : label
     const action = position > 0 ? 'Resume' : 'Play'
     return (
       <>
         <ExtraName>{label}</ExtraName>
+        {disc ? <ExtraDisc>{disc}</ExtraDisc> : null}
         {position > 0 && extra.duration
           ? <ProgressBar value={100 * position / extra.duration} label="Progress" />
           : null}
         <Action
           variant="secondary"
-          aria-label={`${action} ${label}`}
+          aria-label={`${action} ${title}`}
           onClick={() => onPlay({
             titleKind: 'extra',
             titleId: extra.placementPublicId,
             videoId: extra.videoPublicId,
             startSeconds: position,
-            title: label,
+            title,
             duration: extra.duration,
           })}
         >

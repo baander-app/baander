@@ -13,7 +13,7 @@ use Doctrine\DBAL\Connection;
 /**
  * @phpstan-type WorkKind 'movie'|'series'|'episode'
  * @phpstan-type Work array{kind:WorkKind,id:string,libraryId:string}
- * @phpstan-type FileLink array{work_id:string,library_id:string,video_id:string,placement_public_id:string,extra_kind:?string,public_id:string,width:?int,height:?int,duration:?int,video_bitrate:?int,disc_title_key:?string}
+ * @phpstan-type FileLink array{work_id:string,library_id:string,video_id:string,placement_public_id:string,relative_path:string,extra_kind:?string,public_id:string,width:?int,height:?int,duration:?int,video_bitrate:?int,disc_title_key:?string}
  */
 final readonly class VideoWorkAvailability
 {
@@ -98,7 +98,7 @@ final readonly class VideoWorkAvailability
         foreach (array_chunk($librariesByWork, self::BATCH_SIZE, preserve_keys: true) as $batch) {
             $links = $this->connection->iterateAssociative(
                 <<<SQL
-                    SELECT $owner AS work_id, p.library_id, p.video_id, p.public_id AS placement_public_id, p.extra_kind,
+                    SELECT $owner AS work_id, p.library_id, p.video_id, p.public_id AS placement_public_id, p.relative_path, p.extra_kind,
                            v.public_id, v.width, v.height, v.duration, v.video_bitrate, disc.title_key AS disc_title_key
                     FROM $from JOIN videos v ON v.id = p.video_id LEFT JOIN video_disc_titles disc ON disc.video_id = v.id
                     WHERE $owner IN (:works) AND $condition

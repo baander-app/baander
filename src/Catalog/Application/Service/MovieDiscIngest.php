@@ -8,12 +8,14 @@ use App\Catalog\Domain\Model\DiscTitleBinding;
 use App\Catalog\Domain\Model\Movie;
 use App\Catalog\Domain\Model\Video;
 use App\Catalog\Domain\Model\VideoPlacement;
+use App\Catalog\Domain\ReadModel\BoundDiscTitle;
 use App\Catalog\Domain\Repository\DiscTitleBindingRepositoryInterface;
 use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Catalog\Domain\Service\VideoName\MovieNameParser;
 use App\Catalog\Domain\ValueObject\DiscSourceRevision;
+use App\Catalog\Domain\ValueObject\VideoName\ExtraKind;
 use App\Library\Application\Message\DiscBackupObserved;
 use App\Library\Application\Port\LibraryDiscBackupsInterface;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
@@ -27,19 +29,27 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Binds every title of a confirmed disc backup to its own Video and places the feature title, the
- * longest linear one with ties going to the lowest number, on the movie of the backup's folder. Other
- * titles stay bound for authored menus without becoming versions or extras. Titles are probed
- * outside the write transaction, and only when their binding is new, was probed for another
- * revision of the disc, or has no usable probe; a title whose probe fails is bound with an empty
- * probe and is not playable. A DVD title shorter than a second holds only cells under a second,
- * which FFmpeg's DVD demuxer refuses as padding, so it is bound the same way without a probe.
+ * Binds every title of a confirmed disc backup to its own Video and places them on the movie of the
+ * backup's folder: the feature title, the longest linear one with ties going to the lowest number,
+ * as a version, and each other title that can play from start to end as an extra. A bonus disc's
+ * feature, under half the length of the movie's longest version or disc feature from another source,
+ * is an extra too. Every title stays bound for authored menus. Titles are probed outside the write
+ * transaction, and only when their binding is new, was probed for another revision of the disc, or
+ * has no usable probe; a title whose probe fails is bound with an empty probe and is not playable. A
+ * DVD title shorter than a second holds only cells under a second, which FFmpeg's DVD demuxer refuses
+ * as padding, so it is bound the same way without a probe.
  *
  * @phpstan-import-type DiscMetadata from DiscBackupObserved
  * @phpstan-import-type DiscTitleMetadata from DiscBackupObserved
  */
 final readonly class MovieDiscIngest
 {
+    /** A shorter title is a menu transition, a bumper or padding, not something to watch. */
+    public const float EXTRA_MINIMUM_SECONDS = 30.0;
+
+    /** Marks a backup's feature placement in its stored parse, also while a bonus disc lists it as an extra. */
+    private const string DISC_FEATURE = 'discFeature';
+
     public function __construct(
         private LibraryDiscBackupsInterface $backups,
         private DiscTitleBindingRepositoryInterface $bindings,
@@ -57,7 +67,7 @@ final readonly class MovieDiscIngest
     /**
      * Acts on the backup's current observation, which may be newer than the message that asked.
      *
-     * @return bool whether the feature title received a new placement on a movie
+     * @return bool whether the feature title received a new version placement on a movie
      */
     public function ingest(Uuid $backupId): bool
     {
@@ -103,119 +113,298 @@ final readonly class MovieDiscIngest
             return false;
         }
 
-        $bindings = $this->bindings->findByBackup($backupId);
-        $videoIds = [];
-        foreach (self::metadata($backup)['titles'] as $title) {
-            $videoIds[$title['key']] = $this->bindTitle($backupId, $paths, $revision, $title, $bindings[$title['key']] ?? null, $probes);
-        }
-        $feature = self::featureKey(self::metadata($backup)['titles']);
+        $titles = self::metadata($backup)['titles'];
+        $bound = $this->bindings->findBoundByBackup($backupId);
+        $videoIds = $this->bindTitles($backupId, $paths, $revision, $titles, $bound, $probes);
+        $feature = self::featureKey($titles);
         if ($feature === null) {
             return false;
         }
-        // A title the disc no longer lists keeps its binding, and a placement it held as the feature goes.
-        $others = (array_map(static fn (DiscTitleBinding $binding): Uuid => $binding->videoId, $bindings) + $videoIds)
-            |> (static fn (array $ids): array => array_diff_key($ids, [$feature => true]))
-            |> array_values(...);
+        // A title the disc no longer lists keeps its binding, and the placement it held goes.
+        $titleVideos = array_map(static fn (BoundDiscTitle $title): Uuid => $title->binding->videoId, $bound) + $videoIds;
+        $placed = $this->placedTitles($backup->libraryId, $titleVideos);
+        $movie = $this->movieFor($backup, $placed, $feature);
+        $rivals = $this->rivals($movie, $titleVideos);
+        // Whole seconds, as the rivals' Videos store them, so each disc is judged alike from either side.
+        $featureSeconds = (int) round(array_column($titles, 'duration', 'key')[$feature]);
+        $longest = max([$featureSeconds, ...array_column($rivals, 'seconds')]);
+        $bonus = 2 * $featureSeconds < $longest;
+        $extras = self::extraKeys($titles, $bonus ? null : $feature, self::playableKeys($titles, $bound, $probes));
 
-        return $this->placeFeature($backup, $videoIds[$feature], $others);
+        $created = $this->place($backup, $movie, $feature, $bonus, $titleVideos, $placed, array_fill_keys($extras, true));
+        $this->judgeRivals($movie, $rivals, $longest);
+        $this->placements->flush();
+
+        return $created;
     }
 
     /**
-     * @param DiscTitleMetadata $title
-     * @param array<string, array<string, mixed>> $probes
-     */
-    private function bindTitle(
-        Uuid $backupId,
-        ResolvedDiscBackup $paths,
-        string $revision,
-        array $title,
-        ?DiscTitleBinding $binding,
-        array $probes,
-    ): Uuid {
-        $discTitle = DiscTitle::fromKey($title['key']);
-        $probe = $probes[$title['key']] ?? null;
-        if ($binding !== null) {
-            if ($probe === null) {
-                return $binding->videoId;
-            }
-            $video = $this->videos->findFreshByUuid($binding->videoId)
-                ?? throw new InvalidArgumentException('A bound disc title lost its Video.');
-            $this->applyProbe($video, $probe, $title);
-            $this->videos->save($video);
-            $this->bindings->save($binding->withRevision($revision));
-
-            return $binding->videoId;
-        }
-
-        $hash = DiscTitleBinding::videoHash($backupId, $discTitle);
-        $video = $this->videos->findByHash($hash) ?? Video::create(
-            path: $paths->backupPath,
-            hash: $hash,
-            duration: (int) round($title['duration']),
-        );
-        $this->applyProbe($video, $probe ?? [], $title);
-        $this->videos->save($video);
-        $this->bindings->save(new DiscTitleBinding($video->getId(), $backupId, $discTitle, $revision));
-
-        return $video->getId();
-    }
-
-    /**
-     * Places the feature on the movie a placement of this backup already names, else on the movie
-     * of the backup's folder, else on a new movie. A former feature of the same backup leaves the
-     * movie, so the backup stays one source.
+     * Binds each title the disc lists to its Video. The titles that are new or probed again are
+     * written together: one read for Videos their hashes already name, one flush, one binding write.
      *
-     * @param list<Uuid> $otherVideoIds
-     * @return bool whether the feature's placement is new
+     * @param list<DiscTitleMetadata> $titles
+     * @param array<string, BoundDiscTitle> $bound the backup's bindings before this ingest, by title key
+     * @param array<string, array<string, mixed>> $probes
+     * @return array<string, Uuid> Video IDs by title key
      */
-    private function placeFeature(DiscBackupObserved $backup, Uuid $featureVideoId, array $otherVideoIds): bool
+    private function bindTitles(Uuid $backupId, ResolvedDiscBackup $paths, string $revision, array $titles, array $bound, array $probes): array
     {
-        $libraryId = $backup->libraryId;
-        $name = $this->names->parse($backup->relativePath);
-        $folder = $name->folderPath !== '' ? $name->folderPath : $backup->relativePath;
-        $placement = $this->placements->findPlacement($libraryId, $featureVideoId);
-        $movieId = $placement?->getMovieId();
-        $former = null;
-        foreach ($otherVideoIds as $videoId) {
-            $other = $this->placements->findPlacement($libraryId, $videoId);
-            if ($other === null) {
+        $videoIds = [];
+        $hashes = [];
+        foreach ($titles as $title) {
+            $key = $title['key'];
+            if (isset($bound[$key])) {
+                $videoIds[$key] = $bound[$key]->binding->videoId;
+            }
+            if (!isset($bound[$key]) || isset($probes[$key])) {
+                $hashes[$key] = DiscTitleBinding::videoHash($backupId, DiscTitle::fromKey($key));
+            }
+        }
+        $stored = $this->videos->findByHashes(array_values($hashes));
+        $videos = [];
+        $bindings = [];
+        foreach ($titles as $title) {
+            $hash = $hashes[$title['key']] ?? null;
+            if ($hash === null) {
                 continue;
             }
-            $movieId ??= $other->getMovieId();
-            $former ??= $other;
+            $video = $stored[$hash] ?? Video::create(path: $paths->backupPath, hash: $hash, duration: (int) round($title['duration']));
+            $this->applyProbe($video, $probes[$title['key']] ?? [], $title);
+            $videos[] = $video;
+            $bindings[] = new DiscTitleBinding($video->getId(), $backupId, DiscTitle::fromKey($title['key']), $revision);
+            $videoIds[$title['key']] = $video->getId();
+        }
+        $this->videos->saveAll($videos);
+        $this->bindings->saveAll($bindings);
+
+        return $videoIds;
+    }
+
+    /**
+     * @param list<DiscTitleMetadata> $titles
+     * @param array<string, BoundDiscTitle> $bound
+     * @param array<string, array<string, mixed>> $probes this ingest's probes, which replace the stored ones
+     * @return array<string, true> the title keys whose probe found a video stream
+     */
+    private static function playableKeys(array $titles, array $bound, array $probes): array
+    {
+        $playable = [];
+        foreach ($titles as $title) {
+            $probe = $probes[$title['key']] ?? $bound[$title['key']]->probe ?? [];
+            if (isset($probe['videoStreamIndex'])) {
+                $playable[$title['key']] = true;
+            }
+        }
+
+        return $playable;
+    }
+
+    /**
+     * @param array<string, Uuid> $titleVideos by title key
+     * @return array<string, VideoPlacement> the titles' placements in the library, by title key
+     */
+    private function placedTitles(Uuid $libraryId, array $titleVideos): array
+    {
+        $byVideo = $this->placements->findPlacementsByVideos($libraryId, array_values($titleVideos));
+        $placed = [];
+        foreach ($titleVideos as $key => $videoId) {
+            if (isset($byVideo[$videoId->toString()])) {
+                $placed[$key] = $byVideo[$videoId->toString()];
+            }
+        }
+
+        return $placed;
+    }
+
+    /**
+     * The movie a placement of this backup already names, the feature's first, else the movie of the
+     * backup's folder, else a new movie.
+     *
+     * @param array<string, VideoPlacement> $placed by title key
+     */
+    private function movieFor(DiscBackupObserved $backup, array $placed, string $feature): Movie
+    {
+        $name = $this->names->parse($backup->relativePath);
+        $folder = $name->folderPath !== '' ? $name->folderPath : $backup->relativePath;
+        $movieId = ($placed[$feature] ?? null)?->getMovieId();
+        foreach ($placed as $placement) {
+            $movieId ??= $placement->getMovieId();
+        }
+
+        return ($movieId === null ? null : $this->movies->findByUuid($movieId))
+            ?? $this->movies->findByPlacementFolder($backup->libraryId, $folder)
+            ?? $this->createMovie($backup->libraryId, $name->title, $name->year, $backup->relativePath);
+    }
+
+    /**
+     * The movie's versions and disc features from other sources, with their stored length. A bonus
+     * disc's feature is listed as an extra but still counts, so every disc feature of the movie is
+     * judged against the same longest length whichever disc a scan reaches first.
+     *
+     * @param array<string, Uuid> $own this backup's title Videos
+     * @return list<array{placement: VideoPlacement, seconds: int}>
+     */
+    private function rivals(Movie $movie, array $own): array
+    {
+        $ownIds = array_flip(array_map(static fn (Uuid $id): string => $id->toString(), $own));
+        $rivals = [];
+        foreach ($this->placements->versionsAndFlaggedExtrasByMovie($movie->getId(), self::DISC_FEATURE) as $placement) {
+            if (isset($ownIds[$placement->getVideoId()->toString()])) {
+                continue;
+            }
+            $seconds = $this->videos->findByUuid($placement->getVideoId())?->getDuration() ?? 0;
+            $rivals[] = ['placement' => $placement, 'seconds' => $seconds];
+        }
+
+        return $rivals;
+    }
+
+    /**
+     * Makes each other backup's feature a version or, under half the longest length, a bonus disc's
+     * extra. An assigned placement keeps the kind an admin gave it.
+     *
+     * @param list<array{placement: VideoPlacement, seconds: int}> $rivals
+     */
+    private function judgeRivals(Movie $movie, array $rivals, int $longest): void
+    {
+        foreach ($rivals as ['placement' => $placement, 'seconds' => $seconds]) {
+            if (!self::isDiscFeature($placement)) {
+                continue;
+            }
+            $kind = 2 * $seconds < $longest ? ExtraKind::Other : $this->names->parse($placement->getRelativePath())->extraKind;
+            if (($placement->getRawParse()['extraKind'] ?? null) === $kind?->value) {
+                continue;
+            }
+            $placement->observe($placement->getRelativePath(), [...$placement->getRawParse(), 'extraKind' => $kind?->value]);
+            $placement->applyParsedExtraKind($kind);
+            $this->placements->savePlacement($placement);
+            if ($placement->getExtraKind() === null) {
+                $this->movies->addVideoForImport($movie->getId(), $placement->getVideoId());
+            } else {
+                $this->movies->removeVideoForImport($movie->getId(), $placement->getVideoId());
+            }
+        }
+    }
+
+    /**
+     * A stored parse comes back from jsonb with its keys reordered, so a parse equal in content is
+     * left alone rather than written again on every scan.
+     *
+     * @param array<string, mixed> $parse
+     */
+    private static function observe(VideoPlacement $placement, string $relativePath, array $parse): void
+    {
+        if ($placement->getRelativePath() !== $relativePath || self::keySorted($placement->getRawParse()) !== self::keySorted($parse)) {
+            $placement->observe($relativePath, $parse);
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $value
+     * @return array<array-key, mixed>
+     */
+    private static function keySorted(array $value): array
+    {
+        ksort($value);
+
+        return array_map(static fn (mixed $item): mixed => is_array($item) ? self::keySorted($item) : $item, $value);
+    }
+
+    private static function isDiscFeature(VideoPlacement $placement): bool
+    {
+        return ($placement->getRawParse()[self::DISC_FEATURE] ?? false) === true;
+    }
+
+    /**
+     * Places the feature as a version, unless the backup is a bonus disc, and the extra titles as
+     * extras of the movie. Any other title of the backup leaves the movie, so the backup stays at
+     * most one version. A title that stays an extra keeps its placement, and with it the public ID
+     * its playback names.
+     *
+     * @param array<string, Uuid> $titleVideos every bound title, by title key
+     * @param array<string, VideoPlacement> $placed the titles' placements, by title key
+     * @param array<string, true> $extras the title keys to list as extras
+     * @return bool whether the feature received a new version placement
+     */
+    private function place(
+        DiscBackupObserved $backup,
+        Movie $movie,
+        string $feature,
+        bool $bonus,
+        array $titleVideos,
+        array $placed,
+        array $extras,
+    ): bool {
+        $libraryId = $backup->libraryId;
+        $name = $this->names->parse($backup->relativePath);
+        $placement = $bonus ? null : ($placed[$feature] ?? null);
+        $others = $bonus ? $placed : array_diff_key($placed, [$feature => true]);
+
+        // A version among the other titles' placements is a former feature; a new feature takes over its assignment.
+        $former = array_find($others, static fn (VideoPlacement $other): bool => $other->getExtraKind() === null);
+        $removed = false;
+        foreach ($others as $key => $other) {
+            if (isset($extras[$key]) && $other->getMovieId()?->equals($movie->getId()) === true) {
+                continue;
+            }
             if ($other->getMovieId() !== null) {
-                $this->movies->removeVideoForImport($other->getMovieId(), $videoId);
+                $this->movies->removeVideoForImport($other->getMovieId(), $other->getVideoId());
             }
             $this->placements->removePlacement($other);
+            unset($others[$key]);
+            $removed = true;
         }
-        $movie = ($movieId === null ? null : $this->movies->findByUuid($movieId))
-            ?? $this->movies->findByPlacementFolder($libraryId, $folder)
-            ?? $this->createMovie($libraryId, $name->title, $name->year, $backup->relativePath);
+        if ($removed) {
+            // Doctrine inserts before it deletes, and a title moving to another movie is placed again.
+            $this->placements->flush();
+        }
 
-        $created = $placement === null;
-        if ($placement === null) {
-            $placement = VideoPlacement::create(
-                $libraryId,
-                $featureVideoId,
-                $backup->relativePath,
-                $name->jsonSerialize(),
-                movieId: $movie->getId(),
-                extraKind: $name->extraKind,
-            );
-            if ($former !== null) {
-                $placement->copyAssignmentFrom($former);
+        $created = !$bonus && $placement === null;
+        if (!$bonus) {
+            $featureParse = [...$name->jsonSerialize(), self::DISC_FEATURE => true];
+            if ($placement === null) {
+                $placement = VideoPlacement::create(
+                    $libraryId,
+                    $titleVideos[$feature],
+                    $backup->relativePath,
+                    $featureParse,
+                    movieId: $movie->getId(),
+                    extraKind: $name->extraKind,
+                );
+                if ($former !== null) {
+                    $placement->copyAssignmentFrom($former);
+                }
+            } else {
+                self::observe($placement, $backup->relativePath, $featureParse);
+                $placement->applyParsedExtraKind($name->extraKind);
             }
-        } else {
-            $placement->observe($backup->relativePath, $name->jsonSerialize());
-            $placement->applyParsedExtraKind($name->extraKind);
+            $this->placements->savePlacement($placement);
+            if ($placement->getExtraKind() === null) {
+                $this->movies->addVideoForImport($movie->getId(), $titleVideos[$feature]);
+            } else {
+                $this->movies->removeVideoForImport($movie->getId(), $titleVideos[$feature]);
+            }
         }
-        $this->placements->savePlacement($placement);
-        if ($placement->getExtraKind() === null) {
-            $this->movies->addVideoForImport($movie->getId(), $featureVideoId);
-        } else {
-            $this->movies->removeVideoForImport($movie->getId(), $featureVideoId);
+        // The stored parse names the kind, so an assignment reset returns the title to the extras.
+        $extraParse = [...$name->jsonSerialize(), 'extraKind' => ExtraKind::Other->value];
+        foreach (array_keys($extras) as $key) {
+            $parse = $key === $feature ? [...$extraParse, self::DISC_FEATURE => true] : $extraParse;
+            $extra = $others[$key] ?? VideoPlacement::create(
+                $libraryId,
+                $titleVideos[$key],
+                $backup->relativePath,
+                $parse,
+                movieId: $movie->getId(),
+                extraKind: ExtraKind::Other,
+            );
+            $wasVersion = isset($others[$key]) && $extra->getExtraKind() === null;
+            self::observe($extra, $backup->relativePath, $parse);
+            $extra->applyParsedExtraKind(ExtraKind::Other);
+            $this->placements->savePlacement($extra);
+            if ($wasVersion) {
+                $this->movies->removeVideoForImport($movie->getId(), $extra->getVideoId());
+            }
         }
-        $this->placements->flush();
 
         return $created;
     }
@@ -233,13 +422,13 @@ final readonly class MovieDiscIngest
     /** @return array<string, array<string, mixed>> */
     private function probeOutdatedTitles(DiscBackupObserved $backup, ResolvedDiscBackup $paths, string $revision): array
     {
-        $bindings = $this->bindings->findByBackup($backup->backupId);
+        $bound = $this->bindings->findBoundByBackup($backup->backupId);
         $metadata = self::metadata($backup);
         $probes = [];
         foreach ($metadata['titles'] as $title) {
-            $binding = $bindings[$title['key']] ?? null;
+            $stored = $bound[$title['key']] ?? null;
             $padding = $metadata['format'] === 'dvd' && $title['duration'] < 1.0;
-            if ($binding !== null && $binding->sourceRevision === $revision && ($padding || $this->isPlayable($binding->videoId))) {
+            if ($stored !== null && $stored->binding->sourceRevision === $revision && ($padding || isset($stored->probe['videoStreamIndex']))) {
                 continue;
             }
             $probes[$title['key']] = $padding ? [] : $this->probeTitle($backup, $paths, $title);
@@ -298,11 +487,6 @@ final readonly class MovieDiscIngest
         );
     }
 
-    private function isPlayable(Uuid $videoId): bool
-    {
-        return isset($this->videos->findByUuid($videoId)?->getProbe()['videoStreamIndex']);
-    }
-
     private function confirmed(Uuid $backupId): ?DiscBackupObserved
     {
         return $this->backups->findConfirmed([$backupId])[$backupId->toString()] ?? null;
@@ -334,5 +518,30 @@ final readonly class MovieDiscIngest
         }
 
         return $feature['key'] ?? null;
+    }
+
+    /**
+     * The titles listed as extras: every title but the version's feature that lasts at least
+     * {@see self::EXTRA_MINIMUM_SECONDS} in whole seconds (a 29.997 s title counts as 30), is
+     * linear, and has a video stream. A non-linear title plays
+     * only part of its chapter table through FFmpeg, such as a few seconds of a gallery, so it stays
+     * reachable through the disc's menu alone.
+     *
+     * @param list<DiscTitleMetadata> $titles
+     * @param string|null $feature the title the movie lists as a version; null for a bonus disc
+     * @param array<string, true> $playable the title keys whose probe found a video stream
+     * @return list<string> title keys, in the disc's order
+     */
+    public static function extraKeys(array $titles, ?string $feature, array $playable): array
+    {
+        $extras = array_filter(
+            $titles,
+            static fn (array $title): bool => $title['key'] !== $feature
+                && round($title['duration']) >= self::EXTRA_MINIMUM_SECONDS
+                && ($title['linear'] ?? true)
+                && isset($playable[$title['key']]),
+        );
+
+        return array_column($extras, 'key');
     }
 }

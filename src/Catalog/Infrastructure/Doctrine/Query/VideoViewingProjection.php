@@ -16,6 +16,7 @@ use App\Shared\Domain\ValueObject\DiscTitle;
  * @phpstan-import-type Version from MemberVideoCatalogReadInterface
  * @phpstan-import-type VersionSource from MemberVideoCatalogReadInterface
  * @phpstan-import-type Extra from MemberVideoCatalogReadInterface
+ * @phpstan-import-type DiscExtra from MemberVideoCatalogReadInterface
  * @phpstan-import-type TitleViewing from MemberVideoCatalogReadInterface
  */
 final readonly class VideoViewingProjection
@@ -101,6 +102,10 @@ final readonly class VideoViewingProjection
     }
 
     /**
+     * File extras keep their placement order and come first; disc titles follow by disc and title
+     * number. A disc title is left out where this server cannot play it, as the disc's version
+     * explains in place of its Play action.
+     *
      * @param list<FileLink> $links
      * @return list<Extra>
      */
@@ -108,16 +113,45 @@ final readonly class VideoViewingProjection
     {
         $extras = [];
         foreach ($links as $link) {
-            if ($link['extra_kind'] !== null) {
-                $extras[] = $this->file($link, $state) + [
+            if ($link['extra_kind'] === null) {
+                continue;
+            }
+            $file = $this->file($link, $state);
+            if ($file['source']['playable']) {
+                $extras[] = $file + [
                     'placementPublicId' => $link['placement_public_id'],
                     'videoPublicId' => $link['public_id'],
                     'kind' => $link['extra_kind'],
+                    'disc' => self::disc($link),
                 ];
             }
         }
+        $order = static fn (array $extra): array => $extra['disc'] === null ? [0, '', 0] : [1, $extra['disc']['name'], $extra['disc']['title']];
+        usort($extras, static fn (array $a, array $b): int => $order($a) <=> $order($b));
 
         return $extras;
+    }
+
+    /**
+     * The disc title an extra plays, named by its backup: an ISO image's file name without its
+     * extension, or the folder that holds a `VIDEO_TS` or `BDMV` folder.
+     *
+     * @param FileLink $link
+     * @return DiscExtra|null
+     */
+    private static function disc(array $link): ?array
+    {
+        if ($link['disc_title_key'] === null) {
+            return null;
+        }
+        $parts = explode('/', $link['relative_path']);
+        $last = array_pop($parts);
+        $holder = in_array($last, ['VIDEO_TS', 'BDMV'], true) ? array_pop($parts) : null;
+
+        return [
+            'name' => $holder ?? (string) preg_replace('/\.iso$/i', '', (string) $last),
+            'title' => DiscTitle::fromKey($link['disc_title_key'])->number,
+        ];
     }
 
     /**

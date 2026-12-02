@@ -2573,6 +2573,20 @@ export const VideoExtraResourceKind = {
   other: 'other',
 } as const;
 
+/**
+ * The disc title the extra plays; null for a media file.
+ * @nullable
+ */
+export type VideoExtraResourceDisc = {
+  /** The disc backup's name: an ISO image's file name without its extension, or the folder that holds its VIDEO_TS or BDMV folder. */
+  name: string;
+  /**
+     * The DVD title or Blu-ray playlist number.
+     * @minimum 0
+     */
+  title: number;
+} | null;
+
 export interface VideoExtraResource {
   /**
      * @minLength 21
@@ -2605,6 +2619,11 @@ export interface VideoExtraResource {
      */
   videoPublicId: string;
   kind: VideoExtraResourceKind;
+  /**
+     * The disc title the extra plays; null for a media file.
+     * @nullable
+     */
+  disc: VideoExtraResourceDisc;
 }
 
 export interface MovieResource {

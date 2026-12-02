@@ -103,20 +103,58 @@ final class VideoViewingProjectionTest extends TestCase
         self::assertSame(0.4, $title['progress']);
     }
 
+    public function testDiscTitlesFollowTheFileExtrasByDiscAndTitleNumberUnderTheirBackupsName(): void
+    {
+        $links = [
+            $this->link('dvd:title:12', 'Heat (1995)/Disc 2/VIDEO_TS', 'other'),
+            $this->link(null, 'Heat (1995)/Trailer.mkv', 'trailer'),
+            $this->link('dvd:title:3', 'Heat (1995)/HEAT - Disc 1.ISO', 'other'),
+            $this->link('dvd:title:9', 'Heat (1995)/Disc 2/VIDEO_TS', 'other'),
+            $this->link(null, 'Heat (1995)/Feature.mkv'),
+            $this->link(null, 'Heat (1995)/Teaser.mkv', 'trailer'),
+            $this->link('bluray:playlist:00800', 'Heat (1995)/BDMV', 'other'),
+        ];
+
+        $extras = $this->projection(new DeploymentProfile())->extras($links, new ViewingState([], [], []));
+
+        self::assertSame([
+            [$links[1]['placement_public_id'], null],
+            [$links[5]['placement_public_id'], null],
+            [$links[3]['placement_public_id'], ['name' => 'Disc 2', 'title' => 9]],
+            [$links[0]['placement_public_id'], ['name' => 'Disc 2', 'title' => 12]],
+            [$links[2]['placement_public_id'], ['name' => 'HEAT - Disc 1', 'title' => 3]],
+            [$links[6]['placement_public_id'], ['name' => 'Heat (1995)', 'title' => 800]],
+        ], array_map(static fn (array $extra): array => [$extra['placementPublicId'], $extra['disc']], $extras));
+    }
+
+    #[DataProvider('deploymentsWithoutVideoEncoding')]
+    public function testADiscTitleIsNoExtraWhereTheServerEncodesNoVideo(DeploymentProfile $deployment): void
+    {
+        $trailer = $this->link(null, 'Heat (1995)/Trailer.mkv', 'trailer');
+
+        $extras = $this->projection($deployment)->extras(
+            [$this->link('dvd:title:3', 'Heat (1995)/Heat.iso', 'other'), $trailer],
+            new ViewingState([], [], []),
+        );
+
+        self::assertSame([$trailer['placement_public_id']], array_column($extras, 'placementPublicId'));
+    }
+
     private function projection(DeploymentProfile $deployment): VideoViewingProjection
     {
         return new VideoViewingProjection(self::createStub(ViewingStatePortInterface::class), $deployment);
     }
 
     /** @return FileLink */
-    private function link(?string $discTitleKey): array
+    private function link(?string $discTitleKey, string $relativePath = 'Heat (1995)/Heat.iso', ?string $extraKind = null): array
     {
         return [
             'work_id' => Uuid::v7()->toString(),
             'library_id' => Uuid::v7()->toString(),
             'video_id' => Uuid::v7()->toString(),
             'placement_public_id' => bin2hex(random_bytes(8)),
-            'extra_kind' => null,
+            'relative_path' => $relativePath,
+            'extra_kind' => $extraKind,
             'public_id' => bin2hex(random_bytes(8)),
             'width' => 1920,
             'height' => 1080,

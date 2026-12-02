@@ -41566,6 +41566,26 @@
                             "backdrop",
                             "other"
                         ]
+                    },
+                    "disc": {
+                        "type": "object",
+                        "description": "The disc title the extra plays; null for a media file.",
+                        "nullable": true,
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "The disc backup's name: an ISO image's file name without its extension, or the folder that holds its VIDEO_TS or BDMV folder."
+                            },
+                            "title": {
+                                "type": "integer",
+                                "description": "The DVD title or Blu-ray playlist number.",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "title"
+                        ]
                     }
                 },
                 "required": [
@@ -41578,7 +41598,8 @@
                     "lastPlayedAt",
                     "placementPublicId",
                     "videoPublicId",
-                    "kind"
+                    "kind",
+                    "disc"
                 ]
             },
             "LiveFamily": {

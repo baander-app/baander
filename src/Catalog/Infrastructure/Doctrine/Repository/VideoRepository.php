@@ -19,6 +19,7 @@ use App\Shared\Infrastructure\Doctrine\Repository\RefreshedEntityTrait;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 /**
  * Pure domain repository for videos.
@@ -37,6 +38,54 @@ final class VideoRepository implements VideoRepositoryInterface
         $this->syncToEntity($video, $entity);
         $this->entityManager->persist($entity);
         $this->entityManager->flush();
+    }
+
+    public function saveAll(array $videos): void
+    {
+        if ($videos === []) {
+            return;
+        }
+        $ids = array_map(static fn (Video $video): string => $video->getId()->toString(), $videos);
+        /** @var list<VideoEntity> $stored */
+        $stored = $this->entityManager->createQueryBuilder()
+            ->select('video')
+            ->from(VideoEntity::class, 'video')
+            ->where('video.id IN (:ids)')
+            ->setParameter('ids', $ids, ArrayParameterType::STRING)
+            ->getQuery()
+            ->getResult();
+        $entities = [];
+        foreach ($stored as $entity) {
+            $entities[$entity->getId()->toString()] = $entity;
+        }
+        foreach ($videos as $video) {
+            $entity = $entities[$video->getId()->toString()] ?? self::newEntity($video);
+            $this->syncToEntity($video, $entity);
+            $this->entityManager->persist($entity);
+        }
+        $this->entityManager->flush();
+    }
+
+    public function findByHashes(array $hashes): array
+    {
+        if ($hashes === []) {
+            return [];
+        }
+        /** @var list<VideoEntity> $entities */
+        $entities = $this->entityManager->createQueryBuilder()
+            ->select('video')
+            ->from(VideoEntity::class, 'video')
+            ->where('video.hash IN (:hashes)')
+            ->setParameter('hashes', $hashes, ArrayParameterType::STRING)
+            ->getQuery()
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+        $videos = [];
+        foreach ($entities as $entity) {
+            $videos[$entity->getHash()] = $this->toDomain($entity);
+        }
+
+        return $videos;
     }
 
     public function findByUuid(Uuid $uuid): ?Video
@@ -242,10 +291,11 @@ final class VideoRepository implements VideoRepositoryInterface
             ->getRepository(VideoEntity::class)
             ->find($video->getId());
 
-        if ($existing !== null) {
-            return $existing;
-        }
+        return $existing ?? self::newEntity($video);
+    }
 
+    private static function newEntity(Video $video): VideoEntity
+    {
         return new VideoEntity(
             $video->getPublicId(),
             $video->getPath(),

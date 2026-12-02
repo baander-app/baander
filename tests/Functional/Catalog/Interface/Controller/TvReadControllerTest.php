@@ -63,7 +63,7 @@ final class TvReadControllerTest extends TestCase
                 ['publicId' => new PublicId()->toString(), 'number' => 0, 'name' => 'Specials', 'ownedCount' => 1, 'totalCount' => 3, 'watchedCount' => 0],
             ],
             'unseasonedCount' => 1,
-            'extras' => [$this->version() + ['placementPublicId' => $this->extra->toString(), 'videoPublicId' => $this->video->toString(), 'kind' => 'trailer']],
+            'extras' => [$this->version() + ['placementPublicId' => $this->extra->toString(), 'videoPublicId' => $this->video->toString(), 'kind' => 'trailer', 'disc' => null]],
         ]);
         $response = $this->authenticatedRequest('GET', '/api/tv/series/' . $this->series->toString(), $user);
         $data = $this->assertJsonResponse($response, 200)['data'];

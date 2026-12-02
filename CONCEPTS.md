@@ -488,10 +488,22 @@ and [VideoLAN's Blu-ray navigation description](https://images.videolan.org/deve
 
 The link between one title of a [disc backup](#disc-backup), identified by the
 backup and its title key such as `dvd:title:1`, and the Catalog Video that plays
-it. Every title of a confirmed backup is bound, and the longest title becomes the
-movie's disc version. A backup that disappears and returns keeps its Video IDs,
-so resume positions survive. Members who can read the library can play any bound
-title, including one only an authored menu reaches.
+it. Every title of a confirmed backup is bound. The longest linear title is the
+backup's feature and becomes a version of the movie, unless the backup is a
+[bonus disc](#bonus-disc). Each other linear title with a video stream that lasts
+30 seconds or more, rounded to whole seconds, becomes an [extra](#extra) of the
+same movie. A title that stops qualifying, or leaves the disc's title table, loses
+its placement but keeps its binding. A backup that disappears and returns keeps
+its Video IDs, so resume positions survive. Members who can read the library can
+play any bound title, including one only an authored menu reaches.
+
+### Bonus disc
+
+A [disc backup](#disc-backup) whose feature runs under half the length of the
+longest version or disc feature that another source gives its movie. It adds only
+extras, its feature among them. Every disc on a movie is judged against the same
+longest length, so the order of scanning does not matter. A version that a file
+adds takes effect at the disc's next scan.
 
 ### Disc source revision
 
@@ -598,9 +610,12 @@ starts at this boundary when it is known.
 ### Extra
 
 A trailer, featurette or other companion video recognized by its folder or
-filename suffix. Extras play from the series or movie page. Each extra keeps
-the member's resume position. Extras are excluded from episode totals and do
-not set a watched mark.
+filename suffix, or a qualifying title of a [disc backup](#disc-backup) other
+than its version (see [disc title binding](#disc-title-binding)). Extras play
+from the series or movie page. A disc title is named by its number and length,
+and by its disc when the movie has extras from several discs. Each extra keeps
+the member's resume position, also when the disc's menu starts it. Extras are
+excluded from episode totals and do not set a watched mark.
 
 ### Resume position
 

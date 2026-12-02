@@ -175,7 +175,7 @@ final class VideoProgressUpsertTest extends TestCase
             $links[] = [
                 'work_id' => Uuid::v7()->toString(), 'library_id' => Uuid::v7()->toString(),
                 'video_id' => $id->toString(), 'public_id' => $publicId,
-                'placement_public_id' => new PublicId()->toString(), 'extra_kind' => null,
+                'placement_public_id' => new PublicId()->toString(), 'relative_path' => 'Heat (1995)/Heat.mkv', 'extra_kind' => null,
                 'width' => null, 'height' => null, 'duration' => 100, 'video_bitrate' => null, 'disc_title_key' => null,
             ];
         }

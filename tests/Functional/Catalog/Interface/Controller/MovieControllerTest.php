@@ -98,6 +98,6 @@ final class MovieControllerTest extends TestCase
         $video = new PublicId()->toString();
         $version = ['publicId' => $video, 'width' => 1920, 'height' => 1080, 'duration' => 100, 'videoBitrate' => 2000000, 'positionSeconds' => 25.5, 'lastPlayedAt' => '2026-11-28T12:00:00+00:00', 'path' => '/private/video.mkv'];
 
-        return ['movie' => $movie, 'libraryPublicId' => new PublicId()->toString(), 'videos' => [$version], 'extras' => [$version + ['placementPublicId' => new PublicId()->toString(), 'videoPublicId' => $video, 'kind' => 'trailer']], 'metadataSource' => 'tmdb', 'watched' => false, 'progress' => 0.25, 'defaultVideoPublicId' => $video];
+        return ['movie' => $movie, 'libraryPublicId' => new PublicId()->toString(), 'videos' => [$version], 'extras' => [$version + ['placementPublicId' => new PublicId()->toString(), 'videoPublicId' => $video, 'kind' => 'trailer', 'disc' => null]], 'metadataSource' => 'tmdb', 'watched' => false, 'progress' => 0.25, 'defaultVideoPublicId' => $video];
     }
 }

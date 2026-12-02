@@ -41,4 +41,31 @@ final class MovieDiscIngestFeatureTest extends TestCase
 
         self::assertSame($feature, MovieDiscIngest::featureKey($table));
     }
+
+    public function testTheOtherLinearPlayableTitlesOfHalfAMinuteOrLongerAreExtras(): void
+    {
+        $title = static fn (int $number, float $duration, ?bool $linear = null): array => [
+            'key' => 'dvd:title:' . $number,
+            'number' => $number,
+            'duration' => $duration,
+            'chapters' => [],
+            ...($linear === null ? [] : ['linear' => $linear]),
+        ];
+        $titles = [
+            $title(1, 2.0, true),
+            $title(5, 30.0),
+            $title(6, 29.4, true),
+            $title(7, 980.0, true),
+            $title(8, 45.0, true),
+            $title(9, 29.997, true),
+            $title(15, 115.0, false),
+            $title(19, 0.5, true),
+            $title(20, 64.0, true),
+        ];
+        $playable = array_fill_keys(['dvd:title:1', 'dvd:title:5', 'dvd:title:6', 'dvd:title:7', 'dvd:title:9', 'dvd:title:15', 'dvd:title:19', 'dvd:title:20'], true);
+
+        self::assertSame(['dvd:title:5', 'dvd:title:9', 'dvd:title:20'], MovieDiscIngest::extraKeys($titles, 'dvd:title:7', $playable), 'A title of 29.997 s rounds to half a minute; one of 29.4 s does not.');
+        // A bonus disc lists its feature among the extras.
+        self::assertSame(['dvd:title:5', 'dvd:title:7', 'dvd:title:9', 'dvd:title:20'], MovieDiscIngest::extraKeys($titles, null, $playable));
+    }
 }

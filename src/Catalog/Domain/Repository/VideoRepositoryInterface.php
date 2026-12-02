@@ -14,6 +14,13 @@ interface VideoRepositoryInterface
 {
     public function save(Video $video): void;
 
+    /**
+     * Saves the Videos with one flush.
+     *
+     * @param list<Video> $videos
+     */
+    public function saveAll(array $videos): void;
+
     public function findByUuid(Uuid $uuid): ?Video;
 
     public function findFreshByUuid(Uuid $uuid): ?Video;
@@ -35,6 +42,14 @@ interface VideoRepositoryInterface
     public function movieVideoIdsForDelete(Uuid $movieId): array;
 
     public function findByHash(string $hash): ?Video;
+
+    /**
+     * Reads the stored state, not an earlier load of the same Videos.
+     *
+     * @param list<string> $hashes
+     * @return array<string, Video> keyed by hash
+     */
+    public function findByHashes(array $hashes): array;
 
     /**
      * @return Video[]

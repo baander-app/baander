@@ -164,6 +164,10 @@ vi.mock('@/features/catalog/components/DiscMenuOverlay', () => ({
         discMenu.status = 'content'
         discMenu.handlers?.onTitle(SCENE)
       }}>Choose scene</button>
+      <button type="button" onClick={() => {
+        discMenu.status = 'content'
+        discMenu.handlers?.onTitle({ ...SCENE, videoPublicId: 'extra-video', number: 7, chapter: 1, startSeconds: 5 })
+      }}>Choose extra</button>
       <button type="button" onClick={onClose}>Leave menu</button>
     </section>
   ) : null
@@ -369,7 +373,7 @@ describe('movie player launcher', () => {
     })
   })
 
-  async function chooseDiscScene(format: 'dvd' | 'bluray' = 'dvd') {
+  async function chooseDiscScene(format: 'dvd' | 'bluray' = 'dvd', choice = 'Choose scene') {
     firstSource.current = { kind: 'disc', format, menu: true, playable: true, unavailableReason: null }
     playingVideo.publicId = 'unrelated-video'
     renderMovie()
@@ -382,7 +386,7 @@ describe('movie player launcher', () => {
 
     const menu = await screen.findByRole('region', { name: 'Disc menu fixture' })
     expect(menu).toHaveTextContent('Menu of first-video')
-    fireEvent.click(within(menu).getByRole('button', { name: 'Choose scene' }))
+    fireEvent.click(within(menu).getByRole('button', { name: choice }))
 
     await screen.findByRole('dialog', { name: 'Fixture movie' })
   }
@@ -423,6 +427,22 @@ describe('movie player launcher', () => {
     })
     expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
     expect(discMenu.sources).toEqual([null, 'first-video#1'])
+  })
+
+  it('plays a title the disc menu starts under the extra the movie lists it as', async () => {
+    await chooseDiscScene('dvd', 'Choose extra')
+
+    expect(request).toHaveBeenCalledExactlyOnceWith({
+      action: 'load',
+      media: {
+        kind: 'video',
+        publicId: 'extra-video',
+        viewing: { titleKind: 'extra', titleId: 'extra-placement' },
+      },
+      position: 5,
+      desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
+    })
   })
 
   it('returns from the playing disc title to the disc menu and keeps its session', async () => {

@@ -13,6 +13,9 @@ use App\Catalog\Application\Port\VideoPlaybackInformationPort;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Catalog\Application\Service\DiscTitleAvailability;
 use App\Catalog\Application\Service\MovieDiscIngest;
+use App\Catalog\Domain\Model\DiscTitleBinding;
+use App\Catalog\Domain\Model\Video;
+use App\Catalog\Domain\Model\VideoPlacement;
 use App\Catalog\Domain\Repository\DiscTitleBindingRepositoryInterface;
 use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Domain\Repository\TvCatalogRepositoryInterface;
@@ -41,9 +44,16 @@ use App\Transcode\Application\Port\VideoProbePortInterface;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractStatementMiddleware;
+use Doctrine\DBAL\Driver\Result as DriverResult;
+use Doctrine\DBAL\Driver\Statement as DriverStatement;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\Proxy\ContextualProxy;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -87,13 +97,15 @@ final class DiscTitleBindingTest extends TestCase
     {
         $this->rollBackTransaction();
         if (isset($this->root)) {
-            @unlink($this->root . '/' . self::BACKUP);
+            foreach (glob($this->root . '/Heat (1995)/*.iso') ?: [] as $image) {
+                @unlink($image);
+            }
             @rmdir($this->root . '/Heat (1995)');
             @rmdir($this->root);
         }
     }
 
-    public function testEveryTitleIsBoundOnceAndOnlyTheLongestLowestNumberedTitleIsPlacedOnTheMovie(): void
+    public function testEveryTitleIsBoundOnceAndTheLongestLowestNumberedTitleIsTheMoviesVersion(): void
     {
         $backup = $this->observe($this->metadata());
 
@@ -103,7 +115,7 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3'], array_keys($videos));
         self::assertCount(3, array_unique($videos));
         self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3'], $this->probed->getArrayCopy());
-        $placements = $this->placements($backup);
+        $placements = $this->versions($backup);
         self::assertCount(1, $placements);
         self::assertSame($videos['dvd:title:2'], $placements[0]['video_id']);
         self::assertSame(self::BACKUP, $placements[0]['relative_path']);
@@ -119,12 +131,213 @@ final class DiscTitleBindingTest extends TestCase
             'SELECT hash FROM videos WHERE id = ?',
             [$videos['dvd:title:2']],
         ));
+        $extras = $this->extras($backup);
+        self::assertSame(['dvd:title:1', 'dvd:title:3'], array_keys($extras));
+        self::assertSame([$placements[0]['movie_id']], array_column($extras, 'movie_id') |> array_unique(...) |> array_values(...));
 
         $this->ingest($backup);
 
         self::assertSame($videos, $this->boundVideos($backup));
-        self::assertSame($placements, $this->placements($backup));
+        self::assertSame($placements, $this->versions($backup));
+        self::assertSame($extras, $this->extras($backup));
         self::assertSame(['dvd:title:1', 'dvd:title:2', 'dvd:title:3'], $this->probed->getArrayCopy());
+    }
+
+    /**
+     * Shaped like a DVD's bonus disc: menu transitions and short featurettes around one longer
+     * linear title, galleries and menus that branch, a padding title, and a title FFmpeg cannot open.
+     */
+    public function testTheOtherTitlesThatPlayFromStartToEndBecomeExtrasOfTheMovie(): void
+    {
+        $this->unreadable['dvd:title:8'] = true;
+        $metadata = $this->bonusDisc();
+        $backup = $this->observe($metadata);
+
+        $this->ingest($backup);
+        $videos = $this->boundVideos($backup);
+
+        self::assertSame(['dvd:title:1', 'dvd:title:5', 'dvd:title:6', 'dvd:title:7', 'dvd:title:8', 'dvd:title:15', 'dvd:title:19', 'dvd:title:34'], array_keys($videos));
+        $versions = $this->versions($backup);
+        self::assertSame([$videos['dvd:title:7']], array_column($versions, 'video_id'));
+        $extras = $this->extras($backup);
+        self::assertSame(['dvd:title:5', 'dvd:title:6'], array_keys($extras));
+        foreach ($extras as $extra) {
+            self::assertSame('other', $extra['extra_kind']);
+            self::assertSame('other', $extra['parsed_kind']);
+            self::assertSame($versions[0]['movie_id'], $extra['movie_id']);
+            self::assertSame(self::BACKUP, $extra['relative_path']);
+        }
+        self::assertSame([$videos['dvd:title:7']], $this->connection()->fetchFirstColumn(
+            'SELECT video_id FROM movie_video WHERE movie_id = ?',
+            [$versions[0]['movie_id']],
+        ));
+        $probes = count($this->probed);
+
+        $this->ingest($backup);
+
+        self::assertSame($videos, $this->boundVideos($backup));
+        self::assertSame($versions, $this->versions($backup));
+        self::assertSame($extras, $this->extras($backup));
+        // Only the title that could not be opened is probed again.
+        self::assertSame(['dvd:title:8'], array_slice($this->probed->getArrayCopy(), $probes));
+
+        // The disc drops title 5 and lists title 9; title 8 opens now.
+        unset($this->unreadable['dvd:title:8']);
+        $metadata['titles'] = array_values(array_filter($metadata['titles'], static fn (array $title): bool => $title['number'] !== 5));
+        $metadata['titles'][] = ['key' => 'dvd:title:9', 'number' => 9, 'duration' => 60.0, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 60.0]], 'linear' => true];
+        $this->observe($metadata);
+        $this->ingest($backup);
+
+        $rescanned = $this->boundVideos($backup);
+        self::assertSame($videos, array_intersect_key($rescanned, $videos));
+        self::assertSame([$videos['dvd:title:7']], array_column($this->versions($backup), 'video_id'));
+        $after = $this->extras($backup);
+        self::assertSame(['dvd:title:6', 'dvd:title:8', 'dvd:title:9'], array_keys($after));
+        self::assertSame($extras['dvd:title:6'], $after['dvd:title:6']);
+        self::assertSame(0, (int) $this->connection()->fetchOne(
+            'SELECT count(*) FROM video_placements WHERE video_id = ?',
+            [$videos['dvd:title:5']],
+        ));
+    }
+
+    /**
+     * Every scan ingests every disc again, so an unchanged disc costs a fixed number of statements
+     * however many titles it lists.
+     */
+    public function testARepeatIngestSendsAsManyStatementsForThirtyTitlesAsForSix(): void
+    {
+        $repeat = [];
+        foreach ([6, 30] as $count) {
+            $library = $this->createLibrary($this->root);
+            $candidate = new DiscCandidate($this->root . '/' . self::BACKUP, self::BACKUP, DiscCandidateKind::IsoImage);
+            $this->observations->reconcile($library, [$candidate], [self::BACKUP => $this->titleTable($count)]);
+            $backup = Uuid::fromString((string) $this->connection()->fetchOne(
+                'SELECT id FROM library_disc_backups WHERE library_id = ?',
+                [$library->toString()],
+            ));
+            $this->ingest($backup);
+            self::assertCount($count - 1, $this->extras($backup));
+
+            // A worker handles each message with a cleared entity manager, so nothing is served from an earlier load.
+            $this->manager->clear();
+            $repeat[$count] = $this->statements(fn () => $this->ingest($backup));
+        }
+
+        self::assertSame(count($repeat[6]), count($repeat[30]), implode("\n", $repeat[30]));
+    }
+
+    public function testABatchedBindingWriteRefusesAVideoBoundToAnotherTitle(): void
+    {
+        $backup = $this->observe($this->metadata());
+        $this->ingest($backup);
+        $videos = $this->boundVideos($backup);
+        $bindings = $this->service(DiscTitleBindingRepositoryInterface::class);
+
+        try {
+            $bindings->saveAll([new DiscTitleBinding(Uuid::fromString($videos['dvd:title:1']), $backup, DiscTitle::fromKey('dvd:title:9'), str_repeat('c', 64))]);
+            self::fail('A Video bound to another title was bound again.');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+
+        self::assertSame($videos, $this->boundVideos($backup));
+        self::assertNotSame(str_repeat('c', 64), $this->connection()->fetchOne(
+            'SELECT source_revision FROM video_disc_titles WHERE video_id = ?',
+            [$videos['dvd:title:1']],
+        ));
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function scanOrders(): iterable
+    {
+        yield 'the movie disc first' => [false];
+        yield 'the bonus disc first' => [true];
+    }
+
+    /**
+     * A disc whose feature is under half the length of the movie's longest version adds only
+     * extras, whichever disc a scan reaches first, and rescans keep it so.
+     */
+    #[DataProvider('scanOrders')]
+    public function testABonusDiscAddsItsFeatureAsAnExtraWhicheverDiscIsScannedFirst(bool $bonusFirst): void
+    {
+        [$movieDisc, $bonusDisc] = $this->observeWithBonusDisc('Heat (1995)/Heat - Disc 2.iso');
+        foreach ($bonusFirst ? [$bonusDisc, $movieDisc] : [$movieDisc, $bonusDisc] as $backup) {
+            $this->ingest($backup);
+        }
+
+        $movieVideos = $this->boundVideos($movieDisc);
+        $versions = $this->versions($movieDisc);
+        self::assertSame([$movieVideos['dvd:title:2']], array_column($versions, 'video_id'));
+        self::assertSame([], $this->versions($bonusDisc));
+        $bonusExtras = $this->extras($bonusDisc);
+        self::assertSame(['dvd:title:5', 'dvd:title:6', 'dvd:title:7', 'dvd:title:8'], array_keys($bonusExtras));
+        self::assertSame(['other', 'true'], [$bonusExtras['dvd:title:7']['parsed_kind'], $bonusExtras['dvd:title:7']['disc_feature']]);
+        $movie = $versions[0]['movie_id'];
+        self::assertSame([$movie], array_column($bonusExtras, 'movie_id') |> array_unique(...) |> array_values(...));
+        self::assertSame([$movieVideos['dvd:title:2']], $this->connection()->fetchFirstColumn(
+            'SELECT video_id FROM movie_video WHERE movie_id = ?',
+            [$movie],
+        ));
+
+        foreach ([$bonusDisc, $movieDisc, $bonusDisc] as $backup) {
+            $this->ingest($backup);
+        }
+
+        self::assertSame($versions, $this->versions($movieDisc));
+        self::assertSame([], $this->versions($bonusDisc));
+        self::assertSame($bonusExtras, $this->extras($bonusDisc));
+        $detail = $this->service(MemberVideoCatalogReadInterface::class)->movieDetail(
+            PublicId::fromString((string) $this->connection()->fetchOne('SELECT public_id FROM movies WHERE id = ?', [$movie])),
+            LibraryReadScope::restricted([$this->library]),
+            null,
+        );
+        self::assertNotNull($detail);
+        self::assertCount(1, $detail['videos']);
+        self::assertSame(
+            [['Heat', 1], ['Heat', 3], ['Heat - Disc 2', 5], ['Heat - Disc 2', 6], ['Heat - Disc 2', 7], ['Heat - Disc 2', 8]],
+            array_map(static fn (array $extra): array => [$extra['disc']['name'] ?? null, $extra['disc']['title'] ?? null], $detail['extras']),
+        );
+
+        // The movie disc now holds a cut under twice the bonus feature's length, so that feature is a version again.
+        $shorter = $this->metadata();
+        foreach ([1, 2] as $index) {
+            $shorter['titles'][$index]['duration'] = 1500.0;
+            $shorter['titles'][$index]['chapters'] = [['number' => 1, 'start' => 0.0, 'end' => 1500.0]];
+        }
+        $this->observeWithBonusDisc('Heat (1995)/Heat - Disc 2.iso', $shorter);
+        $this->ingest($movieDisc);
+
+        $bonusVideos = $this->boundVideos($bonusDisc);
+        self::assertSame([$bonusVideos['dvd:title:7']], array_column($this->versions($bonusDisc), 'video_id'));
+        self::assertSame($bonusExtras['dvd:title:7']['public_id'], $this->versions($bonusDisc)[0]['public_id']);
+        self::assertEqualsCanonicalizing([$movieVideos['dvd:title:2'], $bonusVideos['dvd:title:7']], $this->connection()->fetchFirstColumn(
+            'SELECT video_id FROM movie_video WHERE movie_id = ?',
+            [$movie],
+        ));
+    }
+
+    /** A file twice the length of a disc's feature makes the disc a bonus disc at its next ingest. */
+    public function testALongerFileVersionMakesADiscOnTheMovieABonusDisc(): void
+    {
+        $backup = $this->observe($this->bonusDisc());
+        $this->ingest($backup);
+        $movie = Uuid::fromString((string) $this->versions($backup)[0]['movie_id']);
+        $file = Video::create(path: $this->root . '/Heat (1995)/Heat.mkv', hash: str_repeat('a', 64), duration: 6000);
+        $this->service(VideoRepositoryInterface::class)->save($file);
+        $placements = $this->service(TvCatalogRepositoryInterface::class);
+        $placements->savePlacement(VideoPlacement::create($this->library, $file->getId(), 'Heat (1995)/Heat.mkv', [], movieId: $movie));
+        $this->service(MovieRepositoryInterface::class)->addVideoForImport($movie, $file->getId());
+        $placements->flush();
+
+        $this->ingest($backup);
+
+        self::assertSame([], $this->versions($backup));
+        self::assertSame(['dvd:title:5', 'dvd:title:6', 'dvd:title:7', 'dvd:title:8'], array_keys($this->extras($backup)));
+        self::assertSame([$file->getId()->toString()], $this->connection()->fetchFirstColumn(
+            'SELECT video_id FROM movie_video WHERE movie_id = ?',
+            [$movie->toString()],
+        ));
     }
 
     public function testADisappearedBackupMakesItsTitlesUnavailableAndItsReturnRestoresTheSameVideos(): void
@@ -155,7 +368,8 @@ final class DiscTitleBindingTest extends TestCase
         $backup = $this->observe($this->metadata());
         $this->ingest($backup);
         $videos = $this->boundVideos($backup);
-        $movie = $this->placements($backup)[0]['movie_id'];
+        $movie = $this->versions($backup)[0]['movie_id'];
+        $extra = $this->extras($backup)['dvd:title:1'];
         $sources = $this->service(VideoPortInterface::class);
         $before = $sources->getSourceMetadata($this->publicId($videos['dvd:title:1']), LibraryReadScope::unrestricted());
         self::assertNotNull($before);
@@ -176,10 +390,13 @@ final class DiscTitleBindingTest extends TestCase
         self::assertNotNull($after);
         self::assertNotSame($before->hash, $after->hash);
         self::assertSame(7200.0, $after->duration);
-        $placements = $this->placements($backup);
+        $placements = $this->versions($backup);
         self::assertCount(1, $placements);
         self::assertSame($videos['dvd:title:1'], $placements[0]['video_id']);
         self::assertSame($movie, $placements[0]['movie_id']);
+        // The extra that became the feature keeps its placement; the former feature becomes an extra.
+        self::assertSame($extra['public_id'], $placements[0]['public_id']);
+        self::assertSame(['dvd:title:2', 'dvd:title:3'], array_keys($this->extras($backup)));
         self::assertSame([$videos['dvd:title:1']], $this->connection()->fetchFirstColumn(
             'SELECT video_id FROM movie_video WHERE movie_id = ?',
             [$movie],
@@ -191,7 +408,7 @@ final class DiscTitleBindingTest extends TestCase
         $backup = $this->observe($this->metadata());
         $this->ingest($backup);
         $videos = $this->boundVideos($backup);
-        $movie = $this->placements($backup)[0]['movie_id'];
+        $movie = $this->versions($backup)[0]['movie_id'];
         $changed = $this->metadata();
         unset($changed['titles'][1]);
         $changed['titles'] = array_values($changed['titles']);
@@ -200,10 +417,15 @@ final class DiscTitleBindingTest extends TestCase
         $this->ingest($backup);
 
         self::assertSame($videos, $this->boundVideos($backup));
-        $placements = $this->placements($backup);
+        $placements = $this->versions($backup);
         self::assertCount(1, $placements);
         self::assertSame($videos['dvd:title:3'], $placements[0]['video_id']);
         self::assertSame($movie, $placements[0]['movie_id']);
+        self::assertSame(['dvd:title:1'], array_keys($this->extras($backup)));
+        self::assertSame(0, (int) $this->connection()->fetchOne(
+            'SELECT count(*) FROM video_placements WHERE video_id = ?',
+            [$videos['dvd:title:2']],
+        ));
         self::assertSame([$videos['dvd:title:3']], $this->connection()->fetchFirstColumn(
             'SELECT video_id FROM movie_video WHERE movie_id = ?',
             [$movie],
@@ -259,7 +481,7 @@ final class DiscTitleBindingTest extends TestCase
         $backup = $this->observe($this->metadata());
         $this->ingest($backup);
         $videos = $this->boundVideos($backup);
-        self::assertSame([$videos['dvd:title:2']], array_column($this->placements($backup), 'video_id'));
+        self::assertSame([$videos['dvd:title:2']], array_column($this->versions($backup), 'video_id'));
 
         $metadata = $this->metadata();
         $metadata['titles'][1]['linear'] = false;
@@ -268,7 +490,8 @@ final class DiscTitleBindingTest extends TestCase
         $this->ingest($backup);
 
         self::assertSame($videos, $this->boundVideos($backup));
-        self::assertSame([$videos['dvd:title:3']], array_column($this->placements($backup), 'video_id'));
+        self::assertSame([$videos['dvd:title:3']], array_column($this->versions($backup), 'video_id'));
+        self::assertSame(['dvd:title:1'], array_keys($this->extras($backup)));
         self::assertSame(1, (int) $this->connection()->fetchOne(
             'SELECT count(*) FROM movie_video WHERE video_id IN (?, ?)',
             [$videos['dvd:title:2'], $videos['dvd:title:3']],
@@ -331,11 +554,15 @@ final class DiscTitleBindingTest extends TestCase
         self::assertNull($lookup->discSourceForVideo($source->videoPublicId));
     }
 
+    /** A title only the disc's menu reaches has no placement, so its access follows the backup's presence. */
     public function testPlaybackAccessCoversEveryTitleOfAPresentBackupInAnAccessibleLibraryOnly(): void
     {
-        $backup = $this->observe($this->metadata());
+        $metadata = $this->metadata();
+        $metadata['titles'][] = ['key' => 'dvd:title:4', 'number' => 4, 'duration' => 90.0, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 90.0]], 'linear' => false];
+        $backup = $this->observe($metadata);
         $this->ingest($backup);
         $videos = $this->boundVideos($backup);
+        self::assertArrayNotHasKey('dvd:title:4', $this->extras($backup));
         $member = $this->createUser();
         $stranger = $this->createUser();
         $this->connection()->insert('user_library_access', [
@@ -353,11 +580,12 @@ final class DiscTitleBindingTest extends TestCase
         ));
 
         $this->observations->reconcile($this->library, []);
-        $this->assertDenied($member, $videos['dvd:title:1']);
+        $this->assertDenied($member, $videos['dvd:title:4']);
         $this->playback($member)->assertAccess(Uuid::fromString($videos['dvd:title:2']));
+        $this->playback($member)->assertAccess(Uuid::fromString($videos['dvd:title:1']));
     }
 
-    public function testMovieDetailsListTheFeatureAsOneDiscSourceWithAMenu(): void
+    public function testMovieDetailsListTheFeatureAsOneDiscSourceWithAMenuAndTheOtherTitlesAsExtras(): void
     {
         $backup = $this->observe($this->metadata());
         $this->ingest($backup);
@@ -377,7 +605,26 @@ final class DiscTitleBindingTest extends TestCase
         self::assertCount(1, $detail['videos']);
         self::assertSame($this->publicId($this->boundVideos($backup)['dvd:title:2'])->toString(), $detail['videos'][0]['publicId']);
         self::assertSame(['kind' => 'disc', 'format' => 'dvd', 'menu' => true, 'playable' => true, 'unavailableReason' => null], $detail['videos'][0]['source']);
-        self::assertSame([], $detail['extras']);
+        $extras = $this->extras($backup);
+        self::assertSame([
+            [
+                'duration' => 600,
+                'placementPublicId' => $extras['dvd:title:1']['public_id'],
+                'videoPublicId' => $this->publicId($extras['dvd:title:1']['video_id'])->toString(),
+                'kind' => 'other',
+                'disc' => ['name' => 'Heat', 'title' => 1],
+            ],
+            [
+                'duration' => 6000,
+                'placementPublicId' => $extras['dvd:title:3']['public_id'],
+                'videoPublicId' => $this->publicId($extras['dvd:title:3']['video_id'])->toString(),
+                'kind' => 'other',
+                'disc' => ['name' => 'Heat', 'title' => 3],
+            ],
+        ], array_map(
+            static fn (array $extra): array => array_intersect_key($extra, array_flip(['placementPublicId', 'videoPublicId', 'duration', 'kind', 'disc'])),
+            $detail['extras'],
+        ));
 
         $this->observations->reconcile($this->library, []);
         $gone = $this->service(MemberVideoCatalogReadInterface::class)->movieDetail(
@@ -386,6 +633,7 @@ final class DiscTitleBindingTest extends TestCase
             null,
         );
         self::assertSame([], $gone['videos'] ?? []);
+        self::assertSame([], $gone['extras'] ?? []);
     }
 
     public function testAnUnconfirmedObservationBindsNothingAndTheMappingMatchesTheMigratedTable(): void
@@ -406,9 +654,31 @@ final class DiscTitleBindingTest extends TestCase
     {
         $this->observations->reconcile($this->library, [$this->candidate], [self::BACKUP => $metadata]);
 
+        return $this->backupAt(self::BACKUP);
+    }
+
+    /**
+     * @param DiscMetadata|null $movieDisc the title table of {@see self::BACKUP}, by default {@see metadata()}
+     * @return array{Uuid, Uuid} the backup of {@see self::BACKUP} and a bonus disc beside it
+     */
+    private function observeWithBonusDisc(string $bonusPath, ?array $movieDisc = null): array
+    {
+        file_put_contents($this->root . '/' . $bonusPath, 'disc image');
+        $bonus = new DiscCandidate($this->root . '/' . $bonusPath, $bonusPath, DiscCandidateKind::IsoImage);
+        $this->observations->reconcile(
+            $this->library,
+            [$this->candidate, $bonus],
+            [self::BACKUP => $movieDisc ?? $this->metadata(), $bonusPath => $this->bonusDisc()],
+        );
+
+        return [$this->backupAt(self::BACKUP), $this->backupAt($bonusPath)];
+    }
+
+    private function backupAt(string $relativePath): Uuid
+    {
         return Uuid::fromString((string) $this->connection()->fetchOne(
             'SELECT id FROM library_disc_backups WHERE library_id = ? AND relative_path = ?',
-            [$this->library->toString(), self::BACKUP],
+            [$this->library->toString(), $relativePath],
         ));
     }
 
@@ -507,22 +777,157 @@ final class DiscTitleBindingTest extends TestCase
         ];
     }
 
-    /** @return array<string, string> video UUIDs by title key */
+    /** @return DiscMetadata */
+    private function bonusDisc(): array
+    {
+        $title = static fn (int $number, float $duration, bool $linear = true): array => [
+            'key' => 'dvd:title:' . $number,
+            'number' => $number,
+            'duration' => $duration,
+            'chapters' => [['number' => 1, 'start' => 0.0, 'end' => $duration]],
+            'linear' => $linear,
+        ];
+
+        return [
+            'format' => 'dvd',
+            'titles' => [
+                $title(1, 2.0),
+                $title(5, 30.0),
+                $title(6, 64.0),
+                $title(7, 980.0),
+                $title(8, 45.0),
+                $title(15, 115.0, linear: false),
+                $title(19, 0.5),
+                $title(34, 1200.0, linear: false),
+            ],
+        ];
+    }
+
+    /** @return DiscMetadata a feature and the given count less one featurettes */
+    private function titleTable(int $count): array
+    {
+        $titles = [];
+        foreach (range(1, $count) as $number) {
+            $duration = $number === 1 ? 6000.0 : 60.0;
+            $titles[] = ['key' => 'dvd:title:' . $number, 'number' => $number, 'duration' => $duration, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => $duration]], 'linear' => true];
+        }
+
+        return ['format' => 'dvd', 'titles' => $titles];
+    }
+
+    /**
+     * The statements an operation sends: each execution of a prepared statement and each direct
+     * query. The kernel's connection is already open inside the test's transaction, so the driver
+     * connection of the instance behind its Swoole service proxy is wrapped for the operation's
+     * duration.
+     *
+     * @return list<string>
+     */
+    private function statements(callable $operation): array
+    {
+        /** @var \ArrayObject<int, string> $sent */
+        $sent = new \ArrayObject();
+        $connection = $this->connection();
+        $connection = $connection instanceof ContextualProxy ? $connection->getServicePool()->get() : $connection;
+        self::assertInstanceOf(Connection::class, $connection);
+        $driver = \Closure::bind(
+            static fn (Connection $connection): ?DriverConnection => $connection->_conn,
+            null,
+            Connection::class,
+        );
+        $replace = \Closure::bind(
+            static function (Connection $connection, ?DriverConnection $replacement): void {
+                $connection->_conn = $replacement;
+            },
+            null,
+            Connection::class,
+        );
+        $wrapped = $driver($connection) ?? throw new RuntimeException('The test connection is open.');
+        $replace($connection, new class($wrapped, $sent) extends AbstractConnectionMiddleware {
+            /** @param \ArrayObject<int, string> $sent */
+            public function __construct(DriverConnection $connection, private readonly \ArrayObject $sent)
+            {
+                parent::__construct($connection);
+            }
+
+            public function prepare(string $sql): DriverStatement
+            {
+                return new class(parent::prepare($sql), $this->sent, $sql) extends AbstractStatementMiddleware {
+                    /** @param \ArrayObject<int, string> $sent */
+                    public function __construct(DriverStatement $statement, private readonly \ArrayObject $sent, private readonly string $sql)
+                    {
+                        parent::__construct($statement);
+                    }
+
+                    public function execute(): DriverResult
+                    {
+                        $this->sent[] = $this->sql;
+
+                        return parent::execute();
+                    }
+                };
+            }
+
+            public function query(string $sql): DriverResult
+            {
+                $this->sent[] = $sql;
+
+                return parent::query($sql);
+            }
+
+            public function exec(string $sql): int|string
+            {
+                $this->sent[] = $sql;
+
+                return parent::exec($sql);
+            }
+        });
+        try {
+            $operation();
+        } finally {
+            $replace($connection, $wrapped);
+        }
+
+        return array_values($sent->getArrayCopy());
+    }
+
+    /** @return array<string, string> video UUIDs by title key, in title order */
     private function boundVideos(Uuid $backup): array
     {
-        return $this->connection()->fetchAllKeyValue(
-            'SELECT title_key, video_id FROM video_disc_titles WHERE disc_backup_id = ? ORDER BY title_key',
+        $videos = $this->connection()->fetchAllKeyValue(
+            'SELECT title_key, video_id FROM video_disc_titles WHERE disc_backup_id = ?',
+            [$backup->toString()],
+        );
+        ksort($videos, SORT_NATURAL);
+
+        return $videos;
+    }
+
+    /** @return list<array<string, mixed>> the placements of the backup's titles that are versions of a movie */
+    private function versions(Uuid $backup): array
+    {
+        return $this->connection()->fetchAllAssociative(
+            'SELECT p.public_id, p.video_id, p.movie_id, p.relative_path FROM video_placements p JOIN video_disc_titles t ON t.video_id = p.video_id WHERE t.disc_backup_id = ? AND p.extra_kind IS NULL ORDER BY p.video_id',
             [$backup->toString()],
         );
     }
 
-    /** @return list<array<string, mixed>> */
-    private function placements(Uuid $backup): array
+    /** @return array<string, array<string, mixed>> the placements of the backup's titles that are extras, by title key in title order */
+    private function extras(Uuid $backup): array
     {
-        return $this->connection()->fetchAllAssociative(
-            'SELECT p.video_id, p.movie_id, p.relative_path FROM video_placements p JOIN video_disc_titles t ON t.video_id = p.video_id WHERE t.disc_backup_id = ? ORDER BY p.video_id',
+        $rows = $this->connection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT t.title_key, p.public_id, p.video_id, p.movie_id, p.relative_path, p.extra_kind,
+                       p.raw_parse->>'extraKind' AS parsed_kind, p.raw_parse->>'discFeature' AS disc_feature
+                FROM video_placements p JOIN video_disc_titles t ON t.video_id = p.video_id
+                WHERE t.disc_backup_id = ? AND p.extra_kind IS NOT NULL
+                SQL,
             [$backup->toString()],
         );
+        $extras = array_column($rows, null, 'title_key');
+        ksort($extras, SORT_NATURAL);
+
+        return $extras;
     }
 
     /**

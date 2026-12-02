@@ -166,13 +166,17 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   }
 
   function playDiscTitle(title: DiscMenuTitle) {
+    // A title the movie lists as an extra records its progress on that extra.
+    const extra = data.extras?.find(item => item.videoPublicId === title.videoPublicId)
     playback.play({
-      titleKind: 'movie',
-      titleId: publicId,
+      titleKind: extra ? 'extra' : 'movie',
+      titleId: extra?.placementPublicId ?? publicId,
       videoId: title.videoPublicId,
       startSeconds: title.startSeconds,
       title: data.title,
-      duration: data.videos.find(item => item.publicId === title.videoPublicId)?.duration ?? null,
+      duration: extra?.duration
+        ?? data.videos.find(item => item.publicId === title.videoPublicId)?.duration
+        ?? null,
     })
   }
 

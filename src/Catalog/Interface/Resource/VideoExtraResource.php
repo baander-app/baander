@@ -22,8 +22,21 @@ use App\Catalog\Domain\ValueObject\VideoName\ExtraKind;
         'placementPublicId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'videoPublicId' => new OA\Schema(type: 'string', minLength: PublicId::LENGTH, maxLength: PublicId::LENGTH, pattern: PublicId::SCHEMA_PATTERN),
         'kind' => new OA\Schema(type: 'string', enum: [ExtraKind::class]),
+        'disc' => new OA\Schema(
+            description: 'The disc title the extra plays; null for a media file.',
+            type: 'object',
+            nullable: true,
+            properties: [
+                'name' => new OA\Schema(
+                    description: 'The disc backup\'s name: an ISO image\'s file name without its extension, or the folder that holds its VIDEO_TS or BDMV folder.',
+                    type: 'string',
+                ),
+                'title' => new OA\Schema(description: 'The DVD title or Blu-ray playlist number.', type: 'integer', minimum: 0),
+            ],
+            required: ['name', 'title'],
+        ),
     ],
-    required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'placementPublicId', 'videoPublicId', 'kind'],
+    required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'placementPublicId', 'videoPublicId', 'kind', 'disc'],
     component: 'VideoExtraResource',
 )]
 final class VideoExtraResource extends AbstractResource
@@ -32,6 +45,6 @@ final class VideoExtraResource extends AbstractResource
     {
         assert(is_array($source));
 
-        return array_intersect_key($source, array_flip(['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'placementPublicId', 'videoPublicId', 'kind']));
+        return array_intersect_key($source, array_flip(['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'placementPublicId', 'videoPublicId', 'kind', 'disc']));
     }
 }
