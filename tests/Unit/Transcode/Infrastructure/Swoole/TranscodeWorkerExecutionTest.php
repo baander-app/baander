@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\Swoole;
 
 use App\Catalog\Application\Dto\VideoSourceMetadata;
+use App\Catalog\Application\Dto\VideoSubtitleAsset;
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Application\Port\VideoSubtitleInventoryPort;
 use App\Catalog\Application\Service\DiscTitleAvailability;
 use App\Catalog\Domain\Model\Video;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
@@ -39,6 +41,7 @@ use App\Transcode\Application\DTO\TranscodeExecutionClaim;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
+use App\Transcode\Application\Port\SubtitleAssetPreparationPort;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
@@ -70,6 +73,7 @@ use App\Transcode\Infrastructure\Swoole\SourceFileDigest;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
+use App\Transcode\Infrastructure\Transcode\SubtitleBurnInResolver;
 use Closure;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -287,7 +291,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $this->logs = new TestHandler();
         $logger = new Logger('worker', [$this->logs]);
         $this->sourceDigest = new SourceFileDigest();
-        $this->workerForPolicy = fn(MediaExecutionPolicy $policy, ?AacImplementationProbe $probe = null): TranscodeSessionSubscriber => new TranscodeSessionSubscriber($policy, $jobs, $sessions, $storage, $this->helpers, $lazyEncoder, $videos, $logger, $ownership, $control, $streams, $probe ?? new StubAacImplementationProbe(), $this->timer, $admission, sourceDigest: $this->sourceDigest);
+        $this->workerForPolicy = fn(MediaExecutionPolicy $policy, ?AacImplementationProbe $probe = null, ?SubtitleBurnInResolver $subtitles = null): TranscodeSessionSubscriber => new TranscodeSessionSubscriber($policy, $jobs, $sessions, $storage, $this->helpers, $lazyEncoder, $videos, $logger, $ownership, $control, $streams, $probe ?? new StubAacImplementationProbe(), $this->timer, $admission, subtitleBurnIn: $subtitles, sourceDigest: $this->sourceDigest);
         $this->worker = ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()));
     }
 
@@ -644,17 +648,33 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(TranscodeStatus::Failed, $this->job->getStatus());
     }
 
-    public function testADiscTitleWithASubtitleSelectionIsRefusedBeforeTheSubtitleResolves(): void
+    public function testADiscTitleBurnsInTheSelectedStreamOfTheTitleItOpens(): void
     {
-        $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 12.0);
+        $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 12.0);
+        $this->subtitleStreams = [['index' => 3, 'codec_type' => 'subtitle', 'codec_name' => 'dvd_subtitle', 'tags' => ['language' => 'eng']]];
+        $this->sourceProbeOutput = $this->dvdTitleProbe(6.0);
         $this->selectEncode(str_repeat('e', 64), 's3', 'v1');
+        $source = new VideoSourceMetadata(new Uuid(), (string) new PublicId(), $folder, 'VIDEO_TS', 0, 'application/octet-stream',
+            str_repeat('e', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 12.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
+        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $video, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset => $key === 's3'
+            ? new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'v1', 3)
+            : null);
+        $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
+        $preparation->expects(self::never())->method('prepare');
+        $worker = ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()), subtitles: new SubtitleBurnInResolver($inventory, $preparation));
 
-        $this->worker->run($this->current, static fn(): bool => false);
+        $worker->run($this->current, static fn(): bool => false);
 
-        self::assertSame(['accepted', 'failed'], $this->observed);
-        self::assertSame('A disc title has no subtitle to burn in.', $this->observedErrors[1]);
-        self::assertSame([], $this->probeCommands);
-        self::assertSame([], $this->spawner->commands);
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        $command = $this->spawner->commands[0];
+        self::assertSame([$folder, $folder], self::optionValues($command, '-i'), 'The subtitle opens no input of its own.');
+        self::assertSame(['[0:V:0][0:3]overlay=eof_action=pass:shortest=0'], array_map(
+            static fn(string $graph): string => explode(',', $graph)[0],
+            self::optionValues($command, '-filter_complex'),
+        ));
+        self::assertSame(['[burned]', '1:a:0'], self::optionValues($command, '-map'));
+        self::assertSame([], $this->subtitleCommands, 'A bitmap disc subtitle is never extracted.');
     }
 
     /** Resolves the session's video as a title of a DVD folder or Blu-ray backup in the library; returns the path FFmpeg opens. */

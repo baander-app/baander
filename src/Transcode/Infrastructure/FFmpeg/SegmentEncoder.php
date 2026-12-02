@@ -142,6 +142,8 @@ final class SegmentEncoder
      * @param int $audioStreamIndex Source audio stream index (default 0)
      * @param bool $hasAudio Whether the source contains an audio stream
      * @param float $sourceDuration Selected video end relative to the source clock origin; 0 when unknown
+     * @param ?SubtitleBurnIn $subtitleBurnIn Subtitle drawn into the video; a disc title's is a bitmap stream of
+     *                                        the title the video input opens
      * @return list<string> FFmpeg argument array (bypasses shell entirely via proc_open array form)
      */
     public function buildStreamArgs(
@@ -163,10 +165,8 @@ final class SegmentEncoder
         int $audioOffsetMs = 0,
         ?SubtitleBurnIn $subtitleBurnIn = null,
     ): array {
-        // The subtitle inventory lists no subtitle for a disc title, and a bitmap burn-in reopens
-        // its input as a library file.
-        if ($subtitleBurnIn !== null && $source->isDisc()) {
-            throw new \InvalidArgumentException('A disc title has no subtitle to burn in.');
+        if ($subtitleBurnIn !== null && $source->isDisc() && !$subtitleBurnIn->bitmap) {
+            throw new \InvalidArgumentException('A disc title burns in only a bitmap stream of its own.');
         }
         if ($subtitleBurnIn !== null && $this->encoderProfile->isHardware()) {
             return $this->forSubtitleBurnIn()->buildStreamArgs(...func_get_args());
@@ -304,7 +304,7 @@ final class SegmentEncoder
             array_push($args, ...($audioInput ?? FFmpegArguments::videoSourceClause($source)));
         }
 
-        if ($subtitleBurnIn?->bitmap) {
+        if ($subtitleBurnIn?->bitmap && !$source->isDisc()) {
             // Read from the beginning: a seek may land inside a cue whose packet precedes it.
             array_push($args, '-itsoffset', sprintf('%.6f', -(($sourceTimestampOrigin ?? 0.0) + $sourceStart) + $subtitleBurnIn->offsetMs / 1000));
             array_push($args, ...FFmpegArguments::inputClause($subtitleBurnIn->path, FFmpegInputKind::LibraryVideo));
@@ -363,7 +363,15 @@ final class SegmentEncoder
 
         if ($subtitleBurnIn !== null) {
             if ($subtitleBurnIn->bitmap) {
-                $filters = sprintf('[0:V:%d][%d:%d]overlay=eof_action=pass:shortest=0', $videoStreamIndex, $hasAudio ? 2 : 1, $subtitleBurnIn->streamIndex);
+                $subtitle = sprintf('[%d:%d]', $source->isDisc() ? 0 : ($hasAudio ? 2 : 1), $subtitleBurnIn->streamIndex);
+                $filters = '';
+                // A disc title's stream comes from the video input and shares its entry, so it is drawn
+                // before the lead filters move both; a correction moves the stream itself.
+                if ($source->isDisc() && $subtitleBurnIn->offsetMs !== 0) {
+                    $filters = sprintf('%ssetpts=PTS%+.6f/TB[subtitle];', $subtitle, $subtitleBurnIn->offsetMs / 1000);
+                    $subtitle = '[subtitle]';
+                }
+                $filters .= sprintf('[0:V:%d]%soverlay=eof_action=pass:shortest=0', $videoStreamIndex, $subtitle);
                 $filters .= ($videoFilters === '' ? '' : ',' . $videoFilters) . '[burned]';
                 array_push($args, '-filter_complex', $filters);
             } else {

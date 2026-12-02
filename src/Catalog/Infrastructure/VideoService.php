@@ -152,8 +152,7 @@ final readonly class VideoService implements VideoPortInterface
             colorSpace: $probe['colorSpace'] ?? null,
             colorRange: $probe['colorRange'] ?? null,
             sourceTimestampOrigin: $probe['sourceTimestampOrigin'] ?? null,
-            // A disc title lists no subtitle tracks; see the subtitle inventory.
-            hasSubtitles: $discTitle === null && ($probe['subtitleStreams'] ?? []) !== [],
+            hasSubtitles: ($probe['subtitleStreams'] ?? []) !== [],
             libraryId: $libraryId,
             indexedPath: $indexedPath,
             discTitle: $discTitle,

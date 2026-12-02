@@ -245,7 +245,9 @@ final class DiscTitleBindingTest extends TestCase
             ['start' => 0.0, 'end' => 120.5, 'title' => ''],
             ['start' => 120.5, 'end' => 600.0, 'title' => ''],
         ], $information['chapters']);
-        self::assertSame([], $information['subtitleTracks']);
+        self::assertSame(['s2', 's3'], array_column($information['subtitleTracks'], 'key'));
+        self::assertSame(['en', 'es'], array_column($information['subtitleTracks'], 'language'));
+        self::assertSame([false, false], array_column($information['subtitleTracks'], 'isText'));
     }
 
     /** FFmpeg's DVD demuxer refuses a title whose cells all last under a second as padding. */
@@ -434,6 +436,10 @@ final class DiscTitleBindingTest extends TestCase
                     'videoCodec' => 'mpeg2video',
                     'pixFmt' => 'yuv420p',
                     'audioStreams' => [['streamIndex' => 1, 'codec' => 'ac3', 'channels' => 6, 'language' => 'eng', 'isDefault' => true]],
+                    'subtitleStreams' => [
+                        ['index' => 2, 'codec' => 'dvd_subtitle', 'language' => 'eng'],
+                        ['index' => 3, 'codec' => 'dvd_subtitle', 'language' => 'spa'],
+                    ],
                     'chapters' => [['start' => 0.0, 'end' => 1.0, 'title' => 'probe chapter']],
                 ]);
             }

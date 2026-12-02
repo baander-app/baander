@@ -62,19 +62,28 @@ final class SubtitleBurnInResolverTest extends TestCase
         self::assertSame('revision', $result['revision']);
     }
 
-    public function testADiscTitleSubtitleIsNeverBurnedIn(): void
+    public function testADiscTitleBurnsInItsBitmapStreamWithoutPreparation(): void
     {
         $id = new PublicId();
         $source = new VideoSourceMetadata(new Uuid(), $id->toString(), '/library/Heat/VIDEO_TS', 'VIDEO_TS', 0, 'application/octet-stream',
             str_repeat('a', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $assets = [
+            's4' => new VideoSubtitleAsset($source, 's4', 'dvd_subtitle', 'embedded', 'spanish', 4),
+            's5' => new VideoSubtitleAsset($source, 's5', 'subrip', 'embedded', 'text', 5),
+        ];
         $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
-        $inventory->method('resolve')->willReturn(new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'revision', 3));
+        $inventory->method('resolve')->willReturnCallback(static fn(PublicId $video, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset => $assets[$key] ?? null);
         $preparation = $this->createMock(SubtitleAssetPreparationPort::class);
         $preparation->expects(self::never())->method('prepare');
+        $resolver = new SubtitleBurnInResolver($inventory, $preparation);
 
+        $result = $resolver->resolve($id, LibraryReadScope::unrestricted(), 's4', 'spanish', -500);
+
+        self::assertSame(['/library/Heat/VIDEO_TS', true, 4, -500], [$result['burnIn']->path, $result['burnIn']->bitmap, $result['burnIn']->streamIndex, $result['burnIn']->offsetMs]);
+        self::assertSame('spanish', $result['revision']);
         try {
-            new SubtitleBurnInResolver($inventory, $preparation)->resolve($id, LibraryReadScope::unrestricted(), 's3');
-            self::fail('A disc title subtitle resolved for burn-in.');
+            $resolver->resolve($id, LibraryReadScope::unrestricted(), 's5');
+            self::fail('A disc title text stream resolved for burn-in.');
         } catch (ConflictException $error) {
             self::assertSame('subtitle_unavailable', $error->details['reason']);
         }

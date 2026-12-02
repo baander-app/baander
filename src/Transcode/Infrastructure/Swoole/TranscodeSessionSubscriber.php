@@ -146,9 +146,6 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             if ($source->isDisc() && $copy) {
                 throw new RuntimeException('A disc title is always encoded, never copied.');
             }
-            if ($source->isDisc() && $selection?->selectedSubtitleKey !== null) {
-                throw new RuntimeException('A disc title has no subtitle to burn in.');
-            }
             if ($selection !== null && $selection->sourceHash !== $video->hash) {
                 throw new RuntimeException('The admitted video source identity changed.');
             }

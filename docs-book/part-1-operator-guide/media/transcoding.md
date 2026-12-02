@@ -114,6 +114,11 @@ apply. The saved series choice remains available for later episodes.
 | ASS/SSA on a capable web player | Client libass renders the authored script and attached fonts; selecting it adds no video encode. |
 | PGS/VobSub, or text on a destination without a suitable renderer | Burn-in includes subtitles in every encoded video frame and requires a video transcode slot. |
 
+A DVD or Blu-ray title lists the disc's own bitmap subtitles: DVD subpicture streams
+and Blu-ray PGS streams. A selected one is burned in, and the encoder reads it from
+the same title it opens for the video. Text subtitle streams on a disc title are not
+listed, and subtitle files beside a disc backup are not offered.
+
 The video itself may still require encoding for codec or quality compatibility.
 Burn-in requires an admitted worker and the `transcode` profile even when the
 unsubtitled video could play directly. A full slot pool or unavailable rendering

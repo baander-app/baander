@@ -24,14 +24,14 @@ final readonly class SubtitleBurnInResolver
     public function resolve(PublicId $video, LibraryReadScope $scope, string $key, ?string $expectedRevision = null, int $offsetMs = 0): array
     {
         $asset = $this->inventory->resolve($video, $scope, $key);
-        // A bitmap burn-in reopens the source as a library file, which a disc title is not.
-        if ($asset === null || $asset->sourceKind === 'font' || $asset->source->discTitle !== null) {
+        $bitmap = $asset !== null && in_array($asset->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true);
+        // A disc title burns in only a bitmap stream of the title; text is prepared from the source as a file.
+        if ($asset === null || $asset->sourceKind === 'font' || ($asset->source->discTitle !== null && !$bitmap)) {
             throw new ConflictException('The selected subtitle is unavailable.', ['reason' => 'subtitle_unavailable']);
         }
         if ($expectedRevision !== null && $expectedRevision !== $asset->revision) {
             throw new ConflictException('The selected subtitle source changed.', ['reason' => 'subtitle_selection_stale']);
         }
-        $bitmap = in_array($asset->codec, ['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle'], true);
         if ($bitmap) {
             return ['burnIn' => new SubtitleBurnIn($asset->source->filePath, true, $asset->streamIndex, offsetMs: $offsetMs), 'revision' => $asset->revision];
         }

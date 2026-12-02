@@ -111,7 +111,7 @@ describe('discTrackChoice', () => {
     expect(discTrackChoice(tracks, title({ subtitleStream: null })).subtitleKey).toBe('off')
   })
 
-  it('reports no subtitle track when the title lists none, as disc titles do today', () => {
+  it('reports no subtitle track when the title lists none', () => {
     const withoutSubtitles = information([audio(1, 'eng'), audio(2, 'spa')])
 
     expect(discTrackChoice(withoutSubtitles, title({ subtitleStream: 1, subtitleLanguage: 'es' })).subtitleKey).toBeNull()

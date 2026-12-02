@@ -20,6 +20,8 @@ use InvalidArgumentException;
 final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPort
 {
     private const int MAX_SIDECAR_BYTES = 16 * 1024 * 1024;
+    /** The subtitle codecs drawn onto the video from their own stream, never prepared as text. */
+    private const array BITMAP_CODECS = ['dvd_subtitle', 'hdmv_pgs_subtitle', 'dvb_subtitle'];
 
     public function __construct(
         private VideoPortInterface $videos,
@@ -38,10 +40,10 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
     public function resolve(PublicId $id, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset
     {
         $source = $this->videos->getSourceMetadata($id, $scope);
-        if ($source === null || $source->discTitle !== null) {
+        if ($source === null) {
             return null;
         }
-        if (preg_match('/^f(0|[1-9][0-9]*)$/D', $key, $match) === 1) {
+        if ($source->discTitle === null && preg_match('/^f(0|[1-9][0-9]*)$/D', $key, $match) === 1) {
             $sourceObservation = self::fileObservation($source->filePath, $source->hash);
             if ($sourceObservation === null) {
                 return null;
@@ -78,9 +80,8 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         if ($source === null) {
             return null;
         }
-        // Subtitle extraction and burn-in open the source as a file, so a disc title lists no tracks.
         if ($source->discTitle !== null) {
-            return [];
+            return self::discInventory($source, $this->videos->findByPublicId($id)?->getProbe() ?? []);
         }
         $sourceObservation = self::fileObservation($source->filePath, $source->hash);
         if ($sourceObservation === null) {
@@ -168,6 +169,45 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                     sidecarContentDigest: $digest,
                     sourceRevision: $sourceRevision,
                     resolvedPath: $path,
+                ),
+            ];
+        }
+
+        return $inventory;
+    }
+
+    /**
+     * A disc title's bitmap subtitle streams, which the encoder draws from the title it opens. Text
+     * streams would be prepared by opening the source as a file, and a sidecar sits beside the backup
+     * rather than one of its titles, so neither is listed. The revision follows the disc revision and
+     * the probed stream: the backup's own file times are no revision, as a folder's change with every
+     * unrelated file written into it.
+     *
+     * @param array<string, mixed> $probe
+     * @return array<string, array{track: array<string, mixed>, asset: VideoSubtitleAsset}>
+     */
+    private static function discInventory(VideoSourceMetadata $source, array $probe): array
+    {
+        $inventory = [];
+        foreach (VideoSubtitleMetadata::fromSerialized($probe)->tracks as $stream) {
+            if (!in_array($stream['codec'], self::BITMAP_CODECS, true)) {
+                continue;
+            }
+            $key = 's' . $stream['index'];
+            $revision = hash('sha256', implode(':', [$source->hash, $key, $stream['codec'], $stream['language']]));
+            $inventory[$key] = [
+                'track' => [
+                    ...$stream,
+                    'language' => SubtitleLanguage::normalize($stream['language']),
+                    'key' => $key,
+                    'sourceKind' => 'embedded',
+                    'listingRevision' => $revision,
+                    'fontKeys' => [],
+                ],
+                'asset' => new VideoSubtitleAsset(
+                    $source, $key, $stream['codec'], 'embedded', $revision, $stream['index'],
+                    listingRevision: $revision,
+                    sourceRevision: $source->hash,
                 ),
             ];
         }

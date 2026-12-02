@@ -376,7 +376,46 @@ final class VideoSourceInputTest extends TestCase
         );
     }
 
-    public function testASubtitleBurnInRefusesADiscTitle(): void
+    /**
+     * Past the entry point at 31.5 s, a DVD seek to 60 s draws the subtitle before the lead filters
+     * drop the 28.5 s that precede the start, so the stream and the video move together.
+     *
+     * @return iterable<string, array{VideoSourceInput, int, SubtitleBurnIn, string}>
+     */
+    public static function discBurnIns(): iterable
+    {
+        $lead = 'trim=start=28.500000,setpts=PTS-28.500000/TB,scale=640:360';
+        yield 'DVD past an entry point' => [
+            self::entryPointTitle(), 10, new SubtitleBurnIn(self::DVD_FOLDER, true, 4),
+            '[0:V:0][0:4]overlay=eof_action=pass:shortest=0,' . $lead . '[burned]',
+        ];
+        yield 'DVD with subtitles shown later' => [
+            self::entryPointTitle(), 10, new SubtitleBurnIn(self::DVD_FOLDER, true, 4, offsetMs: 1500),
+            '[0:4]setpts=PTS+1.500000/TB[subtitle];[0:V:0][subtitle]overlay=eof_action=pass:shortest=0,' . $lead . '[burned]',
+        ];
+        yield 'Blu-ray after a seek with subtitles shown earlier' => [
+            VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800)), 12, new SubtitleBurnIn(self::BLURAY_ROOT, true, 5, offsetMs: -250),
+            '[0:5]setpts=PTS-0.250000/TB[subtitle];[0:V:0][subtitle]overlay=eof_action=pass:shortest=0,scale=640:360[burned]',
+        ];
+    }
+
+    #[DataProvider('discBurnIns')]
+    public function testADiscTitleBurnsInAStreamOfTheTitleItsVideoInputOpens(VideoSourceInput $source, int $segment, SubtitleBurnIn $burnIn, string $graph): void
+    {
+        $build = fn(?SubtitleBurnIn $subtitle): array => $this->encoder()->buildStreamArgs(
+            $source, QualityTier::p360(), 'scale=640:360', '/output', $segment, sourceFrameRate: 29.97, subtitleBurnIn: $subtitle,
+        );
+        $arguments = $build($burnIn);
+        $plain = $build(null);
+        $inputs = static fn(array $command): array => array_slice($command, 0, array_search('-map', $command, true));
+
+        self::assertSame($inputs($plain), $inputs($arguments), 'The subtitle opens no input of its own.');
+        self::assertSame([$graph], self::values($arguments, '-filter_complex'));
+        self::assertSame(['[burned]', '1:a:0'], self::values($arguments, '-map'));
+        self::assertNotContains('-vf', $arguments);
+    }
+
+    public function testADiscTitleBurnsInNoTextSubtitle(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->encoder()->buildStreamArgs(
@@ -384,8 +423,35 @@ final class VideoSourceInputTest extends TestCase
             QualityTier::p720(),
             '',
             '/output',
-            subtitleBurnIn: new SubtitleBurnIn(self::DVD_FOLDER, true, 3),
+            subtitleBurnIn: new SubtitleBurnIn('/cache/subtitles/s5.vtt'),
         );
+    }
+
+    public function testTheSubtitleADiscTitleBurnsInIsPartOfItsPresentationIdentity(): void
+    {
+        $derive = fn(string $path, ?SubtitleBurnIn $burnIn = null, ?string $key = null): PresentationSelection => EncodePresentationIdentity::derive(
+            VideoSourceInput::disc($path, new DiscTitle(DiscFormat::Dvd, 1)),
+            str_repeat('d', 64),
+            $this->probe(),
+            QualityTier::p720(),
+            AudioProfile::streamingStereo(),
+            ['en'],
+            $this->encoder(),
+            subtitleBurnIn: $burnIn,
+            selectedSubtitleKey: $key,
+            subtitleRevision: $key === null ? null : 'revision-' . $key,
+        );
+        $spanish = $derive(self::DVD_FOLDER, new SubtitleBurnIn(self::DVD_FOLDER, true, 4), 's4');
+
+        self::assertSame($spanish->canonicalKey(), $derive('/elsewhere/VIDEO_TS', new SubtitleBurnIn('/elsewhere/VIDEO_TS', true, 4), 's4')->canonicalKey());
+        self::assertSame(['s4', 'revision-s4'], [$spanish->selectedSubtitleKey, $spanish->subtitleRevision]);
+        foreach ([
+            $derive(self::DVD_FOLDER),
+            $derive(self::DVD_FOLDER, new SubtitleBurnIn(self::DVD_FOLDER, true, 3), 's3'),
+            $derive(self::DVD_FOLDER, new SubtitleBurnIn(self::DVD_FOLDER, true, 4, offsetMs: 500), 's4'),
+        ] as $other) {
+            self::assertNotSame($spanish->encodingFingerprint, $other->encodingFingerprint);
+        }
     }
 
     public function testThePresentationFingerprintFollowsTheTitleAndNotThePath(): void

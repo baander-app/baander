@@ -13,6 +13,8 @@ use App\Library\Application\Port\LibraryMediaFileResolverInterface;
 use App\Library\Application\Port\VideoSidecarIndexInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -151,5 +153,65 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertSame(9, $inventory->resolve($id, $scope, 'f9')->streamIndex);
         self::assertNull($inventory->resolve($id, $scope, 'f8'));
         self::assertNull($inventory->resolve($id, $scope, 's9'));
+    }
+
+    /**
+     * A DVD title as FFmpeg's DVD demuxer probes it: English and Spanish subpicture streams after the
+     * video and two audio streams. A text stream and a font would be read from the source as a file.
+     */
+    public function testADiscTitleListsItsBitmapStreamsUnderTheDiscRevision(): void
+    {
+        $folder = $this->root . '/VIDEO_TS';
+        mkdir($folder);
+        $video = Video::create('disc:backup:dvd:title:1', 'disc:backup:dvd:title:1');
+        $video->updateProbe(['subtitleStreams' => [
+            ['index' => 3, 'language' => 'eng', 'codec' => 'dvd_subtitle'],
+            ['index' => 4, 'language' => 'spa', 'codec' => 'dvd_subtitle'],
+            ['index' => 5, 'language' => 'eng', 'codec' => 'subrip'],
+        ], 'fontAttachments' => [
+            ['index' => 9, 'codec' => 'ttf', 'filename' => 'font.ttf', 'mimeType' => 'font/ttf'],
+        ]]);
+        $source = fn(string $hash): VideoSourceMetadata => new VideoSourceMetadata(
+            $video->getId(), (string) $video->getPublicId(), $folder, 'VIDEO_TS', 0, 'application/octet-stream',
+            $hash, 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 9141.4,
+            libraryId: new Uuid(), indexedPath: $this->root, discTitle: new DiscTitle(DiscFormat::Dvd, 1),
+        );
+        $current = $source(str_repeat('a', 64));
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('getSourceMetadata')->willReturnCallback(static function () use (&$current): VideoSourceMetadata { return $current; });
+        $videos->method('findByPublicId')->willReturn($video);
+        $sidecars = $this->createMock(VideoSidecarIndexInterface::class);
+        $sidecars->expects(self::never())->method('subtitlesForVideo');
+        $inventory = new VideoSubtitleInventory($videos, $sidecars, $this->createStub(LibraryMediaFileResolverInterface::class), new SidecarName());
+        $id = $video->getPublicId();
+        $scope = LibraryReadScope::none();
+
+        try {
+            $tracks = $inventory->tracks($id, $scope);
+
+            self::assertNotNull($tracks);
+            self::assertSame(['s3', 's4'], array_column($tracks, 'key'));
+            self::assertSame(['en', 'es'], array_column($tracks, 'language'));
+            self::assertSame([false, false], array_column($tracks, 'isText'));
+            self::assertSame(['embedded', 'embedded'], array_column($tracks, 'sourceKind'));
+            self::assertSame([[], []], array_column($tracks, 'fontKeys'));
+            $spanish = $inventory->resolve($id, $scope, 's4');
+            self::assertNotNull($spanish);
+            self::assertSame([4, 'dvd_subtitle', 'embedded', $folder], [$spanish->streamIndex, $spanish->codec, $spanish->sourceKind, $spanish->source->filePath]);
+            self::assertSame($tracks[1]['listingRevision'], $spanish->revision);
+            self::assertNotSame($spanish->revision, $inventory->resolve($id, $scope, 's3')?->revision);
+            self::assertNull($inventory->resolve($id, $scope, 's5'));
+            self::assertNull($inventory->resolve($id, $scope, 'f9'));
+
+            file_put_contents($folder . '/VIDEO_TS.BUP', 'written later');
+            self::assertSame($spanish->revision, $inventory->resolve($id, $scope, 's4')?->revision, 'A file written into the backup is no new revision.');
+            $current = $source(str_repeat('b', 64));
+            self::assertNotSame($spanish->revision, $inventory->resolve($id, $scope, 's4')->revision, 'A new disc revision is.');
+            $video->updateProbe([]);
+            self::assertSame([], $inventory->tracks($id, $scope), 'A title bound without a probe lists nothing.');
+        } finally {
+            array_map(unlink(...), glob($folder . '/*') ?: []);
+            rmdir($folder);
+        }
     }
 }
