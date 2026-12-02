@@ -51,9 +51,15 @@ result was reported by someone else, or was not rerun, is skipped.
 When it blocks, it lists each unbacked claim and the reason: no command ran the
 check, the last run failed, or the number never appeared in runner output. Then
 remove the claim, attribute it, or run the check and commit again. If it cannot
-read the message, pass literal `-m` text or `-F` with a literal path. The hook
-cannot see omitted caveats or a check that ran against the wrong artifact; that
-part is yours.
+read the message, pass literal `-m` text or `-F` with a literal path.
+
+The hook judges a named check by its most recent run in the session. A
+deliberately failing run made after the passing one, such as a mutation check
+of the gate, therefore blocks the claim; rerun the passing check before you
+commit. A blocked command does not run at all, so a message file that the same
+command would have written does not exist afterwards: write it in a separate
+call. The hook cannot see omitted caveats or a check that ran against the wrong
+artifact; those stay the committer's responsibility.
 
 ## Examples from the record
 
