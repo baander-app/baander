@@ -17,21 +17,25 @@ use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 
 /**
- * Bounds how many transcode sessions one user holds, and lets a start take the room of sessions
- * nobody is watching.
+ * Bounds how many video sessions one user holds, transcode sessions and disc menu sessions, and lets
+ * a start take the room of sessions nobody is watching.
  *
- * A session counts from its start until it ends, whether its execution runs, waits for a video slot
- * or has finished: a seek on a finished presentation encodes again without a new start. A start past
- * the user's share ends that user's own sessions with the oldest sign of life once they have reported
+ * A transcode session counts from its start until it ends, whether its execution runs, waits for a
+ * video slot or has finished: a seek on a finished presentation encodes again without a new start. A
+ * disc menu session counts while it is open, also while its player plays a title the menu started;
+ * its sign of life is the member's last input, or the first menu or title it showed. A start past the
+ * user's share ends that user's own sessions with the oldest sign of life once they have reported
  * nothing for two minutes, and is refused when too few have. A start that finds no video slot free
  * ends the slot holder with the oldest sign of life, whoever holds it, once it has reported nothing
  * for seventy minutes; otherwise it waits for a slot. The sessions of the playback the start
- * continues, the same video and client session, never give way to it.
+ * continues, the same video and client session, never give way to it, nor does the player's open
+ * disc menu. A disc menu the player opens replaces the player's open one, which gives way whatever
+ * its silence.
  *
  * Lock order: the user's advisory lock first in the start's transaction, then the start's video row,
- * then the execution row and session row of every session the start may end, in session id order,
- * then job rows. Ending a session takes its execution row without its video row, so a start never
- * waits for a second video row while it holds one.
+ * then the execution row and session row of every transcode session and the row of every disc menu
+ * session the start may end, in session id order, then job rows. Ending a session takes its execution
+ * row without its video row, so a start never waits for a second video row while it holds one.
  */
 final readonly class TranscodeSessionShare
 {
@@ -69,16 +73,39 @@ final readonly class TranscodeSessionShare
      */
     public function makeRoom(Uuid $userId, Uuid $videoId, string $requestId): void
     {
-        $now = $this->clock->now();
+        $this->makeRoomAmong($this->store->heldBy($userId), $videoId, $requestId, replaced: []);
+    }
+
+    /**
+     * Makes room for a disc menu the player opens, inside the open's transaction after lock() and the
+     * lock of the menu's video row. The player's open disc menu is closed in the same pass.
+     *
+     * @throws TranscodeSessionLimitException when the user's other sessions cannot give way
+     */
+    public function makeRoomForDiscMenu(Uuid $userId, Uuid $videoId, Uuid $clientId): void
+    {
+        $client = $clientId->toString();
         $held = $this->store->heldBy($userId);
+        $replaced = array_filter($held, static fn (HeldTranscodeSession $session): bool => $session->isDiscMenu() && $session->requestId === $client)
+            |> array_values(...);
+        $this->makeRoomAmong(array_diff_key(self::keyed($held), self::keyed($replaced)) |> array_values(...), $videoId, $client, $replaced);
+    }
+
+    /**
+     * @param list<HeldTranscodeSession> $held     the user's sessions that stay unless they give way
+     * @param list<HeldTranscodeSession> $replaced sessions the start replaces, which end whatever their silence
+     */
+    private function makeRoomAmong(array $held, Uuid $videoId, string $requestId, array $replaced): void
+    {
+        $now = $this->clock->now();
         $excess = $this->excess($held, 1);
         $candidates = $this->ownCandidates($held, $videoId, $requestId, $excess, $now);
         $occupied = $this->store->occupiedVideoSlots();
         // Whichever candidates give way, a start that finds every video slot taken may need a slot holder.
         $slotCandidate = $occupied >= $this->videoSlots()
-            ? $this->store->oldestSlotHolder(self::before($now, self::SLOT_SILENCE_SECONDS), self::ids([...$candidates, ...self::playback($held, $videoId, $requestId)]))
+            ? $this->store->oldestSlotHolder(self::before($now, self::SLOT_SILENCE_SECONDS), self::ids([...$candidates, ...$replaced, ...self::playback($held, $videoId, $requestId)]))
             : null;
-        $locked = $this->lockInSessionOrder([...$candidates, ...array_filter([$slotCandidate])]);
+        $locked = $this->lockInSessionOrder([...$replaced, ...$candidates, ...array_filter([$slotCandidate])]);
         $stillHeld = array_intersect_key($locked, self::keyed($candidates));
         // A candidate that ended since it was read has freed its room; one that reported since keeps its own.
         $needed = $excess - count($candidates) + count($stillHeld);
@@ -86,7 +113,7 @@ final readonly class TranscodeSessionShare
         if (count($silent) < $needed) {
             throw TranscodeSessionLimitException::at($this->limit());
         }
-        $own = array_slice($silent, 0, max(0, $needed));
+        $own = [...array_values(array_intersect_key($locked, self::keyed($replaced))), ...array_slice($silent, 0, max(0, $needed))];
         $slot = $this->slotHolderToEnd($occupied, $own, array_diff_key($locked, self::keyed($own)), $now);
         $targets = self::keyed([...$own, ...array_filter([$slot])]);
         ksort($targets, SORT_STRING);
@@ -108,8 +135,8 @@ final readonly class TranscodeSessionShare
         return $this->transaction->run(function () use ($userId, $videoId, $requestId, $tiers): array {
             $this->store->lockUser($userId);
             $held = $this->store->heldBy($userId);
-            $playback = self::playback($held, $videoId, $requestId);
-            $starting = array_diff($tiers, array_map(static fn (HeldTranscodeSession $session): string => $session->tier, $playback));
+            $playback = array_filter(self::playback($held, $videoId, $requestId), static fn (HeldTranscodeSession $session): bool => !$session->isDiscMenu());
+            $starting = array_diff($tiers, array_map(static fn (HeldTranscodeSession $session): ?string => $session->tier, $playback));
             if ($starting !== []) {
                 $this->ownCandidates($held, $videoId, $requestId, $this->excess($held, count($starting)), $this->clock->now());
             }
@@ -175,7 +202,9 @@ final readonly class TranscodeSessionShare
         $ordered = self::keyed($sessions);
         ksort($ordered, SORT_STRING);
 
-        return array_map(fn (HeldTranscodeSession $session): ?HeldTranscodeSession => $this->store->lock($session->sessionId), $ordered)
+        return array_map(fn (HeldTranscodeSession $session): ?HeldTranscodeSession => $session->isDiscMenu()
+            ? $this->store->lockDiscMenu($session->sessionId)
+            : $this->store->lock($session->sessionId), $ordered)
             |> array_filter(...);
     }
 
@@ -239,7 +268,7 @@ final readonly class TranscodeSessionShare
 
     private function end(HeldTranscodeSession $session): void
     {
-        if ($session->holdsSlot) {
+        if ($session->holdsSlot && $session->jobId !== null) {
             // The worker reads the cancellation, stops its encoder and gives up the slot.
             $this->ownership->control($session->jobId, $session->sessionId, new Uuid()->toString(), status: 'cancelled', seek: false);
         }

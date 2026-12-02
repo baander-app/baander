@@ -35,6 +35,7 @@ final class ReferentialIntegrityTest extends TestCase
         'artists.discogs_id' => 'external Discogs identifier',
         'artists.spotify_id' => 'external Spotify identifier',
         'devices.device_id' => 'client-generated device identifier, unique per user',
+        'disc_menu_sessions.client_id' => 'stable client-session identity of the player that opened the menu, the request identity its transcode jobs carry, not a referenced row',
         'disc_menu_sessions.video_public_id' => 'copy of videos.public_id; video_id carries the foreign key',
         'domain_event_outbox_delivery.notification_id' => 'delivery deduplication key that outlives the notification',
         'episode_person_credits.provider_credit_id' => 'external TMDB credit identifier',

@@ -69,29 +69,17 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertStringNotContainsString('"Node Type": "Sort"', $plan, 'The index gives the queue order.');
     }
 
-    public function testOpeningASessionClosesOnlyThePlayersOtherOpenSession(): void
+    /** A start counts the open sessions of every member, and no finished session is ever deleted. */
+    public function testTheCountOfOpenSessionsReadsThePartialIndexOfOpenSessions(): void
     {
-        $owner = $this->createUser();
-        $player = Uuid::v7();
-        $secondPlayer = Uuid::v7();
-        $first = $this->open($owner, $player);
-        $sameMemberElsewhere = $this->open($owner, $secondPlayer);
-        $neighbour = $this->open($this->createUser(), $player);
-        $this->menu($first->id);
+        $connection = $this->manager->getConnection();
+        $connection->executeStatement('SET LOCAL enable_seqscan = off');
 
-        $second = $this->open($owner, $player);
+        $plan = (string) $connection->fetchOne(
+            "EXPLAIN (FORMAT JSON) SELECT count(*) FROM disc_menu_sessions d WHERE d.status IN ('preparing', 'menu', 'content')",
+        );
 
-        self::assertSame(DiscMenuStatus::Preparing, $second->status);
-        self::assertSame(0, $second->revision);
-        self::assertTrue($second->ownerId->equals($owner));
-        self::assertTrue($second->clientId->equals($player));
-        self::assertTrue($second->videoPublicId->equals($this->video()));
-        self::assertEquals(new DiscMenuState(), $second->state);
-        $closed = $this->store()->read($first->id, $owner, $player);
-        self::assertSame(DiscMenuStatus::Closed, $closed?->status);
-        self::assertSame(2, $closed->revision, 'A close advances the revision, so a watching player receives it.');
-        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($sameMemberElsewhere->id, $owner, $secondPlayer)?->status);
-        self::assertSame(DiscMenuStatus::Preparing, $this->store()->read($neighbour->id, $neighbour->ownerId, $player)?->status);
+        self::assertStringContainsString('"Index Name": "uniq_disc_menu_sessions_owner_user_id_client_id"', $plan);
     }
 
     public function testAPlayerHasOneOpenSessionAtATime(): void
@@ -105,9 +93,9 @@ final class DiscMenuSessionStoreTest extends TestCase
             <<<'SQL'
                 INSERT INTO disc_menu_sessions (
                     id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
-                    last_input_sequence, forwarded_input_sequence, client_read_at, created_at, updated_at
+                    last_input_sequence, forwarded_input_sequence, client_read_at, idle_since, created_at, updated_at
                 )
-                SELECT :id, :owner, :client, v.id, v.public_id, 'content', 0, '{}', '[]', 0, 0, now(), now(), now()
+                SELECT :id, :owner, :client, v.id, v.public_id, 'content', 0, '{}', '[]', 0, 0, now(), now(), now(), now()
                 FROM videos v WHERE v.public_id = :video
                 SQL,
             ['id' => Uuid::v7()->toString(), 'owner' => $owner->toString(), 'client' => $player->toString(), 'video' => $this->video()->toString()],
@@ -387,6 +375,61 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertNotNull($view->state->error);
         self::assertEquals($this->menuState()->presentations, $view->state->presentations);
         self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
+    }
+
+    public function testAMenuWithoutInputForTenMinutesFailsOnRenewal(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+        $claim = $this->claim($session->id);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 0));
+
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::MENU_IDLE_SECONDS);
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'Exactly ten minutes is not yet idle.');
+        $this->age($session->id, 'idle_since', DiscMenuSessionStore::MENU_IDLE_SECONDS + 1);
+        self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
+
+        $view = $this->store()->read($session->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Failed, $view?->status);
+        self::assertSame(2, $view->revision);
+        self::assertSame('The disc menu stopped after ten minutes without input. Open it again to continue.', $view->state->error);
+        self::assertEquals($this->menuState()->presentations, $view->state->presentations);
+        self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
+    }
+
+    public function testTheIdleWaitStartsWhenTheFirstMenuShowsAndAgainAtEachInput(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+        self::assertSame($this->now(), $this->column($session->id, 'idle_since'));
+        $this->age($session->id, 'idle_since', 3600);
+        $claim = $this->claim($session->id);
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'A preparing session takes no input, so it is never idle.');
+
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 0));
+        self::assertSame($this->now(), $this->column($session->id, 'idle_since'), 'The member could give no input while the menu prepared.');
+        $this->age($session->id, 'idle_since', 3600);
+        $this->store()->queueInput($session->id, $owner, $player, DiscMenuControl::key('down'));
+        self::assertSame($this->now(), $this->column($session->id, 'idle_since'));
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE));
+
+        $this->age($session->id, 'idle_since', 3600);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Menu, $this->menuState(), 1), 'A later menu is no input.');
+        self::assertFalse($this->store()->renew($claim, self::LEASE, self::SILENCE));
+    }
+
+    public function testATitleIsNeverClosedForIdleness(): void
+    {
+        $owner = $this->createUser();
+        $session = $this->open($owner, Uuid::v7());
+        $claim = $this->claim($session->id);
+        self::assertTrue($this->store()->publish($claim, DiscMenuStatus::Content, new DiscMenuState(title: new DiscMenuTitle($this->video(), 1, 0.0, null, null, 1, 1, null, null)), 0));
+
+        $this->age($session->id, 'idle_since', 7200);
+
+        self::assertTrue($this->store()->renew($claim, self::LEASE, self::SILENCE), 'The member watches the title the menu started.');
     }
 
     public function testPublishingIsFencedByTheClaimAndAdvancesTheRevision(): void

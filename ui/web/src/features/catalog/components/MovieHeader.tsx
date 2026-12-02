@@ -108,13 +108,20 @@ const PlaybackActions = styled.div`
   margin-block-start: var(--space-sm);
 `
 
+const Unplayable = styled.p`
+  ${textRole('body-sm')}
+  color: var(--color-muted-foreground);
+`
+
 interface MovieHeaderProps {
   movie: Pick<MovieDetail, 'title' | 'year' | 'tagline' | 'runtime' | 'rating' | 'posterUrl' | 'backdropUrl' | 'videos' | 'originalLanguage'>
   onPlay: () => void
+  /** Why the chosen version cannot play on this server, shown in place of Play. */
+  unplayable?: string
   versionControl?: ReactNode
 }
 
-export function MovieHeader({ movie, onPlay, versionControl }: MovieHeaderProps) {
+export function MovieHeader({ movie, onPlay, unplayable, versionControl }: MovieHeaderProps) {
   const hasVideo = movie.videos && movie.videos.length > 0
   const runtime = movie.runtime
     ? `${Math.floor(movie.runtime / 60)}h ${movie.runtime % 60}m`
@@ -169,10 +176,14 @@ export function MovieHeader({ movie, onPlay, versionControl }: MovieHeaderProps)
 
           {hasVideo && (
             <PlaybackActions>
-              <Button onClick={onPlay} size="lg">
-                <Play size={18} fill="currentColor" />
-                Play
-              </Button>
+              {unplayable ? (
+                <Unplayable>{unplayable}</Unplayable>
+              ) : (
+                <Button onClick={onPlay} size="lg">
+                  <Play size={18} fill="currentColor" />
+                  Play
+                </Button>
+              )}
               {versionControl}
             </PlaybackActions>
           )}

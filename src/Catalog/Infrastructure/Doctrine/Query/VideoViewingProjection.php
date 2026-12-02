@@ -59,6 +59,9 @@ final readonly class VideoViewingProjection
     }
 
     /**
+     * The default version is the most recently played one this server can play, or the first
+     * playable one; only a title without a playable version defaults to one it cannot play.
+     *
      * @param list<FileLink> $links
      * @return TitleViewing
      */
@@ -75,7 +78,7 @@ final readonly class VideoViewingProjection
             $version = $this->file($link, $state);
             $versions[] = $version;
             $playedAt = $stateForVideo?->lastPlayedAt;
-            if ($default === null || ($playedAt !== null && ($latest === null || $playedAt > $latest))) {
+            if ($default === null || self::precedes($version, $playedAt, $default, $latest)) {
                 $default = $version;
                 $latest = $playedAt;
             }
@@ -138,19 +141,39 @@ final readonly class VideoViewingProjection
     }
 
     /**
-     * The authored menus of DVD and Blu-ray discs are offered where the server encodes video,
-     * which a menu session needs; a remux deployment offers none.
+     * @param Version $candidate
+     * @param Version $default
+     */
+    private static function precedes(array $candidate, ?\DateTimeImmutable $playedAt, array $default, ?\DateTimeImmutable $latest): bool
+    {
+        if ($candidate['source']['playable'] !== $default['source']['playable']) {
+            return $candidate['source']['playable'];
+        }
+
+        return $playedAt !== null && ($latest === null || $playedAt > $latest);
+    }
+
+    /**
+     * A disc title always plays encoded, and a menu session encodes too, so a server that encodes
+     * no video, being a remux deployment or one without video slots, plays no disc title and opens
+     * no disc menu.
      *
      * @return VersionSource
      */
     private function source(?string $discTitleKey): array
     {
         if ($discTitleKey === null) {
-            return ['kind' => 'file', 'format' => null, 'menu' => false];
+            return ['kind' => 'file', 'format' => null, 'menu' => false, 'playable' => true, 'unavailableReason' => null];
         }
         $format = DiscTitle::fromKey($discTitleKey)->format;
         $encodesVideo = !$this->deployment->isRemux() && $this->deployment->videoEncoderSlots > 0;
 
-        return ['kind' => 'disc', 'format' => $format->value, 'menu' => $encodesVideo];
+        return [
+            'kind' => 'disc',
+            'format' => $format->value,
+            'menu' => $encodesVideo,
+            'playable' => $encodesVideo,
+            'unavailableReason' => $encodesVideo ? null : 'disc_title_requires_encoding',
+        ];
     }
 }

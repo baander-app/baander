@@ -6,7 +6,7 @@ may use an existing artifact, stream copy or encoding.
 
 Under `transcode`, video encoding produces CMAF segments served through HLS v6 and DASH.
 Music can be encoded to Opus, AAC or MP3 when audio transcoding is enabled.
-Under `remux`, audio and video re-encoding are prohibited. See
+DVD and Blu-ray backups always play encoded, so they need a `transcode` deployment with video slots; on a server that encodes no video, Movie Details shows the disc version as unplayable with that reason. Under `remux`, audio and video re-encoding are prohibited. See
 [Deployment capability and size](../configuration/deployment-profiles.md#deployment-capability-and-size) and
 [Audio Transcoding](audio-transcoding.md#audio-transcoding).
 
@@ -150,7 +150,7 @@ Ordinary admission can change within the profile's bounds; all ordinary consumer
 
 ## Video sessions per user
 
-The video slots bound how much video encoding and stream copying runs. A second bound keeps one account from holding all of them: an account holds at most `transcode.sessions_per_user` transcode sessions at once, six by default, admins included. An automatic start takes one session per quality tier, up to three, so six sessions cover two films playing at once. A stream copy, which delivery negotiation starts for a film the client can play once repackaged, takes one session. A session counts from its start until it ends, whether it encodes or copies, waits for a slot or has finished. A super administrator changes it under **Admin → Settings → Media → Video sessions per user** or with the [settings commands](../commands/app-settings.md).
+The video slots bound how much video encoding and stream copying runs. A second bound keeps one account from holding all of them: an account holds at most `transcode.sessions_per_user` transcode sessions at once, six by default, admins included. An automatic start takes one session per quality tier, up to three, so six sessions cover two films playing at once. A stream copy, which delivery negotiation starts for a film the client can play once repackaged, takes one session. A session counts from its start until it ends, whether it encodes or copies, waits for a slot or has finished. An open disc menu also counts as one session of its account. It holds a video slot while it shows a menu or a pop-up, or while it waits for one, and gives the slot back while the title it started plays. A menu that receives no input for ten minutes closes with a message to open it again. A super administrator changes it under **Admin → Settings → Media → Video sessions per user** or with the [settings commands](../commands/app-settings.md).
 
 A session's sign of life is the last playback report, playback control or stream signing that touched it. A playing client reports every second. A paused client renews its stream URL and so renews the sign of life once an hour.
 

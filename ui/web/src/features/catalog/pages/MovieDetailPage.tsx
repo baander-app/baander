@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import styled from 'styled-components'
-import { useGetMovieShow, type MovieResource } from '@/shared/api-client/gen/endpoints'
+import {
+  useGetMovieShow,
+  type MovieResource,
+  type VideoVersionResourceSource,
+} from '@/shared/api-client/gen/endpoints'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -101,6 +105,15 @@ interface DiscMenuSessionState {
 /** Shown in the player of a disc title whose menu session failed, in place of its disc controls. */
 const DISC_MENU_GONE = 'The disc menu stopped working. Close the player, then open the disc menu again.'
 
+/** Why this server cannot play a version, shown in place of its Play button. */
+function unplayableReason(source: VideoVersionResourceSource): string | undefined {
+  if (source.playable) return undefined
+
+  return source.unavailableReason === 'disc_title_requires_encoding'
+    ? 'This disc needs a server that encodes video.'
+    : 'This version cannot play on this server.'
+}
+
 function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string }) {
   const [selectedVersionId, setSelectedVersionId] = useState<string>()
   const [discMenu, setDiscMenu] = useState<DiscMenuSessionState | null>(null)
@@ -124,9 +137,10 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   })
   const video = versions.find(item => item.publicId === selectedVersionId)
     ?? versions.find(item => item.publicId === data.defaultVideoPublicId)
+  const unplayable = video ? unplayableReason(video.source) : undefined
 
   function play() {
-    if (!video) return
+    if (!video || unplayable) return
     playback.play({
       titleKind: 'movie',
       titleId: publicId,
@@ -198,7 +212,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
     setDiscMenu(current => (current?.visible ? current : null))
   }
 
-  const menu = useMovieItemActions({ movie: data, inDetail: true, onPlay: play })
+  const menu = useMovieItemActions({ movie: data, inDetail: true, onPlay: unplayable ? undefined : play })
   const isWatched = menu.watched.pending?.data.watched ?? data.watched
 
   if (!movie) return null
@@ -214,6 +228,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
               backdropUrl: data.backdropUrl?.startsWith('/api/') ? backdrop.src : movie.backdropUrl,
             }}
             onPlay={play}
+            unplayable={unplayable}
             versionControl={<>{versions.length > 1 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

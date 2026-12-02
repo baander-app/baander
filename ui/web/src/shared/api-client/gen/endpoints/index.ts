@@ -2496,6 +2496,17 @@ export const VideoVersionResourceSourceFormat = {
 } as const;
 
 /**
+ * Why the server cannot play the version, in the reason vocabulary of a playback delivery; null when it can.
+ * @nullable
+ */
+export type VideoVersionResourceSourceUnavailableReason = typeof VideoVersionResourceSourceUnavailableReason[keyof typeof VideoVersionResourceSourceUnavailableReason] | null;
+
+
+export const VideoVersionResourceSourceUnavailableReason = {
+  disc_title_requires_encoding: 'disc_title_requires_encoding',
+} as const;
+
+/**
  * What the version plays from: a media file, or one title of a DVD-Video or Blu-ray backup.
  */
 export type VideoVersionResourceSource = {
@@ -2505,8 +2516,15 @@ export type VideoVersionResourceSource = {
      * @nullable
      */
   format: VideoVersionResourceSourceFormat;
-  /** Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video. */
+  /** Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video. */
   menu: boolean;
+  /** Whether this server can play the version. A disc title always plays encoded, so a server that encodes no video cannot play it; whether a file suits the viewer's device is decided when playback starts. */
+  playable: boolean;
+  /**
+     * Why the server cannot play the version, in the reason vocabulary of a playback delivery; null when it can.
+     * @nullable
+     */
+  unavailableReason: VideoVersionResourceSourceUnavailableReason;
 };
 
 export interface VideoVersionResource {

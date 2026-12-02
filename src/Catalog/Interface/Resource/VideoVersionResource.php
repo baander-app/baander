@@ -30,11 +30,21 @@ use OpenApi\Spec as OA;
                     enum: ['dvd', 'bluray'],
                 ),
                 'menu' => new OA\Schema(
-                    description: 'Whether the disc\'s authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video.',
+                    description: 'Whether the disc\'s authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video.',
                     type: 'boolean',
                 ),
+                'playable' => new OA\Schema(
+                    description: 'Whether this server can play the version. A disc title always plays encoded, so a server that encodes no video cannot play it; whether a file suits the viewer\'s device is decided when playback starts.',
+                    type: 'boolean',
+                ),
+                'unavailableReason' => new OA\Schema(
+                    description: 'Why the server cannot play the version, in the reason vocabulary of a playback delivery; null when it can.',
+                    type: 'string',
+                    nullable: true,
+                    enum: ['disc_title_requires_encoding'],
+                ),
             ],
-            required: ['kind', 'format', 'menu'],
+            required: ['kind', 'format', 'menu', 'playable', 'unavailableReason'],
         ),
     ],
     required: ['publicId', 'width', 'height', 'duration', 'videoBitrate', 'positionSeconds', 'lastPlayedAt', 'source'],

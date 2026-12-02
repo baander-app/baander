@@ -12,7 +12,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 /**
- * @phpstan-type VersionSource array{kind:'file'|'disc', format:'dvd'|'bluray'|null, menu:bool}
+ * @phpstan-type VersionSource array{kind:'file'|'disc', format:'dvd'|'bluray'|null, menu:bool, playable:bool, unavailableReason:'disc_title_requires_encoding'|null}
  * @phpstan-type Version array{publicId:string, width:?int, height:?int, duration:?int, videoBitrate:?int, positionSeconds:?float, lastPlayedAt:?string, source:VersionSource}
  * @phpstan-type Extra array{publicId:string, width:?int, height:?int, duration:?int, videoBitrate:?int, positionSeconds:?float, lastPlayedAt:?string, source:VersionSource, placementPublicId:string, videoPublicId:string, kind:string}
  * @phpstan-type SeriesRow array{publicId:string, libraryPublicId:string, name:string, overview:?string, posterUrl:?string, metadataSource:?string}

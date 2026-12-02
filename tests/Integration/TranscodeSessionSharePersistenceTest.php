@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
+use App\Catalog\Application\Port\DiscTitleSource;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Exception\ConflictException;
@@ -14,22 +15,32 @@ use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Tests\Fixtures\Catalog\InMemoryDiscTitleVideoLookup;
 use App\Tests\Fixtures\Transcode\CopyStartRace;
 use App\Transcode\Application\Command\CreateTranscodeSessionCommand;
 use App\Transcode\Application\CommandHandler\CreateTranscodeSessionHandler;
 use App\Transcode\Application\DTO\CopyPresentation;
 use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuOverlay;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
+use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
+use App\Transcode\Application\DTO\HeldTranscodeSession;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\DTO\TranscodeSessionDto;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
+use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use App\Transcode\Application\Port\EncodePresentationPort;
+use App\Transcode\Application\Port\PlaybackAccessInterface;
 use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Transcode\Application\Service\CopyPresentationService;
+use App\Transcode\Application\Service\DiscMenuSessions;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Application\Service\TranscodeSessionControl;
 use App\Transcode\Application\Service\TranscodeSessionShare;
@@ -38,6 +49,7 @@ use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Infrastructure\Auth\AuthorizedPlayback;
+use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
 use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeJobRepository;
 use App\Transcode\Infrastructure\Doctrine\Repository\TranscodeSessionRepository;
 use App\Transcode\Infrastructure\Doctrine\TranscodeRuntimeState;
@@ -63,9 +75,9 @@ use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 require_once dirname(__DIR__) . '/Fixtures/Transcode/copy-start-race.php';
 
 /**
- * A user's share of transcode sessions and the reclaim of silent sessions, through the real start
- * handler, signed start, session endpoint and copy start of delivery negotiation, on migrated
- * PostgreSQL.
+ * A user's share of video sessions and the reclaim of silent sessions, through the real start
+ * handler, signed start, session endpoint, copy start of delivery negotiation and disc menu open, on
+ * migrated PostgreSQL.
  *
  * Each test copies the transcode tables into a schema of its own inside the rolled-back transaction,
  * so the count of occupied video slots sees only the test's rows.
@@ -74,7 +86,7 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
 {
     use OwnershipPersistenceHarness;
 
-    private const array TABLES = ['videos', 'transcode_jobs', 'transcode_sessions', 'transcode_runtime_state', 'transcode_control_receipts'];
+    private const array TABLES = ['videos', 'transcode_jobs', 'transcode_sessions', 'transcode_runtime_state', 'transcode_control_receipts', 'disc_menu_sessions'];
 
     public function testAStartPastTheShareEndsTheUsersLongestSilentSessionAndIsRefusedWhileEveryOtherPlays(): void
     {
@@ -195,6 +207,152 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
 
         self::assertSame('cancelled', $this->sessionState($connection, $abandoned));
         self::assertSame('cancelled', $this->outcome($connection, $abandoned), 'The worker reads the cancellation and gives up the slot.');
+    }
+
+    public function testOneMemberCannotHoldMoreDiscMenusThanTheShareByInventingPlayers(): void
+    {
+        $connection = $this->isolate();
+        $member = Uuid::generate();
+        $stack = $this->stack($member, 8);
+        $video = $this->video();
+        $menus = $this->discMenus($stack, $video);
+        $opened = array_map(fn (): Uuid => $menus->open($member, Uuid::v7(), $this->publicId($connection, $video))->id, range(1, 6));
+
+        $refusal = $this->refusal(fn () => $menus->open($member, Uuid::v7(), $this->publicId($connection, $video)));
+        self::assertSame(['reason' => 'transcode_session_limit', 'limit' => 6], $refusal->details);
+        $refusal = $this->refusal(fn () => $stack['playback']->start($this->video(), Uuid::generate()->toString(), qualityTier: '360p'));
+        self::assertSame(['reason' => 'transcode_session_limit', 'limit' => 6], $refusal->details, 'Disc menus and transcode sessions count toward one share.');
+        self::assertSame(6, $this->openMenus($connection, $member));
+
+        $this->idle($connection, $opened[2], '3 minutes');
+        $menus->open($member, Uuid::v7(), $this->publicId($connection, $video));
+
+        self::assertSame(['closed', 1], $this->menu($connection, $opened[2]), 'A menu nobody used for two minutes gives way, as a silent transcode session does.');
+        self::assertSame(6, $this->openMenus($connection, $member));
+    }
+
+    public function testReopeningTheMenuOnAPlayerClosesOnlyThatPlayersMenuAndTakesNoMoreRoom(): void
+    {
+        $connection = $this->isolate();
+        $member = Uuid::generate();
+        $stack = $this->stack($member, 8);
+        $video = $this->video();
+        $menus = $this->discMenus($stack, $video);
+        $public = $this->publicId($connection, $video);
+        $playing = array_map(fn (int $index): Uuid => $this->seed($stack, $member, $this->video(), 'playing-' . $index, '360p', '10 seconds'), range(1, 4));
+        $player = Uuid::v7();
+        $first = $menus->open($member, $player, $public);
+        $elsewhere = $menus->open($member, Uuid::v7(), $public);
+        $neighbour = $menus->open(Uuid::generate(), $player, $public);
+
+        $second = $menus->open($member, $player, $public);
+
+        self::assertSame(DiscMenuStatus::Preparing, $second->status);
+        self::assertSame(['closed', 1], $this->menu($connection, $first->id), 'A close advances the revision, so a watching player receives it.');
+        self::assertSame(['preparing', 0], $this->menu($connection, $elsewhere->id));
+        self::assertSame(['preparing', 0], $this->menu($connection, $neighbour->id));
+        foreach ($playing as $session) {
+            self::assertSame('active', $this->sessionState($connection, $session));
+        }
+
+        $worker = new DiscMenuSessionStore($this->manager);
+        $claim = $worker->claim($second->id, 'menu-worker', 30);
+        self::assertNotNull($claim);
+        self::assertTrue($worker->publish($claim, DiscMenuStatus::Menu, new DiscMenuState(), 0));
+        $connection->executeStatement("UPDATE disc_menu_sessions SET lease_expires_at = CURRENT_TIMESTAMP - interval '1 second' WHERE id = ?", [$second->id->toString()]);
+
+        $menus->open($member, $player, $public);
+
+        self::assertSame('closed', $this->menu($connection, $second->id)[0], 'A menu whose worker stopped gives way as well.');
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function silentDiscMenus(): iterable
+    {
+        yield 'a menu without input for 71 minutes' => ['menu', '71 minutes', true];
+        yield 'a menu without input for 65 minutes' => ['menu', '65 minutes', false];
+        yield 'a pop-up over its title without input for 71 minutes' => ['popup', '71 minutes', true];
+        yield 'a title without a pop-up, which gave its slot back' => ['content', '3 hours', false];
+    }
+
+    #[DataProvider('silentDiscMenus')]
+    public function testAnotherMembersStartThatFindsNoFreeVideoSlotEndsADiscMenuSilentForSeventyMinutes(string $showing, string $silentFor, bool $ended): void
+    {
+        $connection = $this->isolate();
+        $member = Uuid::generate();
+        $video = $this->video();
+        $menu = $this->discMenus($this->stack($member, 1), $video)->open($member, Uuid::v7(), $this->publicId($connection, $video));
+        $worker = new DiscMenuSessionStore($this->manager);
+        $claim = $worker->claim($menu->id, 'menu-worker', 30);
+        self::assertNotNull($claim);
+        $title = new DiscMenuTitle($this->publicId($connection, $video), 1, 0.0, null, null, 1, 1, null, null);
+        $state = match ($showing) {
+            'menu' => new DiscMenuState(overlay: new DiscMenuOverlay(1, 1, 1, [], false)),
+            'popup' => new DiscMenuState(overlay: new DiscMenuOverlay(1, 0, 0, [], false, 1920, 1080, true), title: $title),
+            default => new DiscMenuState(title: $title),
+        };
+        self::assertTrue($worker->publish($claim, $showing === 'menu' ? DiscMenuStatus::Menu : DiscMenuStatus::Content, $state, 0));
+        $this->idle($connection, $menu->id, $silentFor);
+
+        self::assertCount(1, $this->stack(Uuid::generate(), 1)['playback']->start($this->video(), Uuid::generate()->toString(), qualityTier: '360p'));
+
+        self::assertSame($ended ? 'closed' : ($showing === 'menu' ? 'menu' : 'content'), $this->menu($connection, $menu->id)[0]);
+        if ($ended) {
+            self::assertFalse($worker->renew($claim, 30, 60), 'Its worker stops the runtime and gives up the slot.');
+        }
+    }
+
+    public function testDiscMenusOccupyAVideoSlotOnlyWhileTheirRuntimeNeedsOne(): void
+    {
+        $connection = $this->isolate();
+        $video = $this->video();
+        $menus = $this->discMenus($this->stack(Uuid::generate(), 8), $video);
+        $public = $this->publicId($connection, $video);
+        $worker = new DiscMenuSessionStore($this->manager);
+        $share = new TranscodeSessionShareStore($connection);
+        $owners = [];
+        $open = function (string $name) use ($menus, $public, &$owners): Uuid {
+            $owners[$name] = Uuid::generate();
+
+            return $menus->open($owners[$name], Uuid::v7(), $public)->id;
+        };
+        $show = function (Uuid $session, DiscMenuStatus $status, DiscMenuState $state) use ($worker): void {
+            $claim = $worker->claim($session, 'menu-worker', 30);
+            self::assertNotNull($claim);
+            self::assertTrue($worker->publish($claim, $status, $state, 0));
+        };
+        $title = new DiscMenuState(title: new DiscMenuTitle($public, 1, 0.0, null, null, 1, 1, null, null));
+        $popup = new DiscMenuOverlay(1, 0, 0, [], false, 1920, 1080, true);
+
+        $open('waiting');
+        $connection->executeStatement("UPDATE disc_menu_sessions SET client_read_at = CURRENT_TIMESTAMP - interval '61 seconds' WHERE id = ?", [$open('abandoned')->toString()]);
+        $preparing = $open('preparing');
+        self::assertNotNull($worker->claim($preparing, 'menu-worker', 30));
+        $show($open('menu'), DiscMenuStatus::Menu, new DiscMenuState());
+        $lapsed = $open('lapsed');
+        $show($lapsed, DiscMenuStatus::Menu, new DiscMenuState());
+        $connection->executeStatement("UPDATE disc_menu_sessions SET lease_expires_at = CURRENT_TIMESTAMP - interval '1 second' WHERE id = ?", [$lapsed->toString()]);
+        $show($open('title'), DiscMenuStatus::Content, $title);
+        $show($open('popup'), DiscMenuStatus::Content, new DiscMenuState(overlay: $popup, title: $title->title));
+
+        $holdsSlot = array_map(static fn (Uuid $owner): array => array_map(
+            static fn (HeldTranscodeSession $held): bool => $held->holdsSlot,
+            $share->heldBy($owner),
+        ), $owners);
+        self::assertSame([
+            'waiting' => [true],
+            'abandoned' => [false],
+            'preparing' => [true],
+            'menu' => [true],
+            'lapsed' => [false],
+            'title' => [false],
+            'popup' => [true],
+        ], $holdsSlot, 'Every open menu counts toward its member\'s share; only some hold a slot.');
+        self::assertSame(4, $share->occupiedVideoSlots());
+
+        $connection->executeStatement("UPDATE disc_menu_sessions SET status = 'failed' WHERE owner_user_id = ?", [$owners['menu']->toString()]);
+        self::assertSame(3, $share->occupiedVideoSlots());
+        self::assertSame([], $share->heldBy($owners['menu']));
     }
 
     public function testAStartWhoseSecondTierIsRefusedForItsMediaEndsNoneOfTheUsersSessions(): void
@@ -767,7 +925,7 @@ PHP;
      *
      * @param (\Closure(): void)|null $whileWaiting runs each time a start waits for its worker
      * @param EncodePresentationPort|null $presentations selects each tier's presentation, the same one for every tier by default
-     * @return array{connection: Connection, runtime: TranscodeRuntimeState, playback: AuthorizedPlayback, controller: TranscodeSessionController, copy: CopyPresentationService}
+     * @return array{connection: Connection, runtime: TranscodeRuntimeState, playback: AuthorizedPlayback, controller: TranscodeSessionController, copy: CopyPresentationService, share: TranscodeSessionShare, profile: DeploymentProfile}
      */
     private function stack(Uuid $user, int $slots, ?\Closure $whileWaiting = null, bool $remux = false, ?EncodePresentationPort $presentations = null): array
     {
@@ -817,7 +975,67 @@ PHP;
         $controller = new TranscodeSessionController($security, $bus, $sessions, $playback, $publicView);
         $copy = new CopyPresentationService(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $sleeper, $share);
 
-        return ['connection' => $connection, 'runtime' => $runtime, 'playback' => $playback, 'controller' => $controller, 'copy' => $copy];
+        return ['connection' => $connection, 'runtime' => $runtime, 'playback' => $playback, 'controller' => $controller, 'copy' => $copy, 'share' => $share, 'profile' => $profile];
+    }
+
+    /**
+     * The disc menu open over the stack's share, for videos that are disc titles.
+     *
+     * @param array{connection: Connection, runtime: TranscodeRuntimeState, share: TranscodeSessionShare, profile: DeploymentProfile} $stack
+     */
+    private function discMenus(array $stack, Uuid ...$videos): DiscMenuSessions
+    {
+        $connection = $stack['connection'];
+        $titles = new InMemoryDiscTitleVideoLookup();
+        foreach ($videos as $video) {
+            $titles->add(new DiscTitleSource(Uuid::generate(), Uuid::generate(), 'Film', '/media/share/Film', DiscFormat::Dvd, 'dvd:title:1', 1, $this->publicId($connection, $video), [0.0]));
+        }
+        $publicView = $this->createStub(TranscodePublicViewInterface::class);
+        $publicView->method('videoId')->willReturnCallback(static function (PublicId $video) use ($connection): ?Uuid {
+            $id = $connection->fetchOne('SELECT id FROM videos WHERE public_id = ?', [$video->toString()]);
+
+            return is_string($id) ? Uuid::fromString($id) : null;
+        });
+
+        return new DiscMenuSessions(
+            new DiscMenuSessionStore($this->manager),
+            $this->createStub(DiscMenuFilesInterface::class),
+            $titles,
+            $this->createStub(PlaybackAccessInterface::class),
+            $publicView,
+            new MediaExecutionPolicy($stack['profile']),
+            $stack['share'],
+            $stack['runtime'],
+            self::transaction($connection),
+        );
+    }
+
+    private function publicId(Connection $connection, Uuid $video): PublicId
+    {
+        return PublicId::fromString((string) $connection->fetchOne('SELECT public_id FROM videos WHERE id = ?', [$video->toString()]));
+    }
+
+    /** Moves the disc menu's last member input the given time into the past. */
+    private function idle(Connection $connection, Uuid $menu, string $silentFor): void
+    {
+        $connection->executeStatement('UPDATE disc_menu_sessions SET idle_since = clock_timestamp() - CAST(? AS interval) WHERE id = ?', [$silentFor, $menu->toString()]);
+    }
+
+    /**
+     * @phpstan-impure
+     * @return array{string, int} the disc menu's status and revision
+     */
+    private function menu(Connection $connection, Uuid $menu): array
+    {
+        $row = $connection->fetchAssociative('SELECT status, revision FROM disc_menu_sessions WHERE id = ?', [$menu->toString()]);
+        self::assertIsArray($row);
+
+        return [(string) $row['status'], (int) $row['revision']];
+    }
+
+    private function openMenus(Connection $connection, Uuid $member): int
+    {
+        return (int) $connection->fetchOne("SELECT count(*) FROM disc_menu_sessions WHERE owner_user_id = ? AND status IN ('preparing', 'menu', 'content')", [$member->toString()]);
     }
 
     /**

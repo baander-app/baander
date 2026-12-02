@@ -7,14 +7,17 @@ namespace App\Transcode\Application\Service;
 use App\Catalog\Application\Port\DiscTitleVideoLookupInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuControl;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
+use App\Transcode\Application\Exception\TranscodeSessionLimitException;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\PlaybackAccessInterface;
+use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodePublicViewInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
@@ -22,7 +25,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  * A member's private disc menu sessions, one per player. Opening one checks the viewer's playback
  * access and the disc's menu support before any session or capacity is taken; every later call
  * answers only the session's owner through the playback client that opened it, and another
- * owner's or client's session looks like an unknown one.
+ * owner's or client's session looks like an unknown one. A disc menu is one of the member's video
+ * sessions: an open takes room in the member's share as a transcode start does.
  */
 final readonly class DiscMenuSessions
 {
@@ -33,12 +37,18 @@ final readonly class DiscMenuSessions
         private PlaybackAccessInterface $access,
         private TranscodePublicViewInterface $publicView,
         private MediaExecutionPolicy $executionPolicy,
+        private TranscodeSessionShare $share,
+        private TranscodeExecutionOwnershipPort $ownership,
+        private TransactionPortInterface $transaction,
     ) {
     }
 
     /**
+     * Opens a session for the player, closing the player's open one.
+     *
      * @throws NotFoundException when the video is unknown or the viewer may not play it
      * @throws ConflictException when the video is no disc title, or this server encodes no video, which a menu needs
+     * @throws TranscodeSessionLimitException when the member's other video sessions cannot give way
      */
     public function open(Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView
     {
@@ -54,7 +64,14 @@ final readonly class DiscMenuSessions
             throw new ConflictException('This server does not encode video, which disc menus need.', ['reason' => 'disc_menu_unsupported']);
         }
 
-        return $this->store->open(new Uuid(), $ownerId, $clientId, $videoPublicId);
+        return $this->transaction->run(function () use ($ownerId, $clientId, $videoId, $videoPublicId): DiscMenuSessionView {
+            // In a transcode start's lock order: the member's lock, the video row, then the sessions that give way.
+            $this->share->lock($ownerId);
+            $this->ownership->lockAdmission($videoId);
+            $this->share->makeRoomForDiscMenu($ownerId, $videoId, $clientId);
+
+            return $this->store->open(new Uuid(), $ownerId, $clientId, $videoPublicId);
+        });
     }
 
     /** @throws NotFoundException for an unknown or another player's session */

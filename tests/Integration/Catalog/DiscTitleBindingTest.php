@@ -376,7 +376,7 @@ final class DiscTitleBindingTest extends TestCase
         self::assertNotNull($detail);
         self::assertCount(1, $detail['videos']);
         self::assertSame($this->publicId($this->boundVideos($backup)['dvd:title:2'])->toString(), $detail['videos'][0]['publicId']);
-        self::assertSame(['kind' => 'disc', 'format' => 'dvd', 'menu' => true], $detail['videos'][0]['source']);
+        self::assertSame(['kind' => 'disc', 'format' => 'dvd', 'menu' => true, 'playable' => true, 'unavailableReason' => null], $detail['videos'][0]['source']);
         self::assertSame([], $detail['extras']);
 
         $this->observations->reconcile($this->library, []);

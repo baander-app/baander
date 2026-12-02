@@ -41450,13 +41450,27 @@
                             },
                             "menu": {
                                 "type": "boolean",
-                                "description": "Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video."
+                                "description": "Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video."
+                            },
+                            "playable": {
+                                "type": "boolean",
+                                "description": "Whether this server can play the version. A disc title always plays encoded, so a server that encodes no video cannot play it; whether a file suits the viewer's device is decided when playback starts."
+                            },
+                            "unavailableReason": {
+                                "type": "string",
+                                "description": "Why the server cannot play the version, in the reason vocabulary of a playback delivery; null when it can.",
+                                "nullable": true,
+                                "enum": [
+                                    "disc_title_requires_encoding"
+                                ]
                             }
                         },
                         "required": [
                             "kind",
                             "format",
-                            "menu"
+                            "menu",
+                            "playable",
+                            "unavailableReason"
                         ]
                     }
                 },

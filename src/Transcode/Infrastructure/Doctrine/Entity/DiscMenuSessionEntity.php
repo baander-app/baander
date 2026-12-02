@@ -8,8 +8,9 @@ use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Rows change only through the disc menu session store's guarded statements, never through a
- * managed-entity flush. The owner and video foreign keys are declared by TranscodeForeignKeys.
+ * Rows change only through guarded statements, never through a managed-entity flush: the disc
+ * menu session store's, and the transcode session share's, which closes a session that gives way
+ * to a start. The owner and video foreign keys are declared by TranscodeForeignKeys.
  */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'disc_menu_sessions')]
@@ -72,6 +73,13 @@ final class DiscMenuSessionEntity
 
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $clientReadAt;
+
+    /**
+     * Since when the session has waited for its member: its open, the first menu or title it showed,
+     * or the member's last input. Its sign of life toward the member's share of video sessions.
+     */
+    #[ORM\Column(type: 'datetime_immutable')]
+    private \DateTimeImmutable $idleSince;
 
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;

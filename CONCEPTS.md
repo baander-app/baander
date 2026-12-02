@@ -512,7 +512,10 @@ shows and takes input), `content` (the player plays a title the menu started),
 slot back; it asks for a slot again through the same admission when the viewer
 returns to the menu, the title ends or a Blu-ray pop-up menu opens. A pop-up is
 `content` with an overlay flagged `popup`. A session whose worker stops renewing
-its lease fails, and the client opens a new one.
+its lease fails, and the client opens a new one. An open session counts toward the
+member's `transcode.sessions_per_user` share like a transcode session, with
+the member's last input or its first menu as its sign of life; a menu left
+without input for ten minutes fails with a message to open it again.
 
 ### Disc entry point
 

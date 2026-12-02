@@ -39,7 +39,10 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     private const int LOOKUP_BATCH = 1000;
     /** The runtime reads one command line of at most 128 bytes, newline included. */
     private const int COMMAND_BYTES = 127;
+    /** How long a menu waits for its member's input before it closes and gives its video slot back. */
+    public const int MENU_IDLE_SECONDS = 600;
     private const string SILENT_CLIENT = 'The disc menu stopped because its player stopped reading it.';
+    private const string IDLE_MENU = 'The disc menu stopped after ten minutes without input. Open it again to continue.';
     private const string LAPSED_WORKER = 'The disc menu stopped because its media worker stopped. Open it again.';
     /** A runtime that shows a menu or plays a title holds a live lease; a lapsed one has no worker behind it. */
     private const string LAPSED = "s.status IN ('menu', 'content') AND (s.claimToken IS NULL OR s.leaseExpiresAt <= CURRENT_TIMESTAMP())";
@@ -50,45 +53,31 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
 
     public function open(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView
     {
-        $this->connection()->transactional(function () use ($sessionId, $ownerId, $clientId, $videoPublicId): void {
-            // Serializes the opens of one player, so the close below always sees the session a
-            // concurrent open inserted and the unique index of open sessions never refuses the
-            // insert. DQL has no advisory lock.
-            $this->connection()->executeQuery(
-                'SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))',
-                ['key' => 'disc-menu-session-player:' . $ownerId->toString() . ':' . $clientId->toString()],
-            );
-            $this->change(
-                'UPDATE ' . self::ENTITY . " s SET s.status = 'closed', s.revision = s.revision + 1, s.updatedAt = CURRENT_TIMESTAMP()"
-                . ' WHERE s.ownerUserId = :owner AND s.clientId = :client AND s.status IN ' . self::OPEN,
-                ['owner' => $ownerId, 'client' => $clientId],
-            );
-            // DQL has no INSERT. The statement resolves the video by its public ID and stamps the
-            // database clock in one step, which a unit-of-work insert could only do after reading
-            // another context's table and the clock separately.
-            $inserted = $this->connection()->executeStatement(
-                <<<'SQL'
-                    INSERT INTO disc_menu_sessions (
-                        id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
-                        last_input_sequence, forwarded_input_sequence, client_read_at, created_at, updated_at
-                    )
-                    SELECT :id, :owner, :client, v.id, v.public_id, 'preparing', 0, :state, '[]', 0, 0,
-                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-                    FROM videos v WHERE v.public_id = :video
-                    SQL,
-                [
-                    'id' => $sessionId->toString(),
-                    'owner' => $ownerId->toString(),
-                    'client' => $clientId->toString(),
-                    'state' => new DiscMenuState()->toArray(),
-                    'video' => $videoPublicId->toString(),
-                ],
-                ['state' => Types::JSON],
-            );
-            if ($inserted !== 1) {
-                throw new NotFoundException('Video not found.');
-            }
-        });
+        // DQL has no INSERT. The statement resolves the video by its public ID and stamps the
+        // database clock in one step, which a unit-of-work insert could only do after reading
+        // another context's table and the clock separately.
+        $inserted = $this->connection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO disc_menu_sessions (
+                    id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs,
+                    last_input_sequence, forwarded_input_sequence, client_read_at, idle_since, created_at, updated_at
+                )
+                SELECT :id, :owner, :client, v.id, v.public_id, 'preparing', 0, :state, '[]', 0, 0,
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                FROM videos v WHERE v.public_id = :video
+                SQL,
+            [
+                'id' => $sessionId->toString(),
+                'owner' => $ownerId->toString(),
+                'client' => $clientId->toString(),
+                'state' => new DiscMenuState()->toArray(),
+                'video' => $videoPublicId->toString(),
+            ],
+            ['state' => Types::JSON],
+        );
+        if ($inserted !== 1) {
+            throw new NotFoundException('Video not found.');
+        }
 
         return $this->read($sessionId, $ownerId, $clientId) ?? throw new \LogicException('An opened disc menu session disappeared.');
     }
@@ -184,7 +173,7 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             ];
             $this->change(
                 'UPDATE ' . self::ENTITY . ' s SET s.inputs = :inputs, s.lastInputSequence = :sequence,'
-                . ' s.updatedAt = CURRENT_TIMESTAMP() WHERE s.id = :id',
+                . ' s.idleSince = CURRENT_TIMESTAMP(), s.updatedAt = CURRENT_TIMESTAMP() WHERE s.id = :id',
                 ['inputs' => $inputs, 'sequence' => $sequence, 'id' => $sessionId],
                 ['inputs' => Types::JSON],
             );
@@ -263,10 +252,12 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
     {
         $lease = self::after($leaseSeconds);
         $silence = self::before($clientSilenceSeconds);
+        $idle = self::before(self::MENU_IDLE_SECONDS);
 
-        return $this->connection()->transactional(function () use ($claim, $lease, $silence): bool {
+        return $this->connection()->transactional(function () use ($claim, $lease, $silence, $idle): bool {
             $result = $this->rows(
-                "SELECT s, CASE WHEN s.clientReadAt < {$silence} THEN true ELSE false END AS silent"
+                "SELECT s, CASE WHEN s.clientReadAt < {$silence} THEN true ELSE false END AS silent,"
+                . " CASE WHEN s.status = 'menu' AND s.idleSince < {$idle} THEN true ELSE false END AS idle"
                 . ' FROM ' . self::ENTITY . ' s WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN
                 . ' AND s.leaseExpiresAt > CURRENT_TIMESTAMP()',
                 ['id' => $claim->sessionId, 'token' => $claim->token],
@@ -275,13 +266,18 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             if ($result === null) {
                 return false;
             }
-            if ($result['silent'] === true) {
+            $failure = match (true) {
+                $result['silent'] === true => self::SILENT_CLIENT,
+                $result['idle'] === true => self::IDLE_MENU,
+                default => null,
+            };
+            if ($failure !== null) {
                 $state = DiscMenuState::fromArray($result[0]['state']);
                 $this->change(
                     'UPDATE ' . self::ENTITY . " s SET s.status = 'failed', s.state = :state, s.revision = s.revision + 1,"
                     . ' s.updatedAt = CURRENT_TIMESTAMP() WHERE s.id = :id AND s.claimToken = :token',
                     [
-                        'state' => new DiscMenuState($state->presentations, $state->overlay, $state->title, self::SILENT_CLIENT)->toArray(),
+                        'state' => new DiscMenuState($state->presentations, $state->overlay, $state->title, $failure)->toArray(),
                         'id' => $claim->sessionId,
                         'token' => $claim->token,
                     ],
@@ -324,8 +320,10 @@ final readonly class DiscMenuSessionStore implements DiscMenuSessionStoreInterfa
             throw new InvalidArgumentException('A published disc menu session stays open; a final status finishes it.');
         }
 
+        // The member can give no input before the first menu or title shows, so the wait starts there.
         return $this->change(
             'UPDATE ' . self::ENTITY . ' s SET s.status = :status, s.state = :state, s.forwardedInputSequence = :forwarded,'
+            . " s.idleSince = CASE WHEN s.status = 'preparing' THEN CURRENT_TIMESTAMP() ELSE s.idleSince END,"
             . ' s.revision = s.revision + 1, s.updatedAt = CURRENT_TIMESTAMP()'
             . ' WHERE s.id = :id AND s.claimToken = :token AND s.status IN ' . self::OPEN
             . ' AND s.leaseExpiresAt > CURRENT_TIMESTAMP()',

@@ -8,7 +8,10 @@ use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\HeldTranscodeSession;
 use DateTimeImmutable;
 
-/** The sessions each user holds and the video executions that occupy the slots, for a start that needs room. */
+/**
+ * The video sessions each user holds, transcode sessions and disc menu sessions, and the video
+ * executions and menu runtimes that occupy the slots, for a start that needs room.
+ */
 interface TranscodeSessionSharePort
 {
     /**
@@ -24,24 +27,37 @@ interface TranscodeSessionSharePort
      */
     public function heldBy(Uuid $userId): array;
 
-    /** Video executions, encodes and copies, that run in a slot or wait for one within their admission deadline. */
+    /**
+     * Video executions, encodes and copies, that run in a slot or wait for one within their admission
+     * deadline, and disc menu runtimes that run in a slot or wait for one while their player reads.
+     */
     public function occupiedVideoSlots(): int;
 
     /**
-     * The held session with the oldest sign of life whose execution occupies a video slot, if that
-     * sign of life is no later than the given instant.
+     * The held session with the oldest sign of life whose execution or menu runtime occupies a video
+     * slot, if that sign of life is no later than the given instant.
      *
      * @param list<Uuid> $excluding sessions that are not candidates
      */
     public function oldestSlotHolder(DateTimeImmutable $silentSince, array $excluding): ?HeldTranscodeSession;
 
     /**
-     * Locks the session's execution and then its row, and reads it again under those locks.
+     * Locks the transcode session's execution and then its row, and reads it again under those locks.
      *
      * @return HeldTranscodeSession|null null when the session no longer counts toward its user's share
      */
     public function lock(Uuid $sessionId): ?HeldTranscodeSession;
 
-    /** Ends a locked session and releases its job without cancelling it, as stale session expiry does. */
+    /**
+     * Locks the disc menu session's row and reads it again under the lock.
+     *
+     * @return HeldTranscodeSession|null null when the session is no longer open
+     */
+    public function lockDiscMenu(Uuid $sessionId): ?HeldTranscodeSession;
+
+    /**
+     * Ends a locked session. A transcode session releases its job without cancelling it, as stale
+     * session expiry does; a disc menu session closes, and its media worker stops the runtime.
+     */
     public function end(HeldTranscodeSession $session): void;
 }

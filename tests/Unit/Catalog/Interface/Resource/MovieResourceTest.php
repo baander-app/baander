@@ -25,6 +25,22 @@ final class MovieResourceTest extends TestCase
         self::assertSame([], MovieResource::from($this->row())['genres']);
     }
 
+    public function testAVersionKeepsWhyTheServerCannotPlayIt(): void
+    {
+        $version = [
+            'publicId' => new PublicId()->toString(),
+            'width' => 720,
+            'height' => 576,
+            'duration' => 6_300,
+            'videoBitrate' => null,
+            'positionSeconds' => null,
+            'lastPlayedAt' => null,
+            'source' => ['kind' => 'disc', 'format' => 'dvd', 'menu' => false, 'playable' => false, 'unavailableReason' => 'disc_title_requires_encoding'],
+        ];
+
+        self::assertSame([$version], MovieResource::from(['videos' => [$version]] + $this->row())['videos']);
+    }
+
     /** @return array<string,mixed> */
     private function row(): array
     {

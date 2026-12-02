@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(83, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(84, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -200,6 +200,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261202140000',
             'DoctrineMigrations\\Version20261202150000',
             'DoctrineMigrations\\Version20261202160000',
+            'DoctrineMigrations\\Version20261202174500',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(126, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -573,6 +574,58 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
                   WHERE table_schema = 'public' AND column_name IN ('credential_epoch', 'chain_expires_at') ORDER BY table_name, column_name",
             ),
         );
+    }
+
+    public function testDiscMenuIdleUpgradeStartsEachStoredSessionsWaitAtItsLastChangeAndDownKeepsTheSessions(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261202160000'));
+        [$user, $video] = [Uuid::generate()->toString(), Uuid::generate()->toString()];
+        $this->connection->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Disc menu upgrade', 'disc-menu-upgrade@baander.app', 'hash', clock_timestamp(), clock_timestamp())",
+            [$user, new PublicId()->toString()],
+        );
+        $this->connection->executeStatement(
+            "INSERT INTO videos (id, public_id, path, hash, created_at, updated_at) VALUES (?, ?, '/media-upgrade/VIDEO_TS', ?, clock_timestamp(), clock_timestamp())",
+            [$video, new PublicId()->toString(), $video],
+        );
+        $sessions = [
+            Uuid::generate()->toString() => ['menu', 'worker', '2026-12-02 16:59:58.123456+00'],
+            Uuid::generate()->toString() => ['closed', null, '2026-12-01 08:00:00.5+00'],
+        ];
+        foreach ($sessions as $id => [$status, $claim, $changed]) {
+            $this->connection->executeStatement(
+                <<<'SQL'
+                    INSERT INTO disc_menu_sessions (
+                        id, owner_user_id, client_id, video_id, video_public_id, status, revision, state, inputs, last_input_sequence,
+                        forwarded_input_sequence, claim_token, lease_expires_at, client_read_at, created_at, updated_at
+                    )
+                    SELECT :id, :user, :client, v.id, v.public_id, :status, 3, '{}', '[]', 0, 0, CAST(:claim AS text),
+                        CASE WHEN CAST(:claim AS text) IS NULL THEN NULL ELSE CAST(:changed AS timestamptz) + interval '15 seconds' END,
+                        :changed, :changed, :changed
+                    FROM videos v WHERE v.id = :video
+                    SQL,
+                ['id' => $id, 'user' => $user, 'client' => Uuid::generate()->toString(), 'status' => $status, 'claim' => $claim, 'changed' => $changed, 'video' => $video],
+            );
+        }
+        $stored = static fn (Connection $connection): array => $connection->fetchAllAssociative('SELECT id, status, revision, updated_at FROM disc_menu_sessions ORDER BY id');
+        $before = $stored($this->connection);
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261202174500'));
+
+        self::assertSame(
+            ['data_type' => 'timestamp with time zone', 'is_nullable' => 'NO', 'column_default' => null],
+            $this->connection->fetchAssociative("SELECT data_type, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'disc_menu_sessions' AND column_name = 'idle_since'"),
+        );
+        self::assertSame(
+            0,
+            (int) $this->connection->fetchOne('SELECT count(*) FROM disc_menu_sessions WHERE idle_since IS DISTINCT FROM updated_at'),
+            'Each stored session waits from its last change, to the microsecond.',
+        );
+        self::assertSame($before, $stored($this->connection));
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261202160000'));
+        self::assertFalse($this->connection->fetchOne("SELECT 1 FROM information_schema.columns WHERE table_name = 'disc_menu_sessions' AND column_name = 'idle_since'"));
+        self::assertSame($before, $stored($this->connection), 'Removing the column keeps every session.');
     }
 
     /**

@@ -248,6 +248,86 @@ final class TranscodeSessionShareTest extends TestCase
         $this->share()->assertRoomFor($this->user, $this->video, 'same-client', ['360p', '720p']);
     }
 
+    public function testADiscMenuCountsTowardTheShareAndGivesWayWithoutAnExecutionToCancel(): void
+    {
+        $menu = $this->holdDiscMenu($this->user, '-10 minutes', 'menu-client');
+        foreach (range(1, 5) as $ignored) {
+            $this->hold($this->user, '-5 seconds');
+        }
+
+        $this->share()->makeRoom($this->user, $this->video, 'new-client');
+
+        self::assertSame([$menu->sessionId->toString()], $this->store->ended);
+        self::assertSame([$menu->sessionId->toString()], $this->store->lockedDiscMenus);
+        self::assertSame([], $this->cancelled, 'Its media worker stops the closed menu on its next renewal.');
+    }
+
+    public function testMenusOfInventedPlayersCannotExceedTheShare(): void
+    {
+        foreach (range(1, 6) as $index) {
+            $this->holdDiscMenu($this->user, '-119 seconds', 'invented-' . $index);
+        }
+
+        $this->expectException(TranscodeSessionLimitException::class);
+        try {
+            $this->share()->makeRoomForDiscMenu($this->user, $this->video, Uuid::generate());
+        } finally {
+            self::assertSame([], $this->store->ended);
+        }
+    }
+
+    public function testADiscMenuReplacesThePlayersOpenMenuWhateverItsSilence(): void
+    {
+        $player = Uuid::generate();
+        $open = $this->holdDiscMenu($this->user, '-5 seconds', $player->toString());
+        foreach (range(1, 5) as $ignored) {
+            $this->hold($this->user, '-5 seconds');
+        }
+
+        $this->share()->makeRoomForDiscMenu($this->user, $this->video, $player);
+
+        self::assertSame([$open->sessionId->toString()], $this->store->ended, 'The replaced menu frees its own room.');
+        self::assertSame([$open->sessionId->toString()], $this->store->lockedDiscMenus);
+        $this->expectException(TranscodeSessionLimitException::class);
+        $this->holdDiscMenu($this->user, '-5 seconds', $player->toString());
+        $this->share()->makeRoomForDiscMenu($this->user, $this->video, Uuid::generate());
+    }
+
+    public function testThePlayersOpenMenuNeverGivesWayToATitleItStarts(): void
+    {
+        $this->holdDiscMenu($this->user, '-1 hour', 'same-client');
+        foreach (range(1, 5) as $ignored) {
+            $this->hold($this->user, '-5 seconds');
+        }
+
+        try {
+            $this->share()->makeRoom($this->user, Uuid::generate(), 'same-client');
+            self::fail('The title start ended its own menu.');
+        } catch (TranscodeSessionLimitException) {
+        }
+        self::assertSame([], $this->store->ended);
+        self::assertSame([], $this->share()->assertRoomFor($this->user, Uuid::generate(), 'same-client', []), 'The menu is no tier the playback holds.');
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function menuSlotHolders(): iterable
+    {
+        yield 'no input for 71 minutes' => ['-71 minutes', true];
+        yield 'no input for 65 minutes' => ['-65 minutes', false];
+    }
+
+    #[DataProvider('menuSlotHolders')]
+    public function testAnotherUsersStartThatFindsNoFreeSlotEndsADiscMenuSilentForSeventyMinutes(string $idleSince, bool $ended): void
+    {
+        $menu = $this->holdDiscMenu(Uuid::generate(), $idleSince, 'other-player');
+        $this->store->occupied = 8;
+
+        $this->share()->makeRoom($this->user, $this->video, 'new-client');
+
+        self::assertSame($ended ? [$menu->sessionId->toString()] : [], $this->store->ended);
+        self::assertSame([], $this->cancelled);
+    }
+
     public function testWithdrawEndsEachSessionStillHeld(): void
     {
         $first = $this->hold($this->user, '-1 second');
@@ -285,6 +365,14 @@ final class TranscodeSessionShareTest extends TestCase
         return $session;
     }
 
+    private function holdDiscMenu(Uuid $user, string $idleSince, string $client, bool $holdsSlot = true): HeldTranscodeSession
+    {
+        $session = HeldTranscodeSession::discMenu(Uuid::generate(), $this->video, $client, $this->at($idleSince), $holdsSlot);
+        $this->store->add($user, $session);
+
+        return $session;
+    }
+
     private function at(string $offset): DateTimeImmutable
     {
         return new DateTimeImmutable(self::NOW, new \DateTimeZone('UTC'))->modify($offset);
@@ -299,6 +387,8 @@ final class InMemorySessionShare implements TranscodeSessionSharePort
     public array $ended = [];
     /** @var list<string> */
     public array $locked = [];
+    /** @var list<string> */
+    public array $lockedDiscMenus = [];
     /** @var list<DateTimeImmutable> */
     public array $slotQueries = [];
     /** @var array<string, DateTimeImmutable> a sign of life a session reports between its read and its lock */
@@ -338,8 +428,21 @@ final class InMemorySessionShare implements TranscodeSessionSharePort
     public function lock(Uuid $sessionId): ?HeldTranscodeSession
     {
         $this->locked[] = $sessionId->toString();
+
+        return $this->relocked($sessionId, false);
+    }
+
+    public function lockDiscMenu(Uuid $sessionId): ?HeldTranscodeSession
+    {
+        $this->lockedDiscMenus[] = $sessionId->toString();
+
+        return $this->relocked($sessionId, true);
+    }
+
+    private function relocked(Uuid $sessionId, bool $discMenu): ?HeldTranscodeSession
+    {
         $entry = $this->sessions[$sessionId->toString()] ?? null;
-        if ($entry === null) {
+        if ($entry === null || $entry['session']->isDiscMenu() !== $discMenu) {
             return null;
         }
         $renewed = $this->renewOnLock[$sessionId->toString()] ?? null;

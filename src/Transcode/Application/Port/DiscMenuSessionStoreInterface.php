@@ -22,7 +22,11 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
  */
 interface DiscMenuSessionStoreInterface
 {
-    /** Opens a preparing session and closes the client's other open sessions in the same transaction. */
+    /**
+     * Opens a preparing session for the player. The caller's transaction has closed the player's open
+     * session first, as the transcode session share does when it makes room for the menu; the unique
+     * index of open sessions refuses a second one.
+     */
     public function open(Uuid $sessionId, Uuid $ownerId, Uuid $clientId, PublicId $videoPublicId): DiscMenuSessionView;
 
     /** The player's session, recording that its client is still reading. Null for an unknown or another player's session. */
@@ -68,8 +72,8 @@ interface DiscMenuSessionStoreInterface
 
     /**
      * Extends the lease. Returns false when the session was closed, when its client stopped
-     * reading for longer than the silence limit (the session then fails), or when the claim
-     * was lost; the worker then stops the runtime.
+     * reading for longer than the silence limit or its menu waited ten minutes for input (the
+     * session then fails), or when the claim was lost; the worker then stops the runtime.
      */
     public function renew(DiscMenuSessionClaim $claim, int $leaseSeconds, int $clientSilenceSeconds): bool;
 

@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render } from '../../../../../tests/test-utils'
+import type { VideoVersionResourceSource } from '@/shared/api-client/gen/endpoints'
 import type { DiscMenuTitle } from '../../api/disc-menu-api'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { MovieDetailPage } from '../MovieDetailPage'
@@ -17,7 +18,15 @@ import { MovieDetailPage } from '../MovieDetailPage'
 const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
   request: vi.fn(),
   playingVideo: { publicId: 'last-video', titleId: 'movie' },
-  firstSource: { current: { kind: 'file', format: null, menu: false } as { kind: string; format: string | null; menu: boolean } },
+  firstSource: {
+    current: {
+      kind: 'file',
+      format: null,
+      menu: false,
+      playable: true,
+      unavailableReason: null,
+    } as VideoVersionResourceSource,
+  },
   /** The page's disc menu session as the mocked hook reports it. */
   discMenu: {
     sources: [] as (string | null)[],
@@ -76,7 +85,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
             height: 1080,
             duration: 180,
             positionSeconds: 32,
-            source: { kind: 'file', format: null, menu: false },
+            source: { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null },
           },
         ],
         extras: [{
@@ -147,7 +156,7 @@ vi.mock('@/features/catalog/components/MovieMetadata', () => ({
 afterEach(cleanup)
 beforeEach(() => {
   request.mockReset().mockResolvedValue(undefined)
-  firstSource.current = { kind: 'file', format: null, menu: false }
+  firstSource.current = { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null }
   discMenu.sources = []
   discMenu.status = 'menu'
   discMenu.failure = null
@@ -337,7 +346,7 @@ describe('movie player launcher', () => {
   })
 
   async function chooseDiscScene(format: 'dvd' | 'bluray' = 'dvd') {
-    firstSource.current = { kind: 'disc', format, menu: true }
+    firstSource.current = { kind: 'disc', format, menu: true, playable: true, unavailableReason: null }
     playingVideo.publicId = 'unrelated-video'
     renderMovie()
 
@@ -442,6 +451,49 @@ describe('movie player launcher', () => {
     expect(within(player).queryByRole('button', { name: 'Pop-up menu' })).not.toBeInTheDocument()
     expect(within(player).getByText('The disc menu stopped working. Close the player, then open the disc menu again.')).toHaveAttribute('role', 'status')
     expect(discMenu.titleEnded).not.toHaveBeenCalled()
+  })
+
+  it('says why the server cannot play a disc version in place of Play and keeps the other version playable', async () => {
+    firstSource.current = {
+      kind: 'disc',
+      format: 'dvd',
+      menu: false,
+      playable: false,
+      unavailableReason: 'disc_title_requires_encoding',
+    }
+    playingVideo.publicId = 'unrelated-video'
+    renderMovie()
+
+    const versionMenu = screen.getByRole('button', { name: 'Movie version' })
+    fireEvent.keyDown(versionMenu, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · DVD' }))
+
+    expect(screen.getByText('This disc needs a server that encodes video.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Options for Fixture movie' }), { key: 'Enter' })
+    expect(await screen.findByRole('menuitem', { name: 'Mark as watched' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^(Play|Resume)$/ })).not.toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
+    fireEvent.keyDown(versionMenu, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 2 · 1920 × 1080' }))
+
+    expect(screen.queryByText('This disc needs a server that encodes video.')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
+    expect(request).toHaveBeenCalledExactlyOnceWith({
+      action: 'load',
+      media: {
+        kind: 'video',
+        publicId: 'last-video',
+        viewing: { titleKind: 'movie', titleId: 'movie' },
+      },
+      position: 32,
+      desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
+    })
   })
 
   it('offers no disc menu in the player of an ordinary title', async () => {
