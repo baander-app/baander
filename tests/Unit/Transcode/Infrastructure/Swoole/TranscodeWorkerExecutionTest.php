@@ -1252,6 +1252,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     /** @return iterable<string, array{0: string, 1: bool, 2: float, 3?: string, 4?: float}> */
     public static function farSeekStarts(): iterable
     {
+        // The cursor lies on its segment's start, so the generation starts a segment earlier.
         yield 'dense with selected video endpoint' => ['24/1', true, 174.0];
         yield 'dense with estimated duration' => ['24/1', false, 162.0];
         yield 'sparse with selected video endpoint' => ['1/10', true, 162.0];
@@ -1259,6 +1260,87 @@ final class TranscodeWorkerExecutionTest extends TestCase
         yield 'missing local packets' => ['24/1', true, 162.0, 'missing'];
         yield 'local probe timeout' => ['24/1', true, 162.0, 'timeout'];
         yield 'container timestamp origin' => ['24/1', true, 174.0, 'confirmed', 10.0];
+    }
+
+    #[DataProvider('dvdCursorStarts')]
+    public function testADvdTitleStartsAtTheSegmentOfItsCursorWhenItsPacketsCoverTheWayThere(string $coverage, float $position, float $sourceStart, string $interval): void
+    {
+        $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 300.0);
+        $this->sourceProbeOutput = $this->dvdTitleProbe(300.0);
+        $this->selectEncode(str_repeat('e', 64));
+        $this->localVideoPackets = $coverage === 'dense'
+            ? array_map(static fn(int $tick): array => ['pts_time' => sprintf('%.6f', $tick * 1001 / 30000)], range(5210, 5530))
+            : [['pts_time' => '172.000000'], ['pts_time' => '183.000000']];
+        $this->current = $this->claim(1, 1, position: $position);
+        $this->spawner->onRunning = function (): void {
+            $this->spawner->publish(5);
+        };
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertContains('ready', $this->observed);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($sourceStart, (float) $metadata['startTime']);
+        $packetProbes = array_values(array_filter($this->probeCommands, static fn(array $command): bool => in_array('packet=pts_time', $command, true)));
+        self::assertCount(1, $packetProbes);
+        self::assertContains($interval, $packetProbes[0]);
+        self::assertSame(['1'], self::optionValues($packetProbes[0], '-title'));
+    }
+
+    /**
+     * A generation shows its first frame up to a second after its start, so a cursor less than a
+     * second into its segment starts the generation a segment earlier.
+     *
+     * @return iterable<string, array{string, float, float, string}>
+     */
+    public static function dvdCursorStarts(): iterable
+    {
+        yield 'dense packets' => ['dense', 183.5, 180.0, '180.000000%184.500000'];
+        yield 'a cursor just past its segment start' => ['dense', 180.2, 174.0, '174.000000%181.200000'];
+        yield 'a held frame' => ['gap', 183.5, 162.0, '180.000000%184.500000'];
+    }
+
+    /**
+     * The cursor at 33 s lies in the fourth segment of a generation that starts at 12 s; its runway
+     * ends in the fifth.
+     */
+    #[DataProvider('runwayReadiness')]
+    public function testAGenerationPastZeroIsFirstOfferedWithTheRunwayAfterItsCursorUnlessPaused(string $status, bool $readyWithCursorAlone): void
+    {
+        $this->sourceDuration = 180.0;
+        $this->current = $this->claim(1, 1, $status, position: 33.0);
+        $this->spawner->running = true;
+        $polls = 0;
+        $readyAtCursor = null;
+        $readyWithRunway = null;
+        $this->spawner->onRunning = function () use (&$polls, &$readyAtCursor, &$readyWithRunway): void {
+            ++$polls;
+            if ($polls === 1) {
+                $this->spawner->publish(4);
+            } elseif ($polls === 2) {
+                $readyAtCursor = in_array('ready', $this->observed, true);
+                $this->spawner->publish(5);
+            } elseif ($polls === 3) {
+                $readyWithRunway = in_array('ready', $this->observed, true);
+            } else {
+                $this->current = $this->claim(1, 2, 'cancelled', position: 33.0);
+            }
+        };
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame($readyWithCursorAlone, $readyAtCursor);
+        self::assertTrue($readyWithRunway);
+        self::assertSame(['accepted', 'ready', 'cancelled'], $this->observed);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(12.0, (float) $metadata['startTime']);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function runwayReadiness(): iterable
+    {
+        yield 'running' => ['running', false];
+        yield 'paused' => ['paused', true];
     }
 
     public function testPausedSeekContinuesUntilTheRequestedFragmentIsClosed(): void

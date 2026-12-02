@@ -35,6 +35,7 @@ use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\CopySourceTiming;
 use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
+use App\Transcode\Infrastructure\Packaging\PublishedPresentation;
 use Closure;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -51,6 +52,21 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     /** The lead throttle stops a producer this far ahead of the playhead and resumes it at the lower mark. */
     public const float PAUSE_LEAD_SECONDS = 72.0;
     public const float RESUME_LEAD_SECONDS = 36.0;
+    /**
+     * What a running generation at a cursor past zero publishes beyond the cursor before it is first
+     * offered: the player buffers this much before it plays a restored encoded cursor, and hls.js reads
+     * a growing playlist again only a target duration after its first read, so a generation offered
+     * with less keeps the player waiting for that second read.
+     */
+    private const float READY_RUNWAY_SECONDS = 6.0;
+    /** How far short of the runway's end the published media may stop, as the player measures it. */
+    private const float READY_RUNWAY_TOLERANCE_SECONDS = 0.05;
+    /**
+     * The longest gap between source video packets the local coverage check accepts. A generation
+     * started on a covered segment therefore shows its first frame within this time of its start, so
+     * it starts on the cursor's own segment only when the cursor lies at least this far into it.
+     */
+    private const float LOCAL_FRAME_GAP_SECONDS = 1.0;
 
     /** @param Closure(): SegmentEncoder $segmentEncoder resolved lazily so copy sessions never build an encoder */
     public function __construct(
@@ -273,10 +289,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             throw new RuntimeException('Unable to create generation directory.');
                         }
                         $start = $copy ? 0 : max(0, $playbackSegment - 3);
-                        $candidate = max(0, $playbackSegment - 1);
-                        // An average frame rate cannot rule out a locally held frame.
+                        $intoSegment = $active->runtime->desired->position - $playbackSegment * SegmentEncoder::getSegmentDuration();
+                        $candidate = max(0, $intoSegment >= self::LOCAL_FRAME_GAP_SECONDS ? $playbackSegment : $playbackSegment - 1);
+                        // An average frame rate cannot rule out a locally held frame. A DVD title
+                        // names no video end, but its packets are listed as a file's are.
                         if (
-                            !$copy && $candidate > $start && $probe->videoEnd !== null && $probe->framerate >= 1.0
+                            !$copy && $candidate > $start && ($probe->videoEnd !== null || $source->isDvdTitle())
+                            && $probe->framerate >= 1.0
                             && $this->hasLocalVideoCoverage(
                                 $job, $source, $probe, $candidate * SegmentEncoder::getSegmentDuration(),
                                 $active, $local, $stopRequested,
@@ -490,6 +509,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     if (
                         (!$ready || $appliedRevision !== $active->runtime->desiredRevision)
                         && $cursorCovered && $subtitleQueue === [] && $subtitleActive === []
+                        && ($ready || $desiredPaused || self::coversRunway(
+                            $publication,
+                            $active->runtime->desired->position,
+                            $localPosition,
+                            $hasAudio,
+                            $remainingDuration,
+                        ))
                     ) {
                         if ($desiredPaused && !$paused && !$finished) {
                             $this->streamManager->pauseStream($jobId);
@@ -694,6 +720,28 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         } while (true);
     }
 
+    /**
+     * Whether the publication holds the runway after a cursor, or the rest of a source that ends
+     * sooner. A cursor at zero needs none: the player plays from the first segment.
+     */
+    private static function coversRunway(
+        ?PublishedPresentation $publication,
+        float $position,
+        float $localPosition,
+        bool $hasAudio,
+        float $remainingDuration,
+    ): bool {
+        if ($publication === null) {
+            return false;
+        }
+        if ($position <= 0.0 || $publication->complete) {
+            return true;
+        }
+        $runway = min(self::READY_RUNWAY_SECONDS, $remainingDuration - $localPosition) - self::READY_RUNWAY_TOLERANCE_SECONDS;
+
+        return $runway <= 0.0 || $publication->covers($localPosition + $runway, $hasAudio, $remainingDuration);
+    }
+
     private static function packetsCoverInterval(mixed $packets, float $start, float $target): bool
     {
         if (!is_array($packets) || !array_is_list($packets) || count($packets) > 2048) {
@@ -713,7 +761,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             if ($timestamp < $start) {
                 continue;
             }
-            if ($timestamp - $covered > 1.0) {
+            if ($timestamp - $covered > self::LOCAL_FRAME_GAP_SECONDS) {
                 return false;
             }
             $covered = $timestamp;

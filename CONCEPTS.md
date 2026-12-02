@@ -879,7 +879,11 @@ The bound the session subscriber keeps on how far a producer's published media r
 ### Join lead
 
 The lead a growing sibling rendition's published media must hold over the playback cursor before a signing adds it to the rendition set: three segments, capped by the remaining duration. A sibling the player has attached stays until its lead shrinks to one segment and is then withdrawn once, so a rendition encoding near real time does not leave and rejoin as the cursor moves.
-The session's primary rendition is offered as soon as it covers the cursor and alone decides readiness. The join lead is below the lead throttle's resume mark, so a throttled healthy encoder always qualifies; a sibling that encodes slower than playback does not join while the cursor advances.
+The session's primary rendition is offered as soon as it is ready and alone decides readiness. The join lead is below the lead throttle's resume mark, so a throttled healthy encoder always qualifies; a sibling that encodes slower than playback does not join while the cursor advances.
+
+### Ready runway
+
+The media a running generation must publish after a cursor past zero before the worker first reports it ready: six seconds, or the rest of a source that ends sooner. It matches the buffer the player waits for before it plays a restored encoded cursor. hls.js reads a growing playlist again only a target duration after its first read, so a generation offered with the cursor's segment alone would keep the player waiting for that second read. A paused generation and a generation at zero are ready once the cursor's fragment is published.
 
 ### Sparse source
 

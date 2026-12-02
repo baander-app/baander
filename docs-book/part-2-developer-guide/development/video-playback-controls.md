@@ -49,12 +49,46 @@ A seek or recovered execution uses a new generation. The worker retires supersed
 
 Signing returns the current job, generation, revision, readiness, position and desired status. Once ready, it also returns `startTime` and source `duration`. A generation may begin at a nonzero source position. The player adds `startTime` to the media element's local clock for progress and subtracts it when restoring a source position. After a generation change it obtains the current signed manifest and restores position and paused state.
 
+A player can be prepared at a cursor before its session has a duration, for example
+when Play resumes a movie. It does not wait for media at zero. If the start has not
+answered yet, the player seeks to the cursor as soon as it answers, as it does after an
+expired session; if the start has answered without media, the player seeks at once. The
+worker probes the source before its first encode. A seek that arrives during the probe
+makes the first encode begin at the cursor, and one that arrives later restarts the
+encode there. Either way the player attaches only at the cursor. Without a duration the
+player cannot recognize a cursor at the source end, so a Play prepared there first
+seeks to the end and then starts again at zero.
+
+### Where a generation starts
+
+An encode starts on the six-second segment grid. The worker first chooses a candidate
+segment: the cursor's own segment when the cursor lies at least a second into it, and
+the segment before otherwise. It then lists the source's video packets from the start
+of the candidate to the cursor. If they show video at least once a second, the
+generation starts at the candidate, and its first frame comes no more than a second
+after its start. If the listing finds a gap, gives no answer within three seconds, or
+does not run, the generation starts three segments before the cursor's segment, so that
+a frame held from before the cursor is decoded. The listing runs when the source
+averages at least one frame a second and either its container names its video end or
+it is a DVD title, whose packets FFprobe lists from the title's time search. A copy
+starts at the source keyframe at or before the cursor.
+
 ### Readiness and the quality ladder
 
 Readiness requires a closed, available fragment at the desired playback cursor,
 for running and paused sessions alike. Resuming a still-encoding rendition does
 not bypass this check. A pause event caused by a media error does not persist a
 new user pause.
+
+A running generation at a cursor past zero is first reported ready only once it also
+holds the [ready runway](../../../CONCEPTS.md#ready-runway): six seconds of published
+media after the cursor, or the rest of the source. The player waits for that much
+buffered media before it plays a restored encoded cursor. hls.js reads a growing
+playlist again only a target duration after its first read, so a generation offered
+with less would keep the player waiting for that second read, about six seconds later.
+Copies follow the same rule; a copy reads its source in an initial burst. A paused
+generation is ready at its cursor's fragment, so its encoder can pause without
+publishing more.
 
 The session's lowest tier alone decides readiness. Each other tier belongs to the signed rendition set only while it can keep up with playback. A tier that is still encoding joins once its published media leads the playback cursor by the join lead of 18 seconds, which is three segments, or reaches the end of the source. A finished tier joins at once.
 

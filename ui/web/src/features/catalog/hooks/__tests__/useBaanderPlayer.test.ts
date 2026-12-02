@@ -1470,6 +1470,125 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(seeks()).toEqual([])
   })
 
+  it('starts the session at a cursor prepared before the start answers, and attaches only there', async () => {
+    const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    let answerStart: (() => void) | null = null
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(
+      async (path: string, payload?: unknown) => {
+        if (path === '/api/stream/sign' && signs.length === 0) {
+          signs.push(payload as SignBody)
+          await new Promise<void>((resolve) => {
+            answerStart = resolve
+          })
+          // The workers accepted the start; nothing is published yet.
+          return { data: { ...server, ready: false, url: null, startTime: null, duration: null } }
+        }
+        return post(path, payload)
+      }
+    )
+    const { execution } = await mount({ seekable: 60 })
+    let prepared!: Promise<void>
+    act(() => {
+      prepared = execution.prepare(137.74, true, signal())
+    })
+    expect(execution.observe().position).toBe(137.74)
+    await act(async () => {
+      answerStart!()
+      await prepared
+    })
+
+    expect(signs[0]?.refresh).toBeUndefined()
+    expect(seeks()).toEqual([137.74])
+    expect(controls.filter((control) => control.action === 'pause')).toEqual([])
+    expect(attachments()).toBe(1)
+    expect(
+      (vi.mocked(attachHlsPlayback).mock.calls[0][0] as unknown as { position: number }).position
+    ).toBeCloseTo(23.74)
+    expect(execution.observe().position).toBeCloseTo(137.74)
+  })
+
+  it('begins at zero when it is prepared to play at the source end before the start answers', async () => {
+    const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+    let answerStart: (() => void) | null = null
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(
+      async (path: string, payload?: unknown) => {
+        if (path === '/api/stream/sign' && signs.length === 0) {
+          signs.push(payload as SignBody)
+          await new Promise<void>((resolve) => {
+            answerStart = resolve
+          })
+          return { data: { ...server, ready: false, url: null, startTime: null, duration: null } }
+        }
+        return post(path, payload)
+      }
+    )
+    const { rendered, execution } = await mount({ seekable: 60 })
+    let prepared!: Promise<void>
+    act(() => {
+      prepared = execution.prepare(223.59, true, signal())
+    })
+    // Without a duration the player cannot know the cursor is the end: the session seeks there
+    // first, and once the duration is known the Play starts again at zero.
+    await act(async () => {
+      answerStart!()
+      await prepared
+    })
+
+    expect(seeks()).toEqual([223.59, 0])
+    expect(execution.observe().position).toBe(0)
+    expect(rendered.result.current.error).toBeNull()
+    expect(rendered.result.current.state).not.toBe('error')
+  })
+
+  it('opens an original delivery at a cursor prepared before its delivery was decided', async () => {
+    let decide!: () => void
+    vi.mocked(negotiateMediaDelivery).mockReset().mockImplementation(
+      () => new Promise((resolve) => {
+        decide = () => resolve({
+          kind: 'original',
+          url: 'https://media.baander.app/signed/original.mp4?exp=99999999999',
+          jobId: null
+        } as never)
+      })
+    )
+    const containerRef = { current: container }
+    const rendered = renderHook(() =>
+      useBaanderPlayer({ videoId: 'video-1', containerRef, coordinated: true })
+    )
+    mounted.push(rendered)
+    await waitFor(() => expect(decide).toBeDefined())
+    const prepared = rendered.result.current.execution
+      .prepare(40, true, signal())
+      .catch(() => {})
+    await act(async () => {
+      decide()
+    })
+
+    await waitFor(() => expect(vi.mocked(attachNativePlayback)).toHaveBeenCalledTimes(1))
+    expect(
+      (vi.mocked(attachNativePlayback).mock.calls[0][0] as unknown as { position: number }).position
+    ).toBe(40)
+    expect(controls).toEqual([])
+    rendered.unmount()
+    await prepared
+  })
+
+  it('seeks a session that answered without media at once to a prepared cursor', async () => {
+    server = { ...first, ready: false, url: null as never, startTime: null as never, duration: null as never }
+    // The worker publishes only the generation the seek starts.
+    sign = () => server.generation > 1 ? { ...server, ready: true, duration: first.duration } : server
+    const { execution } = await mount({ seekable: 60 })
+    expect(attachments()).toBe(0)
+
+    await act(async () => {
+      await execution.prepare(137.74, false, signal())
+    })
+
+    expect(seeks()).toEqual([137.74])
+    expect(attachments()).toBe(1)
+    expect(execution.observe().position).toBeCloseTo(137.74)
+  })
+
   it('settles a paused start at the source end without restarting it, and replays on Play', async () => {
     server = {
       ...first,

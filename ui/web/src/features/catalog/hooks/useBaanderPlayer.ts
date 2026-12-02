@@ -2101,6 +2101,34 @@ export function useBaanderPlayer({
         )
       }, signal)
     }
+    // A cursor named before the session knows its duration goes to the session at once: the start
+    // that has not answered yet carries it as the cursor to continue from, and a session that has
+    // answered without media seeks there now. The encode then begins at the cursor instead of
+    // publishing from zero, and the player attaches once. Without a duration the cursor is not
+    // clamped; the worker holds a cursor past the end at its last segment.
+    const startAt = (position: number) => {
+      if (
+        terminal ||
+        presentationRestore ||
+        sourceDuration > 0 ||
+        !Number.isFinite(position) ||
+        position <= 0
+      )
+        return
+      if (!snapshot) {
+        if (startingRefreshes === 0) return
+        restart = { position, paused: restart?.paused ?? false }
+      } else if (
+        !snapshot.sessionId ||
+        snapshot.ready ||
+        seekChain ||
+        sourceSeekPosition !== null
+      )
+        return
+      sourceSeekPosition = position
+      setPendingSeekPosition(position)
+      if (snapshot) enqueueSeek(position)
+    }
     // A replacement retains the source cursor while its new session is being admitted.
     const readyToSeek = async (signal: AbortSignal) => {
       await waitFor(() => snapshot !== null || presentationRestore !== null, signal)
@@ -2211,6 +2239,7 @@ export function useBaanderPlayer({
         signal.throwIfAborted()
         preparingPlayback++
         try {
+          startAt(position)
           await readyToSeek(signal)
           const target =
             playing && atSourceEnd(position)
