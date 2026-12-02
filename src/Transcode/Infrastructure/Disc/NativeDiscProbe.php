@@ -74,6 +74,11 @@ final class NativeDiscProbe implements DiscProbePortInterface
             if ($format === 'dvd' && array_key_exists('entryPoints', $title)) {
                 $entry['entryPoints'] = self::readEntryPoints($title['entryPoints'], $duration);
             }
+            if ($format === 'dvd' && array_key_exists('linear', $title)) {
+                $entry['linear'] = is_bool($title['linear'])
+                    ? $title['linear']
+                    : throw new UnexpectedValueException('Disc metadata has an invalid linear flag.');
+            }
             $result[] = $entry;
         }
 

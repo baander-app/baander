@@ -107,8 +107,66 @@ static void pack_video_pts_reads_the_first_video_picture(void)
     assert(is_nav_pack(nav));
 }
 
+static int continues(uint8_t b0, uint8_t b1, uint8_t b7, unsigned cell)
+{
+    vm_cmd_t command = {.bytes = {b0, b1, 0, 0, 0, 0, 0, b7}};
+    return dvd_command_continues(&command, cell);
+}
+
+static void dvd_cell_commands_continue_only_to_the_next_cell(void)
+{
+    assert(continues(0x00, 0x00, 0x00, 1));
+    assert(continues(0x00, 0x01, 0x05, 1));
+    assert(continues(0x20, 0x07, 0x02, 1));
+    assert(!continues(0x20, 0x07, 0x02, 2));
+    assert(!continues(0x20, 0x07, 0x04, 2));
+    assert(continues(0x20, 0x01, 0x02, 1));
+    assert(continues(0x20, 0x01, 0x00, 1));
+    assert(!continues(0x20, 0x01, 0x01, 1));
+    assert(!continues(0x20, 0x01, 0x0d, 1));
+    assert(!continues(0x30, 0x02, 0x00, 1));
+    assert(continues(0x71, 0x00, 0x00, 1));
+    assert(continues(0x71, 0x07, 0x0a, 9));
+    assert(!continues(0x71, 0x04, 0x00, 1));
+    assert(!continues(0x80, 0x00, 0x03, 1));
+    assert(continues(0x80, 0x00, 0x00, 1));
+}
+
+static void dvd_title_linearity_follows_its_program_chains_and_cell_commands(void)
+{
+    uint8_t program_map[] = {1, 2};
+    cell_playback_t cells[2] = {0};
+    vm_cmd_t commands[1] = {{.bytes = {0x20, 0x01, 0, 0, 0, 0, 0, 0x01}}};
+    pgc_command_tbl_t table = {.nr_of_cell = 1, .cell_cmds = commands};
+    pgc_t chain = {.nr_of_programs = 2, .nr_of_cells = 2, .program_map = program_map, .cell_playback = cells,
+                   .command_tbl = &table};
+    pgci_srp_t pointers[] = {{.pgc = &chain}, {.pgc = &chain}};
+    pgcit_t chains = {.nr_of_pgci_srp = 2, .pgci_srp = pointers};
+    ifo_handle_t ifo = {.vts_pgcit = &chains};
+    ptt_info_t entries[] = {{.pgcn = 1, .pgn = 1}, {.pgcn = 1, .pgn = 2}};
+    ttu_t parts = {.nr_of_ptts = 2, .ptt = entries};
+    title_info_t source = {0};
+
+    assert(dvd_title_is_linear(&ifo, &source, &parts));
+    cells[1].cell_cmd_nr = 1;
+    assert(dvd_title_is_linear(&ifo, &source, &parts));
+    cells[0].cell_cmd_nr = 1;
+    assert(!dvd_title_is_linear(&ifo, &source, &parts));
+    commands[0].bytes[7] = 0x02;
+    assert(dvd_title_is_linear(&ifo, &source, &parts));
+    entries[1].pgcn = 2;
+    assert(!dvd_title_is_linear(&ifo, &source, &parts));
+    entries[1] = (ptt_info_t){.pgcn = 1, .pgn = 1};
+    assert(!dvd_title_is_linear(&ifo, &source, &parts));
+    entries[1].pgn = 2;
+    source.pb_ty.multi_or_random_pgc_title = 1;
+    assert(!dvd_title_is_linear(&ifo, &source, &parts));
+}
+
 int main(void)
 {
+    dvd_cell_commands_continue_only_to_the_next_cell();
+    dvd_title_linearity_follows_its_program_chains_and_cell_commands();
     dvd_chapters_include_every_program_cell();
     dvd_frame_time_uses_the_authored_rate();
     dvd_search_time_counts_as_libdvdnav_does();

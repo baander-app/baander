@@ -12,7 +12,7 @@ use InvalidArgumentException;
  * Captured with the scan transaction that reconciled one disc backup observation, so Catalog
  * learns of every committed observation and of none that rolled back.
  *
- * @phpstan-type ObservedMetadata array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>}>}
+ * @phpstan-type ObservedMetadata array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>, linear?: bool}>}
  */
 final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
 {
@@ -96,7 +96,7 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
         ];
     }
 
-    /** @return array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>} */
+    /** @return array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>, linear?: bool} */
     private static function title(mixed $title): array
     {
         if (!is_array($title) || !is_string($title['key'] ?? null) || !is_int($title['number'] ?? null)
@@ -120,9 +120,14 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
                 ];
             }, $title['chapters']),
         ];
-        // A title table read before the reader listed entry points has none.
+        // A title table read before the reader listed entry points or linearity has neither.
         if (array_key_exists('entryPoints', $title)) {
             $result['entryPoints'] = self::entryPoints($title['entryPoints']);
+        }
+        if (array_key_exists('linear', $title)) {
+            $result['linear'] = is_bool($title['linear'])
+                ? $title['linear']
+                : throw new InvalidArgumentException('Disc backup event title linearity must be a boolean.');
         }
 
         return $result;

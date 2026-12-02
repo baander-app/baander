@@ -28,7 +28,7 @@ use Throwable;
 
 /**
  * Binds every title of a confirmed disc backup to its own Video and places the feature title, the
- * longest one with ties going to the lowest number, on the movie of the backup's folder. Other
+ * longest linear one with ties going to the lowest number, on the movie of the backup's folder. Other
  * titles stay bound for authored menus without becoming versions or extras. Titles are probed
  * outside the write transaction, and only when their binding is new, was probed for another
  * revision of the disc, or has no usable probe; a title whose probe fails is bound with an empty
@@ -315,12 +315,18 @@ final readonly class MovieDiscIngest
     }
 
     /**
+     * The feature is the longest linear title, ties going to the lowest number. A title the disc
+     * reader marks non-linear, one that spans several program chains or whose cells loop or branch,
+     * plays only part of its chapter table and is not chosen while a linear title exists. A title
+     * table read before the reader marked linearity counts every title as linear.
+     *
      * @param list<DiscTitleMetadata> $titles
      */
-    private static function featureKey(array $titles): ?string
+    public static function featureKey(array $titles): ?string
     {
+        $linear = array_values(array_filter($titles, static fn (array $title): bool => $title['linear'] ?? true));
         $feature = null;
-        foreach ($titles as $title) {
+        foreach ($linear === [] ? $titles : $linear as $title) {
             if ($feature === null || $title['duration'] > $feature['duration']
                 || ($title['duration'] === $feature['duration'] && $title['number'] < $feature['number'])) {
                 $feature = $title;

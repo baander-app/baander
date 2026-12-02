@@ -44,6 +44,7 @@ typedef struct {
     Chapter *chapters;
     uint32_t entry_count;
     EntryPoint *entries;
+    int linear;
 } Title;
 
 typedef struct {
@@ -322,6 +323,62 @@ static void dvd_entry_points(dvd_reader_t *reader, const ifo_handle_t *ifo, cons
     }
 }
 
+/*
+ * Whether playback still continues with the next cell after a cell's command runs. A command of
+ * type 0 only branches within the command list or sets the parental level. A jump or call leaves
+ * the title. A link continues only when it links nowhere, to the next cell (LinkNextC), or by cell
+ * number to the next cell (LinkCN); any other link loops, skips or leaves.
+ */
+static int dvd_command_continues(const vm_cmd_t *command, unsigned cell)
+{
+    const uint8_t *bytes = command->bytes;
+    unsigned type = bytes[0] >> 5, link = bytes[1] & 0x0fU, target = bytes[7];
+    int link_subset_continues = target == 0 || target == 2;
+    if (type == 0) {
+        return 1;
+    }
+    if (type == 1 && (bytes[0] & 0x10)) {
+        return 0;
+    }
+    if (type <= 3) {
+        return link == 0 || (link == 1 && link_subset_continues) || (link == 7 && target == cell + 1);
+    }
+    return type <= 6 && link_subset_continues;
+}
+
+/*
+ * Whether FFmpeg's DVD demuxer plays the title as its chapter table lays it out: every chapter in
+ * the program chain the title starts in, in program order, with every cell before the last
+ * continuing to the next. The demuxer reads one program chain in cell order and ends at a cell
+ * change that goes back, so a title the disc marks as multi-PGC or random, one spread over several
+ * program chains, or one whose cells loop or branch before the end plays only a part of its chapter
+ * table. The last cell's command runs after all of the title has played.
+ */
+static int dvd_title_is_linear(const ifo_handle_t *ifo, const title_info_t *source, const ttu_t *parts)
+{
+    if (source->pb_ty.multi_or_random_pgc_title) {
+        return 0;
+    }
+    if (!parts->nr_of_ptts) {
+        return 1;
+    }
+    for (uint32_t i = 1; i < parts->nr_of_ptts; i++) {
+        if (parts->ptt[i].pgcn != parts->ptt[0].pgcn || parts->ptt[i].pgn <= parts->ptt[i - 1].pgn) {
+            return 0;
+        }
+    }
+    const pgc_t *pgc = ifo->vts_pgcit->pgci_srp[parts->ptt[0].pgcn - 1].pgc;
+    const pgc_command_tbl_t *commands = pgc->command_tbl;
+    for (unsigned number = pgc->program_map[parts->ptt[0].pgn - 1]; number < pgc->nr_of_cells; number++) {
+        unsigned index = pgc->cell_playback[number - 1].cell_cmd_nr;
+        if (index && (!commands || !commands->cell_cmds || index > commands->nr_of_cell
+                      || !dvd_command_continues(&commands->cell_cmds[index - 1], number))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void dvd_log(void *opaque, dvd_logger_level_t level, const char *format, va_list args)
 {
     (void)opaque;
@@ -389,7 +446,10 @@ static int dvd_title(dvd_reader_t *reader, const title_info_t *source, Title *ti
         valid = dvd_chapter(ifo, parts, i, &title->chapters[i]);
         title->duration = title->chapters[i].end;
     }
-    if (valid) dvd_entry_points(reader, ifo, source, parts, title);
+    if (valid) {
+        title->linear = dvd_title_is_linear(ifo, source, parts);
+        dvd_entry_points(reader, ifo, source, parts, title);
+    }
     ifoClose(ifo);
     return valid;
 }
@@ -492,7 +552,7 @@ static int emit(const Disc *disc)
         }
         putchar(']');
         if (!strcmp(disc->format, "dvd")) {
-            printf(",\"entryPoints\":[");
+            printf(",\"linear\":%s,\"entryPoints\":[", title->linear ? "true" : "false");
             for (uint32_t j = 0; j < title->entry_count; j++) {
                 printf("%s{\"search\":", j ? "," : "");
                 seconds(title->entries[j].search);

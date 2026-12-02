@@ -31,11 +31,11 @@ final class LibraryDiscBackupObservedTest extends TestCase
         self::assertSame('library.disc_backup_observed', $restored->eventName());
     }
 
-    public function testEntryPointsRoundTripAndATableWithoutThemStaysWithout(): void
+    public function testEntryPointsAndLinearityRoundTripAndATableWithoutThemStaysWithout(): void
     {
         $title = ['key' => 'dvd:title:1', 'number' => 1, 'duration' => 60.0, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 60.0]]];
         $metadata = ['format' => 'dvd', 'titles' => [
-            [...$title, 'entryPoints' => [['search' => 0.0, 'start' => 0.1], ['search' => 30.0, 'start' => 31.5]]],
+            [...$title, 'entryPoints' => [['search' => 0.0, 'start' => 0.1], ['search' => 30.0, 'start' => 31.5]], 'linear' => false],
             [...$title, 'key' => 'dvd:title:2', 'number' => 2],
         ]];
         $decoded = json_decode(json_encode($metadata, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);

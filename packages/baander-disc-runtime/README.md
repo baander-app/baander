@@ -50,9 +50,9 @@ selected `BDMV` directory. Neighboring disc content stays outside its read scope
 
 The JSON has `format` and `titles` fields. Each title contains `key`, `number`,
 `duration` and `chapters`. Each chapter contains `number`, `start` and `end`. A
-DVD title also contains `entryPoints`. Each entry point contains `search` and
-`start`. Durations and positions are seconds with nine decimal places, measured
-on the title timeline from zero. Chapter numbers start at one.
+DVD title also contains `linear` and `entryPoints`. Each entry point contains
+`search` and `start`. Durations and positions are seconds with nine decimal places,
+measured on the title timeline from zero. Chapter numbers start at one.
 
 DVD identity uses the disc's logical title number, for example `dvd:title:2`.
 The reader follows the IFO title, part, program-chain and cell tables. Each chapter
@@ -61,6 +61,15 @@ Alternative angle cells contribute the first angle's duration. A cell's playback
 time is a time code at its authored rate. An NTSC time code counts 30 frames to
 the second, and each frame lasts 1001/30000 s, so chapter starts and durations
 match the title's presentation timestamps. [DVD parsing](src/probe.c)
+
+`linear` is true when FFmpeg's DVD demuxer plays the title as its chapter table
+lays it out. The demuxer reads one program chain in cell order and stops at a cell
+change that goes back. A title is not linear when the disc marks it as a multi-PGC
+or random title, when its chapters lie in more than one program chain or out of
+program order, or when a cell before the last carries a command that jumps, calls
+or links anywhere other than the next cell. The last cell's command runs after the
+whole title has played. Catalog places the longest linear title of a backup on its
+movie, or the longest title when none is linear.
 
 An entry point is a time at which a DVD time search lands exactly. A time search
 in libdvdnav finds the cell by summing the program chain's cell lengths as time
@@ -86,7 +95,8 @@ associate those identities with authored playback and feature choices.
 The arithmetic checks exercise DVD chapters spanning several programs and cells,
 first-angle duration and PAL/NTSC frame conversion. They also cover time search
 lengths, the search offset that lands on a given block, presentation timestamp
-wrap and reading the PTS of a pack's first video picture. Synthetic fixture
+wrap, reading the PTS of a pack's first video picture, which cell commands let
+playback continue, and title linearity. Synthetic fixture
 verification uses the generated DVD and Blu-ray folders and images. Compare the JSON from both
 representations to verify the same title identities and chapter timeline.
 [Arithmetic checks](tests/probe_test.c) ·

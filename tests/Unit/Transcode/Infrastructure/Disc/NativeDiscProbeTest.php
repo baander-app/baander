@@ -83,14 +83,21 @@ final class NativeDiscProbeTest extends TestCase
     public function testADvdTitleKeepsItsEntryPoints(): void
     {
         $probe = $this->probeDvd('{"format":"dvd","titles":[{"key":"dvd:title:1","number":1,"duration":60,"chapters":[{"number":1,"start":0,"end":60}],'
-            . '"entryPoints":[{"search":0,"start":0.1},{"search":29.7,"start":31.1}]},'
-            . '{"key":"dvd:title:2","number":2,"duration":0.5,"chapters":[{"number":1,"start":0,"end":0.5}],"entryPoints":[]}]}');
+            . '"linear":true,"entryPoints":[{"search":0,"start":0.1},{"search":29.7,"start":31.1}]},'
+            . '{"key":"dvd:title:2","number":2,"duration":0.5,"chapters":[{"number":1,"start":0,"end":0.5}],"linear":false,"entryPoints":[]}]}');
 
         self::assertSame(
             [['search' => 0.0, 'start' => 0.1], ['search' => 29.7, 'start' => 31.1]],
             $probe['titles'][0]['entryPoints'] ?? null,
         );
         self::assertSame([], $probe['titles'][1]['entryPoints'] ?? null);
+        self::assertSame([true, false], [$probe['titles'][0]['linear'] ?? null, $probe['titles'][1]['linear'] ?? null]);
+    }
+
+    public function testALinearFlagThatIsNoBooleanIsRefused(): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->probeDvd('{"format":"dvd","titles":[{"key":"dvd:title:1","number":1,"duration":60,"chapters":[{"number":1,"start":0,"end":60}],"linear":1}]}');
     }
 
     public function testEntryPointsOutOfOrderAreRefused(): void

@@ -250,6 +250,35 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame([false, false], array_column($information['subtitleTracks'], 'isText'));
     }
 
+    /**
+     * A non-linear title plays only part of its chapter table, so the longest linear title becomes
+     * the feature; the non-linear one stays bound, and a rescan that marks it moves the feature.
+     */
+    public function testTheFeatureIsTheLongestLinearTitle(): void
+    {
+        $backup = $this->observe($this->metadata());
+        $this->ingest($backup);
+        $videos = $this->boundVideos($backup);
+        self::assertSame([$videos['dvd:title:2']], array_column($this->placements($backup), 'video_id'));
+
+        $metadata = $this->metadata();
+        $metadata['titles'][1]['linear'] = false;
+        $metadata['titles'][2]['linear'] = true;
+        $this->observe($metadata);
+        $this->ingest($backup);
+
+        self::assertSame($videos, $this->boundVideos($backup));
+        self::assertSame([$videos['dvd:title:3']], array_column($this->placements($backup), 'video_id'));
+        self::assertSame(1, (int) $this->connection()->fetchOne(
+            'SELECT count(*) FROM movie_video WHERE video_id IN (?, ?)',
+            [$videos['dvd:title:2'], $videos['dvd:title:3']],
+        ));
+        self::assertSame(
+            ['dvd:title:2' => true],
+            $this->availability(['dvd:title:2' => $videos['dvd:title:2']], LibraryReadScope::restricted([$this->library])),
+        );
+    }
+
     /** FFmpeg's DVD demuxer refuses a title whose cells all last under a second as padding. */
     public function testASubSecondDvdTitleIsBoundAsUnplayableWithoutAProbe(): void
     {
