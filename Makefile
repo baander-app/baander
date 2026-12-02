@@ -98,8 +98,8 @@ info:
 config-check:
 	@$(MAKE) exec cmd="php bin/console app:config:validate"
 
-phpunit: ## Runs isolated backend tests with coverage
-	@bash scripts/test-backend-container.sh $(PHPUNIT_OPTIONS) --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
+phpunit: ## Runs isolated backend tests with coverage (default budget 5400 s)
+	@BAANDER_TEST_TIMEOUT=$${BAANDER_TEST_TIMEOUT:-5400} bash scripts/test-backend-container.sh $(PHPUNIT_OPTIONS) --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
 
 paratest: ## Runs isolated backend tests with ParaTest
 	@bash scripts/test-backend-container.sh $(PARATEST_OPTIONS)

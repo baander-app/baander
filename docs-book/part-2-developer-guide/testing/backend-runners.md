@@ -99,7 +99,9 @@ It requires the host tooling baseline above, Docker and the Docker Compose plugi
 `BAANDER_TEST_PROCESSES` defaults to `2` and accepts integers from `1` through
 `8`; `1` is the diagnostic setting and runs one lane at a time.
 `BAANDER_TEST_TIMEOUT` bounds the complete run, including setup, and defaults to
-`3600` seconds. After an interruption or
+`3600` seconds. `make phpunit`, the coverage run that `make ci` uses, defaults it
+to `5400` seconds: with coverage the two database lanes need longer than an hour.
+After an interruption or
 timeout, cleanup runs under a separate shared total budget, `120` seconds by default
 (`BAANDER_CLEANUP_TIMEOUT`). Ownership receipts that cleanup could not resolve stay
 in the run artifacts; keep them and their saved transport material to clean up

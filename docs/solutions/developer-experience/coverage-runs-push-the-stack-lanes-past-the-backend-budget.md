@@ -42,6 +42,8 @@ The budget is `BAANDER_TEST_TIMEOUT`, 3,600 seconds by default for the whole run
    Report the gate as the passing lanes plus this rerun, and say that coverage was not measured for those files.
 3. **For a coverage figure, give the run more room.** Raise `BAANDER_TEST_TIMEOUT`. `BAANDER_TEST_PROCESSES` (default 2, at most 8) also sets the number of stack lanes, so a higher value spreads the same files over more lanes; this was not tried on 2026-11-20.
 
+   Since 2026-12-02 `make phpunit` defaults `BAANDER_TEST_TIMEOUT` to 5,400 seconds, the coordinator starts the stack lanes before the ordinary and native lanes, and lane logs show ParaTest's progress. Before that, a run at `24b1cf157` was killed at 3,675 seconds with no progress printed, and a run with the stack lanes started first was still killed at 3,670 seconds with them at 93% and 95%, under host load 6 to 9. The longer coverage runs also hid seven failing database tests, fixed in `3934394be`.
+
 ## Why This Matters
 
 Lanes that time out hide failures. Both reruns found real defects that the timed-out lanes had not reported:
