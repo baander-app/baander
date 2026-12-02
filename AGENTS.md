@@ -4,27 +4,45 @@
 
 Work runs through the compound-engineering skills. Plan with `ce-plan`: it writes a
 unified plan under `docs/plans/`, and the plan passes `ce-doc-review` before any
-implementation. Implement with `ce-work` on a branch named after the plan: units land
-as local commits, `ce-simplify-code` runs at phase boundaries, `ce-code-review` runs
-before shipping and its justified findings are applied. Push only when asked. Record
-every delivered item and its verification checkpoint (suite counts, static gates) in
-`ROADMAP.md`; the roadmap is the record of scope, open items and acceptance.
+implementation. Implement with `ce-work`: units land as local commits,
+`ce-simplify-code` runs at phase boundaries, and `ce-code-review` runs on a feature
+before it is declared complete; apply its justified findings. Record every delivered
+item and its verification checkpoint (suite counts, static gates) in `ROADMAP.md`; the
+roadmap is the record of scope, open items and acceptance.
+
+Work lands on `master` in verified checkpoints. Work on `master` or on a short-lived
+branch; once the changed area's tests and static gates pass, fast-forward `master` to
+the checkpoint and push it to both remotes, `origin` (Forgejo on the LAN) and
+`baander-github` (the public GitHub repository), without waiting to be asked. Never
+force-push or rewrite pushed history without asking. After a push, report the CI runs
+as started and check them at the next checkpoint; a full GitHub run takes hours, so do
+not block on it.
 
 `CONCEPTS.md` is the shared vocabulary (entities, named processes, status concepts);
 use its terms and add an entry when a plan introduces a new one. Documented solutions
-to past problems live in `docs/solutions/`, by category with YAML frontmatter
-(`module`, `tags`, `problem_type`); consult them before implementing or debugging in
-a documented area. After a solved, verified problem, offer `ce-compound` once, at the
-completion checkpoint, only when the reasoning would not be recoverable from the
-final code, tests and docs and losing it would plausibly cause recurrence or
-substantial rediscovery; completion, effort and diff size alone never qualify.
+to past problems live in `docs/solutions/`, by category, with YAML frontmatter
+(`module`, `problem_type`, `component`); consult them before implementing or debugging
+in a documented area. When a problem is solved and verified, and its reasoning would
+not be recoverable from the final code, tests and docs and losing it would plausibly
+cause recurrence or substantial rediscovery, run `ce-compound` for that one learning
+while the evidence is fresh, also in the middle of a long run. Completion, effort and
+diff size alone never qualify.
 
 Write every report, summary or handoff to the user through `ce-noslop` (top-level
 agent only; not code, config, verbatim quotes or text the user asked to post as
-written). Run `prose-fix` on documentation prose you write or change.
+written). Run `prose-fix` on documentation prose you write or change. Give clock times
+and ETAs in the user's local time zone (CET/CEST, from `date`). Put each decision the
+user must make as a standalone question with options and a recommendation, through the
+harness's question tool where it has one, never as a line at the end of a report.
 
 - A defect found in or beside code a plan touches goes into the plan's units once
   verified; "deferred" is only for separate work, with the reason stated.
+- Claim only what you verified. A commit message, `ROADMAP.md` entry or report states
+  what the change does and the checks its author ran, with their results; it
+  attributes other agents' results or leaves them out, and names what was not
+  verified. The [verified-commit-claims skill](.agents/skills/verified-commit-claims/SKILL.md)
+  has the rules, and the [commit-claims-guard hook](.agents/hooks/README.md) checks
+  commit messages. `docs/model-behavior/` records agent failures the user has flagged.
 - Tracked documents (solutions, roadmap, plans, docs-book) state their evidence
   inline. `var/` is untracked and cleared often: never cite its receipts, and copy
   receipts out of an agent worktree before removing it.
@@ -41,11 +59,16 @@ written). Run `prose-fix` on documentation prose you write or change.
   (passkey attestation formats, device pairing, EC DPoP keys, push delivery) are
   groundwork too.
 - Ask the user before removing or narrowing a capability or changing an API or
-  protocol contract; a plan's assumptions list is not consent.
+  protocol contract; a plan's assumptions list is not consent. Prefer keeping a
+  capability behind its existing setting to deleting it.
 - `ui/rn` and Essentia are out of scope with no end date: no plans, fixes, CI jobs
   or gates for them, and ask before touching `ui/rn`.
 - Capacity is bounded by transcode slots, not container CPU or memory limits; do
   not plan derived container ceilings.
+- A dependency update in scope is a full update within the current constraints, not
+  only the packages with advisories; measure its size with a dry run first.
+- VLC and libVLC stay out of every release image; the disc menu runtime is Baander's
+  own.
 
 ## Delegation
 
@@ -58,7 +81,9 @@ interfaces first, and never overwrite others' work. Workers do not stage or comm
 they report files, evidence, check results and blockers. The lead owns shared
 configuration, integration, the authoritative checks and the commits; repeat checks
 only for changes or unresolved failures, and serialize expensive or shared-state
-tests. Delegate substantial PostgreSQL work to the
+tests. A worker in its own linked worktree copies `.env` and hard-links `vendor`,
+`scripts/vendor`, `relay/vendor` and the `node_modules` directories from the main
+checkout before its first container run. Delegate substantial PostgreSQL work to the
 [postgres specialist](.agents/agents/postgres.md), or give a worker that profile.
 It maintains the skill's extension inventory from verified discoveries; keep one
 writer and review those updates with the implementation.
@@ -69,7 +94,10 @@ Use `baander.app` or its subdomains in test code, fixtures and email addresses; 
 placeholder domains. Mock HTTP and DNS or route to disposable local services, never
 production. Preserve literal IP cases for network and security tests. The
 [testing guide](docs-book/part-2-developer-guide/testing/README.md) names the current
-runners; the authoritative gates run in the CI image.
+runners; the authoritative gates run in the CI image. `make ci` includes PHPStan
+(with the project's pipe-operator rules) and `composer check:imports`: run
+`make phpstan PHPSTAN_OPTIONS='--no-progress <paths>'` and the import check on
+changed PHP before committing.
 
 For PostgreSQL schema, migration, query and connection work, follow
 [Don't Do This](https://wiki.postgresql.org/wiki/Don%27t_Do_This) and the
@@ -98,16 +126,19 @@ Read [architecture rules](.agents/rules/architecture-rules.md) and the relevant
 console commands, long-running jobs or state inside the web server; read
 [frontend rules](.agents/rules/frontend.md) and `ui/DESIGN.md` for web changes.
 Treat documented exceptions narrowly; existing violations and baselines authorize no
-new ones. Project skills live in `.agents/skills/`; edit skills, rules and agents only
-under `.agents/`.
+new ones. Project skills, rules, agents and hooks live in `.agents/` (`.claude/skills`
+and `.claude/agents` link to it); edit them only there. Hooks are registered in the
+checkout's git-ignored `.claude/settings.json`, as `.agents/hooks/README.md` shows.
 
 - Do not prefix function or method calls with `void`; keep asynchronous error
   handling explicit.
 - Prefix Baander-defined HTTP headers with `X-Baander-`; keep generic protocol,
   proxy and security header names.
 - Write PHP 8.5 idiom: the pipe operator, first-class callables, small named
-  helpers over nested calls. Run `.php-cs-fixer.tooling.php` on files touched
-  under the workflow packages listed in `.php-cs-fixer.tooling.php` and `scripts`.
+  helpers over nested calls, following the
+  [coding conventions](docs-book/part-2-developer-guide/development/coding-conventions.md).
+  Run `.php-cs-fixer.tooling.php` on files touched under the workflow packages it
+  lists and `scripts`.
 - Comments and docblocks assume a competent reader: name the mechanism, such as a lock
   mode, an algorithm or an invariant, instead of narrating its effect, and keep only the
   reason the code cannot show.
@@ -124,6 +155,10 @@ URL from `make preview-url`; pass that URL explicitly as `E2E_BASE_URL` for brow
 checks. The `.test` instance names are an explicit exception to the `baander.app`
 fixture rule for this local application browser workflow. Generic Make commands
 target this worktree's preview. Use
-`INSTANCE=persistent` only when work explicitly targets the persistent instance.
-Agent branches must not change its checkout. Refresh workers with `make preview-up`
-after worker code changes. Lifecycle commands retain data; no reset is implied.
+`INSTANCE=persistent` only when work explicitly targets the persistent instance, and
+ask before changing its data. Agent branches must not change its checkout. Refresh
+workers with `make preview-up` after worker code changes; run it without a shell
+`timeout` (it can take many minutes, so run it in the background), and ask before
+refreshing a preview the user may be reviewing. Lifecycle commands retain data; no
+reset is implied. Media libraries, including disc backups, are the user's data: mount
+them read-only and never modify them.
