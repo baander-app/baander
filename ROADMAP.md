@@ -3,9 +3,8 @@
 ## Resume here
 
 Choose work from the [retained plans](docs/plans/) and the open items below.
-The [disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-evening)
-records the review fixes, the Source quality, disc extras and the remaining disc
-work.
+The [night disc playback checkpoint](#disc-playback-checkpoint-2026-12-02-night)
+records the work merged after the evening checkpoint and the remaining disc work.
 The [disc security review](#disc-security-review-december-2026) of 2026-12-02 records
 three reviewers' findings on `d97f1e6bb`, their proposed fixes and the owner's open
 decisions; no fix has been made in response to it.
@@ -29,6 +28,105 @@ adapter. VLC trials supply comparison captures. The built worker's package
 inventory contained no VLC or libVLC packages. The Baander developer reviews
 menu artwork, highlights and navigation in the browser preview before release.
 [Implementation plan](docs/plans/2026-11-30-2029-feat-disc-backup-streaming-plan.md)
+
+### Disc playback checkpoint (2026-12-02, night)
+
+Master `99c1e9c3c` carries the commits below on top of the
+[evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
+owner asked to merge each verified piece into master, continue down the remaining
+work, and take the recommended option on decisions that do not go against the
+project. This list of remaining work replaces the evening list. The
+[disc security review](#disc-security-review-december-2026) and the
+[trimmed Java runtime checkpoint](#trimmed-java-runtime-checkpoint-2026-12-02) are
+separate work.
+
+| Commit | Change |
+| --- | --- |
+| `b6a5264d1` | [Learning](docs/solutions/performance-issues/doctrine-rewrites-a-jsonb-array-field-on-every-flush-when-its-keys-come-back-reordered.md): Doctrine rewrites a `jsonb` array field on every flush when its keys come back reordered. |
+| `d4263b4ec` | 6K, 8K, 10K and 12K tiers from one tier list (`QualityTier::NAMES`); each worker measures its hardware encoder's largest frame at start; `POST /api/transcode/sessions/` refuses a tier that does not fit the source or is not qualified (422 `requested_quality_unavailable`). |
+| `7c2f7d62d` | CI repairs: the DASH check's dash.js field, the proof Dockerfile's base default, `ReferencePagesTest`'s partial, Mailpit read through cURL, the Safari baseline's CSP header, the equalizer page copy, and diagnostics for the PID 1 drain drill. |
+| `6ff74e0d1` | A failed disc title is probed again after 24 h or when its disc's revision changes; a disc ingest locks its movies' rows (`FOR NO KEY UPDATE`, ID order) while judging their discs. |
+| `c5649d6f2` | Disc menus: the session reads runtime output while it arrives, encodes the first presentation and then the menu, and reuses encodes from a content-keyed cache (1 GiB, least recently used first); a Blu-ray menu's scratch is capped at 1 GiB. |
+| `abb520d90` | FFmpeg and ffprobe on a disc input run under `baander-disc-menu confine`, a Landlock domain that reads only the pinned backup path and system paths and writes only the job's output directories. |
+| `7e6f85150` | A playback transfer whose state read gets no answer stays pending, is read again after 1 s, and fails after 30 s without an answer. |
+| `ffb7b7dc0` | Session create accepts `source`; signing refuses an unencodable Source with 422; `debug:hw-transcode` shows the measured encode frame. |
+| `99c1e9c3c` | The transcode cache sweep runs daily at 04:30 UTC; the 24 h idle rule also ends finished sessions; VAAPI encodes upload software-decoded frames and keep the sample aspect ratio. |
+
+The lead ran these checks; each commit message gives the scope of its runs:
+
+- Backend: each batch passed its focused unit and database runs, the largest
+  3,859 and 220 unit tests (`d4263b4ec`) and 76 and 81 database tests
+  (`6ff74e0d1`, `c5649d6f2`). PHPStan on the changed PHP, Deptrac and the import
+  check were clean on every batch.
+- Runtime: `make check` for `abb520d90`, as uid 33 without capabilities, printed
+  the metadata arithmetic, source confinement, confined media command (Landlock
+  ABI 11), menu and Blu-ray menu checks as passed.
+- Tooling: `ReferencePagesTest` passed 14 tests and `BuildInputsTest` 26 in the CI
+  image; `PythonBoundaryTest` still fails.
+- Web: 1,443 tests on `d4263b4ec` and 1,386 on `ffb7b7dc0`, with typecheck and
+  ESLint.
+- Preview on `b6a5264d1`: the rescan placed Disc 1 as 1 version and 3 extras and
+  Disc 2 as a bonus disc with 25 extras. A headless Play of *Kampen Om
+  Næsbygaard* reached playing after 9.9 s at 1920×1080. Harry Potter played once
+  (22.8 s) and failed twice with "The destination did not answer the playback
+  request"; a worker traced both failures to the previous check's browser, which
+  closed without a close report and stayed the session's runner for its 30 s
+  presence lease. The check scripts now leave the page before closing.
+
+Workers reported, not rerun by the lead: the RX 9070 measured 8192×4320 for
+`hevc_vaapi` and `av1_vaapi`; Disc 1's menu was ready after 10.1–12.8 s before
+`c5649d6f2`, 5.2–6.4 s with a cold cache and 0.3–0.4 s with a warm one; a confined
+probe and confined CPU and VAAPI encodes of Disc 1 succeeded, and a member swapped
+for a symlink was refused under confinement; before `99c1e9c3c` every VAAPI encode
+of a DVD failed on the RX 9070, and after it `h264_vaapi` encoded Disc 1 at Source
+and 720p with the right aspect ratio.
+
+Decisions on 2026-12-02 (night): each worker probes its encoder's frame (owner);
+under the owner's standing instruction the lead took the recommended options: a
+failed title waits 24 h or a revision change; the check scripts, not the server's
+presence lease, change for closed browsers; signing answers 422 for a named tier
+that is permanently unavailable; the encoder qualification decodes its own test
+encode; the ten Python files are ported to PHP instead of excepted from
+`PythonBoundaryTest`; the reworded equalizer copy keeps its claims.
+
+Remaining work:
+
+1. **Browser checks.** The preview refresh to `99c1e9c3c` is in progress. Not yet
+   seen in a browser: the Source quality, tiers above 4K, the faster menu, and disc
+   playback through the confine launcher in a real worker image.
+2. **CI on master.** `PythonBoundaryTest` fails until the Python port lands (in
+   progress). The PID 1 drain drill has never passed on GitHub; the web runtime's
+   PostgreSQL alert check failed once locally at load 20. GitHub has not run the
+   repairs yet.
+3. **`hevc_vaapi` on the RX 9070 (Mesa 25.0.7).** Output tagged `hvc1` carries
+   parameter sets in its init segment that differ from the stream's, so it decodes
+   wrongly; a qualification that decodes its own test encode is in progress. DVD
+   closed captions make `hevc_vaapi` run at about 0.15× real time; turning off the
+   A/53 caption SEI would fix the speed but drop captions from HEVC output, which
+   needs the owner.
+4. **Signing under load.** At load 31–40, `/api/stream/sign` took longer than the
+   client's 5 s timeout and Play failed; the cause is being traced. Signing still
+   answers 503 for a named tier that is permanently unavailable; the change to
+   422 is in progress.
+5. **Closed browsers.** A page that closes without a close report stays the
+   session's runner for up to 30 s, and a Play from another tab in that window
+   fails after 20 s.
+6. **Blu-ray.** No real Blu-ray disc has run. Blu-ray direct stream is unchanged
+   from the evening list.
+7. **Confinement limits.** A hard link inside a backup to another file on the
+   same filesystem stays readable, and `/proc/<pid>/cmdline` of other processes
+   is readable inside the domain.
+8. **Menu startup.** The first picture still waits for one whole encode (1.5–2.4 s
+   on Disc 1); since the reorder, an intro is ready later; BD-J startup was not
+   measured.
+9. **Coverage.** The worker job test has no real-runtime case, and the scratch cap
+   ran only against the fake runtime.
+10. **Docs.** `app-transcode-job-cleanup.md` says cleanup removes every job without
+    a session, but it selects only pending and in-progress jobs; the example in
+    `app-scheduler-create.md` creates a console sweep job, which the sweep page
+    advises against.
+11. **Commit claims guard.** It judges a check by its latest run and cannot tell a
+    stale run or a different artifact.
 
 ### Trimmed Java runtime checkpoint (2026-12-02)
 
