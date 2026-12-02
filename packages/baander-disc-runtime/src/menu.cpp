@@ -52,7 +52,6 @@ using namespace baander::disc;
 using Clock = std::chrono::steady_clock;
 
 constexpr std::size_t CommandLimit = 128;
-constexpr std::size_t ChunkLimit = 1024U * 1024U;
 constexpr std::size_t OverlayLimit = 2U * 1024U * 1024U;
 constexpr std::size_t PresentationLimit = 96U * 1024U * 1024U;
 constexpr long ReadBudget = 160000;
@@ -300,8 +299,7 @@ private:
             fail("menu presentation exceeded its size limit");
             return;
         }
-        chunk_.append(reinterpret_cast<const char *>(pack), static_cast<std::size_t>(length));
-        if (chunk_.size() >= ChunkLimit) flushChunk();
+        appendCellUnit(chunk_, pack, static_cast<std::size_t>(length), [this] { flushChunk(); });
         forEachPrivateStream(pack, static_cast<std::size_t>(length),
                              [this](std::uint8_t substream, const std::uint8_t *payload, std::size_t size) {
             if (substream < 0x20 || substream > 0x3f) return;

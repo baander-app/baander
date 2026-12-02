@@ -43,7 +43,6 @@ namespace baander::disc {
 namespace {
 
 constexpr std::size_t CommandLimit = 128;
-constexpr std::size_t ChunkLimit = 1024U * 1024U;
 constexpr std::size_t OverlayLimit = 2U * 1024U * 1024U;
 constexpr std::uint64_t PresentationLimit = 256ULL * 1024U * 1024U;
 constexpr std::uint64_t ReadBudget = 1024ULL * 1024U * 1024U;
@@ -629,8 +628,7 @@ private:
             fail("menu presentation exceeded its size limit");
             return;
         }
-        chunk_.append(reinterpret_cast<const char *>(unit), length);
-        if (chunk_.size() >= ChunkLimit) flushChunk();
+        appendCellUnit(chunk_, unit, length, [this] { flushChunk(); });
         /* BD-J hides its graphics to play a title. */
         if (deciding_ && heldBytes_ + chunk_.size() >= DecisionBytes) {
             decide(!deciding_->java || javaHidden(*deciding_));

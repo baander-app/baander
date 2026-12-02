@@ -304,9 +304,10 @@ that applies it; the BD-J drive checks that the JVM reports the heap cap. That
 check needs Python 3 and the Java runtime at `/opt/baander/java`, which only the
 worker image holds. Outside that image, set `BLURAY_JAVA_HOME` to a runtime
 linked the way the image's `builder-java-runtime` stage links it; a Debian JRE
-keeps its configuration under `/etc`, which confinement no longer grants. When
-FFmpeg is installed, it also
-decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
+keeps its configuration under `/etc`, which confinement no longer grants. The
+HDMV menu clip is larger than 1 MiB, and the check requires it to arrive in
+several `cell` chunks. When FFmpeg is installed, the check also decodes the first
+HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
 [Fixture check](tests/bluray_fixture_check.py) ·
 [Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)
 

@@ -275,19 +275,17 @@ async function generateHdmv(root, media, forge, tsmuxer) {
 
   const background = path.join(work, 'menu.png');
   menuBackground(forge, background);
-  // The menu clip stays under 1 MiB, so the runtime sends it as one cell chunk. Its
-  // Blu-ray capture flushes after the 6,144-byte unit that reaches 1 MiB, so a
-  // larger cell goes out in 1,050,624-byte chunks, over the protocol's 1 MiB limit.
+  // The runtime's fixture check requires a menu clip that spans more than one cell chunk.
   const menuVideo = path.join(work, 'menu.264');
   ffmpeg(
     '-loop', '1', '-framerate', FRAME_RATE, '-i', background, '-frames:v', MENU_FRAMES,
     '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'stillimage', '-profile:v', 'high', '-level', '4.1',
-    '-b:v', '300k', '-pix_fmt', 'yuv420p',
+    '-b:v', '2000k', '-pix_fmt', 'yuv420p',
     '-x264-params', 'bluray-compat=1:keyint=24:min-keyint=1:open-gop=0:vbv-maxrate=30000:vbv-bufsize=30000:nal-hrd=vbr:slices=4:aud=1',
     '-f', 'h264', menuVideo,
   );
   const menuAudio = path.join(work, 'menu.ac3');
-  ffmpeg('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', MENU_FRAMES * 1001 / 24000, '-c:a', 'ac3', '-b:a', '96k', menuAudio);
+  ffmpeg('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', MENU_FRAMES * 1001 / 24000, '-c:a', 'ac3', '-b:a', '192k', menuAudio);
   const graphics = forge.ig.buildDisplaySet({ width: WIDTH, height: HEIGHT, fps: FPS, popup: false, pages: menuPages(forge) });
   const menuGraphics = path.join(work, 'menu-ig.sup');
   fs.writeFileSync(menuGraphics, forge.ig.toSup(graphics, 0.02).sup);

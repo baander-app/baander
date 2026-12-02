@@ -4,11 +4,27 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstddef>
 #include <cstdio>
 #include <string>
 #include <string_view>
 
 namespace baander::disc {
+
+/* The largest payload of one "cell" message. */
+constexpr std::size_t CellChunkLimit = 1024U * 1024U;
+
+/* Adds one read unit of a cell to the chunk being collected; flush sends the
+ * chunk and empties it. The chunk goes out before a unit that would take it past
+ * CellChunkLimit and as soon as it reaches the limit, so a chunk holds whole
+ * units and at most CellChunkLimit bytes. */
+template <typename Flush>
+void appendCellUnit(std::string &chunk, const void *unit, std::size_t length, Flush flush)
+{
+    if (chunk.size() + length > CellChunkLimit) flush();
+    chunk.append(static_cast<const char *>(unit), length);
+    if (chunk.size() >= CellChunkLimit) flush();
+}
 
 inline std::string jsonString(std::string_view value)
 {

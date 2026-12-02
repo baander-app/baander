@@ -309,6 +309,39 @@ static void joinsCellsIntoPresentations()
     EXPECT(joinCell({}, {}, Key{3, 1}, sameChain).join == CellJoin::Append);
 }
 
+/* Feeds a cell of distinct bytes to appendCellUnit unit by unit and returns the
+ * sizes of the chunks it sends; the chunks joined must equal the cell. */
+static std::vector<std::size_t> chunkSizes(std::size_t unitBytes, std::size_t units)
+{
+    std::string cell;
+    std::uint32_t state = 1;
+    for (std::size_t i = 0; i < unitBytes * units; ++i) {
+        state = state * 1103515245U + 12345U;
+        cell += static_cast<char>(state >> 24);
+    }
+    std::string chunk, joined;
+    std::vector<std::size_t> sizes;
+    const auto flush = [&] {
+        sizes.push_back(chunk.size());
+        joined += chunk;
+        chunk.clear();
+    };
+    for (std::size_t offset = 0; offset < cell.size(); offset += unitBytes) {
+        appendCellUnit(chunk, cell.data() + offset, unitBytes, flush);
+    }
+    if (!chunk.empty()) flush();
+    EXPECT(joined == cell);
+    return sizes;
+}
+
+static void splitsCellsIntoChunksOfWholeUnits()
+{
+    /* 170 Blu-ray aligned units of 6,144 bytes fit the limit; 171 do not. */
+    EXPECT((chunkSizes(6144, 429) == std::vector<std::size_t>{170 * 6144, 170 * 6144, 89 * 6144}));
+    /* 512 DVD packs of 2,048 bytes fill it exactly. */
+    EXPECT((chunkSizes(2048, 1100) == std::vector<std::size_t>{CellChunkLimit, CellChunkLimit, 76 * 2048}));
+}
+
 static void findsAutoActionButtons()
 {
     pci_t pci{};
@@ -339,6 +372,7 @@ int main()
     reportsTheTimeOfAFiniteStill();
     convertsNtscNavigationTimeToPresentationTime();
     joinsCellsIntoPresentations();
+    splitsCellsIntoChunksOfWholeUnits();
     findsAutoActionButtons();
     if (failures) return EXIT_FAILURE;
     std::puts("menu checks passed");

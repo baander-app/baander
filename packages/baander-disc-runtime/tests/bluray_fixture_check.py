@@ -74,6 +74,7 @@ class Runtime:
         self.messages = queue.Queue()
         self.transcript = []
         self.cells = {}
+        self.chunks = {}
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self):
@@ -102,6 +103,7 @@ class Runtime:
             if header["type"] == "cell":
                 check(0 < len(payload) <= 1024 * 1024, "a cell chunk fits 1 MiB")
                 self.cells[header["cell"]] = self.cells.get(header["cell"], b"") + payload
+                self.chunks[header["cell"]] = self.chunks.get(header["cell"], 0) + 1
                 continue
             check(header["type"] != "error", "runtime error: %s" % header.get("message"))
             self.transcript.append((header, hashlib.sha256(payload).hexdigest()))
@@ -204,6 +206,7 @@ def hdmv(binary, fixtures, relative):
         check(runtime.file_size_limit() == FILE_SIZE_LIMIT, "the runtime caps written files at 256 MiB")
         check(runtime.status("Threads") == "1", "HDMV navigation runs on one thread, which the narrowing layer covers")
         header = menu_presentation(runtime)
+        check(any(runtime.chunks[cell] > 1 for cell in header["cells"]), "the menu clip arrives in several cell chunks")
         decodes(runtime, header, 240)
         menu = header["sequence"]
         _, initial = hdmv_overlay(runtime, menu, MAIN)
