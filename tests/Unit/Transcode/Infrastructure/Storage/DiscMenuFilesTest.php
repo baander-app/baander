@@ -94,6 +94,25 @@ final class DiscMenuFilesTest extends TestCase
         self::assertSame(0, $this->files->bytes(Uuid::v7()));
     }
 
+    public function testAScratchWithDirectoriesTheRuntimeMadeUnlistableIsMeasuredAndRemoved(): void
+    {
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('Directory modes do not bind root.');
+        }
+        $scratch = $this->files->scratchDirectory($this->session);
+        mkdir($scratch . '/unreadable');
+        file_put_contents($scratch . '/unreadable/class-cache', 'abcd');
+        chmod($scratch . '/unreadable', 0o300);
+        mkdir($scratch . '/unsearchable');
+        file_put_contents($scratch . '/unsearchable/store', 'ef');
+        chmod($scratch . '/unsearchable', 0o600);
+
+        self::assertSame(6, $this->files->bytes($this->session));
+        $this->files->remove($this->session);
+
+        self::assertDirectoryDoesNotExist($scratch);
+    }
+
     public function testNoDiscMenuRootMeansNoSessionsOnDisk(): void
     {
         self::assertSame([], $this->files->sessionIds());

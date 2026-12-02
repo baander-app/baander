@@ -14,14 +14,16 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Infrastructure\Storage\WorkerOwnedTree;
 use Closure;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * The loop of one claimed session: it turns runtime messages into files and published state,
- * forwards the owner's inputs and keeps the lease. Presentations encode one at a time in
- * arrival order; while one encodes, the encoder's poll runs the rest of the loop. A started
+ * forwards the owner's inputs and keeps the lease. Presentations encode one at a time, the list's
+ * first and the menu's own ahead of the rest; while one encodes, the encoder's poll runs the rest
+ * of the loop. A Blu-ray session also bounds the total size of its runtime scratch. A started
  * title keeps the runtime: the session stays open in content until the player calls a menu or a
  * pop-up, reports the title's end, or closes it. While the title plays without a pop-up, the
  * session gives its video slot back and asks for one again before it forwards the next input.
@@ -33,6 +35,8 @@ final class DiscMenuSessionRun
 {
     public const int LEASE_SECONDS = 15;
     public const int CLIENT_SILENCE_SECONDS = 60;
+    /** What a Blu-ray runtime may keep in its scratch, checked on each lease renewal. */
+    public const int SCRATCH_LIMIT_BYTES = 1_073_741_824;
 
     private const int INPUT_POLL_NANOSECONDS = 50_000_000;
     /** While the player plays a title, the only inputs are a menu call and the title's end. */
@@ -108,6 +112,8 @@ final class DiscMenuSessionRun
         private readonly Closure $event,
         private readonly Closure $stopRequested,
         private readonly DiscMenuSlotInterface $slot = new KeptDiscMenuSlot(),
+        private readonly ?string $scratch = null,
+        private readonly int $scratchLimitBytes = self::SCRATCH_LIMIT_BYTES,
     ) {
         $this->awaitingPresentation = ['trigger' => 'open', 'at' => hrtime(true)];
     }
@@ -187,6 +193,7 @@ final class DiscMenuSessionRun
 
                 return;
             }
+            $this->boundScratch();
             $this->nextRenew = $now + self::RENEW_NANOSECONDS;
         }
         if ($now >= $this->nextStopCheck) {
@@ -194,6 +201,21 @@ final class DiscMenuSessionRun
                 throw new DiscMenuFailure('The disc menu was interrupted.', 'The media job was asked to stop.');
             }
             $this->nextStopCheck = $now + self::STOP_CHECK_NANOSECONDS;
+        }
+    }
+
+    /** The runtime caps each scratch file; the session caps their sum, give or take one tick of writes. */
+    private function boundScratch(): void
+    {
+        if ($this->scratch === null) {
+            return;
+        }
+        $bytes = WorkerOwnedTree::bytes($this->scratch, $this->scratchLimitBytes);
+        if ($bytes > $this->scratchLimitBytes) {
+            throw new DiscMenuFailure(
+                'The disc menu stopped: the disc stored more data than a menu may keep.',
+                sprintf('The runtime scratch passed %d bytes.', $this->scratchLimitBytes),
+            );
         }
     }
 
@@ -438,9 +460,28 @@ final class DiscMenuSessionRun
         }
     }
 
+    /**
+     * The list's first presentation, which the player shows first; then the menu the player can
+     * skip to: the presentation the buttons belong to, or the loop or still that ends the list,
+     * where the runtime waits for input; then arrival order.
+     */
+    private function nextEncode(): ?int
+    {
+        $first = array_key_first($this->presentations);
+        $last = array_key_last($this->presentations);
+        $waiting = $last !== null && $this->presentations[$last]->mode !== 'once' ? $last : null;
+        foreach ([$first, $this->overlay?->presentation, $waiting] as $sequence) {
+            if ($sequence !== null && isset($this->pendingEncodes[$sequence])) {
+                return $sequence;
+            }
+        }
+
+        return array_key_first($this->pendingEncodes);
+    }
+
     private function encodeNext(): void
     {
-        $sequence = array_key_first($this->pendingEncodes);
+        $sequence = $this->nextEncode();
         // Encoding is native work, which runs only on a held slot.
         if ($sequence === null || !$this->unparked()) {
             return;

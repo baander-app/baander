@@ -19,6 +19,7 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuSessionRun;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -388,6 +389,65 @@ final class DiscMenuExecutorTest extends TestCase
         );
     }
 
+    /** @param list<array<string, mixed>> $menuSteps what follows the presentations in the runtime's output */
+    #[DataProvider('menusAfterAnIntro')]
+    public function testTheMenuEncodesRightAfterTheFirstPresentation(array $menuSteps): void
+    {
+        $presentation = static fn (int $sequence, string $mode): array => [
+            'send' => ['type' => 'presentation', 'sequence' => $sequence, 'mode' => $mode, 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '16:9', 'cells' => [$sequence]],
+        ];
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'warning'],
+            $presentation(1, 'once'),
+            ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => 'intro'],
+            $presentation(2, 'once'),
+            ['send' => ['type' => 'cell', 'cell' => 3], 'payload' => 'menu'],
+            $presentation(3, 'loop'),
+            ...$menuSteps,
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1, 2, 3]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame(
+            [[1, ['warning']], [3, ['menu']], [2, ['intro']]],
+            array_map(static fn (array $encode): array => [$encode['sequence'], $encode['cells']], $this->encoder->encodes),
+            'The player shows the first presentation first and can skip to the menu; the intro can follow while the first plays.',
+        );
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>}> */
+    public static function menusAfterAnIntro(): iterable
+    {
+        yield 'buttons on the menu' => [[self::overlay(3, 1, 'menu')]];
+        yield 'loop the runtime waits in' => [[]];
+    }
+
+    public function testABluRayScratchAboveItsLimitFailsTheSessionAndGoesWithIt(): void
+    {
+        $scenario = $this->scenario([
+            ['scratch' => 'persistent-store', 'bytes' => 65_536],
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'bluray', 'libbluray' => '1.3.4', 'bdj' => true]],
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(800, $this->claim->videoPublicId, [0.0], DiscFormat::Bluray)], scratchLimitBytes: 32_768)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu stopped: the disc stored more data than a menu may keep.', $this->sessions->finished['state']->error ?? null);
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null, 'The runtime is stopped before its scratch goes.');
+        self::assertDirectoryDoesNotExist($log[0]['arguments'][3]);
+    }
+
     public function testACellWithoutCapturedPacksIsLeftOutOfTheEncode(): void
     {
         $scenario = $this->scenario([
@@ -691,6 +751,7 @@ final class DiscMenuExecutorTest extends TestCase
         ?DeploymentProfile $profile = null,
         string $events = '/dev/null',
         LoggerInterface $logger = new NullLogger(),
+        int $scratchLimitBytes = DiscMenuSessionRun::SCRATCH_LIMIT_BYTES,
     ): DiscMenuExecutor {
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
@@ -707,6 +768,7 @@ final class DiscMenuExecutorTest extends TestCase
             $logger,
             DiscMenuRuntimeProcessTest::command(),
             $events,
+            $scratchLimitBytes,
         );
     }
 

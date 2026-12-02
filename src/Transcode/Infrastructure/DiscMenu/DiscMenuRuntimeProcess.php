@@ -30,6 +30,13 @@ final class DiscMenuRuntimeProcess
     private const int ERROR_TAIL_BYTES = 65_536;
     private const int READ_CHUNK_BYTES = 1_048_576;
     private const int READ_BUDGET_BYTES = 4_194_304;
+    /**
+     * A writing runtime refills the pipe within microseconds of a read, but the pipe holds only
+     * 64 KiB: a read keeps following the output while it arrives within this idle wait, up to the
+     * budget or the follow time, so a 50 ms encode poll moves more than one pipe buffer.
+     */
+    private const int FOLLOW_IDLE_MICROSECONDS = 5_000;
+    private const int FOLLOW_NANOSECONDS = 20_000_000;
     private const int PENDING_INPUT_BYTES = 65_536;
     private const int STOP_GRACE_NANOSECONDS = 2_000_000_000;
     private const int COORDINATE_LIMIT = 4096;
@@ -132,7 +139,8 @@ final class DiscMenuRuntimeProcess
     }
 
     /**
-     * The complete messages available within the wait.
+     * The complete messages available within the wait, and those of output that keeps arriving
+     * right after it.
      *
      * @return list<DiscMenuRuntimeMessage>
      */
@@ -281,11 +289,17 @@ final class DiscMenuRuntimeProcess
         $stdout = $this->pipes[1] ?? null;
         $messages = [];
         $budget = self::READ_BUDGET_BYTES;
+        $followUntil = hrtime(true) + self::FOLLOW_NANOSECONDS;
         while (is_resource($stdout) && $budget > 0) {
             $chunk = fread($stdout, min(self::READ_CHUNK_BYTES, $budget));
             if ($chunk === false || $chunk === '') {
                 $this->outputEnded = feof($stdout);
-                break;
+                if ($this->outputEnded || $budget === self::READ_BUDGET_BYTES || hrtime(true) >= $followUntil
+                    || !self::readableWithin($stdout, self::FOLLOW_IDLE_MICROSECONDS)
+                ) {
+                    break;
+                }
+                continue;
             }
             $budget -= strlen($chunk);
             $this->output .= $chunk;
@@ -294,6 +308,16 @@ final class DiscMenuRuntimeProcess
         }
 
         return $messages;
+    }
+
+    /** @param resource $stream */
+    private static function readableWithin($stream, int $microseconds): bool
+    {
+        $read = [$stream];
+        $write = null;
+        $except = null;
+
+        return (int) @stream_select($read, $write, $except, 0, $microseconds) > 0;
     }
 
     /** @return list<DiscMenuRuntimeMessage> */

@@ -279,7 +279,10 @@ scratch. A backup without BD-J titles then stacks a second layer that grants
 reads within the backup only. Both layers request Landlock signal scoping where
 the kernel offers it. Before confinement, the runtime caps each file it writes at
 256 MiB with `RLIMIT_FSIZE` and ignores `SIGXFSZ`, so a larger write fails with
-`EFBIG`. The cap applies to each file, not to the scratch as a whole. The JVM
+`EFBIG`. The cap applies to each file. The worker bounds the scratch as a whole:
+it measures the scratch every 2 seconds, counting each entry as at least one 4 KiB
+block, and ends the session once the total passes 1 GiB. Between two checks the
+runtime can write past that bound. The JVM
 runs inside the runtime's process with `JAVA_TOOL_OPTIONS` that disable its
 performance data file, select the serial collector, cap its heap at 512 MiB,
 bound its code cache and metaspace, and move its temporary directory and home

@@ -40,6 +40,7 @@ final readonly class DiscMenuExecutor
         private LoggerInterface $logger,
         private array $runtimeCommand = [DiscMenuRuntimeProcess::EXECUTABLE],
         private string $eventStream = 'php://fd/3',
+        private int $scratchLimitBytes = DiscMenuSessionRun::SCRATCH_LIMIT_BYTES,
     ) {
     }
 
@@ -58,12 +59,8 @@ final readonly class DiscMenuExecutor
             // runtime numbers its cells from one again.
             $this->files->remove($claim->sessionId);
             $this->files->directory($claim->sessionId);
-            $runtime = DiscMenuRuntimeProcess::start(
-                $this->runtimeCommand,
-                $source->backupPath,
-                $source->format,
-                $source->format === DiscFormat::Bluray ? $this->files->scratchDirectory($claim->sessionId) : null,
-            );
+            $scratch = $source->format === DiscFormat::Bluray ? $this->files->scratchDirectory($claim->sessionId) : null;
+            $runtime = DiscMenuRuntimeProcess::start($this->runtimeCommand, $source->backupPath, $source->format, $scratch);
             $run = new DiscMenuSessionRun(
                 $claim,
                 $source,
@@ -75,6 +72,8 @@ final readonly class DiscMenuExecutor
                 self::eventWriter($events),
                 $stopRequested(...),
                 $slot ?? new KeptDiscMenuSlot(),
+                $scratch,
+                $this->scratchLimitBytes,
             );
             $run->execute();
             // A failure does not get here: its record already holds the runtime's error output.

@@ -91,6 +91,40 @@ final class DiscMenuRuntimeProcessTest extends TestCase
         self::assertSame(['PATH' => '/usr/bin:/bin'], $start['environment']);
     }
 
+    public function testOneReadFollowsOutputThatKeepsArrivingPastAPipeBuffer(): void
+    {
+        // Each cell is four 64 KiB pipe buffers; the runtime writes them all at once.
+        $cell = str_repeat('c', 262_144);
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => $cell],
+            ['send' => ['type' => 'cell', 'cell' => 2], 'payload' => $cell],
+            ['send' => ['type' => 'cell', 'cell' => 3], 'payload' => $cell],
+            ['await' => 1],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        $messages = [];
+        $reads = 0;
+        try {
+            while (count($messages) < 4 && $reads < 50) {
+                array_push($messages, ...$runtime->read(1.0));
+                ++$reads;
+            }
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertSame(
+            ['ready', 'cell', 'cell', 'cell'],
+            array_map(static fn (DiscMenuRuntimeMessage $message): string => $message->type, $messages),
+        );
+        self::assertLessThanOrEqual(
+            4,
+            $reads,
+            'An encode polls the runtime once per 50 ms, so a read that stops at the first empty pipe moves one buffer per poll.',
+        );
+    }
+
     public function testAnOverlayCarriesItsActionImageAfterTheHighlightImage(): void
     {
         $action = "\x89PNG\r\n\x1a\n" . 'activated-pixels';

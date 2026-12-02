@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 /*
  * Stands in for baander-disc-menu. The backup path the worker passes names a JSON scenario:
- * a list of steps that send protocol messages, write raw output, wait for commands, exit or
- * hang. Every received command, end of input and the process's start goes to "<scenario>.log".
+ * a list of steps that send protocol messages, write raw output, write a file to the Blu-ray
+ * scratch, wait for commands, exit or hang. Every received command, end of input and the
+ * process's start goes to "<scenario>.log".
  */
 
 [, $format, $root, $backup] = $_SERVER['argv'];
@@ -58,6 +59,8 @@ foreach ($steps as $step) {
                 exit(0);
             }
         }
+    } elseif (isset($step['scratch'])) {
+        file_put_contents($_SERVER['argv'][4] . '/' . $step['scratch'], str_repeat('s', $step['bytes']));
     } elseif (isset($step['exit'])) {
         exit($step['exit']);
     } elseif (isset($step['hang'])) {

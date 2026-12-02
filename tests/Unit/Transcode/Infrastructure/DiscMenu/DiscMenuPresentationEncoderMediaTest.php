@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
 
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuPresentation;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuEncodeCache;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuPresentationEncoder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -48,6 +49,28 @@ final class DiscMenuPresentationEncoderMediaTest extends TestCase
         $streams = $this->encode(new DiscMenuPresentation(1, 'once', '16:9', 1280, 720, false), [$first, $second], transport: true);
 
         self::assertSame(['h264', 1280, 720], [$streams['video']['codec_name'], $streams['video']['width'], $streams['video']['height']]);
+    }
+
+    public function testCellsWithTheBytesAndArgumentsOfAnEarlierEncodeReuseIt(): void
+    {
+        $encoder = new DiscMenuPresentationEncoder(cache: new DiscMenuEncodeCache($this->directory . '/encodes'));
+        $wide = new DiscMenuPresentation(1, 'loop', '16:9', 720, 480, false);
+        $menu = $this->cell('cell-1.mpg', 0.0, '720x480', ['-f', 'dvd']);
+        // The same menu captured again by a later session.
+        copy($menu, $this->directory . '/cell-2.mpg');
+        $otherMenu = $this->cell('cell-3.mpg', 0.0, '704x480', ['-f', 'dvd']);
+        $encode = function (DiscMenuPresentation $presentation, string $cell, int $output) use ($encoder): int {
+            $path = sprintf('%s/presentation-%d.mp4', $this->directory, $output);
+            self::assertTrue($encoder->encode($presentation, [$cell], $this->directory . '/list.ffconcat', $path, static fn (): bool => true));
+
+            return (int) fileinode($path);
+        };
+
+        $first = $encode($wide, $menu, 1);
+
+        self::assertSame($first, $encode($wide, $this->directory . '/cell-2.mpg', 2), 'The same bytes and arguments link the kept encode.');
+        self::assertNotSame($first, $encode($wide, $otherMenu, 3), 'Other bytes encode anew.');
+        self::assertNotSame($first, $encode(new DiscMenuPresentation(1, 'loop', '4:3', 720, 480, false), $menu, 4), 'Other arguments encode anew.');
     }
 
     /**

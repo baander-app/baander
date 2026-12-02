@@ -162,6 +162,14 @@ An ended session's client sees it as expired and may start again, which counts t
 
 A web player that leaves its stream ends the session itself: a closed tab, a reload and a move to another site send the cancellation as the page unloads. A tab that crashed, or that could not send it, is ended by the server once the browser tab has held no playback registration for a minute; a scheduled job checks every minute. A tab the browser suspends, such as on a sleeping laptop, is ended the same way, and its player starts a new session at the same position when it wakes. A client that holds no playback registration, such as one that only signed a stream URL, keeps its session until it has gone 24 hours without a sign of life. See [app:transcode:job:cleanup](../commands/app-transcode-job-cleanup.md).
 
+## Disc menus
+
+A disc menu plays the disc's own navigation. The menu runtime captures each warning, transition and menu screen, and the media worker encodes each as a short video, one at a time on the session's video slot. The player shows the first video as soon as it is ready. The worker encodes the menu screen next, ahead of any intro that plays between the two, so **Skip to menu** appears early; the intro is encoded while the first video plays.
+
+The worker keeps finished menu videos in `disc-menus/encodes` below `CONVERT_STORAGE_PATH`, keyed by the captured bytes and the encoder's arguments. A menu captured again therefore opens without a new encode, whether the same disc is opened later, from any library, or the viewer returns to a menu within a session. Each time the worker keeps a video, it deletes the least recently used ones until the directory holds at most 1 GiB. The [cache sweep](../commands/app-transcode-cache-sweep.md) leaves the directory alone.
+
+A Blu-ray menu runtime writes the data of BD-J titles to a private scratch directory below `disc-menu-scratch`. The runtime caps each file at 256 MiB. Every 2 seconds the worker measures the whole scratch, counting each entry as at least 4 KiB, and ends the session with *The disc menu stopped: the disc stored more data than a menu may keep.* once it holds more than 1 GiB. The scratch goes with its session when the session closes or fails, or when the cache sweep finds it left behind.
+
 ## Configuration
 
 Enable and cap audio transcoding with its [server settings](audio-transcoding.md#settings). Execution uses the worker deployment's admitted resources and shared storage:

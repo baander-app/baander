@@ -7,7 +7,6 @@ namespace App\Transcode\Infrastructure\Storage;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use InvalidArgumentException;
-use Symfony\Component\Filesystem\Filesystem;
 
 /**
  * One directory per session below `disc-menus/` in the converted-media storage, and one private
@@ -69,7 +68,9 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
 
     public function remove(Uuid $sessionId): void
     {
-        new Filesystem()->remove($this->sessionDirectories($sessionId));
+        foreach ($this->sessionDirectories($sessionId) as $directory) {
+            WorkerOwnedTree::remove($directory);
+        }
     }
 
     public function sessionIds(): array
@@ -90,18 +91,7 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
 
     public function bytes(Uuid $sessionId): int
     {
-        $bytes = 0;
-        foreach (array_filter($this->sessionDirectories($sessionId), is_dir(...)) as $directory) {
-            // Leaves only, and a linked directory is never entered.
-            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
-            foreach ($files as $file) {
-                if (!$file->isLink() && $file->isFile()) {
-                    $bytes += $file->getSize();
-                }
-            }
-        }
-
-        return $bytes;
+        return array_sum(array_map(WorkerOwnedTree::fileBytes(...), $this->sessionDirectories($sessionId)));
     }
 
     private function sessionDirectory(Uuid $sessionId): string

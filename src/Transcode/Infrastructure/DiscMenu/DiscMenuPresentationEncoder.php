@@ -14,14 +14,17 @@ use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
  * demuxer joins the cells and offsets each cell's own timestamps to follow the previous one. DVD
  * cells are program streams and Blu-ray play items transport streams. Menus can be interlaced
  * and DVD menus have non-square pixels, so the encode deinterlaces interlaced frames and scales
- * to square pixels at the display aspect.
+ * to square pixels at the display aspect. With a cache, cells that an earlier encode with the
+ * same arguments joined reuse its result.
  */
 final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentationEncoderInterface
 {
     private const int TIMEOUT_SECONDS = 600;
 
-    public function __construct(private string $ffmpegPath = '/usr/bin/ffmpeg')
-    {
+    public function __construct(
+        private string $ffmpegPath = '/usr/bin/ffmpeg',
+        private ?DiscMenuEncodeCache $cache = null,
+    ) {
     }
 
     public function encode(
@@ -32,6 +35,11 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
         callable $continue,
         bool $transport = false,
     ): bool {
+        $cache = $this->cache;
+        $key = $cache === null ? null : $this->key($presentation, $cellPaths, $transport);
+        if ($cache !== null && $key !== null && $cache->restore($key, $outputPath)) {
+            return true;
+        }
         $partial = $outputPath . '.part';
         $stopped = false;
         try {
@@ -59,6 +67,9 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
             }
             if (!rename($partial, $outputPath)) {
                 throw new DiscMenuFailure('A disc menu video could not be prepared.', 'The encoded presentation could not be published.');
+            }
+            if ($cache !== null && $key !== null) {
+                $cache->store($key, $outputPath);
             }
 
             return true;
@@ -106,6 +117,33 @@ final readonly class DiscMenuPresentationEncoder implements DiscMenuPresentation
             '-f', 'mp4',
             $outputPath,
         ];
+    }
+
+    /**
+     * The cache key: the arguments the encode would run with, the FFmpeg binary's size and
+     * modification time, and the digest of each cell in order. Null when a cell cannot be read.
+     * Image layers keep a file's modification time but not its change time, so workers on
+     * different hosts that run one image share their keys.
+     *
+     * @param list<string> $cellPaths
+     */
+    private function key(DiscMenuPresentation $presentation, array $cellPaths, bool $transport): ?string
+    {
+        $binary = @stat($this->ffmpegPath);
+        $context = hash_init('sha256');
+        hash_update($context, json_encode([
+            $this->arguments($presentation, 'cells.ffconcat', 'presentation.mp4', $transport),
+            $binary === false ? null : [$binary['size'], $binary['mtime']],
+        ], JSON_THROW_ON_ERROR));
+        foreach ($cellPaths as $path) {
+            $digest = hash_file('sha256', $path, true);
+            if ($digest === false) {
+                return null;
+            }
+            hash_update($context, $digest);
+        }
+
+        return hash_final($context);
     }
 
     /** The square-pixel width that shows the coded height at the display aspect, rounded to even. */
