@@ -54,6 +54,14 @@ void restrict_tls(ssl::context &tls) {
                                 "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:"
                                 "ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305") != 1)
         throw std::invalid_argument("TLS cipher policy is unavailable.");
+    // OpenSSL 3.5.9's default group list with one change: X25519MLKEM768 has no "?", so a
+    // library without the hybrid group fails here instead of offering classical groups only.
+    // "/" separates tuples that a server tries in order, so the listener picks the hybrid when
+    // a client offers it without a key share; "*" marks the groups a client sends a share for.
+    if (SSL_CTX_set1_groups_list(tls.native_handle(),
+                                 "*X25519MLKEM768/?*X25519:?secp256r1/"
+                                 "?X448:?secp384r1:?secp521r1/?ffdhe2048:?ffdhe3072") != 1)
+        throw std::invalid_argument("TLS group policy is unavailable.");
 }
 namespace {
 std::string authorization(const DatabaseConfig &config) {

@@ -7,6 +7,9 @@ namespace Baander\DevRegistry\Tests;
 use Baander\DevRegistry\QualificationRunner;
 use Baander\Images\Inventory\Collector;
 use Baander\Process\Execution\CommandFailure;
+use Baander\Process\Execution\CompletionPolicy;
+use Baander\Process\Execution\EngineExecutor;
+use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessRunner;
 use Baander\Process\Execution\ProcessSpec;
 use Baander\Process\Execution\SignalScope;
@@ -216,6 +219,56 @@ PHP],
         [$status, $stdout, $stderr] = $this->recipe();
         self::assertSame(0, $status, $stdout . $stderr);
         self::assertStringContainsString('run_cluster_contract.php --nodes 3', (string) file_get_contents($this->root . '/calls'));
+    }
+
+    public function testPinnedOpensslToolReachesOnlyTheKeyExchangeContracts(): void
+    {
+        [$status, $stdout, $stderr] = $this->recipe();
+        self::assertSame(0, $status, $stdout . $stderr);
+        $calls = file($this->root . '/calls', FILE_IGNORE_NEW_LINES) ?: [];
+        $download = (string) array_find($calls, static fn(string $line): bool => str_starts_with($line, 'curl '));
+        $tool = dirname(explode(' -o ', $download, 2)[1]) . '/openssl/bin/openssl';
+        $contract = static fn(string $name): string => (string) array_find(
+            $calls,
+            static fn(string $line): bool => str_starts_with($line, $name . '.php '),
+        );
+        foreach (['run_transport_contract', 'run_http_contract', 'run_cluster_contract'] as $name) {
+            self::assertStringEndsWith(' --openssl ' . $tool, $contract($name));
+        }
+        // The restore contract rejects an option it does not know.
+        self::assertStringContainsString('--rqlited', $contract('run_restore_contract'));
+        self::assertStringNotContainsString('--openssl', $contract('run_restore_contract'));
+    }
+
+    /** @return iterable<string,array{list<string>}> */
+    public static function keyExchangeContracts(): iterable
+    {
+        yield 'database client' => [['run_transport_contract.php', '--fixture', '/unused']];
+        yield 'listener' => [['run_http_contract.php', '--server', '/unused', '--rqlited', '/unused']];
+        yield 'voters' => [['run_cluster_contract.php', '--rqlited', '/unused', '--server', '/unused', '--nodes', '3']];
+    }
+
+    /** @param list<string> $command */
+    #[DataProvider('keyExchangeContracts')]
+    public function testKeyExchangeContractFailsWithoutThePinnedOpensslTool(array $command): void
+    {
+        $environment = array_replace(getenv(), ['XDEBUG_MODE' => 'off']);
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, $environment));
+        try {
+            $result = $executor->run(
+                new ProcessSpec(
+                    [PHP_BINARY, dirname(__DIR__, 3) . '/relay/tests/' . $command[0], ...array_slice($command, 1)],
+                    environment: $environment,
+                    timeout: 30,
+                ),
+                new CompletionPolicy(null),
+            );
+        } finally {
+            $executor->close();
+        }
+        self::assertSame(1, $result->exitCode, $result->stdout . $result->stderr);
+        self::assertStringContainsString('--openssl is required', $result->stderr);
+        self::assertStringNotContainsString('PASS', $result->stdout);
     }
 
     public function testScenarioDiagnosticsExcludeSecretsAndDatabaseMaterial(): void

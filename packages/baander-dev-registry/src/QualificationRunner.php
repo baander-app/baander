@@ -213,6 +213,9 @@ final class QualificationRunner
         $this->command(['ctest', '--test-dir', $build, '--output-on-failure', '--no-tests=error'], environment: $environment);
         $rqlited = $this->work . '/rqlite/rqlited';
         $server = $build . '/baander-registry';
+        // The command-line tool of the OpenSSL built above. The contracts that assert a
+        // negotiated key-exchange group refuse to run without it.
+        $tool = ['--openssl', $this->work . '/openssl/bin/openssl'];
         $this->contract('test_cluster_cleanup');
         $this->contract('test_storage_cleanup');
         $this->contract(
@@ -220,8 +223,8 @@ final class QualificationRunner
             ['--rqlited', $rqlited, '--fixture', $build . '/registry_contract_fixture'],
             $environment,
         );
-        $this->contract('run_transport_contract', ['--fixture', $build . '/registry_transport_fixture'], $environment);
-        $this->contract('run_http_contract', ['--rqlited', $rqlited, '--server', $server], $environment);
+        $this->contract('run_transport_contract', ['--fixture', $build . '/registry_transport_fixture', ...$tool], $environment);
+        $this->contract('run_http_contract', ['--rqlited', $rqlited, '--server', $server, ...$tool], $environment);
         foreach (['run_cluster_contract' => 'cluster', 'run_restore_contract' => 'restore'] as $script => $directory) {
             $this->contract(
                 $script,
@@ -233,6 +236,7 @@ final class QualificationRunner
                     $rqlited,
                     '--server',
                     $server,
+                    ...($script === 'run_cluster_contract' ? $tool : []),
                 ],
                 $environment,
             );

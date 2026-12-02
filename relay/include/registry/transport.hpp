@@ -35,6 +35,9 @@ Json parse_json_body(const std::string &body, std::size_t maximum_bytes, unsigne
 // The listener and the database client negotiate TLS 1.2 or 1.3 only. TLS 1.2 is limited to
 // ECDHE key exchange with AEAD ciphers, so neither side accepts static-RSA key exchange, which
 // has no forward secrecy, or CBC; every TLS 1.3 suite OpenSSL enables by default is AEAD.
+// Both offer the hybrid group X25519MLKEM768 first, in a tuple of its own, then the classical
+// groups OpenSSL offers by default. Throws when the library lacks the cipher list or the
+// hybrid group.
 void restrict_tls(boost::asio::ssl::context &tls);
 // Confined to one io_context event-loop thread; construction/destruction and all calls
 // must be serialized. The pool must outlive every request coroutine. A future multi-thread

@@ -28,6 +28,7 @@ final class HttpContract
     private int $port;
     private int $databasePort;
     private string $server;
+    private TlsTool $tool;
     private string $statePath;
     /**
      * @var list<Process>
@@ -40,9 +41,10 @@ final class HttpContract
 
     public static function main(): void
     {
-        $options = getopt('', ['server:', 'rqlited:']);
+        $options = getopt('', ['server:', 'rqlited:', 'openssl:']);
         Runtime::requireThat(isset($options['server'], $options['rqlited']), 'Required: --server and --rqlited');
         $suite = new self();
+        $suite->tool = TlsTool::required($options['openssl'] ?? null);
         $suite->directory = Runtime::temporaryDirectory('baander-registry-http-');
         try {
             $suite->execute($options['server'], $options['rqlited']);
@@ -581,6 +583,7 @@ final class HttpContract
         $this->malformed($encoded, $owned, $snapshot, $hostile);
         $this->readBounds($hostile);
         $this->cipherPolicy();
+        $this->groupPolicy();
         $this->concurrencyAndLimits($registration, $owned);
         $this->databaseAndLifecycle($registration, $owned, $encoded, $api, $db);
         $this->noSecrets(file_get_contents($d . '/api.log'));
@@ -796,6 +799,46 @@ final class HttpContract
         }
         self::check($refused, 'Listener accepted static-RSA key exchange.');
         self::check($this->request('GET', '/health')[0] === 200, 'Refused handshake broke liveness.');
+    }
+
+    /**
+     * The listener chooses the hybrid group whenever a client offers it, also when the client
+     * lists a classical group first. A client that offers one classical group still connects
+     * with it, under TLS 1.3 and, for the elliptic curves, under TLS 1.2.
+     */
+    private function groupPolicy(): void
+    {
+        $negotiate = fn(string $groups, string $protocol = '-tls1_3'): ?string => $this->tool->negotiate(
+            $this->port,
+            'api.registry.baander.app',
+            $this->directory . '/client-ca.crt',
+            $groups,
+            [$protocol],
+        );
+        $curves = [
+            'X25519' => 'X25519, 253 bits',
+            'secp256r1' => 'ECDH, prime256v1, 256 bits',
+            'X448' => 'X448, 448 bits',
+            'secp384r1' => 'ECDH, secp384r1, 384 bits',
+            'secp521r1' => 'ECDH, secp521r1, 521 bits',
+        ];
+        foreach ([...$curves, 'ffdhe2048' => 'DH, 2048 bits', 'ffdhe3072' => 'DH, 3072 bits'] as $group => $key) {
+            self::check($negotiate($group) === $key, 'Listener refused a TLS 1.3 client that offers only ' . $group . '.');
+        }
+        foreach ($curves as $group => $key) {
+            self::check($negotiate($group, '-tls1_2') === $key, 'Listener refused a TLS 1.2 client that offers only ' . $group . '.');
+        }
+        self::check(
+            $negotiate(TlsTool::HYBRID) === TlsTool::HYBRID,
+            'Listener did not negotiate the hybrid group with a client that offers it.',
+        );
+        self::check(
+            $negotiate('X25519:' . TlsTool::HYBRID) === TlsTool::HYBRID,
+            'Listener did not choose the hybrid group for a client that lists X25519 first.',
+        );
+        self::check($this->request('GET', '/health')[0] === 200, 'Key-exchange probes broke liveness.');
+        echo "PASS: listener chooses the hybrid group when a client offers it, also behind X25519, "
+            . "and connects with each classical group alone under TLS 1.3 and each curve under TLS 1.2\n";
     }
 
     private function readBounds(string $hostile): void

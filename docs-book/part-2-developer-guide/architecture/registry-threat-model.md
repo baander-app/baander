@@ -280,6 +280,20 @@ until a dedicated probe is run. The inventory lists the suites and the source of
 key-exchange groups under
 [Registry API and database TLS](cryptographic-inventory.md#registry-api-and-database-tls).
 
+Both contexts set one key-exchange group list: the OpenSSL 3.5.9 default with the
+hybrid group `X25519MLKEM768` made mandatory, first and in a tuple of its own. The
+listener chooses the hybrid group whenever a client offers it, and the database client
+offers it first with a key share. The list is a preference: a peer that lacks the
+hybrid group negotiates `X25519` or another classical group from the default list. The
+HTTP contract asserts the negotiated group with the pinned OpenSSL tool as client: the
+hybrid group when offered, also behind `X25519`, each classical group alone under
+TLS 1.3 and each curve under TLS 1.2. The transport contract runs the tool as the
+database peer and asserts the hybrid group with a peer that offers it, `X25519` with a
+peer that lacks it, and a completed request with a TLS 1.2 ECDHE peer. The cluster
+contract asserts `X25519MLKEM768` on a voter's HTTP and Raft listeners with the tool as
+client. That voter is the rqlite 10.5.1 release binary; the voter image is not probed
+by a test.
+
 Lookup and readiness request `level=linearizable`. Registration uses a transaction
 on the unified endpoint with the same consistency level; it does not queue writes
 or fall back to stale reads. Invalid results, lost quorum and uncertain upstream

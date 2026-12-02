@@ -55,6 +55,15 @@ final class Process
         if ($this->inputClosed) {
             return;
         }
+        $this->send($input);
+        fclose($this->pipes[0]);
+        unset($this->pipes[0]);
+        $this->inputClosed = true;
+    }
+    /** Writes to the child's standard input and leaves it open, for a child that keeps reading. */
+    public function send(string $input): void
+    {
+        Runtime::requireThat(!$this->inputClosed, 'Child input is already closed.');
         $offset = 0;
         $until = Runtime::now() + 10;
         while ($offset < strlen($input)) {
@@ -69,9 +78,6 @@ final class Process
                 usleep(1000);
             }
         }
-        fclose($this->pipes[0]);
-        unset($this->pipes[0]);
-        $this->inputClosed = true;
     }
     private function pump(): void
     {

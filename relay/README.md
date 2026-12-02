@@ -186,12 +186,22 @@ chunk-size line that never ends.
 The API test uses native rqlite with authentication and mTLS, and verifies the
 public contract, concurrent claims, readiness, limits, outage and shutdown.
 
+The transport, API and cluster tests assert which key-exchange group a handshake
+negotiated. PHP's TLS streams do not report the group, so these tests run the
+`openssl` command-line tool from the OpenSSL 3.5.9 build as the client or as the
+peer. `--openssl` names that tool, and the CI entrypoint passes the one it compiled.
+A test started without `--openssl` fails before it starts anything; the group
+checks are never skipped. The system `openssl` still issues the disposable
+certificates.
+
 ```sh
 php relay/tests/run_transport_contract.php \
-  --fixture /tmp/baander-registry-build/registry_transport_fixture
+  --fixture /tmp/baander-registry-build/registry_transport_fixture \
+  --openssl /path/to/openssl-3.5.9/bin/openssl
 php relay/tests/run_http_contract.php \
   --rqlited /path/to/verified/rqlited \
-  --server /tmp/baander-registry-build/baander-registry
+  --server /tmp/baander-registry-build/baander-registry \
+  --openssl /path/to/openssl-3.5.9/bin/openssl
 ```
 
 These checks establish local behavior and TLS interoperability. They do not
@@ -209,11 +219,18 @@ closes stalled links before unblocking, so buffered RPCs are not replayed.
 ```sh
 php relay/tests/run_cluster_contract.php \
   --nodes 3 --rqlited /path/to/verified/rqlited \
-  --server /tmp/baander-registry-build/baander-registry
+  --server /tmp/baander-registry-build/baander-registry \
+  --openssl /path/to/openssl-3.5.9/bin/openssl
 php relay/tests/run_cluster_contract.php \
   --nodes 5 --rqlited /path/to/verified/rqlited \
-  --server /tmp/baander-registry-build/baander-registry
+  --server /tmp/baander-registry-build/baander-registry \
+  --openssl /path/to/openssl-3.5.9/bin/openssl
 ```
+
+Before the first partition, the tests connect that tool to one voter's HTTP
+listener and to its Raft listener. Each must negotiate `X25519MLKEM768` with a
+client that offers it. A client that offers only `X25519` is the control and
+negotiates `X25519`.
 
 The tests check minority 503 responses, majority progress, leader recovery within
 30 seconds, retained acknowledged metadata/revisions, rejoin, abrupt voter crashes
@@ -482,6 +499,25 @@ exchange with AES-GCM or ChaCha20-Poly1305, so neither the listener nor the data
 client negotiates static-RSA key exchange or CBC; rqlite's Go TLS server offers
 these suites. The HTTP and transport contracts refuse a TLS 1.2 peer that offers
 only static-RSA suites after a positive control connects.
+
+Both contexts set the same key-exchange group list. It is the OpenSSL 3.5.9
+default with one change: the hybrid post-quantum group `X25519MLKEM768`, which
+leads the list in a tuple of its own, is required, so the API refuses to start when
+its OpenSSL lacks that group. The classical groups follow in the default order and
+stay optional, as in the default: `X25519`, `secp256r1`, `X448`, `secp384r1`,
+`secp521r1`, `ffdhe2048` and `ffdhe3072`. A server tries the tuples in order, so
+the listener chooses the hybrid group whenever a client offers it, even when the
+client lists a classical group first and sends no key share for the hybrid one.
+The database client offers the hybrid group first and sends key shares for it and
+for `X25519`. This is a preference, not a requirement: a peer without the hybrid
+group negotiates one of the classical groups, and TLS 1.2 keeps its ECDHE curves.
+
+The HTTP contract connects the pinned `openssl` tool with the hybrid group, with
+`X25519` listed before it, and with each classical group alone. The transport
+contract runs the tool as the database peer: one that offers the hybrid group, one
+that lacks it and one that speaks only TLS 1.2. The pinned rqlite 10.5.1 voters
+choose `X25519MLKEM768` on their HTTP and Raft listeners, which the cluster
+contract asserts.
 
 The API writes one line to standard error for each state change and nothing per
 request: `Registry API listening on ADDRESS:PORT.` at startup,

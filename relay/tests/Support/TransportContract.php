@@ -10,8 +10,9 @@ final class TransportContract
 {
     public static function main(): void
     {
-        $options = getopt('', ['fixture:']);
+        $options = getopt('', ['fixture:', 'openssl:']);
         Runtime::requireThat(isset($options['fixture']), '--fixture is required');
+        $tool = TlsTool::required($options['openssl'] ?? null);
         $directory = Runtime::temporaryDirectory('baander-registry-tls-');
         $processes = [];
         $stops = [];
@@ -249,10 +250,61 @@ final class TransportContract
                 fclose($control);
             }
             $rejected('Static-RSA key exchange', ['url' => 'https://rqlite.baander.app:' . $staticRsaPort]);
+            // Returns the group the database client negotiated with a peer limited to $groups,
+            // after each control client got its expected answer from that peer.
+            $negotiated = static function (string $name, string $groups, array $controls, array $peerOptions = []) use ($tool, $directory, $serverKey, $serverCertificate, &$config, $run): ?string {
+                $port = Runtime::port();
+                $log = $directory . '/' . $name . '-peer.log';
+                $peer = $tool->peer($port, $serverCertificate, $serverKey, $groups, count($controls) + 1, $log, $peerOptions);
+                $previous = $config;
+                try {
+                    // The first control connects, which also shows the peer is listening.
+                    $until = microtime(true) + 5;
+                    foreach ($controls as [$offered, $clientOptions, $expected]) {
+                        while ($tool->negotiate($port, 'rqlite.baander.app', $directory . '/ca.crt', $offered, $clientOptions) !== $expected) {
+                            Runtime::requireThat($peer->poll() === null && microtime(true) < $until, 'TLS peer ' . $name . ' failed its control with ' . $offered);
+                            usleep(20000);
+                        }
+                    }
+                    $body = '{"results":[{"values":[[1]]}]}';
+                    $peer->send('HTTP/1.1 200 OK' . "\r\nContent-Length: " . strlen($body) . "\r\n\r\n" . $body);
+                    $config['url'] = 'https://rqlite.baander.app:' . $port;
+                    $run(['200']);
+                    Runtime::requireThat($peer->wait(5) === 0, 'TLS peer ' . $name . ' did not finish after the database client.');
+                    return TlsTool::peerGroup($log);
+                } finally {
+                    $config = $previous;
+                    $peer->close(false);
+                }
+            };
+            // This peer lists X25519 first in one tuple and follows the client's order, so the
+            // hybrid group is negotiated only with a client that offers it first.
+            Runtime::requireThat(
+                $negotiated('hybrid', 'X25519:' . TlsTool::HYBRID, [
+                    [TlsTool::HYBRID, ['-tls1_3'], TlsTool::HYBRID],
+                    ['X25519:' . TlsTool::HYBRID, ['-tls1_3'], 'X25519, 253 bits'],
+                ]) === TlsTool::HYBRID,
+                'Database client did not negotiate the hybrid group with a peer that offers it.',
+            );
+            Runtime::requireThat(
+                $negotiated('classical', 'X25519', [
+                    ['X25519', ['-tls1_3'], 'X25519, 253 bits'],
+                    [TlsTool::HYBRID, ['-tls1_3'], null],
+                ]) === 'ecdh_x25519',
+                'Database client did not fall back to X25519 with a peer that lacks the hybrid group.',
+            );
+            Runtime::requireThat(
+                $negotiated('tls12', 'X25519', [
+                    ['X25519', ['-tls1_2'], 'X25519, 253 bits'],
+                    ['X25519', ['-tls1_3'], null],
+                ], ['-tls1_2']) === 'ecdh_x25519',
+                'Database client refused a TLS 1.2 peer with an ECDHE suite.',
+            );
             echo "PASS: native TLS authentication/SNI, saturation/deadline, same-pool reconnect/keepalive, "
                 . "observed-error rotation without replay, redirect, malformed response, bounded response reads, "
                 . "hostname verification, "
                 . "untrusted server/client chains, expired server certificate, TLS 1.1 and static-RSA rejection with positive controls, "
+                . "hybrid key exchange with a peer that offers it, X25519 with a peer that lacks it, a TLS 1.2 ECDHE peer, "
                 . "credential redaction and healthy recovery.\n";
         } finally {
             foreach ($stops as $stop) {

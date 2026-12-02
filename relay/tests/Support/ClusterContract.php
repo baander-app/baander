@@ -177,6 +177,44 @@ final class ClusterContract
         );
         echo "PASS: Raft listener accepts a node certificate and refuses a client certificate\n";
     }
+    /**
+     * A voter's HTTP listener and its Raft listener choose the hybrid group with a client that
+     * offers it. X25519 alone is the control: the same client reaches both listeners, and its
+     * answer differs from the hybrid one.
+     */
+    public static function verifyKeyExchange(Cluster $cluster, int $voter, TlsTool $tool): void
+    {
+        $listeners = [
+            'HTTP' => [
+                $cluster->httpPorts[$voter],
+                "node-{$voter}.rqlite.baander.app",
+                ['-cert', $cluster->clientCert, '-key', $cluster->clientKey],
+            ],
+            'Raft' => [
+                $cluster->network->realPorts[$voter],
+                'raft.registry.baander.app',
+                ['-cert', "{$cluster->directory}/node-{$voter}.crt", '-key', "{$cluster->directory}/node-{$voter}.key"],
+            ],
+        ];
+        foreach ($listeners as $label => [$port, $name, $identity]) {
+            $negotiate = static fn(string $groups): ?string => $tool->negotiate(
+                $port,
+                $name,
+                "{$cluster->directory}/node-ca.crt",
+                $groups,
+                ['-tls1_3', ...$identity],
+            );
+            Runtime::requireThat(
+                $negotiate('X25519') === 'X25519, 253 bits',
+                "Voter {$label} listener refused a client that offers only X25519.",
+            );
+            Runtime::requireThat(
+                $negotiate(TlsTool::HYBRID . ':X25519') === TlsTool::HYBRID,
+                "Voter {$label} listener did not negotiate the hybrid group with a client that offers it.",
+            );
+        }
+        echo "PASS: voter HTTP and Raft listeners negotiate X25519MLKEM768 with a client that offers it\n";
+    }
     public static function waitLookup(Api $api, string $identifier): void
     {
         $until = Runtime::now() + 30;
@@ -277,7 +315,7 @@ final class ClusterContract
             'Invalid public unavailable response: ' . json_encode([$status, $body, $headers]),
         );
     }
-    public static function run(string $rqlited, string $server, int $nodes, ?string $diagnostics = null): void
+    public static function run(string $rqlited, string $server, int $nodes, TlsTool $tool, ?string $diagnostics = null): void
     {
         Runtime::requireThat(in_array($nodes, [3, 5], true), 'Node count must be 3 or 5.');
         $directory = Runtime::temporaryDirectory("baander-registry-{$nodes}-voters-");
@@ -289,6 +327,7 @@ final class ClusterContract
             $cluster = new Cluster($directory, $rqlited, $nodes);
             $initial = $cluster->start();
             self::verifyPeerTrust($cluster, $initial);
+            self::verifyKeyExchange($cluster, $initial, $tool);
             $minority = [$initial];
             if ($nodes === 5) {
                 $minority[] = (array_diff(range(0, $nodes - 1), [$initial]) |> array_values(...))[0];
