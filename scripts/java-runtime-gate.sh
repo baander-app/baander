@@ -58,7 +58,8 @@ check_link() {
   if grep -q 'Unknown module' <<<"$resolution"; then
     fail "the JVM does not know a module libbluray names: $(grep 'Unknown module' <<<"$resolution" | tr '\n' ' ')"
   fi
-  resolved=$(grep -oE 'jrt:/[a-z.]+' <<<"$resolution" | sed 's|jrt:/||' | sort -u)
+  # No match is a result here, not an error: the loop below names each module.
+  resolved=$(grep -oE 'jrt:/[a-z.]+' <<<"$resolution" | sed 's|jrt:/||' | sort -u || true)
   while read -r module; do
     grep -qx "$module" <<<"$resolved" || fail "the JVM did not resolve $module with libbluray's module options"
   done <<<"$referenced"

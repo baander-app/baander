@@ -208,7 +208,6 @@ final class DiscMenuSessionRun
         }
         switch ($message->type) {
             case 'ready':
-                // The reader does not check this field, so only a literal true counts.
                 $this->bdj = ($message->fields['bdj'] ?? null) === true;
                 break;
             case 'cell':

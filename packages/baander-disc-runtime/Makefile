@@ -14,6 +14,11 @@ MENU_HEADERS = src/confinement.h src/overlay.h src/spu.h src/protocol.h src/menu
 BLURAY_TITLE_SECONDS ?= 60
 # The synthetic menu loops run 10.01 s and their titles 12.01 s.
 FIXTURE_TITLE_SECONDS = 11
+# The compiled-in Java home is the worker image's. BLURAY_JAVA_HOME names
+# another runtime linked the same way, for a BD-J check outside that image.
+ifdef BLURAY_JAVA_HOME
+MENU_CPPFLAGS += -DBAANDER_BLURAY_JAVA_HOME='"$(BLURAY_JAVA_HOME)"'
+endif
 
 ifndef OUTPUT
 $(error Set OUTPUT to a binary path in caller-owned scratch)

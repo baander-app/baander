@@ -74,7 +74,6 @@ constexpr std::uint64_t TitleTicks = 90000ULL * BAANDER_BLURAY_TITLE_SECONDS;
 #elif defined(__aarch64__)
 #define BAANDER_MULTIARCH "aarch64-linux-gnu"
 #endif
-/* The worker image's linked Java runtime, which holds its own configuration. */
 #ifndef BAANDER_BLURAY_JAVA_HOME
 #define BAANDER_BLURAY_JAVA_HOME "/opt/baander/java"
 #endif

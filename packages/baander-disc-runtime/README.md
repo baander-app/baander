@@ -299,7 +299,10 @@ read the runtime's file-size limit from `/proc`. The HDMV drive also checks that
 navigation runs on one thread, because the narrowing layer covers only the thread
 that applies it; the BD-J drive checks that the JVM reports the heap cap. That
 check needs Python 3 and the Java runtime at `/opt/baander/java`, which only the
-worker image holds. When FFmpeg is installed, it also
+worker image holds. Outside that image, set `BLURAY_JAVA_HOME` to a runtime
+linked the way the image's `builder-java-runtime` stage links it; a Debian JRE
+keeps its configuration under `/etc`, which confinement no longer grants. When
+FFmpeg is installed, it also
 decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
 [Fixture check](tests/bluray_fixture_check.py) ·
 [Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)
