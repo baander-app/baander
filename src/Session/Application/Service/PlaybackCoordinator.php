@@ -73,7 +73,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             }
             $before = serialize($session->getState());
             $transfer = $this->openTransfer($session);
-            if ($transfer !== null && new DateTimeImmutable($transfer['expires_at']) <= new DateTimeImmutable()) {
+            if ($transfer !== null && $this->cannotFinish($transfer)) {
                 $this->expireTransfer($session, $transfer);
                 $transfer = $this->openTransfer($session);
             }
@@ -752,6 +752,19 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     private function openTransfer(ListeningSession $session): ?array
     {
         return $this->store->currentTransfer($session->getId()->toString());
+    }
+
+    /**
+     * Whether the transfer's step ran out of time, or the transfer is still preparing and its target's
+     * registration has ended. A preparation may run far longer than any other step, and a target that
+     * has gone will never answer it.
+     *
+     * @param array<string,mixed> $transfer
+     */
+    private function cannotFinish(array $transfer): bool
+    {
+        return new DateTimeImmutable($transfer['expires_at']) <= new DateTimeImmutable()
+            || ($transfer['state'] === 'preparing' && !$transfer['target_available']);
     }
 
     /**

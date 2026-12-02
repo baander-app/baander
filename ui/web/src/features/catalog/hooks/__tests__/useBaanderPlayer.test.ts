@@ -526,6 +526,35 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(video.isConnected).toBe(false)
   })
 
+  it('retires the transcode session of a released preparation that the playback session never handed to it', async () => {
+    const { execution, video, state } = await mount({ canControlPresentation: () => false })
+    state.time = 7
+
+    await act(async () => {
+      expect(await execution.release(signal()))
+        .toMatchObject({ observedState: 'stopped', position: 7 })
+    })
+
+    expect(AXIOS_INSTANCE.delete).toHaveBeenCalledExactlyOnceWith(
+      '/api/transcode/sessions/session-1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    )
+    expect(video.isConnected).toBe(false)
+  })
+
+  it('keeps a released preparation mounted until its transcode session is retired', async () => {
+    const { execution, video } = await mount({ canControlPresentation: () => false })
+    vi.mocked(AXIOS_INSTANCE.delete).mockRejectedValueOnce(
+      new Error('Cancellation is unavailable.')
+    )
+
+    await act(async () => {
+      await expect(execution.release(signal())).rejects.toThrow('Cancellation is unavailable.')
+    })
+
+    expect(video.isConnected).toBe(true)
+  })
+
   it.each(['copy negotiation', 'encoded signing'] as const)(
     'retires initial %s that resolves during explicit stop without attaching it',
     async (startup) => {

@@ -15,11 +15,19 @@ export function useVideoDetailPlayback() {
   const [active, setActive] = useState<DetailPlaybackOptions | null>(null)
   const sequence = useRef(0)
   const pendingLoads = useRef(0)
+  // Leaving the title gives up each Play that has not started yet, so it never starts unseen.
+  const abandon = useRef(new Set<AbortController>())
   const { snapshot } = usePlaybackSession()
   const error = useVideoPresentationError(snapshot)
 
   useEffect(() => () => {
     ++sequence.current
+  }, [])
+  useEffect(() => {
+    const loads = abandon.current
+    return () => {
+      for (const load of loads) load.abort()
+    }
   }, [])
 
   function play(options: DetailPlaybackOptions) {
@@ -37,7 +45,9 @@ export function useVideoDetailPlayback() {
     }
 
     ++pendingLoads.current
-    requestVideoPlayback({ titleKind, titleId, videoId, startSeconds })
+    const load = new AbortController()
+    abandon.current.add(load)
+    requestVideoPlayback({ titleKind, titleId, videoId, startSeconds }, { abandon: load.signal })
       .then(() => {
         if (current === sequence.current) setActive(opened)
       })
@@ -46,6 +56,7 @@ export function useVideoDetailPlayback() {
       })
       .finally(() => {
         --pendingLoads.current
+        abandon.current.delete(load)
       })
   }
 

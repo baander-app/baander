@@ -47,6 +47,12 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'advance', 'subtitle'";
     /** Seconds a command or a transfer step waits for its answer. */
     private const int COMMAND_LIFETIME = 20;
+    /**
+     * Seconds a transfer target has to answer its prepare. A video target answers once its stream is
+     * ready, which can take longer than the command lifetime. A target whose registration ends fails
+     * the transfer sooner.
+     */
+    private const int PREPARATION_LIFETIME = 120;
     /** Seconds a registration holds after the runner last reported. */
     private const int PRESENCE_LIFETIME = 30;
 
@@ -390,10 +396,12 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     public function currentTransfer(string $sessionId): ?array
     {
         $row = $this->rows(
-            'SELECT t FROM ' . PlaybackTransferEntity::class . " t WHERE t.sessionId = :id AND t.state NOT IN ('committed', 'failed')",
+            'SELECT t, ' . self::AVAILABLE . ' AS target_available FROM ' . PlaybackTransferEntity::class . ' t'
+            . ' LEFT JOIN ' . PlaybackDestinationIncarnationEntity::class . ' i WITH i.id = t.targetIncarnationId'
+            . " WHERE t.sessionId = :id AND t.state NOT IN ('committed', 'failed')",
             ['id' => $sessionId],
         )[0] ?? null;
-        return $row === null ? null : self::columns($row);
+        return $row === null ? null : self::columns($row[0]) + ['target_available' => (bool) $row['target_available']];
     }
 
     /**
@@ -404,7 +412,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     {
         $progressed = $this->change(
             'UPDATE ' . PlaybackTransferEntity::class . ' t SET t.state = :state, t.position = :position, t.revision = :revision,'
-            . ' t.expiresAt = ' . self::expiresAfter(self::COMMAND_LIFETIME) . ' WHERE t.id = :id',
+            . ' t.expiresAt = ' . self::expiresAfter(self::transferLifetime($transfer['state'])) . ' WHERE t.id = :id',
             ['id' => $transfer['id'], 'state' => $transfer['state'], 'position' => $transfer['position'], 'revision' => $transfer['revision']],
         );
         if ($progressed > 0) {
@@ -425,7 +433,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             $transfer['desired_state'],
             (float) $transfer['position'],
             (int) $transfer['revision'],
-            $now->modify('+' . self::COMMAND_LIFETIME . ' seconds'),
+            $now->modify('+' . self::transferLifetime($transfer['state']) . ' seconds'),
             $now,
         ));
     }
@@ -470,7 +478,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             $command['payload'],
             $addressed ? null : 'retained',
             $addressed ? null : $now,
-            $now->modify('+' . self::COMMAND_LIFETIME . ' seconds'),
+            $now->modify('+' . ($command['type'] === 'prepare' ? self::PREPARATION_LIFETIME : self::COMMAND_LIFETIME) . ' seconds'),
             $now,
         ));
     }
@@ -741,6 +749,12 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     private static function expiresAfter(int $seconds): string
     {
         return "DATE_ADD(CURRENT_TIMESTAMP(), {$seconds}, 'second')";
+    }
+
+    /** Seconds a transfer in the given state waits for the answer to the command that state issues. */
+    private static function transferLifetime(string $state): int
+    {
+        return $state === 'preparing' ? self::PREPARATION_LIFETIME : self::COMMAND_LIFETIME;
     }
 
     /** The instant the current transaction began, which is what CURRENT_TIMESTAMP stamps in every statement of it. */

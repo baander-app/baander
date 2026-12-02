@@ -163,7 +163,7 @@ final class PlaybackOverrideTest extends TestCase
     {
         yield 'the runner is still registered' => ['The destination is still connected. Stop playback there.', null, ['available' => true]];
         yield 'the target of an uncertain transfer is still registered' => ['The destination is still connected. Stop playback there.', 'uncertain', ['available' => true]];
-        yield 'a transfer is preparing' => ['Playback controls wait for transfer reconciliation.', 'preparing', ['available' => false]];
+        yield 'a transfer is preparing' => ['Playback controls wait for transfer reconciliation.', 'preparing', ['available' => true]];
         yield 'a transfer is quiescing' => ['Playback controls wait for transfer reconciliation.', 'quiescing', ['available' => false]];
         yield 'a transfer is starting' => ['Playback controls wait for transfer reconciliation.', 'starting', ['available' => false]];
         yield 'the destination is of another kind' => ['No playback is waiting to be overridden.', null, ['available' => false, 'kind' => 'cast']];
@@ -177,7 +177,8 @@ final class PlaybackOverrideTest extends TestCase
         $revision = $session->revision();
         $target = new Uuid();
         $transfer = $transferState === null ? null : ['id' => new Uuid()->toString(), 'state' => $transferState, 'source_incarnation_id' => $this->runner->toString(),
-            'target_incarnation_id' => $target->toString(), 'expires_at' => new DateTimeImmutable('+20 seconds')->format(DATE_ATOM)];
+            'target_incarnation_id' => $target->toString(), 'target_available' => $destination['available'],
+            'expires_at' => new DateTimeImmutable('+20 seconds')->format(DATE_ATOM)];
         $store = $this->store($session, $transfer, [($transfer === null ? $this->runner : $target)->toString() => $destination]);
         $this->expectNoChange($store);
 

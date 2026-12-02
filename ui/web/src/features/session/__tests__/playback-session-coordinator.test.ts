@@ -7,7 +7,7 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { PlaybackLocalRecovery } from '../services/playback-local-recovery'
 import { playbackClock } from '../services/playback-clock'
 import type { PlaybackRecoveryRecord } from '../services/playback-recovery-store'
-import { registerPlaybackAdapter, requestPlayback, type PlaybackObservation } from '../services/playback-execution'
+import { PlaybackPreparationAbandoned, registerPlaybackAdapter, requestPlayback, type PlaybackObservation } from '../services/playback-execution'
 import { PlaybackSessionCoordinator, getPlaybackClientRequestId, overridePlayback, registerPlaybackCoordinator, transferPlayback, PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '../services/playback-session-coordinator'
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { post: vi.fn(), get: vi.fn() } }))
@@ -841,6 +841,62 @@ describe('browser playback coordination', () => {
     expect(quiesce).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
     expect(execute.mock.calls.filter(([issued]) => issued.type === 'stop')).toHaveLength(outcome === 'failed' ? 1 : 0)
     expect(vi.mocked(AXIOS_INSTANCE.post).mock.calls.filter(([path]) => path === '/api/session/ack')).toHaveLength(1)
+  })
+
+  it.each(['while it prepares', 'before its prepare arrives'] as const)('refuses its own preparation when the listener abandons the Play %s, without reporting a failure', async moment => {
+    const prepare = vi.fn((_payload: unknown, signal: AbortSignal) => new Promise<void>((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    }))
+    cleanup.push(registerPlaybackAdapter({ kind: 'video', supportsVolume: true, prepare,
+      execute: vi.fn(async () => ({ observedState: 'stopped' as const, position: 0 })),
+      quiesce: vi.fn(async () => ({ observedState: 'stopped' as const, position: 0 })),
+      observe: vi.fn(() => ({ observedState: 'stopped' as const, position: 0 })) }))
+    const h = harness()
+    cleanup.push(h.stop)
+    const media = { kind: 'video' as const, publicId: 'movie' }
+    const preparing = { attemptId: 'attempt', state: 'preparing' as const, sourceIncarnationId: null,
+      targetIncarnationId: endpoint.incarnationId, position: 0, desiredState: 'playing' as const }
+    const command = { id: 'prepare', attemptId: 'attempt', revision: 2, incarnationId: endpoint.incarnationId, epoch: 1,
+      type: 'prepare' as const, payload: { media, queue: [], currentTrackIndex: 0, position: 0, desiredState: 'playing' as const },
+      expiresAt: new Date(Date.now() + 120_000).toISOString() }
+    let state = snapshot({ endpoint })
+    let failed = false
+    vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, input) => {
+      const body = input as { requestId: string }
+      if (path === '/api/session/control') {
+        state = { ...snapshot({ endpoint, media, desiredState: 'playing' }), revision: 1 }
+        return { data: { data: { ...state, requestResult: { requestId: body.requestId, commandId: body.requestId, outcome: 'retained' } } } }
+      }
+      if (path === '/api/session/transfer') {
+        return { data: { data: { ...state, transferResult: { requestId: body.requestId, attemptId: 'attempt',
+          state: failed ? 'failed' : 'preparing', rejectionReason: null } } } }
+      }
+      if (path === '/api/session/ack') failed = true
+      return { data: { data: state } }
+    })
+    h.receive(state)
+    const abandon = new AbortController()
+    const requested = requestPlayback({ action: 'load', media, position: 0, desiredState: 'playing', abandon: abandon.signal })
+      .then(() => null, error => error as Error)
+    await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+    state = snapshot({ endpoint, revision: 2, media, desiredState: 'playing', transfer: preparing })
+    if (moment === 'while it prepares') {
+      h.receive({ ...state, commands: [command] })
+      await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce())
+      abandon.abort()
+    } else {
+      abandon.abort()
+      h.receive({ ...state, commands: [command] })
+    }
+
+    await vi.waitFor(() => expect(posts('/api/session/ack')).toHaveLength(1))
+    expect(posts('/api/session/ack')[0][1]).toMatchObject({ commandId: 'prepare', attemptId: 'attempt', outcome: 'rejected' })
+    expect(prepare).toHaveBeenCalledTimes(moment === 'while it prepares' ? 1 : 0)
+    state = snapshot({ endpoint, revision: 3, media, desiredState: 'playing' })
+    h.receive(state)
+
+    expect(await requested).toBeInstanceOf(PlaybackPreparationAbandoned)
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', null)
   })
 
   it('surfaces the server refusal reason when a transfer blocks a control', async () => {

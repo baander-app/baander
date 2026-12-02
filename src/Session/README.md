@@ -170,6 +170,14 @@ command ledger.
    a target stop. A transfer that runs out of time is uncertain only when its start
    was disclosed to the target. Otherwise it fails: a target that was never shown a
    start cannot be playing.
+   A target answers its prepare once its player is ready to play; for a video,
+   once its stream is ready, which can take longer than the 20-second command
+   lifetime. A prepare and a preparing transfer therefore wait 120 seconds, and
+   every later step waits the command lifetime. A preparing transfer fails at once
+   when its target's registration lapses or is retired, so a closed or crashed tab
+   does not hold the session for the whole 120 seconds. A tab whose listener leaves
+   the title page before playback starts refuses its own prepare, which fails the
+   transfer.
    A failed transfer sends its target nothing further. The browser lets go of a
    player it only prepared once the session names the page neither as the runner
    nor in a transfer, so the preparation does not keep its stream alive. In the

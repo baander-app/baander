@@ -230,6 +230,7 @@ describe('movie player launcher', () => {
       },
       position: 32,
       desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
     })
   })
 
@@ -256,6 +257,7 @@ describe('movie player launcher', () => {
       },
       position: 18,
       desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
     })
   })
 
@@ -273,6 +275,7 @@ describe('movie player launcher', () => {
       },
       position: 12,
       desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
     })
   })
 
@@ -300,6 +303,7 @@ describe('movie player launcher', () => {
       },
       position: 3,
       desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
     })
 
     await act(async () => completeExtra())
@@ -324,6 +328,7 @@ describe('movie player launcher', () => {
       },
       position: 3,
       desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
     })
   })
 
@@ -357,6 +362,7 @@ describe('movie player launcher', () => {
       },
       position: 3819.673333,
       desiredState: 'playing',
+      abandon: expect.any(AbortSignal),
     })
     expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
     expect(discMenu.sources).toEqual([null, 'first-video'])

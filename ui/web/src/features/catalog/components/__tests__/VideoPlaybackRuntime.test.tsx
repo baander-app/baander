@@ -61,6 +61,7 @@ const {
     prepare: vi.fn(),
     execute: vi.fn(),
     quiesce: vi.fn(),
+    release: vi.fn(),
     observe: vi.fn()
   }
 }))
@@ -160,6 +161,7 @@ describe('VideoPlaybackRuntime', () => {
       )
     execution.prepare.mockReset().mockResolvedValue(undefined)
     execution.quiesce.mockReset().mockResolvedValue(paused)
+    execution.release.mockReset().mockResolvedValue({ observedState: 'stopped', position: 0 })
     execution.observe.mockReset().mockReturnValue(paused)
     execution.execute
       .mockReset()
@@ -536,6 +538,23 @@ describe('VideoPlaybackRuntime', () => {
     })
     expect(useVideoPresentation.getState().videoId).toBe('video-2')
     expect(execution.execute.mock.calls.map(call => call[0])).toEqual(['stop', 'stop', 'play'])
+  })
+
+  it('releases a video it only prepared and closes the presentation without an owned stop', async () => {
+    await run('prepare', 10, 'paused')
+    expect(useVideoPresentation.getState().videoId).toBe('video-1')
+    execution.execute.mockClear()
+    execution.release.mockResolvedValueOnce({ observedState: 'stopped', position: 10 })
+
+    let observation: PlaybackObservation | undefined
+    await act(async () => {
+      observation = await adapters[0].release!(AbortSignal.timeout(2000))
+    })
+
+    expect(observation).toEqual({ observedState: 'stopped', position: 10 })
+    expect(execution.release).toHaveBeenCalledOnce()
+    expect(execution.execute).not.toHaveBeenCalled()
+    expect(useVideoPresentation.getState().videoId).toBe('')
   })
 
   it('quiesces the mounted video before it prepares the next command', async () => {

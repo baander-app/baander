@@ -18,6 +18,11 @@ export interface PlaybackExecutionAdapter {
   prepare(payload: PlaybackCommandResource['payload'], signal: AbortSignal): Promise<void>
   execute(command: PlaybackCommandResource, signal: AbortSignal): Promise<PlaybackObservation>
   quiesce(signal: AbortSignal): Promise<PlaybackObservation>
+  /**
+   * Lets go of media that was prepared and never started, and of what preparing it allocated on
+   * the server. Without it the runner stops the prepared media as it would stop played media.
+   */
+  release?(signal: AbortSignal): Promise<PlaybackObservation>
   observe(): PlaybackObservation
 }
 
@@ -29,6 +34,9 @@ export interface VideoIntroSeekTarget {
 }
 
 export class EpisodeAdvanceSuperseded extends Error {}
+
+/** The listener gave up a playback request before this tab started it, and its transfer failed. */
+export class PlaybackPreparationAbandoned extends Error {}
 
 interface EpisodeIntentSource {
   requestId: string
@@ -60,7 +68,11 @@ export interface VideoEndPauseIntent {
 export type PlaybackIntent =
   | EpisodeAdvanceIntent
   | EpisodeCancellationIntent
-  | { action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped'; preferLocalWhenStopped?: true }
+  | {
+      action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped'; preferLocalWhenStopped?: true
+      /** Aborted when the listener gives the request up: a transfer it opened for this tab then fails before it starts. */
+      abandon?: AbortSignal
+    }
   | { action: 'play' | 'pause' | 'stop' }
   | { action: 'stop-local-video'; incarnationId: string; videoId: string }
   | VideoEndPauseIntent

@@ -2545,6 +2545,82 @@ final class PlaybackTransferPersistenceTest extends TestCase
         $this->assertRefused('Playback controls wait for transfer reconciliation.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $snapshot['revision'], 'action' => 'stop'], $source);
     }
 
+    public function testAPreparationOutlivesTheCommandLifetimeWhileItsTargetStaysRegisteredAndLaterStepsDoNot(): void
+    {
+        $owner = $this->createUser();
+        $service = $this->coordinator();
+        $target = $this->endpoint($service, $owner);
+        $snapshot = $service->execute($owner, PlaybackOperation::Snapshot, []);
+        $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $snapshot['revision'], 'targetIncarnationId' => $target['incarnationId']]);
+        $prepare = $this->pending($service, $owner, $target)['commands'][0];
+        self::assertSame('prepare', $prepare['type']);
+        self::assertEquals(120, $this->lifetime($owner, 'playback_transfers', "state='preparing'"));
+        self::assertEquals(120, $this->lifetime($owner, 'playback_commands', "type='prepare'"));
+        $shownExpiry = new \DateTimeImmutable($prepare['expiresAt']);
+        self::assertEqualsWithDelta(120, $shownExpiry->getTimestamp() - time(), 2);
+
+        // A stream that takes longer than the command lifetime to become ready, while its tab keeps reporting.
+        $this->manager->getConnection()->executeStatement("UPDATE playback_transfers SET expires_at=expires_at-INTERVAL '25 seconds' WHERE user_id=:owner", ['owner' => $owner->toString()]);
+        $this->manager->getConnection()->executeStatement("UPDATE playback_commands SET expires_at=expires_at-INTERVAL '25 seconds' WHERE user_id=:owner AND type='prepare'", ['owner' => $owner->toString()]);
+        $service->execute($owner, PlaybackOperation::Observe, ['incarnationId' => $target['incarnationId'], 'expectedRevision' => $snapshot['revision'], 'observedState' => 'paused', 'position' => 0.0], $target['capability']);
+        self::assertSame('preparing', $this->pending($service, $owner, $target)['transfer']['state']);
+
+        $this->ack($service, $owner, $target, $prepare, 'prepared');
+        $start = $this->pending($service, $owner, $target)['commands'][0];
+        self::assertSame('start', $start['type']);
+        self::assertEquals(20, $this->lifetime($owner, 'playback_commands', "type='start'"));
+        self::assertTrue($this->observer->fetchOne("SELECT expires_at>CURRENT_TIMESTAMP+INTERVAL '19 seconds' AND expires_at<=CURRENT_TIMESTAMP+INTERVAL '20 seconds' FROM playback_transfers WHERE user_id=? AND state='starting'", [$owner->toString()]));
+        $committed = $this->ack($service, $owner, $target, $start, 'started');
+        self::assertNull($committed['transfer']);
+        self::assertSame($target['incarnationId'], $committed['activeIncarnationId']);
+    }
+
+    /** Seconds from the creation of the owner's latest matching row to its expiry. */
+    private function lifetime(Uuid $owner, string $table, string $condition): mixed
+    {
+        return $this->observer->fetchOne(
+            "SELECT extract(epoch FROM expires_at-created_at) FROM {$table} WHERE user_id=? AND {$condition} ORDER BY created_at DESC LIMIT 1",
+            [$owner->toString()],
+        );
+    }
+
+    public function testAPreparingTransferFailsAsSoonAsItsTargetsRegistrationLapsesAndTheSourceKeepsPlaying(): void
+    {
+        $owner = $this->createUser();
+        $service = $this->coordinator();
+        $source = $this->endpoint($service, $owner);
+        $target = $this->endpoint($service, $owner);
+        $playing = $this->playing($service, $owner, $source);
+        $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $playing['revision'], 'targetIncarnationId' => $target['incarnationId']]);
+        self::assertSame('prepare', $this->pending($service, $owner, $target)['commands'][0]['type']);
+
+        // The preparing tab crashed: its registration lapses long before the preparation would expire.
+        $this->expireRegistration($target['incarnationId']);
+        $failed = $this->pending($service, $owner, $source);
+        self::assertNull($failed['transfer']);
+        self::assertSame($source['incarnationId'], $failed['activeIncarnationId']);
+        self::assertSame('playing', $failed['desiredState']);
+        self::assertSame([], $this->unanswered($owner));
+        self::assertSame('failed', $this->observer->fetchOne('SELECT state FROM playback_transfers WHERE user_id=? ORDER BY created_at DESC LIMIT 1', [$owner->toString()]));
+
+        $service->execute($owner, PlaybackOperation::Control, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $failed['revision'], 'action' => 'pause']);
+        self::assertSame('pause', $this->pending($service, $owner, $source)['commands'][0]['type']);
+    }
+
+    public function testATransferPastItsPreparationKeepsItsLapsedTargetUntilItsStepExpires(): void
+    {
+        $owner = $this->createUser();
+        $service = $this->coordinator();
+        $source = $this->endpoint($service, $owner);
+        $target = $this->endpoint($service, $owner);
+        $playing = $this->playing($service, $owner, $source);
+        $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $playing['revision'], 'targetIncarnationId' => $target['incarnationId']]);
+        $this->ack($service, $owner, $target, $this->pending($service, $owner, $target)['commands'][0], 'prepared');
+
+        $this->expireRegistration($target['incarnationId']);
+        self::assertSame('quiescing', $this->pending($service, $owner, $source)['transfer']['state']);
+    }
+
     public function testACommandIsRecordedAsShownOnlyWhenASnapshotIsBuiltForItsOwnEndpoint(): void
     {
         $owner = $this->createUser();

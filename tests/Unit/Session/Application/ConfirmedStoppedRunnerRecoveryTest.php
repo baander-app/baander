@@ -77,7 +77,7 @@ final class ConfirmedStoppedRunnerRecoveryTest extends TestCase
         $session = $this->stoppedSession();
         $revision = $session->revision();
         $store = $this->store($session, [
-            'id' => new Uuid()->toString(), 'state' => 'preparing',
+            'id' => new Uuid()->toString(), 'state' => 'preparing', 'target_available' => true,
             'expires_at' => new DateTimeImmutable('+20 seconds')->format(DATE_ATOM),
         ]);
         $store->expects(self::never())->method('retireConfirmedStoppedBrowser');
@@ -244,7 +244,7 @@ final class ConfirmedStoppedRunnerRecoveryTest extends TestCase
     {
         $session = $this->stoppedSession();
         $store = $this->store($session, [
-            'id' => new Uuid()->toString(), 'state' => 'preparing',
+            'id' => new Uuid()->toString(), 'state' => 'preparing', 'target_available' => true,
             'expires_at' => new DateTimeImmutable('+20 seconds')->format(DATE_ATOM),
         ]);
         $store->expects(self::never())->method('retireConfirmedStoppedBrowser');

@@ -134,7 +134,7 @@ final class PlaybackControlDeliveryTest extends TestCase
         $session = ListeningSession::create($owner, [], 0, 0);
         $session->advanceRevision();
         $store = $this->store($session, 0);
-        $store->method('currentTransfer')->willReturn($transfer ? ['expires_at' => '2099-01-01T00:00:00Z'] : null);
+        $store->method('currentTransfer')->willReturn($transfer ? ['state' => 'preparing', 'target_available' => true, 'expires_at' => '2099-01-01T00:00:00Z'] : null);
         $store->expects(self::once())->method('rememberRequest')->willReturn(false);
         $store->expects(self::never())->method('insertCommand');
 

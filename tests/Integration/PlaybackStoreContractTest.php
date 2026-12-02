@@ -340,7 +340,7 @@ final class PlaybackStoreContractTest extends TestCase
                     FROM playback_commands WHERE id=:addressed) AS addressed,
                 (SELECT created_at=CURRENT_TIMESTAMP AND acknowledged_at=CURRENT_TIMESTAMP AND expires_at=CURRENT_TIMESTAMP+INTERVAL '20 seconds'
                     FROM playback_commands WHERE id=:retained) AS retained,
-                (SELECT created_at=CURRENT_TIMESTAMP AND expires_at=CURRENT_TIMESTAMP+INTERVAL '20 seconds'
+                (SELECT created_at=CURRENT_TIMESTAMP AND expires_at=CURRENT_TIMESTAMP+INTERVAL '120 seconds'
                     FROM playback_transfers WHERE id=:transfer) AS transfer,
                 (SELECT expires_at=CURRENT_TIMESTAMP+INTERVAL '30 seconds' FROM playback_destination_incarnations WHERE id=:registered) AS registered,
                 (SELECT expires_at=CURRENT_TIMESTAMP+INTERVAL '30 seconds' FROM playback_destination_incarnations WHERE id=:observed) AS observed,
@@ -439,7 +439,9 @@ final class PlaybackStoreContractTest extends TestCase
 
         $current = $this->store->currentTransfer($account['session']);
         self::assertIsArray($current);
-        self::assertEqualsCanonicalizing(self::TRANSFER_COLUMNS, array_keys($current));
+        self::assertEqualsCanonicalizing([...self::TRANSFER_COLUMNS, 'target_available'], array_keys($current));
+        // The completed recovery above retired the target's incarnation.
+        self::assertFalse($current['target_available']);
         foreach (['id', 'session_id', 'user_id', 'request_id', 'request_digest', 'target_incarnation_id', 'state', 'desired_state'] as $kept) {
             self::assertSame($transfer[$kept], $current[$kept], $kept);
         }
@@ -665,6 +667,47 @@ final class PlaybackStoreContractTest extends TestCase
         self::assertTrue($available());
         $this->connection->executeStatement('UPDATE playback_destination_incarnations SET retired_at=CURRENT_TIMESTAMP WHERE id=?', [$account['incarnation']]);
         self::assertFalse($available());
+    }
+
+    public function testTheOpenTransferCarriesWhetherItsTargetIsStillRegistered(): void
+    {
+        $account = $this->account();
+        $this->store->saveTransfer($this->transfer($account));
+        $available = fn(): bool => $this->store->currentTransfer($account['session'])['target_available'];
+        self::assertTrue($available());
+
+        $this->connection->executeStatement("UPDATE playback_destination_incarnations SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?", [$account['incarnation']]);
+        self::assertFalse($available());
+        $this->connection->executeStatement("UPDATE playback_destination_incarnations SET expires_at=CURRENT_TIMESTAMP+INTERVAL '1 hour' WHERE id=?", [$account['incarnation']]);
+        self::assertTrue($available());
+        $this->connection->executeStatement('UPDATE playback_destination_incarnations SET retired_at=CURRENT_TIMESTAMP WHERE id=?', [$account['incarnation']]);
+        self::assertFalse($available());
+    }
+
+    public function testAPrepareAndAPreparingTransferWaitLongerThanEveryOtherStep(): void
+    {
+        $account = $this->account();
+        $this->connection->beginTransaction();
+        $prepare = $this->command($account, ['type' => 'prepare']);
+        $start = $this->command($account, ['type' => 'start']);
+        $transfer = $this->transfer($account);
+        $this->store->insertCommand($prepare);
+        $this->store->insertCommand($start);
+        $this->store->saveTransfer($transfer);
+        $lifetimes = $this->connection->fetchAssociative(<<<'SQL'
+            SELECT
+                (SELECT expires_at-CURRENT_TIMESTAMP FROM playback_commands WHERE id=:prepare) = INTERVAL '120 seconds' AS prepare,
+                (SELECT expires_at-CURRENT_TIMESTAMP FROM playback_commands WHERE id=:start) = INTERVAL '20 seconds' AS start,
+                (SELECT expires_at-CURRENT_TIMESTAMP FROM playback_transfers WHERE id=:transfer) = INTERVAL '120 seconds' AS preparing
+            SQL, ['prepare' => $prepare['id'], 'start' => $start['id'], 'transfer' => $transfer['id']]);
+        $this->store->saveTransfer(['state' => 'quiescing'] + $transfer);
+        $lifetimes['quiescing'] = $this->connection->fetchOne(
+            "SELECT expires_at-CURRENT_TIMESTAMP = INTERVAL '20 seconds' FROM playback_transfers WHERE id=?",
+            [$transfer['id']],
+        );
+        $this->connection->commit();
+
+        self::assertSame(['prepare' => true, 'start' => true, 'preparing' => true, 'quiescing' => true], $lifetimes);
     }
 
     public function testAnEndpointIsReadOnlyForItsOwnerAndWithItsCapability(): void

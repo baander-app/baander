@@ -186,10 +186,30 @@ final class PlaybackOverridePersistenceTest extends TestCase
             $owner = $this->createUser();
             ['target' => $target, 'snapshot' => $open] = $this->transferBetweenPages($service, $owner, true, $state);
             $asker = $this->endpoint($service, $owner);
-            $this->expireRegistration($target['incarnationId']);
+            // A preparing transfer whose target has gone fails before anything else is judged.
+            if ($state !== 'preparing') {
+                $this->expireRegistration($target['incarnationId']);
+            }
 
             $this->assertOverrideRefused('Playback controls wait for transfer reconciliation.', $service, $owner, $asker, $open['revision']);
         }
+    }
+
+    public function testAPreparingTransferWhoseTargetHasGoneFailsBeforeAnOverrideAndTheSourceKeepsTheSession(): void
+    {
+        $service = $this->coordinator();
+        $owner = $this->createUser();
+        ['source' => $source, 'target' => $target, 'snapshot' => $open] = $this->transferBetweenPages($service, $owner, true, 'preparing');
+        $asker = $this->endpoint($service, $owner);
+        $this->expireRegistration($target['incarnationId']);
+
+        // The override was asked at the revision the transfer stood at; the failure moved the session on.
+        $this->assertOverrideRefused('Playback revision conflict.', $service, $owner, $asker, $open['revision']);
+        $failed = $service->execute($owner, PlaybackOperation::Snapshot, []);
+        self::assertNull($failed['transfer']);
+        self::assertSame($source['incarnationId'], $failed['activeIncarnationId']);
+        self::assertSame('playing', $failed['desiredState']);
+        $this->assertOverrideRefused('The destination is still connected. Stop playback there.', $service, $owner, $asker, $failed['revision']);
     }
 
     public function testAnOverrideIsRefusedWithoutTheRevisionTheAuthorityOrAHoldToEnd(): void

@@ -179,6 +179,6 @@ describe('series detail', () => {
       titleId: 'pilot',
       videoId: 'watched-version',
       startSeconds: 30,
-    })
+    }, { abandon: expect.any(AbortSignal) })
   })
 })

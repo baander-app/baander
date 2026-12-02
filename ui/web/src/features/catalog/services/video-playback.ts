@@ -8,7 +8,7 @@ export interface VideoPlayIntent extends PlaybackViewingContextResource {
 
 export function requestVideoPlayback(
   intent: VideoPlayIntent,
-  options?: { preferLocalWhenStopped?: true }
+  options?: { preferLocalWhenStopped?: true; abandon?: AbortSignal }
 ): Promise<void> {
   if (!Number.isFinite(intent.startSeconds) || intent.startSeconds < 0) {
     return Promise.reject(new Error('Video start position is invalid.'))
@@ -22,6 +22,7 @@ export function requestVideoPlayback(
     },
     position: intent.startSeconds,
     desiredState: 'playing',
-    ...(options?.preferLocalWhenStopped ? { preferLocalWhenStopped: true } : {})
+    ...(options?.preferLocalWhenStopped ? { preferLocalWhenStopped: true } : {}),
+    ...(options?.abandon ? { abandon: options.abandon } : {})
   })
 }

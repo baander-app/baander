@@ -32,7 +32,7 @@ interface PlaybackStoreInterface
     public function endpoint(string $userId, string $incarnationId, ?string $capability = null): array;
     /** Record that the runner may have acted on a command it was shown and has not answered. Presence is not renewed. */
     public function markRunnerUnknown(string $incarnationId): void;
-    /** @return array<string,mixed>|null */
+    /** @return array<string,mixed>|null The open transfer, with whether its target's registration still holds as `target_available`. */
     public function currentTransfer(string $sessionId): ?array;
     /** @param array<string,mixed> $transfer */
     public function saveTransfer(array $transfer): void;

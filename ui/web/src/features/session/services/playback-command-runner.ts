@@ -29,6 +29,8 @@ export class PlaybackCommandRunner {
   private pending = new Map<string, Promise<PlaybackAcknowledgement | null>>()
   private effects = new Set<AbortController>()
   private dropping: Promise<void> | null = null
+  /** The prepare whose effect is running, which the page may still give up before it is answered. */
+  private preparing: { command: PlaybackCommandResource; effect: AbortController; refused: boolean } | null = null
 
   private readonly beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void>
   private readonly acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>
@@ -73,16 +75,21 @@ export class PlaybackCommandRunner {
     const effect = new AbortController()
     this.effects.add(effect)
     const timeout = setTimeout(() => effect.abort(), Math.max(0, Date.parse(command.expiresAt) - Date.now()))
+    const preparing = command.type === 'prepare' ? { command, effect, refused: false } : null
+    if (preparing) this.preparing = preparing
     const current = () => generation === this.generation && !effect.signal.aborted && this.revision === command.revision
     const ack: PlaybackAcknowledgement = {
       commandId: command.id, attemptId: command.attemptId, revision: command.revision,
       incarnationId: command.incarnationId, epoch: command.epoch, outcome: 'rejected',
     }
+    // An effect that is no longer current answers nothing, except a prepare the page gave up: giving
+    // it up aborted the effect, and it is answered as refused.
+    const staleAnswer = () => preparing?.refused === true && generation === this.generation && this.revision === command.revision ? ack : null
     try {
       // A player being let go is still owned; the next command waits for it.
       if (this.dropping) await this.dropping
       await this.beforeExecute(command, effect.signal)
-      if (!current()) return null
+      if (!current()) return staleAnswer()
       const kind = command.payload.media?.kind
       if (!kind && ['prepare', 'start', 'stop', 'quiesce', 'observe'].includes(command.type)) {
         if ((command.type === 'prepare' || command.type === 'start') && command.payload.desiredState === 'playing') throw new Error('There is no media to play.')
@@ -92,7 +99,7 @@ export class PlaybackCommandRunner {
           if (observation.observedState !== 'stopped') observation = await this.adapter.execute({ ...(this.lastCommand ?? command), type: 'stop' }, effect.signal)
           if (observation.observedState !== 'stopped') throw new Error('Playback did not stop.')
         }
-        if (!current()) return null
+        if (!current()) return staleAnswer()
         this.adapter = undefined
         this.lastCommand = undefined
         observation = { ...observation, observedState: command.type === 'start' ? command.payload.desiredState : 'stopped' }
@@ -103,7 +110,7 @@ export class PlaybackCommandRunner {
       if (!adapter) throw new Error('This media cannot play in this browser.')
       if (this.adapter && this.adapter !== adapter) {
         await this.adapter.quiesce(effect.signal)
-        if (!current()) return null
+        if (!current()) return staleAnswer()
       }
       this.idleObservation = null
       this.adapter = adapter
@@ -124,28 +131,44 @@ export class PlaybackCommandRunner {
         if (command.type === 'pause' && observation.observedState !== 'paused') throw new Error('Playback did not pause.')
       }
       if (command.type === 'volume' && (observation.volume === undefined || !Number.isFinite(observation.volume) || observation.volume < 0 || observation.volume > 1)) throw new Error('The destination did not report its volume.')
-      if (!current()) return null
+      if (!current()) return staleAnswer()
       return { ...ack, outcome: outcomes[command.type], position: observation.position,
         ...(observation.volume === undefined ? {} : { volume: observation.volume }) }
     } catch (error) {
       if (error instanceof MediaCompatibilityError) ack.rejectionReason = error.reason
-      return current() ? ack : null
+      return current() ? ack : staleAnswer()
     } finally {
       clearTimeout(timeout)
       this.effects.delete(effect)
+      if (this.preparing === preparing) this.preparing = null
     }
+  }
+
+  /**
+   * Gives up the unanswered prepare of the given attempt and answers it as refused, which fails
+   * its transfer. A target that never answered its prepare cannot be playing, so nothing else is
+   * owed. Returns whether such a prepare was running.
+   */
+  refusePreparation(attemptId: string): boolean {
+    const preparing = this.preparing
+    if (!preparing || preparing.command.attemptId !== attemptId || preparing.effect.signal.aborted) return false
+    preparing.refused = true
+    preparing.effect.abort()
+    return true
   }
 
   /**
    * Drops media this runner only prepared, once the transfer it was prepared for is gone.
    * Nothing was started, so nothing is acknowledged; a prepared player left in place would
-   * keep its stream alive unseen. Media a later command started is not a preparation.
+   * keep its stream alive unseen, and so would a server-side stream the preparation opened,
+   * which the adapter releases. Media a later command started is not a preparation.
    */
   dropPreparation(): Promise<void> {
     const adapter = this.adapter
     const command = this.lastCommand
     if (!adapter || command?.type !== 'prepare') return this.dropping ?? Promise.resolve()
     return this.letGo(async signal => {
+      if (adapter.release) return { ...(await adapter.release(signal)), observedState: 'stopped' }
       let observation = await adapter.quiesce(signal)
       if (observation.observedState !== 'stopped') observation = await adapter.execute({ ...command, type: 'stop' }, signal)
       return { ...observation, observedState: 'stopped' }

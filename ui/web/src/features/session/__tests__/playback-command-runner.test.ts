@@ -182,6 +182,23 @@ describe('playback command execution', () => {
     expect(adapter.quiesce).toHaveBeenCalledOnce()
   })
 
+  it('drops a preparation through the adapter release, which also lets go of what preparing allocated', async () => {
+    const { runner, adapter, ack } = setup()
+    const release = vi.fn(async (): Promise<PlaybackObservation> => ({ observedState: 'paused', position: 3 }))
+    remove?.()
+    remove = registerPlaybackAdapter({ ...adapter, release })
+    await runner.accept({ ...command('prepare'), id: 'prepare' }, 4)
+    ack.mockClear()
+
+    await runner.dropPreparation()
+
+    expect(release).toHaveBeenCalledOnce()
+    expect(adapter.quiesce).not.toHaveBeenCalled()
+    expect(adapter.execute).not.toHaveBeenCalled()
+    expect(ack).not.toHaveBeenCalled()
+    expect(runner.observe()).toEqual({ observedState: 'stopped', position: 3 })
+  })
+
   it('does not treat media a later command started as a preparation', async () => {
     const { runner, adapter } = setup()
     await runner.accept({ ...command('prepare'), id: 'prepare' }, 4)

@@ -383,16 +383,21 @@ export function VideoPlaybackRuntime() {
       stoppedObservation = { ...stopped, volume }
       return stoppedObservation
     }
-    const stop = async (signal: AbortSignal) => {
+    const close = async (
+      signal: AbortSignal,
+      end: (signal: AbortSignal) => Promise<PlaybackObservation>
+    ) => {
       signal.throwIfAborted()
       if (stoppedObservation) return stoppedObservation
-      const observed = await execution.execute('stop', undefined, signal)
+      const observed = await end(signal)
       await flushViewing(signal)
       signal.throwIfAborted()
       useVideoPresentation.getState().select('')
       stoppedObservation = observed
       return observed
     }
+    const stop = (signal: AbortSignal) =>
+      close(signal, (current) => execution.execute('stop', undefined, current))
     const adapter: PlaybackExecutionAdapter = {
       kind: 'video',
       supportsVolume: true,
@@ -404,6 +409,7 @@ export function VideoPlaybackRuntime() {
         signal.throwIfAborted()
         return stoppedObservation ?? execution.quiesce(signal)
       },
+      release: (signal) => close(signal, execution.release),
       execute: async (command, signal) => {
         const { type, payload } = command
         if (type === 'subtitle') {

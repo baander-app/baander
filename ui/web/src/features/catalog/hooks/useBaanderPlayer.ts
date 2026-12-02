@@ -76,6 +76,12 @@ interface VideoExecution {
     signal: AbortSignal
   ): Promise<PlaybackObservation>
   quiesce(signal: AbortSignal): Promise<PlaybackObservation>
+  /**
+   * Stops a player that was only prepared and ends the transcode session it opened, although the
+   * playback session no longer names this tab. The session belongs to this tab's client identity,
+   * so no other player holds it.
+   */
+  release(signal: AbortSignal): Promise<PlaybackObservation>
   observe(): PlaybackObservation
 }
 
@@ -2073,7 +2079,16 @@ export function useBaanderPlayer({
       }
       signal.throwIfAborted()
     }
-    const quiesce = async (signal: AbortSignal, retirePresentation = false) => {
+    // A stop retires the presentation only while the playback session names this tab. Releasing a
+    // preparation, which the session never handed to this tab, retires it either way.
+    const quiesce = async (
+      signal: AbortSignal,
+      retirePresentation: 'never' | 'owned' | 'prepared' = 'never'
+    ) => {
+      const retiring = () =>
+        retirePresentation === 'prepared'
+          ? active() && !recoveryFenced.current
+          : retirePresentation === 'owned' && ownsPresentation()
       signal.throwIfAborted()
       const position = cursor()
       presentationRevision++
@@ -2095,12 +2110,12 @@ export function useBaanderPlayer({
           () => pendingControls > 0 || pendingPresentationMutations > 0,
           signal
         )
-        if (retirePresentation && ownsPresentation()) {
+        if (retiring()) {
           stopping = true
           // A delivery or signing request already in flight can still allocate the session.
           await waitForPendingWork(() => pendingRefreshes > 0, signal)
           const sessionId = presentationSessionId ?? snapshot?.sessionId
-          if (sessionId && ownsPresentation()) {
+          if (sessionId && retiring()) {
             await retirePresentationSession(sessionId)
           }
           signal.throwIfAborted()
@@ -2110,7 +2125,7 @@ export function useBaanderPlayer({
         video.pause()
         return { ...observe(), position }
       } finally {
-        if (retirePresentation) stopping = false
+        if (retirePresentation !== 'never') stopping = false
         presentationQuiescing = false
       }
     }
@@ -2151,7 +2166,7 @@ export function useBaanderPlayer({
         controlError = null
         nativePlayError = null
         if (action === 'stop') {
-          const observation = await quiesce(signal, true)
+          const observation = await quiesce(signal, 'owned')
           cleanup()
           return { ...observation, observedState: 'stopped' }
         }
@@ -2219,7 +2234,15 @@ export function useBaanderPlayer({
           signal.removeEventListener('abort', cancel)
         }
       },
-      quiesce
+      quiesce,
+      release: async (signal) => {
+        signal.throwIfAborted()
+        controlError = null
+        nativePlayError = null
+        const observation = await quiesce(signal, 'prepared')
+        cleanup()
+        return { ...observation, observedState: 'stopped' }
+      }
     }
     const assertPresentationAvailable = () => {
       if (!ownsPresentation() || presentationQuiescing) {
@@ -2750,6 +2773,9 @@ export function useBaanderPlayer({
       Promise.reject(new Error('Video runtime is unavailable.')),
     quiesce: (signal) =>
       executionRef.current?.quiesce(signal) ??
+      Promise.resolve({ observedState: 'stopped', position: 0 }),
+    release: (signal) =>
+      executionRef.current?.release(signal) ??
       Promise.resolve({ observedState: 'stopped', position: 0 }),
     observe: () =>
       executionRef.current?.observe() ?? {

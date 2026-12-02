@@ -12,7 +12,7 @@ import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shar
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { parsePlaybackSnapshot } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
-import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
+import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackPreparationAbandoned, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
 import { PlaybackCommandRunner, type PlaybackAcknowledgement } from './playback-command-runner'
@@ -44,6 +44,8 @@ interface PendingTransfer {
   reject: (error: Error) => void
   reading: boolean
   lastRevision: number
+  /** Aborted when the listener gives the playback up before this tab started it. */
+  abandon?: AbortSignal
 }
 
 /** An incarnation this page stopped playing for and has not yet reported closed. */
@@ -632,6 +634,7 @@ export class PlaybackSessionCoordinator {
   }
 
   private async checkpointCommand(command: PlaybackCommandResource, signal: AbortSignal): Promise<void> {
+    if (this.abandonedPreparation(command)) throw new PlaybackPreparationAbandoned('The playback was given up before it started.')
     if (command.type === 'stop' || command.type === 'quiesce') return
     if (this.executionBlocked) throw new Error('Local playback requires a fresh registration after recovery storage failed.')
     if (!this.localQualified || !this.localRecovery) return
@@ -728,7 +731,10 @@ export class PlaybackSessionCoordinator {
   }
 
   request(intent: PlaybackIntent): Promise<void> {
-    const captured = structuredClone(intent)
+    // An abort signal cannot be cloned: the copy carries the caller's own.
+    const captured: PlaybackIntent = intent.action === 'load' && intent.abandon
+      ? { ...structuredClone({ ...intent, abandon: undefined }), abandon: intent.abandon }
+      : structuredClone(intent)
     performance.mark('baander:intent-request', { detail: { action: captured.action, ready: this.ready, endpoint: this.endpoint?.incarnationId ?? null, active: this.snapshot?.activeIncarnationId ?? null, pending: this.pendingRequests.size } })
     if (captured.action === 'cancel-episode-advance') return this.executeIntent(captured)
     // Scrubbing commits several positions while an earlier intent is still executing;
@@ -828,9 +834,11 @@ export class PlaybackSessionCoordinator {
       }
       if (intent.action === 'next' || intent.action === 'previous') intent = this.navigate(intent)
       let rowVideoLoad = false
+      let abandon: AbortSignal | undefined
       if (intent.action === 'load') {
-        const { preferLocalWhenStopped, ...load } = intent
+        const { preferLocalWhenStopped, abandon: abandonLoad, ...load } = intent
         rowVideoLoad = load.media.kind === 'video' && preferLocalWhenStopped === true
+        abandon = abandonLoad
         intent = load
       }
       if (rowVideoLoad && isStoppedRemoteForVideoResume(this.snapshot, this.endpoint.incarnationId) &&
@@ -862,14 +870,15 @@ export class PlaybackSessionCoordinator {
       const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, ...intent }
       await this.sendControl(payload, '/api/session/control', rowVideoLoad)
       if ((intent.action === 'load' || intent.action === 'play') && !this.snapshot.activeIncarnationId && !this.snapshot.transfer) {
-        await this.performTransfer(this.endpoint.incarnationId)
+        if (abandon?.aborted) throw new PlaybackPreparationAbandoned('The playback was given up before it started.')
+        await this.performTransfer(this.endpoint.incarnationId, abandon)
       }
       // A request of this tab went through: an earlier refusal no longer says what the listener wants.
       this.refused = null
       performance.mark('baander:intent-done', { detail: { action: intent.action, active: this.snapshot?.activeIncarnationId ?? null } })
     } catch (error) {
       performance.mark('baander:intent-error', { detail: { action: intent.action, message: error instanceof Error ? error.message : String(error) } })
-      if (!(error instanceof EpisodeAdvanceSuperseded)) this.fail(error)
+      if (!(error instanceof EpisodeAdvanceSuperseded || error instanceof PlaybackPreparationAbandoned)) this.fail(error)
       throw error
     }
   }
@@ -1113,15 +1122,35 @@ export class PlaybackSessionCoordinator {
     return result
   }
 
-  private async performTransfer(incarnationId: string): Promise<void> {
+  private async performTransfer(incarnationId: string, abandon?: AbortSignal): Promise<void> {
     if (!this.current() || !this.ready || !this.snapshot) throw new Error('Playback connection is unavailable.')
     try {
       const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, targetIncarnationId: incarnationId }
       await new Promise<void>((resolve, reject) => {
-        this.transfers.add({ payload, attemptId: null, resolve, reject, reading: false, lastRevision: -1 })
+        const transfer: PendingTransfer = { payload, attemptId: null, resolve, reject, reading: false, lastRevision: -1, abandon }
+        this.transfers.add(transfer)
+        abandon?.addEventListener('abort', () => this.abandonPreparation(transfer), { once: true })
         this.refreshTransfers(true)
       })
-    } catch (error) { this.fail(error); throw error }
+    } catch (error) {
+      if (!(error instanceof PlaybackPreparationAbandoned)) this.fail(error)
+      throw error
+    }
+  }
+
+  /**
+   * Gives up the preparation of a transfer to this tab whose request the listener abandoned. The
+   * tab refuses the prepare, which fails the transfer: a target that never answered its prepare
+   * cannot be playing. A prepare that has not arrived yet is refused when it does.
+   */
+  private abandonPreparation(transfer: PendingTransfer): void {
+    if (transfer.attemptId && this.transfers.has(transfer)) this.runner.refusePreparation(transfer.attemptId)
+  }
+
+  /** Whether the prepare belongs to a transfer whose request the listener has abandoned. */
+  private abandonedPreparation(command: PlaybackCommandResource): boolean {
+    return command.type === 'prepare'
+      && [...this.transfers].some(transfer => transfer.attemptId === command.attemptId && transfer.abandon?.aborted === true)
   }
 
   private completeTransfer(transfer: PendingTransfer, result: TransferResult | null | undefined): void {
@@ -1131,11 +1160,17 @@ export class PlaybackSessionCoordinator {
       this.transfers.delete(transfer)
       return
     }
+    const learned = transfer.attemptId === null
     transfer.attemptId = result.attemptId
-    if (!['committed', 'failed', 'uncertain'].includes(result.state)) return
+    if (!['committed', 'failed', 'uncertain'].includes(result.state)) {
+      if (learned && transfer.abandon?.aborted) this.abandonPreparation(transfer)
+      return
+    }
     this.transfers.delete(transfer)
     if (result.state === 'committed') transfer.resolve()
-    else transfer.reject(result.state === 'failed' && result.rejectionReason
+    else if (result.state === 'failed' && transfer.abandon?.aborted) {
+      transfer.reject(new PlaybackPreparationAbandoned('The playback was given up before it started.'))
+    } else transfer.reject(result.state === 'failed' && result.rejectionReason
       ? new MediaCompatibilityError(result.rejectionReason)
       : new Error(result.state === 'uncertain'
         ? 'Playback at the destination is uncertain. Confirm it stopped before resuming here.'
