@@ -1,14 +1,18 @@
 #include "../src/bluray_confinement.h"
 #include "../src/bluray_overlay.h"
 
+#include <pthread.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <zlib.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace baander::disc;
@@ -226,6 +230,38 @@ static void inChild(Scenario scenario)
     EXPECT(child > 0 && waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
+static std::atomic<int> threadSignals{0};
+
+static void countThreadSignal(int)
+{
+    ++threadSignals;
+}
+
+/* Signal 0 checks permission without delivering anything to the test's parent. */
+static bool parentSignalRefused()
+{
+    errno = 0;
+    return kill(getppid(), 0) == -1 && errno == EPERM;
+}
+
+/* The JVM signals its own threads; the confined runtime must still reach them. */
+static bool ownThreadSignalled()
+{
+    std::signal(SIGUSR1, countThreadSignal);
+    threadSignals = 0;
+    std::atomic<bool> release{false};
+    std::thread thread([&] {
+        while (!release) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    });
+    const bool sent = pthread_kill(thread.native_handle(), SIGUSR1) == 0;
+    for (int wait = 0; wait < 1000 && threadSignals == 0; ++wait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    release = true;
+    thread.join();
+    return sent && threadSignals == 1;
+}
+
 static void layersReadsScratchAndNarrowing()
 {
     char base[] = "/tmp/baander-bluray-confinement-XXXXXX";
@@ -249,16 +285,52 @@ static void layersReadsScratchAndNarrowing()
         EXPECT(creatable(root + "/scratch/cache.jar") && mkdir((root + "/scratch/tmp").c_str(), 0700) == 0);
         EXPECT(!creatable(root + "/disc/written") && !creatable(root + "/runtime/written"));
         EXPECT(socket(AF_INET, SOCK_STREAM, 0) < 0 && errno == EPERM);
+        EXPECT(parentSignalRefused());
+        EXPECT(ownThreadSignalled());
         EXPECT(narrowToSource(source));
         EXPECT(readable(root + "/disc/index.bdmv"));
         EXPECT(!readable(root + "/runtime/libjvm.so") && !readable(root + "/scratch/cache.jar"));
         EXPECT(!creatable(root + "/scratch/later"));
+        EXPECT(parentSignalRefused());
+        EXPECT(ownThreadSignalled());
+    });
+    /* The narrowing layer requests signal scoping itself, without the syscall filter. */
+    inChild([&] {
+        const int source = open((root + "/disc").c_str(), O_PATH | O_CLOEXEC);
+        EXPECT(kill(getppid(), 0) == 0);
+        EXPECT(prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && narrowToSource(source));
+        EXPECT(landlock_abi() < 6 ? kill(getppid(), 0) == 0 : parentSignalRefused());
+        EXPECT(ownThreadSignalled());
     });
     for (const char *name : {"/disc/index.bdmv", "/sibling/secret", "/runtime/libjvm.so", "/runtime-file.jar",
                              "/scratch/cache.jar"}) {
         unlink((root + name).c_str());
     }
     for (const char *name : {"/disc", "/sibling", "/runtime", "/scratch/tmp", "/scratch", ""}) rmdir((root + name).c_str());
+}
+
+static void limitsEachWrittenFile()
+{
+    char base[] = "/tmp/baander-bluray-file-size-XXXXXX";
+    if (!mkdtemp(base)) {
+        EXPECT(false);
+        return;
+    }
+    const std::string path = std::string(base) + "/persistent";
+    inChild([&] {
+        EXPECT(limitFileSize());
+        rlimit limit{};
+        EXPECT(getrlimit(RLIMIT_FSIZE, &limit) == 0 && limit.rlim_cur == FileSizeLimit
+               && limit.rlim_max == FileSizeLimit);
+        const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        EXPECT(fd >= 0);
+        EXPECT(pwrite(fd, "x", 1, FileSizeLimit - 1) == 1);
+        errno = 0;
+        EXPECT(pwrite(fd, "x", 1, FileSizeLimit) == -1 && errno == EFBIG);
+        close(fd);
+    });
+    unlink(path.c_str());
+    rmdir(base);
 }
 
 int main()
@@ -271,6 +343,7 @@ int main()
     limitsButtonsToTheProtocolTable();
     composesStraightAlphaArgb();
     layersReadsScratchAndNarrowing();
+    limitsEachWrittenFile();
     if (failures) return EXIT_FAILURE;
     std::puts("Blu-ray menu checks passed");
     return EXIT_SUCCESS;

@@ -243,7 +243,74 @@ final class DirectoryScannerTest extends TestCase
     public function testFolderNamesDoNotSubstituteForConfinedDiscStructure(string $directory, string $member, string $contents): void
     {
         $disc = $this->root . '/' . $directory;
-        $members = $directory === 'VIDEO_TS'
+        $this->completeDisc($disc);
+        if ($contents === '') {
+            unlink($disc . '/' . $member);
+        } else {
+            file_put_contents($disc . '/' . $member, $contents);
+        }
+
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+
+        self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
+        self::assertSame([['warning', $disc]], $this->logger->records);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}> the disc folder, a member relative to it and the
+     *     member's link target outside the library
+     */
+    public static function escapingDiscMembers(): iterable
+    {
+        yield 'second DVD title stream' => ['VIDEO_TS', 'VTS_01_2.VOB', 'elsewhere/private.mkv'];
+        yield 'second Blu-ray clip' => ['BDMV', 'STREAM/00002.m2ts', 'elsewhere/private.mkv'];
+        yield 'Blu-ray Java directory' => ['BDMV', 'JAR', 'elsewhere'];
+        yield 'Blu-ray certificate beside BDMV' => ['BDMV', '../CERTIFICATE/id.bdmv', 'elsewhere/private.mkv'];
+        yield 'dangling Blu-ray clip' => ['BDMV', 'STREAM/00003.m2ts', 'elsewhere/missing.m2ts'];
+    }
+
+    #[DataProvider('escapingDiscMembers')]
+    public function testAMemberLeavingTheBackupRefusesTheWholeFolder(string $directory, string $member, string $target): void
+    {
+        $disc = $this->root . '/movie/' . $directory;
+        $this->completeDisc($disc);
+        $link = $disc . '/' . $member;
+        if (!is_dir(dirname($link))) {
+            mkdir(dirname($link), 0700, true);
+        }
+        self::assertTrue(symlink($this->directory . '/' . $target, $link));
+
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+
+        self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
+        self::assertSame([['warning', $disc]], $this->logger->records);
+    }
+
+    public function testLinksThatStayInsideTheBackupKeepTheFolder(): void
+    {
+        $dvd = $this->root . '/dvd/VIDEO_TS';
+        $bluray = $this->root . '/bluray/BDMV';
+        $this->completeDisc($dvd);
+        $this->completeDisc($bluray);
+        mkdir($this->root . '/bluray/CERTIFICATE');
+        self::assertTrue(symlink('VTS_01_1.VOB', $dvd . '/VTS_01_2.VOB'));
+        self::assertTrue(symlink('00001.m2ts', $bluray . '/STREAM/00002.m2ts'));
+        self::assertTrue(symlink('.', $bluray . '/BACKUP'));
+        self::assertTrue(symlink('../BDMV/index.bdmv', $this->root . '/bluray/CERTIFICATE/id.bdmv'));
+
+        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
+        $kinds = array_filter($sources, static fn($source): bool => $source instanceof DiscCandidate)
+            |> array_values(...)
+            |> (static fn(array $discs): array => array_map(static fn(DiscCandidate $disc): DiscCandidateKind => $disc->kind, $discs));
+
+        self::assertEqualsCanonicalizing([DiscCandidateKind::DvdFolder, DiscCandidateKind::BlurayFolder], $kinds);
+        self::assertSame([], $this->logger->records);
+    }
+
+    /** Writes the smallest member set the scanner recognizes for a VIDEO_TS or BDMV folder. */
+    private function completeDisc(string $disc): void
+    {
+        $members = basename($disc) === 'VIDEO_TS'
             ? [
                 'VIDEO_TS.IFO' => 'DVDVIDEO-VMG',
                 'VTS_01_0.IFO' => 'DVDVIDEO-VTS',
@@ -262,16 +329,6 @@ final class DirectoryScannerTest extends TestCase
             }
             file_put_contents($disc . '/' . $name, $value);
         }
-        if ($contents === '') {
-            unlink($disc . '/' . $member);
-        } else {
-            file_put_contents($disc . '/' . $member, $contents);
-        }
-
-        $sources = new DirectoryScanner($this->logger)->scanSources(new LibraryPath($this->root));
-
-        self::assertContainsOnlyInstancesOf(MediaFile::class, $sources);
-        self::assertSame([['warning', $disc]], $this->logger->records);
     }
 
     /** @return list<string> the absolute paths discovered, sorted */

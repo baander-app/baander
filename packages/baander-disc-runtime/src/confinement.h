@@ -20,6 +20,12 @@
 #ifndef LANDLOCK_ACCESS_FS_TRUNCATE
 #define LANDLOCK_ACCESS_FS_TRUNCATE (1ULL << 14)
 #endif
+#ifndef F_SETSIG
+#define F_SETSIG 10
+#endif
+#ifndef F_SETOWN_EX
+#define F_SETOWN_EX 15
+#endif
 
 static int open_source(const char *root, const char *relative)
 {
@@ -41,7 +47,30 @@ static int open_source(const char *root, const char *relative)
     return source_fd;
 }
 
-static int deny_network(void)
+static int landlock_abi(void)
+{
+    return (int)syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
+}
+
+/* Landlock ABI 6 confines signals to the sandbox's own domain. Older kernels and
+ * headers leave signals to the syscall filter alone. */
+static void scope_signals(struct landlock_ruleset_attr *rules, int abi)
+{
+#ifdef LANDLOCK_SCOPE_SIGNAL
+    if (abi >= 6) rules->scoped = LANDLOCK_SCOPE_SIGNAL;
+#else
+    (void)rules;
+    (void)abi;
+#endif
+}
+
+/* The filter refuses kill, tkill, rt_sigqueueinfo, rt_tgsigqueueinfo and
+ * pidfd_send_signal whatever their target, and fcntl's F_SETOWN, F_SETOWN_EX and
+ * F_SETSIG, which would aim SIGIO at another process. tgkill stays open within the
+ * calling process's own thread group: glibc's raise, abort and pthread_kill use it,
+ * and the JVM signals its own threads through them. Argument checks compare the low
+ * 32 bits, which is all the kernel reads of a pid_t or int. */
+static int filter_syscalls(void)
 {
 #if defined(__x86_64__)
 #define DISC_AUDIT_ARCH AUDIT_ARCH_X86_64
@@ -50,9 +79,15 @@ static int deny_network(void)
 #else
 #error The disc probe seccomp filter requires an audited syscall architecture
 #endif
+#if __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error The disc probe seccomp filter reads the low half of syscall arguments first
+#endif
 #define DENY_SYSCALL(number) \
     BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), \
     BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
+#define LOAD_ARGUMENT(index) \
+    BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args) + (index) * sizeof(__u64))
+    const __u32 self = (__u32)getpid();
     struct sock_filter instructions[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, DISC_AUDIT_ARCH, 1, 0),
@@ -106,23 +141,45 @@ static int deny_network(void)
         DENY_SYSCALL(SYS_removexattr),
         DENY_SYSCALL(SYS_lremovexattr),
         DENY_SYSCALL(SYS_fremovexattr),
+        DENY_SYSCALL(SYS_kill),
+        DENY_SYSCALL(SYS_tkill),
+        DENY_SYSCALL(SYS_rt_sigqueueinfo),
+        DENY_SYSCALL(SYS_rt_tgsigqueueinfo),
+#ifdef SYS_pidfd_send_signal
+        DENY_SYSCALL(SYS_pidfd_send_signal),
+#endif
+        /* Each block below returns on its own syscall, so loading an argument
+         * never leaves a later check comparing it as a syscall number. */
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fcntl, 0, 6),
+        LOAD_ARGUMENT(1),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, F_SETOWN, 2, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, F_SETOWN_EX, 1, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, F_SETSIG, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_tgkill, 0, 4),
+        LOAD_ARGUMENT(0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, self, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     };
+#undef LOAD_ARGUMENT
 #undef DENY_SYSCALL
 #undef DISC_AUDIT_ARCH
     struct sock_fprog filter = {
         .len = (unsigned short)(sizeof(instructions) / sizeof(instructions[0])),
         .filter = instructions,
     };
-    return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter) == 0;
+    return prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0
+        && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter) == 0;
 }
 
 /* Landlock pins the selected inode. The descriptor path also keeps later library
  * opens on that inode when its original pathname is replaced during the probe. */
-static int confine_source(int source_fd, const struct stat *source)
+static int restrict_source(int source_fd, const struct stat *source)
 {
-    int abi = (int)syscall(SYS_landlock_create_ruleset, NULL, 0,
-                          LANDLOCK_CREATE_RULESET_VERSION);
+    int abi = landlock_abi();
     if (abi < 3) return 0;
     struct landlock_ruleset_attr rules;
     memset(&rules, 0, sizeof(rules));
@@ -134,6 +191,7 @@ static int confine_source(int source_fd, const struct stat *source)
             | LANDLOCK_ACCESS_FS_MAKE_FIFO | LANDLOCK_ACCESS_FS_MAKE_BLOCK
             | LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_REFER
             | LANDLOCK_ACCESS_FS_TRUNCATE;
+    scope_signals(&rules, abi);
     int rules_fd = (int)syscall(SYS_landlock_create_ruleset, &rules, sizeof(rules), 0);
     if (rules_fd < 0) return 0;
     struct landlock_path_beneath_attr path = {
@@ -144,10 +202,14 @@ static int confine_source(int source_fd, const struct stat *source)
     int valid = syscall(SYS_landlock_add_rule, rules_fd,
                         LANDLOCK_RULE_PATH_BENEATH, &path, 0) == 0
         && prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0
-        && syscall(SYS_landlock_restrict_self, rules_fd, 0) == 0
-        && deny_network();
+        && syscall(SYS_landlock_restrict_self, rules_fd, 0) == 0;
     close(rules_fd);
     return valid;
+}
+
+static int confine_source(int source_fd, const struct stat *source)
+{
+    return restrict_source(source_fd, source) && filter_syscalls();
 }
 
 #endif

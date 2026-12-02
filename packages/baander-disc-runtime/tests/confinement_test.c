@@ -2,6 +2,7 @@
 #include "../src/confinement.h"
 
 #include <assert.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,6 +80,83 @@ static void check_directory(const char *root)
     assert(close(source_fd) == 0);
 }
 
+static volatile sig_atomic_t received;
+
+static void count_signal(int signal)
+{
+    (void)signal;
+    received++;
+}
+
+/* Signal 0 runs the kernel's permission check without delivering anything, so a
+ * restriction that fails to hold never disturbs the test's parent. */
+#define EXPECT_SIGNAL(call, refused) \
+    do { \
+        errno = 0; \
+        long result = (call); \
+        assert((refused) ? result == -1 && errno == EPERM : result == 0); \
+    } while (0)
+
+static void expect_signals(pid_t other, int pidfd, int refused)
+{
+    siginfo_t info;
+    memset(&info, 0, sizeof(info));
+    info.si_code = SI_QUEUE;
+    info.si_pid = getpid();
+    info.si_uid = getuid();
+    EXPECT_SIGNAL(kill(other, 0), refused);
+    EXPECT_SIGNAL(syscall(SYS_tkill, other, 0), refused);
+    EXPECT_SIGNAL(syscall(SYS_tgkill, other, other, 0), refused);
+    EXPECT_SIGNAL(syscall(SYS_rt_sigqueueinfo, other, 0, &info), refused);
+    EXPECT_SIGNAL(syscall(SYS_rt_tgsigqueueinfo, other, other, 0, &info), refused);
+    EXPECT_SIGNAL(syscall(SYS_pidfd_send_signal, pidfd, 0, NULL, 0), refused);
+}
+
+/* The process still signals itself and its own threads, as abort and the JVM do. */
+static void expect_own_signals(void)
+{
+    received = 0;
+    assert(signal(SIGUSR1, count_signal) != SIG_ERR);
+    assert(raise(SIGUSR1) == 0 && received == 1);
+    assert(syscall(SYS_tgkill, getpid(), gettid(), SIGUSR1) == 0 && received == 2);
+}
+
+enum signal_restriction { LANDLOCK_SCOPE, SYSCALL_FILTER, BOTH };
+
+/* Each mechanism runs alone too, so one cannot hide a gap in the other. */
+static void check_signals(const char *root, enum signal_restriction restriction)
+{
+    int source_fd = open_source(root, "backup");
+    struct stat source;
+    assert(source_fd >= 0 && fstat(source_fd, &source) == 0);
+    int scoped = landlock_abi() >= 6;
+    pid_t child = fork();
+    if (child == 0) {
+        pid_t parent = getppid();
+        int pidfd = (int)syscall(SYS_pidfd_open, parent, 0);
+        int pipe_fds[2];
+        assert(pidfd >= 0 && pipe(pipe_fds) == 0);
+        expect_signals(parent, pidfd, 0);
+        int valid = restriction == LANDLOCK_SCOPE ? restrict_source(source_fd, &source)
+            : restriction == SYSCALL_FILTER ? filter_syscalls()
+            : confine_source(source_fd, &source);
+        assert(valid);
+        expect_signals(parent, pidfd, restriction != LANDLOCK_SCOPE || scoped);
+        if (restriction != LANDLOCK_SCOPE) {
+            EXPECT_SIGNAL(kill(getpid(), 0), 1);
+            EXPECT_SIGNAL(fcntl(pipe_fds[0], F_SETOWN, parent), 1);
+            EXPECT_SIGNAL(fcntl(pipe_fds[0], F_SETSIG, SIGKILL), 1);
+            struct f_owner_ex owner = {.type = F_OWNER_PID, .pid = parent};
+            EXPECT_SIGNAL(fcntl(pipe_fds[0], F_SETOWN_EX, &owner), 1);
+            assert(fcntl(pipe_fds[0], F_GETFL) >= 0);
+        }
+        expect_own_signals();
+        _exit(0);
+    }
+    expect_child(child);
+    assert(close(source_fd) == 0);
+}
+
 static void check_file_identity(const char *root)
 {
     char original[PATH_MAX], moved[PATH_MAX];
@@ -127,6 +205,10 @@ int main(void)
     assert(root_fd >= 0 && close(root_fd) == 0);
     check_directory(root);
     check_file_identity(root);
+    check_signals(root, SYSCALL_FILTER);
+    check_signals(root, BOTH);
+    check_signals(root, LANDLOCK_SCOPE);
+    if (landlock_abi() < 6) puts("Landlock ABI below 6: signal scoping not checked");
     assert(unlink(escape) == 0);
     assert(unlink(member) == 0);
     assert(unlink(outside) == 0);

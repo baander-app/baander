@@ -21,7 +21,8 @@ interface LibraryDiscBackupsInterface
     /**
      * Resolves a backup inside its library's root. A symlink counts where its target lies.
      *
-     * @throws LibraryMediaFileRefusedException when the backup, its disc root or a link on them leads outside the root
+     * @throws LibraryMediaFileRefusedException when the backup, its disc root or a link on them leads outside the root,
+     *     or a member file or directory of a folder backup leads outside the backup
      * @throws \InvalidArgumentException when the library is unknown or the backup is missing or of another kind
      */
     public function resolve(DiscBackupObserved $backup): ResolvedDiscBackup;

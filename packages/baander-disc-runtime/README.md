@@ -36,9 +36,15 @@ standard error. It pins the selected source with an `O_PATH` descriptor, install
 a Landlock rule granting reads inside that inode, and addresses it through
 `/proc/self/fd`. A replaced original pathname cannot redirect that open source.
 Symlinked members outside the selected folder are denied. The rule denies file
-writes and execution. A seccomp filter denies sockets, asynchronous I/O rings,
-cross-process memory access, device ioctls and metadata mutations. The helper
-requires these restrictions to succeed before invoking either disc library.
+writes and execution. On Landlock ABI 6 and newer, the ruleset also scopes
+signals: the helper cannot signal a process outside its Landlock domain. A
+seccomp filter denies sockets, asynchronous I/O rings, cross-process memory
+access, device ioctls and metadata mutations. It also denies `kill`, `tkill`,
+`rt_sigqueueinfo`, `rt_tgsigqueueinfo` and `pidfd_send_signal`, and the `fcntl`
+commands `F_SETOWN`, `F_SETOWN_EX` and `F_SETSIG`, which would direct `SIGIO` at
+another process. `tgkill` is allowed only within the helper's own thread group,
+where `raise`, `abort` and `pthread_kill` use it. The helper requires these
+restrictions to succeed before invoking either disc library.
 [Landlock](https://docs.kernel.org/userspace-api/landlock.html) ·
 [Seccomp filter](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html)
 
@@ -105,7 +111,11 @@ representations to verify the same title identities and chapter timeline.
 The confinement checks run in child processes. They verify reads inside the
 source, refused sibling and symlink reads, refused writes and metadata changes,
 and denied IPv4, IPv6, Unix sockets and `io_uring`. A renamed file retains its
-readable identity while its replacement is refused.
+readable identity while its replacement is refused. The signal checks apply the
+Landlock scope alone, the syscall filter alone and both together. Under each,
+every signal syscall sends signal 0 to the parent, which runs the kernel's
+permission check without delivering a signal. The confined process can still
+signal itself.
 [Confinement checks](tests/confinement_test.c)
 
 # DVD menu runtime
@@ -264,21 +274,30 @@ loads after confinement: the Java 21 runtime, its `/etc` configuration,
 libbluray's Java archives, the multiarch library directory, the dynamic linker
 cache and the fontconfig files and fonts. It grants read-write access within the
 scratch. A backup without BD-J titles then stacks a second layer that grants
-reads within the backup only. The JVM runs inside the runtime's process with
-`JAVA_TOOL_OPTIONS` that disable its performance data file, select the serial
-collector, bound its code cache and metaspace, and move its temporary directory
-and home into the scratch. The JVM cannot read `/proc/self/maps`; it warns that
-it cannot locate the primordial thread's stack and continues.
+reads within the backup only. Both layers request Landlock signal scoping where
+the kernel offers it. Before confinement, the runtime caps each file it writes at
+256 MiB with `RLIMIT_FSIZE` and ignores `SIGXFSZ`, so a larger write fails with
+`EFBIG`. The cap applies to each file, not to the scratch as a whole. The JVM
+runs inside the runtime's process with `JAVA_TOOL_OPTIONS` that disable its
+performance data file, select the serial collector, cap its heap at 512 MiB,
+bound its code cache and metaspace, and move its temporary directory and home
+into the scratch. The JVM cannot read `/proc/self/maps`; it warns that it cannot
+locate the primordial thread's stack and continues.
 [Blu-ray runtime](src/bluray_menu.cpp) · [Graphics planes](src/bluray_overlay.h) ·
 [Blu-ray confinement](src/bluray_confinement.h) ·
 [libbluray API](https://videolan.videolan.me/libbluray/bluray_8h.html)
 
-`make check` adds the plane, PNG and layered confinement checks. With
-`BLURAY_FIXTURES` set to a directory that holds the generated `hdmv`,
-`popup/ORIGINAL_POPUP` and `bdj` folders and their images, it also builds a
-runtime that reports titles from 11 seconds and drives it through the folder and
-image of each fixture. That check needs Python 3 and the Java 21 runtime. When
-FFmpeg is installed, it also decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
+`make check` adds the plane, PNG and layered confinement checks. It also checks
+signals under both layers, including one to a thread of the confined process,
+and a write past the file-size cap. With `BLURAY_FIXTURES` set to a directory
+that holds the generated `hdmv`, `popup/ORIGINAL_POPUP` and `bdj` folders and
+their images, it also builds a runtime that reports titles from 11 seconds and
+drives it through the folder and image of each fixture. The HDMV and BD-J drives
+read the runtime's file-size limit from `/proc`. The HDMV drive also checks that
+navigation runs on one thread, because the narrowing layer covers only the thread
+that applies it; the BD-J drive checks that the JVM reports the heap cap. That
+check needs Python 3 and the Java 21 runtime. When FFmpeg is installed, it also
+decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
 [Fixture check](tests/bluray_fixture_check.py) ·
 [Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)
 

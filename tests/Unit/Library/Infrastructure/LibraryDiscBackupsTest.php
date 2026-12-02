@@ -17,6 +17,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -78,6 +79,43 @@ final class LibraryDiscBackupsTest extends TestCase
     {
         $this->expectException(LibraryMediaFileRefusedException::class);
         $this->backups->resolve($this->backup('Escaped/BDMV', DiscCandidateKind::BlurayFolder));
+    }
+
+    /** @return iterable<string, array{string, string, DiscCandidateKind}> */
+    public static function membersLeadingOutside(): iterable
+    {
+        yield 'DVD title stream' => ['Heat (1995)/VIDEO_TS', 'VTS_01_2.VOB', DiscCandidateKind::DvdFolder];
+        yield 'Blu-ray clip' => ['Ronin (1998)/BDMV', 'STREAM/00002.m2ts', DiscCandidateKind::BlurayFolder];
+    }
+
+    #[DataProvider('membersLeadingOutside')]
+    public function testAFolderBackupWithAMemberLeadingOutsideTheLibraryIsRefused(
+        string $relativePath,
+        string $member,
+        DiscCandidateKind $kind,
+    ): void {
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($this->outside . '/private.m2ts', 'another library');
+        $filesystem->symlink($this->outside . '/private.m2ts', $this->root . '/' . $relativePath . '/' . $member);
+
+        $this->expectException(LibraryMediaFileRefusedException::class);
+        $this->backups->resolve($this->backup($relativePath, $kind));
+    }
+
+    public function testLinksThatStayInsideAFolderBackupResolve(): void
+    {
+        $root = (string) realpath($this->root);
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($this->root . '/Heat (1995)/VIDEO_TS/VTS_01_1.VOB', 'title stream');
+        $filesystem->symlink('VTS_01_1.VOB', $this->root . '/Heat (1995)/VIDEO_TS/VTS_01_2.VOB');
+        $filesystem->dumpFile($this->root . '/Ronin (1998)/BDMV/STREAM/00001.m2ts', 'clip');
+        $filesystem->symlink('00001.m2ts', $this->root . '/Ronin (1998)/BDMV/STREAM/00002.m2ts');
+
+        $dvd = $this->backups->resolve($this->backup('Heat (1995)/VIDEO_TS', DiscCandidateKind::DvdFolder));
+        $bluray = $this->backups->resolve($this->backup('Ronin (1998)/BDMV', DiscCandidateKind::BlurayFolder));
+
+        self::assertSame($root . '/Heat (1995)/VIDEO_TS', $dvd->inputPath);
+        self::assertSame($root . '/Ronin (1998)', $bluray->inputPath);
     }
 
     public function testABackupOfAnotherKindIsRefused(): void

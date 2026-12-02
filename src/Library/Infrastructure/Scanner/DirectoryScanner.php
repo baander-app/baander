@@ -69,7 +69,7 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
             return [];
         }
         if ($includeDiscs) {
-            $kind = $this->discFolderKind($realPath);
+            $kind = $this->discFolderKind($realPath, $realPath);
             if ($kind !== null) {
                 $checkpoint?->__invoke();
 
@@ -79,7 +79,7 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
                 if (!$entry->isDir() || $entry->isLink()) {
                     return true;
                 }
-                $kind = $this->discFolderKind($entry->getPathname());
+                $kind = $this->discFolderKind($entry->getPathname(), $realPath);
                 if ($kind === null) {
                     return true;
                 }
@@ -138,7 +138,7 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
         return $files;
     }
 
-    private function discFolderKind(string $path): ?DiscCandidateKind
+    private function discFolderKind(string $path, string $libraryRoot): ?DiscCandidateKind
     {
         $name = strtoupper(basename($path));
         if ($name !== 'VIDEO_TS' && $name !== 'BDMV') {
@@ -149,8 +149,14 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
             'VIDEO_TS' => $this->isDvdFolder($path) ? DiscCandidateKind::DvdFolder : null,
             'BDMV' => $this->isBlurayFolder($path) ? DiscCandidateKind::BlurayFolder : null,
         };
-        if ($kind === null) {
-            $this->logger->warning('Incomplete, unsupported or unconfined disc folder: {path}', ['path' => $path]);
+        $escape = $kind === null ? null : DiscFolderMembers::firstEscape($path, $kind, $libraryRoot);
+        if ($kind === null || $escape !== null) {
+            $this->logger->warning('Incomplete, unsupported or unconfined disc folder: {path}', [
+                'path' => $path,
+                'member' => $escape,
+            ]);
+
+            return null;
         }
 
         return $kind;

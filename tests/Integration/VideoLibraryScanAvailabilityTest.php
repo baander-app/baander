@@ -129,6 +129,32 @@ final class VideoLibraryScanAvailabilityTest extends TestCase
         self::assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM video_placements'));
     }
 
+    public function testAFolderBackupIsObservedAbsentWhileAMemberLeadsOutsideTheLibrary(): void
+    {
+        $disc = $this->movieRoot . '/Heat (1995)/VIDEO_TS';
+        $outside = $this->movieRoot . '-absent/private.vob';
+        $filesystem = new Filesystem();
+        $filesystem->dumpFile($disc . '/VIDEO_TS.IFO', 'DVDVIDEO-VMG');
+        $filesystem->dumpFile($disc . '/VTS_01_0.IFO', 'DVDVIDEO-VTS');
+        $filesystem->dumpFile($disc . '/VTS_01_1.VOB', 'title stream');
+        $filesystem->dumpFile($outside, 'another library');
+        $present = fn (): array => $this->fixture->connection->fetchFirstColumn(
+            'SELECT observed_present FROM library_disc_backups WHERE library_id = ?',
+            [$this->movieLibrary->getId()->toString()],
+        );
+
+        $this->scan($this->movieLibrary, expectedFiles: 0);
+        self::assertSame([true], $present());
+
+        self::assertTrue(symlink($outside, $disc . '/VTS_01_2.VOB'));
+        $this->scan($this->movieLibrary, expectedFiles: 0);
+        self::assertSame([false], $present());
+
+        self::assertTrue(unlink($disc . '/VTS_01_2.VOB'));
+        $this->scan($this->movieLibrary, expectedFiles: 0);
+        self::assertSame([true], $present());
+    }
+
     private function scan(Library $library, int $expectedFiles = 1, bool $rescan = false): void
     {
         $container = $this->fixture->kernel->getContainer()->get('test.service_container');

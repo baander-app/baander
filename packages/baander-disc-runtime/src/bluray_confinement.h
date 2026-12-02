@@ -8,6 +8,10 @@
 #include "confinement.h"
 #pragma GCC diagnostic pop
 
+#include <sys/resource.h>
+
+#include <algorithm>
+#include <csignal>
 #include <string>
 #include <vector>
 
@@ -50,9 +54,11 @@ inline bool allowPath(int rules, const std::string &path, __u64 access)
 /* Landlock ABI 3 adds the truncate right that the handled set names. */
 inline int createRuleset()
 {
-    if (syscall(SYS_landlock_create_ruleset, nullptr, 0, LANDLOCK_CREATE_RULESET_VERSION) < 3) return -1;
+    const int abi = landlock_abi();
+    if (abi < 3) return -1;
     landlock_ruleset_attr attributes{};
     attributes.handled_access_fs = HandledAccess;
+    scope_signals(&attributes, abi);
     return static_cast<int>(syscall(SYS_landlock_create_ruleset, &attributes, sizeof(attributes), 0));
 }
 
@@ -61,6 +67,20 @@ inline bool enforce(int rules, bool added)
     const bool valid = added && syscall(SYS_landlock_restrict_self, rules, 0) == 0;
     close(rules);
     return valid;
+}
+
+constexpr rlim_t FileSizeLimit = 256ULL * 1024 * 1024;
+
+/* RLIMIT_FSIZE caps each file a BD-J title writes in the scratch, not the scratch
+ * as a whole. With SIGXFSZ ignored, as HotSpot also does once it starts, a write
+ * past the cap fails with EFBIG instead of ending the runtime. */
+inline bool limitFileSize()
+{
+    rlimit limit{};
+    if (getrlimit(RLIMIT_FSIZE, &limit) != 0) return false;
+    limit.rlim_max = std::min(limit.rlim_max, FileSizeLimit);
+    limit.rlim_cur = limit.rlim_max;
+    return std::signal(SIGXFSZ, SIG_IGN) != SIG_ERR && setrlimit(RLIMIT_FSIZE, &limit) == 0;
 }
 
 /* The first Landlock layer grants reads within the backup and the runtime files a
@@ -74,7 +94,7 @@ inline bool confineBluray(int sourceFd, int scratchFd, const std::vector<std::st
     bool added = allowBeneath(rules, sourceFd, ReadAccess) && allowBeneath(rules, scratchFd, ScratchAccess);
     for (const auto &path : runtimeReads) added = added && allowPath(rules, path, ReadAccess);
     added = added && prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0;
-    return enforce(rules, added) && deny_network();
+    return enforce(rules, added) && filter_syscalls();
 }
 
 /* A stacked layer for a disc without BD-J titles: reads within the backup only.

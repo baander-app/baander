@@ -22,6 +22,7 @@ import threading
 import zlib
 
 TIMEOUT = 30.0
+FILE_SIZE_LIMIT = (str(256 * 1024 * 1024),) * 2
 
 
 class CheckFailed(Exception):
@@ -113,6 +114,26 @@ class Runtime:
             check(header.get(name) == value, "%s %s is %r, not %r" % (kind, name, header.get(name), value))
         return header, payload
 
+    def status(self, name):
+        """A field of the runtime's /proc status, such as Threads."""
+        with open("/proc/%d/status" % self.process.pid) as status:
+            for line in status:
+                if line.startswith(name + ":"):
+                    return line.split()[1]
+        raise CheckFailed("the runtime's status has no %s" % name)
+
+    def file_size_limit(self):
+        """The runtime's soft and hard RLIMIT_FSIZE in bytes."""
+        with open("/proc/%d/limits" % self.process.pid) as limits:
+            for line in limits:
+                if line.startswith("Max file size"):
+                    return tuple(line.split()[3:5])
+        raise CheckFailed("the runtime's limits have no file size")
+
+    def diagnostics(self):
+        self.errors.seek(0)
+        return self.errors.read()
+
     def stop(self):
         self.send("stop")
         self.process.stdin.close()
@@ -180,6 +201,8 @@ def hdmv(binary, fixtures, relative):
     runtime = Runtime(binary, fixtures, relative)
     try:
         runtime.expect("ready", protocol=1, format="bluray", bdj=False)
+        check(runtime.file_size_limit() == FILE_SIZE_LIMIT, "the runtime caps written files at 256 MiB")
+        check(runtime.status("Threads") == "1", "HDMV navigation runs on one thread, which the narrowing layer covers")
         header = menu_presentation(runtime)
         decodes(runtime, header, 240)
         menu = header["sequence"]
@@ -316,6 +339,7 @@ def bdj(binary, fixtures, relative):
     runtime = Runtime(binary, fixtures, relative)
     try:
         runtime.expect("ready", protocol=1, format="bluray", bdj=True)
+        check(runtime.file_size_limit() == FILE_SIZE_LIMIT, "the runtime caps written files at 256 MiB")
         initial = bdj_overlay(runtime, YELLOW, GREY)
         runtime.send("key right")
         selected = bdj_overlay(runtime, GREY, YELLOW)
@@ -328,6 +352,7 @@ def bdj(binary, fixtures, relative):
         entries = sorted(os.listdir(runtime.scratch))
         check(entries == ["cache", "persistent", "tmp"], "BD-J keeps its files in the session scratch: %r" % entries)
         runtime.stop()
+        check(b"-Xmx512m" in runtime.diagnostics(), "the JVM picks up its heap bound from JAVA_TOOL_OPTIONS")
         return initial, selected
     finally:
         runtime.close()
