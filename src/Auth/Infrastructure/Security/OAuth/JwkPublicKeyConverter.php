@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Security\OAuth;
 
+use App\Auth\Domain\Model\OAuth\ValueObject\JwkKeyType;
 use InvalidArgumentException;
 use Lcobucci\JWT\Signer;
 use Lcobucci\JWT\Signer\Ecdsa\Sha256 as ES256;
@@ -20,7 +21,8 @@ use Lcobucci\JWT\Signer\Rsa\Sha512 as RS512;
  *
  * Only asymmetric algorithms are supported; `none` and the HMAC algorithms never are,
  * so a public key can never be used as an HMAC secret. `DpopProofValidator` and
- * `ClientAssertionVerifier` each keep the list of algorithms they accept.
+ * `ClientAssertionVerifier` each keep the list of algorithms they accept, and
+ * {@see JwkKeyType} lists the key types converted here.
  *
  * Every verification runs in OpenSSL or libsodium. An RSA key has a modulus of 2048 to
  * 4096 bits and the public exponent 65537, whichever RSA algorithm it verifies.
@@ -78,7 +80,7 @@ final class JwkPublicKeyConverter
      */
     private static function verifyRsaPss(array $jwk, string $payload, string $signature): bool
     {
-        if (($jwk['kty'] ?? null) !== 'RSA') {
+        if (($jwk['kty'] ?? null) !== JwkKeyType::Rsa->value) {
             throw new InvalidArgumentException('PS256 needs an RSA key.');
         }
 
@@ -95,11 +97,12 @@ final class JwkPublicKeyConverter
     {
         $kty = $jwk['kty'] ?? '';
 
-        return match ($kty) {
-            'OKP' => self::okpToKey($jwk),
-            'EC' => self::ecToPem($jwk),
-            'RSA' => self::rsaToPem($jwk),
-            default => throw new InvalidArgumentException(sprintf('Unsupported JWK key type: "%s".', is_string($kty) ? $kty : get_debug_type($kty))),
+        // No default arm: static analysis reports a key type that has no conversion here.
+        return match (is_string($kty) ? JwkKeyType::tryFrom($kty) : null) {
+            JwkKeyType::Okp => self::okpToKey($jwk),
+            JwkKeyType::Ec => self::ecToPem($jwk),
+            JwkKeyType::Rsa => self::rsaToPem($jwk),
+            null => throw new InvalidArgumentException(sprintf('Unsupported JWK key type: "%s".', is_string($kty) ? $kty : get_debug_type($kty))),
         };
     }
 

@@ -21,9 +21,10 @@ final class DpopProofValidator
 {
     /**
      * No RSA algorithm: a proof is verified with the key in its own header, before anything
-     * has authenticated the sender. The metadata test pins the advertised copy to this list.
+     * has authenticated the sender. This is the one list of the accepted algorithms; the
+     * server metadata publishes it through AcceptedSigningAlgorithms.
      */
-    private const array SUPPORTED_ALGORITHMS = ['EdDSA', 'ES256', 'ES384', 'ES512'];
+    public const array SUPPORTED_ALGORITHMS = ['EdDSA', 'ES256', 'ES384', 'ES512'];
 
     /**
      * Caps what the parser decodes for that same sender. A proof from the largest accepted

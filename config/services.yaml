@@ -485,6 +485,9 @@ services:
     App\Auth\Application\Port\ClientKeySetProviderInterface:
         alias: App\Auth\Infrastructure\Security\OAuth\ClientKeySetProvider
 
+    App\Auth\Application\Port\AcceptedSigningAlgorithmsInterface:
+        alias: App\Auth\Infrastructure\Security\OAuth\AcceptedSigningAlgorithms
+
     App\Auth\Infrastructure\Cache\RedisClientAssertionJtiStore:
         arguments:
             $redisClientFactory: '@App\Shared\Infrastructure\Redis\RedisClientFactory'

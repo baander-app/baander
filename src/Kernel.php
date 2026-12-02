@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Auth\Infrastructure\Security\Passkey\PasskeyAlgorithmsPass;
 use App\Shared\Domain\Event\Outbox\OutboxSubscriberPass;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Shared\Infrastructure\Logging\BoundedContextLoggerPass;
@@ -83,6 +84,7 @@ class Kernel extends BaseKernel
         $container->addCompilerPass(new MonologHandlerResetterPass());
         $container->addCompilerPass(new TerminalLogGuardPass());
         $container->addCompilerPass(new OutboxSubscriberPass());
+        $container->addCompilerPass(new PasskeyAlgorithmsPass());
         $container->addCompilerPass(new AsyncWorkloadCompilerPass(), PassConfig::TYPE_BEFORE_REMOVING, 10);
         $container->addCompilerPass(new ServeCommandPass(), PassConfig::TYPE_BEFORE_REMOVING, 10);
     }

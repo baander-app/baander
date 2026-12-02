@@ -13,6 +13,7 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Fixtures\Auth\SignedClientAssertion;
+use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Functional\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -263,6 +264,36 @@ final class AdminOAuthClientTest extends TestCase
             '--jwks-file' => $this->jwksFile($jwks),
             '--jwks-uri' => 'https://signing.baander.app/jwks.json',
         ]));
+    }
+
+    /** `AKP` is the key type of the ML-DSA signature algorithms; no assertion verifies with such a key. */
+    public function testAKeyOfATypeWithoutAVerifierIsRefusedOnBothSurfaces(): void
+    {
+        $superAdmin = $this->createSuperAdminUser();
+        $unverifiable = ['keys' => [['kty' => 'AKP', 'alg' => 'ML-DSA-65', 'pub' => SignedDpopProof::encode(str_repeat("\x5a", 1952))]]];
+        $base = ['name' => 'Signing server', 'type' => 'confidential', 'redirectUris' => ['https://signing.baander.app/callback'], 'authMethod' => 'private_key_jwt'];
+        $refusal = 'A client key must be of type EC, OKP or RSA; "AKP" keys are not accepted.';
+
+        $error = $this->assertJsonResponse($this->authenticatedRequest('POST', self::PATH, $superAdmin, [...$base, 'jwks' => $unverifiable]), 422, 'error');
+        self::assertSame('invalid_registration', $error['error']['details']['reason']);
+        self::assertSame($refusal, $error['error']['message']);
+
+        $registered = $this->registerClient($superAdmin, [...$base, 'jwks' => (new SignedClientAssertion())->jwks()]);
+        $error = $this->assertJsonResponse($this->authenticatedRequest('POST', self::PATH . '/' . $registered['clientId'] . '/keys', $superAdmin, ['jwks' => $unverifiable]), 422, 'error');
+        self::assertSame('invalid_keys', $error['error']['details']['reason']);
+        self::assertSame($refusal, $error['error']['message']);
+
+        $console = $this->command('app:oauth:client:create');
+        self::assertSame(Command::INVALID, $console->execute([
+            'name' => 'Signing server',
+            '--type' => 'confidential',
+            '--redirect-uri' => ['https://signing.baander.app/callback'],
+            '--auth-method' => 'private_key_jwt',
+            '--jwks-file' => $this->jwksFile($unverifiable),
+        ]));
+        // The console wraps the message across lines.
+        $printed = (string) preg_replace('/\s+/', ' ', $console->getDisplay());
+        self::assertStringContainsString($refusal, $printed);
     }
 
     public function testReplacingKeysSwitchesTheKeySourceAndRetiresTheOldKeys(): void

@@ -43,7 +43,7 @@ use Throwable;
  */
 final readonly class ClientAssertionVerifier implements ClientAssertionVerifierInterface
 {
-    /** The accepted signing algorithms; the metadata test pins the advertised copy to this list. */
+    /** The one list of the accepted signing algorithms; the server metadata publishes it through AcceptedSigningAlgorithms. */
     public const array SUPPORTED_ALGORITHMS = ['EdDSA', 'ES256', 'ES384', 'ES512', 'PS256', 'RS256', 'RS384', 'RS512'];
 
     private const string EXPLICIT_TYPE = 'client-authentication+jwt';

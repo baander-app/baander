@@ -151,9 +151,10 @@ parameters:
     # formats only. Any other value also accepts "fido-u2f", "android-key", "apple" and "tpm".
     auth.passkey.attestation: 'none'
 
-    # COSE algorithm identifiers to advertise during registration.
-    # Common values: ES256 (-7), ES384 (-35), ES512 (-36), RS256 (-257),
-    # RS384 (-258), RS512 (-259), PS256 (-37), EdDSA (-8).
+    # COSE algorithm identifiers to advertise during registration, in order of preference.
+    # Those with a verifier: ES256 (-7), ES384 (-35), ES512 (-36), RS256 (-257),
+    # RS384 (-258), RS512 (-259), PS256 (-37), EdDSA (-8). Any other identifier stops the
+    # container build with an error naming it (PasskeyAlgorithmsPass).
     auth.passkey.algorithms: [-7, -35, -36, -257, -258, -259, -37, -8]
 
     # --- TOTP (Two-Factor Authentication) ---

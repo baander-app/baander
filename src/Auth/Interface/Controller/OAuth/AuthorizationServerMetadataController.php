@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Interface\Controller\OAuth;
 
+use App\Auth\Application\Port\AcceptedSigningAlgorithmsInterface;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -18,14 +19,9 @@ final class AuthorizationServerMetadataController
 {
     use ApiResponsesTrait;
 
-    /** The proof algorithms DpopProofValidator accepts; a unit test keeps the two lists equal. */
-    public const array DPOP_SIGNING_ALGORITHMS = ['EdDSA', 'ES256', 'ES384', 'ES512'];
-
-    /** The client assertion algorithms ClientAssertionVerifier accepts; a unit test keeps the two lists equal. */
-    public const array CLIENT_ASSERTION_SIGNING_ALGORITHMS = ['EdDSA', 'ES256', 'ES384', 'ES512', 'PS256', 'RS256', 'RS384', 'RS512'];
-
     public function __construct(
         private readonly UrlGeneratorInterface $urlGenerator,
+        private readonly AcceptedSigningAlgorithmsInterface $signingAlgorithms,
         private readonly string $issuer,
         /** The web app's consent page; a browser redirect cannot carry the DPoP-bound session. */
         private readonly string $authorizationEndpoint,
@@ -129,9 +125,9 @@ final class AuthorizationServerMetadataController
             ],
             'scopes_supported'                      => $this->scopes,
             'token_endpoint_auth_methods_supported' => ['none', 'client_secret_basic', 'client_secret_post', 'private_key_jwt'],
-            'token_endpoint_auth_signing_alg_values_supported' => self::CLIENT_ASSERTION_SIGNING_ALGORITHMS,
+            'token_endpoint_auth_signing_alg_values_supported' => $this->signingAlgorithms->forClientAssertions(),
             'code_challenge_methods_supported'      => ['S256'],
-            'dpop_signing_alg_values_supported'     => self::DPOP_SIGNING_ALGORITHMS,
+            'dpop_signing_alg_values_supported'     => $this->signingAlgorithms->forDpopProofs(),
             'authorization_response_iss_parameter_supported' => true,
             'pushed_authorization_request_endpoint' => $this->generateUrl('oauth_par'),
             'require_pushed_authorization_requests' => true,

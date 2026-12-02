@@ -77,6 +77,39 @@ final class ClientKeySourceTest extends TestCase
         ClientKeySource::fromJwks(['keys' => [$key]]);
     }
 
+    /** @return iterable<string, array{array<string, string>}> */
+    public static function verifiableKeys(): iterable
+    {
+        yield 'EC' => [self::ecKey('signing-1')];
+        yield 'RSA' => [self::rsaKey('signing-1')];
+        yield 'Ed25519' => [['kty' => 'OKP', 'crv' => 'Ed25519', 'x' => '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo']];
+    }
+
+    /** @param array<string, string> $key */
+    #[DataProvider('verifiableKeys')]
+    public function testAnAdministratorRegistersAKeyOfEachVerifiableType(array $key): void
+    {
+        self::assertSame(['keys' => [$key]], ClientKeySource::fromEither(['keys' => [$key]], null)->jwks());
+    }
+
+    public function testAnAdministratorsKeyOfATypeWithoutAVerifierIsRejected(): void
+    {
+        try {
+            ClientKeySource::fromEither(['keys' => [self::mlDsaKey()]], null);
+            self::fail('No assertion verifies with an AKP key.');
+        } catch (InvalidArgumentException $refusal) {
+            self::assertSame('A client key must be of type EC, OKP or RSA; "AKP" keys are not accepted.', $refusal->getMessage());
+        }
+    }
+
+    /** A client publishes its own set and may add such a key beside the ones it signs with. */
+    public function testAStoredOrFetchedSetKeepsAKeyOfATypeWithoutAVerifier(): void
+    {
+        $jwks = ['keys' => [self::ecKey('signing-1'), self::mlDsaKey()]];
+
+        self::assertSame($jwks, ClientKeySource::fromJwks($jwks)->jwks());
+    }
+
     public function testAnRsaKeyOf4096BitsIsKept(): void
     {
         $key = self::rsaKey('signing-1', modulusBytes: 512);
@@ -188,6 +221,12 @@ final class ClientKeySourceTest extends TestCase
             'x' => 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
             'y' => 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
         ];
+    }
+
+    /** @return array<string, string> An ML-DSA-65 public key, which is 1952 bytes long, in the `AKP` key type */
+    private static function mlDsaKey(): array
+    {
+        return ['kty' => 'AKP', 'alg' => 'ML-DSA-65', 'kid' => 'signing-pq', 'pub' => SignedDpopProof::encode(str_repeat("\x5a", 1952))];
     }
 
     /** @return array<string, string> A 2040-bit key with the exponent 65537 unless a test asks for another shape */

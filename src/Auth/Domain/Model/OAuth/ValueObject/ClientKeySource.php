@@ -17,6 +17,10 @@ use InvalidArgumentException;
  * assertion's `kid` header selects exactly one. A `jwks_uri` passes the syntactic
  * half of the outbound fetch policy: https on the default port, a dotted DNS name
  * rather than an IP literal, no credentials, fragment, whitespace or backslash.
+ *
+ * A set an administrator gives holds only keys of a {@see JwkKeyType}. A stored or
+ * fetched set may hold a key of another type, which verifies no assertion: a client
+ * publishes its own set and may add such a key beside the ones it signs with.
  */
 final readonly class ClientKeySource
 {
@@ -52,7 +56,8 @@ final readonly class ClientKeySource
     }
 
     /**
-     * The key source an administrator gave, which must be exactly one of the two.
+     * The key source an administrator gave, which must be exactly one of the two. An inline
+     * key of a type no verifier converts is refused here, at registration and key replacement.
      *
      * @param array<array-key, mixed>|null $jwks
      */
@@ -60,7 +65,7 @@ final readonly class ClientKeySource
     {
         return match (true) {
             $jwks !== null && $uri !== null => throw new InvalidArgumentException('Give either a JWK Set or a jwks_uri, not both.'),
-            $jwks !== null => self::fromJwks($jwks),
+            $jwks !== null => self::fromVerifiableJwks($jwks),
             $uri !== null => self::fromJwksUri($uri),
             default => throw new InvalidArgumentException('A private_key_jwt client needs a JWK Set or a jwks_uri.'),
         };
@@ -75,6 +80,24 @@ final readonly class ClientKeySource
     public function jwksUri(): ?string
     {
         return $this->jwksUri;
+    }
+
+    /** @param array<array-key, mixed> $jwks */
+    private static function fromVerifiableJwks(array $jwks): self
+    {
+        $set = self::validKeySet($jwks);
+        array_walk($set['keys'], self::assertVerifiableType(...));
+
+        return new self($set, null);
+    }
+
+    /** @param array<string, mixed> $key */
+    private static function assertVerifiableType(array $key): void
+    {
+        $type = is_string($key['kty'] ?? null) ? $key['kty'] : '';
+        if (JwkKeyType::tryFrom($type) === null) {
+            throw new InvalidArgumentException(sprintf('A client key must be of type %s; "%s" keys are not accepted.', JwkKeyType::listed(), $type));
+        }
     }
 
     /**

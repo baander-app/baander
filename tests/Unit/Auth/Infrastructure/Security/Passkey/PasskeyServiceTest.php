@@ -44,8 +44,12 @@ final class PasskeyServiceTest extends TestCase
         $this->service = $this->createService();
     }
 
-    private function createService(PublicOrigins $publicOrigins = new PublicOrigins('https://localhost'), string $attestation = 'none'): PasskeyService
-    {
+    /** @param list<int> $algorithms COSE algorithm identifiers */
+    private function createService(
+        PublicOrigins $publicOrigins = new PublicOrigins('https://localhost'),
+        string $attestation = 'none',
+        array $algorithms = [-7, -257],
+    ): PasskeyService {
         return new PasskeyService(
             publicOrigins: $publicOrigins,
             appName: 'Bånder',
@@ -58,7 +62,7 @@ final class PasskeyServiceTest extends TestCase
             eventDispatcher: $this->eventDispatcher,
             logger: $this->logger,
             challenges: $this->challenges,
-            supportedAlgorithmIds: [-7, -257],
+            supportedAlgorithmIds: $algorithms,
             jsonEncoder: new JsonEncoder(),
         );
     }
@@ -169,6 +173,24 @@ final class PasskeyServiceTest extends TestCase
                 self::assertStringContainsString('PublicId', $error->getMessage());
             }
         }
+    }
+
+    /** An authenticator takes the first algorithm it supports, so the configured order is the preference. */
+    public function testRegistrationOffersTheConfiguredAlgorithmsInTheirOrder(): void
+    {
+        $shipped = [-7, -35, -36, -257, -258, -259, -37, -8];
+
+        $options = $this->createService(algorithms: $shipped)->createRegistrationOptions(self::USER_A, 'a@baander.app')['options'];
+
+        self::assertSame($shipped, array_column($options['pubKeyCredParams'], 'alg'));
+    }
+
+    /** -48 is ML-DSA-44 in the COSE algorithm registry; nothing here verifies its signatures. */
+    public function testRegistrationOffersOnlyAlgorithmsItCanVerify(): void
+    {
+        $options = $this->createService(algorithms: [-257, -48, -7])->createRegistrationOptions(self::USER_A, 'a@baander.app')['options'];
+
+        self::assertSame([-257, -7], array_column($options['pubKeyCredParams'], 'alg'));
     }
 
     public function testCreateRegistrationOptionsExcludesExistingCredentials(): void

@@ -9,16 +9,6 @@ use App\Auth\Application\Port\PasskeyChallengeStoreInterface;
 use App\Auth\Application\Port\PasskeyVerifierInterface;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
-use Cose\Algorithm\Manager;
-use Cose\Algorithm\Signature\ECDSA\ES256;
-use Cose\Algorithm\Signature\ECDSA\ES384;
-use Cose\Algorithm\Signature\ECDSA\ES512;
-use Cose\Algorithm\Signature\EdDSA\Ed25519;
-use Cose\Algorithm\Signature\RSA\PS256;
-use Cose\Algorithm\Signature\RSA\RS256;
-use Cose\Algorithm\Signature\RSA\RS384;
-use Cose\Algorithm\Signature\RSA\RS512;
-use Cose\Algorithms;
 use JsonException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
@@ -83,11 +73,13 @@ final class PasskeyService implements PasskeyVerifierInterface
     private readonly AuthenticatorAttestationResponseValidator $attestationValidator;
     private readonly AuthenticatorAssertionResponseValidator $assertionValidator;
 
-    /** @var int[] */
+    /** @var list<int> The identifiers the algorithm manager verifies, which are those registration offers */
     private readonly array $supportedAlgorithmIds;
 
     /**
-     * @param list<int> $supportedAlgorithmIds COSE algorithm identifiers for registration
+     * @param list<int> $supportedAlgorithmIds COSE algorithm identifiers in order of preference
+     *     (`auth.passkey.algorithms`). One without a verifier is not offered; PasskeyAlgorithmsPass
+     *     refuses a container configured with one.
      */
     public function __construct(
         PublicOrigins $publicOrigins,
@@ -104,10 +96,10 @@ final class PasskeyService implements PasskeyVerifierInterface
         array $supportedAlgorithmIds,
         private readonly JsonEncoder $jsonEncoder,
     ) {
-        $this->supportedAlgorithmIds = $supportedAlgorithmIds;
         $this->relyingPartyId = (string) parse_url($publicOrigins->primary, PHP_URL_HOST);
 
-        $algorithmManager = self::createAlgorithmManager($supportedAlgorithmIds);
+        $algorithmManager = PasskeyAlgorithms::manager($supportedAlgorithmIds);
+        $this->supportedAlgorithmIds = iterator_to_array($algorithmManager->list(), false);
 
         // With the preference `none` a client answers with `none`, or with `packed` when it
         // passes a self attestation through unchanged. The device formats are parsed only when
@@ -162,32 +154,6 @@ final class PasskeyService implements PasskeyVerifierInterface
         return $publicOrigins->all
             |> (static fn (array $origins): array => array_filter($origins, $onRelyingParty))
             |> array_values(...);
-    }
-
-    /**
-     * @param int[] $algorithmIds COSE algorithm identifiers
-     */
-    private static function createAlgorithmManager(array $algorithmIds): Manager
-    {
-        $mapping = [
-            Algorithms::COSE_ALGORITHM_ES256 => ES256::create(),
-            Algorithms::COSE_ALGORITHM_ES384 => ES384::create(),
-            Algorithms::COSE_ALGORITHM_ES512 => ES512::create(),
-            Algorithms::COSE_ALGORITHM_RS256 => RS256::create(),
-            Algorithms::COSE_ALGORITHM_RS384 => RS384::create(),
-            Algorithms::COSE_ALGORITHM_RS512 => RS512::create(),
-            Algorithms::COSE_ALGORITHM_PS256 => PS256::create(),
-            Algorithms::COSE_ALGORITHM_EDDSA => Ed25519::create(),
-        ];
-
-        $manager = Manager::create();
-        foreach ($algorithmIds as $id) {
-            if (isset($mapping[$id])) {
-                $manager->add($mapping[$id]);
-            }
-        }
-
-        return $manager;
     }
 
     /**

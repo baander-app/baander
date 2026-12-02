@@ -255,6 +255,16 @@ final class ClientAssertionVerifierTest extends TestCase
         self::assertFalse($this->verify($this->assertion()));
     }
 
+    /** A client may publish a key no verifier here handles, such as an ML-DSA one, beside the key it signs with. */
+    public function testAKeyOfATypeWithoutAVerifierBesideTheSigningKeyIsPassedOver(): void
+    {
+        $unverifiable = ['kty' => 'AKP', 'kid' => 'signing-pq', 'pub' => SignedDpopProof::encode(str_repeat("\x5a", 1952))];
+        $this->client = Client::registerConfidentialWithKeys('Key client', ['https://baander.app/callback'], ClientKeySource::fromJwks(['keys' => [$unverifiable, $this->key->publicJwk()]]));
+        $this->clientId = $this->client->getPublicId()->toString();
+
+        self::assertTrue($this->verify($this->assertion(headers: ['kid' => null])));
+    }
+
     public function testADpopProofIsNotAClientAssertion(): void
     {
         $proof = (new SignedDpopProof())->createWithNonce('POST', self::ISSUER . '/api/oauth/token', 'nonce');

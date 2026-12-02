@@ -32,6 +32,7 @@ Use this reference to locate Auth models, handlers, ports and entry points. The 
 | `ClientType` | Enum of client kinds: `first_party`, `personal_access`, `device`, `public`, `confidential`; `isAdministered()` is true for the last three |
 | `ClientAuthMethod` | Enum of client authentication methods, named after the RFC 7591 values: `none`, `client_secret_post` (which also covers the secret sent in HTTP Basic, `client_secret_basic`), `private_key_jwt` |
 | `ClientKeySource` | A `private_key_jwt` client's inline JWK Set or `https` `jwks_uri`, never both |
+| `JwkKeyType` | Enum of the JWK key types a signature is verified with: `EC`, `OKP`, `RSA`. An administrator registers a client key only of one of them |
 | `DpopValidationResult` | Result of DPoP header validation |
 | `TokenId` | URL-safe random token identifier for access tokens, refresh tokens, authorization codes, and pushed request URIs |
 | `TokenMetadata` | Issuance environment and IP history (`oauth_token_metadata`) for an access token |
@@ -112,6 +113,7 @@ Six queries serve the OAuth and admin endpoints. `GetAuthorizationRequestQuery` 
 | `DpopJtiCacheInterface` | DPoP replay protection: `isReplay()` records a proof's `jti` for the acceptance window and throws `DpopStoreUnavailableException` when the store cannot answer |
 | `ClientAssertionVerifierInterface` | Verify a `private_key_jwt` client assertion against the client's registered keys (`ClientAssertionVerifier`) |
 | `ClientKeySetProviderInterface` | Serve a `private_key_jwt` client's signing keys from its inline JWK Set or its fetched `jwks_uri` set (`ClientKeySetProvider`) |
+| `AcceptedSigningAlgorithmsInterface` | The JWS algorithms accepted for DPoP proofs and for client assertions, as each verifier lists them; the server metadata publishes them (`AcceptedSigningAlgorithms`) |
 | `ClientAssertionJtiStoreInterface` | Single use of client assertion `jti` values, per client and apart from DPoP proofs; throws `DpopStoreUnavailableException` when the store cannot answer (`RedisClientAssertionJtiStore`) |
 | `AuthenticatedUserIdentityInterface` | Identity of the user a login authenticator verified |
 | `EmailVerificationTokenRepositoryInterface` | Each user's single outstanding verification token, stored as a SHA-256 hash with the address it verifies and redeemed once |
@@ -265,6 +267,8 @@ All routes under `/api/admin/login-blocks` (controller `AdminLoginBlockControlle
 | `ClientAssertionVerifier` | Security | `ClientAssertionVerifierInterface` on `lcobucci/jwt` |
 | `ClientKeySetProvider`, `ClientJwksFetcher` | Security | `ClientKeySetProviderInterface`: inline key sets, and `jwks_uri` sets fetched through `PublicHttpClient`, cached in `cache.app` and coordinated by Redis locks |
 | `JwkPublicKeyConverter` | Security | Converts a public JWK into a verification key for DPoP proofs and client assertions |
+| `AcceptedSigningAlgorithms` | Security | `AcceptedSigningAlgorithmsInterface`: returns the algorithm lists of `DpopProofValidator` and `ClientAssertionVerifier`, each the one list of its kind |
+| `PasskeyAlgorithms`, `PasskeyAlgorithmsPass` | Security | The COSE algorithms a passkey is verified with, and the build-time check that refuses a container whose `auth.passkey.algorithms` lists another |
 | `RedisClientAssertionJtiStore` | Cache | `ClientAssertionJtiStoreInterface` on Redis: one set-if-absent-with-expiry command per assertion |
 | `DpopProofRejection` | Security | Why `DpopTokenRequestVerifier::inspect()` rejected a proof (`missing`, `nonce_required`, `invalid`) and the RFC 9449 error code for it |
 | `DpopNonceManager` | Security | Issues and consumes the single-use nonces in Redis; a nonce is handed out only after it was stored, and an unreachable store raises `DpopStoreUnavailableException` |
