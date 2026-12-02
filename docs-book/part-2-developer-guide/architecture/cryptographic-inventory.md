@@ -1,0 +1,508 @@
+# Cryptographic inventory
+
+This page lists every place where Baander hashes, encrypts, signs or exchanges keys,
+with the algorithm, what it protects and a verdict against an attacker who has a
+quantum computer. It covers the server, the web and desktop clients, the registry
+and its backups, deployment and the developer tooling. The React Native client in
+`ui/rn` is not covered.
+
+A quantum computer breaks public-key cryptography, in two ways that need different
+answers:
+
+- **Key exchange and public-key encryption.** Traffic or a file recorded today can
+  be decrypted once the computer exists. Whatever the recording carried is then
+  exposed, so these sites matter now.
+- **Signatures.** A forgery needs the computer at the time of the attack. Nothing
+  recorded today is exposed later.
+
+A quantum computer weakens symmetric ciphers, keyed hashes and hash functions without
+breaking them. [The margin](#the-margin) states the sizes this page accepts for those.
+
+The [application threat model](application-threat-model.md) and the
+[registry threat model](registry-threat-model.md) describe the controls these
+algorithms serve. This page records the algorithms, so the two models cite it
+instead of repeating them.
+
+## How to read a row
+
+Each row names one site: the primitive with its parameters, what it protects and for
+how long that must hold, a verdict, and the files that fix the choice. A file
+reference names the class, constant or setting to look for. Library code is cited by
+package and locked version, because `vendor/` is not tracked.
+
+A row describes the code at the commit that last changed the row. A statement about
+a built image or a published document carries its own date and the way it was
+checked. A statement marked "as researched on 2026-12-02" comes from the research
+notes made when this inventory was planned: the text behind it was not opened again
+when the page was written.
+
+A verdict is one of these:
+
+| Verdict | Meaning |
+| --- | --- |
+| Safe as it is | The site meets the margin, or a quantum computer gains nothing at it. |
+| Safe once a named floor holds | The primitive meets the margin. Its key or password is an operator secret whose strength no check measures yet. The row names the floor that will: the [production secret floor](#production-secret-floor) or the [registry enrollment key](#registry-enrollment-key). |
+| Open | The site is below the margin or cannot be judged, and no change is decided. The row says what is missing. |
+| Exempt | A code a person types. It relies on expiry and rate limits, not on its length. |
+| Being changed | Work in progress changes the site. The row describes today's code and names the target. |
+| Blocked on a named party | Another party chooses the algorithm. The row names the party and the event that reopens it. |
+| Operator-controlled | The operator's own infrastructure decides, and Baander documents what it needs. |
+| Follows another row | The site makes no choice of its own. Its verdict is that of the row it names. |
+
+## The margin
+
+Symmetric and hash sites are judged against this margin, and only a site below it
+changes:
+
+1. Encryption keys and MAC keys hold 256 bits.
+2. MAC tags and digests of stored tokens are 256 bits or longer.
+3. A secret that a machine presents holds at least 128 bits, and a newly introduced
+   one 256 bits.
+4. A code a person types is exempt. It relies on expiry and rate limits.
+5. Password hashing stays Argon2id at its current costs.
+
+The margin rests on these documents. The last column says how each was read; every
+read was on 2026-12-02.
+
+| Document | Date | What the margin takes from it | How it was read |
+| --- | --- | --- | --- |
+| NIST IR 8547, "Transition to Post-Quantum Cryptography Standards" | Final, October 2026 | Symmetric primitives with at least 128 bits of classical strength need no transition. Key establishment is the urgent migration because of recorded traffic, and signatures may move later. | Status and date at `csrc.nist.gov`; content as researched on 2026-12-02 |
+| RFC 9106, "Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications" | September 2021 | Its second recommended option is Argon2id with 64 MiB of memory. | Title, date and section 4 at `rfc-editor.org` |
+| BSI TR-02102-1, "Cryptographic Mechanisms: Recommendations and Key Lengths" | Version 2026-01 | For long-term protection it advises 256-bit keys for symmetric encryption and MACs. The 256-bit rules come from here. | Version at `bsi.bund.de`; content as researched on 2026-12-02 |
+| ANSSI, follow-up position paper on post-quantum cryptography | December 2023 | Encourages symmetric sizes equivalent to AES-256. | As researched on 2026-12-02 |
+| NCSC (UK), "Next steps in preparing for post-quantum cryptography" | August 2024 | Symmetric algorithms with at least 128-bit keys and hash functions such as SHA-256 can stay. | As researched on 2026-12-02 |
+| RFC 10024, hybrid key agreement for TLS 1.3 | August 2026 | Defines the `X25519MLKEM768` group, which this page calls the hybrid group. | Publication confirmed at `rfc-editor.org` |
+| RFC 9964, ML-DSA for JOSE and COSE | May 2026 | Names the post-quantum signature algorithms a JWT, a DPoP proof or a passkey would use. | Publication confirmed at `rfc-editor.org` |
+| RFC 9881, ML-DSA in X.509 | October 2025 | Defines post-quantum signatures in certificates. | Publication confirmed at `rfc-editor.org` |
+
+The agencies disagree on one point. NIST and the NCSC accept 128-bit symmetric keys
+and SHA-256, while the BSI and ANSSI prefer 256-bit keys for long-lived data. The
+margin takes the stricter reading for keys and tags, which costs nothing here because
+the code already uses 256-bit keys, and keeps SHA-256 where a digest only has to
+resist preimages of a random token.
+
+None of these documents asks for higher Argon2id costs, a larger RSA key or a
+replacement for AES, XSalsa20 or SHA-256 on quantum grounds (as researched on
+2026-12-02). A larger RSA key does not resist a quantum computer.
+
+## Auth context
+
+The Auth context has signatures and no key exchange or public-key encryption. Its one
+cipher is symmetric.
+
+### Passwords
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Password hash | Argon2id through libsodium: 65,536 KiB of memory, time cost 4. A hash made with these settings in the CI image on 2026-12-02 begins `$argon2id$v=19$m=65536,t=4,p=1$`. | The stored password of every account, for as long as the password is in use | Safe as it is | [`security.yaml`](../../../config/packages/security.yaml) (`password_hashers`), [`PasswordHasher`](../../../src/Auth/Infrastructure/Security/User/PasswordHasher.php); `symfony/password-hasher` 8.1.0 maps `argon2id` to its libsodium hasher when `ext-sodium` is loaded |
+| Rehash at sign-in | `needsRehash` against the configured costs | Moves a stored hash to new costs at the next password sign-in | Safe as it is | [`PasswordAuthenticator`](../../../src/Auth/Infrastructure/Security/User/PasswordAuthenticator.php) |
+| Decoy hash for unknown accounts | Argon2id of 16 random bytes, made once per worker | Equal sign-in timing for known and unknown addresses; no account | Safe as it is | [`PasswordAuthenticator`](../../../src/Auth/Infrastructure/Security/User/PasswordAuthenticator.php) (`dummyHash`) |
+| Password length rule | 8 to 255 characters | Bounds the input of the hash | Safe as it is | [`PasswordPolicy`](../../../src/Auth/Application/Service/PasswordPolicy.php) |
+
+### Second factor
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| TOTP shared secret | 64 random bytes, the library default | The second factor, for the life of the enrolment | Safe as it is | [`TotpService`](../../../src/Auth/Infrastructure/Security/Totp/TotpService.php) (`generateSecret`); `spomky-labs/otphp` 11.5.1, `OTP::DEFAULT_SECRET_SIZE` |
+| TOTP secret at rest | XSalsa20-Poly1305 (libsodium secretbox): a key of exactly 32 bytes from `AUTH_TOTP_ENCRYPTION_KEY`, a random 24-byte nonce stored before the box, a 16-byte tag | The shared secret against a copy of the database, for the life of the enrolment. Replacing the key makes every stored secret unreadable. | Safe as it is | [`SodiumTotpSecretCipher`](../../../src/Auth/Infrastructure/Security/Totp/SodiumTotpSecretCipher.php), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) (the key is measured after base64 decoding) |
+| Pending TOTP secret | The same cipher, in the application cache | The secret between setup and confirmation, 600 seconds | Safe as it is | [`PendingTotpSecrets`](../../../src/Auth/Application/Service/PendingTotpSecrets.php) |
+
+The six-digit code itself is in [Codes a person types](#codes-a-person-types).
+
+### One-time tokens and stored digests
+
+Every token below is random. Where a row says a token is stored as SHA-256, the
+digest is unsalted: a salt would add nothing, because the input is not guessable.
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Token identifier | 80 characters from a 66-symbol alphabet, about 480 bits, from `random_bytes` | The value of refresh tokens, authorization codes, device codes and pushed request identifiers, and the `jti` of access tokens | Safe as it is | [`TokenId`](../../../src/Auth/Domain/Model/OAuth/TokenId.php); `hidehalo/nanoid-php` 2.0 |
+| Refresh token | A token identifier, stored as SHA-256 | A session: 30 days per token, 90 days per chain | Safe as it is | [`RefreshTokenRepository`](../../../src/Auth/Infrastructure/Repository/OAuth/RefreshTokenRepository.php), [`auth.yaml`](../../../config/packages/auth.yaml) |
+| Authorization code | A token identifier, stored as SHA-256 | The code grant, 60 seconds | Safe as it is | [`AuthCodeRepository`](../../../src/Auth/Infrastructure/Repository/OAuth/AuthCodeRepository.php) |
+| Device code | A token identifier, stored as SHA-256 | Device grant polling, 900 seconds | Safe as it is | [`DeviceCodeRepository`](../../../src/Auth/Infrastructure/Repository/OAuth/DeviceCodeRepository.php) |
+| Pushed request identifier | A token identifier, stored as it is and looked up by value | A reference to a pushed authorization request, 300 seconds | Safe as it is | [`PushedAuthorizationRequestRepository`](../../../src/Auth/Infrastructure/Repository/OAuth/PushedAuthorizationRequestRepository.php) |
+| Password reset token | 32 random bytes, stored as SHA-256 | Account recovery, 60 minutes by default | Safe as it is | [`RequestPasswordResetHandler`](../../../src/Auth/Application/CommandHandler/User/RequestPasswordResetHandler.php), [`PasswordResetTokenRepository`](../../../src/Auth/Infrastructure/Repository/PasswordResetTokenRepository.php) |
+| Email verification token | 32 random bytes, stored as SHA-256 | Ownership of an address, 24 hours | Safe as it is | [`EmailVerificationIssuer`](../../../src/Auth/Application/Service/EmailVerificationIssuer.php), [`EmailVerificationTokenRepository`](../../../src/Auth/Infrastructure/Repository/EmailVerificationTokenRepository.php) |
+| Client secret | 32 random bytes, stored as SHA-256 and compared with `hash_equals` | A confidential client's identity, until rotated | Safe as it is | [`ClientSecret`](../../../src/Auth/Domain/Model/OAuth/ValueObject/ClientSecret.php) |
+| PKCE | `S256` only: SHA-256 of the client's verifier | An authorization code against interception, 60 seconds | Safe as it is | [`AuthCode`](../../../src/Auth/Domain/Model/OAuth/AuthCode.php) (`CODE_CHALLENGE_METHOD`) |
+| WebSocket ticket | 32 random bytes; the Redis key is its SHA-256 | One WebSocket handshake, at most 30 seconds | Safe as it is | [`WebSocketTickets`](../../../src/Auth/Application/Service/WebSocketTickets.php), [`RedisWebSocketTicketStore`](../../../src/Auth/Infrastructure/Cache/RedisWebSocketTicketStore.php) |
+| DPoP nonce | 32 random bytes, single use | Freshness of a proof at the token endpoints, 300 seconds | Safe as it is | [`DpopNonceManager`](../../../src/Auth/Infrastructure/Security/OAuth/DpopNonceManager.php) |
+| Passkey challenge | 32 random bytes, single use. The client names the ceremony by a random UUID of 122 bits, which only selects the stored options: the authenticator must still sign the challenge inside them. | Freshness of one ceremony, 300 seconds | Safe as it is | [`PasskeyService`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyService.php) (`CHALLENGE_TTL_SECONDS`), [`RedisPasskeyChallengeStore`](../../../src/Auth/Infrastructure/Cache/RedisPasskeyChallengeStore.php) |
+| Replay keys | SHA-256 of a proof's or an assertion's `jti` as the Redis key | Refusal of a replayed proof or assertion while it is valid | Safe as it is | [`RedisDpopJtiCache`](../../../src/Auth/Infrastructure/Cache/RedisDpopJtiCache.php), [`RedisClientAssertionJtiStore`](../../../src/Auth/Infrastructure/Cache/RedisClientAssertionJtiStore.php) |
+| Key thumbprint and token hash | SHA-256, fixed by RFC 7638 and RFC 9449: the `jkt` that binds a token to a key, and the `ath` that binds a proof to a token | The binding between a token and the key that may present it | Safe as it is | [`DpopJwkThumbprint`](../../../src/Auth/Infrastructure/Security/OAuth/DpopJwkThumbprint.php), [`DpopProofValidator`](../../../src/Auth/Infrastructure/Security/OAuth/DpopProofValidator.php) |
+
+### Other digests and identifiers in Auth
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Client fingerprint | A SHA-256 the client computes and sends, 64 hexadecimal characters, compared with `hash_equals` | Detection of a token used from another client; the client chooses the value, so it authenticates nothing | Safe as it is | [`ClientFingerprint`](../../../src/Auth/Domain/Model/OAuth/ValueObject/ClientFingerprint.php), [`OAuth2Authenticator`](../../../src/Auth/Infrastructure/Security/OAuth/OAuth2Authenticator.php) |
+| Refresh limiter key | SHA-256 of the presented refresh token as the rate-limit subject | Keeps a usable token out of the limiter's store | Safe as it is | [`RateLimitListener`](../../../src/Auth/Infrastructure/Security/RateLimitListener.php) |
+| Rotation bundle digests | SHA-256 of each staged file in a manifest, compared with `hash_equals`; a check against partial writes, not a MAC | Completeness of a staged key rotation, until cutover | Safe as it is | [`StagedOAuthSecretBundle`](../../../src/Auth/Infrastructure/Security/OAuth/StagedOAuthSecretBundle.php) |
+| League adapter identifiers | 40 random bytes | Token identifiers on the path a League grant would use | Safe as it is | [`AccessTokenRepository`](../../../src/Auth/Infrastructure/Adapter/OAuth/AccessTokenRepository.php), [`RefreshTokenRepository`](../../../src/Auth/Infrastructure/Adapter/OAuth/RefreshTokenRepository.php) |
+| Fetched client key sets | HTTPS on port 443 to the host of a client's `jwks_uri`; the cache key is a SHA-256 of the client's identifier and update time | The freshness of a client's public keys; trust rests on that host's certificate | Follows [Outbound HTTPS](#outbound-https) | [`ClientJwksFetcher`](../../../src/Auth/Infrastructure/Security/OAuth/ClientJwksFetcher.php), [`ClientKeySetProvider`](../../../src/Auth/Infrastructure/Security/OAuth/ClientKeySetProvider.php) |
+
+### Access tokens
+
+Access tokens are the one signature where Baander holds both ends: it issues them and
+nothing else verifies them.
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Access-token signature | RS256: RSA with SHA-256 over a JWT of type `at+jwt`. The key is RSA-2048 from the generator, or 2048 or 4096 bits from a rotation. | The authority of every API request. A token lives 3600 seconds; the key lives until an operator rotates it. | Being changed: access tokens will carry an HMAC-SHA-256 tag under a dedicated 256-bit secret by default, and RSA signing will stay available behind a setting. | [`JwtGenerator`](../../../src/Auth/Infrastructure/Security/OAuth/JwtGenerator.php), [`AccessTokenEntity`](../../../src/Auth/Infrastructure/Doctrine/Entity/OAuth/AccessTokenEntity.php) (`toString`, the path a League grant would use) |
+| Verification on API requests | RS256, then expiry and revocation by `jti` | The same | Being changed with the signature | [`ResourceServerFactory`](../../../src/Auth/Infrastructure/Security/OAuth/ResourceServerFactory.php), [`DpopAwareBearerTokenValidator`](../../../src/Auth/Infrastructure/Security/OAuth/DpopAwareBearerTokenValidator.php); `league/oauth2-server` 9.5.0 fixes RS256 in `BearerTokenValidator` |
+| Verification at revocation | RS256, expiry ignored | That a token handed to the revocation endpoint is Baander's own | Being changed with the signature | [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (`tokenIdOf`) |
+| Key generation and rotation | RSA-2048 at first start; 2048 or 4096 bits from `app:auth:rotate-secrets`, with a SHA-256 sign-and-verify round trip | The signing key | Being changed with the signature | [`GenerateKeysCommand`](../../../src/Command/OAuth/GenerateKeysCommand.php), [`StagedOAuthSecretBundle`](../../../src/Auth/Infrastructure/Security/OAuth/StagedOAuthSecretBundle.php), [`RotateSecretsCommand`](../../../src/Auth/Interface/Console/RotateSecretsCommand.php) |
+| Published key | One RSA key with `alg` `RS256` at `/.well-known/jwks.json` | Lets a third party verify a token | Being changed with the signature | [`JwksController`](../../../src/Auth/Interface/Controller/OAuth/JwksController.php), [`AccessTokenSigningKey`](../../../src/Auth/Infrastructure/Security/OAuth/AccessTokenSigningKey.php) (`jwkOf`) |
+
+### DPoP proofs
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Proof verification | A JWS signed by the key in its own header. Accepted algorithms: EdDSA (Ed25519), ES256, ES384 and ES512. RSA is not accepted. A proof over 4096 bytes is refused before it is parsed. | The binding of every token to its holder's key. A proof is accepted within 60 seconds of clock skew; the key lives as long as the token chain, up to 90 days. | Blocked on browser vendors | [`DpopProofValidator`](../../../src/Auth/Infrastructure/Security/OAuth/DpopProofValidator.php) (`SUPPORTED_ALGORITHMS`, `MAX_PROOF_BYTES`), [`JwkPublicKeyConverter`](../../../src/Auth/Infrastructure/Security/OAuth/JwkPublicKeyConverter.php) |
+| Advertised algorithms | The same four names, held as a second copy | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php) (`DPOP_SIGNING_ALGORITHMS`) |
+
+The web client signs with ES256 from a key the browser will not export (see
+[Web client](#web-client)). WebCrypto is the only place a browser key can be
+non-extractable, and no stable browser ships a post-quantum signature there (as
+researched on 2026-12-02). The row reopens when a post-quantum signature
+with non-extractable keys ships in WebCrypto in the stable releases of the browsers
+Baander supports. A proof with two signatures would be a format of Baander's own, so
+it is not built.
+
+Two limits would refuse such a proof today. `MAX_PROOF_BYTES` is 4096, and an
+ML-DSA-65 public key and signature are 1,952 and 3,309 bytes before encoding (RFC 9964,
+as researched on 2026-12-02). The proof also travels in one request header. No
+nginx configuration in the repository sets `large_client_header_buffers` or
+`client_header_buffer_size`, so nginx's default applies, which its documentation gives
+as 8 KB for one header line (as researched on 2026-12-02). Both limits stay as they
+are until the row reopens.
+
+### Client authentication
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| `private_key_jwt` assertion | A JWS under a key the client registered or publishes. Accepted algorithms: EdDSA, ES256, ES384, ES512, PS256, RS256, RS384 and RS512. | A confidential client's identity. An assertion lives at most 300 seconds; the key is the client's. | Blocked on client software | [`ClientAssertionVerifier`](../../../src/Auth/Infrastructure/Security/OAuth/ClientAssertionVerifier.php) (`SUPPORTED_ALGORITHMS`) |
+| Signature verification | Ed25519 through libsodium; ECDSA on P-256, P-384 and P-521 and RSA with PKCS #1 v1.5 or PSS padding through OpenSSL. An RSA modulus has 2048 to 4096 bits and the exponent 65537. | Shared by assertions and DPoP proofs | Follows the two rows that use it | [`JwkPublicKeyConverter`](../../../src/Auth/Infrastructure/Security/OAuth/JwkPublicKeyConverter.php) |
+| Registered client keys | At most 10 public keys in 64 KB; no symmetric key and no private member; an OKP key must be Ed25519; an RSA key has at most 4096 bits and the exponent 65537. A key of a type the verifier does not know is stored unchecked and can never verify. | What an administrator may register for a client | Follows the assertion row | [`ClientKeySource`](../../../src/Auth/Domain/Model/OAuth/ValueObject/ClientKeySource.php) |
+| Advertised algorithms | The assertion list, held as a second copy | Client discovery | Follows the verifier | [`AuthorizationServerMetadataController`](../../../src/Auth/Interface/Controller/OAuth/AuthorizationServerMetadataController.php) (`CLIENT_ASSERTION_SIGNING_ALGORITHMS`) |
+
+The client chooses its key, so Baander can only accept more. The row reopens when a
+client Baander must admit signs assertions with ML-DSA under the names RFC 9964
+registers. The verifier would then gain a branch beside PS256, which already goes to
+OpenSSL directly because `lcobucci/jwt` 5.7.0 has no signer for it.
+
+### Passkeys
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Accepted credential algorithms | The COSE identifiers -7, -35, -36, -257, -258, -259, -37 and -8: ES256, ES384, ES512, RS256, RS384, RS512, PS256 and EdDSA. Registration advertises every configured identifier; an identifier without a mapped verifier is skipped when the verifier is built. | Passkey sign-in and step-up. An assertion lives for one ceremony; the credential key lives in the authenticator for years. | Blocked on authenticator vendors and `web-auth/cose-lib` | [`auth.yaml`](../../../config/packages/auth.yaml) (`auth.passkey.algorithms`), [`PasskeyService`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyService.php) (`createAlgorithmManager`) |
+| Attestation formats | `none` and `packed` always; `fido-u2f`, `android-key`, `apple` and `tpm` when attestation is requested | Authenticator provenance, at registration | Follows the row above | [`PasskeyService`](../../../src/Auth/Infrastructure/Security/Passkey/PasskeyService.php) |
+
+The authenticator creates the key and picks from the algorithms the server offers. The
+locked `web-auth/cose-lib` 4.8.2 has no ML-DSA verifier: its signature algorithms are
+ECDSA, EdDSA and RSA. No certified authenticator creates an ML-DSA credential (as
+researched on 2026-12-02). The row reopens when a `web-auth/cose-lib` release verifies
+the ML-DSA identifiers of RFC 9964 (-48, -49 and -50, as researched on 2026-12-02) and
+platform authenticators create credentials with them.
+
+### Codes a person types
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| TOTP code | RFC 6238 with HMAC-SHA-1, six digits, 30-second steps, one step of skew either side; each step is accepted once | One sign-in or step-up | Exempt | [`TotpService`](../../../src/Auth/Infrastructure/Security/Totp/TotpService.php); `spomky-labs/otphp` 11.5.1 defaults |
+| Device user code | 8 letters from a 20-letter alphabet, about 34.6 bits, stored as it is | The device grant, 900 seconds, behind a limit of 30 lookups per 5 minutes per address | Exempt | [`DeviceCode`](../../../src/Auth/Domain/Model/OAuth/DeviceCode.php) (`USER_CODE_ALPHABET`), [`auth.yaml`](../../../config/packages/auth.yaml) (`auth.rate_limit.oauth_device_verify`) |
+| Pairing code | 8 letters from the same alphabet in two groups of four | One local pairing session of the Discovery context, 5 minutes, behind the discovery rate limit | Exempt | [`PairingCode`](../../../src/Discovery/Domain/ValueObject/PairingCode.php), [`PairingSession`](../../../src/Discovery/Domain/Model/PairingSession.php) |
+
+## The rest of the server
+
+### Production secret floor
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Floor for `APP_SECRET` and `STREAM_URL_HMAC_SECRET` | A string of at least 32 bytes that is not a placeholder or a committed value. The rule counts characters, so 32 hexadecimal characters, which hold 128 bits, pass. | The key of every site marked "Safe once the secret floor holds", for the life of the deployment | Being changed: the floor will require 256 bits of content in both secrets. | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`secretProblem`, `MINIMUM_SECRET_BYTES`) |
+| Floor for `AUTH_TOTP_ENCRYPTION_KEY` | Base64 that decodes to at least 32 bytes; the cipher itself requires exactly 32 | The TOTP cipher's key | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) |
+| Floor for database and Redis passwords | A string of at least 16 bytes that is not a committed value or a placeholder, in `REDIS_PASSWORD` and in each connection URL | The service logins, for the life of the deployment | Being changed: a database or Redis password will need 32 characters. | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`passwordProblem`, `MINIMUM_PASSWORD_BYTES`), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) |
+| Committed Web Push key | The boot check refuses a VAPID private key whose SHA-256 is that of a key the repository once committed | Push signatures against a key that is public in history | Safe as it is | [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) (`COMMITTED_VAPID_KEY_DIGESTS`) |
+| Where the floor runs | Every production process checks it at boot, and the preset checks it before it renders or starts a deployment. The preset generates none of these secrets today. | The same | Being changed: a new preset install will generate its missing secrets. | [`Kernel`](../../../src/Kernel.php), [`Configuration`](../../../packages/baander-deployment/src/Presets/Configuration.php) |
+
+### Keyed hashes
+
+Every MAC in this table is HMAC-SHA-256 with its full 256-bit tag, compared with
+`hash_equals`.
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Signed delivery URL | HMAC-SHA-256 over the path and expiry, keyed by `STREAM_URL_HMAC_SECRET` used directly; 64 hexadecimal characters in the URL | Bearer access to manifests, segments, original media and subtitle files. A URL is valid for at most 24 hours; the key for the life of the deployment. | Safe once the secret floor holds | [`HmacStreamAuthAdapter`](../../../src/Transcode/Infrastructure/Auth/HmacStreamAuthAdapter.php) |
+| Cache value tag | HMAC-SHA-256, a 32-byte tag before each value. The key is HMAC-SHA-256 of a fixed label under `APP_SECRET`. | Cached values against a forged serialized object, for the life of the entry | Safe once the secret floor holds | [`AuthenticatedMarshaller`](../../../src/Shared/Infrastructure/Cache/AuthenticatedMarshaller.php) |
+| Signed worker message | HMAC-SHA-256 over the body and headers, under a key derived from `APP_SECRET` | Queued messages against a writer to Redis, while a message is queued or kept as failed | Safe once the secret floor holds | [`AsyncWorkloadCompilerPass`](../../../src/Shared/Infrastructure/Messaging/AsyncWorkloadCompilerPass.php) (fails the container build for a transport that does not sign); `symfony/messenger` 8.1.12, `SigningSerializer` |
+| Webhook delivery signature | `sha256=` and HMAC-SHA-256 over the timestamp and payload, keyed by the webhook's own secret of 32 random bytes | Authenticity of a delivery to the receiver, until the secret is rotated | Safe as it is | [`HmacSigner`](../../../src/Notification/Infrastructure/Webhook/HmacSigner.php), [`CreateWebhookHandler`](../../../src/Notification/Application/Handler/CreateWebhookHandler.php), [`RotateWebhookSecretHandler`](../../../src/Notification/Application/Handler/RotateWebhookSecretHandler.php) |
+
+### Encryption at rest
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Webhook secret | AES-256 in counter mode with an HMAC-SHA-256 tag of 32 bytes and a 32-byte salt. The keys come from `APP_SECRET` through PBKDF2-SHA-256 with 100,000 iterations and HKDF. | Webhook secrets against a copy of the database, for as long as the copy and the same `APP_SECRET` exist | Safe once the secret floor holds | [`WebhookSecretCodec`](../../../src/Notification/Infrastructure/Webhook/WebhookSecretCodec.php); `defuse/php-encryption` 2.4.0, `Core` and `KeyOrPassword` |
+
+The TOTP cipher is under [Second factor](#second-factor). Three stored values have no
+cipher: the server API key of local Discovery registration, the access and refresh
+tokens of third-party credentials, which no code path writes yet, and a push
+subscription's keys, which are the browser's. See
+[`ServerInstanceEntity`](../../../src/Discovery/Infrastructure/Doctrine/Entity/ServerInstanceEntity.php),
+[`ThirdPartyCredentialEntity`](../../../src/Auth/Infrastructure/Doctrine/Entity/ThirdPartyCredentialEntity.php)
+and
+[`PushSubscriptionEntity`](../../../src/Notification/Infrastructure/Doctrine/Entity/PushSubscriptionEntity.php).
+A quantum computer changes nothing for them.
+
+### Other random credentials
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Playback capability and recovery credential | 32 random bytes each, stored as SHA-256 | Control of one playback endpoint; the recovery credential lives 30 days | Safe as it is | [`PlaybackStore`](../../../src/Session/Infrastructure/Doctrine/PlaybackStore.php) |
+| Log agent tokens | 32 random bytes each, generated by the preset, compared as a bearer token | Queries and checkpoints of the log agent, for the life of the deployment | Safe as it is | [`LogCollection`](../../../packages/baander-deployment/src/Observability/LogCollection.php), [`AgentProtocol`](../../../src/Shared/Infrastructure/LogViewer/Agent/AgentProtocol.php), [`bin/log-agent.php`](../../../bin/log-agent.php) |
+| Log snapshot handle | 24 random bytes as the name of a stored snapshot. A 12-byte identifier inside the snapshot is a label: the store loads only the 48-character handle. | Continuation of a log query by the client that started it, 15 minutes | Safe as it is | [`FileLogSnapshotStore`](../../../src/Shared/Infrastructure/LogViewer/Http/FileLogSnapshotStore.php), [`FederatedLogViewer`](../../../src/Shared/Application/LogViewer/Service/FederatedLogViewer.php) |
+| Lease tokens | 32 random bytes per claim of an outbox row, a notification delivery, a transcode or an audio rendition; 16 for a subtitle asset | Fencing between workers that already hold the database login; no client presents them | Safe as it is | [`OutboxRepository`](../../../src/Shared/Domain/Event/Outbox/OutboxRepository.php), [`TranscodeRuntimeState`](../../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php), [`SubtitleAssetPreparation`](../../../src/Transcode/Infrastructure/Subtitle/SubtitleAssetPreparation.php) |
+| Session identifier | 63 hexadecimal characters cut from 32 random bytes, in the web server bundle's session storage | A framework session; the API firewall is stateless | Safe as it is | [`SwooleSessionStorage`](../../../packages/swoole-bundle/src/Bridge/Symfony/HttpFoundation/Session/SwooleSessionStorage.php) (`generateId`), [`security.yaml`](../../../config/packages/security.yaml) |
+| Native execution token | 32 random bytes per attempt, behind a socket readable only by the process user | Control of one encoder process | Safe as it is | [`NativeExecutionDaemon`](../../../src/Shared/Infrastructure/Worker/NativeExecutionDaemon.php) |
+| Script nonce | 18 random bytes per page view | The page's content security policy, for one response | Safe as it is | [`SecurityHeadersListener`](../../../src/Shared/Infrastructure/EventListener/SecurityHeadersListener.php) |
+
+### Web Push
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Payload encryption | Ephemeral ECDH on P-256, HKDF-SHA-256 and AES-128-GCM, as RFC 8291 fixes them. The route accepts the `aes128gcm` encoding and the older `aesgcm`, and requires the client to name one. | A notification's title, body and link on its way through the push service. A recording can be decrypted later. | Blocked on the IETF and the push services | [`PushSubscriptionController`](../../../src/Notification/Interface/Controller/PushSubscriptionController.php), [`SendPushToSubscriptionHandler`](../../../src/Notification/Application/Handler/SendPushToSubscriptionHandler.php); `minishlink/web-push` 11.0.0, `Encryption` |
+| Server identity (VAPID) | ES256 on P-256, as RFC 8292 fixes it; the library caps a token at 12 hours | Baander's identity toward a push service, until the key is replaced | Blocked on the IETF and the push services | [`GenerateVapidKeysCommand`](../../../src/Notification/Interface/Console/GenerateVapidKeysCommand.php); `minishlink/web-push` 11.0.0, `VAPID` |
+
+The browser and its push service fix both algorithms, and the 128-bit content key is
+below the margin for the same reason. The rows reopen when a successor to RFC 8291 and
+RFC 8292 with a post-quantum key agreement is published and one of the push services
+in `notification.push.allowed_domains` accepts it. Until then, a later decryption
+discloses what the notification said.
+
+### Outbound HTTPS
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Requests to metadata providers, push services, webhook receivers, mail and tracing endpoints | TLS from the image's OpenSSL through curl or PHP streams. The provider and push clients verify the certificate and host name. No code sets a group list. | Provider credentials and request content in transit. A recording can be decrypted later when the handshake used a classical group. | Safe as it is: the client offers the hybrid group first. A destination that lacks it still negotiates a classical group. | [`PublicHttpClient`](../../../packages/baander-http-client/src/PublicHttpClient.php), [`PushTransport`](../../../src/Notification/Infrastructure/Push/PushTransport.php), [`Dockerfile`](../../../Dockerfile) (the base image) |
+
+Checked on 2026-12-02 in the CI image built from commit `d97f1e6bb`, which shares
+its runtime stage with the production image: OpenSSL is 3.5.9, and with no settings
+`openssl s_client`, curl 8.14.1, PHP's curl extension and PHP's stream client each
+list `X25519MLKEM768` first among their groups. The first two report it as the
+negotiated group against a default OpenSSL server. The image does not pin OpenSSL;
+it takes Debian's package and upgrades it at build, and no build step checks the
+group list. A webhook receiver may be plain `http`
+([`WebhookDestinationPolicy`](../../../src/Notification/Infrastructure/Webhook/WebhookDestinationPolicy.php)),
+and a mail server's TLS depends on the operator's `MAILER_DSN`.
+
+The FFmpeg image's build pins OpenSSL 3.6.1 as one of its sources
+([`sources.txt`](../../../docker/ffmpeg/build-script/sources.txt)); how FFmpeg links it
+was not read for this page. Transcode inputs are limited to the `file` protocol
+([`FFmpegArguments`](../../../src/Transcode/Infrastructure/FFmpeg/FFmpegArguments.php)),
+so FFmpeg opens no TLS connection there.
+
+## Deployment
+
+### Browser to Baander
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| TLS between the browser and the deployment | Baander terminates no TLS in production. The preset gateway and the standalone production nginx listen on port 80, and the web server runs without TLS. The operator's reverse proxy holds the certificate and chooses the groups. | Everything a session carries: passwords, TOTP codes, refresh tokens. A recording can be decrypted later when the handshake used a classical group. | Operator-controlled: the exposure closes when the operator's proxy offers `X25519MLKEM768`. | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`listen 80`), [`docker/prod/nginx.conf`](../../../docker/prod/nginx.conf), [`swoole.yaml`](../../../config/packages/swoole.yaml) (`ssl_enabled: false`) |
+| Deployment tooling to the Docker daemon | TLS when the operator's Docker context uses it. The tooling passes that context's verification flag, authority, certificate and key, and fixes no TLS parameter. | Control of the Docker host | Operator-controlled | [`TargetResolver`](../../../packages/baander-containers/src/Docker/TargetResolver.php), [`Target`](../../../packages/baander-containers/src/Docker/Target.php) |
+| Development gateway | TLS 1.2 and 1.3 from nginx, no cipher or group setting, with a certificate from `mkcert` or a self-signed RSA-2048 certificate | A developer's own machine | Safe as it is: development only | [`gateway.conf.template`](../../../docker/dev/gateway.conf.template), [`nginx.conf.template`](../../../docker/dev/nginx.conf.template), [`docker/nginx/Dockerfile`](../../../docker/nginx/Dockerfile), [`HostSetup`](../../../packages/baander-dev-environment/src/Host/HostSetup.php) |
+
+### Hops without encryption
+
+These hops carry no TLS by design, so they have no key exchange for a quantum computer
+to break. Their protection is the container network, and they are listed so that the
+absence is a recorded fact.
+
+| Hop | What it carries | Where |
+| --- | --- | --- |
+| Gateway to the web server | Plain HTTP on the edge network | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`proxy_pass http://web`) |
+| Web and workers to PgBouncer and PostgreSQL | Plain TCP with SCRAM-SHA-256 login; the connection URL has no `sslmode` and the pooler has no TLS setting | [`Pooler`](../../../packages/baander-deployment/src/Database/Pooler.php), [`pgbouncer.ini`](../../../docker/postgres/pooler/pgbouncer.ini) |
+| Web and workers to Redis | Plain TCP with an ACL user and password; the client accepts only `redis://` | [`RedisCredentials`](../../../packages/baander-deployment/src/Presets/RedisCredentials.php), [`RedisClientFactory`](../../../src/Shared/Infrastructure/Redis/RedisClientFactory.php) |
+| Web to the local log agent | Plain HTTP with a bearer token; any other node must be `https` | [`ConfiguredLogNodeClient`](../../../src/Shared/Infrastructure/LogViewer/Http/ConfiguredLogNodeClient.php) |
+
+### Service logins
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| PostgreSQL role verifier | SCRAM-SHA-256: PBKDF2-HMAC-SHA-256 with 4096 iterations and a 16-byte salt, computed from the database password by a helper outside the server | The application's database roles, for the life of the deployment | Safe once the [production secret floor](#production-secret-floor) holds for the password | [`baander-pooler-credentials`](../../../docker/postgres/pooler/baander-pooler-credentials), [`pgbouncer.ini`](../../../docker/postgres/pooler/pgbouncer.ini) (`auth_type`) |
+| Redis login | An ACL file with the user `baander` and the unsalted SHA-256 of `REDIS_PASSWORD`, which is Redis's own format | Cache, queues, rate limits and replay state | Safe once the [production secret floor](#production-secret-floor) holds for the password | [`RedisCredentials`](../../../packages/baander-deployment/src/Presets/RedisCredentials.php) |
+| Bootstrap superuser password | 32 random bytes, new at each render | The PostgreSQL superuser until the credentials helper has run | Safe as it is | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) |
+
+### Certificates
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| The deployment's public certificate | The operator's, from the operator's certificate authority; RSA or ECDSA in practice | The server's identity to browsers. A forgery needs a quantum computer at the time of the attack. | Blocked on certificate authorities | Not in the repository; see [Browser to Baander](#browser-to-baander) |
+| Registry certificates | The operator issues the API certificate and, from two private authorities, the voter and client certificates. The code loads PEM files and names no key type. | The registry's listener and its mutual TLS, for each certificate's validity | Blocked on certificate authorities for the public API certificate. The private ones wait on the test named below. | [`server.cpp`](../../../relay/cpp/server.cpp), [`transport.cpp`](../../../relay/cpp/transport.cpp), [`rqlite-entrypoint.sh`](../../../relay/docker/rqlite-entrypoint.sh) |
+
+No publicly trusted authority issues a post-quantum TLS certificate (as researched on
+2026-12-02). The public rows reopen when one that browsers trust does, with ML-DSA
+under RFC 9881 or in another form. The registry's private authorities are the
+operator's own, so the wait there is for a test: the row reopens when ML-DSA
+certificates are shown to work end to end between the registry's OpenSSL and rqlite's
+Go TLS.
+
+### Integrity digests
+
+Unkeyed SHA-256 digests compare a file or document with a value kept beside it, or
+name content by what it holds. Representative sites are the downloaded build inputs
+checked against committed digests ([`Dockerfile`](../../../Dockerfile),
+`sha256sum -c`), the rendered Compose file checked against saved state
+([`Preset`](../../../packages/baander-deployment/src/Preset.php), `composeHash`), the
+fingerprints of a deployment profile and a container recipe
+([`DeploymentProfile`](../../../src/Shared/Application/DTO/DeploymentProfile.php),
+[`DeploymentContainerRecipe`](../../../src/Shared/Infrastructure/Worker/DeploymentContainerRecipe.php)),
+and cache keys and revisions throughout the contexts. They are checks against change,
+not secrets, and SHA-256 stays.
+
+Four uses are not security primitives. The WebSocket handshake answers with the SHA-1
+that RFC 6455 fixes
+([`WithWebSocketHandler`](../../../packages/swoole-bundle/src/Server/Configurator/WithWebSocketHandler.php)).
+An MD5 of a backtrace groups repeated watchdog reports
+([`CoroutineWatchdog`](../../../packages/swoole-bundle/src/Coroutine/Watchdog/CoroutineWatchdog.php)),
+a SHA-1 names a result file
+([`CpuProcessPool`](../../../src/Shared/Infrastructure/Swoole/ProcessPool/CpuProcessPool.php)),
+and the library scanners fingerprint files with xxHash
+([`MusicScanner`](../../../src/Library/Application/MusicScanner.php)).
+
+Identifiers such as correlation IDs, boot IDs, request IDs and temporary names use
+`random_bytes` or `randomUUID` and grant nothing.
+
+A reverse search on 2026-12-02 listed every file outside tests that calls a hash, MAC,
+random-value, OpenSSL, libsodium or WebCrypto function. In the server and the packages
+it ships, each call in a file this page does not link was read and belongs to one of
+the classes in this section. In the tooling packages, the scripts and the clients, the
+unlinked files were classed by the function they call and were not read one by one.
+
+## The registry
+
+The registry is the one service where Baander terminates TLS itself. Its own
+primitives are symmetric: SHA-256 and HMAC-SHA-256 through its statically linked
+OpenSSL 3.5.9 ([`CMakeLists.txt`](../../../relay/CMakeLists.txt)).
+
+### Registry API and database TLS
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| API listener | TLS 1.2 and 1.3. TLS 1.2 is limited to six ECDHE suites with AES-GCM or ChaCha20-Poly1305. No group list, signature algorithm list or TLS 1.3 suite list is set, so OpenSSL's defaults apply. | The owner credential in every registration and heartbeat, which never rotates, and the enrollment capability. A recording can be decrypted later when the handshake used a classical group. | Being changed: both contexts will set a group list with `X25519MLKEM768` first and keep every group and TLS version they accept today. | [`transport.cpp`](../../../relay/cpp/transport.cpp) (`restrict_tls`), [`server.cpp`](../../../relay/cpp/server.cpp) |
+| Database client | The same policy, with mutual TLS, an explicit authority, host name verification and SNI | The database password, SQL and credential digests in transit | Being changed with the listener | [`transport.cpp`](../../../relay/cpp/transport.cpp) (`restrict_tls`, the `DatabasePool` constructor) |
+
+### Registry node-to-node TLS
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Voter HTTP and Raft listeners | rqlite 10.5.1 built with Go 1.27.1. The startup wrapper passes certificates, authorities and verification flags, and no flag that names a TLS version, suite or group. | The replicated rows and the database accounts' credentials between voters | Safe as it is | [`rqlite.Dockerfile`](../../../relay/docker/rqlite.Dockerfile), [`rqlite-entrypoint.sh`](../../../relay/docker/rqlite-entrypoint.sh) |
+
+Go's `crypto/tls` has enabled `X25519MLKEM768` by default since Go 1.24 whenever a
+program sets no curve preferences (Go 1.24 release notes, read at `go.dev` on
+2026-12-02). rqlite at the pinned commit sets none and has no setting for them (as
+researched on 2026-12-02). No test or contract in the repository asserts the group
+these listeners negotiate, and none was run for this page.
+
+### Registry backups
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Snapshot encryption | `age --encrypt --recipients-file` with age 1.3.2. The worker checks only that the file is named, so any recipient type age accepts is used. The runbook creates the key with `age-keygen` and no further option. | The database snapshot at a storage provider, with every credential digest, for as long as the bucket keeps it. A stored file can be decrypted later when its recipient is classical. | Being changed: the worker will write no backup unless every recipient is a native post-quantum age recipient, and the runbook will create such a key. | [`registry_backup.py`](../../../relay/backup/registry_backup.py), [`relay/backup/README.md`](../../../relay/backup/README.md), [`backup.Dockerfile`](../../../relay/docker/backup.Dockerfile) |
+| Snapshot download | curl over HTTPS with a client certificate, from the Debian bookworm base image | The whole snapshot and the backup account's password in transit | Being changed: the backup image will move to Debian trixie, whose curl links OpenSSL 3.5. | [`registry_backup.py`](../../../relay/backup/registry_backup.py), [`backup.Dockerfile`](../../../relay/docker/backup.Dockerfile) |
+| Upload | rclone 1.71.2 built with Go 1.25.3, over HTTPS with certificate checking | Ciphertext that age already encrypted, so the snapshot's confidentiality does not rest on this hop | Safe as it is: the object is encrypted before it leaves. rclone sets no curve preferences (as researched on 2026-12-02), so Go's default groups apply. | [`registry_backup.py`](../../../relay/backup/registry_backup.py), [`backup.Dockerfile`](../../../relay/docker/backup.Dockerfile) |
+| Ciphertext digest | SHA-256 of the encrypted object in the status file | Detection of a changed object; not an authenticator | Safe as it is | [`registry_backup.py`](../../../relay/backup/registry_backup.py) |
+
+Debian bookworm's curl is 7.88.1 and its OpenSSL is 3.0 (`packages.debian.org`, read
+on 2026-12-02). OpenSSL 3.0 has no ML-KEM, so the download cannot negotiate the hybrid
+group today. age gained native post-quantum recipients in version 1.3.0, and plain
+`age-keygen` creates a classical key in that version (age release notes, as researched
+on 2026-12-02).
+
+### Registry tokens and digests
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Owner credential digest | SHA-256 of a credential that must be 64 lowercase hexadecimal characters, which the protocol defines as 32 random bytes from the client | Ownership of every identity the credential holds, with no end: the protocol has no rotation | Safe as it is | [`core.cpp`](../../../relay/cpp/core.cpp) (`digest`, `hex_credential`), [`relay/README.md`](../../../relay/README.md) |
+| Enrollment capability | HMAC-SHA-256 with its full tag over a versioned message that names the identity, the credential digest and the expiry; compared with `CRYPTO_memcmp` | The first claim of a public identity, at most 5 minutes | Safe once the [registry enrollment key](#registry-enrollment-key)'s floor holds | [`core.cpp`](../../../relay/cpp/core.cpp) (`validate_enrollment`), [`issue_enrollment.py`](../../../relay/tools/issue_enrollment.py) |
+
+### Registry enrollment key
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Enrollment key file | Any file of 32 to 4096 bytes. The length is checked and the content is not. | Every enrollment capability, until the operator replaces the key | Being changed: the registry will refuse to start with a key file that holds less than 256 bits. | [`server.cpp`](../../../relay/cpp/server.cpp) (`enrollmentKeyFile`), [`core.cpp`](../../../relay/cpp/core.cpp) |
+
+### Registry database login
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Database password | HTTP Basic authentication inside the mutual TLS connection. The password file may hold 1 to 256 bytes; nothing measures its strength. | Query and execute authority on the voters, beside the client certificate the same listener requires, until the operator replaces it | Open: a secret a machine presents should hold at least 128 bits, and this one has no floor. | [`transport.cpp`](../../../relay/cpp/transport.cpp) (`authorization`), [`registry.example.json`](../../../relay/docker/registry.example.json) (`passwordFile`) |
+
+## The clients
+
+The clients sign and hash. They never encrypt or exchange keys of their own, so the
+confidentiality of a password or token in transit rests on TLS alone.
+
+### Web client
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| DPoP key | ECDSA on P-256 from WebCrypto. The private key is imported again as non-extractable and kept in IndexedDB as a `CryptoKey`. | The session's proofs, for the life of the token chain | Blocked on browser vendors; see [DPoP proofs](#dpop-proofs) | [`key-pair.ts`](../../../ui/shared/dpop/key-pair.ts), [`platform-web.ts`](../../../ui/shared/crypto/platform-web.ts) (the WebCrypto backend), [`auth-db.ts`](../../../ui/shared/crypto/auth-db.ts) |
+| Proof signature | ES256 with the public key in the header; the `ath` claim and the key thumbprint are SHA-256 | One request | Blocked with the key | [`proof.ts`](../../../ui/shared/dpop/proof.ts) |
+| Stored tokens | The access and refresh tokens sit beside the key as plain strings; the client encrypts nothing | The session, protected by the browser profile | Safe as it is: no primitive of the client's own | [`auth-db.ts`](../../../ui/shared/crypto/auth-db.ts) |
+| Passkey registration | The client passes the server's algorithm list to `navigator.credentials.create` unchanged | Follows [Passkeys](#passkeys) | Blocked with the server row | [`use-passkey-registration.ts`](../../../ui/web/src/features/settings/hooks/use-passkey-registration.ts) |
+
+The web client has no passkey sign-in call and no push subscription code yet, so those
+server routes have no first-party caller.
+
+### Desktop client
+
+The desktop client runs the same DPoP and storage code in Electron's Chromium, so the
+rows above apply to it and its TLS is Chromium's.
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Saved login | Handed to the operating system's keyring | A saved user name and password | Safe as it is: the operating system's protection | [`credential.service.ts`](../../../ui/electron/src/services/credential.service.ts) |
+| Module and download integrity | SHA-256 of each packaged WebAssembly module, and of the prebuilt audio binding against committed digests | The code a packaged build loads | Safe as it is | [`resource-protocol.ts`](../../../ui/electron/src/main/protocols/resource-protocol.ts), [`vite-plugin-copy-wasm-hashes.ts`](../../../ui/electron/config/vite-plugin-copy-wasm-hashes.ts), [`fetch-prebuilds.mjs`](../../../packages/baander-audio-core/node/scripts/fetch-prebuilds.mjs) |
+| Server address | A typed server URL may be `http` or `https`; a discovered server may be `http` only on the local network | Passwords and tokens in transit | Operator-controlled, as [Browser to Baander](#browser-to-baander) | [`config.ipc.ts`](../../../ui/electron/src/ipc/modules/config.ipc.ts), [`discovery.service.ts`](../../../ui/electron/src/main/services/discovery.service.ts) |
+
+## Developer tooling
+
+Tooling counts where a tool creates an artifact the server consumes or speaks the
+production protocol.
+
+### Signing-key fixtures
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Access-token key pairs for CI and qualification | RSA-2048 from `openssl genrsa` or `openssl genpkey`, written where the application reads its signing key | Tokens inside one disposable test stack | Being changed: follows [Access tokens](#access-tokens). | [`Dockerfile`](../../../Dockerfile) (the `ci` stage), [`StaticCheck`](../../../packages/baander-dev-ci/src/Backend/StaticCheck.php), [`Runtime`](../../../packages/baander-dev-ci/src/Backend/Runtime.php), [`RuntimeWorkflow`](../../../packages/baander-dev-qualification/src/Fixtures/Web/RuntimeWorkflow.php), [`ShutdownWorkflow`](../../../packages/baander-dev-qualification/src/Fixtures/Web/ShutdownWorkflow.php), [`OperatorProvisioning`](../../../packages/baander-dev-qualification/src/Fixtures/Worker/OperatorProvisioning.php), [`test-dev-database-container.php`](../../../scripts/test-dev-database-container.php) |
+| Key-pair checks | A SHA-256 sign-and-verify round trip over the pair a development instance holds | Nothing: a consistency check | Being changed: follows [Access tokens](#access-tokens). | [`SetupCommand`](../../../src/Command/Dev/SetupCommand.php), [`InstanceBootstrap`](../../../packages/baander-dev-environment/src/Runtime/InstanceBootstrap.php) |
+
+### Development secrets and certificates
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Instance secrets | 32 random bytes each for `APP_SECRET`, `STREAM_URL_HMAC_SECRET`, the database password and the Redis password, written as 64 hexadecimal characters; 32 random bytes in base64 for the TOTP key | A development instance, for its life | Safe as it is | [`InstanceBootstrap`](../../../packages/baander-dev-environment/src/Runtime/InstanceBootstrap.php) |
+| Instance VAPID key | EC P-256 from the `openssl` command | Follows [Web Push](#web-push) | Blocked with the server row | [`InstanceBootstrap`](../../../packages/baander-dev-environment/src/Runtime/InstanceBootstrap.php) |
+| Test certificates | RSA-2048 keys, valid for one day: self-signed in the application's fixtures, and an authority with the leaves it signs in the registry's | Disposable TLS peers | Safe as it is: test only | [`ProxyQualification`](../../../packages/baander-dev-qualification/src/Fixtures/Http/ProxyQualification.php), [`Tls`](../../../relay/tests/Support/Tls.php) |
+
+### Test clients
+
+| Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
+| --- | --- | --- | --- | --- |
+| Acceptance and outage-probe DPoP clients | ES256 on P-256, a second implementation of the client protocol | One test run's own session | Follows [DPoP proofs](#dpop-proofs) | [`MediaClient`](../../../packages/baander-dev-qualification/src/Acceptance/MediaClient.php), [`redis-outage.php`](../../../scripts/web-runtime/redis-outage.php) |
+| Registry backup contract | Creates its age key with `age-keygen` and no further option | The contract's own backup | Being changed with [Registry backups](#registry-backups) | [`EncryptedBackupContract`](../../../relay/tests/Support/EncryptedBackupContract.php) |
+
+No workflow or tooling package signs an image. CI's integrity checks are the digests
+under [Integrity digests](#integrity-digests).
+
+## Keeping the page true
+
+1. A change that adds, removes or re-parameterizes a hash, cipher, signature or key
+   exchange updates its row in the same commit, and a new site gets a row with a
+   verdict.
+2. A row marked "Being changed" is rewritten when its change lands. No row keeps that
+   verdict without a target.
+3. A blocked row names an event. When the event happens, the row reopens as ordinary
+   work; until then the verdict stands.
+4. A file reference is a link, so the website build fails when a cited file moves.
+   The build does not notice a changed constant or setting; that check belongs to the
+   review of the change.

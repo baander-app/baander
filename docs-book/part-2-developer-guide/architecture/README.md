@@ -26,3 +26,4 @@ workers. Use the remaining pages for a specific mechanism or security boundary.
 |-------|-------|
 | [Application Threat Model](application-threat-model.md) | Trust boundaries, DPoP/WebSocket/media controls, rate limiters, proxy identity, and outbound destination policies |
 | [Registry Threat Model](registry-threat-model.md) | Security boundaries, transport controls, and verification for the C++ server-discovery registry |
+| [Cryptographic Inventory](cryptographic-inventory.md) | Every hash, cipher, signature and key exchange with its parameters, what it protects, and its verdict against a quantum computer |

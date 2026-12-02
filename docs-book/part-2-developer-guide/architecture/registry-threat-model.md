@@ -79,7 +79,8 @@ The source boundaries are [registration and SQL](../../../relay/cpp/core.cpp),
 [database transport and JSON parsing](../../../relay/cpp/transport.cpp), and
 [voter startup](../../../relay/docker/rqlite-entrypoint.sh). The
 [registry README](../../../relay/README.md) documents configuration and reproduction
-commands.
+commands. The [cryptographic inventory](cryptographic-inventory.md#the-registry)
+records the algorithm and parameters behind each control below.
 
 ## Threats and evidence
 
@@ -113,7 +114,9 @@ Enrollment uses HMAC-SHA-256 over a versioned message containing the public
 identity, credential digest and expiry. The verifier requires an expiry within
 five minutes and compares the MAC with `CRYPTO_memcmp`. A capability cannot be
 moved to another identity or credential. It is not consumed on use; an owner
-already needs no enrollment for a heartbeat.
+already needs no enrollment for a heartbeat. The inventory lists the capability and
+its key under [Registry tokens and digests](cryptographic-inventory.md#registry-tokens-and-digests)
+and [Registry enrollment key](cryptographic-inventory.md#registry-enrollment-key).
 
 `relay/tests/run_cluster_contract.php` exercises distinct owners through different
 API instances: a claimant with valid enrollment for a different credential still
@@ -262,7 +265,9 @@ that offers only static-RSA suites, untrusted/expired certificates and hostname
 mismatch. The HTTP contract refuses a TLS 1.2 client that offers only static-RSA
 suites after the same client with an ECDHE suite connects. Neither contract
 qualifies inbound legacy TLS negotiation; that listener setting has source evidence
-until a dedicated probe is run.
+until a dedicated probe is run. The inventory lists the suites and the source of the
+key-exchange groups under
+[Registry API and database TLS](cryptographic-inventory.md#registry-api-and-database-tls).
 
 Lookup and readiness request `level=linearizable`. Registration uses a transaction
 on the unified endpoint with the same consistency level; it does not queue writes
@@ -299,7 +304,9 @@ Encryption protects confidentiality and ciphertext integrity, but anyone holding
 the public recipient can create ciphertext; it does not authenticate the uploader.
 Destination write permissions, trusted object selection and independently retained
 recovery material remain operator responsibilities. The
-[backup runbook](../../../relay/backup/README.md) documents these boundaries.
+[backup runbook](../../../relay/backup/README.md) documents these boundaries, and the
+inventory lists the encryption and both transports under
+[Registry backups](cryptographic-inventory.md#registry-backups).
 
 ## Remaining qualification and operational work
 
