@@ -57,17 +57,17 @@ final class PlaybackClientPresenceTest extends TestCase
         [$owner, $device] = $this->browser();
         $tab = Uuid::generate()->toString();
         $first = $this->register($owner, $device, $tab);
-        self::assertFalse($this->presence->isGone($owner, $tab, 60), 'A registered tab is present.');
+        self::assertFalse($this->isGone($owner, $tab, 60), 'A registered tab is present.');
 
         $this->lapse($first, '59 seconds');
-        self::assertFalse($this->presence->isGone($owner, $tab, 60));
+        self::assertFalse($this->isGone($owner, $tab, 60));
         $this->lapse($first, '61 seconds');
-        self::assertTrue($this->presence->isGone($owner, $tab, 60));
-        self::assertFalse($this->presence->isGone($owner, $tab, 120), 'A longer absence is not over yet.');
+        self::assertTrue($this->isGone($owner, $tab, 60));
+        self::assertFalse($this->isGone($owner, $tab, 120), 'A longer absence is not over yet.');
 
         // The page reloads: its tab registers again, which retires the lapsed registration.
         $this->register($owner, $device, $tab);
-        self::assertFalse($this->presence->isGone($owner, $tab, 60));
+        self::assertFalse($this->isGone($owner, $tab, 60));
     }
 
     public function testARetiredRegistrationStopsCountingWhenItWasRetiredNotWhenItWouldHaveLapsed(): void
@@ -81,7 +81,7 @@ final class PlaybackClientPresenceTest extends TestCase
             [$incarnation],
         );
 
-        self::assertTrue($this->presence->isGone($owner, $tab, 60));
+        self::assertTrue($this->isGone($owner, $tab, 60));
     }
 
     public function testAnIdentityThatNamesNoDestinationOfTheOwnerIsNeverGone(): void
@@ -91,10 +91,36 @@ final class PlaybackClientPresenceTest extends TestCase
         $tab = Uuid::generate()->toString();
         $this->lapse($this->register($owner, $device, $tab), '1 hour');
 
-        self::assertTrue($this->presence->isGone($owner, $tab, 60));
-        self::assertFalse($this->presence->isGone($stranger, $tab, 60), 'Another account has no such destination.');
-        self::assertFalse($this->presence->isGone($owner, Uuid::generate()->toString(), 60), 'An unknown identity has no presence to judge.');
-        self::assertFalse($this->presence->isGone($owner, 'native-client', 60), 'A client that names its streams otherwise has no destination.');
+        self::assertTrue($this->isGone($owner, $tab, 60));
+        self::assertFalse($this->isGone($stranger, $tab, 60), 'Another account has no such destination.');
+        self::assertFalse($this->isGone($owner, Uuid::generate()->toString(), 60), 'An unknown identity has no presence to judge.');
+        self::assertFalse($this->isGone($owner, 'native-client', 60), 'A client that names its streams otherwise has no destination.');
+    }
+
+    public function testOneReadJudgesEachClientByItsOwnOwnerAndEndpoint(): void
+    {
+        [$owner, $device] = $this->browser();
+        [$other, $otherDevice] = $this->browser();
+        $closed = Uuid::generate()->toString();
+        $open = Uuid::generate()->toString();
+        $this->lapse($this->register($owner, $device, $closed), '1 hour');
+        // The other account names a closed tab with the same identity, and keeps another tab open.
+        $this->lapse($this->register($other, $otherDevice, $closed), '1 hour');
+        $this->register($other, $otherDevice, $open);
+
+        self::assertSame(['closed' => true, 'shared' => true], $this->presence->gone([
+            'closed' => [$owner, strtoupper($closed)],
+            'open' => [$other, $open],
+            'shared' => [$other, $closed],
+            'not-the-owner' => [$owner, $open],
+            'native' => [$owner, 'native-client'],
+        ], 60));
+        self::assertSame([], $this->presence->gone([], 60));
+    }
+
+    private function isGone(Uuid $owner, string $endpoint, int $absentSeconds): bool
+    {
+        return $this->presence->gone([[$owner, $endpoint]], $absentSeconds) === [0 => true];
     }
 
     /** @return array{Uuid, string} an account and one of its browser devices */

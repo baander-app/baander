@@ -91,7 +91,7 @@ Each root keeps its fields in a state object, `TranscodeJobState` or `TranscodeS
 | `UpdateTranscodePositionCommand` | `UpdateTranscodePositionHandler` | Update playback position (drives the segment priority queue) |
 | `FailInterruptedTranscodeSessionsCommand` | `FailInterruptedTranscodeSessionsHandler` | Mark non-terminal sessions for interrupted jobs as failed |
 | `CleanupOrphanedJobsCommand` | `CleanupOrphanedJobsHandler` | Expire stale sessions, then remove stale or incomplete jobs; scheduled hourly on install |
-| `ExpireStaleTranscodeSessionsCommand` | `ExpireStaleTranscodeSessionsHandler` | End the sessions of clients that left, through `StaleTranscodeSessionExpiry`, which asks Session's `PlaybackClientPresenceInterface` whether the tab a job's request identity names has been unregistered for 60 seconds; scheduled every minute on install |
+| `ExpireStaleTranscodeSessionsCommand` | `ExpireStaleTranscodeSessionsHandler` | End the sessions of clients that left, through `StaleTranscodeSessionExpiry`; scheduled every minute on install. It leaves out sessions whose execution has finished, which keep their sessions, and asks Session's `PlaybackClientPresenceInterface` in one read which of the tabs named by the other sessions' request identities have been unregistered for 60 seconds |
 | — (`app:transcode:cache-sweep`) | `SweepTranscodeCacheHandler` | Sweep idle video and audio rendition cache directories by TTL and LRU size budget, and the files of disc menu sessions no worker can run again |
 
 ## Ports

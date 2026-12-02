@@ -109,6 +109,28 @@ final class DiscBackupObservationTest extends TestCase
         self::assertEquals($metadata, $this->storedMetadata($other));
     }
 
+    public function testAnUnchangedRescanLeavesTheObservationRowUnwritten(): void
+    {
+        $library = $this->createLibrary();
+        $candidate = new DiscCandidate('/media/movies/Disc 1.iso', 'Disc 1.iso', DiscCandidateKind::IsoImage);
+        $repository = new DiscBackupObservation($this->manager);
+        $metadata = $this->metadata();
+        $metadata['titles'][0]['entryPoints'] = [['search' => 0.0, 'start' => 0.125]];
+        $metadata['titles'][0]['linear'] = true;
+        $repository->reconcile($library, [$candidate], [$candidate->relativePath => $metadata]);
+        $written = $this->rowVersion($library);
+
+        // The probe lists object keys in another order than jsonb stores them.
+        $this->manager->clear();
+        $repository->reconcile($library, [$candidate], [$candidate->relativePath => $metadata]);
+        self::assertSame($written, $this->rowVersion($library), 'An unchanged rescan writes no row.');
+
+        $metadata['titles'][0]['linear'] = false;
+        $repository->reconcile($library, [$candidate], [$candidate->relativePath => $metadata]);
+        self::assertNotSame($written, $this->rowVersion($library));
+        self::assertEquals($metadata, $this->storedMetadata($library));
+    }
+
     public function testMissingBackupClearsItsMetadataAndRollbackRestoresTheInspectedObservation(): void
     {
         $library = $this->createLibrary();
@@ -158,6 +180,15 @@ final class DiscBackupObservationTest extends TestCase
         );
 
         return $stored === null ? null : json_decode($stored, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /** The physical location of the library's observation row, which every UPDATE moves. */
+    private function rowVersion(Uuid $libraryId): string
+    {
+        return (string) $this->manager->getConnection()->fetchOne(
+            'SELECT ctid::text FROM library_disc_backups WHERE library_id = ?',
+            [$libraryId->toString()],
+        );
     }
 
     private function createLibrary(): Uuid

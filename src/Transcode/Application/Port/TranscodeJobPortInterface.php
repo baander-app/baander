@@ -40,6 +40,15 @@ interface TranscodeJobPortInterface
 
     public function findByPublicId(PublicId $publicId): ?TranscodeJob;
 
+    /**
+     * The request identity of each job, by job ID, in one read; an unknown job is absent.
+     *
+     * @param list<Uuid> $jobIds
+     *
+     * @return array<string, string>
+     */
+    public function requestIds(array $jobIds): array;
+
     /** @return TranscodeJob[] */
     public function findOrphanedJobs(): array;
 

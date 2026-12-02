@@ -18,6 +18,9 @@ use Doctrine\ORM\Query;
 
 final class TranscodeJobRepository implements TranscodeJobRepositoryInterface
 {
+    /** Job IDs bound into one lookup statement. */
+    private const int LOOKUP_BATCH = 1000;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -68,6 +71,23 @@ final class TranscodeJobRepository implements TranscodeJobRepositoryInterface
             ->getOneOrNullResult();
 
         return $entity !== null ? $this->toDomain($entity) : null;
+    }
+
+    public function requestIds(array $jobIds): array
+    {
+        $requestIds = [];
+        // Plain rows: a job's request identity never changes, and no entity joins the identity map.
+        foreach (array_chunk($jobIds, self::LOOKUP_BATCH) as $batch) {
+            $rows = $this->entityManager->createQuery('SELECT j.id, j.requestId FROM ' . TranscodeJobEntity::class . ' j WHERE j.id IN (:ids)')
+                ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toString(), $batch))
+                ->getArrayResult();
+            foreach ($rows as $row) {
+                $id = $row['id'] instanceof Uuid ? $row['id'] : Uuid::fromString((string) $row['id']);
+                $requestIds[$id->toString()] = (string) $row['requestId'];
+            }
+        }
+
+        return $requestIds;
     }
 
     public function findByOwnerVideoAndQuality(Uuid $ownerUserId, Uuid $videoId, string $qualityTierName, ?string $presentationKey = null, ?string $requestId = null): ?TranscodeJob

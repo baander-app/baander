@@ -26,6 +26,9 @@ final readonly class TranscodeSessionControl
 {
     private const array HOLDING_STATES = [SessionState::Pending, SessionState::Preparing, SessionState::Active, SessionState::Paused];
 
+    /** Jobs whose executions are read in one statement. */
+    private const int LOOKUP_BATCH = 1000;
+
     /** Execution outcomes a worker still acts on. */
     private const array RUNNABLE_OUTCOMES = ['pending', 'accepted', 'ready'];
 
@@ -66,6 +69,34 @@ final readonly class TranscodeSessionControl
         });
     }
 
+    /**
+     * The sessions whose own execution has finished, read in one statement without the locks.
+     * end() keeps such a session, so a caller may leave it out; only end() decides under the locks.
+     *
+     * @param list<TranscodeSession> $sessions
+     *
+     * @return array<string, true> keyed by session ID
+     */
+    public function finished(array $sessions): array
+    {
+        $jobIds = [];
+        foreach ($sessions as $session) {
+            $jobIds[$session->getJobId()->toString()] = $session->getJobId();
+        }
+        $runtimes = [];
+        foreach (array_chunk(array_values($jobIds), self::LOOKUP_BATCH) as $batch) {
+            $runtimes += $this->ownership->findGroup($batch);
+        }
+        $finished = [];
+        foreach ($sessions as $session) {
+            if (self::execution($session, $runtimes[$session->getJobId()->toString()] ?? null)?->outcome === 'complete') {
+                $finished[$session->getId()->toString()] = true;
+            }
+        }
+
+        return $finished;
+    }
+
     /** Pauses a playing session; the worker holds its execution at the lead throttle. */
     public function pause(TranscodeSession $session): void
     {
@@ -103,7 +134,13 @@ final readonly class TranscodeSessionControl
         $current = $this->sessions->findByUuid($session->getId());
         $runtime = $current === null ? null : $this->ownership->find($current->getJobId());
 
-        return [$current, $runtime !== null && $runtime->sessionId->equals($session->getId()) ? $runtime : null];
+        return [$current, self::execution($session, $runtime)];
+    }
+
+    /** The job's runtime when it is this session's execution, not one another session took over. */
+    private static function execution(TranscodeSession $session, ?TranscodeRuntimeSnapshot $runtime): ?TranscodeRuntimeSnapshot
+    {
+        return $runtime !== null && $runtime->sessionId->equals($session->getId()) ? $runtime : null;
     }
 
     private function control(TranscodeSession $session, ?TranscodeRuntimeSnapshot $execution, string $status): void

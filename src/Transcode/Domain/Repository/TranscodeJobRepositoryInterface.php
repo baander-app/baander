@@ -20,6 +20,15 @@ interface TranscodeJobRepositoryInterface
 
     public function findByPublicId(PublicId $publicId): ?TranscodeJob;
 
+    /**
+     * The request identity of each job, by job ID; an unknown job is absent.
+     *
+     * @param list<Uuid> $jobIds
+     *
+     * @return array<string, string>
+     */
+    public function requestIds(array $jobIds): array;
+
     public function findByOwnerVideoAndQuality(Uuid $ownerUserId, Uuid $videoId, string $qualityTierName, ?string $presentationKey = null, ?string $requestId = null): ?TranscodeJob;
 
     /** @return TranscodeJob[] */

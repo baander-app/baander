@@ -61,9 +61,27 @@ class DiscBackupEntity
     public function observe(?DiscCandidateKind $kind, ?array $probeMetadata = null): void
     {
         $this->observedPresent = $kind !== null;
-        $this->probeMetadata = $kind === null ? null : $probeMetadata;
+        $observed = $kind === null ? null : $probeMetadata;
+        // jsonb keeps object keys in its own order, so stored metadata reads back as an array that
+        // differs from an equal probe; assigning the probe would rewrite the row on every scan.
+        if (self::canonical($observed) !== self::canonical($this->probeMetadata)) {
+            $this->probeMetadata = $observed;
+        }
         if ($kind !== null) {
             $this->candidateKind = $kind;
         }
+    }
+
+    /** The value with the keys of every object in byte order; list order is kept. */
+    private static function canonical(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+
+        return array_map(self::canonical(...), $value);
     }
 }

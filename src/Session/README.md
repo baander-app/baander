@@ -60,7 +60,7 @@ title remains subject to Activity's progress access and association checks
 | `PlaybackCoordinationInterface` | `PlaybackCoordinator` | Apply controls, endpoint registration, transfers, acknowledgements, observations and reconciliation |
 | `PlaybackStoreInterface` | `PlaybackStore` | Lock session state and persist destinations, incarnations, transfers, command intent and request identity |
 | `PlaybackConnectionsInterface` | `PlaybackCommandRelay` | Bind authenticated WebSocket connections and replay snapshots and pending commands |
-| `PlaybackClientPresenceInterface` | `PlaybackClientPresence` | Tell Transcode whether the browser tab an endpoint identity names has held no available registration for a given time, so the media streams that tab requested can end |
+| `PlaybackClientPresenceInterface` | `PlaybackClientPresence` | Tell Transcode, in one read, which of the given browser tabs, each named by an endpoint identity, have held no available registration for a given time, so the media streams those tabs requested can end |
 | `ListeningSessionInteractionInterface` in Shared | `ListeningSessionInteractionAdapter` | Connect the shared WebSocket controller to playback coordination and connection binding |
 
 `PlaybackCoordinator` validates media through Media's

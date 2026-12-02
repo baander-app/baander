@@ -57,6 +57,7 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
     private array $presenceQuestions = [];
     /** After this many presence questions a gone client counts as present again. */
     private ?int $clientReturnsAfter = null;
+    private bool $presenceFails = false;
 
     protected function setUp(): void
     {
@@ -75,11 +76,16 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         });
         $jobs = $this->createStub(TranscodeJobPortInterface::class);
         $jobs->method('findByUuid')->willReturnCallback(fn (): TranscodeJob => $this->job);
+        $jobs->method('requestIds')->willReturnCallback(fn (array $ids): array => array_fill_keys(
+            array_map(static fn (Uuid $id): string => $id->toString(), $ids),
+            $this->job->getRequestId(),
+        ));
         $jobs->method('save')->willReturnCallback(function (): void { ++$this->savedJobs; });
         $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
         $ownership->method('lockAdmission')->willReturnCallback(function (): void { $this->locks[] = 'admission'; });
         $ownership->method('lockSession')->willReturnCallback(function (): void { $this->locks[] = 'session'; });
         $ownership->method('find')->willReturnCallback(fn (): ?TranscodeRuntimeSnapshot => $this->runtime);
+        $ownership->method('findGroup')->willReturnCallback(fn (): array => $this->runtime === null ? [] : [$this->runtime->jobId->toString() => $this->runtime]);
         $ownership->method('control')->willReturnCallback(function (Uuid $jobId, Uuid $sessionId, string $requestId, ?string $status = null, ?AudioProfile $audioProfile = null, ?float $position = null, ?int $segmentIndex = null, bool $seek = true): TranscodeControlResult {
             self::assertSame(['admission', 'session'], $this->locks, 'The execution is cancelled under the admission and session locks.');
             self::assertSame($requestId, Uuid::fromString($requestId)->toString());
@@ -95,13 +101,20 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         $transaction->method('run')->willReturnCallback(static fn (callable $operation): mixed => $operation());
         $control = new TranscodeSessionControl($repository, $ownership, $jobs, $transaction);
         $clients = $this->createStub(PlaybackClientPresenceInterface::class);
-        $clients->method('isGone')->willReturnCallback(function (Uuid $owner, string $client, int $absentSeconds): bool {
-            $this->presenceQuestions[] = [$owner->toString(), $client, $absentSeconds];
-            if ($this->clientReturnsAfter !== null && count($this->presenceQuestions) > $this->clientReturnsAfter) {
-                return false;
+        $clients->method('gone')->willReturnCallback(function (array $asked, int $absentSeconds): array {
+            if ($this->presenceFails) {
+                throw new \RuntimeException('The playback destinations could not be read.');
+            }
+            $gone = [];
+            foreach ($asked as $key => [$owner, $client]) {
+                $this->presenceQuestions[] = [$owner->toString(), $client, $absentSeconds];
+                $returned = $this->clientReturnsAfter !== null && count($this->presenceQuestions) > $this->clientReturnsAfter;
+                if (!$returned && in_array($client, $this->goneClients, true)) {
+                    $gone[$key] = true;
+                }
             }
 
-            return in_array($client, $this->goneClients, true);
+            return $gone;
         });
         $this->expiry = new StaleTranscodeSessionExpiry($sessions, $control, new MockClock(new DateTimeImmutable(self::NOW)), $logger, $jobs, $clients);
     }
@@ -215,6 +228,8 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         self::assertSame(0, $this->expiry->expire());
 
         self::assertSame([], $this->controls);
+        self::assertSame([], $this->locks, 'A finished presentation is neither asked about nor locked.');
+        self::assertSame([], $this->presenceQuestions);
         self::assertSame(SessionState::Active, $session->getSessionState());
     }
 
@@ -226,6 +241,7 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         self::assertSame(0, $this->expiry->expire());
 
         self::assertSame([], $this->controls);
+        self::assertSame([], $this->locks);
         self::assertSame(SessionState::Active, $session->getSessionState());
         self::assertSame(1, $this->job->getReferenceCount());
     }
@@ -236,6 +252,7 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         yield 'a refused execution' => ['refused', true];
         yield 'a failed execution' => ['failed', true];
         yield 'an execution another session took over' => ['ready', false];
+        yield 'a finished execution another session took over' => ['complete', false];
         yield 'no execution at all' => [null, true];
     }
 
@@ -251,6 +268,20 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         self::assertSame([], $this->controls, 'Only an execution this session owns and a worker still acts on is cancelled.');
         self::assertSame(SessionState::Cancelled, $session->getSessionState());
         self::assertSame(0, $this->job->getReferenceCount());
+    }
+
+    public function testIdleSessionsStillExpireWhenTheClientsCannotBeRead(): void
+    {
+        $idle = $this->session(SessionState::Active, '-2 days');
+        $recent = $this->session(SessionState::Active, '-3 minutes');
+        $this->goneClients[] = $this->job->getRequestId();
+        $this->presenceFails = true;
+
+        self::assertSame(1, $this->expiry->expire());
+
+        self::assertSame(SessionState::Cancelled, $idle->getSessionState());
+        self::assertSame(SessionState::Active, $recent->getSessionState());
+        self::assertCount(1, $this->errors);
     }
 
     public function testSessionThatCannotExpireDoesNotKeepTheOthersFromExpiring(): void

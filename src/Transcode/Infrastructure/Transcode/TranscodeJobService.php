@@ -98,6 +98,11 @@ final class TranscodeJobService implements TranscodeJobPortInterface
         return $this->jobRepository->findByPublicId($publicId);
     }
 
+    public function requestIds(array $jobIds): array
+    {
+        return $this->jobRepository->requestIds($jobIds);
+    }
+
     public function findOrphanedJobs(): array
     {
         return $this->jobRepository->findOrphanedJobs();

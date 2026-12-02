@@ -157,6 +157,16 @@ final class OwnedJobRepository implements TranscodeJobRepositoryInterface
     public function flush(): void {}
     public function findByUuid(Uuid $uuid): ?TranscodeJob { return $this->jobs[$uuid->toString()] ?? null; }
     public function findByPublicId(PublicId $publicId): ?TranscodeJob { return null; }
+    public function requestIds(array $jobIds): array
+    {
+        $requestIds = [];
+        foreach ($jobIds as $id) {
+            if (isset($this->jobs[$id->toString()])) {
+                $requestIds[$id->toString()] = $this->jobs[$id->toString()]->getRequestId();
+            }
+        }
+        return $requestIds;
+    }
     public function findByOwnerVideoAndQuality(Uuid $ownerUserId, Uuid $videoId, string $qualityTierName, ?string $presentationKey = null, ?string $requestId = null): ?TranscodeJob
     {
         return array_find(

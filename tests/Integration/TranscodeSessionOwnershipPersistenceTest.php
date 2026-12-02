@@ -1013,9 +1013,9 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
 
         // These sessions' request identities name no playback destination.
         $noDestinations = new class implements PlaybackClientPresenceInterface {
-            public function isGone(Uuid $ownerId, string $endpointId, int $absentSeconds): bool
+            public function gone(array $clients, int $absentSeconds): array
             {
-                return false;
+                return [];
             }
         };
 

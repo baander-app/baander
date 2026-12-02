@@ -8,6 +8,7 @@ use App\Session\Application\Port\PlaybackClientPresenceInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Domain\Model\TranscodeSession;
+use DateTimeImmutable;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -26,6 +27,10 @@ use Throwable;
  * registration for ABSENT_CLIENT_SECONDS. A web player's tab registers that
  * destination; a client that registers none, such as one holding a signed URL,
  * is judged by the idle rule alone.
+ *
+ * The executions, request identities and destinations of all active sessions are
+ * read in a fixed number of statements; each session that may end is then judged
+ * again under its own locks.
  */
 final readonly class StaleTranscodeSessionExpiry
 {
@@ -60,16 +65,13 @@ final readonly class StaleTranscodeSessionExpiry
     {
         $cutoff = $this->clock->now()->modify(sprintf('-%d seconds', self::IDLE_SECONDS));
         $expired = 0;
-        foreach ($this->sessionPort->findActive() as $candidate) {
+        foreach ($this->candidates($this->sessionPort->findActive(), $cutoff) as $candidate) {
             try {
-                if ($candidate->getUpdatedAt() > $cutoff && !$this->clientGone($candidate)) {
-                    continue;
-                }
                 // A client that reported, signed or registered since the read keeps its session. A
                 // finished presentation keeps its own: it costs no worker and is not orphaned output,
                 // and the same client resumes it without a new encode.
                 $stays = fn (TranscodeSession $current, bool $finished): bool => $finished
-                    || ($current->getUpdatedAt() > $cutoff && !$this->clientGone($current));
+                    || ($current->getUpdatedAt() > $cutoff && $this->gone([$current]) === []);
                 if ($this->control->end($candidate, $stays)) {
                     ++$expired;
                 }
@@ -86,10 +88,55 @@ final readonly class StaleTranscodeSessionExpiry
         return $expired;
     }
 
-    private function clientGone(TranscodeSession $session): bool
+    /**
+     * The sessions that may have to end, in listing order: those untouched since the cutoff and
+     * those whose client has gone, less those whose own execution has finished. When the reads
+     * fail, the idle rule alone picks them, and the finished ones are left to the locked check.
+     *
+     * @param list<TranscodeSession> $sessions
+     *
+     * @return list<TranscodeSession>
+     */
+    private function candidates(array $sessions, DateTimeImmutable $cutoff): array
     {
-        $job = $this->jobs->findByUuid($session->getJobId());
+        $idle = static fn (TranscodeSession $session): bool => $session->getUpdatedAt() <= $cutoff;
+        try {
+            $finished = $this->control->finished($sessions);
+            $open = array_values(array_filter($sessions, static fn (TranscodeSession $session): bool => !isset($finished[$session->getId()->toString()])));
+            $recent = array_values(array_filter($open, static fn (TranscodeSession $session): bool => !$idle($session)));
+            $gone = $this->gone($recent);
 
-        return $job !== null && $this->clients->isGone($session->getUserId(), $job->getRequestId(), self::ABSENT_CLIENT_SECONDS);
+            return array_values(array_filter($open, static fn (TranscodeSession $session): bool => $idle($session) || isset($gone[$session->getId()->toString()])));
+        } catch (Throwable $failure) {
+            $this->logger->error('The clients of active transcode sessions could not be read; only idle sessions expire in this run.', [
+                'exception' => $failure,
+            ]);
+
+            return array_values(array_filter($sessions, $idle));
+        }
+    }
+
+    /**
+     * The sessions whose client has gone, by session ID.
+     *
+     * @param list<TranscodeSession> $sessions
+     *
+     * @return array<string, true>
+     */
+    private function gone(array $sessions): array
+    {
+        if ($sessions === []) {
+            return [];
+        }
+        $requestIds = $this->jobs->requestIds(array_map(static fn (TranscodeSession $session) => $session->getJobId(), $sessions));
+        $clients = [];
+        foreach ($sessions as $session) {
+            $requestId = $requestIds[$session->getJobId()->toString()] ?? null;
+            if ($requestId !== null) {
+                $clients[$session->getId()->toString()] = [$session->getUserId(), $requestId];
+            }
+        }
+
+        return $clients === [] ? [] : $this->clients->gone($clients, self::ABSENT_CLIENT_SECONDS);
     }
 }
