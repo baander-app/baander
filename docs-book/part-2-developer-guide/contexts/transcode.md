@@ -190,7 +190,7 @@ Endpoints are split between session management and streaming delivery.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/api/stream/sign` | Sign a master manifest URL for playback (token and DPoP proof required; library membership checked); a `source` quality that cannot be encoded answers `422` with reason `requested_quality_unavailable` |
+| POST | `/api/stream/sign` | Sign a master manifest URL for playback (token and DPoP proof required; library membership checked); a quality the video cannot get answers `422` with reason `requested_quality_unavailable`: a tier the source does not fit, a tier the quality policy or the worker's encoder does not take, or a `source` quality that cannot be encoded |
 | GET | `/api/transcode/{videoId}/quality-ladder` | Available quality tiers (token and DPoP proof required; library membership checked) |
 | GET | `/api/transcode/{videoId}/master.m3u8` | HLS master manifest (signed URL) |
 | GET | `/api/transcode/{videoId}/manifest.mpd` | DASH manifest (signed URL) |
@@ -237,7 +237,7 @@ The FFmpeg classes build commands and read their results. `ProcessExecutor` send
 | `FFmpegAdapter` | `FFmpegPortInterface`: init and media segment encodes, loudness analysis and subtitle extraction |
 | `FFprobeAdapter` | Audio and video probing (duration, codecs, resolution) |
 | `VideoFilterBuilder`, `AudioFilterBuilder` | Scaling, tone mapping, loudness normalization and downmix filters from a probe result |
-| `HardwareCapabilitiesProber` | Qualifies the configured hardware encoder with a test encode at worker start; without one the software encoder is qualified |
+| `HardwareCapabilitiesProber` | Qualifies the configured accelerator's HEVC encoder at worker start, or its H.264 encoder when the HEVC one fails: a test clip encoded with the stream's codec flags, rate control and DASH muxing must decode in software without errors to its source's frames. Without a configured accelerator, the software encoder qualifies by a test encode |
 | `ProcessExecutor` | Sends each command through the native execution client in admitted workers and runs it locally only in standalone tools |
 
 Every FFmpeg and ffprobe input names what it is, and the kind decides which demuxers may open it. FFmpeg checks the format whitelist against the demuxer it probed and passes the list to every nested demuxer, so a DASH manifest, an HLS playlist, a concat script or an IMF playlist under a media file name is refused before it can open the file it names. A source test fails on a literal `-i` anywhere else in `src/`.

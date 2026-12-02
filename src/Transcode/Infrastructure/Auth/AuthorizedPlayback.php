@@ -321,19 +321,25 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         return $tier;
     }
 
+    /**
+     * The tier a start names. A tier the source does not fit, one the quality policy does not qualify,
+     * which includes a frame larger than the worker's encoder takes, and a source quality that cannot
+     * be encoded are refused as sourceTier() refuses: the refusal holds until the video, the policy or
+     * the worker's encoder changes.
+     */
     private function manualTier(Uuid $videoId, string $qualityTier): QualityTier
     {
         $requested = RequestedQuality::fromString($qualityTier);
         [$width, $height] = $this->sourceFrame($videoId);
         if (!$requested->fitsSource($width, $height)) {
-            throw new TranscodeStartupUnavailableException();
+            throw RequestedQualityUnavailableException::for($requested->id);
         }
         if ($requested->isSource()) {
             return $this->sourceTier($width, $height);
         }
         $tier = QualityTier::fromString($requested->id);
         if (!in_array($tier->name, $this->qualityTiers->qualifiedTierNames(), true)) {
-            throw new TranscodeStartupUnavailableException();
+            throw RequestedQualityUnavailableException::for($tier->name);
         }
         return $tier;
     }

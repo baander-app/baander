@@ -1040,9 +1040,11 @@ slots when their host cannot keep up.
 ### Configured hardware encoder
 
 The accelerator and device a transcode deployment's startup profile names for video
-encoding. Only the execution worker receives the device and its group. Media
-control must pass a test encode on it at worker start or fails instead of encoding
-in software, and unset video slots take the hardware default.
+encoding. Only the execution worker receives the device and its group. At worker
+start media control qualifies the accelerator's HEVC encoder on the device, or its
+H.264 encoder when the HEVC one fails: a test clip encoded the way a stream encode
+runs must decode back to its source's frames. If no encoder qualifies, media control
+fails instead of encoding in software. Unset video slots take the hardware default.
 
 ### Connection pooler
 

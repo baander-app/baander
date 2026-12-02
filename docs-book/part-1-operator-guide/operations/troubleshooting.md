@@ -189,8 +189,8 @@ unsupported codec, FFmpeg, worker execution or resource exhaustion.
    The same source mount must be available to the admitted worker when it handles
    queued work. See [Storage and Data](../getting-started/storage-and-data.md).
 4. Read web and worker logs around the failure. Check memory, disk space and codec
-   errors before changing resource settings. A configured hardware encoder that
-   fails its test encode stops media control with the reason
+   errors before changing resource settings. When no encoder of the configured
+   hardware accelerator qualifies, media control stops with the reason
    `hardware_encoder_unavailable`; see [Hardware acceleration](../media/hardware-acceleration.md#hardware-acceleration).
    Use [server statistics](health-and-metrics.md#server-stats) for the web process; they do
    not describe the worker containers.

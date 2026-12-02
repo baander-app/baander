@@ -153,7 +153,7 @@ final class StreamSigningController
             ),
             new OA\Response(
                 response: '422',
-                description: 'The source quality cannot be encoded: the quality policy does not qualify its reference tier, or the worker\'s encoder does not take the source frame (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` is `source`)',
+                description: 'The named quality is not available for this video: a tier the source does not fit, a tier the quality policy does not qualify or whose frame the worker\'s encoder does not take, or a `source` quality that cannot be encoded. The refusal holds until the video, the policy or the worker\'s encoder changes, so a retry gets the same answer (`error.details.reason` is `requested_quality_unavailable` and `error.details.qualityTier` is the canonical quality name)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

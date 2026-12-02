@@ -18,7 +18,6 @@ use App\Transcode\Application\DTO\HeldTranscodeSession;
 use App\Transcode\Application\DTO\PlaybackEndReason;
 use App\Transcode\Application\Exception\RequestedQualityUnavailableException;
 use App\Transcode\Application\Exception\TranscodeSessionLimitException;
-use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\EncodePresentationPort;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
 use App\Transcode\Application\Port\TranscodeSessionSharePort;
@@ -54,11 +53,10 @@ final class AuthorizedPlaybackTest extends TestCase
         array $expectedHeights = [360, 720, 1080],
         ?string $qualityTier = null,
         ?int $sourceWidth = 3840,
-        bool $unavailable = false,
+        bool $refused = false,
         bool $qualified = true,
         int $videoSlots = 8,
         int $sessionsPerUser = 6,
-        bool $refused = false,
     ): void {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $connection->executeStatement('CREATE TABLE videos (id TEXT PRIMARY KEY, height INTEGER, width INTEGER)');
@@ -86,7 +84,7 @@ final class AuthorizedPlaybackTest extends TestCase
         $security->method('isGranted')->willReturn($actor === 'admin');
         $bus = $this->createMock(MessageBusInterface::class);
         $heights = [];
-        $bus->expects($allowed && !$unavailable && !$refused ? $this->exactly(count($expectedHeights)) : $this->never())->method('dispatch')
+        $bus->expects($allowed && !$refused ? $this->exactly(count($expectedHeights)) : $this->never())->method('dispatch')
             ->willReturnCallback(static function (CreateTranscodeSessionCommand $command) use ($userId, $videoId, $requestId, $connection, $qualityTier, $sourceWidth, &$heights): Envelope {
                 self::assertTrue($command->getUserId()->equals($userId));
                 self::assertTrue($command->getVideoId()->equals($videoId));
@@ -142,18 +140,20 @@ final class AuthorizedPlaybackTest extends TestCase
             $this->expectException(AccessDeniedException::class);
         } elseif ($refused) {
             $this->expectException(RequestedQualityUnavailableException::class);
-        } elseif ($unavailable) {
-            $this->expectException(TranscodeStartupUnavailableException::class);
         }
         try {
             self::assertCount(count($expectedHeights), $playback->start($videoId, $requestId, 2, -125, $qualityTier));
             self::assertSame($expectedHeights, $heights);
+        } catch (RequestedQualityUnavailableException $refusal) {
+            // The refusal names the canonical quality, as session creation's does.
+            self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => RequestedQuality::fromString((string) $qualityTier)->id], $refusal->details);
+            throw $refusal;
         } finally {
             $connection->close();
         }
     }
 
-    /** @return iterable<array{0: string, 1: bool, 2: bool, 3?: ?int, 4?: list<int>, 5?: ?string, 6?: ?int, 7?: bool, 8?: bool, 9?: int, 10?: int, 11?: bool}> */
+    /** @return iterable<array{0: string, 1: bool, 2: bool, 3?: ?int, 4?: list<int>, 5?: ?string, 6?: ?int, 7?: bool, 8?: bool, 9?: int, 10?: int}> */
     public static function actors(): iterable
     {
         yield ['member', true, true];
@@ -201,6 +201,7 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'manual source below minimum tier' => ['member', true, true, 180, [], '360p', 320, true];
         yield 'manual zero source dimension' => ['member', true, true, 0, [], '360p', 640, true];
         yield 'manual tier no longer qualified' => ['member', true, true, 2160, [], '720p', 3840, true, false];
+        yield 'manual tier the policy does not qualify, as above the worker\'s encoder frame' => ['member', true, true, 4320, [], '8K', 7680, true];
         yield 'manual still requires library access' => ['unrelated', true, false, 2160, [], '720p'];
         yield 'source quality of an NTSC DVD frame' => ['member', true, true, 480, [480], 'source', 720];
         yield 'source quality of a 4K frame' => ['member', true, true, 2160, [2160], 'source', 3840];
@@ -208,8 +209,8 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'source quality of a portrait frame' => ['member', true, true, 1920, [1920], 'source', 1080];
         yield 'source quality with one video slot' => ['member', true, true, 1080, [1080], 'source', 1920, false, true, 1];
         yield 'source quality of an unknown frame' => ['member', true, true, null, [], 'source', 1920, true];
-        yield 'source quality whose reference tier is not qualified' => ['member', true, true, 1080, [], 'source', 1920, false, false, 8, 6, true];
-        yield 'source quality of a frame wider than the worker\'s encoder takes' => ['member', true, true, 2160, [], 'source', 5120, false, true, 8, 6, true];
+        yield 'source quality whose reference tier is not qualified' => ['member', true, true, 1080, [], 'source', 1920, true, false];
+        yield 'source quality of a frame wider than the worker\'s encoder takes' => ['member', true, true, 2160, [], 'source', 5120, true];
         yield 'source quality of a DCI 4K frame the common frame holds' => ['member', true, true, 2160, [2160], 'source', 4096];
         yield 'source quality still requires library access' => ['unrelated', true, false, 1080, [], 'source', 1920];
 

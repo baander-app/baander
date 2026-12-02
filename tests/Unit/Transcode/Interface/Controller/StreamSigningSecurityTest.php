@@ -221,20 +221,21 @@ final class StreamSigningSecurityTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
-    public function testASourceQualityTheVideoCannotGetIsAClientErrorRatherThanARetry(): void
+    #[DataProvider('qualitiesTheVideoCannotGet')]
+    public function testAQualityTheVideoCannotGetIsAClientErrorRatherThanARetry(string $requested, string $quality): void
     {
         $video = Video::create('/video.mkv', 'hash');
         $playback = $this->createMock(PlaybackPortInterface::class);
         $playback->expects(self::once())->method('start')
-            ->with($video->getId(), self::REQUEST_ID, null, 0, 'source')
-            ->willThrowException(RequestedQualityUnavailableException::for('source'));
+            ->with($video->getId(), self::REQUEST_ID, null, 0, $quality)
+            ->willThrowException(RequestedQualityUnavailableException::for($quality));
         $streaming = $this->createMock(TranscodeStreamingPortInterface::class);
         $streaming->expects(self::never())->method('getPlaybackState');
         $controller = new StreamSigningController($this->createStub(StreamAuthPortInterface::class), $playback, $this->videos($video), $streaming);
         $request = Request::create('https://baander.app/api/stream/sign', 'POST', content: json_encode([
             'path' => '/api/transcode/' . $video->getPublicId() . '/master.m3u8',
             'requestId' => self::REQUEST_ID,
-            'qualityTier' => 'source',
+            'qualityTier' => $requested,
         ], JSON_THROW_ON_ERROR));
 
         try {
@@ -251,7 +252,15 @@ final class StreamSigningSecurityTest extends TestCase
         self::assertFalse($response->headers->has('Retry-After'));
         $body = json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR);
         self::assertIsArray($body);
-        self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => 'source'], $body['error']['details'] ?? null);
+        self::assertSame(['reason' => 'requested_quality_unavailable', 'qualityTier' => $quality], $body['error']['details'] ?? null);
+    }
+
+    /** @return iterable<string, array{string, string}> the quality a client names and its canonical name */
+    public static function qualitiesTheVideoCannotGet(): iterable
+    {
+        yield 'a source quality the encoder cannot take' => ['source', 'source'];
+        yield 'a tier the source does not fit, by an alias' => ['2160p', '4K'];
+        yield 'a tier the policy does not qualify' => ['1080p', '1080p'];
     }
 
     public function testSigningRejectsAnUnknownQualityBeforeAdmittingPlayback(): void

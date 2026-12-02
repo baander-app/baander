@@ -17,6 +17,7 @@ use App\Transcode\Infrastructure\FFmpeg\HardwareCapabilitiesProber;
 use App\Transcode\Infrastructure\FFmpeg\HardwareEncoderUnavailable;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Worker\MediaWorkerFailure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -82,70 +83,110 @@ final class HardwareCapabilitiesProberTest extends TestCase
 
     public function testRemoteStartupQualifiesTheConfiguredHardwareEncoderOnItsDevice(): void
     {
-        $submitted = [];
-        $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::exactly(6))->method('submit')->willReturnCallback(static function (array $argv, float $timeout) use (&$submitted): NativeExecutionHandle {
-            $submitted[] = [$argv, $timeout];
-
-            return new NativeExecutionHandle(str_repeat('a', 64), 1);
-        });
-        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
-        $client->method('release')->willReturn(true);
+        $directory = self::temporaryDirectory();
+        $client = new ScriptedNativeExecution();
         ProcessExecutor::configureNativeExecution($client);
-        $profile = $this->configuredProber('vaapi', '/dev/dri/renderD129')->probeForWorker();
+        try {
+            $profile = $this->configuredProber('vaapi', '/dev/dri/renderD129', qualificationDirectory: $directory)->probeForWorker();
 
-        [$validation, $timeout] = $submitted[0];
-        self::assertSame(30.0, $timeout);
-        self::assertTrue(in_array('hevc_vaapi', $validation, true) && in_array('vaapi=vaapi_0:/dev/dri/renderD129', $validation, true)
-            && in_array('format=nv12,hwupload', $validation, true) && !in_array('libx265', $validation, true)
+            self::assertCount(7, $client->submitted, 'the clip encode, its decode and five trial frames');
+            [$encode, $timeout] = $client->submitted[0];
+            self::assertSame(30.0, $timeout);
+            self::assertContains('hevc_vaapi', $encode);
+            self::assertContains('vaapi=vaapi_0:/dev/dri/renderD129', $encode);
+            self::assertContains('format=nv12,hwupload', $encode);
+            self::assertNotContains('libx265', $encode);
             // Hardware encoders refuse frames below their minimum size; RDNA4 HEVC needs 384 pixels across.
-            && in_array('nullsrc=s=640x360:d=0.1', $validation, true));
-        foreach (array_slice($submitted, 1) as [$trial, $timeout]) {
-            self::assertSame(10.0, $timeout);
-            self::assertContains('vaapi=vaapi_0:/dev/dri/renderD129', $trial, 'a trial encodes on the configured device');
-            self::assertSame('1', $trial[array_search('-frames:v', $trial, true) + 1]);
-        }
-        self::assertSame([12288, 6912], $profile->maxFrame);
+            self::assertContains('testsrc2=s=640x360:r=30:d=1', $encode);
+            self::assertSame('hvc1', self::option($encode, '-tag:v'), 'the clip carries the sample entry a stream publishes');
+            self::assertSame(['800000', '1200000', '1600000'], [self::option($encode, '-b:v'), self::option($encode, '-maxrate'), self::option($encode, '-bufsize')]);
+            self::assertSame(['-f', 'dash'], array_slice($encode, (int) array_search('dash', $encode, true) - 1, 2), 'the DASH muxer writes the clip');
+            $manifest = end($encode);
+            self::assertStringStartsWith($directory . '/', $manifest);
+            self::assertStringEndsWith('/manifest.mpd', $manifest);
 
-        self::assertSame(HardwareAccelerator::Vaapi, $profile->accelerator);
-        self::assertSame('hevc_vaapi', $profile->encoder);
-        self::assertSame('/dev/dri/renderD129', $profile->hwaccelDevice);
-        self::assertSame(['-hwaccel', 'vaapi', '-hwaccel_device', '/dev/dri/renderD129', '-hwaccel_output_format', 'vaapi'], FFmpegArguments::input($profile));
+            [$decode, $timeout] = $client->submitted[1];
+            self::assertSame(30.0, $timeout);
+            self::assertNotContains('-init_hw_device', $decode, 'the clip decodes in software');
+            self::assertSame($manifest, self::option($decode, '-i'));
+            self::assertSame('dash,mov', self::option($decode, '-format_whitelist'));
+            self::assertContains('testsrc2=s=640x360:r=30:d=1', $decode);
+            self::assertSame('[0:v][1:v]psnr=shortest=1:stats_file=-', self::option($decode, '-lavfi'));
+            self::assertSame([], glob($directory . '/*'), 'the clip and its directory are removed');
+
+            foreach (array_slice($client->submitted, 2) as [$trial, $timeout]) {
+                self::assertSame(10.0, $timeout);
+                self::assertContains('vaapi=vaapi_0:/dev/dri/renderD129', $trial, 'a trial encodes on the configured device');
+                self::assertSame('1', self::option($trial, '-frames:v'));
+            }
+            self::assertSame([12288, 6912], $profile->maxFrame);
+
+            self::assertSame(HardwareAccelerator::Vaapi, $profile->accelerator);
+            self::assertSame('hevc_vaapi', $profile->encoder);
+            self::assertSame('/dev/dri/renderD129', $profile->hwaccelDevice);
+            self::assertSame(['-hwaccel', 'vaapi', '-hwaccel_device', '/dev/dri/renderD129', '-hwaccel_output_format', 'vaapi'], FFmpegArguments::input($profile));
+        } finally {
+            self::removeDirectory($directory);
+        }
+    }
+
+    public function testConfiguredHardwareFallsBackToH264WhenTheHevcClipDoesNotDecodeToItsFrames(): void
+    {
+        $client = new ScriptedNativeExecution(decodes: ['hevc_vaapi' => ScriptedNativeExecution::decodedClip(psnr: 5.3, errors: 3)]);
+        ProcessExecutor::configureNativeExecution($client);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('Encoder failed qualification', self::callback(static fn (array $context): bool => $context['encoder'] === 'hevc_vaapi'
+            && str_contains($context['reason'], 'the decoder reported 3 errors, first: [hevc @ 0x1] [error] The cu_qp_delta -42 is outside the valid range [-26, 25].')
+            && str_contains($context['reason'], 'the lowest frame PSNR against the source is 5.3 dB, below 25 dB')));
+        $logger->expects(self::atLeastOnce())->method('info')->willReturnCallback(static function (string $message, array $context): void {
+            if ($message === 'Using configured hardware encoder') {
+                self::assertSame(['h264_vaapi', ['hevc_vaapi']], [$context['encoder'], $context['rejected']]);
+            }
+        });
+        $deployment = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12, hardware: new HardwareEncoder('vaapi', '/dev/dri/renderD128'));
+        $profile = (new HardwareCapabilitiesProber(new MediaExecutionPolicy($deployment), $logger, deploymentProfile: $deployment))->probeForWorker();
+
+        self::assertSame('h264_vaapi', $profile->encoder);
+        self::assertSame('/dev/dri/renderD128', $profile->hwaccelDevice);
+        self::assertSame(['hevc_vaapi', 'h264_vaapi'], $client->encoders());
     }
 
     public function testConfiguredH264EncoderSettingSelectsTheAcceleratorsH264Encoder(): void
     {
-        $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::atLeastOnce())->method('submit')->with(self::callback(static fn (array $argv): bool => in_array('h264_vaapi', $argv, true)))
-            ->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
-        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
-        $client->method('release')->willReturn(true);
+        $client = new ScriptedNativeExecution();
         ProcessExecutor::configureNativeExecution($client);
 
         self::assertSame('h264_vaapi', $this->configuredProber('vaapi', '/dev/dri/renderD128', 'h264_vaapi')->probeForWorker()->encoder);
+        self::assertSame(['h264_vaapi'], $client->encoders());
+    }
+
+    public function testAnEncoderSettingThatNamesTheHevcEncoderGetsNoSubstitute(): void
+    {
+        ProcessExecutor::configureNativeExecution(new ScriptedNativeExecution(decodes: ['hevc_vaapi' => ScriptedNativeExecution::decodedClip(psnr: 5.3)]));
+
+        $this->expectException(HardwareEncoderUnavailable::class);
+        $this->expectExceptionMessage('The configured hardware encoder hevc_vaapi on /dev/dri/renderD128 did not qualify: hevc_vaapi: The decoded clip does not match its source: the lowest frame PSNR against the source is 5.3 dB, below 25 dB.');
+        $this->configuredProber('vaapi', '/dev/dri/renderD128', 'hevc_vaapi')->probeForWorker();
     }
 
     public function testConfiguredNvencOpensNoDevice(): void
     {
-        $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::atLeastOnce())->method('submit')->with(self::callback(static fn (array $argv): bool => in_array('hevc_nvenc', $argv, true)
-            && !in_array('-init_hw_device', $argv, true)))->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
-        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
-        $client->method('release')->willReturn(true);
+        $client = new ScriptedNativeExecution();
         ProcessExecutor::configureNativeExecution($client);
 
         $profile = $this->configuredProber('nvenc', null)->probeForWorker();
         self::assertSame(HardwareAccelerator::Nvenc, $profile->accelerator);
         self::assertSame('', $profile->hwaccelDevice);
+        self::assertSame('hevc_nvenc', $client->encoders()[0]);
+        foreach ($client->submitted as [$argv]) {
+            self::assertNotContains('-init_hw_device', $argv);
+        }
     }
 
     public function testConfiguredHardwareThatFailsToInitializeStopsStartupWithANamedReason(): void
     {
-        $client = $this->createStub(NativeExecutionClientInterface::class);
-        $client->method('submit')->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
-        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 187, 'stdout' => '',
-            'stderr' => "ffmpeg version 7.1\n[AVHWDeviceContext @ 0x1] No VA display found for device /dev/dri/renderD128.\nDevice creation failed: -22.\nFailed to set value 'vaapi=vaapi_0:/dev/dri/renderD128' for option 'init_hw_device': Invalid argument\n"]);
-        $client->method('release')->willReturn(true);
+        $client = new ScriptedNativeExecution(encodeExitCode: 187,
+            encodeError: "ffmpeg version 7.1\n[AVHWDeviceContext @ 0x1] No VA display found for device /dev/dri/renderD128.\nDevice creation failed: -22.\nFailed to set value 'vaapi=vaapi_0:/dev/dri/renderD128' for option 'init_hw_device': Invalid argument\n");
         ProcessExecutor::configureNativeExecution($client);
         $prober = $this->configuredProber('vaapi', '/dev/dri/renderD128');
         try {
@@ -153,7 +194,9 @@ final class HardwareCapabilitiesProberTest extends TestCase
             self::fail('Startup encoded in software after the configured hardware failed.');
         } catch (HardwareEncoderUnavailable $error) {
             self::assertSame(['hevc_vaapi', '/dev/dri/renderD128'], [$error->encoder, $error->device]);
-            self::assertStringContainsString('The configured hardware encoder hevc_vaapi on /dev/dri/renderD128 did not initialize', $error->getMessage());
+            self::assertSame(['hevc_vaapi', 'h264_vaapi'], $client->encoders(), 'each of the accelerator\'s encoders is tried');
+            self::assertStringContainsString('The configured hardware encoder hevc_vaapi on /dev/dri/renderD128 did not qualify: hevc_vaapi: ', $error->getMessage());
+            self::assertStringContainsString('; h264_vaapi: ', $error->getMessage());
             self::assertStringContainsString('No VA display found for device /dev/dri/renderD128', $error->getMessage());
             self::assertSame([
                 'reason' => 'hardware_encoder_unavailable', 'encoder' => 'hevc_vaapi', 'device' => '/dev/dri/renderD128', 'detail' => $error->getMessage(),
@@ -162,6 +205,41 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('have not been probed');
         $prober->getProfile();
+    }
+
+    /** @param list<string> $expectedFindings */
+    #[DataProvider('decodedClips')]
+    public function testAHardwareEncoderQualifiesOnlyWhenItsClipDecodesToTheClipsFrames(string $decode, int $exitCode, array $expectedFindings): void
+    {
+        $rejections = [];
+        $logger = $this->createStub(LoggerInterface::class);
+        $logger->method('warning')->willReturnCallback(static function (string $message, array $context) use (&$rejections): void {
+            if ($message === 'Encoder failed qualification') {
+                $rejections[] = $context;
+            }
+        });
+        $prober = TestableHardwareCapabilitiesProber::create(logger: $logger, preferredEncoder: 'hevc_vaapi', hwAccelDevice: '/dev/dri/renderD128',
+            execResults: [new ExecResult('', 0), new ExecResult('', 1)]);
+        $prober->decodes = ['hevc_vaapi' => new ExecResult($decode, $exitCode)];
+
+        self::assertSame($expectedFindings === [] ? 'hevc_vaapi' : 'libx265', $prober->probeForWorker()->encoder);
+        self::assertCount($expectedFindings === [] ? 0 : 1, $rejections);
+        foreach ($expectedFindings as $finding) {
+            self::assertStringContainsString($finding, $rejections[0]['reason']);
+        }
+    }
+
+    /** @return iterable<string, array{string, int, list<string>}> */
+    public static function decodedClips(): iterable
+    {
+        yield 'every frame matches' => [ScriptedNativeExecution::decodedClip(), 0, []];
+        yield 'every frame is identical' => [ScriptedNativeExecution::decodedClip(psnr: INF), 0, []];
+        yield 'every frame at the bound' => [ScriptedNativeExecution::decodedClip(psnr: 25.0), 0, []];
+        yield 'a frame below the bound' => [ScriptedNativeExecution::decodedClip(lowFrame: 24.9), 0, ['the lowest frame PSNR against the source is 24.9 dB, below 25 dB']];
+        yield 'the decoder reports an error' => [ScriptedNativeExecution::decodedClip(errors: 1), 0, ['the decoder reported 1 errors, first: [hevc @ 0x1] [error] The cu_qp_delta -42']];
+        yield 'a frame is missing' => [ScriptedNativeExecution::decodedClip(frames: 29), 0, ['29 of 30 frames decoded']];
+        yield 'nothing decoded' => ['', 0, ['0 of 30 frames decoded']];
+        yield 'the decode fails' => ["[in#0 @ 0x1] [error] Error opening input: Invalid data found when processing input\n", 1, ['The clip did not decode: [in#0 @ 0x1] [error] Error opening input']];
     }
 
     public function testOtherStartupFailuresNameNoReason(): void
@@ -252,10 +330,13 @@ final class HardwareCapabilitiesProberTest extends TestCase
         mkdir($directory);
         $executable = $directory . '/ffmpeg with spaces';
         $arguments = $directory . '/argv.json';
-        file_put_contents($executable, '#!' . PHP_BINARY . "\n<?php\nfile_put_contents(__DIR__ . '/argv.json', json_encode(['argv' => \$argv, 'threads' => getenv('OMP_NUM_THREADS')]));\n");
+        // The clip's decode answers with an intact frame comparison; every other command records its argv.
+        file_put_contents($executable, '#!' . PHP_BINARY . "\n<?php\nif (preg_grep('/psnr=/', \$argv)) {\n    echo " . var_export(ScriptedNativeExecution::decodedClip(), true) . ";\n    exit(0);\n}\n"
+            . "file_put_contents(__DIR__ . '/argv.json', json_encode(['argv' => \$argv, 'threads' => getenv('OMP_NUM_THREADS')]));\n");
         chmod($executable, 0700);
         try {
-            $prober = new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger, $executable, 'hevc_vaapi', '/dev/dri/device with spaces');
+            $prober = new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger, $executable, 'hevc_vaapi', '/dev/dri/device with spaces',
+                qualificationDirectory: $directory . '/qualification');
             $profile = $prober->probeForWorker();
             self::assertTrue($profile->isHardware());
             $captured = json_decode((string) file_get_contents($arguments), true, flags: JSON_THROW_ON_ERROR);
@@ -264,12 +345,9 @@ final class HardwareCapabilitiesProberTest extends TestCase
             foreach (['-threads', '-filter_threads', '-filter_complex_threads'] as $flag) {
                 self::assertSame('1', $captured['argv'][array_search($flag, $captured['argv'], true) + 1]);
             }
+            self::assertSame([], glob($directory . '/qualification/*'));
         } finally {
-            if (is_file($arguments)) {
-                unlink($arguments);
-            }
-            unlink($executable);
-            rmdir($directory);
+            self::removeDirectory($directory);
         }
     }
 
@@ -334,6 +412,18 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->assertSame('hevc_vaapi', $profile->encoder);
     }
 
+    public function testAutoDetectTriesTheAcceleratorsH264EncoderWhenItsHevcClipDoesNotDecodeToItsFrames(): void
+    {
+        $prober = $this->createAutoDetectProber(
+            hwaccels: "Hardware acceleration methods:\nvaapi\n",
+            encoders: " V..... h264_vaapi              H.264/AVC (VAAPI)\n V..... hevc_vaapi              H.265/HEVC (VAAPI)\n",
+            validationResults: ['hevc_vaapi' => true, 'h264_vaapi' => true],
+        );
+        $prober->decodes = ['hevc_vaapi' => new ExecResult(ScriptedNativeExecution::decodedClip(psnr: 5.3), 0)];
+
+        self::assertSame('h264_vaapi', $prober->probeForWorker()->encoder);
+    }
+
     public function testAutoDetectVideoToolboxSkippedDueToEmptyHwaccelMethod(): void
     {
         $prober = $this->createAutoDetectProber(
@@ -390,7 +480,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $prober->probeForWorker(); // Should not re-probe
         $secondProfile = $prober->getProfile();
 
-        $this->assertSame(8, $execCallCount); // hwaccels + encoders + validate + five trial frames
+        $this->assertSame(8, $execCallCount); // hwaccels + encoders + the clip encode + five trial frames; the double decodes the clip
         $this->assertTrue($firstProfile->equals($secondProfile));
     }
 
@@ -530,12 +620,36 @@ final class HardwareCapabilitiesProberTest extends TestCase
         self::assertNull($prober->probeForWorker()->maxFrame);
     }
 
-    private function configuredProber(string $accelerator, ?string $device, string $preferredEncoder = ''): HardwareCapabilitiesProber
+    private function configuredProber(string $accelerator, ?string $device, string $preferredEncoder = '', string $qualificationDirectory = ''): HardwareCapabilitiesProber
     {
         $profile = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12, hardware: new HardwareEncoder($accelerator, $device));
 
         return new HardwareCapabilitiesProber(new MediaExecutionPolicy($profile), $this->logger,
-            preferredEncoder: $preferredEncoder, deploymentProfile: $profile);
+            preferredEncoder: $preferredEncoder, deploymentProfile: $profile, qualificationDirectory: $qualificationDirectory);
+    }
+
+    /** @param list<string> $argv */
+    private static function option(array $argv, string $name): ?string
+    {
+        $index = array_search($name, $argv, true);
+
+        return $index === false ? null : $argv[$index + 1];
+    }
+
+    private static function temporaryDirectory(): string
+    {
+        $directory = sys_get_temp_dir() . '/baander-probe-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+
+        return $directory;
+    }
+
+    private static function removeDirectory(string $directory): void
+    {
+        foreach (glob($directory . '/*') ?: [] as $entry) {
+            is_dir($entry) ? self::removeDirectory($entry) : unlink($entry);
+        }
+        rmdir($directory);
     }
 
     /**
@@ -597,6 +711,12 @@ class TestableHardwareCapabilitiesProber extends HardwareCapabilitiesProber
     /** @var list<array{string, int}> each command run and its timeout */
     private array $runs = [];
 
+    /** @var array<string, ExecResult> the decode of a clip by its encoder; an intact decode for any other */
+    public array $decodes = [];
+
+    /** The encoder of the last command that named one. */
+    private string $encoder = '';
+
     /** @return list<int> */
     public function timeouts(bool $trialsOnly = false): array
     {
@@ -640,6 +760,16 @@ class TestableHardwareCapabilitiesProber extends HardwareCapabilitiesProber
     protected function exec(array $command, int $timeoutSeconds = 30): string
     {
         $cmd = implode(' ', $command);
+        if (str_contains($cmd, 'psnr=')) {
+            $result = $this->decodes[$this->encoder] ?? new ExecResult(ScriptedNativeExecution::decodedClip(), 0);
+            $this->lastExitCode = $result->exitCode;
+
+            return $result->output;
+        }
+        $codec = array_search('-c:v', $command, true);
+        if ($codec !== false) {
+            $this->encoder = $command[$codec + 1];
+        }
         $this->runs[] = [$cmd, $timeoutSeconds];
         if ($this->callback !== null) {
             $result = ($this->callback)($cmd);
@@ -656,5 +786,100 @@ class TestableHardwareCapabilitiesProber extends HardwareCapabilitiesProber
         $this->lastExitCode = $result->exitCode;
 
         return $result->output;
+    }
+}
+
+/**
+ * A native execution peer that answers as FFmpeg would: every encode with one exit code and error
+ * output, and the decode of a clip with the frame comparison scripted for the clip's encoder.
+ */
+final class ScriptedNativeExecution implements NativeExecutionClientInterface
+{
+    /** @var list<array{list<string>, float}> each command submitted and its timeout */
+    public array $submitted = [];
+
+    /** @var array<string, array{exitCode: int, stdout: string, stderr: string}> */
+    private array $results = [];
+
+    private string $clipEncoder = '';
+
+    /** @param array<string, string> $decodes the decode output of a clip by its encoder; an intact decode for any other */
+    public function __construct(
+        private readonly array $decodes = [],
+        private readonly int $encodeExitCode = 0,
+        private readonly string $encodeError = '',
+    ) {
+    }
+
+    /**
+     * The output of a clip's decode: one PSNR line per frame pair, the last at $lowFrame when given,
+     * then the errors the decoder logged.
+     */
+    public static function decodedClip(float $psnr = 45.0, int $frames = 30, int $errors = 0, ?float $lowFrame = null): string
+    {
+        $lines = [];
+        for ($n = 1; $n <= $frames; ++$n) {
+            $value = $n === $frames && $lowFrame !== null ? $lowFrame : $psnr;
+            $formatted = is_infinite($value) ? 'inf' : sprintf('%.2f', $value);
+            $lines[] = sprintf('n:%d mse_avg:1.00 mse_y:1.00 mse_u:1.00 mse_v:1.00 psnr_avg:%s psnr_y:%s psnr_u:%s psnr_v:%s ', $n, $formatted, $formatted, $formatted, $formatted);
+        }
+        for ($error = 0; $error < $errors; ++$error) {
+            $lines[] = '[hevc @ 0x1] [error] The cu_qp_delta -42 is outside the valid range [-26, 25].';
+        }
+
+        return implode("\n", $lines) . "\n";
+    }
+
+    /** @return list<string> the encoder of each clip encoded, in order */
+    public function encoders(): array
+    {
+        $clips = array_filter($this->submitted, static fn (array $submission): bool => in_array('dash', $submission[0], true));
+
+        return array_values(array_map(static fn (array $submission): string => $submission[0][array_search('-c:v', $submission[0], true) + 1], $clips));
+    }
+
+    public function handshake(): array
+    {
+        return ['ready' => true];
+    }
+
+    public function submit(array $argv, float $executionTimeoutSeconds = 600, ?int $attempt = null): NativeExecutionHandle
+    {
+        $this->submitted[] = [$argv, $executionTimeoutSeconds];
+        $handle = new NativeExecutionHandle(hash('sha256', (string) count($this->submitted)), 1);
+        if (preg_grep('/psnr=/', $argv) !== []) {
+            $output = explode("\n", $this->decodes[$this->clipEncoder] ?? self::decodedClip());
+            $frames = preg_grep('/^n:/', $output) ?: [];
+            // FFmpeg ends each PSNR line with a newline.
+            $this->results[$handle->token] = ['exitCode' => 0, 'stdout' => implode('', array_map(static fn (string $line): string => $line . "\n", $frames)),
+                'stderr' => implode("\n", array_diff_key($output, $frames))];
+
+            return $handle;
+        }
+        if (in_array('dash', $argv, true)) {
+            $this->clipEncoder = $argv[array_search('-c:v', $argv, true) + 1];
+            $directory = dirname($argv[array_key_last($argv)]);
+            foreach (['manifest.mpd', 'init-0.mp4', 'track-0-seg-00001.m4s'] as $file) {
+                file_put_contents($directory . '/' . $file, '');
+            }
+        }
+        $this->results[$handle->token] = ['exitCode' => $this->encodeExitCode, 'stdout' => '', 'stderr' => $this->encodeError];
+
+        return $handle;
+    }
+
+    public function inspect(NativeExecutionHandle $handle): array
+    {
+        return ['state' => 'exited'] + $this->results[$handle->token];
+    }
+
+    public function signal(NativeExecutionHandle $handle, string $signal): array
+    {
+        return [];
+    }
+
+    public function release(NativeExecutionHandle $handle): bool
+    {
+        return true;
     }
 }
