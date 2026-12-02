@@ -37,6 +37,17 @@ final class HardwareTranscodeDiagnosticsTest extends TestCase
         self::assertCount(6, $report->acceleratorReference);
     }
 
+    public function testLibsvtav1SampleCommandsTakeTheAverageRateAlone(): void
+    {
+        $report = $this->inspectPublishedProfile(EncoderProfile::software('libsvtav1'), 1.0);
+
+        self::assertStringContainsString(' -b:v 5000000 -movflags ', $report->sampleCommands['1080p']);
+        foreach ($report->sampleCommands as $command) {
+            self::assertStringNotContainsString('-maxrate', $command);
+            self::assertStringNotContainsString('-bufsize', $command);
+        }
+    }
+
     public function testHardwareReportResolvesDecodersForEachSourceAndForSampleCommands(): void
     {
         $report = $this->inspectPublishedProfile(EncoderProfile::fromEncoderName('hevc_nvenc'), 1.0);

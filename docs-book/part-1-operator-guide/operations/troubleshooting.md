@@ -191,7 +191,8 @@ unsupported codec, FFmpeg, worker execution or resource exhaustion.
 4. Read web and worker logs around the failure. Check memory, disk space and codec
    errors before changing resource settings. When no encoder of the configured
    hardware accelerator qualifies, media control stops with the reason
-   `hardware_encoder_unavailable`; see [Hardware acceleration](../media/hardware-acceleration.md#hardware-acceleration).
+   `hardware_encoder_unavailable`, and when the software encoder fails, with
+   `software_encoder_unavailable`; see [Hardware acceleration](../media/hardware-acceleration.md#hardware-acceleration).
    Use [server statistics](health-and-metrics.md#server-stats) for the web process; they do
    not describe the worker containers.
 5. Once the cause is corrected, verify playback of the affected item and the

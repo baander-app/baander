@@ -16,6 +16,7 @@ use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\HardwareCapabilitiesProber;
 use App\Transcode\Infrastructure\FFmpeg\HardwareEncoderUnavailable;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use App\Transcode\Infrastructure\FFmpeg\SoftwareEncoderUnavailable;
 use App\Transcode\Infrastructure\Worker\MediaWorkerFailure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
@@ -56,29 +57,85 @@ final class HardwareCapabilitiesProberTest extends TestCase
 
     public function testRemoteStartupQualifiesSoftwareInsteadOfConfiguredHardware(): void
     {
-        $client = $this->createMock(NativeExecutionClientInterface::class);
-        $client->expects(self::once())->method('submit')->with(self::callback(static function (array $argv): bool {
-            return in_array('libx265', $argv, true) && !in_array('hevc_nvenc', $argv, true) && in_array('lavfi', $argv, true);
-        }), 30)->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
-        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
-        $client->method('release')->willReturn(true);
+        $client = new ScriptedNativeExecution();
         ProcessExecutor::configureNativeExecution($client);
         $prober = new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger, preferredEncoder: 'hevc_nvenc');
         $profile = $prober->probeForWorker();
         self::assertSame('libx265', $profile->encoder);
         self::assertFalse($profile->isHardware());
         self::assertSame($profile, $prober->probeForWorker());
+        self::assertSame(['libx265'], $client->encoders());
+        self::assertCount(2, $client->submitted, 'the clip encode and its decode; a software encoder runs no frame trials');
     }
 
-    public function testRemoteStartupFailsWhenSoftwareQualificationFails(): void
+    /** @param array{string, ?string, ?string} $rateControl */
+    #[DataProvider('softwareEncoders')]
+    public function testRemoteStartupQualifiesTheNamedSoftwareEncoderByTheClipsRoundTrip(string $encoder, array $rateControl): void
     {
-        $client = $this->createStub(NativeExecutionClientInterface::class);
-        $client->method('submit')->willReturn(new NativeExecutionHandle(str_repeat('a', 64), 1));
-        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 1, 'stderr' => 'encoder missing']);
-        $client->method('release')->willReturn(true);
+        $directory = self::temporaryDirectory();
+        $client = new ScriptedNativeExecution();
         ProcessExecutor::configureNativeExecution($client);
-        $this->expectException(\RuntimeException::class);
-        (new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger))->probeForWorker();
+        try {
+            $prober = new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger, preferredEncoder: $encoder,
+                qualificationDirectory: $directory);
+
+            self::assertSame($encoder, $prober->probeForWorker()->encoder);
+            self::assertCount(2, $client->submitted);
+            [$encode, $timeout] = $client->submitted[0];
+            self::assertSame(30.0, $timeout);
+            self::assertSame($encoder, self::option($encode, '-c:v'));
+            self::assertNotContains('-init_hw_device', $encode);
+            self::assertNotContains('format=nv12,hwupload', $encode);
+            self::assertContains('testsrc2=s=640x360:r=30:d=1', $encode);
+            self::assertSame('yuv420p', self::option($encode, '-pix_fmt'));
+            self::assertSame($rateControl, [self::option($encode, '-b:v'), self::option($encode, '-maxrate'), self::option($encode, '-bufsize')]);
+            self::assertSame(['-f', 'dash'], array_slice($encode, (int) array_search('dash', $encode, true) - 1, 2), 'the DASH muxer writes the clip');
+
+            [$decode] = $client->submitted[1];
+            self::assertSame(end($encode), self::option($decode, '-i'));
+            self::assertSame('[0:v][1:v]psnr=shortest=1:stats_file=-', self::option($decode, '-lavfi'));
+            self::assertSame([], glob($directory . '/*'), 'the clip and its directory are removed');
+        } finally {
+            self::removeDirectory($directory);
+        }
+    }
+
+    /** @return iterable<string, array{string, array{string, ?string, ?string}}> */
+    public static function softwareEncoders(): iterable
+    {
+        yield 'libx265' => ['libx265', ['800000', '1200000', '1600000']];
+        yield 'libx264' => ['libx264', ['800000', '1200000', '1600000']];
+        yield 'libsvtav1 at the average rate alone' => ['libsvtav1', ['800000', null, null]];
+    }
+
+    public function testRemoteStartupRefusesASoftwareEncoderWhoseClipDoesNotEncodeWithItsReason(): void
+    {
+        // SVT-AV1 4.0.1 under FFmpeg 8.1, abridged: the library's own error comes first, FFmpeg's follow.
+        $client = new ScriptedNativeExecution(encodeExitCode: 234, encodeError: "Svt[info]: SVT [version]:\tSVT-AV1 Encoder Lib v4.0.1\n"
+            . "Svt[error]: Max Bitrate only supported with CRF mode\n"
+            . "[libsvtav1 @ 0x1] [error] Error setting encoder parameters: bad parameter (0x80001005)\n"
+            . "[vost#0:0/libsvtav1 @ 0x2] [enc:libsvtav1 @ 0x3] [error] Could not open encoder before EOF\n"
+            . "[out#0/dash @ 0x4] [error] Nothing was written into output file, because at least one of its streams received no packets.\n");
+        ProcessExecutor::configureNativeExecution($client);
+        $prober = new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger, preferredEncoder: 'libsvtav1');
+        try {
+            $prober->probeForWorker();
+            self::fail('Startup accepted a software encoder whose clip did not encode.');
+        } catch (SoftwareEncoderUnavailable $error) {
+            self::assertSame(['libsvtav1'], $client->encoders(), 'the named software encoder gets no substitute');
+            self::assertSame('The software encoder libsvtav1 did not qualify: Svt[error]: Max Bitrate only supported with CRF mode', $error->getMessage());
+            self::assertSame('level+error', self::option($client->submitted[0][0], '-loglevel'), 'FFmpeg marks each error line with its level');
+            self::assertSame(['reason' => 'software_encoder_unavailable', 'encoder' => 'libsvtav1', 'detail' => $error->getMessage()], MediaWorkerFailure::reason($error));
+        }
+    }
+
+    public function testRemoteStartupRefusesASoftwareEncoderWhoseClipDoesNotDecodeToItsFrames(): void
+    {
+        ProcessExecutor::configureNativeExecution(new ScriptedNativeExecution(decodes: ['libx264' => ScriptedNativeExecution::decodedClip(frames: 29)]));
+
+        $this->expectException(SoftwareEncoderUnavailable::class);
+        $this->expectExceptionMessage('The software encoder libx264 did not qualify: The decoded clip does not match its source: 29 of 30 frames decoded.');
+        (new HardwareCapabilitiesProber(new MediaExecutionPolicy(new DeploymentProfile()), $this->logger, preferredEncoder: 'libx264'))->probeForWorker();
     }
 
     public function testRemoteStartupQualifiesTheConfiguredHardwareEncoderOnItsDevice(): void
@@ -218,8 +275,9 @@ final class HardwareCapabilitiesProberTest extends TestCase
                 $rejections[] = $context;
             }
         });
-        $prober = TestableHardwareCapabilitiesProber::create(logger: $logger, preferredEncoder: 'hevc_vaapi', hwAccelDevice: '/dev/dri/renderD128',
-            execResults: [new ExecResult('', 0), new ExecResult('', 1)]);
+        // Every encode succeeds but the frame trials, and the fallback's clip decodes intact.
+        $prober = TestableHardwareCapabilitiesProber::createWithCallback(logger: $logger, preferredEncoder: 'hevc_vaapi', hwAccelDevice: '/dev/dri/renderD128',
+            callback: static fn (string $cmd): ExecResult => new ExecResult('', str_contains($cmd, '-frames:v 1') ? 1 : 0));
         $prober->decodes = ['hevc_vaapi' => new ExecResult($decode, $exitCode)];
 
         self::assertSame($expectedFindings === [] ? 'hevc_vaapi' : 'libx265', $prober->probeForWorker()->encoder);
@@ -256,6 +314,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $prober = TestableHardwareCapabilitiesProber::create(
             logger: $this->logger,
             preferredEncoder: 'libx265',
+            execResults: [new ExecResult('', 0)],
         );
         $prober->probeForWorker();
 
@@ -263,6 +322,27 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $this->assertSame(HardwareAccelerator::None, $profile->accelerator);
         $this->assertSame('libx265', $profile->encoder);
         $this->assertFalse($profile->isHardware());
+        self::assertSame([30], $prober->timeouts(), 'the clip encode; its decode follows');
+    }
+
+    public function testAnExplicitSoftwareEncoderWhoseClipDoesNotEncodeStopsStartup(): void
+    {
+        $prober = TestableHardwareCapabilitiesProber::create(
+            logger: $this->logger,
+            preferredEncoder: 'libsvtav1',
+            execResults: [new ExecResult("Encoder refused the clip\nConversion failed!\n", 234)],
+        );
+
+        $this->expectException(SoftwareEncoderUnavailable::class);
+        $this->expectExceptionMessage('The software encoder libsvtav1 did not qualify: Encoder refused the clip | Conversion failed!');
+        $prober->probeForWorker();
+    }
+
+    public function testAnEncoderSettingThatNamesNoKnownEncoderQualifiesLibx265(): void
+    {
+        $prober = TestableHardwareCapabilitiesProber::create(logger: $this->logger, preferredEncoder: 'libvpx-vp9', execResults: [new ExecResult('', 0)]);
+
+        self::assertSame('libx265', $prober->probeForWorker()->encoder);
     }
 
     public function testExplicitHardwareEncoderReturnsHardwareProfile(): void
@@ -292,8 +372,10 @@ final class HardwareCapabilitiesProberTest extends TestCase
             logger: $this->logger,
             preferredEncoder: 'hevc_nvenc',
             execResults: [
-                // validateEncoder: test encode fails
+                // the hardware clip encode fails
                 new ExecResult('Error: encoder not found', 1),
+                // libx265's clip encodes
+                new ExecResult('', 0),
             ],
         );
         $prober->probeForWorker();
@@ -396,6 +478,19 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $profile = $prober->getProfile();
         $this->assertSame(HardwareAccelerator::None, $profile->accelerator);
         $this->assertSame('libx265', $profile->encoder);
+    }
+
+    public function testAutoDetectStopsStartupWhenTheSoftwareFallbackFailsItsRoundTrip(): void
+    {
+        $prober = $this->createAutoDetectProber(
+            hwaccels: "Hardware acceleration methods:\nvaapi\n",
+            encoders: " V..... hevc_vaapi              VAAPI hevc encoder\n",
+            validationResults: ['hevc_vaapi' => false, 'libx265' => false],
+        );
+
+        $this->expectException(SoftwareEncoderUnavailable::class);
+        $this->expectExceptionMessage('The software encoder libx265 did not qualify');
+        $prober->probeForWorker();
     }
 
     public function testAutoDetectSkipsEncoderWhenValidationFails(): void
@@ -502,6 +597,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
             logger: $this->logger,
             preferredEncoder: 'libx265',
             bitrateMultiplier: 1.5,
+            execResults: [new ExecResult('', 0)],
         );
         $prober->probeForWorker();
 
@@ -513,6 +609,7 @@ final class HardwareCapabilitiesProberTest extends TestCase
         $prober = TestableHardwareCapabilitiesProber::create(
             logger: $this->logger,
             preferredEncoder: 'libx265',
+            execResults: [new ExecResult('', 0)],
         );
         $prober->probeForWorker();
 
@@ -598,26 +695,30 @@ final class HardwareCapabilitiesProberTest extends TestCase
     public function testAProbeCommandStillRunningAtItsTimeoutIsKilledAndFails(): void
     {
         $prober = new class(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(LoggerInterface::class)) extends HardwareCapabilitiesProber {
-            /** @param list<string> $command */
-            public function exitCodeOf(array $command, int $timeoutSeconds): int
+            /**
+             * @param list<string> $command
+             * @return array{int, string}
+             */
+            public function run(array $command, int $timeoutSeconds): array
             {
-                $this->exec($command, $timeoutSeconds);
+                $output = $this->exec($command, $timeoutSeconds);
 
-                return $this->lastExitCode;
+                return [$this->lastExitCode, $output];
             }
         };
         $started = hrtime(true);
 
-        self::assertSame(-1, $prober->exitCodeOf(['sleep', '5'], 1));
+        self::assertSame([-1, "The command did not finish within 1 seconds.\n"], $prober->run(['sleep', '5'], 1), 'a timeout names itself as the failure reason');
         self::assertLessThan(4.0, (hrtime(true) - $started) / 1e9);
-        self::assertSame(0, $prober->exitCodeOf(['true'], 1));
+        self::assertSame([0, ''], $prober->run(['true'], 1));
     }
 
     public function testSoftwareEncodersKeepTheirKnownLimitsWithoutTrials(): void
     {
-        $prober = TestableHardwareCapabilitiesProber::create(logger: $this->logger, preferredEncoder: 'libx264');
+        $prober = TestableHardwareCapabilitiesProber::create(logger: $this->logger, preferredEncoder: 'libx264', execResults: [new ExecResult('', 0)]);
 
         self::assertNull($prober->probeForWorker()->maxFrame);
+        self::assertSame([], $prober->timeouts(trialsOnly: true));
     }
 
     private function configuredProber(string $accelerator, ?string $device, string $preferredEncoder = '', string $qualificationDirectory = ''): HardwareCapabilitiesProber
@@ -655,13 +756,16 @@ final class HardwareCapabilitiesProberTest extends TestCase
     /**
      * Helper: create a prober in auto-detect mode with simulated FFmpeg output.
      *
-     * @param array<string, bool> $validationResults encoder name → whether validation passes
+     * @param array<string, bool> $validationResults encoder name → whether its clip encodes; the
+     *        libx265 fallback's clip encodes unless the results say otherwise
      */
     private function createAutoDetectProber(
         string $hwaccels,
         string $encoders,
         array $validationResults,
     ): TestableHardwareCapabilitiesProber {
+        $validationResults += ['libx265' => true];
+
         return TestableHardwareCapabilitiesProber::createWithCallback(
             logger: $this->logger,
             preferredEncoder: 'auto',

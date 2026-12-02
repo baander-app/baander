@@ -106,7 +106,7 @@ Mesa radeonsi, `hevc_vaapi` refuses widths below 384 (`constraints: width
 384-8192`), so every HEVC qualification on RDNA4 failed. The failure would read
 as a broken GPU or device mapping. Commit `62287f0ef` changed the test frame to
 the smallest tier the ladder encodes, 360p
-(`src/Transcode/Infrastructure/FFmpeg/HardwareCapabilitiesProber.php:223-226`,
+(`src/Transcode/Infrastructure/FFmpeg/HardwareCapabilitiesProber.php:430-439`,
 `QualityTier::p360()` is 640x360 in
 `src/Transcode/Domain/ValueObject/QualityTier.php:24-36`). A frame size the
 ladder really produces is one the encoder must accept anyway. An arbitrary small

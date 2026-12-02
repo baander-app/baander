@@ -182,4 +182,29 @@ final class VideoProcessingRulesTest extends TestCase
         self::assertSame('hvc1.1.6.L189.B0', VideoProcessingRules::codecRfc6381('libx265', 5000), 'a frame between 8K and 10K takes 10K\'s level');
         self::assertSame('hvc1.1.6.L210.B0', VideoProcessingRules::codecRfc6381('libx265', 8640), 'a frame above the ladder takes its top level');
     }
+
+    public function testAnAv1EncodeDeclaresTheLowestLevelThatHoldsItsReferenceTierAtThirtyFramesAndItsPeakRate(): void
+    {
+        $declared = [];
+        foreach (QualityTier::ladder() as $tier) {
+            $declared[$tier->name] = VideoProcessingRules::codecRfc6381('libsvtav1', $tier->height);
+        }
+
+        self::assertSame([
+            '360p' => 'av01.0.01M.08',
+            '480p' => 'av01.0.04M.08',
+            '720p' => 'av01.0.05M.08',
+            '1080p' => 'av01.0.08M.08',
+            '1440p' => 'av01.0.12M.08',
+            // 4K's 30 Mbps peak rate is level 5.0's Main tier limit.
+            '4K' => 'av01.0.12M.08',
+            '6K' => 'av01.0.16M.08',
+            // The frame fits level 6.0, but its 84 Mbps peak rate needs 6.1's Main tier.
+            '8K' => 'av01.0.17M.08',
+            // Larger than every defined level's frame: the unconstrained level.
+            '10K' => 'av01.0.31M.08',
+            '12K' => 'av01.0.31M.08',
+        ], $declared);
+        self::assertSame('av01.0.16M.08', VideoProcessingRules::codecRfc6381('libsvtav1', 2304), 'a 4096x2304 source is larger than level 5\'s frame and takes 6K\'s level');
+    }
 }

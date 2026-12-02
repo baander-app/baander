@@ -264,6 +264,17 @@ it. The test covers each hardware accelerator's HEVC and H.264 encoders, `libx26
 `libx264` and `libsvtav1`. The image's Linux build has no VideoToolbox encoders, so
 the test checks only that they are absent and leaves their flags unverified.
 
+`SoftwareEncoderQualificationMediaTest` runs worker-start qualification of `libx265`,
+`libx264` and `libsvtav1` against the image's FFmpeg: each encodes the test clip with
+its stream flags through the DASH muxer and must decode back to the clip's frames. A
+second case gives the `libsvtav1` clip the peak rate and buffer its stream encodes
+used to pass, and expects startup to stop with SVT-AV1's own error as the reason.
+
+`Av1CodecLevelMediaTest` encodes 360p and 1080p frames with `libsvtav1` and compares
+the AV1 level the tier declares with the level in the stream's sequence header, as
+ffprobe reports it, and with the codec string the DASH muxer writes into the
+manifest.
+
 ## AAC implementation in the suites
 
 The CI image runs the project's FFmpeg build, which carries Bånder Audio Core,

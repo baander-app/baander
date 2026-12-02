@@ -22,9 +22,9 @@ use RuntimeException;
  * then qualifies each detected accelerator's encoders in turn.
  * Produces an EncoderProfile for the best available hardware, or falls back to software.
  *
- * A hardware encoder qualifies when a test clip it encodes with the application's codec flags, rate
- * control and DASH muxing decodes back in software, without errors, to frames that match the clip.
- * A software encoder qualifies when it completes a test encode.
+ * An encoder, hardware or software, qualifies when a test clip it encodes with the application's codec
+ * flags, rate control and DASH muxing decodes back in software, without errors, to frames that match
+ * the clip. A software encoder that fails stops startup; no other software encoder takes its place.
  *
  * Under native execution the deployment profile decides: a configured hardware encoder must qualify
  * on the configured device or startup fails, and without one the software encoder is qualified.
@@ -56,6 +56,9 @@ class HardwareCapabilitiesProber
      */
     private const float MINIMUM_PSNR = 25.0;
 
+    /** The software encoders an encoder setting can name; any other setting encodes in software with libx265. */
+    private const array SOFTWARE_ENCODERS = ['libx264', 'libx265', 'libsvtav1'];
+
     private ?EncoderProfile $profile = null;
 
     /**
@@ -84,16 +87,27 @@ class HardwareCapabilitiesProber
     private function qualify(): EncoderProfile
     {
         if (ProcessExecutor::usesNativeExecution()) {
-            if ($this->deploymentProfile?->hardware !== null) {
-                return $this->qualifyConfiguredHardware($this->deploymentProfile->hardware);
-            }
-            $encoder = in_array($this->preferredEncoder, ['libx264', 'libx265', 'libsvtav1'], true) ? $this->preferredEncoder : 'libx265';
-            if (!$this->qualifies(HardwareAccelerator::None, $encoder)) {
-                throw new RuntimeException('The execution runtime failed software encoder qualification.');
-            }
-            return EncoderProfile::software($encoder);
+            return $this->deploymentProfile?->hardware === null
+                ? $this->qualifySoftware(self::softwareEncoder($this->preferredEncoder))
+                : $this->qualifyConfiguredHardware($this->deploymentProfile->hardware);
         }
         return $this->probe();
+    }
+
+    /** The software encoder the encoder setting names, or libx265 for any other setting. */
+    private static function softwareEncoder(string $preferredEncoder): string
+    {
+        return in_array($preferredEncoder, self::SOFTWARE_ENCODERS, true) ? $preferredEncoder : 'libx265';
+    }
+
+    /** @throws SoftwareEncoderUnavailable when the encoder fails its round trip */
+    private function qualifySoftware(string $encoder): EncoderProfile
+    {
+        if (!$this->qualifies(HardwareAccelerator::None, $encoder)) {
+            throw new SoftwareEncoderUnavailable($encoder, $this->lastDiagnostic);
+        }
+
+        return EncoderProfile::software($encoder);
     }
 
     /**
@@ -110,7 +124,7 @@ class HardwareCapabilitiesProber
         $started = hrtime(true);
         $largest = EncoderProfile::COMMON_FRAME;
         foreach (self::trialFrames() as $frame) {
-            if (!$this->testEncode($profile->accelerator, $profile->encoder, $profile->hwaccelDevice, $frame, self::TRIAL_TIMEOUT_SECONDS)) {
+            if (!$this->trialEncode($profile, $frame)) {
                 break;
             }
             $largest = $frame;
@@ -196,11 +210,12 @@ class HardwareCapabilitiesProber
     }
 
     /**
-     * Probe hardware capabilities and produce the resolved EncoderProfile.
+     * Probe hardware capabilities and produce the resolved EncoderProfile: the hardware encoder the
+     * encoder setting names, or libx265 when it fails; the software encoder the setting names; or,
+     * without a setting, the first hardware encoder auto-detection qualifies, or libx265.
      */
     private function probe(): EncoderProfile
     {
-        // If a specific encoder is configured, use it directly
         if ($this->preferredEncoder !== '' && $this->preferredEncoder !== 'auto') {
             $accel = HardwareAccelerator::fromEncoderName($this->preferredEncoder);
             if ($accel !== HardwareAccelerator::None) {
@@ -217,10 +232,10 @@ class HardwareCapabilitiesProber
                     'encoder' => $this->preferredEncoder,
                 ]);
 
-                return EncoderProfile::software();
+                return $this->qualifySoftware('libx265');
             }
-            // Software encoder specified (libx265, libx264, etc.) — use as-is
-            return EncoderProfile::software($this->preferredEncoder);
+
+            return $this->qualifySoftware(self::softwareEncoder($this->preferredEncoder));
         }
 
         // Auto-detect: probe available hwaccels
@@ -257,7 +272,7 @@ class HardwareCapabilitiesProber
 
         $this->logger->info('No hardware accelerator available, using software encoding');
 
-        return EncoderProfile::software();
+        return $this->qualifySoftware('libx265');
     }
 
     /**
@@ -306,15 +321,13 @@ class HardwareCapabilitiesProber
     }
 
     /**
-     * Whether the encoder qualifies: a hardware encoder by its round trip, a software encoder by a
-     * test encode. A rejection is logged with its reason, which lastDiagnostic keeps.
+     * Whether the encoder qualifies by its round trip. A rejection is logged with its reason, which
+     * lastDiagnostic keeps.
      */
     private function qualifies(HardwareAccelerator $accel, string $encoder, ?string $configuredDevice = null): bool
     {
         $started = hrtime(true);
-        $qualified = $accel === HardwareAccelerator::None
-            ? $this->testEncode($accel, $encoder)
-            : $this->roundTrip($accel, $encoder, $configuredDevice);
+        $qualified = $this->roundTrip($accel, $encoder, $configuredDevice);
         $context = ['encoder' => $encoder, 'seconds' => self::secondsSince($started)];
         if ($qualified) {
             $this->logger->info('Encoder qualified', $context);
@@ -331,7 +344,8 @@ class HardwareCapabilitiesProber
      * presentation in software beside the clip's own frames. Under an `hvc1` sample entry the MP4 muxer
      * drops the parameter sets from the slices and a decoder reads those of the sample entry, so an
      * encoder whose global header differs from its in-band headers decodes to wrong pictures, which an
-     * encode to the null muxer cannot show.
+     * encode to the null muxer cannot show. Neither can it show an encoder that refuses the stream's
+     * rate control, as SVT-AV1 refuses a peak rate outside capped CRF.
      */
     private function roundTrip(HardwareAccelerator $accel, string $encoder, ?string $configuredDevice): bool
     {
@@ -345,13 +359,13 @@ class HardwareCapabilitiesProber
         try {
             $output = $this->exec($this->clipEncode($accel, $encoder, $configuredDevice, $directory));
             if ($this->lastExitCode !== 0) {
-                $this->lastDiagnostic = self::lastLines($output);
+                $this->lastDiagnostic = self::failureReason($output);
 
                 return false;
             }
             $output = $this->exec($this->clipDecode($directory));
             if ($this->lastExitCode !== 0) {
-                $this->lastDiagnostic = 'The clip did not decode: ' . self::lastLines($output);
+                $this->lastDiagnostic = 'The clip did not decode: ' . self::failureReason($output);
 
                 return false;
             }
@@ -371,19 +385,18 @@ class HardwareCapabilitiesProber
     private function clipEncode(HardwareAccelerator $accel, string $encoder, ?string $configuredDevice, string $directory): array
     {
         $tier = QualityTier::p360();
-        $command = [$this->ffmpegPath, '-nostdin', '-y', '-threads', '1', '-filter_threads', '1', '-filter_complex_threads', '1'];
+        $command = [$this->ffmpegPath, '-nostdin', '-y', '-hide_banner', '-loglevel', 'level+error',
+            '-threads', '1', '-filter_threads', '1', '-filter_complex_threads', '1'];
         array_push($command, ...$this->deviceArguments($accel, $configuredDevice));
         array_push($command, ...FFmpegArguments::inputClause(self::clipSource(), FFmpegInputKind::GeneratedSource));
         if ($accel->requiresDevicePath()) {
             array_push($command, '-vf', 'format=nv12,hwupload');
         }
         array_push($command, ...FFmpegArguments::flags(VideoProcessingRules::codecFlags($encoder)));
+        array_push($command, ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($encoder, $tier)));
         array_push(
             $command,
             '-threads:v', '1',
-            '-b:v', (string) $tier->videoBitrate,
-            '-maxrate', (string) $tier->maxBitrate,
-            '-bufsize', (string) $tier->bufferSize,
             '-f', 'dash',
             '-seg_duration', '6',
             '-dash_segment_type', 'mp4',
@@ -414,7 +427,10 @@ class HardwareCapabilitiesProber
         ];
     }
 
-    /** The qualification clip at the 360p tier's frame, the smallest the ladder encodes. */
+    /**
+     * The qualification clip at the 360p tier's frame, the smallest the ladder encodes: hardware
+     * encoders have minimum sizes, and AMD's RDNA4 HEVC encoder refuses widths below 384.
+     */
     private static function clipSource(): string
     {
         $tier = QualityTier::p360();
@@ -428,7 +444,7 @@ class HardwareCapabilitiesProber
      */
     private static function decodeMismatch(string $output): ?string
     {
-        $errors = preg_grep('/\[(?:error|fatal|panic)\]/', explode("\n", $output)) ?: [];
+        $errors = self::errorLines($output);
         preg_match_all('/^n:\d+ .*?\bpsnr_avg:(inf|[0-9.]+)/m', $output, $matches);
         $psnr = array_map(static fn (string $value): float => $value === 'inf' ? INF : (float) $value, $matches[1]);
         $lowest = $psnr === [] ? null : min($psnr);
@@ -447,39 +463,28 @@ class HardwareCapabilitiesProber
     }
 
     /**
-     * Whether the encoder completes a minimal test encode to the null muxer, or one frame of a trial
-     * size. For VAAPI/QSV/AMF encoders, frames must be uploaded to GPU memory first.
+     * Whether the hardware encoder encodes one frame of the trial size to the null muxer on its device
+     * within TRIAL_TIMEOUT_SECONDS. VAAPI, QSV and AMF encoders take the frame uploaded to the device.
      *
-     * @param array{int, int}|null $frame
+     * @param array{int, int} $frame
      */
-    private function testEncode(
-        HardwareAccelerator $accel,
-        string $encoder,
-        ?string $configuredDevice = null,
-        ?array $frame = null,
-        int $timeoutSeconds = 30,
-    ): bool {
+    private function trialEncode(EncoderProfile $profile, array $frame): bool
+    {
+        $accel = $profile->accelerator;
         $command = [$this->ffmpegPath, '-nostdin', '-y', '-threads', '1', '-filter_threads', '1', '-filter_complex_threads', '1'];
-        array_push($command, ...$this->deviceArguments($accel, $configuredDevice));
-        // The test frame takes the smallest tier the ladder encodes: hardware encoders have
-        // minimum sizes, and AMD's RDNA4 HEVC encoder refuses widths below 384.
-        $tier = QualityTier::p360();
-        [$width, $height] = $frame ?? [$tier->width, $tier->height];
-        $testSource = sprintf('nullsrc=s=%dx%d:d=0.1', $width, $height);
+        array_push($command, ...$this->deviceArguments($accel, $profile->hwaccelDevice));
+        $testSource = sprintf('nullsrc=s=%dx%d:d=0.1', ...$frame);
         array_push($command, ...FFmpegArguments::inputClause($testSource, FFmpegInputKind::GeneratedSource));
-        if ($frame !== null) {
-            array_push($command, '-frames:v', '1');
-        }
+        array_push($command, '-frames:v', '1');
         if ($accel->requiresDevicePath()) {
             array_push($command, '-vf', 'format=nv12,hwupload');
         }
-        array_push($command, '-c:v', $encoder, '-threads', '1', '-f', 'null', '-');
-        $output = $this->exec($command, $timeoutSeconds);
-        $this->lastDiagnostic = self::lastLines($output);
-
+        array_push($command, '-c:v', $profile->encoder, '-threads', '1', '-f', 'null', '-');
+        $this->exec($command, self::TRIAL_TIMEOUT_SECONDS);
         if ($this->lastExitCode !== 0) {
-            $this->logger->debug('Encoder test encode failed', [
-                'encoder' => $encoder,
+            $this->logger->debug('Encoder trial encode failed', [
+                'encoder' => $profile->encoder,
+                'frame' => sprintf('%dx%d', ...$frame),
                 'exitCode' => $this->lastExitCode,
             ]);
 
@@ -506,9 +511,28 @@ class HardwareCapabilitiesProber
         return ['-init_hw_device', sprintf('%s=%s_0:%s', $method, $method, $device)];
     }
 
-    /** The last three non-empty lines of a command's output, for a failure reason. */
-    private static function lastLines(string $output): string
+    /**
+     * The lines FFmpeg logs at `level+error`, and libraries that print their own log, such as SVT-AV1
+     * with `Svt[error]:`, mark as errors.
+     *
+     * @return array<int, string>
+     */
+    private static function errorLines(string $output): array
     {
+        return preg_grep('/\[(?:error|fatal|panic)\]/', explode("\n", $output)) ?: [];
+    }
+
+    /**
+     * Why a command failed: the first error line, which names the cause where the lines after it
+     * report the failure spreading through FFmpeg's threads, or else the output's last three non-empty
+     * lines.
+     */
+    private static function failureReason(string $output): string
+    {
+        $errors = self::errorLines($output);
+        if ($errors !== []) {
+            return substr(trim((string) reset($errors)), 0, 512);
+        }
         $trimmed = array_map(trim(...), explode("\n", $output));
         $lines = array_filter($trimmed, static fn (string $line): bool => $line !== '');
         $tail = array_slice($lines, -3);
@@ -527,8 +551,8 @@ class HardwareCapabilitiesProber
     private string $lastDiagnostic = '';
 
     /**
-     * Runs the command and records its exit status; a command still running at the timeout is killed
-     * and records -1.
+     * Runs the command and records its exit status; a command still running at the timeout is killed,
+     * records -1 and ends its output with the timeout, as native execution ends it with its deadline.
      *
      * @param list<string> $command
      * @phpstan-impure
@@ -561,9 +585,9 @@ class HardwareCapabilitiesProber
             // proc_get_status() reports the exit code once; proc_close() after it cannot.
             $this->lastExitCode = $status['running'] ? -1 : $status['exitcode'];
             rewind($output);
-            $stdout = stream_get_contents($output);
+            $stdout = (string) stream_get_contents($output);
 
-            return $stdout === false ? '' : $stdout;
+            return $status['running'] ? $stdout . sprintf("The command did not finish within %d seconds.\n", $timeoutSeconds) : $stdout;
         } finally {
             fclose($output);
         }

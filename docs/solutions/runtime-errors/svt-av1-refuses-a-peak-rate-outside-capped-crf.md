@@ -74,10 +74,10 @@ bit-identical across runs here.
 ## Solution
 
 `VideoProcessingRules::rateControlFlags()` gives `libsvtav1` only `-b:v <average>`
-(`src/Transcode/Domain/Service/VideoProcessingRules.php:127`); every other encoder
+(`src/Transcode/Domain/Service/VideoProcessingRules.php:153`); every other encoder
 keeps `-b:v -maxrate -bufsize`, so their argv and presentation fingerprints are
 unchanged. The SVT parameters add `maxsection-pct=150`
-(`VideoProcessingRules.php:25` and `:53`): SVT's VBR caps each GOP at that
+(`VideoProcessingRules.php:25` and `:78`): SVT's VBR caps each GOP at that
 percentage of the target rate, a GOP is one six-second segment (`keyint=180` and the
 forced keyframes), and every tier's peak rate is 1.5 times its average.
 `SegmentEncoder::buildStreamArgs()` takes the rate control from that function
@@ -122,5 +122,10 @@ section budget at a forced keyframe was not measured.
   fails there.
 - Before giving an encoder a new rate-control combination, encode with it in the
   worker image: an option-name check cannot see a combination the library refuses.
-- Software encoder qualification does not exercise the application's codec flags or
-  rate control; a defect of this class reaches every session until it does.
+- Worker start now qualifies a software encoder by encoding a test clip with the
+  application's codec flags and rate control through the DASH muxer and decoding it
+  back (`HardwareCapabilitiesProber::roundTrip()`), so a refusal of this class stops
+  the worker with `software_encoder_unavailable` instead of failing every session.
+  `SoftwareEncoderQualificationMediaTest` adds the old peak rate and buffer to the
+  `libsvtav1` clip and expects that stop with the reason
+  `Svt[error]: Max Bitrate only supported with CRF mode`.

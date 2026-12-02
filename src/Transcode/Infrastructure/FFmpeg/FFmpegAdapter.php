@@ -106,8 +106,7 @@ final class FFmpegAdapter implements FFmpegPortInterface
             '-ss', sprintf('%.6f', $startTime), '-t', sprintf('%.6f', $duration),
             ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryVideo),
             ...FFmpegArguments::flags($encoderFlags),
-            '-b:v', (string) $qualityTier->videoBitrate, '-maxrate', (string) $qualityTier->maxBitrate,
-            '-bufsize', (string) $qualityTier->bufferSize, ...$vf,
+            ...FFmpegArguments::flags(VideoProcessingRules::rateControlFlags($this->encoderProfile->encoder, $qualityTier)), ...$vf,
             '-movflags', '+frag_keyframe+separate_moof+default_base_moof',
             ...$af, ...FFmpegArguments::flags($codecOptions), '-f', 'mp4', $outputPath,
         ];

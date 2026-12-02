@@ -24,6 +24,31 @@ final class VideoProcessingRules
      */
     private const int SVT_GOP_PEAK_PERCENT = 150;
 
+    /**
+     * The defined AV1 levels by seq_level_idx (AV1 specification, Annex A): the largest frame in luma
+     * samples, its largest width and height, the largest displayed luma sample rate per second, and
+     * the Main tier's peak rate in bits per second.
+     */
+    private const array AV1_LEVELS = [
+        0 => [147_456, 2048, 1152, 4_423_680, 1_500_000],
+        1 => [278_784, 2816, 1584, 8_363_520, 3_000_000],
+        4 => [665_856, 4352, 2448, 19_975_680, 6_000_000],
+        5 => [1_065_024, 5504, 3096, 31_950_720, 10_000_000],
+        8 => [2_359_296, 6144, 3456, 70_778_880, 12_000_000],
+        9 => [2_359_296, 6144, 3456, 141_557_760, 20_000_000],
+        12 => [8_912_896, 8192, 4352, 267_386_880, 30_000_000],
+        13 => [8_912_896, 8192, 4352, 534_773_760, 40_000_000],
+        14 => [8_912_896, 8192, 4352, 1_069_547_520, 60_000_000],
+        15 => [8_912_896, 8192, 4352, 1_069_547_520, 60_000_000],
+        16 => [35_651_584, 16384, 8704, 1_069_547_520, 60_000_000],
+        17 => [35_651_584, 16384, 8704, 2_139_095_040, 100_000_000],
+        18 => [35_651_584, 16384, 8704, 4_278_190_080, 160_000_000],
+        19 => [35_651_584, 16384, 8704, 4_278_190_080, 160_000_000],
+    ];
+
+    /** seq_level_idx 31 places no level constraints on a stream that no defined level holds. */
+    private const int AV1_UNCONSTRAINED_LEVEL = 31;
+
     public static function codecFlags(string $encoder): string
     {
         $forceKeyFrames = sprintf('-force_key_frames "expr:gte(t,n_forced*%d)"', self::SEGMENT_DURATION);
@@ -134,17 +159,34 @@ final class VideoProcessingRules
     }
 
     /**
-     * Map an encoder name to the RFC 6381 codec string used in HLS/DASH manifests. An HEVC encode
-     * declares the level of the frame's reference tier.
+     * Map an encoder name to the RFC 6381 codec string used in HLS/DASH manifests. An HEVC or AV1
+     * encode declares the level of the frame's reference tier.
      */
     public static function codecRfc6381(string $encoder, int $height = 1080): string
     {
         return match ($encoder) {
             'libx265', 'hevc_nvenc', 'hevc_vaapi', 'hevc_videotoolbox', 'hevc_qsv', 'hevc_amf' => QualityTier::reference($height)->rfc6381Codec,
             'libx264', 'h264_nvenc', 'h264_vaapi', 'h264_videotoolbox', 'h264_qsv', 'h264_amf' => 'avc1.64001f',
-            'libsvtav1' => 'av01.0.05M.08',
+            'libsvtav1' => self::av1Codec(QualityTier::reference($height)),
             default => 'hvc1.1.6.L93.B0',
         };
+    }
+
+    /**
+     * Main profile, 8-bit, Main tier, at the lowest level that holds the tier's frame at the frame rate
+     * an encode is capped to and the tier's peak rate; a frame larger than every defined level takes
+     * the unconstrained level.
+     */
+    private static function av1Codec(QualityTier $tier): string
+    {
+        $samples = $tier->width * $tier->height;
+        $holds = static fn (array $limits): bool => $samples <= $limits[0]
+            && $tier->width <= $limits[1]
+            && $tier->height <= $limits[2]
+            && $samples * self::TARGET_FPS <= $limits[3]
+            && $tier->maxBitrate <= $limits[4];
+
+        return sprintf('av01.0.%02dM.08', array_find_key(self::AV1_LEVELS, $holds) ?? self::AV1_UNCONSTRAINED_LEVEL);
     }
 
     /**

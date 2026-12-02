@@ -44,8 +44,7 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
             $decoderFlags = $resolvedProfile->decoderFlags();
 
             $cmd = sprintf(
-                '%s -y %s%s%s %s'
-                . ' -b:v %d -maxrate %d -bufsize %d'
+                '%s -y %s%s%s %s %s'
                 . ' -movflags +frag_keyframe+separate_moof+default_base_moof'
                 . ' -an -f mp4 %s',
                 $this->ffmpegPath,
@@ -53,9 +52,7 @@ final readonly class HardwareTranscodeDiagnostics implements HardwareTranscodeDi
                 $decoderFlags !== '' ? $decoderFlags . ' ' : '',
                 implode(' ', FFmpegArguments::inputClause('source.mkv', FFmpegInputKind::LibraryVideo)),
                 $encoderFlags,
-                $tier->videoBitrate,
-                $tier->maxBitrate,
-                $tier->bufferSize,
+                VideoProcessingRules::rateControlFlags($profile->encoder, $tier),
                 sprintf('/tmp/init_%s.mp4', $tier->name) |> escapeshellarg(...),
             );
 
