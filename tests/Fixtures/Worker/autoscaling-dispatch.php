@@ -16,7 +16,7 @@ $kind = $argv[3] ?? 'io';
 if ($count === false || $count < 1 || $count > 48) { throw new InvalidArgumentException('Invalid bounded workload count.'); }
 new Workload($batch, 0, $kind);
 $transport = new RedisTransport(
-    Connection::fromDsn('redis://default:test-only-redis-password@redis:6379/messages/baander'),
+    Connection::fromDsn('redis://default:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379/messages/baander'),
     MessageCodecFactory::signingSerializer([new WorkloadCodec()]),
 );
 $started = hrtime(true) / 1e9;

@@ -14,8 +14,9 @@ final class ProductionSecretsRefusedException extends RuntimeException
     {
         parent::__construct(
             'Refusing to boot in production: ' . implode(' ', $problems)
-            . ' Set each secret to a private random value of at least 32 bytes (AUTH_TOTP_ENCRYPTION_KEY: 32 random bytes, base64-encoded)'
-            . ' and each Redis or database password to at least 16 bytes.',
+            . ' Set APP_SECRET and STREAM_URL_HMAC_SECRET to private random values of 256 bits (64 hexadecimal characters, or base64 of 32 bytes),'
+            . ' AUTH_TOTP_ENCRYPTION_KEY to 32 random bytes, base64-encoded,'
+            . ' and each Redis or database password to at least 32 characters.',
         );
     }
 }

@@ -17,7 +17,7 @@ $redis = null;
 if ($db !== null) {
     $redis = new Redis();
     $redis->connect('redis', 6379, 1);
-    $redis->auth(['default', 'test-only-redis-password']);
+    $redis->auth(['default', '6706af0164f758b3cf2c9fe7d5446dbb']);
 }
 $deadline = hrtime(true) + (int) ($seconds * 1e9);
 while (hrtime(true) < $deadline) {

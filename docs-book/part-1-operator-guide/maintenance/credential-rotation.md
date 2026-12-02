@@ -4,6 +4,62 @@ Choose the procedure for the credential being replaced. The procedures affect di
 
 The deployment preset reads credentials from the `environment` object of its private configuration, `/srv/baander/preset.json` in the installation procedure. A changed value reaches web and the worker pair only through `php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state`: it stops the saved deployment, retiring the worker pair, and creates the services and a fresh pair from the new configuration. Restarting a container keeps its old environment. `php scripts/deploy-preset.php stop --state /srv/baander/preset-state` stops web, the worker pair and every other service, and keeps the named volumes.
 
+## What each rotation invalidates
+
+| Value | A new value invalidates | Stored data it makes unreadable |
+|---|---|---|
+| [`APP_SECRET`](#rotating-app_secret) | Every queued and failed message signed under the old value, which workers drop, and every cached value in Redis, which reads as a miss and is rebuilt | Stored webhook signing secrets, until each webhook is rekeyed |
+| [`STREAM_URL_HMAC_SECRET`](#rotating-the-stream-url-secret) | Every signed media URL issued before the change | None |
+| [`AUTH_TOTP_ENCRYPTION_KEY`](#the-totp-encryption-key) | Nothing else; Baander has no rotation procedure for this key | Every stored TOTP secret |
+| [`REDIS_PASSWORD`](#rotating-redis-password) | Connections that use the old password | None |
+| [`DB_PASSWORD`](#rotating-database-credentials) | Connections that use the old password, for both database roles | None |
+| [OAuth signing keys](#rotating-oauth-20-keys) | Access and refresh tokens, authorization codes and device codes: the supported rotation deletes them | None |
+| [VAPID keys](#rotating-vapid-keys) | Every push subscription | None |
+
+## Replace a value below the floor
+
+Production refuses to start, and the preset refuses to deploy, with a value below
+[the floor](security.md#secret-and-password-floor): 256 bits for `APP_SECRET` and
+`STREAM_URL_HMAC_SECRET`, and 32 characters for the database and Redis
+passwords. An installation set up under the earlier rule, 32 bytes of any text and
+16-byte passwords, may hold such a value. A 32-character hexadecimal `APP_SECRET` is
+one.
+
+The refusal names every such variable and changes nothing. The preset checks the
+configuration before it stops the saved deployment, so a refused `start` leaves a
+running deployment running, on the version that accepted the old values:
+
+```text
+Generate private values before deploying: APP_SECRET holds less than 256 bits: a hexadecimal value needs 64 characters. DB_PASSWORD is shorter than 32 characters.
+```
+
+Replace the named values in this order:
+
+1. **Drain while the old version still runs.** If `APP_SECRET` is named, wait until
+   [app:monitor:transport](../commands/app-monitor-transport.md) reports an empty async
+   queue, because workers drop every message signed under the old value. Back up the
+   database together with the old `APP_SECRET`.
+2. **Generate each replacement** with the command the
+   [floor table](security.md#secret-and-password-floor) gives. Leave
+   `AUTH_TOTP_ENCRYPTION_KEY` as it is: its rule has not changed, and a new key makes
+   every stored TOTP secret unreadable.
+3. **Install the new values and start.** With the preset, put them in the
+   configuration's `environment` object and run `start`; one `start` applies all of
+   them. Outside the preset, follow the section for each value below.
+4. **Rekey every webhook** if `APP_SECRET` changed, as step 4 of
+   [Rotating APP_SECRET](#rotating-app_secret) describes.
+
+Signed media URLs issued before a new `STREAM_URL_HMAC_SECRET` stop working. New
+database and Redis passwords lose no data.
+
+On 2026-12-02, on the disposable deployment of the
+[database password drill](#with-the-preset), one `start` replaced `REDIS_PASSWORD`,
+`APP_SECRET` and `STREAM_URL_HMAC_SECRET` together and completed in 4 minutes 29
+seconds. Afterwards Redis accepted the new password and refused the old one with
+`WRONGPASS`, `app:health:check` reported PostgreSQL, Redis and Messenger as `OK`, and
+Redis still held its three keys. That deployment had no webhooks, queued messages or
+signed URLs, so the run did not observe what the two secrets invalidate.
+
 ## Rotating APP_SECRET
 
 `APP_SECRET` is one literal value used by Symfony security components and to
@@ -65,6 +121,44 @@ If rekeying fails, keep workers stopped; with the preset, `stop` the deployment.
 - After any suspected secret leak
 - When a developer with env access leaves the project
 - When your installation's credential policy requires a change
+
+## Rotating the stream-URL secret
+
+`STREAM_URL_HMAC_SECRET` keys the HMAC-SHA-256 signature on media URLs: manifests,
+segments, subtitles, original files and completed videos. No stored data depends on
+it. A new value ends every signed URL issued before the change, for every user.
+Without a rotation, a signed manifest URL lives at most 24 hours.
+
+1. Generate a new value:
+
+```bash
+php -r 'echo bin2hex(random_bytes(32));'
+```
+
+2. Install it and restart the web server. With the preset, set
+   `STREAM_URL_HMAC_SECRET` in the configuration's `environment` object and run
+   `start`.
+
+A URL signed under the old value answers `403` (`Invalid or expired signature.`), so a
+stream that is playing stops at its next manifest, segment or subtitle request.
+Starting the item again signs a new URL.
+[Signed video stream URLs](../administration/sessions-and-access.md#signed-video-stream-urls)
+describes what a signed URL grants.
+
+## The TOTP encryption key
+
+`AUTH_TOTP_ENCRYPTION_KEY` seals each user's TOTP secret in PostgreSQL. Baander has no
+procedure that rotates it, and it re-encrypts nothing under a new key. After a change
+of the key, no stored TOTP secret opens: an account with TOTP on cannot sign in with
+its password, and the log records
+`TOTP login refused: the stored TOTP secret cannot be decrypted with AUTH_TOTP_ENCRYPTION_KEY.`
+Restore the earlier key to recover. If it is lost, run
+[app:user:reset-totp](../commands/app-user-reset-totp.md) for each affected account;
+the user then enrols again.
+
+The key's rule is unchanged: base64 of 32 bytes. Keep the key with the database
+backup, because a restored database opens its TOTP secrets only under the key that
+sealed them.
 
 ## Rotating OAuth 2.0 Keys
 
@@ -156,15 +250,79 @@ Users will need to re-enable push notifications in their browser/client. There i
 
 ## Rotating Database Credentials
 
-The pooler sequence below is derived from the credential script and has not been
-drilled; [the recorded limitation](../../../ROADMAP.md#docs-book-rewrite) remains open.
+### With the preset
+
+The preset holds one database password, `DB_PASSWORD`, and applies it on every
+`start`. It builds both database URLs from `DB_USERNAME`, `DB_PASSWORD` and
+`DB_DATABASE` and refuses them in its configuration. A rotation is a changed value and
+one `start`:
+
+1. Generate the replacement:
+
+```bash
+php -r 'echo bin2hex(random_bytes(32));'
+```
+
+2. Replace `DB_PASSWORD` in the configuration's `environment` object.
+3. Run `php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state`.
+4. Check that `status` reports `"phase": "running"` and `"workersRunning": true`, and
+   that `dc exec -T web php bin/console app:health:check` reports `postgresql` as `OK`.
+
+`start` checks the new value against [the floor](security.md#secret-and-password-floor)
+before it stops anything. It then stops the saved deployment, PostgreSQL included,
+and starts PostgreSQL again on the same data volume. A one-off
+pooler-credentials helper logs in as the bootstrap superuser `postgres` over
+PostgreSQL's local socket, which asks for no password. The helper sets a SCRAM-SHA-256
+verifier derived from the new `DB_PASSWORD` on the application role and on the control
+role, the application role's name with `_control` appended. It writes the same two
+verifiers to the connection pooler's auth file. The pooler, the migrations, web and a
+fresh worker pair then start with database URLs built from the new password.
+
+The old password stops working once the helper has run, for both roles, through the
+pooler and on PostgreSQL's own port. The rotation changes no table and no ownership.
+The installation is down for the length of one `start`.
+
+The helper never presents the old password. If `start` fails part-way, correct the
+cause and run it again with the same configuration.
+
+On 2026-12-02 this procedure ran once on a disposable preset deployment, with the
+preset tooling of the change that raised the floor. The deployment used the
+`example-4gb-remux.json` sizes, application, worker and operator images built from
+commit `d97f1e6bb`, and a database image whose credentials helper matched that
+commit's byte for byte. The host ran a rootful Docker 29.9.2 daemon with SELinux
+enforcing. Both passwords were 64 hexadecimal characters. The run established the
+following:
+
+1. **Before.** Both roles logged in with the first password, through the pooler and on
+   PostgreSQL's port. A marker table was created and a row written through the pooler
+   as the application role.
+2. **Refusal.** A `start` with a 44-character hexadecimal `APP_SECRET` and a
+   31-character `DB_PASSWORD` was refused, and the error named both. The same seven
+   service containers kept running, and `status` still reported `"phase": "running"`
+   and `"workersRunning": true`.
+3. **Rotation.** A `start` with the new `DB_PASSWORD` completed in 4 minutes 40
+   seconds. `status` reported `"phase": "running"` and `"workersRunning": true`, and
+   `app:health:check` reported PostgreSQL, Redis, Messenger and the worker profile as
+   `OK`.
+4. **After.** Both roles logged in with the new password on both ports. The first
+   password was refused on all four logins: `SASL authentication failed` at the
+   pooler and `password authentication failed` at PostgreSQL. The marker row was
+   still there, in a table still owned by the application role.
+
+One earlier attempt at step 3 stopped before any password changed. While `start` was
+stopping the saved deployment, it failed with `Worker recover was not confirmed`. The
+worker pair was down by then, and the other services still ran on the first password.
+The host's load average was about 34 at the time, and the run did not establish the
+cause. The `start` of step 3 is the repeat of that attempt.
+
+### Outside the preset
+
+This path has not been drilled.
 
 Database role changes depend on who owns the existing schemas, tables and sequences.
 A new role with only database-level privileges is not automatically a replacement
 for that owner. Do not drop the old role after granting only database access.
 
-Drain traffic and stop application processes and workers, retain a verified backup, and have the database administrator prepare the replacement credential with the required object privileges and ownership. Update `DATABASE_URL`, `DATABASE_CONTROL_URL` and the deployment's server-side credential configuration. The control URL connects as a second role, the application role's name with `_control` appended, which needs the replacement credential too. The preset builds both URLs from `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE` and refuses them in its configuration. Each preset `start` runs a one-off pooler-credentials helper that derives both roles' verifiers from `DB_PASSWORD`, applies them and writes the connection pooler's auth file.
+Drain traffic and stop application processes and workers, retain a verified backup, and have the database administrator prepare the replacement credential with the required object privileges and ownership. Update `DATABASE_URL`, `DATABASE_CONTROL_URL` and the deployment's server-side credential configuration. The control URL connects as a second role, the application role's name with `_control` appended, which needs the replacement credential too. Where a connection pooler stands between Baander and PostgreSQL, its auth file needs the same verifiers as the roles.
 
-The helper logs in as the application role with `DB_PASSWORD`, so run it with the replacement password only after the role accepts that password; the pooler starts after it. Then restart all clients, and verify protected API access, writes and worker progress before retiring the old credential. Changing an initialization password does not update a role in an already initialized PostgreSQL data directory: the preset also passes `DB_PASSWORD` to PostgreSQL's initialization, which applies it only to an empty data directory. See [Backup and recovery](backup-and-recovery.md) and [database configuration](../configuration/environment-variables.md#database).
-
-The preset has no step for that ordering yet. Its `start` stops the saved deployment, PostgreSQL included, before it runs the helper with the configured password, and it has no action that runs PostgreSQL while every client stays stopped. On a preset installation, this rotation is not yet a supported procedure.
+Then restart all clients, and verify protected API access, writes and worker progress before retiring the old credential. Changing an initialization password does not update a role in an already initialized PostgreSQL data directory. See [Backup and recovery](backup-and-recovery.md) and [database configuration](../configuration/environment-variables.md#database).

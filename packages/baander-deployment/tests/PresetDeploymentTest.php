@@ -46,7 +46,7 @@ final class PresetDeploymentTest extends TestCase
             'origin' => 'http://baander.app:8080',
             'listen' => ['address' => '127.0.0.1', 'port' => 8080],
             'images' => array_fill_keys(['application', 'worker', 'operator', 'postgres', 'gateway', 'redis'], 'baander/fixture:local'),
-            'environment' => ['APP_SECRET' => 'private-app-secret-of-the-preset-tests', 'STREAM_URL_HMAC_SECRET' => 'private-stream-secret-of-the-preset-tests', 'AUTH_TOTP_ENCRYPTION_KEY' => 'cHJpdmF0ZS10b3RwLWVuY3J5cHRpb24ta2V5LTMyYiE=', 'DB_USERNAME' => 'baander', 'DB_PASSWORD' => 'private-database-secret', 'DB_DATABASE' => 'baander', 'REDIS_PASSWORD' => 'private-redis-secret'],
+            'environment' => ['APP_SECRET' => str_repeat('a1', 32), 'STREAM_URL_HMAC_SECRET' => str_repeat('b2', 32), 'AUTH_TOTP_ENCRYPTION_KEY' => 'cHJpdmF0ZS10b3RwLWVuY3J5cHRpb24ta2V5LTMyYiE=', 'DB_USERNAME' => 'baander', 'DB_PASSWORD' => 'private-database-secret-of-the-preset-tests', 'DB_DATABASE' => 'baander', 'REDIS_PASSWORD' => 'private-redis-secret-of-the-preset-tests'],
         ];
     }
 
@@ -136,7 +136,7 @@ final class PresetDeploymentTest extends TestCase
         self::assertSame('remux', $remux->capability);
         self::assertSame('transcode', $transcode->capability);
         self::assertSame('baander-preset-media', $remux->volumes['media']);
-        self::assertSame('private-database-secret', $remux->environment['DB_PASSWORD']);
+        self::assertSame('private-database-secret-of-the-preset-tests', $remux->environment['DB_PASSWORD']);
         $layout = ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']);
         $scores = ['web' => KillOrder::WEB, 'postgres' => KillOrder::POSTGRES, 'pooler' => KillOrder::POOLER, 'redis' => KillOrder::REDIS, 'gateway' => KillOrder::GATEWAY];
         foreach ([[$remux, $this->profile()], [$transcode, $this->profile('transcode')]] as [$configuration, $profile]) {
@@ -313,9 +313,11 @@ final class PresetDeploymentTest extends TestCase
     /** @return iterable<string, array{string, string, string}> */
     public static function shortSecrets(): iterable
     {
-        yield '31-byte APP_SECRET' => ['APP_SECRET', str_repeat('a', 31), 'APP_SECRET is shorter than 32 bytes'];
-        yield '15-byte database password' => ['DB_PASSWORD', str_repeat('d', 15), 'DB_PASSWORD is shorter than 16 bytes'];
-        yield '15-byte Redis password' => ['REDIS_PASSWORD', str_repeat('r', 15), 'REDIS_PASSWORD is shorter than 16 bytes'];
+        // The same 44 characters decode as base64 to 33 bytes; hexadecimal digits are measured as hexadecimal.
+        yield '44-character hexadecimal APP_SECRET' => ['APP_SECRET', str_repeat('a1b2', 11), 'APP_SECRET holds less than 256 bits'];
+        yield 'stream secret in no accepted encoding' => ['STREAM_URL_HMAC_SECRET', str_repeat('k9!x', 16), 'STREAM_URL_HMAC_SECRET is neither hexadecimal nor base64 or base64url'];
+        yield '31-character database password' => ['DB_PASSWORD', str_repeat('d', 31), 'DB_PASSWORD is shorter than 32 characters'];
+        yield '31-character Redis password' => ['REDIS_PASSWORD', str_repeat('r', 31), 'REDIS_PASSWORD is shorter than 32 characters'];
         yield '31-byte TOTP key' => ['AUTH_TOTP_ENCRYPTION_KEY', str_repeat("\x02", 31) |> base64_encode(...), 'AUTH_TOTP_ENCRYPTION_KEY is shorter than 32 bytes'];
     }
 
@@ -330,13 +332,34 @@ final class PresetDeploymentTest extends TestCase
         Configuration::fromArray($data)->assertDeployable();
     }
 
-    public function testRenderingAccepts16BytePasswordsAnd32ByteSecrets(): void
+    public function testRenderingAcceptsSecretsOf256BitsAndPasswordsOf32Characters(): void
     {
         $data = self::configuration();
-        $data['environment'] = ['APP_SECRET' => str_repeat('a', 32), 'DB_PASSWORD' => str_repeat('d', 16), 'REDIS_PASSWORD' => str_repeat('r', 16)] + $data['environment'];
+        $data['environment'] = [
+            'APP_SECRET' => str_repeat('a1b2', 16),
+            'STREAM_URL_HMAC_SECRET' => '-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_-_8',
+            'DB_PASSWORD' => str_repeat('d@:%', 8),
+            'REDIS_PASSWORD' => str_repeat('r', 32),
+        ] + $data['environment'];
 
         Configuration::fromArray($data)->assertDeployable();
         $this->addToAssertionCount(1);
+    }
+
+    public function testThePresetRefusesTheTestSecretsCommittedBeforeTheFloorRose(): void
+    {
+        // Git history keeps both, and each still reads as base64url of 32 bytes or more.
+        $retired = ['APP_SECRET' => 'test-only-app-secret-never-use-in-production', 'STREAM_URL_HMAC_SECRET' => 'test-only-stream-url-secret-never-use-in-production'];
+        foreach ($retired as $setting => $value) {
+            $data = self::configuration();
+            $data['environment'][$setting] = $value;
+            try {
+                Configuration::fromArray($data)->assertDeployable();
+                self::fail('Rendering accepted the retired test value of ' . $setting . '.');
+            } catch (\InvalidArgumentException $refused) {
+                self::assertStringContainsString($setting . ' is a value the repository commits.', $refused->getMessage());
+            }
+        }
     }
 
     public function testPresetRequiresTheTotpEncryptionKey(): void
@@ -1013,8 +1036,8 @@ final class PresetDeploymentTest extends TestCase
         }
         self::assertArrayNotHasKey('DB_PASSWORD', $pooler['environment']);
         $web = $compose['services']['web']['environment'];
-        self::assertSame('postgresql://baander:private-database-secret@pooler:6432/baander?serverVersion=18&charset=utf8', $web['DATABASE_URL']);
-        self::assertSame('postgresql://baander_control:private-database-secret@pooler:6432/baander_control?serverVersion=18&charset=utf8', $web['DATABASE_CONTROL_URL']);
+        self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8', $web['DATABASE_URL']);
+        self::assertSame('postgresql://baander_control:private-database-secret-of-the-preset-tests@pooler:6432/baander_control?serverVersion=18&charset=utf8', $web['DATABASE_CONTROL_URL']);
         $workers = Renderer::workerEnvironment($configuration, $this->profile());
         self::assertSame([$web['DATABASE_URL'], $web['DATABASE_CONTROL_URL']], [$workers['DATABASE_URL'], $workers['DATABASE_CONTROL_URL']]);
         $transcode = Configuration::fromArray(self::transcodeConfiguration());
@@ -1055,8 +1078,8 @@ final class PresetDeploymentTest extends TestCase
             self::assertStringContainsString('type=volume,src=baander-preset-pooler-credentials,dst=/credentials', $arguments);
             self::assertStringContainsString('--entrypoint baander-pooler-credentials', $arguments);
             self::assertStringEndsWith('sha256:' . str_repeat('d', 64) . ' /credentials', $arguments);
-            self::assertStringNotContainsString('private-database-secret', $arguments);
-            self::assertSame('private-database-secret', $created->environment['PGPASSWORD']);
+            self::assertStringNotContainsString('private-database-secret-of-the-preset-tests', $arguments);
+            self::assertSame('private-database-secret-of-the-preset-tests', $created->environment['PGPASSWORD']);
             self::assertSame(['baander', 'baander', '/var/run/postgresql', 'postgres'], [$created->environment['BAANDER_POOLER_USER'], $created->environment['BAANDER_POOLER_DATABASE'], $created->environment['BAANDER_POOLER_SERVER_HOST'], $created->environment['BAANDER_POOLER_SUPERUSER']]);
             self::assertStringNotContainsString('secrets', $arguments);
         } finally {
@@ -1092,11 +1115,11 @@ final class PresetDeploymentTest extends TestCase
 
     public function testRedisAclTurnsTheDefaultUserOffAndAdmitsTheApplicationCommandsOnly(): void
     {
-        $acl = RedisCredentials::aclFile(hash('sha256', 'private-redis-secret'));
+        $acl = RedisCredentials::aclFile(hash('sha256', 'private-redis-secret-of-the-preset-tests'));
 
         $expectedUsers = [
             'user default reset',
-            'user baander on #' . hash('sha256', 'private-redis-secret') . ' ' . RedisCredentials::APPLICATION_RULES,
+            'user baander on #' . hash('sha256', 'private-redis-secret-of-the-preset-tests') . ' ' . RedisCredentials::APPLICATION_RULES,
         ];
         $aclText = trim($acl);
         self::assertSame($expectedUsers, explode("\n", $aclText));
@@ -1137,8 +1160,8 @@ final class PresetDeploymentTest extends TestCase
             self::assertStringContainsString('type=volume,src=baander-preset-redis,dst=/data', $arguments);
             self::assertStringContainsString('--env REDIS_PASSWORD', $arguments);
             self::assertStringContainsString('sha256:' . str_repeat('6', 64) . ' -ec', $arguments);
-            self::assertStringNotContainsString('private-redis-secret', $arguments);
-            self::assertSame('private-redis-secret', $created->environment['REDIS_PASSWORD']);
+            self::assertStringNotContainsString('private-redis-secret-of-the-preset-tests', $arguments);
+            self::assertSame('private-redis-secret-of-the-preset-tests', $created->environment['REDIS_PASSWORD']);
         } finally {
             $actual->close();
             Collector::remove($directory);
@@ -1160,14 +1183,14 @@ final class PresetDeploymentTest extends TestCase
                 self::assertStringNotContainsString($bootstrap, json_encode($service, JSON_THROW_ON_ERROR), $name);
             }
         }
-        self::assertNotContains('private-database-secret', $postgres['environment']);
+        self::assertNotContains('private-database-secret-of-the-preset-tests', $postgres['environment']);
         self::assertContains(['type' => 'volume', 'source' => 'postgres_socket', 'target' => '/var/run/postgresql'], $postgres['volumes']);
         self::assertSame(['name' => 'baander-preset-postgres-socket', 'external' => true], $compose['volumes']['postgres_socket']);
         foreach ($compose['services'] as $name => $service) {
             $volumeSources = array_column($service['volumes'] ?? [], 'source');
             self::assertSame($name === 'postgres', in_array('postgres_socket', $volumeSources, true), $name);
         }
-        $url = 'postgresql://baander:private-database-secret@pooler:6432/baander?serverVersion=18&charset=utf8';
+        $url = 'postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8';
         self::assertSame($url, $compose['services']['web']['environment']['DATABASE_URL']);
         self::assertSame($url, Renderer::workerEnvironment($configuration, $this->profile())['DATABASE_URL']);
     }
@@ -1210,9 +1233,9 @@ final class PresetDeploymentTest extends TestCase
                 $this->profile(),
             );
             self::assertInstanceOf(ProcessSpec::class, $created);
-            self::assertSame('postgresql://baander:private-database-secret@pooler:6432/baander?serverVersion=18&charset=utf8', $created->environment['DATABASE_URL']);
-            self::assertSame('postgresql://baander_control:private-database-secret@pooler:6432/baander_control?serverVersion=18&charset=utf8', $created->environment['DATABASE_CONTROL_URL']);
-            self::assertSame('redis://baander:private-redis-secret@redis:6379/messages', $created->environment['MESSENGER_TRANSPORT_DSN']);
+            self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8', $created->environment['DATABASE_URL']);
+            self::assertSame('postgresql://baander_control:private-database-secret-of-the-preset-tests@pooler:6432/baander_control?serverVersion=18&charset=utf8', $created->environment['DATABASE_CONTROL_URL']);
+            self::assertSame('redis://baander:private-redis-secret-of-the-preset-tests@redis:6379/messages', $created->environment['MESSENGER_TRANSPORT_DSN']);
             self::assertSame('prod', $created->environment['APP_ENV']);
             self::assertContains('doctrine:migrations:migrate', $created->argv);
             self::assertContains('--cgroupns', $created->argv);
@@ -1226,7 +1249,7 @@ final class PresetDeploymentTest extends TestCase
                 . var_export(dirname(__DIR__, 3) . '/vendor/autoload_runtime.php', true)
                 . '; return static function (array $context, array $argv): Closure { return static function () use ($context, $argv): int { echo json_encode(["argv" => $argv, "argc" => $context["argc"], "script" => $context["SCRIPT_FILENAME"]], JSON_THROW_ON_ERROR); return 23; }; };');
             $program = $created->argv[array_search('-r', $created->argv, true) + 1];
-            self::assertNotContains('private-database-secret', $created->argv);
+            self::assertNotContains('private-database-secret-of-the-preset-tests', $created->argv);
             self::assertFileDoesNotExist($directory . '/migration.json');
             new \ReflectionMethod(Preset::class, 'initializeSecrets')->invoke(
                 $deployment,

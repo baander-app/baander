@@ -140,7 +140,7 @@ try {
     $waitUntil = $stoppedAt + $profile->maxSampleAgeMs / 1000 + .2;
     while (hrtime(true) / 1e9 < $waitUntil) { usleep(20000); }
     $transport = new RedisTransport(
-        Connection::fromDsn('redis://default:test-only-redis-password@redis:6379/messages/baander'),
+        Connection::fromDsn('redis://default:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379/messages/baander'),
         MessageCodecFactory::signingSerializer([new WorkloadCodec()]),
     );
     $sent = $transport->send(new Envelope(new Workload('observation-gap', 0)));
@@ -155,7 +155,7 @@ try {
     }
     $redis = new Redis();
     $redis->connect('redis', 6379, .2, read_timeout: .2);
-    $redis->auth(['default', 'test-only-redis-password']);
+    $redis->auth(['default', '6706af0164f758b3cf2c9fe7d5446dbb']);
     $proof = $redis->eval(<<<'LUA'
         local groups = redis.call('XINFO', 'GROUPS', KEYS[1])
         local last = nil

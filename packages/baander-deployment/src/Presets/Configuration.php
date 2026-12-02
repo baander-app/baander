@@ -30,7 +30,7 @@ final readonly class Configuration
     public const array HARDWARE_KEYS = ['accelerator', 'device', 'group'];
     /** The prefix of the example configurations' placeholder values. */
     public const string PLACEHOLDER_PREFIX = Secrets::PLACEHOLDER_PREFIX;
-    /** The secrets the containers refuse to boot without; the TOTP key is base64. */
+    /** The secrets the containers refuse to boot without; true marks the TOTP key, which is base64 of its bytes and keeps its own rule. */
     public const array SECRETS = [EnvironmentVariable::APP_SECRET => false, EnvironmentVariable::STREAM_URL_HMAC_SECRET => false, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY => true];
     /** The service passwords the preset gives PostgreSQL and Redis. */
     public const array PASSWORDS = ['DB_PASSWORD', EnvironmentVariable::REDIS_PASSWORD];
@@ -184,7 +184,8 @@ final readonly class Configuration
         }
         $problems = [];
         foreach (self::SECRETS as $variable => $base64) {
-            $problems[] = Secrets::secretProblem($variable, $this->environment[$variable] ?? '', $base64);
+            $value = $this->environment[$variable] ?? '';
+            $problems[] = $base64 ? Secrets::base64KeyProblem($variable, $value) : Secrets::secretProblem($variable, $value);
         }
         foreach (self::PASSWORDS as $variable) {
             $problems[] = Secrets::passwordProblem($variable, $this->environment[$variable] ?? '');

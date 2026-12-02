@@ -891,10 +891,10 @@ if ($mode === 'prepare') {
     }
     require_once $project . '/tests/Fixtures/Messaging/MessageCodecFactory.php';
     $transport = new RedisTransport(
-        Symfony\Component\Messenger\Bridge\Redis\Transport\Connection::fromDsn('redis://default:test-only-redis-password@redis:6379/messages/baander'),
+        Symfony\Component\Messenger\Bridge\Redis\Transport\Connection::fromDsn('redis://default:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379/messages/baander'),
         MessageCodecFactory::signingSerializer(),
     );
-    $redis = new Redis(); $redis->connect('redis', 6379, 1); $redis->auth(['default', 'test-only-redis-password']);
+    $redis = new Redis(); $redis->connect('redis', 6379, 1); $redis->auth(['default', '6706af0164f758b3cf2c9fe7d5446dbb']);
     $sent = 0;
     $feed = static function () use ($transport, $redis, &$sent): void {
         $needed = max(0, 2000 - $redis->xLen('messages'));

@@ -188,14 +188,15 @@ The excerpt shows only the keys to change; keep the example's `capability`, `siz
    `replace-with-`; rendering and starting refuse any that remain. Generate
    `APP_SECRET`, `STREAM_URL_HMAC_SECRET`, `DB_PASSWORD` and `REDIS_PASSWORD` each
    with `openssl rand -hex 32`, and `AUTH_TOTP_ENCRYPTION_KEY` with
-   `openssl rand -base64 32`. The containers refuse to boot when `APP_SECRET`,
-   `STREAM_URL_HMAC_SECRET` or `AUTH_TOTP_ENCRYPTION_KEY` is shorter than 32
-   bytes, when the database or Redis password is shorter than 16 bytes, and when
-   either password is `baander`, the repository's development password. Rendering
-   and starting apply the same rules before anything starts. They also refuse every
-   secret and password the repository commits, including the test values in
-   `.env.test`, and name each variable they refuse, as in
-   `DB_PASSWORD is shorter than 16 bytes.`
+   `openssl rand -base64 32`. The containers refuse to boot when `APP_SECRET` or
+   `STREAM_URL_HMAC_SECRET` holds less than 256 bits, when
+   `AUTH_TOTP_ENCRYPTION_KEY` decodes to fewer than 32 bytes, when the database or
+   Redis password is shorter than 32 characters, and when either password is
+   `baander`, the repository's development password. Rendering and starting apply
+   the same rules before anything starts. They also refuse every secret and
+   password the repository commits, including the test values in `.env.test`, and
+   name each variable they refuse, as in
+   `DB_PASSWORD is shorter than 32 characters.`
 4. **Mail.** The examples set `MAILER_DSN` to `null://null`, which discards every
    message. Set an SMTP DSN before users need verification or recovery mail.
 5. **Network.** The edge network takes `10.231.0.0/28` and `fd00:baa:231::/64` by

@@ -8,19 +8,21 @@ services:
         privileged: ${BAANDER_TEST_APP_PRIVILEGED:-true}
         healthcheck:
             disable: true
+        # The credentials below are public test values. Baander\Core\Secrets::COMMITTED_TEST_VALUES
+        # lists each one, so the deployment preset refuses them.
         environment:
             APP_ENV: test
             APP_DEBUG: '0'
             XDEBUG_MODE: ${BAANDER_TEST_XDEBUG_MODE:-off}
-            DATABASE_URL: 'postgresql://baander:test-only-database-password@postgres:5432/functional_test?serverVersion=18&charset=utf8'
-            DATABASE_CONTROL_URL: 'postgresql://baander:test-only-database-password@postgres:5432/functional_test?serverVersion=18&charset=utf8'
-            OUTBOX_TEST_DATABASE_URL: 'postgresql://baander:test-only-database-password@postgres:5432/functional_test?serverVersion=18&charset=utf8'
-            REDIS_PASSWORD: test-only-redis-password
-            REDIS_URL: 'redis://baander:test-only-redis-password@redis:6379'
-            MESSENGER_TEST_REDIS_DSN: 'redis://baander:test-only-redis-password@redis:6379'
-            MESSENGER_TRANSPORT_DSN: 'redis://baander:test-only-redis-password@redis:6379/messages'
+            DATABASE_URL: 'postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@postgres:5432/functional_test?serverVersion=18&charset=utf8'
+            DATABASE_CONTROL_URL: 'postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@postgres:5432/functional_test?serverVersion=18&charset=utf8'
+            OUTBOX_TEST_DATABASE_URL: 'postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@postgres:5432/functional_test?serverVersion=18&charset=utf8'
+            REDIS_PASSWORD: 6706af0164f758b3cf2c9fe7d5446dbb
+            REDIS_URL: 'redis://baander:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379'
+            MESSENGER_TEST_REDIS_DSN: 'redis://baander:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379'
+            MESSENGER_TRANSPORT_DSN: 'redis://baander:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379/messages'
             # Tests that issue ACL, CLIENT PAUSE, KEYS or FLUSHALL connect as this user.
-            REDIS_TEST_ADMIN_DSN: 'redis://admin:test-only-redis-admin-password@redis:6379'
+            REDIS_TEST_ADMIN_DSN: 'redis://admin:da78baf8b2baebe8a2e4cdb3a472cebe@redis:6379'
             OAUTH_PRIVATE_KEY_PATH: /tmp/baander-oauth/private.key
             OAUTH_PUBLIC_KEY_PATH: /tmp/baander-oauth/public.key
         depends_on:
@@ -43,7 +45,7 @@ services:
         environment:
             POSTGRES_PASSWORD: test-only-postgres-superuser-password
             POSTGRES_DB: functional_test
-            BAANDER_TEST_ROLES: "CREATE ROLE baander LOGIN NOSUPERUSER CREATEDB NOCREATEROLE PASSWORD 'test-only-database-password'; GRANT pg_signal_backend TO baander; ALTER DATABASE functional_test OWNER TO baander;"
+            BAANDER_TEST_ROLES: "CREATE ROLE baander LOGIN NOSUPERUSER CREATEDB NOCREATEROLE PASSWORD '013fea06e80783d46de8a1782c1e6d0a'; GRANT pg_signal_backend TO baander; ALTER DATABASE functional_test OWNER TO baander;"
             # The statements of tests/Fixtures/postgres-extensions.sql; PoolerRoleLayoutTest
             # keeps the two the same.
             BAANDER_TEST_EXTENSIONS: 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pg_stat_statements" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pg_trgm" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "citext" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "ltree" WITH SCHEMA public; CREATE EXTENSION IF NOT EXISTS "pgroonga" WITH SCHEMA public;'
@@ -60,8 +62,8 @@ services:
             # The preset's ACL (RedisCredentials::APPLICATION_RULES): default cannot
             # authenticate and the application user has the application's commands. The
             # admin user is test-only.
-            REDIS_ARGS: '--user default off --user baander on >test-only-redis-password ~* resetchannels -@all +@read +@write -@dangerous +eval +time +ping +select +info --user admin on >test-only-redis-admin-password ~* &* +@all'
-            REDISCLI_AUTH: test-only-redis-admin-password
+            REDIS_ARGS: '--user default off --user baander on >6706af0164f758b3cf2c9fe7d5446dbb ~* resetchannels -@all +@read +@write -@dangerous +eval +time +ping +select +info --user admin on >da78baf8b2baebe8a2e4cdb3a472cebe ~* &* +@all'
+            REDISCLI_AUTH: da78baf8b2baebe8a2e4cdb3a472cebe
         healthcheck:
             test: ['CMD', 'redis-cli', '--user', 'admin', '--no-auth-warning', 'ping']
             interval: 1s

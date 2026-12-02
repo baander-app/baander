@@ -46,10 +46,12 @@ Copy the example for the nearest starting point and capability, such as
 `example-4gb-remux.json` or `example-16gb-transcode.json`, to a private file, adjust
 its `size` if needed, replace every secret and set the origin and
 listening address for your installation. Rendering and starting refuse any value that
-still begins with `replace-with-`. `APP_SECRET`, `STREAM_URL_HMAC_SECRET` and
-`AUTH_TOTP_ENCRYPTION_KEY` must each be at least 32 bytes, and `DB_PASSWORD` and
-`REDIS_PASSWORD` at least 16 bytes, or the containers refuse to boot; generate the TOTP
-key with `openssl rand -base64 32`. The containers also refuse to boot with `baander`,
+still begins with `replace-with-`. `APP_SECRET` and `STREAM_URL_HMAC_SECRET` must each
+hold 256 bits, as 64 hexadecimal characters or as base64 of 32 bytes,
+`AUTH_TOTP_ENCRYPTION_KEY` must be base64 of 32 bytes, and `DB_PASSWORD` and
+`REDIS_PASSWORD` must each be at least 32 characters, or the containers refuse to boot;
+generate the TOTP key with `openssl rand -base64 32`. The containers also refuse to
+boot with `baander`,
 the repository's development password, as the Redis or database password, and with a
 VAPID private key the repository has committed. Rendering and starting apply the same
 rules before anything starts, and also refuse every secret and password the repository

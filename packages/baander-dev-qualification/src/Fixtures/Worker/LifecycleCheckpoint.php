@@ -165,7 +165,7 @@ final readonly class LifecycleCheckpoint
                 [
                     'exec',
                     '-e',
-                    'REDISCLI_AUTH=test-only-redis-password',
+                    'REDISCLI_AUTH=6706af0164f758b3cf2c9fe7d5446dbb',
                     $s->runId . '-redis',
                     'redis-cli',
                     '--raw',
@@ -242,7 +242,7 @@ final readonly class LifecycleCheckpoint
                 [
                     'exec',
                     '-e',
-                    'REDISCLI_AUTH=test-only-redis-password',
+                    'REDISCLI_AUTH=6706af0164f758b3cf2c9fe7d5446dbb',
                     $s->runId . '-redis',
                     'redis-cli',
                     '--raw',

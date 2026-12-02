@@ -9,16 +9,18 @@ use Baander\Core\Secrets;
 
 /**
  * The secrets a production process refuses to start without, judged by the rules the
- * deployment preset applies too ({@see Secrets}). Each must be set, private and at least 32
- * bytes long: not a value committed to the repository's environment files, not a
- * deployment-example placeholder, and for the TOTP key, 32 decoded bytes.
+ * deployment preset applies too ({@see Secrets}). Each must be set and private: not a value
+ * committed to the repository's environment files and not a deployment-example placeholder.
+ * APP_SECRET and STREAM_URL_HMAC_SECRET must hold 256 bits, as 64 hexadecimal digits or as
+ * base64 or base64url of 32 bytes; the TOTP key keeps its own rule, base64 of 32 bytes.
  *
  * The service credentials are checked too: the Redis password and the database password
- * must be set, at least 16 bytes long and not the committed development password, in
- * REDIS_PASSWORD and in each connection URL that carries one, and a Web Push private key,
- * when one is configured, must not be a key the repository ever committed. The test values
- * `.env.test` commits pass this check, because the tests boot production kernels on them;
- * the preset refuses them. Problems name the variable and never print its value.
+ * must be set, at least 32 characters long and not the committed development password, in
+ * REDIS_PASSWORD and in each connection URL that carries one, where the password is
+ * measured percent-decoded. A Web Push private key, when one is configured, must not be a
+ * key the repository ever committed. The test values `.env.test` commits pass this check,
+ * because the tests boot production kernels on them; the preset refuses them. Problems name
+ * the variable and never print its value.
  */
 final readonly class ProductionSecrets
 {
@@ -31,7 +33,7 @@ final readonly class ProductionSecrets
         EnvironmentVariable::VAPID_PRIVATE_KEY,
     ];
     public const string PLACEHOLDER_PREFIX = Secrets::PLACEHOLDER_PREFIX;
-    private const string BASE64_ENCODED = EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY;
+    private const string BASE64_ENCODED_KEY = EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY;
 
     /**
      * SHA-256 digests of the Web Push private keys the repository committed. The keys stay
@@ -47,7 +49,10 @@ final readonly class ProductionSecrets
     {
         $problems = [];
         foreach (self::VARIABLES as $variable) {
-            $problem = Secrets::secretProblem($variable, $lookup($variable) ?? '', $variable === self::BASE64_ENCODED);
+            $value = $lookup($variable) ?? '';
+            $problem = $variable === self::BASE64_ENCODED_KEY
+                ? Secrets::base64KeyProblem($variable, $value)
+                : Secrets::secretProblem($variable, $value);
             if ($problem !== null) {
                 $problems[] = $problem;
             }
@@ -103,13 +108,9 @@ final readonly class ProductionSecrets
     {
         $password = self::urlPassword($url);
 
-        return match (true) {
-            $password === '' => $variable . ' has no password.',
-            in_array($password, Secrets::COMMITTED_PASSWORDS, true) => $variable . ' uses a committed default password.',
-            str_starts_with($password, Secrets::PLACEHOLDER_PREFIX) => $variable . ' uses a placeholder password.',
-            strlen($password) < Secrets::MINIMUM_PASSWORD_BYTES => sprintf('%s carries a password shorter than %d bytes.', $variable, Secrets::MINIMUM_PASSWORD_BYTES),
-            default => null,
-        };
+        return $password === ''
+            ? $variable . ' has no password.'
+            : Secrets::passwordProblem($variable . "'s password", $password);
     }
 
     private static function urlPassword(string $url): string

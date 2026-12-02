@@ -284,7 +284,9 @@ env-file is limited to 4 KiB.
 
 Workers run with `APP_ENV=prod`, so they refuse to boot while `APP_SECRET`,
 `STREAM_URL_HMAC_SECRET` or `AUTH_TOTP_ENCRYPTION_KEY` is unset, a value committed in
-`.env`, `.env.dev` or `.env.example`, a `replace-with-` placeholder or shorter than 32 bytes. Supply all
+`.env`, `.env.dev` or `.env.example`, a `replace-with-` placeholder or below
+[the floor](../maintenance/security.md#secret-and-password-floor): 256 bits for the two secrets,
+and 32 bytes after base64 decoding for the TOTP key. Supply all
 three in `runtimeEnvironment`, with the values web uses; see the
 [hardening checklist](../maintenance/security.md#hardening-checklist).
 

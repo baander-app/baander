@@ -24,9 +24,9 @@ records trust boundaries, regression evidence and unresolved findings.
 
 ### Hardening checklist
 
-- [ ] **Private secrets** — set `APP_SECRET`, `STREAM_URL_HMAC_SECRET` and `AUTH_TOTP_ENCRYPTION_KEY` to private random values. With `APP_ENV=prod`, every web, worker and console process refuses to boot while one of them is unset, still the value committed in `.env`, a `replace-with-` placeholder or shorter than 32 bytes. For `AUTH_TOTP_ENCRYPTION_KEY`, the 32 bytes are counted after base64 decoding. The error names the variable.
-- [ ] **Strong Redis password** — at least 16 bytes and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while `REDIS_PASSWORD` is unset, `baander` or shorter than 16 bytes, or while the password in `REDIS_URL` is missing, `baander` or shorter than 16 bytes.
-- [ ] **Strong database password** — at least 16 bytes and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while the password in `DATABASE_URL`, or in `DATABASE_CONTROL_URL` when it is set, is empty, `baander` or shorter than 16 bytes.
+- [ ] **Private secrets** — set `APP_SECRET`, `STREAM_URL_HMAC_SECRET` and `AUTH_TOTP_ENCRYPTION_KEY` to private random values. With `APP_ENV=prod`, every web, worker and console process refuses to boot while one of them is unset, still the value committed in `.env`, a `replace-with-` placeholder or below [the floor](#secret-and-password-floor): 256 bits for `APP_SECRET` and `STREAM_URL_HMAC_SECRET`, and 32 bytes after base64 decoding for `AUTH_TOTP_ENCRYPTION_KEY`. The error names the variable.
+- [ ] **Strong Redis password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while `REDIS_PASSWORD` is unset, `baander` or shorter than 32 characters, or while the password in `REDIS_URL` is missing, `baander` or shorter than 32 characters.
+- [ ] **Strong database password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while the password in `DATABASE_URL`, or in `DATABASE_CONTROL_URL` when it is set, is empty, `baander` or shorter than 32 characters.
 - [ ] **Own Web Push keys** — generate the VAPID pair with `app:generate-vapid-keys`. With `APP_ENV=prod`, every process refuses to boot with a `VAPID_PRIVATE_KEY` the repository has ever committed, because anyone can read those keys from its history.
 - [ ] **`APP_ENV=prod`** in production — disables debug mode, verbose errors, and the profiler. Baander refuses to boot under any environment name other than `dev`, `test` and `prod`.
 - [ ] **HTTPS in production** — set `DEFAULT_URI` and `APP_URL` to `https://`
@@ -50,9 +50,9 @@ operator:
     "STREAM_URL_HMAC_SECRET": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
     "AUTH_TOTP_ENCRYPTION_KEY": "<generate with: openssl rand -base64 32>",
     "DB_USERNAME": "baander",
-    "DB_PASSWORD": "<strong_password>",
+    "DB_PASSWORD": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
     "DB_DATABASE": "baander",
-    "REDIS_PASSWORD": "<strong_password>",
+    "REDIS_PASSWORD": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
     "MAILER_DSN": "smtp://user:pass@smtp.baander.app:587",
     "VAPID_PUBLIC_KEY": "<from app:generate-vapid-keys>",
     "VAPID_PRIVATE_KEY": "<from app:generate-vapid-keys>"
@@ -65,13 +65,49 @@ The preset refuses the settings it controls in `environment`: `APP_ENV` and
 and `MESSENGER_TRANSPORT_DSN` from `REDIS_PASSWORD`; the storage paths, `APP_HOME`,
 the OAuth key paths and `BAANDER_DEPLOYMENT_PROFILE`; and `TRUSTED_PROXIES`, which
 it sets to its gateway. Rendering and starting refuse any value that still begins
-with `replace-with-`, and they apply the boot rules before any container starts: a
-secret shorter than 32 bytes, a password shorter than 16 bytes, and every secret or
-password the repository commits, the values in `.env.test` included, are refused. The
-containers themselves still accept the `.env.test` values, because the test suites boot
-production kernels on them. The preset initializes PostgreSQL, gives the database roles
-and the connection pooler's auth file their verifiers, and builds both database
-URLs, all from the one `DB_PASSWORD`.
+with `replace-with-`, and they apply [the floor](#secret-and-password-floor) before
+any container starts. They also refuse every secret and password the repository
+commits, the values in `.env.test` included. The containers themselves still accept
+the `.env.test` values, because the test suites boot production kernels on them. The
+preset initializes PostgreSQL. On every `start` it gives the database roles and the
+connection pooler's auth file their verifiers and builds both database URLs, all from
+the one `DB_PASSWORD`.
+
+### Secret and password floor
+
+The boot check and the preset apply one rule, kept in
+`packages/baander-core/src/Secrets.php`. It measures the text of a value, so it cannot
+tell a random value from a guessable one of the same shape. Generate every value at
+random.
+
+| Value | Floor | Generate with |
+|---|---|---|
+| `APP_SECRET`, `STREAM_URL_HMAC_SECRET` | 256 bits: 64 hexadecimal characters, or base64 or base64url text of 32 bytes or more | `php -r 'echo bin2hex(random_bytes(32));'` |
+| `AUTH_TOTP_ENCRYPTION_KEY` | Base64 of 32 bytes; this rule has not changed | `openssl rand -base64 32` |
+| `DB_PASSWORD`, `REDIS_PASSWORD`, and the passwords in `DATABASE_URL`, `DATABASE_CONTROL_URL` and `REDIS_URL` | 32 characters | `php -r 'echo bin2hex(random_bytes(32));'` |
+
+A secret made only of hexadecimal digits is measured as hexadecimal. A string of 44
+hexadecimal characters holds 176 bits, although the same string decodes as base64 to
+33 bytes, so it is refused. Base64 and base64url are accepted with or without `=`
+padding, and a value that mixes the two alphabets is refused. The value is measured as
+written: a space or line break around it is refused, not removed.
+
+A password may hold any character, and each one counts. A password in a connection
+URL is measured after percent-decoding.
+
+Each refusal names the variable and the reason, never the value:
+
+```text
+APP_SECRET holds less than 256 bits: a hexadecimal value needs 64 characters.
+STREAM_URL_HMAC_SECRET is neither hexadecimal nor base64 or base64url.
+DATABASE_URL's password is shorter than 32 characters.
+```
+
+The refusal itself changes nothing in PostgreSQL, Redis or the volumes, so an
+installation whose values were accepted before the floor rose loses no data to it.
+The installation starts again once each named value is replaced.
+[Replace a value below the floor](credential-rotation.md#replace-a-value-below-the-floor)
+gives the order of the replacements and what each one invalidates.
 
 ### Secrets in the repository's history
 

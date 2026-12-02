@@ -20,9 +20,9 @@
         <server name="APP_ENV" value="test" force="true"/>
         <server name="SHELL_VERBOSITY" value="-1"/>
         <server name="KERNEL_CLASS" value="App\Kernel"/>
-        <env name="DATABASE_URL" value="postgresql://baander:test-only-database-password@database:5432/baander_test?serverVersion=18&amp;charset=utf8"/>
-        <env name="DATABASE_CONTROL_URL" value="postgresql://baander:test-only-database-password@database:5432/baander_test?serverVersion=18&amp;charset=utf8"/>
-        <env name="REDIS_URL" value="redis://baander:test-only-redis-password@redis:6379"/>
+        <env name="DATABASE_URL" value="postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@database:5432/baander_test?serverVersion=18&amp;charset=utf8"/>
+        <env name="DATABASE_CONTROL_URL" value="postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@database:5432/baander_test?serverVersion=18&amp;charset=utf8"/>
+        <env name="REDIS_URL" value="redis://baander:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379"/>
         <server name="MESSENGER_TRANSPORT_DSN" value="in-memory://" force="true"/>
     </php>
 
