@@ -87,6 +87,12 @@ final class DiscMenuSessionRun
      */
     private bool $answered = true;
 
+    /** The disc has BD-J titles, which the runtime runs in its Java runtime. */
+    private bool $bdj = false;
+
+    /** The runtime sent a presentation, an overlay or a title. */
+    private bool $shown = false;
+
     /**
      * @param Closure(array<string, mixed>): void $event
      * @param Closure(): bool                     $stopRequested
@@ -116,6 +122,16 @@ final class DiscMenuSessionRun
                 $this->encodeNext();
             }
         }
+    }
+
+    /**
+     * Whether the run is of a BD-J disc and relayed nothing to show. The runtime does not observe
+     * Java exceptions, so a BD-J title that fails in Java sends no error message: the exception
+     * is only in the runtime's error output.
+     */
+    public function showedNothingOnBdj(): bool
+    {
+        return $this->bdj && !$this->shown;
     }
 
     /** A title plays without a pop-up and nothing is left to encode: the slot goes back. */
@@ -187,7 +203,14 @@ final class DiscMenuSessionRun
         if (in_array($message->type, ['title', 'ignored', 'overlay'], true)) {
             $this->answered = true;
         }
+        if (in_array($message->type, ['presentation', 'overlay', 'title'], true)) {
+            $this->shown = true;
+        }
         switch ($message->type) {
+            case 'ready':
+                // The reader does not check this field, so only a literal true counts.
+                $this->bdj = ($message->fields['bdj'] ?? null) === true;
+                break;
             case 'cell':
                 $this->appendCell($message);
                 break;

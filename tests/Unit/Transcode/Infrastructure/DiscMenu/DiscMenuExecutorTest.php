@@ -21,12 +21,15 @@ use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class DiscMenuExecutorTest extends TestCase
 {
     private const array READY = ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']];
+    private const string JAVA_ERROR = "java.lang.NoClassDefFoundError: java/rmi/Remote\n";
 
     private string $directory;
     private InMemoryDiscMenuSessionStore $sessions;
@@ -537,6 +540,103 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertSame(['command' => 'stop'], DiscMenuRuntimeProcessTest::log($scenario)[1] ?? null);
     }
 
+    public function testABdjSessionThatClosesBeforeItShowedAnythingLogsTheRuntimeErrorOutput(): void
+    {
+        $logger = new BufferingLogger();
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: true),
+            ['stderr' => self::JAVA_ERROR],
+            ['send' => ['type' => 'stopped']],
+        ]);
+
+        $this->executor($scenario, [$this->bluRayTitle()], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null);
+        self::assertNull($this->sessions->finished['state']->error ?? null);
+        self::assertOneWarningHoldsTheRuntimeErrorOutput($logger);
+    }
+
+    public function testABdjSessionWhosePlayerStopsReadingBeforeAnythingShowedLogsTheRuntimeErrorOutput(): void
+    {
+        $logger = new BufferingLogger();
+        // The lease ends at the publish that acknowledges a key the runtime ignored. The runtime
+        // sends that after its ready message and its error output, so the worker has read both.
+        $this->sessions->queue(1, 'key down', static fn (): bool => true);
+        $this->sessions->onPublish(function (): void {
+            $this->sessions->renewal = false;
+        });
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: true),
+            ['stderr' => self::JAVA_ERROR],
+            ['await' => 1],
+            ['send' => ['type' => 'ignored', 'command' => 'key down']],
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->bluRayTitle()], logger: $logger)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertNull($this->sessions->finished, 'A lost lease leaves the session to whoever holds it now.');
+        self::assertEquals(
+            [new DiscMenuState()],
+            array_column($this->sessions->published, 'state'),
+            'The acknowledged key is the only publish, and it shows nothing.',
+        );
+        self::assertOneWarningHoldsTheRuntimeErrorOutput($logger);
+    }
+
+    public function testABdjSessionThatShowedAnOverlayBeforeItClosedLogsNothing(): void
+    {
+        $logger = new BufferingLogger();
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: true),
+            ['stderr' => self::JAVA_ERROR],
+            [
+                'send' => ['type' => 'overlay', 'presentation' => 0, 'button' => 0, 'buttons' => [], 'width' => 1920, 'height' => 1080, 'actionBytes' => 0],
+                'payload64' => base64_encode(self::png('java-menu')),
+            ],
+            ['send' => ['type' => 'stopped']],
+        ]);
+
+        $this->executor($scenario, [$this->bluRayTitle()], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertNotNull($this->sessions->published[0]['state']->overlay ?? null);
+        self::assertSame([], $logger->cleanLogs());
+    }
+
+    public function testAnHdmvSessionThatClosesBeforeItShowedAnythingLogsNothing(): void
+    {
+        $logger = new BufferingLogger();
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: false),
+            ['stderr' => self::JAVA_ERROR],
+            ['send' => ['type' => 'stopped']],
+        ]);
+
+        $this->executor($scenario, [$this->bluRayTitle()], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame([], $logger->cleanLogs());
+    }
+
+    public function testABdjSessionTheRuntimeReportsAsFailedLogsTheRuntimeErrorOutputOnce(): void
+    {
+        $logger = new BufferingLogger();
+        $scenario = $this->scenario([
+            self::bluRayReady(bdj: true),
+            ['stderr' => self::JAVA_ERROR],
+            ['send' => ['type' => 'error', 'message' => 'the first title could not start']],
+        ]);
+
+        $this->executor($scenario, [$this->bluRayTitle()], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu failed: the first title could not start', $this->sessions->finished['state']->error ?? null);
+        self::assertOneWarningHoldsTheRuntimeErrorOutput($logger);
+    }
+
     #[DataProvider('unavailableDiscs')]
     public function testAnUnavailableDiscFailsWithoutStartingTheRuntime(string $case, string $error): void
     {
@@ -590,6 +690,7 @@ final class DiscMenuExecutorTest extends TestCase
         ?LibraryReadScope $scope = null,
         ?DeploymentProfile $profile = null,
         string $events = '/dev/null',
+        LoggerInterface $logger = new NullLogger(),
     ): DiscMenuExecutor {
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
@@ -603,10 +704,20 @@ final class DiscMenuExecutorTest extends TestCase
             $scopes,
             new MediaExecutionPolicy($profile ?? new DeploymentProfile()),
             $this->encoder,
-            new NullLogger(),
+            $logger,
             DiscMenuRuntimeProcessTest::command(),
             $events,
         );
+    }
+
+    /** The whole log of the run is one warning, which holds the runtime's error output. */
+    private static function assertOneWarningHoldsTheRuntimeErrorOutput(BufferingLogger $logger): void
+    {
+        $logs = $logger->cleanLogs();
+        self::assertCount(1, $logs);
+        [$level, , $context] = $logs[0];
+        self::assertSame('warning', $level);
+        self::assertStringContainsString(self::JAVA_ERROR, $context['runtimeErrors'] ?? '');
     }
 
     /** @param list<array<string, mixed>> $steps */
@@ -629,6 +740,18 @@ final class DiscMenuExecutorTest extends TestCase
             $video,
             $chapterStarts,
         );
+    }
+
+    /** A Blu-ray title of the session's video, for which the executor starts a Blu-ray runtime. */
+    private function bluRayTitle(): DiscTitleSource
+    {
+        return $this->title(800, $this->claim->videoPublicId, format: DiscFormat::Bluray);
+    }
+
+    /** @return array<string, mixed> */
+    private static function bluRayReady(bool $bdj): array
+    {
+        return ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'bluray', 'libbluray' => '1.3.4', 'bdj' => $bdj]];
     }
 
     /** @return array<string, mixed> */

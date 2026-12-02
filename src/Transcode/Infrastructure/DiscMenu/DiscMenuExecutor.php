@@ -64,7 +64,7 @@ final readonly class DiscMenuExecutor
                 $source->format,
                 $source->format === DiscFormat::Bluray ? $this->files->scratchDirectory($claim->sessionId) : null,
             );
-            new DiscMenuSessionRun(
+            $run = new DiscMenuSessionRun(
                 $claim,
                 $source,
                 $runtime,
@@ -75,7 +75,15 @@ final readonly class DiscMenuExecutor
                 self::eventWriter($events),
                 $stopRequested(...),
                 $slot ?? new KeptDiscMenuSlot(),
-            )->execute();
+            );
+            $run->execute();
+            // A failure does not get here: its record already holds the runtime's error output.
+            if ($run->showedNothingOnBdj()) {
+                $this->logger->warning('Disc menu session of a BD-J disc ended without showing a menu or a title', [
+                    'session' => $claim->sessionId->toString(),
+                    'runtimeErrors' => $runtime->errorTail(),
+                ]);
+            }
         } catch (MediaEncodingProhibitedException $refusal) {
             $this->fail($claim, 'This server does not encode video, which disc menus need.', $refusal->getMessage(), $runtime);
         } catch (DiscMenuFailure $failure) {
