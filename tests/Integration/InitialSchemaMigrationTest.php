@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(82, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(83, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -197,6 +197,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261201190000',
             'DoctrineMigrations\\Version20261201200000',
             'DoctrineMigrations\\Version20261201210000',
+            'DoctrineMigrations\\Version20261202140000',
             'DoctrineMigrations\\Version20261202150000',
             'DoctrineMigrations\\Version20261202160000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
