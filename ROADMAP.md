@@ -119,7 +119,22 @@ Remaining work:
    today's commits did not break plain Play. Each failed attempt also left its
    transcode session active and its FFmpeg running; four were still running in
    the preview when the worker checked.
-10. **Commit claims guard.** Run `prose-fix` on the new skill and hook README.
+   Commit `bf8f7324b` replaces the keyframe decode with a stream copy of key
+   packets into FFmpeg's framecrc muxer. On the 3.09 GB film the lead ran it in
+   4.21 s, including container startup, and it found the 3,229 keyframes in
+   187,432 bytes. The listing now fits about 18,000 keyframes instead of about
+   87,000; the user accepted that. Copy playback in a browser has not been
+   retried since, and the leaked sessions are not cleaned up.
+   `docs-book/part-2-developer-guide/contexts/transcode.md:253` and
+   `docs-book/part-2-developer-guide/architecture/application-threat-model.md:139`
+   still describe the old keyframe format. The capability gate does not list the
+   `noise` bitstream filter or the `framecrc` muxer.
+10. **CI on master.** `make ci` at `24b1cf157` passed its static gates and the
+   ordinary (10,767 tests) and native (1,016) lanes. Both database lanes were
+   killed at the one-hour budget after printing no test progress; the cause is
+   not known. The earlier run at `ea7b7a17f` stopped at PHPStan on a test
+   fixture, fixed in `24b1cf157`. Code review of the disc work has not run.
+11. **Commit claims guard.** Run `prose-fix` on the new skill and hook README.
    The hook cannot judge whether a passing run is stale or tested a different
    artifact.
 
