@@ -121,6 +121,15 @@ Remaining work:
 10. **Commit claims guard.** It judges a check by its latest run and cannot tell
     a stale run or a different artifact.
 11. **Code review** of the disc work has not run.
+12. **Blu-ray direct stream.** Disc titles are always encoded today, so a disc
+    version offers no source-quality or copy option. A DVD title cannot change
+    that: browsers decode neither its MPEG-2 video nor its AC-3 audio. A Blu-ray
+    title usually carries H.264 video, which a copy presentation could pass
+    through with only the audio converted. The copy path refuses disc titles in
+    `CopyPresentationService`, `CopySegmentArguments` and
+    `TranscodeSessionSubscriber`; lifting that for Blu-ray needs the copy
+    keyframe listing and seek on the `bluray:` input. Requested by the owner on
+    2026-12-02 as a follow-up.
 
 ### Disc menu preview checkpoint (2026-12-01, evening)
 
