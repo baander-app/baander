@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ChevronDown } from 'lucide-react'
 import styled from 'styled-components'
@@ -31,7 +31,8 @@ import { DiscMenuOverlay } from '../components/DiscMenuOverlay'
 import type { DiscMenuTitle } from '../api/disc-menu-api'
 import { useDiscMenuSession } from '../hooks/use-disc-menu-session'
 import { useDiscTitlePlayback } from '../hooks/use-disc-title-playback'
-import { useVideoDetailPlayback } from '../components/use-video-detail-playback'
+import { DISC_MENU_PARKED_MS } from '../services/disc-menu-session'
+import { useVideoDetailPlayback, type DetailPlaybackOptions } from '../components/use-video-detail-playback'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { requestPlayback } from '@/features/session/services/playback-execution'
 import { useMovieItemActions } from '@/features/movies/hooks/use-movie-item-actions'
@@ -96,10 +97,15 @@ const Watched = styled.p`
   color: var(--color-muted-foreground);
 `
 
-/** An open disc menu session of this page and whether its menu is on screen; it stays open while a title it started plays. */
+/**
+ * An open disc menu session of this page and what it shows: its menu, a title it started in the
+ * player, or nothing while it is parked after the viewer closed that title's player.
+ */
 interface DiscMenuSessionState {
   videoPublicId: string
-  visible: boolean
+  /** Counts this page's opens of a disc menu, so opening the same disc again starts a new session. */
+  opening: number
+  stage: 'menu' | 'title' | 'parked'
 }
 
 /** Shown in the player of a disc title whose menu session failed, in place of its disc controls. */
@@ -120,6 +126,8 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   const [discTitle, setDiscTitle] = useState<DiscMenuTitle | null>(null)
   /** Where the viewer last left the disc's title for its menu. */
   const [discTitleSeconds, setDiscTitleSeconds] = useState<number | null>(null)
+  /** Where this tab's player last showed the disc's title; it outlives the player's stop. */
+  const titlePosition = useRef<number | null>(null)
   const playback = useVideoDetailPlayback()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
@@ -141,6 +149,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
 
   function play() {
     if (!video || unplayable) return
+    leaveDisc()
     playback.play({
       titleKind: 'movie',
       titleId: publicId,
@@ -149,6 +158,11 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       title: data.title,
       duration: video.duration,
     })
+  }
+
+  function playExtra(options: DetailPlaybackOptions) {
+    leaveDisc()
+    playback.play(options)
   }
 
   function playDiscTitle(title: DiscMenuTitle) {
@@ -164,10 +178,13 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
 
   const disc = useDiscMenuSession(discMenu?.videoPublicId ?? null, {
     onTitle: title => {
-      const playing = discMenu !== null && !discMenu.visible && playback.active?.videoId === title.videoPublicId
-      setDiscMenu(current => current && { ...current, visible: false })
       setDiscTitle(title)
       setDiscTitleSeconds(null)
+      titlePosition.current = null
+      // A parked session follows the disc out of sight; Disc menu shows where it went.
+      if (discMenu?.stage === 'parked') return
+      const playing = discMenu?.stage === 'title' && playback.active?.videoId === title.videoPublicId
+      setDiscMenu(current => current && { ...current, stage: 'title' })
       // A jump within the playing title, such as from a pop-up menu, moves the player there.
       if (playing) {
         requestPlayback({ action: 'seek', position: title.startSeconds }).catch(useVideoPresentation.getState().reportError)
@@ -176,14 +193,22 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       }
     },
     onMenu: () => {
-      setDiscMenu(current => current && { ...current, visible: true })
+      // A menu holds a video slot, which a parked session out of sight should not.
+      if (discMenu?.stage === 'parked') {
+        endDiscMenu()
+        return
+      }
+
+      setDiscMenu(current => current && { ...current, stage: 'menu' })
       playback.close()
     },
-  })
-  const discTitleShown = discMenu !== null && !discMenu.visible
+  }, discMenu?.opening)
+  const discTitleShown = discMenu?.stage === 'title'
   const playingDiscTitle = discTitleShown && !disc.view.failure && disc.view.session?.status === 'content'
     ? discTitle
     : null
+  const followedVideo = playingDiscTitle?.videoPublicId ?? null
+  const parkedOpening = discMenu?.stage === 'parked' ? discMenu.opening : null
   const discSource = data.videos.find(item => item.publicId === discMenu?.videoPublicId)?.source
   const popup = disc.view.session?.overlay?.popup === true
     && disc.view.highlight?.overlay.revision === disc.view.session.overlay.revision
@@ -192,24 +217,75 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
 
   useDiscTitlePlayback(playingDiscTitle, disc.controls.titleEnded)
 
+  useEffect(() => {
+    if (followedVideo === null) return
+    // The runtime clears the presented video when a stop settles, before the closed player reaches
+    // this page, so the position is kept from the title's own states as they arrive.
+    return useVideoPresentation.subscribe(({ videoId, currentTime, pendingSeekPosition }) => {
+      if (videoId === followedVideo) titlePosition.current = pendingSeekPosition ?? currentTime
+    })
+  }, [followedVideo])
+
+  /** Ends the disc menu session of this page and forgets its title. */
   function endDiscMenu() {
     setDiscMenu(null)
     setDiscTitle(null)
     setDiscTitleSeconds(null)
+    titlePosition.current = null
   }
 
-  /** Takes the viewer from the playing disc title back to the disc's menu at the current position. */
+  const expireParkedDiscMenu = useEffectEvent(endDiscMenu)
+
+  useEffect(() => {
+    if (parkedOpening === null) return
+    const timer = setTimeout(expireParkedDiscMenu, DISC_MENU_PARKED_MS)
+    return () => clearTimeout(timer)
+  }, [parkedOpening])
+
+  /**
+   * Ends the disc menu session for other playback from this page, releasing it before that
+   * playback is requested.
+   */
+  function leaveDisc() {
+    disc.controls.close()
+    endDiscMenu()
+  }
+
+  /** Takes the viewer from the disc's title back to the disc's menu at the given position. */
   function returnToDiscMenu(position: number): boolean {
     if (!disc.controls.returnToMenu(position)) return false
     setDiscTitleSeconds(position)
-    setDiscMenu(current => current && { ...current, visible: true })
+    setDiscMenu(current => current && { ...current, stage: 'menu' })
     return true
+  }
+
+  /**
+   * Shows the menu of a disc version. A session parked on that disc returns to its menu from
+   * where the viewer left the title; one that cannot, or a session on another disc, gives way to
+   * a new session.
+   */
+  function openDiscMenu(videoPublicId: string) {
+    const current = discMenu?.videoPublicId === videoPublicId ? discMenu : null
+
+    if (current?.stage === 'parked') {
+      if (returnToDiscMenu(titlePosition.current ?? discTitle?.startSeconds ?? 0)) return
+    } else if (current) {
+      // A title the disc started that no player shows, such as after its load failed; the
+      // overlay offers the way back to the menu.
+      setDiscMenu({ ...current, stage: 'menu' })
+      return
+    }
+
+    setDiscTitle(null)
+    setDiscTitleSeconds(null)
+    titlePosition.current = null
+    setDiscMenu(current => ({ videoPublicId, opening: (current?.opening ?? 0) + 1, stage: 'menu' }))
   }
 
   function closePlayer() {
     playback.close()
-    // Leaving a disc title's playback other than for its menu ends the disc session.
-    setDiscMenu(current => (current?.visible ? current : null))
+    // A disc title's session stays parked for Disc menu; a menu the player handed over stays open.
+    setDiscMenu(current => (current?.stage === 'title' ? { ...current, stage: 'parked' } : current))
   }
 
   const menu = useMovieItemActions({ movie: data, inDetail: true, onPlay: unplayable ? undefined : play })
@@ -253,11 +329,11 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            {video?.source.menu ? (
+            {video?.source.menu && !unplayable ? (
               <Button
                 variant="outline"
                 size="lg"
-                onClick={() => setDiscMenu({ videoPublicId: video.publicId, visible: true })}
+                onClick={() => openDiscMenu(video.publicId)}
               >
                 Disc menu
               </Button>
@@ -283,7 +359,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
               ))}
             </DiscoveryLinks>
           )}
-          <ExtrasRow extras={data.extras ?? []} onPlay={playback.play} />
+          <ExtrasRow extras={data.extras ?? []} onPlay={playExtra} />
         </DetailSection>
         <MovieMetadata movie={movie} />
         <WorkPeople kind="movie" publicId={publicId} />
@@ -300,7 +376,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         } : undefined}
       />
       <DiscMenuOverlay
-        open={discMenu?.visible ?? false}
+        open={discMenu?.stage === 'menu'}
         title={data.title}
         view={disc.view}
         controls={disc.controls}

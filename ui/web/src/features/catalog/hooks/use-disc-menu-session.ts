@@ -31,13 +31,16 @@ export interface DiscMenuHandlers {
 
 /**
  * Opens a private menu session for a disc source while a source is given and releases it when the
- * source goes or the component unmounts. The session outlives the menu overlay: it stays open
- * while a title it started plays. A remount, including StrictMode's replay, starts a new session;
- * the replaced one is released as soon as its create answers.
+ * source or its opening changes, or the component unmounts. The session outlives the menu
+ * overlay: it stays open, and keeps being read, while a title it started plays and for as long as
+ * the page keeps it after that title's player closes. A new opening of the same source, a remount
+ * and StrictMode's replay each start a new session; the replaced one is released as soon as its
+ * create answers.
  */
 export function useDiscMenuSession(
   videoPublicId: string | null,
-  handlers: DiscMenuHandlers
+  handlers: DiscMenuHandlers,
+  opening = 0
 ): { view: DiscMenuView; controls: DiscMenuControls } {
   const [view, setView] = useState(INITIAL_DISC_MENU_VIEW)
   const controller = useRef<DiscMenuController | null>(null)
@@ -65,7 +68,7 @@ export function useDiscMenuSession(
         controller.current = null
       }
     }
-  }, [videoPublicId])
+  }, [videoPublicId, opening])
 
   const controls = useMemo<DiscMenuControls>(() => ({
     key: key => controller.current?.key(key),

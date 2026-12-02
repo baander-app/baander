@@ -11,7 +11,11 @@ import type {
   DiscMenuTitle
 } from '../../api/disc-menu-api'
 import { useDiscMenuSession, type DiscMenuHandlers } from '../../hooks/use-disc-menu-session'
-import type { DiscMenuView } from '../../services/disc-menu-session'
+import {
+  DISC_MENU_CONTENT_POLL_MS,
+  DISC_MENU_PARKED_MS,
+  type DiscMenuView
+} from '../../services/disc-menu-session'
 import { DiscMenuOverlay } from '../DiscMenuOverlay'
 
 vi.mock('@/features/auth/stores/auth-store', () => ({
@@ -166,6 +170,7 @@ function serve(initial: DiscMenuSession) {
 
 interface MenuPageProps extends DiscMenuHandlers {
   active?: boolean
+  opening?: number
   open?: boolean
   onClose: () => void
   onPlayFeature?: () => void
@@ -177,6 +182,7 @@ interface MenuPageProps extends DiscMenuHandlers {
 /** The page side of a disc menu: the session lives while active, the overlay shows while open. */
 function MenuPage({
   active = true,
+  opening = 0,
   open = true,
   onClose,
   onPlayFeature,
@@ -184,7 +190,7 @@ function MenuPage({
   onControls,
   ...handlers
 }: MenuPageProps) {
-  const { view, controls } = useDiscMenuSession(active ? 'disc-video' : null, handlers)
+  const { view, controls } = useDiscMenuSession(active ? 'disc-video' : null, handlers, opening)
   onControls?.(controls, view)
 
   return (
@@ -576,6 +582,39 @@ describe('DiscMenuOverlay session', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(deletes()).toBe(1)
+  })
+
+  it('keeps reading a title\'s session with the overlay closed until the page lets it go', async () => {
+    serve(menuSession())
+    const { rerenderPage } = renderMenu()
+    await flush()
+
+    server = menuSession({ status: 'content', revision: 2, presentations: [], title: TITLE })
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter' })
+    await flush()
+    rerenderPage({ open: false })
+    const reads = sessionReads()
+    await wait(DISC_MENU_PARKED_MS)
+
+    expect(sessionReads() - reads).toBeGreaterThanOrEqual(DISC_MENU_PARKED_MS / DISC_MENU_CONTENT_POLL_MS - 1)
+    expect(deletes()).toBe(0)
+
+    rerenderPage({ active: false, open: false })
+    await flush()
+
+    expect(deletes()).toBe(1)
+  })
+
+  it('starts a new session for a new opening of the same source and releases the old one', async () => {
+    serve(menuSession())
+    const { rerenderPage } = renderMenu()
+    await flush()
+
+    rerenderPage({ opening: 1 })
+    await flush()
+
+    expect(deletes()).toBe(1)
+    expect(api.history.post.filter(request => request.url === '/api/disc-menus')).toHaveLength(2)
   })
 
   it('releases a session whose create answers after the overlay closed', async () => {

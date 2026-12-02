@@ -12,10 +12,11 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render } from '../../../../../tests/test-utils'
 import type { VideoVersionResourceSource } from '@/shared/api-client/gen/endpoints'
 import type { DiscMenuTitle } from '../../api/disc-menu-api'
+import { DISC_MENU_PARKED_MS } from '../../services/disc-menu-session'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
 import { MovieDetailPage } from '../MovieDetailPage'
 
-const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
+const { request, playingVideo, firstSource, lastSource, discMenu } = vi.hoisted(() => ({
   request: vi.fn(),
   playingVideo: { publicId: 'last-video', titleId: 'movie' },
   firstSource: {
@@ -27,8 +28,18 @@ const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
       unavailableReason: null,
     } as VideoVersionResourceSource,
   },
+  lastSource: {
+    current: {
+      kind: 'file',
+      format: null,
+      menu: false,
+      playable: true,
+      unavailableReason: null,
+    } as VideoVersionResourceSource,
+  },
   /** The page's disc menu session as the mocked hook reports it. */
   discMenu: {
+    /** Each session the page holds, as `video#opening`, or null between sessions. */
     sources: [] as (string | null)[],
     status: 'menu' as 'menu' | 'content',
     failure: null as string | null,
@@ -36,6 +47,7 @@ const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
     togglePopup: vi.fn<(seconds: number) => boolean>(),
     returnToMenu: vi.fn<(seconds: number) => boolean>(),
     titleEnded: vi.fn<() => void>(),
+    close: vi.fn<() => void>(),
   },
 }))
 
@@ -52,12 +64,19 @@ const SCENE: DiscMenuTitle = {
 }
 
 vi.mock('@/features/catalog/hooks/use-disc-menu-session', () => ({
-  useDiscMenuSession: (videoPublicId: string | null, handlers: NonNullable<typeof discMenu.handlers>) => {
-    if (discMenu.sources.at(-1) !== videoPublicId) discMenu.sources.push(videoPublicId)
+  useDiscMenuSession: (videoPublicId: string | null, handlers: NonNullable<typeof discMenu.handlers>, opening = 0) => {
+    const source = videoPublicId === null ? null : `${videoPublicId}#${opening}`
+    if (discMenu.sources.at(-1) !== source) discMenu.sources.push(source)
     discMenu.handlers = handlers
     return {
       view: { session: videoPublicId === null ? null : { status: discMenu.status }, failure: discMenu.failure },
-      controls: { returnToMenu: discMenu.returnToMenu, titleEnded: discMenu.titleEnded, togglePopup: discMenu.togglePopup, key: vi.fn() },
+      controls: {
+        returnToMenu: discMenu.returnToMenu,
+        titleEnded: discMenu.titleEnded,
+        togglePopup: discMenu.togglePopup,
+        key: vi.fn(),
+        close: discMenu.close,
+      },
     }
   },
 }))
@@ -85,7 +104,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
             height: 1080,
             duration: 180,
             positionSeconds: 32,
-            source: { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null },
+            source: lastSource.current,
           },
         ],
         extras: [{
@@ -153,10 +172,14 @@ vi.mock('@/features/catalog/components/MovieMetadata', () => ({
   MovieMetadata: () => <p>Movie metadata</p>
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 beforeEach(() => {
   request.mockReset().mockResolvedValue(undefined)
   firstSource.current = { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null }
+  lastSource.current = { kind: 'file', format: null, menu: false, playable: true, unavailableReason: null }
   discMenu.sources = []
   discMenu.status = 'menu'
   discMenu.failure = null
@@ -164,6 +187,7 @@ beforeEach(() => {
   discMenu.returnToMenu.mockReset().mockReturnValue(true)
   discMenu.togglePopup.mockReset()
   discMenu.titleEnded.mockReset()
+  discMenu.close.mockReset()
   playingVideo.publicId = 'last-video'
   playingVideo.titleId = 'movie'
   useVideoPresentation.getState().publish({ videoId: 'last-video', state: null, error: null })
@@ -350,7 +374,7 @@ describe('movie player launcher', () => {
     playingVideo.publicId = 'unrelated-video'
     renderMovie()
 
-    expect(screen.queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disc menu' }) !== null).toBe(lastSource.current.menu && lastSource.current.playable)
     const versionMenu = screen.getByRole('button', { name: 'Movie version' })
     fireEvent.keyDown(versionMenu, { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitemradio', { name: format === 'bluray' ? 'Version 1 · Blu-ray' : 'Version 1 · DVD' }))
@@ -362,6 +386,26 @@ describe('movie player launcher', () => {
 
     await screen.findByRole('dialog', { name: 'Fixture movie' })
   }
+
+  it('shows the disc menu again over a title whose player never opened, in the same session', async () => {
+    firstSource.current = { kind: 'disc', format: 'dvd', menu: true, playable: true, unavailableReason: null }
+    request.mockRejectedValue(new Error('The title could not be loaded.'))
+    renderMovie()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Movie version' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · DVD' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Disc menu fixture' })).getByRole('button', { name: 'Choose scene' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The title could not be loaded.')
+    expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(screen.getByRole('region', { name: 'Disc menu fixture' })).toBeInTheDocument()
+    expect(discMenu.returnToMenu).not.toHaveBeenCalled()
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
+  })
 
   it('opens the disc menu of a DVD version and plays the title it selects', async () => {
     await chooseDiscScene()
@@ -378,7 +422,7 @@ describe('movie player launcher', () => {
       abandon: expect.any(AbortSignal),
     })
     expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
-    expect(discMenu.sources).toEqual([null, 'first-video'])
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
   })
 
   it('returns from the playing disc title to the disc menu and keeps its session', async () => {
@@ -389,11 +433,11 @@ describe('movie player launcher', () => {
     expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toHaveAttribute('data-title-seconds', '0')
     expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(0)
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument())
-    expect(discMenu.sources).toEqual([null, 'first-video'])
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Leave menu' }))
 
-    expect(discMenu.sources).toEqual([null, 'first-video', null])
+    expect(discMenu.sources).toEqual([null, 'first-video#1', null])
   })
 
   it('moves the playing disc title to a position the disc jumps to within it', async () => {
@@ -422,18 +466,170 @@ describe('movie player launcher', () => {
     expect(screen.getByRole('dialog', { name: 'Fixture movie' })).toBeInTheDocument()
   })
 
-  it('reports the end of a disc title and ends the disc session when its player closes', async () => {
+  it('reports the end of a disc title', async () => {
     await chooseDiscScene()
 
     act(() => useVideoPresentation.getState().publish({ videoId: 'scene-title', state: 'playing' }))
     act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
 
     expect(discMenu.titleEnded).toHaveBeenCalledTimes(1)
+  })
+
+  /** Plays the chosen scene to a position and closes its player the way the runtime stops it. */
+  async function closeDiscScene() {
+    request.mockImplementation(async (intent: { action: string }) => {
+      if (intent.action === 'stop-local-video') {
+        useVideoPresentation.getState().select('')
+      }
+    })
+    act(() => useVideoPresentation.getState().publish({ videoId: 'scene-title', state: 'playing', currentTime: 4012.25 }))
 
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Back' }))
+    // The stop answers at once; no timer is involved, so this also holds under fake timers.
+    await act(async () => undefined)
 
-    await waitFor(() => expect(discMenu.sources).toEqual([null, 'first-video', null]))
+    expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
+    request.mockReset().mockResolvedValue(undefined)
+  }
+
+  async function parkDiscScene(format: 'dvd' | 'bluray' = 'dvd') {
+    await chooseDiscScene(format)
+    await closeDiscScene()
+  }
+
+  it('parks the disc session when the title\'s player closes and returns to the menu from where the viewer left', async () => {
+    await parkDiscScene()
+
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
+    expect(discMenu.close).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(4012.25)
+    expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toHaveAttribute('data-title-seconds', '4012.25')
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
+  })
+
+  it('ends a parked disc session after five minutes, then opens a new one', async () => {
+    await chooseDiscScene()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await closeDiscScene()
+
+    act(() => vi.advanceTimersByTime(DISC_MENU_PARKED_MS - 1))
+
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
+
+    act(() => vi.advanceTimersByTime(1))
+
+    expect(discMenu.sources).toEqual([null, 'first-video#1', null])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.returnToMenu).not.toHaveBeenCalled()
+    expect(screen.getByRole('region', { name: 'Disc menu fixture' })).not.toHaveAttribute('data-title-seconds')
+    expect(discMenu.sources).toEqual([null, 'first-video#1', null, 'first-video#1'])
+  })
+
+  it('opens a new session when the parked one can no longer return to its menu', async () => {
+    await parkDiscScene()
+    discMenu.failure = 'The disc menu stopped responding. Close it and open it again.'
+    discMenu.returnToMenu.mockReturnValue(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(4012.25)
+    expect(screen.getByRole('region', { name: 'Disc menu fixture' })).not.toHaveAttribute('data-title-seconds')
+    expect(discMenu.sources).toEqual([null, 'first-video#1', 'first-video#2'])
+  })
+
+  it('ends a parked disc session that reaches a menu on its own, without showing it', async () => {
+    await parkDiscScene()
+
+    act(() => {
+      discMenu.status = 'menu'
+      discMenu.handlers?.onMenu()
+    })
+
+    expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
+    expect(discMenu.sources).toEqual([null, 'first-video#1', null])
+  })
+
+  it('plays no title a parked disc starts and calls the menu from that title\'s start', async () => {
+    await parkDiscScene()
+
+    act(() => discMenu.handlers?.onTitle({ ...SCENE, number: 2, sequence: 2, startSeconds: 12.5 }))
+
+    expect(request).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(12.5)
+  })
+
+  it('ends a parked disc session when the movie plays, without disc controls in its player', async () => {
+    await parkDiscScene('bluray')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+
+    expect(discMenu.close).toHaveBeenCalledTimes(1)
+    expect(discMenu.sources).toEqual([null, 'first-video#1', null])
+    const player = await screen.findByRole('dialog', { name: 'Fixture movie' })
+    expect(within(player).queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    expect(within(player).queryByRole('button', { name: 'Pop-up menu' })).not.toBeInTheDocument()
+  })
+
+  it('ends a parked disc session when an extra plays, without disc controls in its player', async () => {
+    await parkDiscScene('bluray')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume Behind the scenes' }))
+
+    expect(discMenu.close).toHaveBeenCalledTimes(1)
+    expect(discMenu.sources).toEqual([null, 'first-video#1', null])
+    const player = await screen.findByRole('dialog', { name: 'Behind the scenes' })
+    expect(within(player).queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    expect(within(player).queryByRole('button', { name: 'Pop-up menu' })).not.toBeInTheDocument()
+  })
+
+  it('opens no disc menu for a version the server cannot play and leaves a parked session alone', async () => {
+    lastSource.current = {
+      kind: 'disc',
+      format: 'bluray',
+      menu: true,
+      playable: false,
+      unavailableReason: 'disc_title_requires_encoding',
+    }
+    await parkDiscScene()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Movie version' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 2 · Blu-ray' }))
+
+    expect(screen.getByText('This disc needs a server that encodes video.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Play' })).not.toBeInTheDocument()
+    expect(discMenu.close).not.toHaveBeenCalled()
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Movie version' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1 · DVD' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(4012.25)
+    expect(discMenu.sources).toEqual([null, 'first-video#1'])
+  })
+
+  it('replaces a parked disc session when the menu of another disc opens', async () => {
+    lastSource.current = { kind: 'disc', format: 'dvd', menu: true, playable: true, unavailableReason: null }
+    await parkDiscScene()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Movie version' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 2 · DVD' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Disc menu' }))
+
+    expect(discMenu.returnToMenu).not.toHaveBeenCalled()
+    expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toHaveTextContent('Menu of last-video#2')
+    expect(discMenu.sources).toEqual([null, 'first-video#1', 'last-video#2'])
   })
 
   it('withdraws the disc controls of a playing Blu-ray title once its disc menu fails and says why', async () => {

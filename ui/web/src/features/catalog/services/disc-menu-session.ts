@@ -34,6 +34,11 @@ export const DISC_MENU_CONTENT_POLL_MS = 2_000
  * counts as lost. The server ends a session a minute after its last read.
  */
 export const DISC_MENU_LOST_AFTER_MS = 45_000
+/**
+ * How long a page keeps the session of a disc title after the viewer closes its player, so Disc
+ * menu returns to the menu from there. The session's reads keep it alive on the server meanwhile.
+ */
+export const DISC_MENU_PARKED_MS = 5 * 60_000
 /** The longest title position a menu call may name, one day. */
 const MAX_TITLE_SECONDS = 86_400
 
