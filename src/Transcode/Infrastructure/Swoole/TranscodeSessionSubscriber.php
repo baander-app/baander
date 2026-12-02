@@ -69,6 +69,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         private readonly LoopLockRenewalTimerInterface $renewalTimer = new SwooleLoopLockRenewalTimer(),
         private readonly ?StreamAdmissionPortInterface $admission = null,
         private readonly ?SubtitleBurnInResolver $subtitleBurnIn = null,
+        private readonly SourceFileDigest $sourceDigest = new SourceFileDigest(),
     ) {
     }
 
@@ -99,6 +100,8 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $tier = null;
         $active = $claim;
         $nativeFailure = null;
+        $verifyMs = null;
+        $keyframeListingMs = null;
         $workerStartedAt = hrtime(true);
         try {
             if (!$this->processPool->isRunning() || $stopRequested() || !$local->renew(self::LEASE_SECONDS)) {
@@ -137,6 +140,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 }
                 $active = $latest;
             }
+            $claimToAcceptedMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
             $video = $this->source($job->getVideoId());
             $source = VideoSourceInput::of($video);
             if ($source->isDisc() && $copy) {
@@ -162,7 +166,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 ) {
                     throw new RuntimeException('The admitted copy source identity changed.');
                 }
+                $verifyStartedAt = hrtime(true);
                 $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
+                $verifyMs = self::elapsedMilliseconds($verifyStartedAt, hrtime(true));
             }
             $probeStartedAt = hrtime(true);
             $key = $this->processPool->probeVideo($job, $source, $active->runtime->generation);
@@ -193,6 +199,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $probeMs = self::elapsedMilliseconds($probeStartedAt, hrtime(true));
             $active = $this->refresh($active, $local, $stopRequested);
             if ($copyTiming !== null) {
+                $keyframeListingStartedAt = hrtime(true);
                 $keyframes = $this->processPool->probeCopyKeyframes(
                     $job,
                     $source,
@@ -203,6 +210,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     $this->awaitHelper($keyframes, 'The source keyframe listing', $active, $local, $stopRequested),
                 );
                 $targetDuration = $copyTiming->targetDuration($copyFrames);
+                $keyframeListingMs = self::elapsedMilliseconds($keyframeListingStartedAt, hrtime(true));
             }
             $total = (int) ceil($duration / SegmentEncoder::getSegmentDuration());
             $generation = null;
@@ -360,8 +368,22 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             subtitleBurnIn: $subtitle['burnIn'] ?? null,
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
+                        $firstAttempt = $generation === null;
                         $generation = $active->runtime->generation;
                         $attemptStartedAt = hrtime(true);
+                        if ($firstAttempt) {
+                            $this->logger->info('Video execution started', [
+                                'jobId' => $jobId->toString(),
+                                'generation' => $generation,
+                                'mode' => $copy ? 'copy' : 'encode',
+                                'claimToAcceptedMs' => $claimToAcceptedMs,
+                                'verifyMs' => $verifyMs,
+                                'probeMs' => $probeMs,
+                                'keyframeListingMs' => $keyframeListingMs,
+                                'prepareAndSpawnMs' => self::elapsedMilliseconds($reapedAt, $attemptStartedAt),
+                                'claimToSpawnMs' => self::elapsedMilliseconds($workerStartedAt, $attemptStartedAt),
+                            ]);
+                        }
                         $this->logger->debug('Video transcode attempt started', [
                             'jobId' => $jobId->toString(),
                             'generation' => $generation,
@@ -747,7 +769,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         }
     }
 
-    /** @param callable(): bool $stopRequested */
+    /**
+     * The source's digest must still be the one admitted. The digest reads the whole file; its check
+     * stops it within one check interval and one read of a stop or a lost lease, and within a second
+     * and one read of a cancellation or a replacing revision, which only the claim's record shows.
+     *
+     * @param callable(): bool $stopRequested
+     */
     private function verifySource(
         string $path,
         string $expected,
@@ -755,32 +783,19 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         TranscodeLoopOwnership $local,
         callable $stopRequested,
     ): void {
-        $stream = fopen($path, 'rb');
-        if ($stream === false) {
-            throw new RuntimeException('The admitted source cannot be read.');
-        }
-        $hash = hash_init('xxh3');
-        $renewAt = 0;
-        try {
-            while (!feof($stream)) {
-                if ($stopRequested()) {
-                    throw new TranscodeLoopOwnershipLost();
-                }
-                if (hrtime(true) >= $renewAt) {
-                    $this->assertCurrent($claim, $local, $stopRequested);
-                    $renewAt = hrtime(true) + 1_000_000_000;
-                }
-                $bytes = fread($stream, 1_048_576);
-                if ($bytes === false) {
-                    throw new RuntimeException('The admitted source cannot be read.');
-                }
-                hash_update($hash, $bytes);
-                Async::sleep(0.001);
+        $recordReadAt = 0;
+        $digest = $this->sourceDigest->digest($path, function () use ($claim, $local, $stopRequested, &$recordReadAt): void {
+            if (hrtime(true) >= $recordReadAt) {
+                $this->assertCurrent($claim, $local, $stopRequested);
+                $recordReadAt = hrtime(true) + 1_000_000_000;
+                return;
             }
-        } finally {
-            fclose($stream);
-        }
-        if (!hash_equals($expected, hash_final($hash))) {
+            $local->assertOwned();
+            if ($stopRequested()) {
+                throw new TranscodeLoopOwnershipLost();
+            }
+        });
+        if (!hash_equals($expected, $digest)) {
             throw new RuntimeException('The admitted source changed before copy execution.');
         }
     }

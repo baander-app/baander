@@ -66,10 +66,15 @@ use Symfony\Component\Process\Process;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use App\Transcode\Infrastructure\Swoole\LoopLockRenewalTimerInterface;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
+use App\Transcode\Infrastructure\Swoole\SourceFileDigest;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
 use Closure;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -125,6 +130,10 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private int $subtitleDelay = 0;
     private bool $subtitleFails = false;
     private TranscodeProcessPool $helpers;
+    /** What the worker logged. */
+    private TestHandler $logs;
+    /** How the worker reads a copy source; replaced before a worker is made. */
+    private SourceFileDigest $sourceDigest;
     /** @var (Closure(VideoSourceMetadata): VideoSourceMetadata)|null replaces the resolved source, such as with a disc title */
     private ?Closure $sourceOverride = null;
 
@@ -275,7 +284,10 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $this->spawner = new VideoExecutionSpawner();
         $streams = new TranscodeStreamManager($this->createStub(SegmentAvailabilityInterface::class), $storage, $lazyEncoder, new NullLogger(), $this->spawner);
         $this->helpers = new TranscodeProcessPool($pool, new NullLogger(), new JsonEncoder(), new DeploymentProfile());
-        $this->workerForPolicy = fn(MediaExecutionPolicy $policy, ?AacImplementationProbe $probe = null): TranscodeSessionSubscriber => new TranscodeSessionSubscriber($policy, $jobs, $sessions, $storage, $this->helpers, $lazyEncoder, $videos, new NullLogger(), $ownership, $control, $streams, $probe ?? new StubAacImplementationProbe(), $this->timer, $admission);
+        $this->logs = new TestHandler();
+        $logger = new Logger('worker', [$this->logs]);
+        $this->sourceDigest = new SourceFileDigest();
+        $this->workerForPolicy = fn(MediaExecutionPolicy $policy, ?AacImplementationProbe $probe = null): TranscodeSessionSubscriber => new TranscodeSessionSubscriber($policy, $jobs, $sessions, $storage, $this->helpers, $lazyEncoder, $videos, $logger, $ownership, $control, $streams, $probe ?? new StubAacImplementationProbe(), $this->timer, $admission, sourceDigest: $this->sourceDigest);
         $this->worker = ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()));
     }
 
@@ -420,6 +432,113 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(TranscodeStatus::Completed, $this->job->getStatus());
         self::assertStringEndsWith('/generation-2', $this->job->getOutputDirectory());
         self::assertSame(0, $this->allocations);
+    }
+
+    public function testACopySourceChangedSinceItsAdmissionFailsBeforeAnyMediaCommand(): void
+    {
+        $worker = $this->copyWorker();
+        file_put_contents($this->root . '/source', ' and more', FILE_APPEND);
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'failed'], $this->observed);
+        self::assertSame('The admitted source changed before copy execution.', $this->observedErrors[1]);
+        self::assertSame([], $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+        self::assertSame(1, $this->releases);
+    }
+
+    public function testAStopDuringTheCopySourceVerificationReleasesWithoutFailureOrMediaCommand(): void
+    {
+        $worker = $this->copyWorker();
+        // The source is resolved right before its verification, whose first check sees the stop.
+        $verifying = false;
+        $this->sourceOverride = static function (VideoSourceMetadata $file) use (&$verifying): VideoSourceMetadata {
+            $verifying = true;
+
+            return $file;
+        };
+
+        $worker->run($this->current, static function () use (&$verifying): bool {
+            return $verifying;
+        });
+
+        self::assertTrue($verifying);
+        self::assertSame(['accepted'], $this->observed);
+        self::assertSame([], $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+        self::assertSame(1, $this->releases);
+    }
+
+    public function testAStopBetweenTheClaimRecordReadsEndsTheCopySourceVerificationAtItsNextCheck(): void
+    {
+        // One byte per read and a clock that passes the check interval on every reading: the check
+        // runs before each read. The first check reads the claim's record; the second one sees the stop.
+        $now = 0;
+        $this->sourceDigest = new SourceFileDigest(1, static function () use (&$now): int {
+            $now += SourceFileDigest::CHECK_NANOSECONDS;
+
+            return $now;
+        });
+        $worker = $this->copyWorker();
+        $verifying = false;
+        $this->sourceOverride = static function (VideoSourceMetadata $file) use (&$verifying): VideoSourceMetadata {
+            $verifying = true;
+
+            return $file;
+        };
+        $checks = 0;
+
+        $worker->run($this->current, static function () use (&$verifying, &$checks): bool {
+            return $verifying && ++$checks === 2;
+        });
+
+        self::assertSame(2, $checks);
+        self::assertSame(['accepted'], $this->observed);
+        self::assertSame([], $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+        self::assertSame(1, $this->releases);
+    }
+
+    public function testEachExecutionLogsHowLongItsStartupStepsTookOnceAndNotForItsLaterAttempts(): void
+    {
+        $worker = $this->copyWorker();
+        $this->spawner->running = true;
+        $phase = 0;
+        $this->spawner->onRunning = function () use (&$phase): void {
+            if ($phase++ === 0) {
+                $this->current = $this->claim(2, 2, 'paused');
+            } elseif (count($this->spawner->commands) === 2) {
+                $this->current = $this->claim(2, 3, 'cancelled');
+            }
+        };
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertCount(2, $this->spawner->commands);
+        $started = array_values(array_filter(
+            $this->logs->getRecords(),
+            static fn(LogRecord $record): bool => $record->message === 'Video execution started',
+        ));
+        self::assertCount(1, $started);
+        self::assertSame(Level::Info, $started[0]->level);
+        self::assertSame('copy', $started[0]->context['mode']);
+        foreach (['claimToAcceptedMs', 'verifyMs', 'probeMs', 'keyframeListingMs', 'prepareAndSpawnMs', 'claimToSpawnMs'] as $step) {
+            self::assertIsFloat($started[0]->context[$step], $step);
+        }
+    }
+
+    public function testAnEncodeLogsItsStartupStepsWithoutASourceVerificationOrKeyframeListing(): void
+    {
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        $started = array_values(array_filter(
+            $this->logs->getRecords(),
+            static fn(LogRecord $record): bool => $record->message === 'Video execution started',
+        ));
+        self::assertCount(1, $started);
+        self::assertSame(['encode', null, null], [$started[0]->context['mode'], $started[0]->context['verifyMs'], $started[0]->context['keyframeListingMs']]);
+        self::assertIsFloat($started[0]->context['claimToSpawnMs']);
     }
 
     public function testAKeyframeListingOverTheOutputBoundFailsThatCopySessionWithItsReason(): void
