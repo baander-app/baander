@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Swoole\Async;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionProtocol;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutputTail;
 use RuntimeException;
 
@@ -121,6 +122,11 @@ final class ProcessExecutor
      */
     private static function execWithProcOpen(string|array $command, int $timeoutSeconds, ?callable $continue, ?array $environment): array
     {
+        if (is_array($command) && $command !== [] && $command[0] !== NativeMediaCommand::CONFINEMENT_LAUNCHER
+            && NativeMediaCommand::opensDiscInput($command)
+        ) {
+            throw new RuntimeException('A disc input runs only under the disc runtime confinement.');
+        }
         $descriptors = [
             0 => ['pipe', 'r'],
             1 => ['pipe', 'w'],

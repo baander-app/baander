@@ -10,6 +10,13 @@ DVD and Blu-ray backups always play encoded, so they need a `transcode` deployme
 [Deployment capability and size](../configuration/deployment-profiles.md#deployment-capability-and-size) and
 [Audio Transcoding](audio-transcoding.md#audio-transcoding).
 
+Disc backups also need a worker kernel with Landlock ABI 3 or newer: Linux 6.2 or
+later with `landlock` among the active security modules listed in
+`/sys/kernel/security/lsm`. The disc metadata reader, the menu runtime and every FFmpeg run
+on a disc title confine themselves to the backup and refuse to run without it.
+Confinement keeps FFmpeg from following a backup member that someone replaced with a
+link to a file outside the backup.
+
 Before testing conversion, confirm that the media is in the catalog, its source path is readable, and the independent worker deployment is running with shared output storage. A healthy web endpoint alone does not establish encoder availability. [Storage and Data](../getting-started/storage-and-data.md#shared-media-paths) explains the mounts; [Background Work](../workers/background-work.md) explains the deployment and its recovery boundary.
 
 For a playback failure, first identify the selected delivery path. Original audio

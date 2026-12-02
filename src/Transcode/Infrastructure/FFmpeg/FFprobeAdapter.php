@@ -44,7 +44,9 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
      */
     public function probeDiscTitle(string $sourcePath, DiscTitle $title): VideoProbeResult
     {
-        $probe = FFprobeArguments::video(VideoSourceInput::disc($sourcePath, $title), $this->ffprobePath)
+        $source = VideoSourceInput::disc($sourcePath, $title);
+        $probe = FFprobeArguments::video($source, $this->ffprobePath)
+            |> (static fn(array $arguments): array => DiscInputConfinement::command($arguments, $source))
             |> (fn(array $arguments): array => $this->execute($sourcePath, $arguments))
             |> VideoProbeResult::fromProbeOutput(...);
         if ($probe->videoStreamIndex === null) {

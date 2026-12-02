@@ -113,6 +113,18 @@ final class ProcessExecutorTest extends TestCase
         ProcessExecutor::exec([PHP_BINARY, '-r', 'sleep(10);'], 1);
     }
 
+    public function testALocalDiscInputIsRefusedBeforeLaunchUnlessConfined(): void
+    {
+        $marker = sys_get_temp_dir() . '/baander-unconfined-disc-' . bin2hex(random_bytes(6));
+        try {
+            ProcessExecutor::exec([PHP_BINARY, '-r', 'touch($argv[1]);', $marker, '-f', 'dvdvideo', '-i', '/media/Heat/VIDEO_TS']);
+            self::fail('An unconfined disc input was launched.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('disc runtime confinement', $error->getMessage());
+        }
+        self::assertFileDoesNotExist($marker);
+    }
+
     public function testLocalEnvironmentReplacesInheritedVariables(): void
     {
         $result = ProcessExecutor::exec(

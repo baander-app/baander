@@ -314,3 +314,71 @@ decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_tes
 make -C packages/baander-disc-runtime OUTPUT="$scratch/baander-disc-probe" \
   BLURAY_FIXTURES=/absolute/scratch/new-disc-fixtures check
 ```
+
+# Confined media commands
+
+The worker runs every FFmpeg and ffprobe command on a disc title through the
+`confine` mode of `baander-disc-menu`. FFmpeg's DVD demuxer and Blu-ray protocol
+open the backup's members by name and follow symbolic links. The library scan
+refuses a backup whose members resolve outside it, but a member replaced by a link
+after that check would still open. The mode closes that window: the command runs in
+a Landlock domain that reads only beneath the backup and the system paths below.
+
+```sh
+baander-disc-menu confine --read /library/Film/VIDEO_TS --write /cache/job -- \
+  /usr/bin/ffmpeg -f dvdvideo -title 1 -i /library/Film/VIDEO_TS … /cache/job/manifest.mpd
+```
+
+Each `--read` names the input path FFmpeg opens: an ISO image, a `VIDEO_TS`
+folder, or the folder that holds a Blu-ray `BDMV`. libbluray also lists that
+folder and looks for its `AACS` entries, so the whole folder is readable. Each
+`--write` names a directory the command writes into. Paths are absolute, with at
+least one `--read` and at most eight of each option. The program is
+`/usr/bin/ffmpeg` or `/usr/bin/ffprobe`. Invalid arguments return status 2.
+
+The mode closes inherited descriptors above standard error. It opens each read path
+with `openat2` and `RESOLVE_NO_SYMLINKS`: the caller passes the canonical path the
+library resolved, so a path with a component that has since become a link is
+refused. One Landlock ruleset handles every filesystem right of ABI 3 and grants:
+
+| Path | Access |
+| --- | --- |
+| Each read path | Read files; list it when it is a folder |
+| Each write directory | Read, list, write, truncate, create and remove regular files |
+| `/usr` | Read, list and execute |
+| `/etc`, `/proc`, `/sys` | Read and list |
+| `/dev/null`, `/dev/zero`, `/dev/full`, `/dev/random`, `/dev/urandom`, `/dev/dri`, `/dev/nvidia*` | Read and write; list `/dev/dri` and `/dev/nvidia-caps` |
+
+The system paths cover what FFmpeg, its libraries and the VA-API driver opened in
+the worker image: the linker cache, time zone, name service and driver
+configuration in `/etc`, GPU topology in `/sys`, and the overcommit setting and
+mount table in `/proc`. The worker container recipe refuses media mounts beneath
+any of them. A
+process in a Landlock domain cannot ptrace-access a process outside it, so `/proc`
+exposes no other process's environment, memory or descriptors. The rest of `/dev`
+stays closed, `/dev/shm` included. Device ioctls stay unhandled, because VA-API
+needs them on the render node. Where the kernel offers them, the ruleset also
+refuses TCP binds and connections (ABI 4) and scopes signals and abstract Unix
+sockets to the domain (ABI 6). The mode then sets `PR_SET_NO_NEW_PRIVS`, enters the
+domain and executes the program in place. The native execution daemon's process
+group, CPU accounting and signals therefore reach FFmpeg itself.
+
+Landlock checks every open against the inode a name resolves to. A member linked
+outside the read path is refused with `EACCES`, as is a read path swapped for
+another folder after the mode pinned it, and an output outside the write
+directories. Without Landlock ABI 3 the mode exits with status 1 before the program
+runs, as the metadata reader and the menu runtime refuse to open a disc. Any other
+confinement failure also returns 1.
+[Command confinement](src/command_confinement.h) ·
+[Landlock](https://docs.kernel.org/userspace-api/landlock.html)
+
+The command checks run the mode in child processes, with a shell and `cat` in
+place of FFmpeg. They read inside a folder and an image. They refuse a linked
+member, a sibling of an image, a linked read path or ancestor, writes outside the
+write directory, new directories and links, files in `/dev/shm`, execution outside
+`/usr` and an inherited descriptor. A check swaps the folder for a link after
+confinement. Others test the TCP, abstract socket, signal and `/proc` boundaries,
+and a seccomp filter simulates a kernel without Landlock. Given the built binary
+and an installed FFmpeg, the checks also convert a raw frame under the real mode
+and refuse a linked input and an output outside the write directory.
+[Command checks](tests/command_confinement_test.c)

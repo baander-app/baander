@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Shared\Infrastructure\Worker;
+
+use App\Shared\Infrastructure\Worker\NativeExecutionException;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class NativeMediaCommandTest extends TestCase
+{
+    private const string LAUNCHER = NativeMediaCommand::CONFINEMENT_LAUNCHER;
+
+    public function testABareMediaCommandRunsTheFixedExecutable(): void
+    {
+        self::assertSame(['/usr/bin/ffmpeg', '-version'], NativeMediaCommand::admit(['ffmpeg', '-version']));
+        self::assertSame(
+            ['/usr/bin/ffprobe', '-i', '/media/bluray rips/Heat -f dvdvideo.mkv'],
+            NativeMediaCommand::admit(['/usr/bin/ffprobe', '-i', '/media/bluray rips/Heat -f dvdvideo.mkv']),
+        );
+        self::assertSame(
+            ['/usr/bin/ffprobe', '-i', '/media/Heat,bluray:remux.mkv'],
+            NativeMediaCommand::admit(['ffprobe', '-i', '/media/Heat,bluray:remux.mkv']),
+        );
+    }
+
+    public function testAConfinedMediaCommandRunsTheFixedExecutableInsideTheLauncher(): void
+    {
+        self::assertSame(
+            [self::LAUNCHER, 'confine', '--read', '/media/Heat/VIDEO_TS', '--write', '/cache/heat', '--',
+                '/usr/bin/ffmpeg', '-f', 'dvdvideo', '-title', '2', '-i', '/media/Heat/VIDEO_TS', '/cache/heat/manifest.mpd'],
+            NativeMediaCommand::admit([self::LAUNCHER, 'confine', '--read', '/media/Heat/VIDEO_TS', '--write', '/cache/heat', '--',
+                'ffmpeg', '-f', 'dvdvideo', '-title', '2', '-i', '/media/Heat/VIDEO_TS', '/cache/heat/manifest.mpd']),
+        );
+    }
+
+    /** @param non-empty-list<string> $argv */
+    #[DataProvider('refusedCommands')]
+    public function testOtherCommandsAreRefusedWithCertainty(array $argv): void
+    {
+        try {
+            NativeMediaCommand::admit($argv);
+            self::fail('The command was admitted.');
+        } catch (NativeExecutionException $error) {
+            self::assertFalse($error->uncertain);
+        }
+    }
+
+    /** @return iterable<string, array{non-empty-list<string>}> */
+    public static function refusedCommands(): iterable
+    {
+        $read = ['--read', '/media/Heat/VIDEO_TS'];
+        yield 'another executable' => [['/bin/sh', '-c', 'exit 0']];
+        yield 'an unconfined DVD title' => [['ffprobe', '-f', 'dvdvideo', '-title', '1', '-i', '/media/Heat/VIDEO_TS']];
+        yield 'an unconfined Blu-ray playlist' => [['ffmpeg', '-playlist', '800', '-i', 'bluray:/media/Heat', '-f', 'null', '-']];
+        yield 'a positional Blu-ray input' => [['ffprobe', 'bluray:/media/Heat']];
+        yield 'a nested Blu-ray URL' => [['ffprobe', '-i', 'subfile,,start,0,end,0,,:bluray:/media/Heat']];
+        yield 'a DVD menu runtime' => [[self::LAUNCHER, 'dvd', '/media', 'Heat/VIDEO_TS']];
+        yield 'a Blu-ray menu runtime' => [[self::LAUNCHER, 'bluray', '/media', 'Heat', '/scratch/menu']];
+        yield 'another confined program' => [[self::LAUNCHER, 'confine', ...$read, '--', '/bin/sh', '-c', 'exit 0']];
+        yield 'no confined program' => [[self::LAUNCHER, 'confine', ...$read, '--']];
+        yield 'no read path' => [[self::LAUNCHER, 'confine', '--write', '/cache/heat', '--', 'ffprobe', '-version']];
+        yield 'a relative read path' => [[self::LAUNCHER, 'confine', '--read', 'media/Heat', '--', 'ffprobe', '-version']];
+        yield 'a relative write path' => [[self::LAUNCHER, 'confine', ...$read, '--write', 'cache', '--', 'ffprobe', '-version']];
+        yield 'another option' => [[self::LAUNCHER, 'confine', ...$read, '--exec', '/usr/bin/sh', '--', 'ffprobe', '-version']];
+        yield 'no separator' => [[self::LAUNCHER, 'confine', ...$read, 'ffprobe', '-version']];
+        yield 'more read paths than the launcher takes' => [[self::LAUNCHER, 'confine', ...array_merge(...array_fill(0, 9, $read)), '--', 'ffprobe', '-version']];
+    }
+}

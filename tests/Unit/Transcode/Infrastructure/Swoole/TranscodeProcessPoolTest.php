@@ -10,6 +10,7 @@ use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
@@ -108,7 +109,7 @@ final class TranscodeProcessPoolTest extends TestCase
         self::assertSame([3600.0], $timeouts);
     }
 
-    public function testEveryHelperThatOpensADiscSourceOpensItsSelectedTitle(): void
+    public function testEveryHelperThatOpensADiscSourceOpensItsSelectedTitleUnderConfinement(): void
     {
         $submitted = [];
         $client = $this->createStub(NativeExecutionClientInterface::class);
@@ -146,6 +147,11 @@ final class TranscodeProcessPoolTest extends TestCase
         self::assertSame($blurayClause, array_slice($submitted[2], $input - 6, 8));
         $input = array_search('-i', $submitted[3], true);
         self::assertSame($blurayClause, array_slice($submitted[3], $input - 6, 8));
+        $launcher = [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine'];
+        self::assertSame([...$launcher, '--read', '/media/Heat/VIDEO_TS', '--', '/usr/bin/ffprobe'], array_slice($submitted[0], 0, 6));
+        self::assertSame([...$launcher, '--read', '/media/Heat/VIDEO_TS', '--', '/usr/bin/ffprobe'], array_slice($submitted[1], 0, 6));
+        self::assertSame([...$launcher, '--read', '/media/Heat', '--', '/usr/bin/ffmpeg'], array_slice($submitted[2], 0, 6));
+        self::assertSame([...$launcher, '--read', '/media/Heat', '--write', $output, '--', '/usr/bin/ffmpeg'], array_slice($submitted[3], 0, 8));
     }
 
     public function testAHelperStoppedAtTheOutputBoundReportsTheReasonAfterItsErrorTail(): void

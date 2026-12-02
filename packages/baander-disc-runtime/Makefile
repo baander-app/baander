@@ -8,7 +8,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs dvdread libbluray)
 MENU_CPPFLAGS = $(shell $(PKG_CONFIG) --cflags dvdnav libbluray zlib)
 MENU_LDLIBS = $(shell $(PKG_CONFIG) --libs dvdnav libbluray zlib) -pthread
 MENU_SOURCES = src/menu.cpp src/bluray_menu.cpp
-MENU_HEADERS = src/confinement.h src/overlay.h src/spu.h src/protocol.h src/menu_protocol.h src/bluray_menu.h \
+MENU_HEADERS = src/confinement.h src/command_confinement.h src/overlay.h src/spu.h src/protocol.h src/menu_protocol.h src/bluray_menu.h \
 	src/bluray_overlay.h src/bluray_confinement.h
 # Playlists at least this long, outside menu titles, hand off to title playback.
 BLURAY_TITLE_SECONDS ?= 60
@@ -44,6 +44,8 @@ check: all $(if $(BLURAY_FIXTURES),bluray-fixture-check)
 	"$(OUTPUT)-test"
 	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/confinement_test.c -o "$(OUTPUT)-confinement-test" $(LDFLAGS)
 	"$(OUTPUT)-confinement-test"
+	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/command_confinement_test.c -o "$(MENU_OUTPUT)-command-test" $(LDFLAGS)
+	"$(MENU_OUTPUT)-command-test" "$(MENU_OUTPUT)"
 	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/menu_test.cpp -o "$(MENU_OUTPUT)-test" $(LDFLAGS) $(MENU_LDLIBS)
 	"$(MENU_OUTPUT)-test"
 	$(CXX) $(MENU_CPPFLAGS) $(CXXFLAGS) -std=c++20 -Wall -Wextra -Werror tests/bluray_menu_test.cpp \

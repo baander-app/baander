@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionDaemon;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Shared\Infrastructure\Worker\NativeExecutionProtocol;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Shared\Infrastructure\Worker\OutputTail;
 use App\Tests\Support\NativeExecutionFixture;
@@ -143,6 +144,24 @@ final class NativeExecutionDaemonTest extends TestCase
             self::fail('An arbitrary executable was admitted.');
         } catch (NativeExecutionException $error) {
             self::assertFalse($error->uncertain);
+        }
+        self::assertTrue($this->client->handshake()['ready']);
+    }
+
+    public function testADiscInputRunsOnlyThroughTheConfinementLauncher(): void
+    {
+        foreach ([
+            ['ffprobe', '-format_whitelist', 'dvdvideo,mpeg', '-protocol_whitelist', 'file', '-f', 'dvdvideo', '-title', '1', '-i', '/media/Heat/VIDEO_TS'],
+            ['ffprobe', '-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '800', '-i', 'bluray:/media/Heat'],
+            [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'dvd', '/media', 'Heat/VIDEO_TS'],
+            [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', '/media/Heat', '--', '/bin/sh', '-c', 'exit 0'],
+        ] as $argv) {
+            try {
+                $this->client->submit($argv, 5);
+                self::fail('The daemon admitted ' . implode(' ', $argv));
+            } catch (NativeExecutionException $error) {
+                self::assertFalse($error->uncertain);
+            }
         }
         self::assertTrue($this->client->handshake()['ready']);
     }

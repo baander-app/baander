@@ -1,4 +1,5 @@
 #include "bluray_menu.h"
+#include "command_confinement.h"
 #include "confinement.h"
 #include "menu_protocol.h"
 #include "overlay.h"
@@ -673,6 +674,10 @@ private:
 int main(int argc, char **argv)
 {
     if (argc > 1 && std::strcmp(argv[1], "bluray") == 0) return baander::disc::runBlurayMenu(argc, argv);
+    if (argc > 1 && std::strcmp(argv[1], "confine") == 0) {
+        static const char *const programs[] = {"/usr/bin/ffmpeg", "/usr/bin/ffprobe"};
+        return command_run(argc, argv, programs, sizeof(programs) / sizeof(programs[0]));
+    }
     if (argc != 4 || std::strcmp(argv[1], "dvd") != 0 || argv[2][0] != '/') {
         std::fprintf(stderr, "Usage: %s dvd ABSOLUTE_LIBRARY_ROOT RELATIVE_BACKUP\n", argv[0]);
         return 2;

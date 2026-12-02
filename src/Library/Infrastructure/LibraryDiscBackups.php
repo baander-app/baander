@@ -77,7 +77,7 @@ final readonly class LibraryDiscBackups implements LibraryDiscBackupsInterface
         $inputPath = $backup->kind === DiscCandidateKind::BlurayFolder
             ? self::confined($root, dirname($backupPath))
             : $backupPath;
-        // FFmpeg opens the members later and unconfined: a member replaced after this check is not caught.
+        // FFmpeg opens the members later, confined to the input path: a member replaced by an escaping link after this check is refused then.
         if (DiscFolderMembers::firstEscape($backupPath, $backup->kind, self::confined($root, $root)) !== null) {
             throw new LibraryMediaFileRefusedException('A disc backup member lies outside the backup.');
         }

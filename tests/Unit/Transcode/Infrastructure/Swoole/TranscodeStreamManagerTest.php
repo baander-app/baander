@@ -9,6 +9,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Tests\Support\PublishedPresentationFixture;
 use App\Transcode\Application\Port\FFmpegPortInterface;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
@@ -113,9 +114,9 @@ final class TranscodeStreamManagerTest extends TestCase
         self::assertSame('attempt-1', $this->spawner->lastHandle);
     }
 
-    public function testADiscTitleEncodeOpensTheTitleForVideoAndAudio(): void
+    public function testADiscTitleEncodeOpensTheTitleForVideoAndAudioUnderConfinement(): void
     {
-        $this->manager->startStream(
+        $outputDir = $this->manager->startStream(
             $this->makeJob(),
             VideoSourceInput::disc('/videos/Heat/VIDEO_TS', new DiscTitle(DiscFormat::Dvd, 4)),
             QualityTier::p720(),
@@ -125,6 +126,18 @@ final class TranscodeStreamManagerTest extends TestCase
         $command = $this->spawner->lastCommand ?? [];
         self::assertSame(['4', '4'], self::optionValues($command, '-title'));
         self::assertSame(['/videos/Heat/VIDEO_TS', '/videos/Heat/VIDEO_TS'], self::optionValues($command, '-i'));
+        self::assertSame(
+            [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', '/videos/Heat/VIDEO_TS', '--write', $outputDir, '--'],
+            array_slice($command, 0, 7),
+        );
+        self::assertSame(rtrim($outputDir, '/') . '/manifest.mpd', array_last($command));
+    }
+
+    public function testALibraryFileEncodeRunsUnwrapped(): void
+    {
+        $this->manager->startStream($this->makeJob(), VideoSourceInput::file('/videos/source.mkv'), QualityTier::p720(), '');
+
+        self::assertNotContains(NativeMediaCommand::CONFINEMENT_LAUNCHER, $this->spawner->lastCommand ?? []);
     }
 
     public function testADiscTitleIsNeverStreamCopied(): void

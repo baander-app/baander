@@ -21,6 +21,7 @@ use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
+use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use Closure;
@@ -146,7 +147,7 @@ final class TranscodeStreamManager
             'bitmapBurnIn' => $subtitleBurnIn->bitmap ?? false,
         ]);
 
-        $spawned = $this->spawner->spawn($command);
+        $spawned = $this->spawner->spawn(DiscInputConfinement::command($command, $source, [$outputDir]));
 
         $this->streams[$jobKey] = [
             'identity' => new \stdClass(),

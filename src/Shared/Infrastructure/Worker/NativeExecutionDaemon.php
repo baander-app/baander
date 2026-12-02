@@ -301,12 +301,7 @@ final class NativeExecutionDaemon
                 throw new NativeExecutionException('Native argv must contain only strings without NUL bytes.', false);
             }
         }
-        $executable = match ($argv[0]) {
-            'ffmpeg', '/usr/bin/ffmpeg' => '/usr/bin/ffmpeg',
-            'ffprobe', '/usr/bin/ffprobe' => '/usr/bin/ffprobe',
-            default => throw new NativeExecutionException('Native executable is not allowed.', false),
-        };
-        $argv[0] = $executable;
+        $argv = NativeMediaCommand::admit($argv);
         $fingerprint = hash('sha256', json_encode([$argv, (float) $timeout], JSON_THROW_ON_ERROR));
         if ($existing !== null) {
             if ($existing->fingerprint !== $fingerprint) {
@@ -438,8 +433,9 @@ final class NativeExecutionDaemon
     /**
      * The command starts in its own session at a lower CPU priority and with the media work
      * out-of-memory score, so host memory pressure kills it before this daemon. Each launcher
-     * step replaces itself with the next one: setsid is not a group leader, so the command
-     * keeps the launched PID and leads its own process group.
+     * step replaces itself with the next one, as does the disc runtime's confine step that a
+     * disc command adds: setsid is not a group leader, so the command keeps the launched PID
+     * and leads its own process group.
      *
      * @return list<string>
      */

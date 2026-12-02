@@ -33,6 +33,7 @@ use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Tests\Support\PublishedPresentationFixture;
 use App\Tests\Support\StubAacImplementationProbe;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
@@ -197,7 +198,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         });
         $pool->method('release')->willReturn(true);
         $pool->method('submit')->willReturnCallback(function (array $arguments): NativeExecutionHandle {
-            if ($arguments[0] === '/usr/bin/ffprobe' || in_array('framecrc', $arguments, true)) {
+            if (self::confinedProgram($arguments) === '/usr/bin/ffprobe' || in_array('framecrc', $arguments, true)) {
                 $this->probeCommands[] = $arguments;
                 ($this->onDispatch)?->__invoke();
                 return new NativeExecutionHandle(str_repeat('a', 64), 1);
@@ -615,7 +616,10 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
         $clause = ['-format_whitelist', 'dvdvideo,mpeg', '-protocol_whitelist', 'file', '-f', 'dvdvideo', '-title', '2', '-i', $folder];
         self::assertSame($clause, array_slice($this->probeCommands[0], -10));
+        $confined = [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', $folder];
+        self::assertSame([...$confined, '--', '/usr/bin/ffprobe'], array_slice($this->probeCommands[0], 0, 6));
         $command = $this->spawner->commands[0];
+        self::assertSame([...$confined, '--write', dirname(array_last($command)), '--'], array_slice($command, 0, 7));
         self::assertSame([$folder, $folder], self::optionValues($command, '-i'));
         self::assertSame(['2', '2'], self::optionValues($command, '-title'));
         self::assertSame([], $this->subtitleCommands, 'A bitmap disc subtitle is never extracted and never holds readiness.');
@@ -753,6 +757,18 @@ final class TranscodeWorkerExecutionTest extends TestCase
     private static function optionValues(array $command, string $option): array
     {
         return array_map(static fn(int $index): string => $command[$index + 1], array_keys($command, $option, true));
+    }
+
+    /**
+     * The media program a command runs, past the disc runtime's confinement launcher.
+     *
+     * @param list<string> $command
+     */
+    private static function confinedProgram(array $command): string
+    {
+        return $command[0] === NativeMediaCommand::CONFINEMENT_LAUNCHER
+            ? $command[array_search('--', $command, true) + 1]
+            : $command[0];
     }
 
     public function testCompletionPublishesActualCodecAndGenerationAndReleasesAllocation(): void

@@ -8,6 +8,7 @@ use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
@@ -44,7 +45,10 @@ final class FFprobeAdapterDiscTitleTest extends TestCase
 
         $probe = new FFprobeAdapter(new JsonEncoder())->probeDiscTitle($folder, $title);
 
-        self::assertSame([FFprobeArguments::video(VideoSourceInput::disc($folder, $title))], $this->submitted);
+        self::assertSame(
+            [[NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', $folder, '--', ...FFprobeArguments::video(VideoSourceInput::disc($folder, $title))]],
+            $this->submitted,
+        );
         self::assertSame(
             ['-f', 'dvdvideo', '-title', '3', '-i', $folder],
             array_slice($this->submitted[0], -6),

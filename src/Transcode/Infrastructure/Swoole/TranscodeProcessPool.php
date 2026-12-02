@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Transcode\Domain\Model\TranscodeJob;
+use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
@@ -46,7 +47,7 @@ final class TranscodeProcessPool
     public function probeVideo(TranscodeJob $job, VideoSourceInput $source, int $generation): string
     {
         $key = sprintf('probe_video:%s:%d', $job->getId()->toString(), $generation);
-        $this->submit($key, FFprobeArguments::video($source, $this->ffprobePath), 60);
+        $this->submit($key, DiscInputConfinement::command(FFprobeArguments::video($source, $this->ffprobePath), $source), 60);
         return $key;
     }
 
@@ -66,7 +67,7 @@ final class TranscodeProcessPool
         float $end,
     ): string {
         $key = sprintf('video_packets:%s:%d', $job->getId()->toString(), $generation);
-        $this->submit($key, FFprobeArguments::videoPackets($source, $streamIndex, $start, $end, $this->ffprobePath), 2);
+        $this->submit($key, DiscInputConfinement::command(FFprobeArguments::videoPackets($source, $streamIndex, $start, $end, $this->ffprobePath), $source), 2);
 
         return $key;
     }
@@ -78,9 +79,9 @@ final class TranscodeProcessPool
         // decoded and only keyframes reach the output, about 58 bytes each: the listing fits the
         // native output bound up to some 18,000 keyframes; past that the copy session fails with
         // the bound as its reason.
-        $this->submit($key, [$this->ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts',
+        $this->submit($key, DiscInputConfinement::command([$this->ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts',
             ...FFmpegArguments::videoSourceClause($source),
-            '-map', '0:' . $streamIndex, '-c', 'copy', '-bsf:v', 'noise=drop=not(key)', '-f', 'framecrc', '-'], 3600);
+            '-map', '0:' . $streamIndex, '-c', 'copy', '-bsf:v', 'noise=drop=not(key)', '-f', 'framecrc', '-'], $source), 3600);
         return $key;
     }
 
@@ -94,7 +95,11 @@ final class TranscodeProcessPool
             throw new \RuntimeException('Unable to create subtitle output directory.');
         }
         $key = sprintf('extract_subtitles:%s:%d:s%d', $job->getId()->toString(), $generation, $streamIndex);
-        $argv = FFmpegArguments::subtitleExtraction($source, $streamIndex, $outputPath . '.part', $sourceTimestampOrigin, $this->ffmpegPath);
+        $argv = DiscInputConfinement::command(
+            FFmpegArguments::subtitleExtraction($source, $streamIndex, $outputPath . '.part', $sourceTimestampOrigin, $this->ffmpegPath),
+            $source,
+            [$directory],
+        );
         $this->submit($key, $argv, 120, $outputPath, $startTime);
         return $key;
     }
