@@ -1157,6 +1157,8 @@ services:
 
     App\Session\Application\Port\PlaybackViewingAuthorityInterface:
         alias: App\Session\Infrastructure\Doctrine\PlaybackViewingStore
+    App\Session\Application\Port\PlaybackClientPresenceInterface:
+        alias: App\Session\Infrastructure\Doctrine\PlaybackClientPresence
     App\Session\Application\Port\PlaybackCoordinationInterface:
         alias: App\Session\Application\Service\PlaybackCoordinator
 

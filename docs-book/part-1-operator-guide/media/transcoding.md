@@ -158,7 +158,9 @@ A session's sign of life is the last playback report, playback control or stream
 - **A start that finds no video slot free**, or under `remux` no copy slot, ends the slot holder with the oldest sign of life, whichever account holds it, once it has gone 70 minutes without one. A paused film that is still open signs within the hour and keeps its slot. Under `remux`, audio copies also run in the copy slots; they belong to no session, so a start waits for them to finish. When no session has been silent that long, the start waits for a slot and is refused with `503` as before.
 - **The sessions of the playback a start continues**, the same film and client, never give way to it.
 
-An ended session's client sees it as expired and may start again, which counts toward the limit like any other start. Sessions that nobody ends this way expire after 24 hours; see [app:transcode:job:cleanup](../commands/app-transcode-job-cleanup.md).
+An ended session's client sees it as expired and may start again, which counts toward the limit like any other start.
+
+A web player that leaves its stream ends the session itself: a closed tab, a reload and a move to another site send the cancellation as the page unloads. A tab that crashed, or that could not send it, is ended by the server once the browser tab has held no playback registration for a minute; a scheduled job checks every minute. A tab the browser suspends, such as on a sleeping laptop, is ended the same way, and its player starts a new session at the same position when it wakes. A client that holds no playback registration, such as one that only signed a stream URL, keeps its session until it has gone 24 hours without a sign of life. See [app:transcode:job:cleanup](../commands/app-transcode-job-cleanup.md).
 
 ## Configuration
 

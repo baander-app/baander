@@ -119,10 +119,23 @@ describe('personal viewing rows', () => {
       titleId: 'episode-one',
       videoId: 'edition-two',
       startSeconds: 720,
-    }, { preferLocalWhenStopped: true })
+    }, { preferLocalWhenStopped: true, abandon: expect.any(AbortSignal) })
     expect(await screen.findByRole('dialog', { name: 'Arrival' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Close player' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('gives up a resume that has not started once the page with its row is left', async () => {
+    const user = userEvent.setup()
+    mocks.play.mockReturnValue(new Promise<void>(() => {}))
+    const { unmount } = mount()
+    await user.click(await screen.findByRole('button', { name: 'Resume Voyage: Arrival' }))
+    const [, options] = mocks.play.mock.calls[0] as [unknown, { abandon: AbortSignal }]
+    expect(options.abandon.aborted).toBe(false)
+
+    unmount()
+
+    expect(options.abandon.aborted).toBe(true)
   })
 
   it('opens the movie player by keyboard and retains it when its row changes', async () => {

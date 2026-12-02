@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Application\Service;
 
+use App\Session\Application\Port\PlaybackClientPresenceInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -50,6 +51,12 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
     private array $errors = [];
     /** @var list<string> Sessions whose save fails */
     private array $failing = [];
+    /** @var list<string> Client identities whose playback destination has gone */
+    private array $goneClients = [];
+    /** @var list<array{string, string, int}> Each presence question: owner, client and absence */
+    private array $presenceQuestions = [];
+    /** After this many presence questions a gone client counts as present again. */
+    private ?int $clientReturnsAfter = null;
 
     protected function setUp(): void
     {
@@ -87,7 +94,16 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         $transaction = $this->createStub(TransactionPortInterface::class);
         $transaction->method('run')->willReturnCallback(static fn (callable $operation): mixed => $operation());
         $control = new TranscodeSessionControl($repository, $ownership, $jobs, $transaction);
-        $this->expiry = new StaleTranscodeSessionExpiry($sessions, $control, new MockClock(new DateTimeImmutable(self::NOW)), $logger);
+        $clients = $this->createStub(PlaybackClientPresenceInterface::class);
+        $clients->method('isGone')->willReturnCallback(function (Uuid $owner, string $client, int $absentSeconds): bool {
+            $this->presenceQuestions[] = [$owner->toString(), $client, $absentSeconds];
+            if ($this->clientReturnsAfter !== null && count($this->presenceQuestions) > $this->clientReturnsAfter) {
+                return false;
+            }
+
+            return in_array($client, $this->goneClients, true);
+        });
+        $this->expiry = new StaleTranscodeSessionExpiry($sessions, $control, new MockClock(new DateTimeImmutable(self::NOW)), $logger, $jobs, $clients);
     }
 
     public function testAbandonedSessionCancelsItsHeldExecutionAndReleasesItsJob(): void
@@ -141,6 +157,65 @@ final class StaleTranscodeSessionExpiryTest extends TestCase
         self::assertSame(['admission', 'session'], $this->locks);
         self::assertSame([], $this->controls);
         self::assertSame(1, $this->job->getReferenceCount());
+    }
+
+    public function testASessionWhoseTabHasGoneEndsAlthoughItReportedRecently(): void
+    {
+        // The tab closed or crashed a few minutes after it last signed its stream.
+        $session = $this->session(SessionState::Active, '-3 minutes');
+        $this->runtime = $this->runtimeFor($session, 'ready', live: true);
+        $this->goneClients[] = $this->job->getRequestId();
+
+        self::assertSame(1, $this->expiry->expire());
+
+        self::assertSame([['session' => $session->getId()->toString(), 'status' => 'cancelled', 'seek' => false]], $this->controls);
+        self::assertSame(SessionState::Cancelled, $session->getSessionState());
+        self::assertSame(0, $this->job->getReferenceCount());
+        self::assertSame(
+            [$session->getUserId()->toString(), $this->job->getRequestId(), StaleTranscodeSessionExpiry::ABSENT_CLIENT_SECONDS],
+            $this->presenceQuestions[0],
+        );
+    }
+
+    public function testASessionWhoseTabRegisteredAgainBeforeTheLockKeepsItsExecution(): void
+    {
+        $session = $this->session(SessionState::Active, '-3 minutes');
+        $this->runtime = $this->runtimeFor($session, 'ready', live: true);
+        $this->goneClients[] = $this->job->getRequestId();
+        // The page reloaded and registered again between the listing and the lock.
+        $this->clientReturnsAfter = 1;
+
+        self::assertSame(0, $this->expiry->expire());
+
+        self::assertCount(2, $this->presenceQuestions, 'The client is asked again under the lock.');
+        self::assertSame(['admission', 'session'], $this->locks);
+        self::assertSame([], $this->controls);
+        self::assertSame(SessionState::Active, $session->getSessionState());
+        self::assertSame(1, $this->job->getReferenceCount());
+    }
+
+    public function testASessionWhoseTabIsStillRegisteredOrNamesNoDestinationIsJudgedByTheIdleRuleAlone(): void
+    {
+        $session = $this->session(SessionState::Active, '-3 minutes');
+        $this->runtime = $this->runtimeFor($session, 'ready', live: true);
+
+        self::assertSame(0, $this->expiry->expire());
+
+        self::assertSame([], $this->controls);
+        self::assertSame(SessionState::Active, $session->getSessionState());
+        self::assertCount(1, $this->presenceQuestions);
+    }
+
+    public function testAFinishedPresentationOfATabThatHasGoneKeepsItsSession(): void
+    {
+        $session = $this->session(SessionState::Active, '-3 minutes');
+        $this->runtime = $this->runtimeFor($session, 'complete', live: false);
+        $this->goneClients[] = $this->job->getRequestId();
+
+        self::assertSame(0, $this->expiry->expire());
+
+        self::assertSame([], $this->controls);
+        self::assertSame(SessionState::Active, $session->getSessionState());
     }
 
     public function testFinishedPresentationKeepsItsSessionForResume(): void

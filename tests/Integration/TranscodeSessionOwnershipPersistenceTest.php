@@ -6,6 +6,11 @@ namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
 use App\QoL\Application\Port\AllowedQualityTiersPortInterface;
+use App\Session\Application\Port\PlaybackClientPresenceInterface;
+use App\Session\Domain\Model\Device\Device;
+use App\Session\Infrastructure\Doctrine\PlaybackClientPresence;
+use App\Session\Infrastructure\Doctrine\PlaybackStore;
+use App\Session\Infrastructure\Doctrine\Repository\DeviceDoctrineRepository;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
@@ -342,6 +347,67 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
         self::assertSame(1, $jobs->findByUuid($ids['fresh'][0])?->getReferenceCount());
         self::assertSame(SessionState::Active, $sessions->findByUuid($ids['paused'][1])?->getSessionState());
         self::assertSame(1, $jobs->findByUuid($ids['paused'][0])?->getReferenceCount());
+    }
+
+    public function testASessionWhoseTabHasBeenUnregisteredForAMinuteExpiresWhileARegisteredTabAndAClientWithoutADestinationKeepTheirs(): void
+    {
+        $owner = $this->createUser();
+        $video = $this->createVideo();
+        $jobs = new TranscodeJobRepository($this->manager);
+        $sessions = new TranscodeSessionRepository($this->manager);
+        $connection = $this->manager->getConnection();
+        $transaction = new class($connection) implements TransactionPortInterface {
+            public function __construct(private readonly Connection $connection) {}
+            public function run(callable $operation): mixed { return $this->connection->transactional(static fn (): mixed => $operation()); }
+        };
+        $runtime = new TranscodeRuntimeState($connection, $transaction);
+        $jobService = new TranscodeJobService($jobs, $this->createStub(TranscodeStoragePortInterface::class), new EventDispatcher(), $runtime, $transaction, new NullLogger());
+        $control = new TranscodeSessionControl($sessions, $runtime, $jobService, $transaction);
+        $expiry = new StaleTranscodeSessionExpiry(new TranscodeSessionService($sessions, $control), $control, new NativeClock(), new NullLogger(),
+            $jobService, new PlaybackClientPresence($this->manager));
+        // Two tabs of one browser register their playback endpoints; a third client registers none.
+        $device = Uuid::generate();
+        new DeviceDoctrineRepository($this->manager)->save(Device::create($owner, $device, 'Browser'));
+        $store = new PlaybackStore($this->manager);
+        $tabs = [];
+        foreach (['closed', 'open'] as $tab) {
+            $tabs[$tab] = Uuid::generate()->toString();
+            $connection->transactional(static function () use ($store, $owner, $device, $tabs, $tab): void {
+                $store->lockSession($owner->toString());
+                $store->register($owner->toString(), ['deviceId' => $device->toString(), 'endpointId' => $tabs[$tab]]);
+            });
+        }
+        $clients = ['closed' => $tabs['closed'], 'open' => $tabs['open'], 'signed-url' => 'native-client'];
+        $ids = [];
+        foreach ($clients as $name => $client) {
+            $job = TranscodeJob::create($video, QualityTier::p720(), '/fixture/' . $name, $owner, requestId: $client);
+            $job->attachSession();
+            $job->markInProgress();
+            $jobs->save($job);
+            $session = TranscodeSession::create($owner, $job->getId(), $video, AudioProfile::streamingStereo());
+            $session->markPreparing();
+            $session->markActive();
+            $sessions->save($session);
+            $connection->transactional(static fn () => $runtime->admit($job->getId(), $session->getId(), $client, new DesiredTranscodeState(AudioProfile::streamingStereo(), position: 0.0)));
+            $ids[$name] = $session->getId();
+        }
+        $lapse = static fn (string $ago) => $connection->executeStatement(
+            "UPDATE playback_destination_incarnations i SET expires_at = clock_timestamp() - CAST(:ago AS interval) FROM playback_destinations d WHERE d.id = i.destination_id AND d.endpoint_id = :tab",
+            ['ago' => $ago, 'tab' => $tabs['closed']],
+        );
+        $this->manager->clear();
+
+        // The tab stopped renewing its registration 30 seconds ago, as a hidden tab's throttled timers can.
+        $lapse('30 seconds');
+        self::assertSame(0, $expiry->expire());
+
+        $lapse('61 seconds');
+        self::assertSame(1, $expiry->expire());
+
+        $this->manager->clear();
+        self::assertSame(SessionState::Cancelled, $sessions->findByUuid($ids['closed'])?->getSessionState());
+        self::assertSame(SessionState::Active, $sessions->findByUuid($ids['open'])?->getSessionState());
+        self::assertSame(SessionState::Active, $sessions->findByUuid($ids['signed-url'])?->getSessionState());
     }
 
     public function testExpiryCancelsTheExecutionAWorkerHoldsAndCleanupWaitsForTheWorkerToLetGo(): void
@@ -945,7 +1011,15 @@ final class TranscodeSessionOwnershipPersistenceTest extends TestCase
     {
         $control = new TranscodeSessionControl($sessions, $runtime, $jobs, $transaction);
 
-        return new StaleTranscodeSessionExpiry(new TranscodeSessionService($sessions, $control), $control, new NativeClock(), $logger);
+        // These sessions' request identities name no playback destination.
+        $noDestinations = new class implements PlaybackClientPresenceInterface {
+            public function isGone(Uuid $ownerId, string $endpointId, int $absentSeconds): bool
+            {
+                return false;
+            }
+        };
+
+        return new StaleTranscodeSessionExpiry(new TranscodeSessionService($sessions, $control), $control, new NativeClock(), $logger, $jobs, $noDestinations);
     }
 
     /** @return array<string, mixed> */

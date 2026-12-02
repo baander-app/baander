@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Interface\Console;
 
+use App\Session\Application\Port\PlaybackClientPresenceInterface;
 use App\Auth\Application\Exception\UserNotFoundException;
 use App\Auth\Application\Port\UserIdentifierResolverInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -150,6 +151,8 @@ final class TranscodeAdminCommandsTest extends TestCase
                 ),
                 new MockClock(),
                 new NullLogger(),
+                $jobs,
+                $this->createStub(PlaybackClientPresenceInterface::class),
             ), new NullLogger())],
         ]))]));
 

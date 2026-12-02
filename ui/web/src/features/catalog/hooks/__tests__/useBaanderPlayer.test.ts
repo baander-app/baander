@@ -16,6 +16,18 @@ const subtitleRuntime = vi.hoisted(() => ({
   select: vi.fn(async () => {}),
   clock: vi.fn()
 }))
+const streamRelease = vi.hoisted(() => ({
+  tracked: [] as Array<string | null>,
+  sent: 0,
+  disposed: 0
+}))
+vi.mock('../../services/transcode-session-release', () => ({
+  TranscodeSessionRelease: class {
+    track(sessionId: string | null) { streamRelease.tracked.push(sessionId) }
+    send() { streamRelease.sent++ }
+    dispose() { streamRelease.disposed++ }
+  }
+}))
 vi.mock('../use-video-playback-information', () => ({
   useVideoPlaybackInformation: () => ({ data: subtitleInformation })
 }))
@@ -540,6 +552,34 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     )
     expect(video.isConnected).toBe(false)
+  })
+
+  it('keeps its transcode session ready to end and ends it when the page goes away', async () => {
+    streamRelease.tracked.length = 0
+    streamRelease.sent = 0
+    streamRelease.disposed = 0
+    // The playback session registers its pagehide listener before any player mounts, and its
+    // disconnect can tear the player down before a later listener runs.
+    const teardown = () => {
+      for (const hook of mounted.splice(0)) hook.unmount()
+    }
+    window.addEventListener('pagehide', teardown)
+    try {
+      const { video } = await mount()
+      await waitFor(() => expect(streamRelease.tracked).toContain('session-1'), { timeout: 3000 })
+
+      act(() => {
+        window.dispatchEvent(new Event('pagehide'))
+      })
+
+      expect(streamRelease.sent).toBe(1)
+      expect(video.isConnected).toBe(false)
+      expect(streamRelease.disposed).toBe(1)
+    } finally {
+      window.removeEventListener('pagehide', teardown)
+    }
+    window.dispatchEvent(new Event('pagehide'))
+    expect(streamRelease.sent).toBe(1)
   })
 
   it('keeps a released preparation mounted until its transcode session is retired', async () => {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Session\Infrastructure\Doctrine\PlaybackClientPresence;
 use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Transcode\Application\Command\CleanupOrphanedJobsCommand;
@@ -101,7 +102,7 @@ final class TranscodeCleanupOverlapTest extends TestCase
         $control = new TranscodeSessionControl($sessions, $runtime, $jobService, $transaction);
         $handler = new CleanupOrphanedJobsHandler(
             $jobService,
-            new StaleTranscodeSessionExpiry(new TranscodeSessionService($sessions, $control), $control, new NativeClock(), $logger),
+            new StaleTranscodeSessionExpiry(new TranscodeSessionService($sessions, $control), $control, new NativeClock(), $logger, $jobService, new PlaybackClientPresence($manager)),
             $logger,
         );
 

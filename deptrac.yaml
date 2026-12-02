@@ -52,7 +52,7 @@ deptrac:
         Favorites: ['Favorites Artist Merge Contract', 'Favorites Album Merge Contract', 'Favorites Domain', 'Favorites Application', 'Favorites Infrastructure', 'Favorites Resources', 'Favorites Interface']
         Radio: ['Radio Domain', 'Radio Application', 'Radio Infrastructure', 'Radio Resources', 'Radio Interface']
         Scheduler: ['Scheduler Schedulable Contract', 'Scheduler Domain', 'Scheduler Application', 'Scheduler Infrastructure', 'Scheduler Resources', 'Scheduler Interface']
-        Session: ['Session Viewing Authority Contract', 'Session Device Ownership Contract', 'Session Domain', 'Session Application', 'Session Infrastructure', 'Session Resources', 'Session Interface']
+        Session: ['Session Viewing Authority Contract', 'Session Device Ownership Contract', 'Session Playback Client Presence Contract', 'Session Domain', 'Session Application', 'Session Infrastructure', 'Session Resources', 'Session Interface']
         QoL: ['QoL Encoder Profile Contract', 'QoL Quality Ladder Contract', 'QoL Stream Admission Contract', 'QoL Allowed Tiers Contract', 'QoL Budget Guard Contract', 'QoL Domain', 'QoL Application', 'QoL Infrastructure', 'QoL Resources', 'QoL Interface']
         Command: ['Command Utility']
 
@@ -1250,6 +1250,11 @@ deptrac:
         - type: classLike
           value: '^App\\Session\\Application\\Port\\DeviceOwnershipInterface$'
 
+    - name: 'Session Playback Client Presence Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Session\\Application\\Port\\PlaybackClientPresenceInterface$'
+
     - name: 'Session Application'
       collectors:
         - type: bool
@@ -1258,7 +1263,7 @@ deptrac:
               value: '^App\\Session\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Session\\Application\\Port\\(PlaybackViewingAuthorityInterface|DeviceOwnershipInterface)$'
+              value: '^App\\Session\\Application\\Port\\(PlaybackViewingAuthorityInterface|DeviceOwnershipInterface|PlaybackClientPresenceInterface)$'
 
     - name: 'Session Infrastructure'
       collectors:
@@ -2177,6 +2182,7 @@ deptrac:
     'Transcode Application':
       - 'Catalog Disc Title Contract'
       - 'Catalog Video Contract'
+      - 'Session Playback Client Presence Contract'
       - 'Transcode Quality Contract'
       - Core
       - 'Transcode Timeline Preview Contract'
@@ -2441,6 +2447,9 @@ deptrac:
     'Session Device Ownership Contract':
       - Core
       - 'Shared Domain'
+    'Session Playback Client Presence Contract':
+      - Core
+      - 'Shared Domain'
     'Session Application':
       - 'Catalog Video Contract'
       - 'Session Viewing Authority Contract'
@@ -2459,6 +2468,7 @@ deptrac:
     'Session Infrastructure':
       - 'Session Device Ownership Contract'
       - 'Session Viewing Authority Contract'
+      - 'Session Playback Client Presence Contract'
       - Core
       - 'Session Domain'
       - 'Session Application'

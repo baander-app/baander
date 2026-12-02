@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { requestVideoPlayback } from '../services/video-playback'
 import { useVideoPresentationError } from '../hooks/use-video-presentation-error'
+import { usePlayAbandonment } from '../hooks/use-play-abandonment'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 
 type PlayIntent = Parameters<typeof requestVideoPlayback>[0]
@@ -15,19 +16,12 @@ export function useVideoDetailPlayback() {
   const [active, setActive] = useState<DetailPlaybackOptions | null>(null)
   const sequence = useRef(0)
   const pendingLoads = useRef(0)
-  // Leaving the title gives up each Play that has not started yet, so it never starts unseen.
-  const abandon = useRef(new Set<AbortController>())
+  const beginPlay = usePlayAbandonment()
   const { snapshot } = usePlaybackSession()
   const error = useVideoPresentationError(snapshot)
 
   useEffect(() => () => {
     ++sequence.current
-  }, [])
-  useEffect(() => {
-    const loads = abandon.current
-    return () => {
-      for (const load of loads) load.abort()
-    }
   }, [])
 
   function play(options: DetailPlaybackOptions) {
@@ -45,9 +39,8 @@ export function useVideoDetailPlayback() {
     }
 
     ++pendingLoads.current
-    const load = new AbortController()
-    abandon.current.add(load)
-    requestVideoPlayback({ titleKind, titleId, videoId, startSeconds }, { abandon: load.signal })
+    const pending = beginPlay()
+    requestVideoPlayback({ titleKind, titleId, videoId, startSeconds }, { abandon: pending.signal })
       .then(() => {
         if (current === sequence.current) setActive(opened)
       })
@@ -56,7 +49,7 @@ export function useVideoDetailPlayback() {
       })
       .finally(() => {
         --pendingLoads.current
-        abandon.current.delete(load)
+        pending.settle()
       })
   }
 

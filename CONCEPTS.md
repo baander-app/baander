@@ -761,12 +761,16 @@ What one FFmpeg or ffprobe input is: library audio, library video, a worker's ow
 
 ### Stale transcode session
 
-A transcode session that no playback report and no stream signing has touched for
-the longest lifetime of a signed stream URL, 24 hours, and whose presentation is not
-finished. No client can still be playing it. Stale session expiry, part of job
-cleanup, cancels the execution its worker still holds, ends the session and
-releases its job, so the job becomes orphaned and cleanup removes it with its
-output. A paused player renews its stream URL and is never stale.
+A transcode session whose presentation is not finished and whose client has left: the
+browser tab that requested it, the playback destination its job's request identity
+names, has held no available registration for a minute; or, for a client that
+registers no destination, no playback report and no stream signing has touched it for
+the longest lifetime of a signed stream URL, 24 hours. No client can still be playing
+it. Stale session expiry runs every minute and again at the start of each hourly job
+cleanup. It cancels the execution its worker still holds, ends the session and
+releases its job, so the job becomes orphaned and cleanup removes it with its output.
+A paused player renews its stream URL, and an open tab its registration, so neither
+is stale. A web player also ends its own session as its page unloads.
 
 ### Transcode execution generation
 

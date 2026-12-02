@@ -15,6 +15,7 @@ import { ContentText } from '@/shared/typography'
 import { textRole } from '@/shared/theme'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { requestVideoPlayback } from '../services/video-playback'
+import { usePlayAbandonment, type PendingPlay } from '../hooks/use-play-abandonment'
 import { VideoArtwork } from './VideoArtwork'
 import { VideoContextActions, VideoMoreActions } from './VideoActionMenu'
 import { MoviePlayerOverlay } from './MoviePlayerOverlay'
@@ -121,6 +122,7 @@ interface ViewingCardProps {
   item: ViewingItem
   resume: boolean
   onOpened: (item: ViewingItem) => void
+  beginPlay: () => PendingPlay
 }
 
 function MovieViewingActions({ item, children, play }: { item: ViewingItem; children: ReactElement; play: () => void }) {
@@ -140,7 +142,7 @@ function MovieViewingActions({ item, children, play }: { item: ViewingItem; chil
   )
 }
 
-function ViewingCard({ item, resume, onOpened }: ViewingCardProps) {
+function ViewingCard({ item, resume, onOpened, beginPlay }: ViewingCardProps) {
   const movieActions = useContext(MovieActionContext)
   const [opening, setOpening] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -150,17 +152,19 @@ function ViewingCard({ item, resume, onOpened }: ViewingCardProps) {
   const open = async () => {
     setOpening(true)
     setFailed(false)
+    const pending = beginPlay()
     try {
       await requestVideoPlayback({
         titleKind: item.titleKind,
         titleId: item.titleId,
         videoId: item.videoId,
         startSeconds: item.positionSeconds,
-      }, { preferLocalWhenStopped: true })
+      }, { preferLocalWhenStopped: true, abandon: pending.signal })
       onOpened(item)
     } catch {
       setFailed(true)
     } finally {
+      pending.settle()
       setOpening(false)
     }
   }
@@ -193,9 +197,10 @@ interface ViewingRowProps {
   kind: ViewingKind
   upNext?: boolean
   onOpened: (item: ViewingItem) => void
+  beginPlay: () => PendingPlay
 }
 
-function ViewingRow({ kind, upNext = false, onOpened }: ViewingRowProps) {
+function ViewingRow({ kind, upNext = false, onOpened, beginPlay }: ViewingRowProps) {
   const query = useViewingQuery(kind, upNext)
   const title = upNext ? 'Up Next' : 'Continue Watching'
   const items = query.data?.pages.flatMap(page => page.data.items) ?? []
@@ -219,7 +224,7 @@ function ViewingRow({ kind, upNext = false, onOpened }: ViewingRowProps) {
         <>
           <HorizontalScrollRow>
             {items.map(item => (
-              <ViewingCard key={item.titleId} item={item} resume={!upNext} onOpened={onOpened} />
+              <ViewingCard key={item.titleId} item={item} resume={!upNext} onOpened={onOpened} beginPlay={beginPlay} />
             ))}
           </HorizontalScrollRow>
           {query.isError && <Message role="alert">Unable to refresh {title}. Try again.</Message>}
@@ -240,6 +245,8 @@ function ViewingRow({ kind, upNext = false, onOpened }: ViewingRowProps) {
 
 export function ViewingRows({ kind }: { kind: ViewingKind }) {
   const [active, setActive] = useState<ActiveViewing | null>(null)
+  // A card can leave its row while its Play prepares; leaving the page gives the Play up.
+  const beginPlay = usePlayAbandonment()
   const queryClient = useQueryClient()
   const { snapshot, endpoint, connected } = usePlaybackSession()
   const ownsPresentation = Boolean(connected && endpoint && !snapshot?.transfer
@@ -265,8 +272,8 @@ export function ViewingRows({ kind }: { kind: ViewingKind }) {
   return (
     <>
       <Rows>
-        <ViewingRow kind={kind} onOpened={opened} />
-        {kind === 'episode' && <ViewingRow kind={kind} upNext onOpened={opened} />}
+        <ViewingRow kind={kind} onOpened={opened} beginPlay={beginPlay} />
+        {kind === 'episode' && <ViewingRow kind={kind} upNext onOpened={opened} beginPlay={beginPlay} />}
       </Rows>
       {active && ownsPresentation && (
         <MoviePlayerOverlay

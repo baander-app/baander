@@ -36,7 +36,7 @@ vi.mock('@/shared/crypto/dpop-proof', () => ({ createDpopProof: vi.fn() }))
 import { createDpopProof } from '@/shared/crypto/dpop-proof'
 import { synchronizeOwnership } from '@/shared/live/ownership'
 import { AXIOS_INSTANCE } from '../axios-instance'
-import { onAccessTokenChange, prepareKeepalivePost, sendKeepalivePost } from '../keepalive-request'
+import { onAccessTokenChange, prepareKeepalivePost, prepareKeepaliveRequest, sendKeepalivePost, sendKeepaliveRequest } from '../keepalive-request'
 
 const capability = { 'X-Baander-Playback-Endpoint': 'private-capability' }
 const lowercased = (headers: Record<string, unknown>) => Object.fromEntries(
@@ -112,6 +112,18 @@ describe('a request prepared ahead of an unload', () => {
     expect(fetched).toHaveBeenCalledExactlyOnceWith(prepared.url, {
       method: 'POST', keepalive: true, headers: prepared.headers, body: '{"incarnationId":"incarnation"}',
     })
+  })
+
+  it('signs a DELETE for its own URL and sends it with keepalive, without a body or a content type', async () => {
+    const fetched = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetched)
+    const prepared = (await prepareKeepaliveRequest('DELETE', '/api/transcode/sessions/session-1'))!
+
+    const url = new URL('/api/transcode/sessions/session-1', window.location.href).href
+    expect(createDpopProof).toHaveBeenCalledExactlyOnceWith(dpop.keyPair, 'DELETE', url, { accessToken: 'access-token', nonce: 'server-nonce' })
+    expect(lowercased({ ...prepared.headers })).not.toHaveProperty('content-type')
+    sendKeepaliveRequest(prepared)
+    expect(fetched).toHaveBeenCalledExactlyOnceWith(url, { method: 'DELETE', keepalive: true, headers: prepared.headers })
   })
 
   // The run fails on an unhandled rejection, so a dropped request that was left unhandled fails here.

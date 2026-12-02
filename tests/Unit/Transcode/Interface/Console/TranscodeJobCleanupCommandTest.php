@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Interface\Console;
 
+use App\Session\Application\Port\PlaybackClientPresenceInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Console\AdminCommandSupport;
@@ -136,9 +137,9 @@ final class TranscodeJobCleanupCommandTest extends TestCase
         $repository->method('findByUuid')->willReturnCallback(static fn (Uuid $id): ?TranscodeSession => $stale[$id->toString()] ?? null);
         $transaction = $this->createStub(TransactionPortInterface::class);
         $transaction->method('run')->willReturnCallback(static fn (callable $operation): mixed => $operation());
-        $control = new TranscodeSessionControl($repository, $this->createStub(TranscodeExecutionOwnershipPort::class),
-            $this->createStub(TranscodeJobPortInterface::class), $transaction);
+        $jobs = $this->createStub(TranscodeJobPortInterface::class);
+        $control = new TranscodeSessionControl($repository, $this->createStub(TranscodeExecutionOwnershipPort::class), $jobs, $transaction);
 
-        return new StaleTranscodeSessionExpiry($sessions, $control, new MockClock($now), new NullLogger());
+        return new StaleTranscodeSessionExpiry($sessions, $control, new MockClock($now), new NullLogger(), $jobs, $this->createStub(PlaybackClientPresenceInterface::class));
     }
 }

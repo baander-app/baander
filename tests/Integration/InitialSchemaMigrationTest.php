@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(81, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(82, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -198,6 +198,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261201200000',
             'DoctrineMigrations\\Version20261201210000',
             'DoctrineMigrations\\Version20261202150000',
+            'DoctrineMigrations\\Version20261202160000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(126, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -697,6 +698,8 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             ['01a2221e-ed3d-7870-a5e4-1944229e886f', '* * * * *', 'App\\Catalog\\Application\\Command\\RecoverVideoMatchQueueCommand', [], null, false],
             ['01a2221e-ed3d-7870-a5e4-1944229e8870', '* * * * *', 'App\\Catalog\\Application\\Command\\RecoverIntroAnalysisCommand', [], null, false],
             ['01a22224-553b-7708-87b8-d410a61bab19', '15 4 * * *', 'App\\Catalog\\Application\\Command\\RefreshVideoMatchesCommand', [], '04:15:00', false],
+            ['01a23741-0a30-7629-9501-05e981d56d95', '* * * * *', 'App\\Transcode\\Application\\Command\\ExpireStaleTranscodeSessionsCommand', [], null, false],
+            ['01a23741-0a32-7784-8a82-34c2f58e393f', '0 * * * *', 'App\\Transcode\\Application\\Command\\CleanupOrphanedJobsCommand', [], null, false],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -717,7 +720,11 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             $next = new \DateTimeImmutable($job['next_run_at']);
             self::assertGreaterThan($sample, $next);
             if ($time === null) {
-                $interval = $expression === '* * * * *' ? 1 : 10;
+                $interval = match ($expression) {
+                    '* * * * *' => 1,
+                    '0 * * * *' => 60,
+                    default => 10,
+                };
                 self::assertSame(0, (int) $next->format('i') % $interval);
                 self::assertSame('00.000000', $next->format('s.u'));
                 self::assertLessThanOrEqual($sample->modify('+' . $interval . ' minutes'), $next);

@@ -31,6 +31,7 @@ import {
   type NegotiatedDelivery
 } from '@/features/player/services/media-delivery'
 import { getPlaybackClientRequestId } from '@/features/session/services/playback-session-coordinator'
+import { TranscodeSessionRelease } from '../services/transcode-session-release'
 
 type QualityPreference = 'auto' | NonNullable<DeliveryRequest['qualityTier']>
 
@@ -2639,9 +2640,16 @@ export function useBaanderPlayer({
       }
     }
     executionRef.current = execution
+    // A page that goes away ends its stream: a closed tab, a reload or another site plays nothing.
+    // The release listens in the capture phase, so it runs before the playback session's own
+    // pagehide listener, whose disconnect can tear this player down before a later listener runs.
+    const release = new TranscodeSessionRelease()
+    const leave = () => release.send()
     window.addEventListener('pagehide', fence)
+    window.addEventListener('pagehide', leave, { capture: true })
     refresh(true).catch(() => fail())
     const timer = window.setInterval(() => {
+      release.track(presentationSessionId ?? snapshot?.sessionId ?? null)
       if (recoveryFenced.current || stopping) return
       viewingTick()
       if (retryPresentationRecovery && pendingPresentationMutations === 0) {
@@ -2681,6 +2689,8 @@ export function useBaanderPlayer({
       if (abort.signal.aborted) return
       window.clearInterval(timer)
       window.removeEventListener('pagehide', fence)
+      window.removeEventListener('pagehide', leave, { capture: true })
+      release.dispose()
       statusReconciliation = null
       cancelSeekReconciliation()
       canonicalSeekRecovery = null
