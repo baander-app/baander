@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import MockAdapter from 'axios-mock-adapter'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { render } from '../../../../../tests/test-utils'
@@ -169,12 +169,21 @@ interface MenuPageProps extends DiscMenuHandlers {
   open?: boolean
   onClose: () => void
   onPlayFeature?: () => void
+  titleSeconds?: number
   /** Receives the session's controls and view, as the page's player uses them. */
   onControls?: (controls: ReturnType<typeof useDiscMenuSession>['controls'], view: DiscMenuView) => void
 }
 
 /** The page side of a disc menu: the session lives while active, the overlay shows while open. */
-function MenuPage({ active = true, open = true, onClose, onPlayFeature, onControls, ...handlers }: MenuPageProps) {
+function MenuPage({
+  active = true,
+  open = true,
+  onClose,
+  onPlayFeature,
+  titleSeconds,
+  onControls,
+  ...handlers
+}: MenuPageProps) {
   const { view, controls } = useDiscMenuSession(active ? 'disc-video' : null, handlers)
   onControls?.(controls, view)
 
@@ -186,6 +195,7 @@ function MenuPage({ active = true, open = true, onClose, onPlayFeature, onContro
       controls={controls}
       onClose={onClose}
       onPlayFeature={onPlayFeature}
+      titleSeconds={titleSeconds}
     />
   )
 }
@@ -415,6 +425,60 @@ describe('DiscMenuOverlay session', () => {
     expect(onMenu).not.toHaveBeenCalled()
     expect(onTitle).toHaveBeenCalledTimes(2)
     expect(onTitle).toHaveBeenLastCalledWith({ ...TITLE, sequence: 2, startSeconds: 120 })
+  })
+
+  it('offers a return to the menu when it opens on a title the disc is still on', async () => {
+    serve(menuSession({ status: 'content', presentations: [], title: TITLE }))
+    const { onClose } = renderMenu({ titleSeconds: 3825.2 })
+    await flush()
+
+    const panel = screen.getByRole('region', { name: 'Disc title' })
+    expect(panel).toHaveTextContent('The disc is on a title, not its menu.')
+    expect(screen.queryByText('Preparing the disc menu…')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Return to menu' }))
+    await flush()
+
+    expect(sentInputs()).toEqual([{ kind: 'menu', menu: 'root', title: 2, seconds: 3825.2 }])
+    expect(screen.queryByRole('region', { name: 'Disc title' })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing the disc menu…')
+
+    server = menuSession({ revision: 2 })
+    await wait(2_000)
+
+    expect(shownSource(video())).toBe('/api/disc-menus/menu-1/presentations/1')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('offers the return again from where the title started when a menu call does not reach the disc', async () => {
+    serve(menuSession({ status: 'content', presentations: [], title: TITLE }))
+    api.onPost(INPUT_PATH).reply(503)
+    const { controls, onClose } = renderMenu()
+    await flush()
+
+    act(() => {
+      controls()?.returnToMenu(600)
+    })
+
+    expect(screen.getByText('Preparing the disc menu…')).toBeInTheDocument()
+
+    await flush()
+
+    expect(screen.getByText('That choice did not reach the disc menu. Try again.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Return to menu' }))
+    await flush()
+
+    expect(sentInputs()).toEqual([
+      { kind: 'menu', menu: 'root', title: 2, seconds: 600 },
+      { kind: 'menu', menu: 'root', title: 2, seconds: 912.5 }
+    ])
+
+    fireEvent.click(within(screen.getByRole('region', { name: 'Disc title' })).getByRole('button', { name: 'Close' }))
+    await flush()
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(deletes()).toBe(1)
   })
 
   it('opens a Blu-ray pop-up over the playing title and sends it menu input until it closes', async () => {

@@ -7,6 +7,8 @@ import {
   discMenuOpenErrorMessage,
   discMenuOverlayPath,
   discMenuPresentationPath,
+  discMenuRequestRetriable,
+  discMenuSessionGone,
   pushedDiscMenuSession,
   readDiscMenu,
   readDiscMenuMedia,
@@ -27,6 +29,11 @@ export const DISC_MENU_POLL_MS = 250
 export const DISC_MENU_PUSHED_POLL_MS = 5_000
 /** While a title plays, the session changes only after this player's own input. */
 export const DISC_MENU_CONTENT_POLL_MS = 2_000
+/**
+ * How long reads may keep failing, counted from the last one that succeeded, before the session
+ * counts as lost. The server ends a session a minute after its last read.
+ */
+export const DISC_MENU_LOST_AFTER_MS = 45_000
 /** The longest title position a menu call may name, one day. */
 const MAX_TITLE_SECONDS = 86_400
 
@@ -57,6 +64,8 @@ export interface DiscMenuView {
   /** The overlay revision whose button was just activated; its action image shows until the next overlay. */
   activated: number | null
   canSkip: boolean
+  /** A menu call from the playing title went out and the disc has not answered it yet. */
+  callingMenu: boolean
   failure: string | null
   notice: string | null
 }
@@ -67,6 +76,7 @@ export const INITIAL_DISC_MENU_VIEW: DiscMenuView = {
   highlight: null,
   activated: null,
   canSkip: false,
+  callingMenu: false,
   failure: null,
   notice: null
 }
@@ -177,7 +187,9 @@ function takes(input: DiscMenuInput, session: DiscMenuSession | null): boolean {
  * One server-side menu session of this player, from create to release. The session stays open
  * while a title it started plays, so the player can call the menu or a Blu-ray pop-up menu over
  * the title, or report the title's end. The server pushes each change on the shared WebSocket; HTTP reads keep the session alive
- * and take over at the fast interval while the push is down. One read is in flight at a time,
+ * and take over at the fast interval while the push is down. A failed read is tried again at
+ * the fast interval; the session counts as lost when the server answers that it is gone or when
+ * no read has succeeded for most of the server's silence limit. One read is in flight at a time,
  * and inputs go out one at a time in the order they were given, so the server sees key presses
  * in order. A session state replaces the applied one only when its revision is higher.
  */
@@ -193,6 +205,9 @@ export class DiscMenuController {
   private pollTimer: ReturnType<typeof setTimeout> | undefined
   private polling = false
   private pollAgain = false
+  /** When the last read, or the create, answered; reads in a row that fail are measured from it. */
+  private lastRead = 0
+  private readFailing = false
   private sending = false
   private pointer: { revision: number; button: number } | null = null
   private pictureLoad: MediaLoad | null = null
@@ -203,6 +218,8 @@ export class DiscMenuController {
   private released = false
   private handedOff = 0
   private endedTitle = 0
+  /** The end of `endedTitle` did not reach the server and goes out again after the next read. */
+  private endUnsent = false
 
   constructor(videoPublicId: string, options: DiscMenuControllerOptions) {
     this.videoPublicId = videoPublicId
@@ -226,6 +243,7 @@ export class DiscMenuController {
             return
           }
 
+          this.lastRead = Date.now()
           this.apply(session)
           this.watch()
           this.schedulePoll()
@@ -324,7 +342,8 @@ export class DiscMenuController {
 
   /**
    * Calls the disc's root menu from the playing title at the viewer's position, so an authored
-   * resume returns there. Answers whether the call went out.
+   * resume returns there. Answers whether the call went out; the view marks it outstanding until
+   * the disc answers or the call fails.
    */
   returnToMenu(seconds: number): boolean {
     const title = this.playingTitle()
@@ -335,6 +354,7 @@ export class DiscMenuController {
 
     const position = Math.min(MAX_TITLE_SECONDS, Math.max(0, Math.round(seconds * 1000) / 1000))
     this.enqueue({ kind: 'menu', menu: 'root', title: title.number, seconds: position })
+    this.publish({ callingMenu: true })
 
     return true
   }
@@ -355,7 +375,11 @@ export class DiscMenuController {
     return true
   }
 
-  /** Reports once per started title that its playback reached the end; the disc then runs what follows it. */
+  /**
+   * Reports once per started title that its playback reached the end; the disc then runs what
+   * follows it. A report that fails without a refusal goes out again after the next read that
+   * still shows the title playing.
+   */
   titleEnded(): void {
     const title = this.playingTitle()
 
@@ -364,6 +388,7 @@ export class DiscMenuController {
     }
 
     this.endedTitle = title.sequence
+    this.endUnsent = false
     this.enqueue({ kind: 'ended', title: title.number })
   }
 
@@ -384,7 +409,10 @@ export class DiscMenuController {
       return
     }
 
-    this.view = { ...this.view, session: next }
+    // The disc answers a menu call by leaving the title, or by starting it again where it refuses the call.
+    const callingMenu =
+      this.view.callingMenu && next.status === 'content' && next.title?.sequence === current?.title?.sequence
+    this.view = { ...this.view, session: next, callingMenu }
 
     if (next.status === 'failed') {
       this.fail(next.error ?? DISC_MENU_FAILED)
@@ -575,6 +603,10 @@ export class DiscMenuController {
   }
 
   private pollInterval(): number {
+    if (this.readFailing) {
+      return DISC_MENU_POLL_MS
+    }
+
     if (this.pushLive) {
       return DISC_MENU_PUSHED_POLL_MS
     }
@@ -607,7 +639,10 @@ export class DiscMenuController {
     readDiscMenu(session.id, this.requestId, this.reads.signal).then(
       next => {
         this.polling = false
+        this.readFailing = false
+        this.lastRead = Date.now()
         this.apply(next)
+        this.resendEnd()
 
         if (this.pollAgain) {
           this.pollAgain = false
@@ -616,14 +651,40 @@ export class DiscMenuController {
           this.schedulePoll()
         }
       },
-      () => {
+      error => {
         this.polling = false
+        this.pollAgain = false
 
-        if (!this.reads.signal.aborted) {
+        if (this.reads.signal.aborted) {
+          return
+        }
+
+        if (discMenuSessionGone(error)) {
+          // Nothing is left on the server to release.
+          this.released = true
+          this.fail(DISC_MENU_CLOSED)
+        } else if (Date.now() - this.lastRead >= DISC_MENU_LOST_AFTER_MS) {
           this.fail(DISC_MENU_LOST)
+        } else {
+          this.readFailing = true
+          this.schedulePoll()
         }
       }
     )
+  }
+
+  /** Sends a title's end again that did not reach the server while the disc still plays that title. */
+  private resendEnd(): void {
+    if (!this.endUnsent) {
+      return
+    }
+
+    const title = this.playingTitle()
+    this.endUnsent = false
+
+    if (title?.sequence === this.endedTitle) {
+      this.enqueue({ kind: 'ended', title: title.number })
+    }
   }
 
   private enqueue(input: DiscMenuInput): void {
@@ -665,6 +726,10 @@ export class DiscMenuController {
       next => {
         this.sending = false
 
+        if (input.kind === 'ended') {
+          this.endUnsent = false
+        }
+
         if (this.view.notice) {
           this.publish({ notice: null })
         }
@@ -678,15 +743,24 @@ export class DiscMenuController {
 
         this.drain()
       },
-      () => {
+      error => {
         this.sending = false
 
         if (this.reads.signal.aborted) {
           return
         }
 
-        this.publish({ notice: DISC_MENU_INPUT_FAILED })
-        this.poll()
+        if (input.kind === 'ended') {
+          // The viewer made no choice here, so nothing is shown; the next read resends it.
+          if (discMenuRequestRetriable(error)) {
+            this.endUnsent = true
+          }
+        } else {
+          const callingMenu = input.kind === 'menu' ? false : this.view.callingMenu
+          this.publish({ notice: DISC_MENU_INPUT_FAILED, callingMenu })
+          this.poll()
+        }
+
         this.drain()
       }
     )

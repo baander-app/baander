@@ -98,10 +98,15 @@ interface DiscMenuSessionState {
   visible: boolean
 }
 
+/** Shown in the player of a disc title whose menu session failed, in place of its disc controls. */
+const DISC_MENU_GONE = 'The disc menu stopped working. Close the player, then open the disc menu again.'
+
 function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string }) {
   const [selectedVersionId, setSelectedVersionId] = useState<string>()
   const [discMenu, setDiscMenu] = useState<DiscMenuSessionState | null>(null)
   const [discTitle, setDiscTitle] = useState<DiscMenuTitle | null>(null)
+  /** Where the viewer last left the disc's title for its menu. */
+  const [discTitleSeconds, setDiscTitleSeconds] = useState<number | null>(null)
   const playback = useVideoDetailPlayback()
   const poster = useImageBlob(data.posterUrl?.startsWith('/api/') ? data.posterUrl : null)
   const backdrop = useImageBlob(data.backdropUrl?.startsWith('/api/') ? data.backdropUrl : null)
@@ -148,6 +153,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       const playing = discMenu !== null && !discMenu.visible && playback.active?.videoId === title.videoPublicId
       setDiscMenu(current => current && { ...current, visible: false })
       setDiscTitle(title)
+      setDiscTitleSeconds(null)
       // A jump within the playing title, such as from a pop-up menu, moves the player there.
       if (playing) {
         requestPlayback({ action: 'seek', position: title.startSeconds }).catch(useVideoPresentation.getState().reportError)
@@ -160,7 +166,8 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       playback.close()
     },
   })
-  const playingDiscTitle = discMenu !== null && !discMenu.visible && disc.view.session?.status === 'content'
+  const discTitleShown = discMenu !== null && !discMenu.visible
+  const playingDiscTitle = discTitleShown && !disc.view.failure && disc.view.session?.status === 'content'
     ? discTitle
     : null
   const discSource = data.videos.find(item => item.publicId === discMenu?.videoPublicId)?.source
@@ -174,11 +181,13 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
   function endDiscMenu() {
     setDiscMenu(null)
     setDiscTitle(null)
+    setDiscTitleSeconds(null)
   }
 
   /** Takes the viewer from the playing disc title back to the disc's menu at the current position. */
   function returnToDiscMenu(position: number): boolean {
     if (!disc.controls.returnToMenu(position)) return false
+    setDiscTitleSeconds(position)
     setDiscMenu(current => current && { ...current, visible: true })
     return true
   }
@@ -268,6 +277,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         active={playback.active}
         onClose={closePlayer}
         onDiscMenu={playingDiscTitle ? returnToDiscMenu : undefined}
+        discNotice={discTitleShown && disc.view.failure ? DISC_MENU_GONE : undefined}
         discPopup={playingDiscTitle && discSource?.format === 'bluray' ? {
           image: popup?.blob ?? null,
           toggle: disc.controls.togglePopup,
@@ -281,6 +291,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
         controls={disc.controls}
         onClose={endDiscMenu}
         onPlayFeature={play}
+        titleSeconds={discTitleSeconds ?? undefined}
       />
     </>
   )

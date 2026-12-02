@@ -8,9 +8,11 @@ interface ActiveVideoOverlayProps {
   onDiscMenu?: (position: number) => boolean
   /** Offered while a Blu-ray title a disc menu started plays: its pop-up menu over the title. */
   discPopup?: DiscPopupControls
+  /** Shown while a disc title plays whose disc menu stopped working. */
+  discNotice?: string
 }
 
-export function ActiveVideoOverlay({ active, onClose, onDiscMenu, discPopup }: ActiveVideoOverlayProps) {
+export function ActiveVideoOverlay({ active, onClose, onDiscMenu, discPopup, discNotice }: ActiveVideoOverlayProps) {
   if (!active) return null
   return (
     <MoviePlayerOverlay
@@ -22,6 +24,7 @@ export function ActiveVideoOverlay({ active, onClose, onDiscMenu, discPopup }: A
       onClose={onClose}
       onDiscMenu={onDiscMenu}
       discPopup={discPopup}
+      discNotice={discNotice}
     />
   )
 }

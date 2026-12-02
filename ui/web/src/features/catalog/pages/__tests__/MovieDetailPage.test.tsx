@@ -22,6 +22,7 @@ const { request, playingVideo, firstSource, discMenu } = vi.hoisted(() => ({
   discMenu: {
     sources: [] as (string | null)[],
     status: 'menu' as 'menu' | 'content',
+    failure: null as string | null,
     handlers: null as { onTitle: (title: DiscMenuTitle) => void; onMenu: () => void } | null,
     togglePopup: vi.fn<(seconds: number) => boolean>(),
     returnToMenu: vi.fn<(seconds: number) => boolean>(),
@@ -46,7 +47,7 @@ vi.mock('@/features/catalog/hooks/use-disc-menu-session', () => ({
     if (discMenu.sources.at(-1) !== videoPublicId) discMenu.sources.push(videoPublicId)
     discMenu.handlers = handlers
     return {
-      view: { session: videoPublicId === null ? null : { status: discMenu.status } },
+      view: { session: videoPublicId === null ? null : { status: discMenu.status }, failure: discMenu.failure },
       controls: { returnToMenu: discMenu.returnToMenu, titleEnded: discMenu.titleEnded, togglePopup: discMenu.togglePopup, key: vi.fn() },
     }
   },
@@ -128,8 +129,8 @@ vi.mock('@/features/catalog/components/WorkPeople', () => ({
   WorkPeople: () => <section aria-label="Credits" />
 }))
 vi.mock('@/features/catalog/components/DiscMenuOverlay', () => ({
-  DiscMenuOverlay: ({ open, onClose }: { open: boolean; onClose: () => void }) => open ? (
-    <section aria-label="Disc menu fixture">
+  DiscMenuOverlay: ({ open, onClose, titleSeconds }: { open: boolean; onClose: () => void; titleSeconds?: number }) => open ? (
+    <section aria-label="Disc menu fixture" data-title-seconds={titleSeconds}>
       <span>Menu of {discMenu.sources.at(-1)}</span>
       <button type="button" onClick={() => {
         discMenu.status = 'content'
@@ -149,13 +150,14 @@ beforeEach(() => {
   firstSource.current = { kind: 'file', format: null, menu: false }
   discMenu.sources = []
   discMenu.status = 'menu'
+  discMenu.failure = null
   discMenu.handlers = null
   discMenu.returnToMenu.mockReset().mockReturnValue(true)
   discMenu.togglePopup.mockReset()
   discMenu.titleEnded.mockReset()
   playingVideo.publicId = 'last-video'
   playingVideo.titleId = 'movie'
-  useVideoPresentation.getState().publish({ videoId: 'last-video', error: null })
+  useVideoPresentation.getState().publish({ videoId: 'last-video', state: null, error: null })
 })
 
 function renderMovie() {
@@ -375,7 +377,7 @@ describe('movie player launcher', () => {
 
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Fixture movie' })).getByRole('button', { name: 'Disc menu' }))
 
-    expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Disc menu fixture' })).toHaveAttribute('data-title-seconds', '0')
     expect(discMenu.returnToMenu).toHaveBeenCalledExactlyOnceWith(0)
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fixture movie' })).not.toBeInTheDocument())
     expect(discMenu.sources).toEqual([null, 'first-video'])
@@ -414,7 +416,8 @@ describe('movie player launcher', () => {
   it('reports the end of a disc title and ends the disc session when its player closes', async () => {
     await chooseDiscScene()
 
-    act(() => useVideoPresentation.getState().publish({ videoId: 'scene-title', state: 'ended' }))
+    act(() => useVideoPresentation.getState().publish({ videoId: 'scene-title', state: 'playing' }))
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
 
     expect(discMenu.titleEnded).toHaveBeenCalledTimes(1)
 
@@ -422,6 +425,23 @@ describe('movie player launcher', () => {
 
     await waitFor(() => expect(discMenu.sources).toEqual([null, 'first-video', null]))
     expect(screen.queryByRole('region', { name: 'Disc menu fixture' })).not.toBeInTheDocument()
+  })
+
+  it('withdraws the disc controls of a playing Blu-ray title once its disc menu fails and says why', async () => {
+    await chooseDiscScene('bluray')
+    const player = screen.getByRole('dialog', { name: 'Fixture movie' })
+
+    expect(within(player).getByRole('button', { name: 'Disc menu' })).toBeInTheDocument()
+    expect(within(player).queryByText(/The disc menu stopped working/)).not.toBeInTheDocument()
+
+    discMenu.failure = 'The disc menu stopped responding. Close it and open it again.'
+    act(() => useVideoPresentation.getState().publish({ videoId: 'scene-title', state: 'playing' }))
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
+
+    expect(within(player).queryByRole('button', { name: 'Disc menu' })).not.toBeInTheDocument()
+    expect(within(player).queryByRole('button', { name: 'Pop-up menu' })).not.toBeInTheDocument()
+    expect(within(player).getByText('The disc menu stopped working. Close the player, then open the disc menu again.')).toHaveAttribute('role', 'status')
+    expect(discMenu.titleEnded).not.toHaveBeenCalled()
   })
 
   it('offers no disc menu in the player of an ordinary title', async () => {

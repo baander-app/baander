@@ -157,6 +157,24 @@ export function discMenuOpenErrorMessage(error: unknown): string {
   }
 }
 
+/** Whether the server answered that the session no longer exists for this player. */
+export function discMenuSessionGone(error: unknown): boolean {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+
+  return status === 404 || status === 410
+}
+
+/** Whether a request failed without an answer or with an answer that may differ on a later try. */
+export function discMenuRequestRetriable(error: unknown): boolean {
+  if (!isAxiosError(error) || error.response === undefined) {
+    return true
+  }
+
+  const { status } = error.response
+
+  return status === 408 || status === 429 || status >= 500
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

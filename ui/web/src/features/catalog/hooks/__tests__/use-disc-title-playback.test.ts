@@ -110,6 +110,82 @@ describe('useDiscTitlePlayback', () => {
     expect(onEnded).toHaveBeenCalledTimes(1)
   })
 
+  it('waits for a new title on the same video to start before reporting its end or choosing its tracks', () => {
+    const onEnded = vi.fn()
+    const { rerender } = renderHook(({ title }) => useDiscTitlePlayback(title, onEnded), {
+      initialProps: { title: TITLE }
+    })
+    act(() => useVideoPresentation.getState().publish({ subtitle: 's4' }))
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+
+    vi.mocked(commands.setAudio).mockClear()
+    vi.mocked(commands.setSubtitle).mockClear()
+    const next = { ...TITLE, sequence: 2, audioStream: 0, audioLanguage: 'en', subtitleStream: null, subtitleLanguage: null }
+    rerender({ title: next })
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(commands.setAudio).not.toHaveBeenCalled()
+    expect(commands.setSubtitle).not.toHaveBeenCalled()
+
+    act(() => useVideoPresentation.getState().publish({ state: 'preparing' }))
+
+    expect(commands.setAudio).toHaveBeenCalledExactlyOnceWith(1, 40)
+    expect(commands.setSubtitle).toHaveBeenCalledExactlyOnceWith('off')
+    expect(onEnded).toHaveBeenCalledTimes(1)
+
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
+
+    expect(onEnded).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports no end for a title whose video still shows the end of an earlier playback', () => {
+    const onEnded = vi.fn()
+    act(() => useVideoPresentation.getState().publish({ videoId: 'trailer-video', state: 'ended' }))
+    renderHook(() => useDiscTitlePlayback(TITLE, onEnded))
+
+    act(() => useVideoPresentation.getState().publish({ videoId: 'feature-video' }))
+
+    expect(onEnded).not.toHaveBeenCalled()
+    expect(commands.setAudio).not.toHaveBeenCalled()
+
+    act(() => useVideoPresentation.getState().publish({ state: 'playing' }))
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
+
+    expect(commands.setAudio).toHaveBeenCalledExactlyOnceWith(2, 40)
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats the first title of a new menu session as a new start on a video that still shows the end of the last one', () => {
+    const onEnded = vi.fn()
+    const { rerender } = renderHook(({ title }: { title: DiscMenuTitle | null }) => useDiscTitlePlayback(title, onEnded), {
+      initialProps: { title: TITLE as DiscMenuTitle | null }
+    })
+    act(() => useVideoPresentation.getState().publish({ audioStreamIndex: 2, subtitle: 's4' }))
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+
+    rerender({ title: null })
+    act(() => useVideoPresentation.getState().publish({ audioStreamIndex: 1, subtitle: 'off' }))
+    vi.mocked(commands.setAudio).mockClear()
+    vi.mocked(commands.setSubtitle).mockClear()
+    rerender({ title: { ...TITLE } })
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(commands.setAudio).not.toHaveBeenCalled()
+
+    act(() => useVideoPresentation.getState().publish({ state: 'preparing' }))
+
+    expect(commands.setAudio).toHaveBeenCalledExactlyOnceWith(2, 40)
+    expect(commands.setSubtitle).toHaveBeenCalledExactlyOnceWith('s4')
+
+    act(() => useVideoPresentation.getState().publish({ state: 'ended' }))
+
+    expect(onEnded).toHaveBeenCalledTimes(2)
+  })
+
   it('does nothing without a disc title', () => {
     const onEnded = vi.fn()
     renderHook(() => useDiscTitlePlayback(null, onEnded))

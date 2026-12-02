@@ -100,7 +100,7 @@ const Frame = styled.div<{ $ratio: number }>`
     pointer-events: none;
   }
 `
-const FailurePanel = styled.section`
+const Panel = styled.section`
   display: grid;
   gap: var(--space-md);
   max-width: min(32rem, calc(100vw - 2rem));
@@ -110,6 +110,11 @@ const FailurePanel = styled.section`
   p {
     ${textRole('body')}
     margin: 0;
+    color: var(--color-foreground);
+  }
+`
+const FailurePanel = styled(Panel)`
+  p {
     color: var(--color-destructive);
   }
 `
@@ -194,6 +199,11 @@ export interface DiscMenuOverlayProps {
   onClose: () => void
   /** Offered beside a menu failure; called after onClose. */
   onPlayFeature?: () => void
+  /**
+   * Where the viewer left the title the menu started, for a return to the menu while the disc is
+   * on that title; the title's start when not given.
+   */
+  titleSeconds?: number
 }
 
 export function DiscMenuOverlay({ open, ...props }: DiscMenuOverlayProps) {
@@ -316,7 +326,8 @@ function DiscMenuDialog({
   view,
   controls,
   onClose,
-  onPlayFeature
+  onPlayFeature,
+  titleSeconds
 }: Omit<DiscMenuOverlayProps, 'open'>) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -342,6 +353,8 @@ function DiscMenuDialog({
       ? highlight
       : null
   const accepting = session?.status === 'menu' && !failure
+  // The disc is still on a title it started: the title did not start here, or a menu call from it failed.
+  const leftOnTitle = session?.status === 'content' && !view.callingMenu
   const point = (size: CodedSize, act: (x: number, y: number) => void) => (event: MouseEvent<HTMLElement>) => {
     const coded = framePoint(event, size)
 
@@ -357,6 +370,9 @@ function DiscMenuDialog({
   const playFeature = () => {
     close()
     onPlayFeature?.()
+  }
+  const returnToMenu = () => {
+    controls.returnToMenu(titleSeconds ?? session?.title?.startSeconds ?? 0)
   }
   const unmute = () => {
     const element = videoRef.current
@@ -463,6 +479,16 @@ function DiscMenuDialog({
             >
               <DiscMenuHighlightImage blob={highlightImage(plane, view.activated)} />
             </Frame>
+          ) : leftOnTitle ? (
+            <Panel aria-label="Disc title">
+              <p>The disc is on a title, not its menu.</p>
+              <Row>
+                <Button onClick={returnToMenu}>Return to menu</Button>
+                <Button variant="ghost" onClick={close}>
+                  Close
+                </Button>
+              </Row>
+            </Panel>
           ) : (
             <span role="status">Preparing the disc menu…</span>
           )}

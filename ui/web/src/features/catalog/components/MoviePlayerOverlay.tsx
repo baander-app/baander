@@ -205,6 +205,8 @@ interface MoviePlayerOverlayProps {
   onDiscMenu?: (position: number) => boolean
   /** Offered while a Blu-ray title a disc menu started plays: its pop-up menu over the title. */
   discPopup?: DiscPopupControls
+  /** Shown while a title a disc menu started plays but that menu stopped working. */
+  discNotice?: string
 }
 
 export interface DiscPopupControls {
@@ -321,7 +323,8 @@ export function MoviePlayerOverlay({
   startSeconds = 0,
   onClose,
   onDiscMenu,
-  discPopup
+  discPopup,
+  discNotice
 }: MoviePlayerOverlayProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -839,6 +842,7 @@ export function MoviePlayerOverlay({
             </CinemaButton>
           </Row>
           {error ? <Notice role="alert">{error}</Notice> : null}
+          {discNotice ? <Notice role="status">{discNotice}</Notice> : null}
           {!volumeSupported ? (
             <Notice>Volume is controlled on the selected destination.</Notice>
           ) : null}
