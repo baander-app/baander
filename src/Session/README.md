@@ -179,6 +179,15 @@ command ledger.
    does not hold the session for the whole 120 seconds. A tab whose listener leaves
    the title page before playback starts refuses its own prepare, which fails the
    transfer.
+   The web client reads a transfer's state again, under the same request identity,
+   whenever the session revision changes. A read that the network dropped or that
+   timed out settles nothing: the client reads again after one second, and gives
+   the transfer up only when its reads have gone unanswered for 30 seconds. A read
+   cut off because the page disconnected still fails the transfer at once; a
+   transfer waiting to be read again is read once the page has registered again.
+   Failing the transfer on a dropped read would report a playback as failed while
+   the server still carries it out, and the page would then play it without its
+   player view.
    A failed transfer sends its target nothing further. The browser lets go of a
    player it only prepared once the session names the page neither as the runner
    nor in a transfer, so the preparation does not keep its stream alive. In the

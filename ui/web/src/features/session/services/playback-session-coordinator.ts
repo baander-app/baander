@@ -44,6 +44,8 @@ interface PendingTransfer {
   reject: (error: Error) => void
   reading: boolean
   lastRevision: number
+  /** When the first of the reads that have gone unanswered since the last answer was sent. */
+  unansweredSince: number | null
   /** Aborted when the listener gives the playback up before this tab started it. */
   abandon?: AbortSignal
 }
@@ -60,9 +62,18 @@ const REQUEST_TIMEOUT_MS = 15_000
 /** How long the server keeps a command deliverable. A page that cannot be registered for that long cannot be commanded. */
 const COMMAND_LIFETIME_MS = 20_000
 const REGISTRATION_RETRY_MS = 1_000
+/** How soon a transfer whose state read went unanswered is read again. */
+const TRANSFER_REREAD_MS = 1_000
+/** How long a transfer is read again while none of its reads is answered. */
+const TRANSFER_UNANSWERED_LIMIT_MS = 30_000
 const OVERRIDE_PATH = '/api/session/override'
 /** How long a refused request still says what the listener wants once the hold on the session is overridden. */
 const REFUSED_REQUEST_LIFETIME_MS = 120_000
+
+/** Whether the server answered the request that failed, as opposed to a request the network dropped or that timed out. */
+function answered(error: unknown): boolean {
+  return (error as { response?: unknown } | null)?.response != null
+}
 
 function isStaleControl(error: unknown): boolean {
   const response = (error as { response?: { status: number; data?: ApiError } } | null)?.response
@@ -126,6 +137,7 @@ export class PlaybackSessionCoordinator {
   private socketRegistered = false
   private registrationRetry: ReturnType<typeof setTimeout> | undefined
   private registrationDeadline: ReturnType<typeof setTimeout> | undefined
+  private transferReread: ReturnType<typeof setTimeout> | undefined
   private cleanup: (() => void)[] = []
   private interval: ReturnType<typeof setInterval> | undefined
   private recovery: Promise<void> = Promise.resolve()
@@ -1127,7 +1139,7 @@ export class PlaybackSessionCoordinator {
     try {
       const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, targetIncarnationId: incarnationId }
       await new Promise<void>((resolve, reject) => {
-        const transfer: PendingTransfer = { payload, attemptId: null, resolve, reject, reading: false, lastRevision: -1, abandon }
+        const transfer: PendingTransfer = { payload, attemptId: null, resolve, reject, reading: false, lastRevision: -1, unansweredSince: null, abandon }
         this.transfers.add(transfer)
         abandon?.addEventListener('abort', () => this.abandonPreparation(transfer), { once: true })
         this.refreshTransfers(true)
@@ -1183,10 +1195,13 @@ export class PlaybackSessionCoordinator {
       if (transfer.reading || (!force && transfer.lastRevision >= this.snapshot.revision)) continue
       transfer.reading = true
       transfer.lastRevision = this.snapshot.revision
+      const sentAt = Date.now()
       this.post('/api/session/transfer', transfer.payload).then(response => {
+        transfer.unansweredSince = null
         transfer.lastRevision = Math.max(transfer.lastRevision, response.revision)
         this.completeTransfer(transfer, response.transferResult)
       }).catch(error => {
+        if (this.readTransferAgain(transfer, sentAt, error)) return
         const refusal = this.refusal(error, 'The playback transfer result could not be confirmed.')
         transfer.reject(refusal)
         const status = (error as { response?: { status?: number } })?.response?.status
@@ -1197,6 +1212,25 @@ export class PlaybackSessionCoordinator {
         this.refreshTransfers()
       })
     }
+  }
+
+  /**
+   * A read the server never answered says nothing about the transfer it read, which the server
+   * may still carry out: failing it then would leave a target that starts playing with nobody
+   * waiting for it. The transfer stays pending and is read again shortly, until a read is answered
+   * or none sent in the last TRANSFER_UNANSWERED_LIMIT_MS has been. A read cut off because the page
+   * disconnected or changed account fails the transfer at once; one waiting to be read again when
+   * the page disconnects is read after the page has registered again.
+   */
+  private readTransferAgain(transfer: PendingTransfer, sentAt: number, error: unknown): boolean {
+    if (answered(error) || !this.current() || !this.ready) return false
+    transfer.unansweredSince ??= sentAt
+    if (Date.now() - transfer.unansweredSince >= TRANSFER_UNANSWERED_LIMIT_MS) return false
+    this.transferReread ??= setTimeout(() => {
+      this.transferReread = undefined
+      this.refreshTransfers(true)
+    }, TRANSFER_REREAD_MS)
+    return true
   }
 
   /**
@@ -1250,6 +1284,7 @@ export class PlaybackSessionCoordinator {
     this.pendingRequests.clear()
     for (const transfer of this.transfers) transfer.reject(new Error('Playback account or runtime changed.'))
     this.transfers.clear()
+    clearTimeout(this.transferReread)
     clearInterval(this.interval)
     this.cleanup.splice(0).forEach(stop => stop())
   }

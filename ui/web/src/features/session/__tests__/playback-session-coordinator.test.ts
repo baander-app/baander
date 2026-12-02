@@ -1357,6 +1357,120 @@ describe('browser playback coordination', () => {
     else expect(await pending).toBeInstanceOf(Error)
   })
 
+  describe('a transfer whose state read gets no answer', () => {
+    /** What Axios rejects with when the browser drops a request, as on a host network change. */
+    const networkFailure = () => Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+    const preparing = { attemptId: 'attempt', state: 'preparing' as const, sourceIncarnationId: 'source', targetIncarnationId: 'target', position: 12, desiredState: 'playing' as const }
+
+    /** A server whose transfer reads answer with `answer()` unless `drop()` says to fail them. */
+    function transferServer(drop: () => boolean) {
+      const h = harness(); cleanup.push(h.stop)
+      const state = snapshot({ endpoint, activeIncarnationId: 'source' })
+      h.receive(state)
+      const server = { h, state, phase: 'preparing', response: { ...state, revision: 2, transfer: preparing } as PlaybackSnapshotResource }
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, body) => {
+        if (path === '/api/session/transfer' && drop()) throw networkFailure()
+        return { data: { data: { ...server.response, transferResult: { requestId: (body as { requestId: string }).requestId,
+          attemptId: 'attempt', state: server.phase, rejectionReason: null } } } }
+      })
+      return server
+    }
+    const commit = (server: ReturnType<typeof transferServer>) => {
+      server.phase = 'committed'
+      server.response = { ...server.state, revision: 4, transfer: null, activeIncarnationId: 'target' }
+    }
+
+    it('keeps the transfer and settles it from the next answer', async () => {
+      let dropNext = false
+      const server = transferServer(() => { const drop = dropNext; dropNext = false; return drop })
+      const pending = server.h.runtime.transfer('target').then(() => null, error => error as Error)
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      // The read the next revision starts is dropped by the network.
+      dropNext = true
+      server.h.receive({ ...server.response, revision: 3, transfer: { ...preparing, state: 'starting' } })
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(2))
+      commit(server)
+      server.h.receive(server.response)
+      expect(await pending).toBeNull()
+    })
+
+    it('reads it again after a short wait when no later revision arrives', async () => {
+      vi.useFakeTimers()
+      let drops = 1
+      const server = transferServer(() => drops-- > 0)
+      const pending = server.h.runtime.transfer('target').then(() => null, error => error as Error)
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      commit(server)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(posts('/api/session/transfer')).toHaveLength(2)
+      expect(await pending).toBeNull()
+    })
+
+    it('reads it again after a read that timed out', async () => {
+      vi.useFakeTimers()
+      const server = transferServer(() => false)
+      const answer = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      let hangs = 1
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (...args) =>
+        args[0] === '/api/session/transfer' && hangs-- > 0 ? new Promise(() => {}) : answer(...args))
+      const pending = server.h.runtime.transfer('target').then(() => null, error => error as Error)
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      commit(server)
+      await vi.advanceTimersByTimeAsync(15_000)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(posts('/api/session/transfer')).toHaveLength(2)
+      expect(await pending).toBeNull()
+    })
+
+    it('gives the transfer up once its reads have gone unanswered for 30 seconds', async () => {
+      vi.useFakeTimers()
+      const server = transferServer(() => true)
+      const pending = server.h.runtime.transfer('target').then(() => null, error => error as Error)
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      await vi.advanceTimersByTimeAsync(29_000)
+      expect(posts('/api/session/transfer').length).toBeGreaterThan(1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect((await pending)?.message).toBe('Network Error')
+      const reads = posts('/api/session/transfer').length
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(posts('/api/session/transfer')).toHaveLength(reads)
+    })
+
+    it('reads a transfer waiting to be read again once the page has registered again after a close', async () => {
+      vi.useFakeTimers()
+      let drops = 1
+      const server = transferServer(() => drops-- > 0)
+      const pending = server.h.runtime.transfer('target').then(() => null, error => error as Error)
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      server.h.close()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(posts('/api/session/transfer')).toHaveLength(1)
+      // The target was the page's earlier incarnation, so the server failed the transfer meanwhile.
+      server.phase = 'failed'
+      server.response = { ...server.state, revision: 3, transfer: null }
+      server.h.open()
+      await vi.waitFor(() => expect(server.h.transport.send).toHaveBeenCalledTimes(2))
+      server.h.receive({ ...server.response, endpoint: successor })
+      expect((await pending)?.message).toBe('The playback transfer failed or was superseded.')
+      expect(posts('/api/session/transfer')).toHaveLength(2)
+    })
+
+    it('still fails at once when the read was aborted because the socket closed', async () => {
+      const server = transferServer(() => false)
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, _body, config) => {
+        if (path !== '/api/session/transfer') return { data: { data: server.response } }
+        const signal = config?.signal as AbortSignal
+        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }))
+      })
+      const pending = server.h.runtime.transfer('target').then(() => null, error => error as Error)
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      server.h.close()
+      expect((await pending)?.message).toBe('Playback connection or account changed.')
+      await new Promise(resolve => { setTimeout(resolve, 1_200) })
+      expect(posts('/api/session/transfer')).toHaveLength(1)
+    })
+  })
+
   it('bounds a control request and reconciles its exact identity after timeout', async () => {
     vi.useFakeTimers()
     const h = harness(); cleanup.push(h.stop)
