@@ -293,20 +293,60 @@ final class TranscodeSessionShareTest extends TestCase
         $this->share()->makeRoomForDiscMenu($this->user, $this->video, Uuid::generate());
     }
 
-    public function testThePlayersOpenMenuNeverGivesWayToATitleItStarts(): void
+    public function testThePlayersOpenMenuNeitherGivesWayToNorBlocksATitleItStarts(): void
     {
         $this->holdDiscMenu($this->user, '-1 hour', 'same-client');
         foreach (range(1, 5) as $ignored) {
             $this->hold($this->user, '-5 seconds');
         }
 
-        try {
-            $this->share()->makeRoom($this->user, Uuid::generate(), 'same-client');
-            self::fail('The title start ended its own menu.');
-        } catch (TranscodeSessionLimitException) {
+        self::assertSame([], $this->share()->assertRoomFor($this->user, Uuid::generate(), 'same-client', ['360p']), 'The menu is no tier the playback holds.');
+        $this->share()->makeRoom($this->user, Uuid::generate(), 'same-client');
+
+        self::assertSame([], $this->store->ended, 'The title starts one session past the share, beside its menu.');
+    }
+
+    public function testThePlayersOpenMenuStillCountsWhileSilentSessionsCanGiveWay(): void
+    {
+        $this->holdDiscMenu($this->user, '-5 seconds', 'same-client');
+        $oldest = $this->hold($this->user, '-20 minutes');
+        foreach (range(1, 4) as $ignored) {
+            $this->hold($this->user, '-10 minutes');
         }
-        self::assertSame([], $this->store->ended);
-        self::assertSame([], $this->share()->assertRoomFor($this->user, Uuid::generate(), 'same-client', []), 'The menu is no tier the playback holds.');
+
+        $this->share()->makeRoom($this->user, Uuid::generate(), 'same-client');
+
+        self::assertSame([$oldest->sessionId->toString()], $this->store->ended);
+    }
+
+    public function testAStartBlockedByOtherSessionsIsRefusedBesideItsMenu(): void
+    {
+        $this->holdDiscMenu($this->user, '-1 hour', 'same-client');
+        foreach (range(1, 6) as $ignored) {
+            $this->hold($this->user, '-5 seconds');
+        }
+
+        $this->expectException(TranscodeSessionLimitException::class);
+        $this->share()->assertRoomFor($this->user, Uuid::generate(), 'same-client', ['360p']);
+    }
+
+    /** @return iterable<string, array{int, int}> */
+    public static function menuTierRooms(): iterable
+    {
+        yield 'a share of one' => [1, 1];
+        yield 'a share of two' => [2, 1];
+        yield 'a share of three' => [3, 2];
+        yield 'the default share of six' => [6, 5];
+    }
+
+    #[DataProvider('menuTierRooms')]
+    public function testAnAutomaticStartLeavesRoomForThePlayersOpenMenu(int $limit, int $room): void
+    {
+        $this->holdDiscMenu($this->user, '-5 seconds', 'same-client');
+        $this->holdDiscMenu($this->user, '-5 seconds', 'other-player');
+
+        self::assertSame($room, $this->share(limit: $limit)->automaticTierRoom($this->user, 'same-client'));
+        self::assertSame($limit, $this->share(limit: $limit)->automaticTierRoom($this->user, 'third-player'), 'Another player\'s menu leaves the tiers alone.');
     }
 
     /** @return iterable<string, array{string, bool}> */

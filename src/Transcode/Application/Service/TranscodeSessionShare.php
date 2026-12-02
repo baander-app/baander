@@ -29,8 +29,10 @@ use Psr\Clock\ClockInterface;
  * ends the slot holder with the oldest sign of life, whoever holds it, once it has reported nothing
  * for seventy minutes; otherwise it waits for a slot. The sessions of the playback the start
  * continues, the same video and client session, never give way to it, nor does the player's open
- * disc menu. A disc menu the player opens replaces the player's open one, which gives way whatever
- * its silence.
+ * disc menu. That menu counts toward the share but never blocks a start of its player: an automatic
+ * start takes fewer tiers beside it, and a start that cannot also make room for the menu goes ahead
+ * one session past the share. A disc menu the player opens replaces the player's open one, which
+ * gives way whatever its silence.
  *
  * Lock order: the user's advisory lock first in the start's transaction, then the start's video row,
  * then the execution row and session row of every transcode session and the row of every disc menu
@@ -86,7 +88,7 @@ final readonly class TranscodeSessionShare
     {
         $client = $clientId->toString();
         $held = $this->store->heldBy($userId);
-        $replaced = array_filter($held, static fn (HeldTranscodeSession $session): bool => $session->isDiscMenu() && $session->requestId === $client)
+        $replaced = array_filter($held, static fn (HeldTranscodeSession $session): bool => $session->isMenuOf($client))
             |> array_values(...);
         $this->makeRoomAmong(array_diff_key(self::keyed($held), self::keyed($replaced)) |> array_values(...), $videoId, $client, $replaced);
     }
@@ -99,7 +101,8 @@ final readonly class TranscodeSessionShare
     {
         $now = $this->clock->now();
         $excess = $this->excess($held, 1);
-        $candidates = $this->ownCandidates($held, $videoId, $requestId, $excess, $now);
+        $allowance = self::menuAllowance($held, $requestId);
+        $candidates = $this->ownCandidates($held, $videoId, $requestId, $excess, $allowance, $now);
         $occupied = $this->store->occupiedVideoSlots();
         // Whichever candidates give way, a start that finds every video slot taken may need a slot holder.
         $slotCandidate = $occupied >= $this->videoSlots()
@@ -110,7 +113,7 @@ final readonly class TranscodeSessionShare
         // A candidate that ended since it was read has freed its room; one that reported since keeps its own.
         $needed = $excess - count($candidates) + count($stillHeld);
         $silent = self::silentSince($stillHeld, self::before($now, self::OWN_SILENCE_SECONDS));
-        if (count($silent) < $needed) {
+        if (count($silent) < $needed - $allowance) {
             throw TranscodeSessionLimitException::at($this->limit());
         }
         $own = [...array_values(array_intersect_key($locked, self::keyed($replaced))), ...array_slice($silent, 0, max(0, $needed))];
@@ -138,11 +141,20 @@ final readonly class TranscodeSessionShare
             $playback = array_filter(self::playback($held, $videoId, $requestId), static fn (HeldTranscodeSession $session): bool => !$session->isDiscMenu());
             $starting = array_diff($tiers, array_map(static fn (HeldTranscodeSession $session): ?string => $session->tier, $playback));
             if ($starting !== []) {
-                $this->ownCandidates($held, $videoId, $requestId, $this->excess($held, count($starting)), $this->clock->now());
+                $this->ownCandidates($held, $videoId, $requestId, $this->excess($held, count($starting)), self::menuAllowance($held, $requestId), $this->clock->now());
             }
 
             return self::ids($playback);
         });
+    }
+
+    /**
+     * How many tiers an automatic start of the playback takes at most: the user's share less the
+     * player's open disc menu, so a title started from the menu fits beside it, and at least one.
+     */
+    public function automaticTierRoom(Uuid $userId, string $requestId): int
+    {
+        return max(1, $this->limit() - self::menuAllowance($this->store->heldBy($userId), $requestId));
     }
 
     /**
@@ -169,21 +181,32 @@ final readonly class TranscodeSessionShare
     }
 
     /**
+     * How many sessions past the share a start of the player may go: the player's own open disc menu,
+     * which never blocks a title it starts.
+     *
+     * @param list<HeldTranscodeSession> $held
+     */
+    private static function menuAllowance(array $held, string $requestId): int
+    {
+        return array_filter($held, static fn (HeldTranscodeSession $session): bool => $session->isMenuOf($requestId)) |> count(...);
+    }
+
+    /**
      * The user's sessions outside the playback that may give way for the excess: those that have
      * reported nothing for two minutes, oldest sign of life first, or none when nothing is in excess.
      *
      * @param list<HeldTranscodeSession> $held
      * @return list<HeldTranscodeSession>
-     * @throws TranscodeSessionLimitException when fewer of them than the excess can give way
+     * @throws TranscodeSessionLimitException when fewer of them than the excess, less the allowance, can give way
      */
-    private function ownCandidates(array $held, Uuid $videoId, string $requestId, int $excess, DateTimeImmutable $now): array
+    private function ownCandidates(array $held, Uuid $videoId, string $requestId, int $excess, int $allowance, DateTimeImmutable $now): array
     {
         if ($excess <= 0) {
             return [];
         }
         $outside = array_filter($held, static fn (HeldTranscodeSession $session): bool => !$session->belongsTo($videoId, $requestId));
         $silent = self::silentSince($outside, self::before($now, self::OWN_SILENCE_SECONDS));
-        if (count($silent) < $excess) {
+        if (count($silent) < $excess - $allowance) {
             throw TranscodeSessionLimitException::at($this->limit());
         }
 

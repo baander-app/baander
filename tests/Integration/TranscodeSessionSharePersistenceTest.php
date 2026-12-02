@@ -302,6 +302,37 @@ final class TranscodeSessionSharePersistenceTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{int, list<string>}> */
+    public static function sharesBesideAMenu(): iterable
+    {
+        yield 'a share of one starts the lowest tier beside the menu' => [1, ['360p']];
+        yield 'a share of two' => [2, ['360p']];
+        yield 'a share of three' => [3, ['360p', '720p']];
+        yield 'the default share of six' => [6, ['360p', '720p', '1080p']];
+    }
+
+    /** @param list<string> $tiers */
+    #[DataProvider('sharesBesideAMenu')]
+    public function testATitleStartedFromAnOpenMenuStartsFewerTiersInsteadOfBeingRefused(int $sessionsPerUser, array $tiers): void
+    {
+        $connection = $this->isolate();
+        $member = Uuid::generate();
+        $stack = $this->stack($member, 8, sessionsPerUser: $sessionsPerUser);
+        $disc = $this->video(1080);
+        $player = Uuid::v7();
+        $menu = $this->discMenus($stack, $disc)->open($member, $player, $this->publicId($connection, $disc));
+        $title = $this->video(1080);
+
+        self::assertCount(count($tiers), $stack['playback']->start($title, $player->toString()));
+
+        $started = $connection->fetchFirstColumn(
+            'SELECT j.quality_tier_name FROM transcode_sessions s JOIN transcode_jobs j ON j.id = s.job_id WHERE s.user_id = ?',
+            [$member->toString()],
+        );
+        self::assertEqualsCanonicalizing($tiers, $started);
+        self::assertSame(['preparing', 0], $this->menu($connection, $menu->id), 'The menu stays open for the way back.');
+    }
+
     public function testDiscMenusOccupyAVideoSlotOnlyWhileTheirRuntimeNeedsOne(): void
     {
         $connection = $this->isolate();
@@ -927,7 +958,7 @@ PHP;
      * @param EncodePresentationPort|null $presentations selects each tier's presentation, the same one for every tier by default
      * @return array{connection: Connection, runtime: TranscodeRuntimeState, playback: AuthorizedPlayback, controller: TranscodeSessionController, copy: CopyPresentationService, share: TranscodeSessionShare, profile: DeploymentProfile}
      */
-    private function stack(Uuid $user, int $slots, ?\Closure $whileWaiting = null, bool $remux = false, ?EncodePresentationPort $presentations = null): array
+    private function stack(Uuid $user, int $slots, ?\Closure $whileWaiting = null, bool $remux = false, ?EncodePresentationPort $presentations = null, int $sessionsPerUser = 6): array
     {
         $connection = $this->manager->getConnection();
         $transaction = self::transaction($connection);
@@ -956,8 +987,8 @@ PHP;
             $presentations->method('select')->willReturn(new PresentationSelection('encode', 'source', 0, 1, 'mp4', 'configuration'));
         }
         $profile = $remux ? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: $slots) : new DeploymentProfile(videoEncoderSlots: $slots);
-        $share = self::share($connection, $runtime, $profile);
-        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $sleeper, $presentations, self::settings(), $share);
+        $share = self::share($connection, $runtime, $profile, $sessionsPerUser);
+        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $sleeper, $presentations, self::settings($sessionsPerUser), $share);
         $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([CreateTranscodeSessionCommand::class => [$handler]]))]);
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn(new SecurityUser($user->toString(), 'viewer@baander.app', '', ['ROLE_ADMIN']));
@@ -1152,24 +1183,28 @@ PHP;
         };
     }
 
-    /** The server settings at their defaults. */
-    private static function settings(): SystemSettingsPortInterface
+    /** The server settings at their defaults, with the given share of sessions per user. */
+    private static function settings(int $sessionsPerUser = 6): SystemSettingsPortInterface
     {
-        return new class implements SystemSettingsPortInterface {
+        return new readonly class ($sessionsPerUser) implements SystemSettingsPortInterface {
+            public function __construct(private int $sessionsPerUser)
+            {
+            }
+
             public function get(string $key): int|string
             {
                 return match ($key) {
                     TranscodeSettingDefinitions::AAC_IMPLEMENTATION => 'bac',
-                    TranscodeSettingDefinitions::SESSIONS_PER_USER => 6,
+                    TranscodeSettingDefinitions::SESSIONS_PER_USER => $this->sessionsPerUser,
                     default => throw new \LogicException($key),
                 };
             }
         };
     }
 
-    private static function share(Connection $connection, TranscodeRuntimeState $runtime, DeploymentProfile $profile): TranscodeSessionShare
+    private static function share(Connection $connection, TranscodeRuntimeState $runtime, DeploymentProfile $profile, int $sessionsPerUser = 6): TranscodeSessionShare
     {
-        return new TranscodeSessionShare(new TranscodeSessionShareStore($connection), $runtime, self::transaction($connection), self::settings(), $profile, new NativeClock());
+        return new TranscodeSessionShare(new TranscodeSessionShareStore($connection), $runtime, self::transaction($connection), self::settings($sessionsPerUser), $profile, new NativeClock());
     }
 
     private function sessionRequest(Connection $connection, Uuid $video): CreateTranscodeSessionRequest

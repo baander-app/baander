@@ -227,8 +227,8 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         if ($user === null || !method_exists($user, 'getId')) {
             throw new AccessDeniedException('Authentication required.');
         }
-        $tiers = $qualityTier === null ? $this->automaticTiers($videoId) : [$this->manualTier($videoId, $qualityTier)];
         $userId = Uuid::fromString($user->getId());
+        $tiers = $qualityTier === null ? $this->automaticTiers($videoId, $userId, $requestId) : [$this->manualTier($videoId, $qualityTier)];
         // Each tier is admitted in a transaction of its own, so the whole start must fit before the first.
         $held = $this->share->assertRoomFor($userId, $videoId, $requestId, array_map(static fn (QualityTier $tier): string => $tier->name, $tiers));
         $commands = array_map(static fn (QualityTier $tier): CreateTranscodeSessionCommand => new CreateTranscodeSessionCommand(
@@ -274,7 +274,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
     }
 
     /** @return list<QualityTier> */
-    private function automaticTiers(Uuid $videoId): array
+    private function automaticTiers(Uuid $videoId, Uuid $userId, string $requestId): array
     {
         $sourceHeight = $this->connection->fetchOne(
             'SELECT height FROM videos WHERE id = :videoId',
@@ -294,9 +294,9 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         if ($tiers === []) {
             $tiers = [QualityTier::p360()];
         }
-        // Each tier is a session of the user's share, so a share below the tier count admits fewer
-        // renditions rather than refusing every automatic start.
-        $tierLimit = min($this->deploymentProfile->videoEncoderSlots, $this->share->limit());
+        // Each tier is a session of the user's share, and so is the player's open disc menu, so a share
+        // below the tier count admits fewer renditions rather than refusing every automatic start.
+        $tierLimit = min($this->deploymentProfile->videoEncoderSlots, $this->share->automaticTierRoom($userId, $requestId));
 
         return array_slice($tiers, 0, max(1, $tierLimit));
     }

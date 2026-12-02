@@ -517,7 +517,8 @@ member's `transcode.sessions_per_user` share like a transcode session, with
 the member's last input or its first menu as its sign of life; a menu left
 without input for ten minutes fails with a message to open it again. The movie
 page keeps a `content` session, still read, for five minutes after the viewer
-closes the title's player, so Disc menu returns to the menu from there.
+closes the title's player, so Disc menu returns to the menu from there. A title started from the player's
+open menu starts fewer automatic quality tiers so the menu fits beside it.
 
 ### Disc entry point
 

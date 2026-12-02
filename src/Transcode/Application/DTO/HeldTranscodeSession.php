@@ -40,6 +40,12 @@ final readonly class HeldTranscodeSession
         return $this->jobId === null;
     }
 
+    /** Whether the session is the open disc menu of the given player. */
+    public function isMenuOf(string $requestId): bool
+    {
+        return $this->isDiscMenu() && $this->requestId === $requestId;
+    }
+
     /**
      * Whether the session belongs to the client playback a start continues: the same video and client
      * session. A player's disc menu belongs to every playback of that player, since the titles it
