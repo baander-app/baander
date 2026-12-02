@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Domain\ValueObject;
 
 use App\Transcode\Domain\ValueObject\QualityTier;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class QualityTierTest extends TestCase
@@ -70,6 +71,26 @@ class QualityTierTest extends TestCase
     {
         $this->assertTrue(QualityTier::p1080()->equals(QualityTier::p1080()));
         $this->assertFalse(QualityTier::p1080()->equals(QualityTier::p720()));
+    }
+
+    #[DataProvider('sources')]
+    public function testATierFitsASourceNoShorterThanItself(string $tier, int $width, int $height, bool $fits): void
+    {
+        self::assertSame($fits, QualityTier::fromString($tier)->fitsSource($width, $height));
+    }
+
+    /** @return iterable<string, array{string, int, int, bool}> */
+    public static function sources(): iterable
+    {
+        yield 'NTSC DVD frame at its own height' => ['480p', 720, 480, true];
+        yield 'NTSC DVD frame below a taller tier' => ['720p', 720, 480, false];
+        yield 'scope frame at a tier of its full width' => ['1080p', 1920, 800, false];
+        yield 'scope frame at a shorter tier' => ['720p', 1920, 800, true];
+        yield 'square frame at its own height' => ['1080p', 1080, 1080, true];
+        yield 'portrait frame narrower than the tier' => ['720p', 1080, 1920, false];
+        yield 'portrait frame as wide as the tier' => ['480p', 854, 1920, true];
+        yield 'zero width' => ['360p', 0, 480, false];
+        yield 'zero height' => ['360p', 640, 0, false];
     }
 
     public function testJsonSerialize(): void

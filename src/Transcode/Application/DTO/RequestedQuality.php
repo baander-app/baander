@@ -22,4 +22,9 @@ final readonly class RequestedQuality
 
         return new self($tier->name, $tier->width, $tier->height);
     }
+
+    public function fitsSource(int $width, int $height): bool
+    {
+        return QualityTier::fromString($this->id)->fitsSource($width, $height);
+    }
 }

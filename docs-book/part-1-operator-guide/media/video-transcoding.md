@@ -17,6 +17,8 @@ The `transcode` capability's encoded quality ladder defines six HEVC tiers. The 
 
 The table describes the HEVC ladder. Published manifests describe the actual worker-selected video and audio codecs for that generation.
 
+The quality menu offers, and a session accepts, every tier no taller than the source. A source taller than wide also loses the tiers wider than itself. Each tier's frame is 16:9, but the encoder keeps the source's display aspect, so a 4:3 DVD still plays at 4:3. On Auto, playback starts 360p, 720p and 1080p up to the source's height; a source of 480 to 719 lines starts 360p and 480p instead. The video encoder slots and the user's session share limit how many of these tiers start, keeping the lowest.
+
 ### Audio Profiles
 
 An encoded session is assigned an audio profile that controls codec, bitrate, channel layout, sample rate, loudness target, and dynamic range compression. Stream copy preserves the selected source audio instead of applying these transformations.

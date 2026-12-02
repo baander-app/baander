@@ -155,6 +155,30 @@ final class DeliveryCompatibilityTest extends TestCase
         }
     }
 
+    public function testManualQualityAdmitsADiscTitleAtTheHeightOfItsFrame(): void
+    {
+        $title = new DeliverySource('dvdvideo', 'mpeg2video', 0, 'ac3', 1, 6, 720, 480, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+        $service = $this->service(new DeploymentProfile());
+
+        $admitted = $service->decide($title, new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: '480p'));
+        self::assertSame(DeliveryKind::Encoded, $admitted->kind);
+        $refused = $service->decide($title, new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: '720p'));
+        self::assertSame(DeliveryKind::Incompatible, $refused->kind);
+        self::assertSame('requested_quality_unavailable', $refused->reason);
+    }
+
+    public function testManualQualityRefusesATierWiderThanAPortraitSource(): void
+    {
+        $portrait = new DeliverySource('mp4', 'h264', 0, 'aac', 1, 2, 1080, 1920, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p');
+        $service = $this->service(new DeploymentProfile());
+
+        self::assertSame(DeliveryKind::Encoded, $service->decide($portrait, new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: '480p'))->kind);
+        $refused = $service->decide($portrait, new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: '720p'));
+        self::assertSame(DeliveryKind::Incompatible, $refused->kind);
+        self::assertSame('requested_quality_unavailable', $refused->reason);
+    }
+
     public function testADiscTitleIsEncodedEvenWhenItsStreamsCouldBeDeliveredOrCopied(): void
     {
         $title = new DeliverySource('mp4', 'h264', 4, 'aac', 7, 2, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',

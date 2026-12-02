@@ -27,8 +27,7 @@ final readonly class DeliveryCompatibility
                 !$source->video
                 || $source->width === null
                 || $source->height === null
-                || $source->width < $tier->width
-                || $source->height < $tier->height
+                || !$tier->fitsSource($source->width, $source->height)
                 || ($destination->maxWidth !== null && $tier->width > $destination->maxWidth)
                 || ($destination->maxHeight !== null && $tier->height > $destination->maxHeight)
             ) {

@@ -124,6 +124,20 @@ final readonly class QualityTier implements JsonSerializable
     }
 
     /**
+     * The encoder scales a source to the tier's frame and keeps the source's display aspect in the
+     * sample aspect ratio, so the picture shows at the tier's height: a tier taller than the source
+     * would enlarge it. A source taller than wide also takes no tier wider than its coded width,
+     * whose frame would spend several coded columns on each column the picture shows.
+     */
+    public function fitsSource(int $width, int $height): bool
+    {
+        return $width > 0
+            && $height > 0
+            && $this->height <= $height
+            && ($width >= $height || $this->width <= $width);
+    }
+
+    /**
      * @return array{name: string, height: int, width: int, videoBitrate: int, maxBitrate: int, bufferSize: int, codec: string, rfc6381Codec: string}
      */
     public function jsonSerialize(): array

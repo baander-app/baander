@@ -283,8 +283,12 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         if ($sourceHeight === false) {
             throw new TranscodeStartupUnavailableException();
         }
+        // A source below 720 lines also starts at its own 480p tier, which the larger ladder skips.
+        $ladder = (int) $sourceHeight < QualityTier::p720()->height
+            ? [QualityTier::p360(), QualityTier::p480()]
+            : [QualityTier::p360(), QualityTier::p720(), QualityTier::p1080()];
         $tiers = array_filter(
-            [QualityTier::p360(), QualityTier::p720(), QualityTier::p1080()],
+            $ladder,
             static fn(QualityTier $tier): bool => $tier->height <= (int) $sourceHeight,
         ) |> array_values(...);
         if ($tiers === []) {
@@ -307,7 +311,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
             'SELECT width, height FROM videos WHERE id = :videoId',
             ['videoId' => $videoId->toString()],
         );
-        if ($source === false || (int) $source['width'] < $tier->width || (int) $source['height'] < $tier->height) {
+        if ($source === false || !$tier->fitsSource((int) $source['width'], (int) $source['height'])) {
             throw new TranscodeStartupUnavailableException();
         }
         return $tier;

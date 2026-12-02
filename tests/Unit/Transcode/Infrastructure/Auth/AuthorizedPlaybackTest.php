@@ -167,7 +167,12 @@ final class AuthorizedPlaybackTest extends TestCase
         ];
         yield 'source below minimum tier' => ['member', true, true, 180, [360]];
         yield 'source at minimum tier' => ['member', true, true, 360, [360]];
-        yield 'source between admitted tiers' => ['member', true, true, 480, [360]];
+        yield 'source just below 480 lines' => ['member', true, true, 479, [360]];
+        yield 'source at 480 lines adds its own tier' => ['member', true, true, 480, [360, 480]];
+        yield 'source just below 720 lines keeps 480p' => ['member', true, true, 719, [360, 480]];
+        yield 'one video slot keeps the baseline below 720 lines' => [
+            'member', true, true, 480, [360], null, 720, false, true, 1,
+        ];
         yield 'source at middle tier' => ['member', true, true, 720, [360, 720]];
         yield 'large source keeps existing tier set' => ['member', true, true, 2160, [360, 720, 1080]];
         yield 'unknown source height uses minimum tier' => ['member', true, true, null, [360]];
@@ -178,7 +183,8 @@ final class AuthorizedPlaybackTest extends TestCase
         yield 'manual source height unknown' => ['member', true, true, null, [], '360p', 1920, true];
         yield 'manual source width unknown' => ['member', true, true, 1080, [], '360p', null, true];
         yield 'manual source below requested height' => ['member', true, true, 719, [], '720p', 1920, true];
-        yield 'manual source below requested width' => ['member', true, true, 1080, [], '720p', 1279, true];
+        yield 'manual landscape source narrower than the tier' => ['member', true, true, 1080, [720], '720p', 1279];
+        yield 'manual NTSC DVD frame at its own height' => ['member', true, true, 480, [480], '480p', 720];
         yield 'manual portrait source does not fit target width' => ['member', true, true, 1920, [], '1080p', 1080, true];
         yield 'manual source below minimum tier' => ['member', true, true, 180, [], '360p', 320, true];
         yield 'manual zero source dimension' => ['member', true, true, 0, [], '360p', 640, true];

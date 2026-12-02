@@ -17,18 +17,14 @@ final readonly class VideoQualityChoices implements VideoQualityChoicesPortInter
 
     public function choices(?int $sourceWidth, ?int $sourceHeight): array
     {
-        if ($sourceWidth === null || $sourceHeight === null || $sourceWidth <= 0 || $sourceHeight <= 0) {
+        if ($sourceWidth === null || $sourceHeight === null) {
             return [];
         }
 
         $qualified = $this->qualityPolicy->qualifiedTierNames();
         $choices = [];
         foreach (QualityLadder::defaultTiers() as $tier) {
-            if (
-                $tier->width > $sourceWidth
-                || $tier->height > $sourceHeight
-                || !in_array($tier->name, $qualified, true)
-            ) {
+            if (!$tier->fitsSource($sourceWidth, $sourceHeight) || !in_array($tier->name, $qualified, true)) {
                 continue;
             }
             $choices[] = [
