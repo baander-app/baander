@@ -145,6 +145,14 @@ final class Production
             || is_file('docker/dev/juul.localdomain.key') || is_dir('.reli')) {
             throw new RuntimeException('Production image contains development artifacts or lacks runtime autoloader');
         }
+        if (!is_readable('/opt/baander/java/lib/server/libjvm.so')
+            || count(glob('/usr/share/java/libbluray-j2se-*.jar') ?: []) !== 1
+            || count(glob('/usr/share/java/libbluray-awt-j2se-*.jar') ?: []) !== 1) {
+            throw new RuntimeException('Worker image lacks the linked Java runtime or libbluray archives that BD-J menus need');
+        }
+        if (is_dir('/usr/lib/jvm')) {
+            throw new RuntimeException('Worker image holds a Debian Java runtime beside the linked one');
+        }
         PHP_CODE;
     private const string FILE_PROBE = <<<'PHP_CODE'
         Swoole\Runtime::enableCoroutine(SWOOLE_HOOK_ALL);

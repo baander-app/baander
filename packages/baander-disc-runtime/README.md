@@ -270,9 +270,11 @@ at most 256 MiB. Backups that still need AACS or BD+ decryption are refused.
 
 Confinement uses two Landlock layers and the shared syscall filter. The first
 layer grants reads within the backup and within the runtime files a BD-J title
-loads after confinement: the Java 21 runtime, its `/etc` configuration,
+loads after confinement: the Java 21 runtime at `/opt/baander/java`,
 libbluray's Java archives, the multiarch library directory, the dynamic linker
-cache and the fontconfig files and fonts. It grants read-write access within the
+cache and the fontconfig files and fonts. The worker image links that runtime
+from the modules libbluray's classes need, and it holds its own configuration.
+The first layer grants read-write access within the
 scratch. A backup without BD-J titles then stacks a second layer that grants
 reads within the backup only. Both layers request Landlock signal scoping where
 the kernel offers it. Before confinement, the runtime caps each file it writes at
@@ -296,7 +298,8 @@ drives it through the folder and image of each fixture. The HDMV and BD-J drives
 read the runtime's file-size limit from `/proc`. The HDMV drive also checks that
 navigation runs on one thread, because the narrowing layer covers only the thread
 that applies it; the BD-J drive checks that the JVM reports the heap cap. That
-check needs Python 3 and the Java 21 runtime. When FFmpeg is installed, it also
+check needs Python 3 and the Java runtime at `/opt/baander/java`, which only the
+worker image holds. When FFmpeg is installed, it also
 decodes the first HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
 [Fixture check](tests/bluray_fixture_check.py) ·
 [Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)

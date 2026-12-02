@@ -124,6 +124,32 @@ RUN set -xe && \
 COPY packages/baander-disc-runtime /usr/src/baander-disc-runtime
 RUN make -C /usr/src/baander-disc-runtime OUTPUT=/opt/baander/bin/baander-disc-probe check
 
+# Link the Java runtime that BD-J disc menus run on. libbluray starts the JVM
+# inside the menu runtime's process and patches java.base and java.desktop with
+# its own classes, which also reach java.rmi and java.xml. jlink adds the three
+# modules those four require and leaves out the rest of the JDK. The module
+# image carries no class-data archive: HotSpot disables class-data sharing when
+# java.base is patched. The launcher exists only for the gate and is deleted.
+FROM base AS builder-java-runtime
+RUN set -xe && \
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
+        libbluray-bdj openjdk-21-jdk-headless && \
+    rm -rf /var/lib/apt/lists/*
+COPY scripts/java-runtime-gate.sh /usr/local/bin/java-runtime-gate
+RUN set -xe && \
+    JDK="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)" && \
+    "$JDK/bin/jlink" --add-modules java.base,java.desktop,java.rmi,java.xml \
+        --strip-debug --no-man-pages --no-header-files --compress zip-9 \
+        --output /opt/baander/java && \
+    mkdir -p /opt/baander/java-archives /opt/baander/java-notices && \
+    cp /usr/share/java/libbluray-j2se-*.jar /usr/share/java/libbluray-awt-j2se-*.jar /opt/baander/java-archives/ && \
+    cp /usr/share/doc/libbluray-bdj/copyright /opt/baander/java-notices/libbluray-bdj && \
+    cp /usr/share/doc/openjdk-21-jre-headless/copyright /opt/baander/java-notices/openjdk-21 && \
+    chmod +x /usr/local/bin/java-runtime-gate && \
+    java-runtime-gate link /opt/baander/java /opt/baander/java-archives "$JDK" && \
+    rm -rf /opt/baander/java/bin
+
 # -----------------------------------------------------------------------------
 # Stage 2a: builder-php
 # PHP core extensions, liburing, PECL extensions, and Composer.
@@ -678,15 +704,25 @@ CMD ["/usr/local/bin/start-web.sh"]
 # The trusted deployment controller supplies immutable identity, explicit budgets
 # and restart=no. No wrapper or init process may sit above the worker supervisor.
 FROM production AS worker
-# BD-J disc menus run inside the menu runtime's process with libbluray's Java
-# classes and the Java 21 runtime they were qualified with. libbluray loads the
-# JRE's X11 AWT library without opening a display, which the headless JRE lacks.
+# BD-J disc menus run inside the menu runtime's process on the linked Java
+# runtime, with libbluray's Java archives copied from the stage that linked it:
+# the libbluray-bdj package depends on a Debian JRE. libbluray starts the JVM
+# with java.awt.headless=false, so the runtime's X11 AWT library loads without a
+# display and needs libXi and libXtst; the runtime's sound and splash-screen
+# libraries need libasound and libgif.
 USER root
 RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
-        libbluray-bdj openjdk-21-jre && \
+        libasound2t64 libgif7 libxi6 libxtst6 && \
     rm -rf /var/lib/apt/lists/*
+COPY --from=builder-java-runtime /opt/baander/java /opt/baander/java
+COPY --from=builder-java-runtime /opt/baander/java-archives/ /usr/share/java/
+COPY --from=builder-java-runtime /opt/baander/java-notices/libbluray-bdj /usr/share/doc/libbluray-bdj/copyright
+COPY --from=builder-java-runtime /opt/baander/java-notices/openjdk-21 /opt/baander/java/legal/debian-copyright
+COPY scripts/java-runtime-gate.sh /usr/local/bin/java-runtime-gate
+RUN chmod +x /usr/local/bin/java-runtime-gate && \
+    java-runtime-gate image /opt/baander/java /usr/share/java
 USER www-data
 HEALTHCHECK NONE
 STOPSIGNAL SIGTERM

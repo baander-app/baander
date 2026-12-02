@@ -71,16 +71,12 @@ constexpr std::uint64_t TitleTicks = 90000ULL * BAANDER_BLURAY_TITLE_SECONDS;
 
 #if defined(__x86_64__)
 #define BAANDER_MULTIARCH "x86_64-linux-gnu"
-#define BAANDER_DEBIAN_ARCH "amd64"
 #elif defined(__aarch64__)
 #define BAANDER_MULTIARCH "aarch64-linux-gnu"
-#define BAANDER_DEBIAN_ARCH "arm64"
 #endif
+/* The worker image's linked Java runtime, which holds its own configuration. */
 #ifndef BAANDER_BLURAY_JAVA_HOME
-#define BAANDER_BLURAY_JAVA_HOME "/usr/lib/jvm/java-21-openjdk-" BAANDER_DEBIAN_ARCH
-#endif
-#ifndef BAANDER_BLURAY_JAVA_CONFIG
-#define BAANDER_BLURAY_JAVA_CONFIG "/etc/java-21-openjdk"
+#define BAANDER_BLURAY_JAVA_HOME "/opt/baander/java"
 #endif
 
 using Clock = std::chrono::steady_clock;
@@ -125,13 +121,13 @@ Geometry geometry(const BLURAY_CLIP_INFO &clip)
     }
 }
 
-/* The read-only runtime files a BD-J title loads after confinement: the JRE, its
- * configuration, libbluray's Java classes, shared libraries the JRE opens lazily
+/* The read-only runtime files a BD-J title loads after confinement: the Java
+ * runtime, libbluray's Java classes, shared libraries the runtime opens lazily
  * and the fonts BD-J text falls back to. */
 std::vector<std::string> javaRuntimeReads()
 {
     std::vector<std::string> reads = {
-        BAANDER_BLURAY_JAVA_HOME, BAANDER_BLURAY_JAVA_CONFIG, "/usr/lib/" BAANDER_MULTIARCH, "/etc/ld.so.cache",
+        BAANDER_BLURAY_JAVA_HOME, "/usr/lib/" BAANDER_MULTIARCH, "/etc/ld.so.cache",
         "/etc/fonts", "/usr/share/fontconfig", "/usr/share/fonts", "/var/cache/fontconfig",
     };
     if (DIR *directory = opendir("/usr/share/java")) {

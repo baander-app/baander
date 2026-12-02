@@ -52,6 +52,27 @@ final class ApplicationBuildContractTest extends TestCase
         self::assertSame('dev', $stages['dev-runtime']['parent']);
     }
 
+    public function testDeployedImagesTakeJavaFromTheLinkStageAndInstallNoDebianRuntime(): void
+    {
+        $stages = self::stages(dirname(__DIR__, 3) . '/Dockerfile');
+        foreach (['worker', 'dev-operator'] as $target) {
+            for ($stage = $target; isset($stages[$stage]); $stage = $stages[$stage]['parent']) {
+                preg_match_all('/apt-get install[^&]*/', $stages[$stage]['body'], $installs);
+                self::assertDoesNotMatchRegularExpression(
+                    '/\b(openjdk-\d+|default-jre|default-jdk|libbluray-bdj)\b/',
+                    implode("\n", $installs[0]),
+                    $target . ' installs a Debian Java package in ' . $stage,
+                );
+                self::assertNotSame('builder-java-runtime', $stage, $target . ' inherits the JDK stage');
+            }
+        }
+        self::assertSame('base', $stages['builder-java-runtime']['parent']);
+        self::assertStringContainsString('openjdk-21-jdk-headless', $stages['builder-java-runtime']['body']);
+        self::assertStringContainsString('java-runtime-gate link ', $stages['builder-java-runtime']['body']);
+        self::assertStringContainsString('COPY --from=builder-java-runtime /opt/baander/java /opt/baander/java', $stages['worker']['body']);
+        self::assertStringContainsString('java-runtime-gate image ', $stages['worker']['body']);
+    }
+
     /** @return array<string, array{parent: string, body: string}> */
     private static function stages(string $dockerfile): array
     {
