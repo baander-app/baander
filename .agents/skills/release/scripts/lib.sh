@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for the ship scripts. Source it; do not run it.
+# Shared helpers for the release scripts. Source it; do not run it.
 
 set -euo pipefail
 

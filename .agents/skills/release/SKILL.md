@@ -1,12 +1,12 @@
 ---
-name: ship
+name: release
 description: Run Baander's release ritual on master - preflight, land chosen branches, run the local gates, push to both remotes, deploy the public website to Vercel and check it live, record the release in ROADMAP.md, then offer cleanup. Use when the user asks to ship, release or land work end to end. Pass "dry-run" to print every mutating step without running it.
 ---
 
-# Ship
+# Release
 
 Seven steps, in order. Each helper script lives in `scripts/` next to this file;
-call it by absolute path, `"$REPO/.agents/skills/ship/scripts/<name>.sh"`, with
+call it by absolute path, `"$REPO/.agents/skills/release/scripts/<name>.sh"`, with
 `REPO="$(git rev-parse --show-toplevel)"`. The scripts run in the foreground and
 write gate logs to `var/ship/<timestamp>/`. Stop at the first failure and report
 it (step 7's format) instead of working around it.
