@@ -188,7 +188,7 @@ final class Gateway
             $location = $route['maintenance'] ? 'return 503;' : 'set $backend http://' . $upstream . ':80; proxy_pass $backend;';
             $servers[] = str_replace(['${SERVER_NAME}', '${LOCATION}'], [$hostname, $location], $template);
         }
-        return 'log_format baander_json escape=json \'{"host":"$host","method":"$request_method","uri":"$uri","status":$status,"bytes":$body_bytes_sent}\';' . "\n"
+        return 'log_format baander_json escape=json \'{"host":"$host","method":"$request_method","uri":"$uri","status":$status,"bytes":$body_bytes_sent,"tls":"$ssl_protocol","group":"$ssl_curve"}\';' . "\n"
             . "access_log /dev/stdout baander_json;\nerror_log /dev/stderr warn;\n"
             . "map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n"
             . "resolver 127.0.0.11 valid=5s;\n"

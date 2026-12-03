@@ -2,8 +2,9 @@
 # logs carry the path alone ($uri) and no referrer, which can hold such a URL as well.
 log_format websocket '$remote_addr [$time_local] "$request_method $uri $server_protocol" '
                      '$status $body_bytes_sent $request_time $upstream_status';
+# A `path` line ends with the connection's TLS version and key-exchange group, as nginx names them.
 log_format path '$remote_addr - $remote_user [$time_local] "$request_method $uri $server_protocol" '
-                '$status $body_bytes_sent "$http_user_agent"';
+                '$status $body_bytes_sent "$http_user_agent" $ssl_protocol $ssl_curve';
 
 map $http_upgrade $connection_upgrade {
     default upgrade;

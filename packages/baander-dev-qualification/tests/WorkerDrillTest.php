@@ -197,12 +197,42 @@ final class WorkerDrillTest extends TestCase
             ['Env' => ['APP_HOME=/qualified/application', 'APP_ENV=prod', 'APP_DEBUG=1']],
             ['Volumes' => ['/source' => []]],
         ] as $change) {
+            // PHPUnit's failure is itself a RuntimeException, so the refusal is recorded, not caught around fail().
+            $refusal = null;
             try {
                 Production::validateConfiguration(array_replace($config, $change), '/qualified/application');
-                self::fail('Accepted invalid production worker configuration');
             } catch (RuntimeException $error) {
-                self::assertNotSame('', $error->getMessage());
+                $refusal = $error->getMessage();
             }
+            self::assertNotNull($refusal, 'Accepted invalid production worker configuration: ' . json_encode($change));
+            self::assertNotSame('', $refusal);
+        }
+    }
+
+    public function testProductionImageMustListTheHybridKeyExchangeGroupForTls13(): void
+    {
+        // Both listings are OpenSSL 3.5.9's own output, for `-tls1_3` and for `-tls1_2`.
+        $tls13 = 'secp256r1:secp384r1:secp521r1:x25519:x448:brainpoolP256r1tls13:brainpoolP384r1tls13:'
+            . 'brainpoolP512r1tls13:ffdhe2048:ffdhe3072:ffdhe4096:ffdhe6144:ffdhe8192:MLKEM512:MLKEM768:MLKEM1024:'
+            . "SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024\n";
+        $tls12 = 'sect163k1:sect163r1:sect163r2:sect193r1:sect193r2:sect233k1:sect233r1:sect239k1:sect283k1:'
+            . 'sect283r1:sect409k1:sect409r1:sect571k1:sect571r1:secp160k1:secp160r1:secp160r2:secp192k1:secp192r1:'
+            . 'secp224k1:secp224r1:secp256k1:secp256r1:secp384r1:secp521r1:brainpoolP256r1:brainpoolP384r1:'
+            . "brainpoolP512r1:x25519:x448\n";
+        Production::validateTlsGroups($tls13);
+        foreach ([
+            'classical groups only' => $tls12,
+            'other hybrid groups only' => str_replace(':X25519MLKEM768', '', $tls13),
+            'no output' => '',
+        ] as $case => $listing) {
+            $refusal = null;
+            try {
+                Production::validateTlsGroups($listing);
+            } catch (RuntimeException $error) {
+                $refusal = $error->getMessage();
+            }
+            self::assertNotNull($refusal, 'Accepted a TLS 1.3 group listing with ' . $case);
+            self::assertStringContainsString('X25519MLKEM768', $refusal, $case);
         }
     }
 

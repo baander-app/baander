@@ -63,6 +63,15 @@ itself, so that a client cannot supply its own forwarded address. See
 [Gateway and client addresses](../../../deploy/preset/README.md#gateway-and-client-addresses)
 and the [proxy trust setting](../configuration/rate-limits.md#rate-limiting) in Configuration.
 
+Baander terminates no TLS in production. Neither the gateway nor the web application
+holds a certificate, so your reverse proxy alone decides how the connection from the
+browser is encrypted. That connection carries passwords, one-time codes and tokens,
+and someone who records it today can decrypt it once a quantum computer exists if its
+handshake used a classical key exchange. Against that, the proxy needs one thing,
+whatever product it is: to offer TLS 1.3 with the `X25519MLKEM768` key-exchange group.
+[TLS at the reverse proxy](../maintenance/security.md#tls-at-the-reverse-proxy) in the
+Security Guide gives the command that checks it.
+
 ## PostgreSQL behind the connection pooler
 
 Every database client, web or worker, connects to the **connection pooler**

@@ -31,6 +31,7 @@ records trust boundaries, regression evidence and unresolved findings.
 - [ ] **`APP_ENV=prod`** in production — disables debug mode, verbose errors, and the profiler. Baander refuses to boot under any environment name other than `dev`, `test` and `prod`.
 - [ ] **HTTPS in production** — set `DEFAULT_URI` and `APP_URL` to `https://`
 - [ ] **Reverse proxy configured** — set `TRUSTED_PROXIES` to the actual trusted proxy addresses or CIDRs. Both HTTP layers default to no trust. Proxies must replace incoming `X-Forwarded-*` headers; direct access leaves the list empty. The [deployment preset](../../../deploy/preset/README.md) derives `TRUSTED_PROXIES` to its own gateway and refuses a configured value; list a proxy in front of the gateway under `listen.frontProxies` instead.
+- [ ] **Hybrid key exchange at the proxy** — the TLS reverse proxy offers TLS 1.3 with the `X25519MLKEM768` group. [TLS at the reverse proxy](#tls-at-the-reverse-proxy) gives the command that checks it.
 - [ ] **Rate limiting active** — relies on Redis; verify Redis is reachable
 - [ ] **External API keys secured** — store in the private configuration's `environment` object, never in source code or config committed to git
 - [ ] **OAuth keys not in version control** — `config/secrets/oauth/` should be in `.gitignore`
@@ -162,6 +163,64 @@ The preset does not publish web's port 9501 either, where the web server answers
 `/metrics` with `404`. Review every publication and host firewall rule for your
 deployment; [Installation](../getting-started/installation.md) describes the
 installation's topology.
+
+### TLS at the reverse proxy
+
+Baander terminates no TLS in production. The gateway and the web server speak plain
+HTTP, and the reverse proxy in front of the gateway holds the certificate, so the
+proxy's handshake decides how long a recording of the traffic stays private. A session
+carries passwords, one-time codes and refresh tokens. Someone who records a handshake
+that used a classical key-exchange group, such as `X25519`, can decrypt the session
+once a quantum computer exists. The hybrid group `X25519MLKEM768` closes that exposure;
+the [cryptographic inventory](../../part-2-developer-guide/architecture/cryptographic-inventory.md#browser-to-baander)
+records the reasoning.
+
+The requirement is the same for every proxy product: offer TLS 1.3 with the
+`X25519MLKEM768` key-exchange group. The proxy keeps everything else it accepts, so a
+client without the group still connects with a classical one.
+
+Check the proxy from a machine outside it, with your own host name in place of
+`baander.app`:
+
+```bash
+openssl s_client -connect baander.app:443 </dev/null 2>/dev/null \
+  | grep -E 'Negotiated TLS1.3 group|Peer Temp Key'
+```
+
+A proxy that offers the group answers with this line:
+
+```text
+Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+A proxy limited to classical groups answered `Peer Temp Key: X25519, 253 bits` instead.
+Any answer other than the expected line means the handshake did not use the hybrid
+group: the proxy lacks it, did not choose it, or negotiated TLS 1.2. The check is only
+as good as the OpenSSL that runs it: one that does not offer the hybrid group reports a
+classical group whatever the proxy supports. OpenSSL 3.5.9 offers it by default, and
+`openssl list -tls1_3 -tls-groups` names `X25519MLKEM768` on a build that knows the
+group. These outputs were observed on 2026-12-02 with OpenSSL 3.5.9 against nginx
+1.30.8.
+
+A device between the browser and the proxy can break the hybrid handshake. The hybrid
+key share makes the client's first handshake message larger: OpenSSL 3.5.9 sent 1533
+bytes with its default offer and 299 bytes with `X25519` alone. According to
+[tldr.fail](https://tldr.fail/), whose table of known incompatibilities was last updated
+on 2025-04-04, a server or middlebox that reads this message with a single read fails once
+the message no longer fits in one packet, and the browser reports a reset connection,
+`ERR_CONNECTION_RESET` in Chrome. No such device was tested for this guide. To tell
+this failure from a fault in the proxy, repeat the check without the hybrid group:
+
+```bash
+openssl s_client -connect baander.app:443 -groups X25519 </dev/null 2>/dev/null \
+  | grep -E 'Negotiated TLS1.3 group|Peer Temp Key'
+```
+
+A connection that is reset during the handshake makes the first command print
+`Negotiated TLS1.3 group: <NULL>`. If this second command then prints
+`Peer Temp Key: X25519, 253 bits`, the path fails only on the larger message: a device
+in between, or the proxy itself, mishandles it and needs its vendor's fix. Removing the
+group from the proxy would bring back the classical exposure.
 
 ### Browser protections
 

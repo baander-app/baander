@@ -318,9 +318,26 @@ Checked on 2026-12-02 in the CI image built from commit `d97f1e6bb`, which share
 its runtime stage with the production image: OpenSSL is 3.5.9, and with no settings
 `openssl s_client`, curl 8.14.1, PHP's curl extension and PHP's stream client each
 list `X25519MLKEM768` first among their groups. The first two report it as the
-negotiated group against a default OpenSSL server. The image does not pin OpenSSL;
-it takes Debian's package and upgrades it at build, and no build step checks the
-group list. A webhook receiver may be plain `http`
+negotiated group against a default OpenSSL server. Checked again the same day in the
+web and worker images built from that commit: with no settings, curl, PHP's curl
+extension and PHP's stream client each negotiated `X25519MLKEM768` with nginx 1.30.8
+on its default groups, and each completed a handshake with a listener that accepts
+only that group.
+
+The image does not pin OpenSSL; it takes Debian's package and upgrades it at build.
+The production worker qualification guards the group instead.
+[`Production`](../../../packages/baander-dev-qualification/src/Fixtures/Worker/Production.php)
+(`validateTlsGroups`) runs `openssl list -tls1_3 -tls-groups` in the worker image and
+fails when `X25519MLKEM768` is not among the names. CI's quality gate runs it through
+`scripts/test-worker-production-container.sh` on the worker image it builds for every
+push to `master` and every pull request
+([`ci.yaml`](../../../.github/workflows/ci.yaml)). The check has two limits. It reads
+the groups the library supports, not the groups a client offers or their order, so a
+change to the image's OpenSSL configuration could alter the offer and leave the list
+as it is. It also asks the worker image only: that image is built from the web image's
+stage, and no qualification asks the web image itself.
+
+A webhook receiver may be plain `http`
 ([`WebhookDestinationPolicy`](../../../src/Notification/Infrastructure/Webhook/WebhookDestinationPolicy.php)),
 and a mail server's TLS depends on the operator's `MAILER_DSN`.
 
@@ -336,9 +353,16 @@ so FFmpeg opens no TLS connection there.
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| TLS between the browser and the deployment | Baander terminates no TLS in production. The preset gateway and the standalone production nginx listen on port 80, and the web server runs without TLS. The operator's reverse proxy holds the certificate and chooses the groups. | Everything a session carries: passwords, TOTP codes, refresh tokens. A recording can be decrypted later when the handshake used a classical group. | Operator-controlled: the exposure closes when the operator's proxy offers `X25519MLKEM768`. | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`listen 80`), [`docker/prod/nginx.conf`](../../../docker/prod/nginx.conf), [`swoole.yaml`](../../../config/packages/swoole.yaml) (`ssl_enabled: false`) |
+| TLS between the browser and the deployment | Baander terminates no TLS in production. The preset gateway and the standalone production nginx listen on port 80, and the web server runs without TLS. The operator's reverse proxy holds the certificate and chooses the groups. | Everything a session carries: passwords, TOTP codes, refresh tokens. A recording can be decrypted later when the handshake used a classical group. | Operator-controlled: the exposure closes when the operator's proxy offers `X25519MLKEM768`. The operator guide states the requirement and the command that checks it, under [TLS at the reverse proxy](../../part-1-operator-guide/maintenance/security.md#tls-at-the-reverse-proxy). | [`Renderer`](../../../packages/baander-deployment/src/Presets/Renderer.php) (`listen 80`), [`docker/prod/nginx.conf`](../../../docker/prod/nginx.conf), [`swoole.yaml`](../../../config/packages/swoole.yaml) (`ssl_enabled: false`) |
 | Deployment tooling to the Docker daemon | TLS when the operator's Docker context uses it. The tooling passes that context's verification flag, authority, certificate and key, and fixes no TLS parameter. | Control of the Docker host | Operator-controlled | [`TargetResolver`](../../../packages/baander-containers/src/Docker/TargetResolver.php), [`Target`](../../../packages/baander-containers/src/Docker/Target.php) |
-| Development gateway | TLS 1.2 and 1.3 from nginx, no cipher or group setting, with a certificate from `mkcert` or a self-signed RSA-2048 certificate | A developer's own machine | Safe as it is: development only | [`gateway.conf.template`](../../../docker/dev/gateway.conf.template), [`nginx.conf.template`](../../../docker/dev/nginx.conf.template), [`docker/nginx/Dockerfile`](../../../docker/nginx/Dockerfile), [`HostSetup`](../../../packages/baander-dev-environment/src/Host/HostSetup.php) |
+| Development gateway | TLS 1.2 and 1.3 from nginx, no cipher or group setting, with a certificate from `mkcert` or a self-signed RSA-2048 certificate. The standalone development nginx ends each access-log line with the negotiated TLS version and group. The shared gateway's JSON lines carry them as `"tls"` and `"group"`. | A developer's own machine | Safe as it is: development only | [`gateway.conf.template`](../../../docker/dev/gateway.conf.template), [`nginx.conf.template`](../../../docker/dev/nginx.conf.template) (`log_format path`), [`Gateway`](../../../packages/baander-dev-environment/src/Host/Gateway.php) (`baander_json`), [`docker/nginx/Dockerfile`](../../../docker/nginx/Dockerfile), [`HostSetup`](../../../packages/baander-dev-environment/src/Host/HostSetup.php) |
+
+Checked on 2026-12-02 with the standalone template served by nginx 1.31.10 and by
+nginx 1.30.8, both built with OpenSSL 3.5.9: a line ends in `TLSv1.3 X25519MLKEM768`
+for a client with default groups and in `TLSv1.3 X25519` for a client limited to
+`X25519`. Checked on 2026-12-03 with the configuration `Gateway::render()` writes,
+served by nginx 1.30.8: the same two clients are logged with
+`"tls":"TLSv1.3","group":"X25519MLKEM768"` and `"tls":"TLSv1.3","group":"X25519"`.
 
 ### Hops without encryption
 

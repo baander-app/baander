@@ -40,6 +40,16 @@ final class Production
         Runtime::require(empty($config['Volumes']), 'Worker target declares host volumes');
     }
 
+    /** @param string $listing the colon-separated names `openssl list -tls1_3 -tls-groups` prints */
+    public static function validateTlsGroups(string $listing): void
+    {
+        $groups = explode(':', trim($listing));
+        Runtime::require(
+            in_array('X25519MLKEM768', $groups, true),
+            'Image OpenSSL does not list X25519MLKEM768 among its TLS 1.3 groups',
+        );
+    }
+
     /** @param list<string> $arguments */
     public static function main(array $arguments, string $root): int
     {
@@ -90,6 +100,17 @@ final class Production
                 '-r',
                 self::FILE_PROBE,
             ]);
+            // Outbound TLS takes its groups from this library: no application code sets a group list.
+            self::validateTlsGroups($resources->runContainer($resources->id . '-tls-groups', [
+                '--network',
+                'none',
+                '--entrypoint',
+                '/usr/bin/openssl',
+                $identity,
+                'list',
+                '-tls1_3',
+                '-tls-groups',
+            ])->stdout);
             $runtime->run(
                 [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
                 env: array_replace(

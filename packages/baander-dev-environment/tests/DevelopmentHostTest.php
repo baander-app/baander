@@ -278,6 +278,20 @@ final class DevelopmentHostTest extends TestCase
         self::assertSame('nginx@sha256:replacement', $compose['services']['gateway']['image']);
     }
 
+    public function testGatewayAccessLogRecordsTheNegotiatedTlsVersionAndGroup(): void
+    {
+        $configuration = new Gateway($this->store, $this->runner())
+            ->render(['feature.baander.test' => ['upstream' => 'preview-frontend', 'maintenance' => false]]);
+        self::assertSame(1, preg_match('/^log_format baander_json [^\n]+$/m', $configuration, $format));
+        // nginx fills both variables from the handshake of the connection that carried the request.
+        self::assertStringContainsString('"tls":"$ssl_protocol"', $format[0]);
+        self::assertStringContainsString('"group":"$ssl_curve"', $format[0]);
+        self::assertMatchesRegularExpression(
+            '/server_name feature\.baander\.test;[^}]*access_log \/dev\/stdout baander_json;/',
+            $configuration,
+        );
+    }
+
     public function testGatewayRejectsForeignNetworkAndInvalidRoute(): void
     {
         $gateway = new Gateway($this->store, $this->runner());
