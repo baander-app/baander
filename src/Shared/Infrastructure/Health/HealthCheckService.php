@@ -8,8 +8,10 @@ use App\Auth\Application\Port\SelfRegistrationInterface;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use App\Shared\Infrastructure\Swoole\WorkerMemoryTable;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\Secrets;
 use Doctrine\DBAL\Connection;
 use Swoole\Server;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Throwable;
 
 final class HealthCheckService
@@ -24,6 +26,7 @@ final class HealthCheckService
     private const float MEMORY_UNHEALTHY_SHARE = 0.9;
 
     /**
+     * @param string $accessTokenSigning The configured OAUTH_ACCESS_TOKEN_SIGNING, which decides the key files the web server needs
      * @param array<string, string> $apiKeys External API keys keyed by service name
      */
     public function __construct(
@@ -34,6 +37,10 @@ final class HealthCheckService
         private readonly string $appUrl,
         private readonly string $oauthPrivateKeyPath,
         private readonly string $oauthPublicKeyPath,
+        #[Autowire(param: 'auth.access_token.signing')]
+        private readonly string $accessTokenSigning,
+        #[Autowire(param: 'auth.access_token.secret_path')]
+        private readonly string $accessTokenSecretPath,
         private readonly string $vapidPublicKey,
         private readonly string $vapidPrivateKey,
         private readonly ?string $mailerDsn,
@@ -147,7 +154,7 @@ final class HealthCheckService
             ...$this->checkRequiredEnvVars(),
             ...$this->checkEnvVarFormats(),
             $this->checkAppSecret(),
-            $this->checkOAuthKeyFiles(),
+            $this->checkAccessTokenSigning(),
             ...$this->checkFrameworkConfig(),
             ...$this->checkRegistrationMailer(),
             ...$this->checkExternalApiKeys(),
@@ -348,10 +355,13 @@ final class HealthCheckService
         }
 
         // Feature-dependent (warn only)
+        // Only the rsa signing mode reads the key pair.
+        $keyPairVars = $this->accessTokenSigning === 'rsa'
+            ? [EnvironmentVariable::OAUTH_PRIVATE_KEY_PATH => 'OAuth', EnvironmentVariable::OAUTH_PUBLIC_KEY_PATH => 'OAuth']
+            : [];
         $featureVars = [
             EnvironmentVariable::MAILER_DSN => 'email',
-            EnvironmentVariable::OAUTH_PRIVATE_KEY_PATH => 'OAuth',
-            EnvironmentVariable::OAUTH_PUBLIC_KEY_PATH => 'OAuth',
+            ...$keyPairVars,
             EnvironmentVariable::MESSENGER_TRANSPORT_DSN => 'async jobs',
         ];
         foreach ($featureVars as $var => $feature) {
@@ -469,6 +479,91 @@ final class HealthCheckService
         );
     }
 
+    /**
+     * The key material of the configured access token signing mode, under the component
+     * name `oauth_keys`. The web server does not start without it, so a missing or unusable
+     * file is an error in production. Key files the mode does not read are named without
+     * failing.
+     */
+    private function checkAccessTokenSigning(): HealthCheckResult
+    {
+        return match ($this->accessTokenSigning) {
+            'hmac' => $this->checkAccessTokenSecret(),
+            'rsa' => $this->checkOAuthKeyFiles(),
+            default => new HealthCheckResult(
+                component: 'oauth_keys',
+                status: HealthStatus::Unhealthy,
+                responseTimeMs: 0.0,
+                details: [
+                    'severity' => 'error',
+                    'message' => sprintf('OAUTH_ACCESS_TOKEN_SIGNING must be "hmac" or "rsa", got "%s"; the web server does not start.', $this->accessTokenSigning),
+                    'suggestion' => 'Set OAUTH_ACCESS_TOKEN_SIGNING to hmac, the default, or to rsa.',
+                ],
+            ),
+        };
+    }
+
+    private function checkAccessTokenSecret(): HealthCheckResult
+    {
+        $problem = $this->accessTokenSecretProblem();
+        if ($problem !== null) {
+            $isProd = $this->appEnv === 'prod';
+
+            return new HealthCheckResult(
+                component: 'oauth_keys',
+                status: $isProd ? HealthStatus::Unhealthy : HealthStatus::NotAvailable,
+                responseTimeMs: 0.0,
+                details: [
+                    'severity' => $isProd ? 'error' : 'warning',
+                    'message' => $problem . ' The web server does not start without a secret of 256 bits.',
+                    'suggestion' => 'Run app:oauth:generate-keys to create the secret, or set OAUTH_ACCESS_TOKEN_SECRET_PATH to its file.',
+                ],
+            );
+        }
+
+        $unused = array_values(array_filter(
+            [$this->oauthPrivateKeyPath, $this->oauthPublicKeyPath],
+            static fn (string $path): bool => $path !== '' && file_exists($path),
+        ));
+        if ($unused === []) {
+            return new HealthCheckResult(
+                component: 'oauth_keys',
+                status: HealthStatus::Healthy,
+                responseTimeMs: 0.0,
+                details: ['severity' => 'ok'],
+            );
+        }
+
+        return new HealthCheckResult(
+            component: 'oauth_keys',
+            status: HealthStatus::Healthy,
+            responseTimeMs: 0.0,
+            details: [
+                'severity' => 'warning',
+                'message' => sprintf('Access tokens are tagged with HMAC (OAUTH_ACCESS_TOKEN_SIGNING=hmac), so the web server does not read the RSA key files %s.', implode(' and ', $unused)),
+                'suggestion' => 'Remove them unless you plan to set OAUTH_ACCESS_TOKEN_SIGNING=rsa again.',
+            ],
+        );
+    }
+
+    /**
+     * Why the web server would refuse the access token secret file, by the rule it applies
+     * when it starts, or null. The message names the file and never its contents.
+     */
+    private function accessTokenSecretProblem(): ?string
+    {
+        $path = $this->accessTokenSecretPath;
+        $file = sprintf('The access token secret file "%s"', $path);
+        $contents = $path !== '' && is_file($path) && is_readable($path) ? @file_get_contents($path) : false;
+        if ($contents === false) {
+            return $file . ' does not exist or cannot be read.';
+        }
+        // The floor rule measures the value as given, so the one line ending a text file ends with goes first.
+        $secret = (string) preg_replace('/\r?\n\z/', '', $contents);
+
+        return $secret === '' ? $file . ' is empty.' : Secrets::secretProblem($file, $secret);
+    }
+
     private function checkOAuthKeyFiles(): HealthCheckResult
     {
         $isProd = $this->appEnv === 'prod';
@@ -489,9 +584,8 @@ final class HealthCheckService
 
             $resolvedPath = str_replace('%kernel.project_dir%', dirname(__DIR__, 3), $path);
             if (!file_exists($resolvedPath) || !is_readable($resolvedPath)) {
-                $severity = $isProd ? 'error' : 'warning';
                 $status = $isProd ? HealthStatus::Unhealthy : HealthStatus::NotAvailable;
-                $issues[] = sprintf('OAuth %s key file not found at: %s (%s)', $type, $path, $severity);
+                $issues[] = sprintf('OAuth %s key file not found at: %s.', $type, $path);
                 $worstStatus = match (true) {
                     $worstStatus === HealthStatus::Unhealthy => HealthStatus::Unhealthy,
                     $status === HealthStatus::Unhealthy => HealthStatus::Unhealthy,
@@ -515,8 +609,9 @@ final class HealthCheckService
             responseTimeMs: 0.0,
             details: [
                 'severity' => $worstStatus === HealthStatus::Unhealthy ? 'error' : 'warning',
+                'message' => implode(' ', $issues),
                 'messages' => $issues,
-                'suggestion' => 'Set OAUTH_PRIVATE_KEY_PATH and OAUTH_PUBLIC_KEY_PATH in .env and ensure key files exist.',
+                'suggestion' => 'Run app:oauth:generate-keys to create the key pair, or set OAUTH_PRIVATE_KEY_PATH and OAUTH_PUBLIC_KEY_PATH to its files.',
             ],
         );
     }

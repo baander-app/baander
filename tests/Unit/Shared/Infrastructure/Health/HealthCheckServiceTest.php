@@ -27,6 +27,8 @@ final class HealthCheckServiceTest extends TestCase
     private const int GIGABYTE = 1_073_741_824;
 
     private string|false $memoryLimit = false;
+    /** @var list<string> */
+    private array $files = [];
 
     protected function setUp(): void
     {
@@ -38,6 +40,7 @@ final class HealthCheckServiceTest extends TestCase
         if ($this->memoryLimit !== false) {
             ini_set('memory_limit', $this->memoryLimit);
         }
+        array_map(unlink(...), $this->files);
     }
 
     #[DataProvider('workerMemoryUse')]
@@ -131,7 +134,7 @@ final class HealthCheckServiceTest extends TestCase
             foreach ($environmentVariables as $variable) {
                 self::assertFalse(getenv($variable));
             }
-            $service = $this->service(array_fill_keys(['Discogs', 'Last.fm', 'Spotify'], $key));
+            $service = $this->service(array_fill_keys(['Discogs', 'Last.fm', 'Spotify'], $key), signing: 'rsa');
             $configuration = $service->checkConfiguration();
             $environmentResults = [];
             foreach ($configuration as $result) {
@@ -228,6 +231,127 @@ final class HealthCheckServiceTest extends TestCase
         }
     }
 
+    public function testAnRsaKeyPairThatExistsMakesTheSigningCheckHealthy(): void
+    {
+        [$private, $public] = [$this->keyFile(), $this->keyFile()];
+
+        $result = $this->signingCheck($this->service(signing: 'rsa', privateKeyPath: $private, publicKeyPath: $public));
+
+        self::assertSame(HealthStatus::Healthy, $result->status);
+        self::assertSame('ok', $result->details['severity']);
+    }
+
+    #[DataProvider('environmentsMissingAKeyFile')]
+    public function testInRsaModeAPairWithNeitherFileIsAnErrorInProductionAndAWarningElsewhere(string $appEnv, HealthStatus $status, string $severity): void
+    {
+        $result = $this->signingCheck($this->service(appEnv: $appEnv, signing: 'rsa', secretPath: $this->keyFile(bin2hex(random_bytes(32)) . "\n")));
+
+        self::assertSame($status, $result->status);
+        self::assertSame($severity, $result->details['severity']);
+        self::assertStringContainsString('/missing-baander-oauth/private.key', $result->details['message']);
+        self::assertStringContainsString('/missing-baander-oauth/public.key', $result->details['message']);
+    }
+
+    /** The default mode needs its secret and no key pair. */
+    public function testInHmacModeASecretOf256BitsWithoutKeyFilesIsHealthy(): void
+    {
+        $result = $this->signingCheck($this->service(signing: 'hmac', secretPath: $this->keyFile(bin2hex(random_bytes(32)) . "\n")));
+
+        self::assertSame(HealthStatus::Healthy, $result->status);
+        self::assertSame('ok', $result->details['severity']);
+    }
+
+    /**
+     * An instance that signed with RSA keeps its key files after it moves to the default mode.
+     * They are named so the operator can remove them, and they fail nothing.
+     */
+    public function testInHmacModeKeyFilesThatExistAreReportedWithoutFailing(): void
+    {
+        $secret = bin2hex(random_bytes(32));
+        [$private, $public] = [$this->keyFile(), $this->keyFile()];
+
+        $result = $this->signingCheck($this->service(signing: 'hmac', secretPath: $this->keyFile($secret . "\n"), privateKeyPath: $private, publicKeyPath: $public));
+
+        self::assertSame(HealthStatus::Healthy, $result->status);
+        self::assertSame('warning', $result->details['severity']);
+        self::assertStringContainsString($private, $result->details['message']);
+        self::assertStringContainsString($public, $result->details['message']);
+        self::assertStringNotContainsString($secret, json_encode($result->toArray(), JSON_THROW_ON_ERROR));
+    }
+
+    /** @return iterable<string, array{string, ?string, HealthStatus, string}> */
+    public static function unusableSecrets(): iterable
+    {
+        yield 'missing, in production' => ['prod', null, HealthStatus::Unhealthy, 'error'];
+        yield 'missing, in development' => ['dev', null, HealthStatus::NotAvailable, 'warning'];
+        yield '128 bits, in production' => ['prod', str_repeat('ab', 16) . "\n", HealthStatus::Unhealthy, 'error'];
+        yield '128 bits, in development' => ['dev', str_repeat('ab', 16) . "\n", HealthStatus::NotAvailable, 'warning'];
+    }
+
+    /** The web server does not start on such a secret, so the check names the file. */
+    #[DataProvider('unusableSecrets')]
+    public function testInHmacModeAMissingOrShortSecretIsAnErrorInProductionAndAWarningElsewhere(string $appEnv, ?string $contents, HealthStatus $status, string $severity): void
+    {
+        $path = $contents === null ? sys_get_temp_dir() . '/baander-missing-' . bin2hex(random_bytes(8)) . '.secret' : $this->keyFile($contents);
+
+        $result = $this->signingCheck($this->service(appEnv: $appEnv, signing: 'hmac', secretPath: $path));
+
+        self::assertSame($status, $result->status);
+        self::assertSame($severity, $result->details['severity']);
+        self::assertStringContainsString($path, $result->details['message']);
+        if ($contents !== null) {
+            self::assertStringNotContainsString(trim($contents), json_encode($result->toArray(), JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function testASettingThatNamesNoModeIsAnError(): void
+    {
+        $result = $this->signingCheck($this->service(signing: 'RS256'));
+
+        self::assertSame(HealthStatus::Unhealthy, $result->status);
+        self::assertSame('error', $result->details['severity']);
+        self::assertStringContainsString('OAUTH_ACCESS_TOKEN_SIGNING', $result->details['message']);
+    }
+
+    /** The key path variables are reported unset only where the configured mode reads them. */
+    public function testInHmacModeTheKeyPathVariablesAreNotReported(): void
+    {
+        $previous = ['OAUTH_PRIVATE_KEY_PATH' => getenv('OAUTH_PRIVATE_KEY_PATH'), 'OAUTH_PUBLIC_KEY_PATH' => getenv('OAUTH_PUBLIC_KEY_PATH')];
+        try {
+            array_map(putenv(...), array_keys($previous));
+            $reported = static fn (HealthCheckService $service): array => array_filter(
+                array_map(static fn (HealthCheckResult $result): mixed => $result->details['var'] ?? null, $service->checkConfiguration()),
+                static fn (mixed $variable): bool => in_array($variable, array_keys($previous), true),
+            ) |> array_values(...);
+
+            self::assertSame([], $reported($this->service(signing: 'hmac')));
+            self::assertSame(['OAUTH_PRIVATE_KEY_PATH', 'OAUTH_PUBLIC_KEY_PATH'], $reported($this->service(signing: 'rsa')));
+        } finally {
+            foreach ($previous as $variable => $value) {
+                putenv($value === false ? $variable : $variable . '=' . $value);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{string, HealthStatus, string}> */
+    public static function environmentsMissingAKeyFile(): iterable
+    {
+        yield 'production' => ['prod', HealthStatus::Unhealthy, 'error'];
+        yield 'development' => ['dev', HealthStatus::NotAvailable, 'warning'];
+    }
+
+    #[DataProvider('environmentsMissingAKeyFile')]
+    public function testAMissingRsaKeyFileIsAnErrorInProductionAndAWarningElsewhere(string $appEnv, HealthStatus $status, string $severity): void
+    {
+        $missing = sys_get_temp_dir() . '/baander-missing-' . bin2hex(random_bytes(8)) . '.key';
+
+        $result = $this->signingCheck($this->service(appEnv: $appEnv, signing: 'rsa', privateKeyPath: $this->keyFile(), publicKeyPath: $missing));
+
+        self::assertSame($status, $result->status);
+        self::assertSame($severity, $result->details['severity']);
+        self::assertStringContainsString($missing, json_encode($result->details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+    }
+
     public function testTheImagesPhpSettingsRaiseNoConfigurationProblem(): void
     {
         self::assertSame([], array_filter(
@@ -288,6 +412,25 @@ final class HealthCheckServiceTest extends TestCase
         ) |> array_values(...);
     }
 
+    private function signingCheck(HealthCheckService $service): HealthCheckResult
+    {
+        $results = array_filter($service->checkConfiguration(), static fn (HealthCheckResult $result): bool => $result->component === 'oauth_keys') |> array_values(...);
+        self::assertCount(1, $results);
+
+        return $results[0];
+    }
+
+    /** A private file of this test, removed when it ends. */
+    private function keyFile(string $contents = 'key material of a test'): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-health-');
+        self::assertNotFalse($path);
+        self::assertSame(strlen($contents), file_put_contents($path, $contents));
+        $this->files[] = $path;
+
+        return $path;
+    }
+
     private function memory(HealthCheckService $service): HealthCheckResult
     {
         $results = array_filter($service->check(), static fn (HealthCheckResult $result): bool => $result->component === 'memory') |> array_values(...);
@@ -313,6 +456,11 @@ final class HealthCheckServiceTest extends TestCase
         ?WorkerMemoryTable $workerMemory = null,
         string $mailerDsn = 'smtp://mail.baander.app:587',
         ?SelfRegistrationInterface $selfRegistration = null,
+        string $appEnv = 'prod',
+        string $signing = 'hmac',
+        string $secretPath = '/missing-baander-oauth/access-token.secret',
+        string $privateKeyPath = '/missing-baander-oauth/private.key',
+        string $publicKeyPath = '/missing-baander-oauth/public.key',
     ): HealthCheckService {
         $redis ??= $this->createStub(RedisClientFactory::class);
         $connection ??= $this->createStub(Connection::class);
@@ -320,11 +468,13 @@ final class HealthCheckServiceTest extends TestCase
         return new HealthCheckService(
             connection: $connection,
             redisClientFactory: $redis,
-            appEnv: 'prod',
+            appEnv: $appEnv,
             appSecret: str_repeat('secure-', 6),
             appUrl: 'https://baander.app',
-            oauthPrivateKeyPath: '/missing-baander-oauth/private.key',
-            oauthPublicKeyPath: '/missing-baander-oauth/public.key',
+            oauthPrivateKeyPath: $privateKeyPath,
+            oauthPublicKeyPath: $publicKeyPath,
+            accessTokenSigning: $signing,
+            accessTokenSecretPath: $secretPath,
             vapidPublicKey: '',
             vapidPrivateKey: '',
             mailerDsn: $mailerDsn,

@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Command\OAuth;
 
+use App\Auth\Application\DTO\AccessTokenClaims;
+use App\Auth\Infrastructure\Security\OAuth\HmacAccessTokenSigningKey;
+use App\Auth\Infrastructure\Security\OAuth\RsaAccessTokenSigningKey;
 use App\Command\OAuth\GenerateKeysCommand;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -15,12 +20,14 @@ final class GenerateKeysCommandTest extends TestCase
     private string $keyDir;
     private string $privateKeyPath;
     private string $publicKeyPath;
+    private string $secretPath;
 
     protected function setUp(): void
     {
         $this->keyDir = sys_get_temp_dir() . '/baander_oauth_' . bin2hex(random_bytes(6));
         $this->privateKeyPath = $this->keyDir . '/private.key';
         $this->publicKeyPath = $this->keyDir . '/public.key';
+        $this->secretPath = $this->keyDir . '/access-token.secret';
         mkdir($this->keyDir, 0755, true);
     }
 
@@ -28,6 +35,7 @@ final class GenerateKeysCommandTest extends TestCase
     {
         @unlink($this->privateKeyPath);
         @unlink($this->publicKeyPath);
+        @unlink($this->secretPath);
         @rmdir($this->keyDir);
     }
 
@@ -37,7 +45,7 @@ final class GenerateKeysCommandTest extends TestCase
 
         $this->assertSame('app:oauth:generate-keys', $command->getName());
         $this->assertSame(
-            'Generate OAuth2 private and public keys for JWT signing.',
+            'Create the access token signing key of the configured mode: an HMAC secret or an RSA key pair.',
             $command->getDescription(),
         );
     }
@@ -46,7 +54,69 @@ final class GenerateKeysCommandTest extends TestCase
     {
         $command = $this->createCommand();
 
+        $this->assertStringContainsString('HMAC secret', $command->getHelp());
         $this->assertStringContainsString('RSA key pair', $command->getHelp());
+    }
+
+    /**
+     * The default mode needs a secret of 256 bits and no key pair. Key files an instance kept
+     * from the other mode are left as they are.
+     */
+    public function testInHmacModeItCreatesAPrivateSecretOf256BitsAndLeavesKeyFilesAlone(): void
+    {
+        file_put_contents($this->privateKeyPath, 'kept private');
+        $tester = new CommandTester($this->createCommand('hmac'));
+
+        $this->assertSame(Command::SUCCESS, $tester->execute([]));
+
+        $secret = (string) file_get_contents($this->secretPath);
+        $this->assertMatchesRegularExpression('/\A[0-9a-f]{64}\n\z/', $secret);
+        $this->assertSame(0600, fileperms($this->secretPath) & 0777);
+        $this->assertStringNotContainsString(trim($secret), $tester->getDisplay());
+        $this->assertStringContainsString($this->secretPath, $tester->getDisplay());
+        $this->assertSame('kept private', file_get_contents($this->privateKeyPath));
+        $this->assertFileDoesNotExist($this->publicKeyPath);
+        $key = new HmacAccessTokenSigningKey($this->secretPath);
+        $tokenId = bin2hex(random_bytes(20));
+        $this->assertSame($tokenId, $key->tokenIdOf($key->sign($this->claims($tokenId))));
+    }
+
+    public function testInHmacModeItRefusesAnExistingSecretAndKeepsIt(): void
+    {
+        file_put_contents($this->secretPath, "existing secret\n");
+        $tester = new CommandTester($this->createCommand('hmac'));
+
+        $this->assertSame(Command::FAILURE, $tester->execute([], ['interactive' => false]));
+        $this->assertSame("existing secret\n", file_get_contents($this->secretPath));
+        $this->assertStringContainsString('app:auth:rotate-secrets', $tester->getDisplay());
+    }
+
+    public function testInRsaModeItCreatesNoSecret(): void
+    {
+        $this->assertSame(Command::SUCCESS, new CommandTester($this->createCommand('rsa'))->execute([]));
+
+        $this->assertFileExists($this->privateKeyPath);
+        $this->assertFileDoesNotExist($this->secretPath);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function settingsThatNameNoMode(): iterable
+    {
+        yield 'an empty value' => [''];
+        yield 'an algorithm name' => ['RS256'];
+        yield 'another case' => ['HMAC'];
+    }
+
+    #[DataProvider('settingsThatNameNoMode')]
+    public function testASettingThatNamesNoModeCreatesNothing(string $signing): void
+    {
+        $tester = new CommandTester($this->createCommand($signing));
+
+        $this->assertSame(Command::FAILURE, $tester->execute([]));
+        $this->assertStringContainsString('OAUTH_ACCESS_TOKEN_SIGNING', $tester->getDisplay());
+        $this->assertFileDoesNotExist($this->secretPath);
+        $this->assertFileDoesNotExist($this->privateKeyPath);
+        $this->assertFileDoesNotExist($this->publicKeyPath);
     }
 
     public function testExecuteCreatesPrivateKeyAndPublicKey(): void
@@ -73,10 +143,21 @@ final class GenerateKeysCommandTest extends TestCase
         $this->assertSame(0600, fileperms($this->publicKeyPath) & 0777);
     }
 
+    /** A pair an instance created before keeps signing access tokens and recognizing its own. */
+    public function testThePairItCreatesSignsAndVerifiesAccessTokens(): void
+    {
+        $this->assertSame(Command::SUCCESS, new CommandTester($this->createCommand())->execute([]));
+
+        $key = new RsaAccessTokenSigningKey($this->privateKeyPath, $this->publicKeyPath);
+        $tokenId = bin2hex(random_bytes(20));
+
+        $this->assertSame($tokenId, $key->tokenIdOf($key->sign($this->claims($tokenId))));
+    }
+
     public function testExecuteCreatesParentDirectoryWhenMissing(): void
     {
         $nestedDir = $this->keyDir . '/nested/deep';
-        $command = new GenerateKeysCommand($nestedDir . '/oauth-private.key', $nestedDir . '/oauth-public.key');
+        $command = $this->rsaCommand($nestedDir . '/oauth-private.key', $nestedDir . '/oauth-public.key');
 
         $tester = new CommandTester($command);
         $exitCode = $tester->execute([]);
@@ -160,7 +241,7 @@ final class GenerateKeysCommandTest extends TestCase
     public function testExecuteRefusesIdenticalTargetsIncludingPathAliases(): void
     {
         foreach ([$this->privateKeyPath, $this->keyDir . '/./private.key'] as $publicPath) {
-            $tester = new CommandTester(new GenerateKeysCommand($this->privateKeyPath, $publicPath));
+            $tester = new CommandTester($this->rsaCommand($this->privateKeyPath, $publicPath));
             $this->assertSame(Command::FAILURE, $tester->execute([]));
             $this->assertFileDoesNotExist($this->privateKeyPath);
         }
@@ -171,7 +252,7 @@ final class GenerateKeysCommandTest extends TestCase
         $alias = $this->keyDir . '/alias';
         symlink($this->keyDir, $alias);
         try {
-            $tester = new CommandTester(new GenerateKeysCommand($alias . '/private.key', $alias . '/public.key'));
+            $tester = new CommandTester($this->rsaCommand($alias . '/private.key', $alias . '/public.key'));
             $this->assertSame(Command::FAILURE, $tester->execute([]));
             $this->assertFileDoesNotExist($this->privateKeyPath);
             $this->assertFileDoesNotExist($this->publicKeyPath);
@@ -297,7 +378,7 @@ namespace {
     $GLOBALS['privatePath'] = $argv[2];
     $GLOBALS['publicPath'] = $argv[3];
     $GLOBALS['failure'] = $argv[4];
-    $tester = new \Symfony\Component\Console\Tester\CommandTester(new \App\Command\OAuth\GenerateKeysCommand($argv[2], $argv[3]));
+    $tester = new \Symfony\Component\Console\Tester\CommandTester(new \App\Command\OAuth\GenerateKeysCommand('rsa', \dirname($argv[2]) . '/access-token.secret', $argv[2], $argv[3]));
     $code = $tester->execute([], ['interactive' => false]);
     echo $tester->getDisplay();
     exit($code === \Symfony\Component\Console\Command\Command::FAILURE ? 0 : 1);
@@ -312,8 +393,25 @@ PHP;
         return $process;
     }
 
-    private function createCommand(): GenerateKeysCommand
+    private function createCommand(string $signing = 'rsa'): GenerateKeysCommand
     {
-        return new GenerateKeysCommand($this->privateKeyPath, $this->publicKeyPath);
+        return new GenerateKeysCommand($signing, $this->secretPath, $this->privateKeyPath, $this->publicKeyPath);
+    }
+
+    private function rsaCommand(string $privateKeyPath, string $publicKeyPath): GenerateKeysCommand
+    {
+        return new GenerateKeysCommand('rsa', $this->secretPath, $privateKeyPath, $publicKeyPath);
+    }
+
+    private function claims(string $tokenId): AccessTokenClaims
+    {
+        return new AccessTokenClaims(
+            issuer: 'https://baander.app',
+            tokenId: $tokenId,
+            subject: 'listener-public-id',
+            clientId: 'client-public-id',
+            scopes: [],
+            expiresAt: new DateTimeImmutable('+10 minutes'),
+        );
     }
 }

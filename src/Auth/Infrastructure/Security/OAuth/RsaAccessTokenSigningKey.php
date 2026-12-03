@@ -27,7 +27,8 @@ final class RsaAccessTokenSigningKey extends AccessTokenSigningKey
 
     /**
      * @throws LogicException   when a file is missing, unreadable or holds no key
-     * @throws RuntimeException when a file holds a key that is not an RSA key
+     * @throws RuntimeException when a file holds a key that is not an RSA key, the key is
+     *                          below 2048 bits, or the two files are not one pair
      */
     public function __construct(string $privateKeyPath, string $publicKeyPath)
     {

@@ -128,7 +128,7 @@ Six queries serve the OAuth and admin endpoints. `GetAuthorizationRequestQuery` 
 | `TotpSecretCipherInterface` | Seal and open TOTP secrets under `AUTH_TOTP_ENCRYPTION_KEY` (`SodiumTotpSecretCipher`); opening throws `TotpSecretUnavailableException` when the key does not fit |
 | `PasskeyChallengeStoreInterface` | Single-use WebAuthn ceremony options bound to their ceremony, shared by every worker (`RedisPasskeyChallengeStore`) |
 | `AccessTokenSigningKeyInterface` | Sign access tokens, give the keys the JWKS document publishes, and read the `jti` of a token the key signed for revocation (`HmacAccessTokenSigningKey` by default, `RsaAccessTokenSigningKey` when `auth.access_token.signing` is `rsa`) |
-| `OAuthSecretBundleInterface` | Prepare and validate key bundles for `app:auth:rotate-secrets` |
+| `OAuthSecretBundleInterface` | Prepare and validate the key bundles of either signing mode for `app:auth:rotate-secrets`; validation throws `OAuthSecretBundleVersionUnsupported` for a manifest of another version |
 | `OAuthTokenInvalidatorInterface` | Delete all token rows during offline key rotation |
 | `WebSocketTicketIssuerInterface` | Issue single-use 30-second WebSocket handshake tickets (`WebSocketTickets`) |
 | `WebSocketTicketRedeemerInterface` | Redeem a single-use WebSocket handshake ticket (`WebSocketTickets`) |

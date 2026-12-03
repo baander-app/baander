@@ -1,8 +1,9 @@
 # app:auth:rotate-secrets
 
-Prepare a new OAuth secret bundle and invalidate existing grants during an offline
-cutover. This is a one-shot operator command. It does not stop services, install
-configuration, or replace active key files.
+Stage a replacement for the key that signs access tokens, either an HMAC secret or an
+RSA key pair, and invalidate existing grants during an offline cutover. This is a
+one-shot operator command. It does not stop services, install configuration, or
+replace active key files.
 
 ## Prepare and inspect
 
@@ -19,25 +20,52 @@ not writable by its group or others. Paths may contain ASCII letters, digits,
 slashes, underscores, dots, and hyphens. Symlink paths are rejected.
 
 ```bash
-php bin/console app:auth:rotate-secrets prepare --directory=/srv/baander/secrets/oauth-2026-10 --key-size=2048
+php bin/console app:auth:rotate-secrets prepare --directory=/srv/baander/secrets/oauth-2026-10
 php bin/console app:auth:rotate-secrets validate --directory=/srv/baander/secrets/oauth-2026-10
 ```
 
-The supported RSA sizes are 2048 (default) and 4096 bits. The command creates a
-private directory containing `private.key`, `public.key`, `oauth.env`, and a
-versioned checksum manifest. Validation checks file ownership, permissions, file
-types, checksums, the RSA pair, and the exact configuration entries. The command
-prints the configuration path, never secret values. It never overwrites a bundle,
-so a failed preparation requires a new directory. Keep any incomplete bundle
-private while investigating.
+A bundle stages the key of one signing mode. Without `--signing`, `prepare` stages
+the mode that `OAUTH_ACCESS_TOKEN_SIGNING` selects. `--signing=hmac` or
+`--signing=rsa` stages the named mode instead, and installing that bundle switches
+the instance to it. An `rsa` bundle accepts `--key-size`: 2048 (default) or 4096
+bits.
 
-`oauth.env` contains `OAUTH_PRIVATE_KEY_PATH` and `OAUTH_PUBLIC_KEY_PATH`.
-Provision these values through the deployment's secret provider. The paths must
-resolve to the same validated files in every application instance; container
-deployments must mount them at those paths. Preserve the old configuration and
-files securely if the previous private key is still trusted.
+| Mode | Files besides `manifest.json` | `oauth.env` sets |
+|---|---|---|
+| `hmac` | `access-token.secret`: 64 hexadecimal characters and a line ending, 256 bits | `OAUTH_ACCESS_TOKEN_SIGNING=hmac` and `OAUTH_ACCESS_TOKEN_SECRET_PATH` |
+| `rsa` | `private.key` and `public.key` | `OAUTH_ACCESS_TOKEN_SIGNING=rsa`, `OAUTH_PRIVATE_KEY_PATH` and `OAUTH_PUBLIC_KEY_PATH` |
+
+The command creates the bundle as a private directory. Its manifest names the
+mode and a checksum for every other file, under manifest version 2. Validation
+checks file ownership, permissions, file types, checksums, the exact configuration
+entries, and the key material: the secret must hold 256 bits, and the RSA pair
+must sign and verify. The command refuses a bundle of another manifest version,
+including one an earlier release staged, and names that version; prepare a new
+bundle instead. The command prints the configuration path, never secret values.
+It never overwrites a bundle, so a failed preparation requires a new directory.
+Keep any incomplete bundle private while investigating.
+
+Provision the values from `oauth.env` through the deployment's secret provider.
+The paths must resolve to the same validated files in every application instance;
+container deployments must mount them at those paths. Preserve the old
+configuration and files securely if the previous key is still trusted.
+
+## Replace the key
+
+A routine replacement, or a switch between the two modes, needs no invalidation:
+
+1. Install every value from `oauth.env` on every instance.
+2. Restart the instances together. Until every instance runs the same bundle, an
+   instance on the old key refuses the access tokens the others issue under the
+   new one, and the other way round.
+
+After the restart the server refuses every access token issued before it with
+`401`, and clients recover by refreshing. Refresh tokens and sessions stay valid,
+so users stay signed in.
 
 ## Offline cutover
+
+After a suspected compromise, end every session as well:
 
 1. Drain incoming traffic and stop **all** token issuers, resource servers, and
    background workers across every instance. Keep them stopped through database
@@ -55,7 +83,7 @@ files securely if the previous private key is still trusted.
    codes, and token metadata in one database transaction, then invalidates the
    token cache. The reported count includes code and metadata rows. Clients, scopes, and
    users are preserved.
-3. After success, install both values from `oauth.env` while applications
+3. After success, install every value from `oauth.env` while applications
    remain stopped. Deploy the same bundle to every instance.
 4. Restart every instance, verify fresh authentication and protected API access,
    then resume traffic. Users must sign in again. Never repeat
@@ -63,16 +91,16 @@ files securely if the previous private key is still trusted.
 
 This procedure requires downtime. Database deletion, cache cleanup, and installing
 configuration are separate operations; there is no distributed atomic cutover.
-Replacing a signing key alone does not preserve tokens signed by the old key.
 
 ## Failure and recovery
 
 | Result | Operator action |
 |---|---|
 | Bundle preparation or validation fails | No token invalidation was attempted. Inspect permissions and files; use a new directory for another preparation. |
+| The bundle has another manifest version | No token invalidation was attempted. The error names the version. Prepare a new bundle into a new directory. |
 | Token invalidation is unconfirmed | Keep all instances offline. A lost commit acknowledgement may mean deletion committed. Restore database connectivity and repeat invalidation with the same validated bundle. |
 | Database committed, cache cleanup unconfirmed | Keep all instances offline. Restore cache connectivity and repeat invalidation with the same bundle. A zero-row retry still clears the token cache. |
-| Configuration installation or restart fails | Keep traffic drained and fix the replacement configuration on every instance. Restore the previous configuration and key files only if the previous private key is still trusted. Users still need to sign in again because invalidation deleted their grants. |
+| Configuration installation or restart fails | Keep traffic drained and fix the replacement configuration on every instance. Restore the previous configuration and key files only if the previous key is still trusted. After an offline cutover, users still need to sign in again because invalidation deleted their grants. |
 
 Offline retries are safe only while no process can issue new grants. Wait for
 confirmed invalidation before switching configuration or resuming service. If
@@ -83,4 +111,5 @@ policy after verifying recovery.
 Exit status is `0` for a confirmed successful action, `1` for an operational
 failure, and `2` for an invalid action or options. Every action requires
 `--directory`. `invalidate` requires `--offline` and the other actions reject it;
-only `prepare` accepts `--key-size`.
+only `prepare` accepts `--signing` and `--key-size`, and `--key-size` only for an
+`rsa` bundle.

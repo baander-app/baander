@@ -187,6 +187,8 @@ final class HealthCheckWorkerOutageTest extends TestCase
             appUrl: 'https://baander.app',
             oauthPrivateKeyPath: '/missing-baander-oauth/private.key',
             oauthPublicKeyPath: '/missing-baander-oauth/public.key',
+            accessTokenSigning: 'hmac',
+            accessTokenSecretPath: '/missing-baander-oauth/access-token.secret',
             vapidPublicKey: '',
             vapidPrivateKey: '',
             mailerDsn: 'smtp://mail.baander.app:587',

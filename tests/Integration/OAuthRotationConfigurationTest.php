@@ -43,21 +43,20 @@ final class OAuthRotationConfigurationTest extends TestCase
             $tester = new CommandTester($command);
             $bundle = $directory . '/bundle';
             self::assertSame(Command::SUCCESS, $tester->execute([
-                'action' => 'prepare', '--directory' => $bundle,
+                'action' => 'prepare', '--directory' => $bundle, '--signing' => 'hmac',
             ], ['interactive' => false]));
             self::assertFileExists($bundle . '/manifest.json');
             self::assertSame(0700, fileperms($bundle) & 07777);
             $configuration = file_get_contents($bundle . '/oauth.env');
             self::assertIsString($configuration);
             self::assertSame(
-                'OAUTH_PRIVATE_KEY_PATH=' . $bundle . "/private.key\n" . 'OAUTH_PUBLIC_KEY_PATH=' . $bundle . "/public.key\n",
+                "OAUTH_ACCESS_TOKEN_SIGNING=hmac\n" . 'OAUTH_ACCESS_TOKEN_SECRET_PATH=' . $bundle . "/access-token.secret\n",
                 $configuration,
             );
-            $privateKey = file_get_contents($bundle . '/private.key');
-            self::assertIsString($privateKey);
-            // The first base64 line of the PEM body stands in for the private key material.
-            $secret = explode("\n", $privateKey)[1] ?? '';
-            self::assertNotSame('', $secret);
+            $staged = file_get_contents($bundle . '/access-token.secret');
+            self::assertIsString($staged);
+            $secret = trim($staged);
+            self::assertSame(64, strlen($secret));
             self::assertStringNotContainsString($secret, $tester->getDisplay());
             self::assertStringContainsString($bundle . '/oauth.env', $tester->getDisplay());
 

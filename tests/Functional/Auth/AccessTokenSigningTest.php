@@ -7,10 +7,12 @@ namespace App\Tests\Functional\Auth;
 use App\Auth\Infrastructure\Swoole\AccessTokenSigningKeyStartupCheck;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -38,6 +40,8 @@ final class AccessTokenSigningTest extends RateLimitTestCase
     private array $ambient = [];
     /** @var list<string> */
     private array $files = [];
+    /** @var list<string> */
+    private array $directories = [];
 
     protected function setUp(): void
     {
@@ -67,6 +71,7 @@ final class AccessTokenSigningTest extends RateLimitTestCase
             putenv($value['process'] === false ? $name : $name . '=' . $value['process']);
         }
         array_map(unlink(...), $this->files);
+        new Filesystem()->remove($this->directories);
     }
 
     public function testASignInIssuesAnHmacTaggedTokenThatAuthenticatesRefreshesAndIsRevoked(): void
@@ -170,6 +175,99 @@ final class AccessTokenSigningTest extends RateLimitTestCase
         self::assertIsArray($keys);
         self::assertCount(1, $keys);
         self::assertSame(['kty' => 'RSA', 'use' => 'sig', 'alg' => 'RS256', 'kid' => $header['kid'] ?? null], array_intersect_key($keys[0], ['kty' => 0, 'use' => 0, 'alg' => 0, 'kid' => 0]));
+    }
+
+    /**
+     * A token copied from one the server just accepted, with one change, is refused in RSA
+     * mode: an HMAC tag keyed with the public key's text, which anyone can read from the key
+     * set, no signature, no issuer, or another issuer. The unchanged copy signed with the
+     * private key is accepted, so each refusal comes from its change.
+     */
+    public function testInRsaModeATokenChangedFromAnAcceptedOneIsRefused(): void
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($key);
+        self::assertTrue(openssl_pkey_export($key, $privatePem));
+        $details = openssl_pkey_get_details($key);
+        self::assertIsArray($details);
+        $publicPem = $details['key'];
+        $this->restartOn(['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa', 'OAUTH_PRIVATE_KEY_PATH' => $this->file($privatePem), 'OAUTH_PUBLIC_KEY_PATH' => $this->file($publicPem)]);
+        $accepted = $this->signIn($this->registeredEmail())['accessToken'];
+        [$header, $claims] = self::decoded($accepted);
+        $signed = static function (array $header, array $claims) use ($key): string {
+            $body = self::segment($header) . '.' . self::segment($claims);
+            self::assertTrue(openssl_sign($body, $signature, $key, OPENSSL_ALGO_SHA256));
+
+            return $body . '.' . SignedDpopProof::encode($signature);
+        };
+        $tagged = static function (array $claims) use ($publicPem): string {
+            $body = self::segment(['alg' => 'HS256', 'typ' => 'at+jwt']) . '.' . self::segment($claims);
+
+            return $body . '.' . SignedDpopProof::encode(hash_hmac('sha256', $body, $publicPem, true));
+        };
+        $withoutIssuer = $claims;
+        unset($withoutIssuer['iss']);
+        $copy = $signed($header, $claims);
+        $changed = [
+            $tagged($claims),
+            self::segment(['alg' => 'none', 'typ' => 'at+jwt']) . '.' . self::segment($claims) . '.',
+            $signed($header, $withoutIssuer),
+            $signed($header, ['iss' => 'https://other.baander.app'] + $claims),
+        ];
+
+        self::assertSame(Response::HTTP_OK, $this->api('GET', '/api/auth/me', $copy)->getStatusCode());
+        foreach ($changed as $token) {
+            $response = $this->api('GET', '/api/auth/me', $token);
+            $this->assertInvalidToken($response);
+        }
+    }
+
+    /** @return iterable<string, array{array<string, string>, string}> */
+    public static function stagedRotations(): iterable
+    {
+        yield 'a new secret' => [[], 'HS256'];
+        yield 'a switch to an RSA key pair' => [['--signing' => 'rsa'], 'RS256'];
+    }
+
+    /**
+     * An operator stages a replacement with app:auth:rotate-secrets and restarts on the
+     * configuration the bundle names. Without an offline invalidation, the access tokens in
+     * use end and the session continues by refreshing.
+     *
+     * @param array<string, string> $options
+     */
+    #[DataProvider('stagedRotations')]
+    public function testAfterAStagedRotationAnOldTokenIsRefusedAndTheSessionContinuesByRefreshing(array $options, string $algorithm): void
+    {
+        $email = $this->registeredEmail();
+        $before = $this->signIn($email);
+        $parent = sys_get_temp_dir() . '/baander-rotation-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($parent, 0700));
+        $this->directories[] = $parent;
+        self::assertNotNull(static::$kernel);
+        $rotation = new CommandTester(new Application(static::$kernel)->find('app:auth:rotate-secrets'));
+
+        self::assertSame(Command::SUCCESS, $rotation->execute(['action' => 'prepare', '--directory' => $parent . '/bundle', ...$options]), $rotation->getDisplay());
+        $this->restartOn(self::configurationIn($parent . '/bundle/oauth.env'));
+
+        $this->assertInvalidToken($this->api('GET', '/api/auth/me', $before['accessToken']));
+        $after = $this->refresh($before['refreshToken']);
+        self::assertSame($algorithm, self::header($after['accessToken'])['alg'] ?? null);
+        self::assertSame($email, $this->profile($after['accessToken'])['email'] ?? null);
+    }
+
+    /**
+     * Every other test in the suite signs in under the mode the environment selects, which the
+     * container runner sets from BAANDER_TEST_ACCESS_TOKEN_SIGNING.
+     */
+    public function testASignInIssuesATokenOfTheModeTheEnvironmentSelects(): void
+    {
+        $ambient = $this->ambient['OAUTH_ACCESS_TOKEN_SIGNING']['process'];
+        $this->restartOn(['OAUTH_ACCESS_TOKEN_SIGNING' => $ambient === false ? null : $ambient]);
+
+        $tokens = $this->signIn($this->registeredEmail());
+
+        self::assertSame($ambient === 'rsa' ? 'RS256' : 'HS256', self::header($tokens['accessToken'])['alg'] ?? null);
     }
 
     /**
@@ -326,6 +424,43 @@ final class AccessTokenSigningTest extends RateLimitTestCase
         self::assertIsString($data['refreshToken'] ?? null);
 
         return ['accessToken' => $data['accessToken'], 'refreshToken' => $data['refreshToken']];
+    }
+
+    /**
+     * The settings an oauth.env file names, one KEY=VALUE per line.
+     *
+     * @return array<string, string>
+     */
+    private static function configurationIn(string $file): array
+    {
+        $lines = file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        self::assertIsArray($lines);
+        $settings = [];
+        foreach ($lines as $line) {
+            [$name, $value] = explode('=', $line, 2);
+            $settings[$name] = $value;
+        }
+        $names = array_keys($settings);
+        self::assertSame([], array_diff($names, self::SETTINGS), 'The bundle names only signing settings.');
+
+        return $settings;
+    }
+
+    /** @return array{array<string, mixed>, array<string, mixed>} The header and claims of a JWT */
+    private static function decoded(string $jwt): array
+    {
+        $segments = array_slice(explode('.', $jwt), 0, 2);
+
+        return array_map(
+            static fn (string $segment): array => json_decode((string) base64_decode(strtr($segment, '-_', '+/'), true), true, flags: JSON_THROW_ON_ERROR),
+            $segments,
+        );
+    }
+
+    /** @param array<string, mixed> $members */
+    private static function segment(array $members): string
+    {
+        return SignedDpopProof::encode(json_encode($members, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
     /** @return array<string, mixed> The JOSE header of a JWT, its members in alphabetical order */

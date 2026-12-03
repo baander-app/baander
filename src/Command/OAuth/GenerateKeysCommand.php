@@ -9,14 +9,22 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 #[AsCommand(
     name: 'app:oauth:generate-keys',
-    description: 'Generate OAuth2 private and public keys for JWT signing.',
+    description: 'Create the access token signing key of the configured mode: an HMAC secret or an RSA key pair.',
 )]
 final class GenerateKeysCommand extends Command
 {
+    /**
+     * @param string $accessTokenSigning The configured OAUTH_ACCESS_TOKEN_SIGNING, which decides the files to create
+     */
     public function __construct(
+        #[Autowire(param: 'auth.access_token.signing')]
+        private readonly string $accessTokenSigning,
+        #[Autowire(param: 'auth.access_token.secret_path')]
+        private readonly string $accessTokenSecretPath,
         private readonly string $oauthKeysPrivateKeyPath,
         private readonly string $oauthKeysPublicKeyPath,
     ) {
@@ -25,18 +33,27 @@ final class GenerateKeysCommand extends Command
 
     protected function configure(): void
     {
-        $this->setHelp('Initialize an RSA key pair for OAuth2 JWT token signing. Existing keys must be replaced with app:auth:rotate-secrets.');
+        $this->setHelp('Create the key the configured access token signing mode (OAUTH_ACCESS_TOKEN_SIGNING) reads: an HMAC secret of 256 bits in hmac mode, an RSA key pair in rsa mode. An existing file is never replaced; replace a key with app:auth:rotate-secrets.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        $paths = match ($this->accessTokenSigning) {
+            'hmac' => [$this->accessTokenSecretPath],
+            'rsa' => [$this->oauthKeysPrivateKeyPath, $this->oauthKeysPublicKeyPath],
+            default => null,
+        };
+        if ($paths === null) {
+            $io->error(sprintf('OAUTH_ACCESS_TOKEN_SIGNING must be "hmac" or "rsa", got "%s".', $this->accessTokenSigning));
+
+            return Command::FAILURE;
+        }
 
         /** @var array<string, array{stream: resource|null, dev: int, ino: int}> $created */
         $created = [];
         $complete = false;
         try {
-            $paths = [$this->oauthKeysPrivateKeyPath, $this->oauthKeysPublicKeyPath];
             foreach ($paths as $path) {
                 if ($path === '' || str_contains($path, '://')) {
                     throw new \RuntimeException('OAuth key targets must be local file paths.');
@@ -66,33 +83,19 @@ final class GenerateKeysCommand extends Command
                 }
                 $paths[$index] = $canonicalDirectory . DIRECTORY_SEPARATOR . basename($path);
             }
-            if ($paths[0] === $paths[1]) {
+            if (count($paths) === 2 && $paths[0] === $paths[1]) {
                 throw new \RuntimeException('Private and public key targets must be different paths.');
             }
 
-            $io->text('Generating RSA key pair...');
-            $privateKey = openssl_pkey_new([
-                'private_key_bits' => 2048,
-                'private_key_type' => OPENSSL_KEYTYPE_RSA,
-            ]);
-            if ($privateKey === false || !openssl_pkey_export($privateKey, $privatePem)) {
-                throw new \RuntimeException('Failed to generate or export private key.');
-            }
-            $publicKeyDetails = openssl_pkey_get_details($privateKey);
-            if ($publicKeyDetails === false) {
-                throw new \RuntimeException('Failed to extract public key.');
-            }
-            $publicPem = $publicKeyDetails['key'];
-            $exportedPrivate = openssl_pkey_get_private($privatePem);
-            $exportedPublic = openssl_pkey_get_public($publicPem);
-            if ($exportedPrivate === false || $exportedPublic === false
-                || !openssl_sign('OAuth initialization key pair', $signature, $exportedPrivate, OPENSSL_ALGO_SHA256)
-                || openssl_verify('OAuth initialization key pair', $signature, $exportedPublic, OPENSSL_ALGO_SHA256) !== 1
-            ) {
-                throw new \RuntimeException('Failed to validate generated key pair.');
+            if ($this->accessTokenSigning === 'hmac') {
+                // 256 random bits as 64 hexadecimal digits: the access token secret floor, met by its first rule.
+                $contents = [bin2hex(random_bytes(32)) . "\n"];
+            } else {
+                $io->text('Generating RSA key pair...');
+                $contents = $this->rsaKeyPair();
             }
 
-            foreach ([$paths[0] => $privatePem, $paths[1] => $publicPem] as $path => $pem) {
+            foreach (array_combine($paths, $contents) as $path => $pem) {
                 // Exclusive creation also protects against targets appearing after the preflight check.
                 $previousUmask = umask(0077);
                 try {
@@ -154,8 +157,42 @@ final class GenerateKeysCommand extends Command
             }
         }
 
-        $io->success(sprintf('Keys generated: %s and %s', $this->oauthKeysPrivateKeyPath, $this->oauthKeysPublicKeyPath));
+        $io->success($this->accessTokenSigning === 'hmac'
+            ? sprintf('Access token secret created: %s', $this->accessTokenSecretPath)
+            : sprintf('Keys generated: %s and %s', $this->oauthKeysPrivateKeyPath, $this->oauthKeysPublicKeyPath));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * A new RSA-2048 key pair as PEM text, private key first, checked by one signature
+     * before either file is written.
+     *
+     * @return array{string, string}
+     */
+    private function rsaKeyPair(): array
+    {
+        $privateKey = openssl_pkey_new([
+            'private_key_bits' => 2048,
+            'private_key_type' => OPENSSL_KEYTYPE_RSA,
+        ]);
+        if ($privateKey === false || !openssl_pkey_export($privateKey, $privatePem)) {
+            throw new \RuntimeException('Failed to generate or export private key.');
+        }
+        $publicKeyDetails = openssl_pkey_get_details($privateKey);
+        if ($publicKeyDetails === false) {
+            throw new \RuntimeException('Failed to extract public key.');
+        }
+        $publicPem = $publicKeyDetails['key'];
+        $exportedPrivate = openssl_pkey_get_private($privatePem);
+        $exportedPublic = openssl_pkey_get_public($publicPem);
+        if ($exportedPrivate === false || $exportedPublic === false
+            || !openssl_sign('OAuth initialization key pair', $signature, $exportedPrivate, OPENSSL_ALGO_SHA256)
+            || openssl_verify('OAuth initialization key pair', $signature, $exportedPublic, OPENSSL_ALGO_SHA256) !== 1
+        ) {
+            throw new \RuntimeException('Failed to validate generated key pair.');
+        }
+
+        return [$privatePem, $publicPem];
     }
 }

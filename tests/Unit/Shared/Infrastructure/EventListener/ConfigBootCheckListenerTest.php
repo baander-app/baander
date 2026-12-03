@@ -13,6 +13,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Health\WorkerHeartbeatSightingInterface;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\MockClock;
@@ -22,14 +23,80 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 final class ConfigBootCheckListenerTest extends TestCase
 {
+    /** @var list<string> */
+    private array $files = [];
+
+    protected function tearDown(): void
+    {
+        array_map(unlink(...), $this->files);
+    }
+
     public function testProductionWarningsIncludeDetailsAndRunOncePerWorker(): void
     {
-        $keyPath = tempnam(sys_get_temp_dir(), 'baander-config-check-');
-        self::assertNotFalse($keyPath);
+        $keyPath = $this->file('key material of a test');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('[Config] {message}', [
+            'component' => 'env',
+            'message' => 'Required environment variable APP_SECRET is missing.',
+            'suggestion' => 'Add APP_SECRET to your .env file.',
+        ]);
+
+        $this->handleTwoRequests($logger, 'rsa', $this->missing(), $keyPath, ['APP_SECRET' => null]);
+    }
+
+    /** Key files the default mode does not read fail nothing, so a worker logs nothing about them. */
+    public function testInHmacModeKeyFilesThatExistAreNotLogged(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+
+        $this->handleTwoRequests($logger, 'hmac', $this->file(bin2hex(random_bytes(32)) . "\n"), $this->file('key material of a test'));
+    }
+
+    public function testInHmacModeAMissingSecretIsLoggedByItsPath(): void
+    {
+        $missing = $this->missing();
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('[Config] {message}', self::callback(
+            static fn (array $context): bool => $context['component'] === 'oauth_keys' && str_contains($context['message'], $missing),
+        ));
+
+        $this->handleTwoRequests($logger, 'hmac', $missing, $this->missing());
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function incompleteKeyPairs(): iterable
+    {
+        yield 'neither file' => [false];
+        yield 'one of the two files' => [true];
+    }
+
+    /** The rsa mode needs both key files; a missing one is logged as the web server would refuse it. */
+    #[DataProvider('incompleteKeyPairs')]
+    public function testInRsaModeAMissingKeyFileIsLogged(bool $oneFileExists): void
+    {
+        $missing = $this->missing();
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('[Config] {message}', self::callback(
+            static fn (array $context): bool => $context['component'] === 'oauth_keys' && str_contains($context['message'], $missing),
+        ));
+
+        $this->handleTwoRequests($logger, 'rsa', $this->missing(), $missing, privateKeyPath: $oneFileExists ? $this->file('key material of a test') : $this->missing());
+    }
+
+    /**
+     * Builds the health check over the environment check's variables, all set unless the
+     * override removes one, and lets one worker handle two main requests.
+     *
+     * @param array<string, ?string> $overrides
+     */
+    private function handleTwoRequests(LoggerInterface $logger, string $signing, string $secretPath, string $keyPath, array $overrides = [], ?string $privateKeyPath = null): void
+    {
+        $privateKeyPath ??= $keyPath;
         $environment = [
             'DATABASE_URL' => 'postgresql://baander:test-only@postgres.baander.app:5432/config_check',
             'REDIS_URL' => 'redis://redis.baander.app:6379',
-            'APP_SECRET' => null,
+            'APP_SECRET' => 'set-for-the-environment-check',
             'APP_URL' => 'https://baander.app',
             'APP_DOMAIN' => 'baander.app',
             'REDIS_PASSWORD' => 'test-only',
@@ -37,6 +104,7 @@ final class ConfigBootCheckListenerTest extends TestCase
             'OAUTH_PRIVATE_KEY_PATH' => $keyPath,
             'OAUTH_PUBLIC_KEY_PATH' => $keyPath,
             'MESSENGER_TRANSPORT_DSN' => 'in-memory://',
+            ...$overrides,
         ];
         $previousEnvironment = [];
         foreach ($environment as $name => $value) {
@@ -59,8 +127,10 @@ final class ConfigBootCheckListenerTest extends TestCase
                 appEnv: 'prod',
                 appSecret: str_repeat('secure-', 6),
                 appUrl: 'https://baander.app',
-                oauthPrivateKeyPath: $keyPath,
+                oauthPrivateKeyPath: $privateKeyPath,
                 oauthPublicKeyPath: $keyPath,
+                accessTokenSigning: $signing,
+                accessTokenSecretPath: $secretPath,
                 vapidPublicKey: '',
                 vapidPrivateKey: '',
                 mailerDsn: 'smtp://mail.baander.app:587',
@@ -72,12 +142,6 @@ final class ConfigBootCheckListenerTest extends TestCase
                 ),
                 workerProfileHealth: new WorkerProfileHealth($connection, new DeploymentProfile()),
             );
-            $logger = $this->createMock(LoggerInterface::class);
-            $logger->expects(self::once())->method('warning')->with('[Config] {message}', [
-                'component' => 'env',
-                'message' => 'Required environment variable APP_SECRET is missing.',
-                'suggestion' => 'Add APP_SECRET to your .env file.',
-            ]);
             $listener = new ConfigBootCheckListener($health, $logger, 'prod');
             $event = new RequestEvent(
                 $this->createStub(HttpKernelInterface::class),
@@ -93,7 +157,21 @@ final class ConfigBootCheckListenerTest extends TestCase
                 putenv($value === false ? $name : $name . '=' . $value);
             }
             $checked->setValue(null, $previousChecked);
-            unlink($keyPath);
         }
+    }
+
+    private function file(string $contents): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-config-check-');
+        self::assertNotFalse($path);
+        self::assertSame(strlen($contents), file_put_contents($path, $contents));
+        $this->files[] = $path;
+
+        return $path;
+    }
+
+    private function missing(): string
+    {
+        return sys_get_temp_dir() . '/baander-missing-' . bin2hex(random_bytes(8));
     }
 }

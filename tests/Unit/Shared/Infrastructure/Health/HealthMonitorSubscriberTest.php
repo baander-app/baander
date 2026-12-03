@@ -192,6 +192,8 @@ final class HealthMonitorSubscriberTest extends TestCase
             appUrl: 'https://baander.app',
             oauthPrivateKeyPath: '',
             oauthPublicKeyPath: '',
+            accessTokenSigning: 'hmac',
+            accessTokenSecretPath: '/missing-baander-oauth/access-token.secret',
             vapidPublicKey: '',
             vapidPrivateKey: '',
             mailerDsn: 'smtp://mail.baander.app:587',

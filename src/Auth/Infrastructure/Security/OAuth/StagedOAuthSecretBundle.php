@@ -4,80 +4,75 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Security\OAuth;
 
+use App\Auth\Application\Exception\OAuthSecretBundleVersionUnsupported;
 use App\Auth\Application\Port\OAuthSecretBundleInterface;
+use Closure;
 use RuntimeException;
 use SensitiveParameter;
 use stdClass;
 use Throwable;
 
-/** Separate filesystem preparation from database invalidation and operator cutover. */
+/**
+ * Separates filesystem preparation from database invalidation and operator cutover.
+ *
+ * A bundle stages the access token signing key of one mode: an HMAC secret, or an RSA key
+ * pair, with the `oauth.env` lines that select the mode and name its files. A manifest names
+ * the mode and the SHA-256 of every other file. Only the current manifest version is read: a
+ * bundle is staged shortly before its cutover, so an older one is staged again, not converted.
+ */
 final readonly class StagedOAuthSecretBundle implements OAuthSecretBundleInterface
 {
-    private const array FILES = ['private.key', 'public.key', 'oauth.env'];
+    private const string MANIFEST = 'manifest.json';
+    private const string ENVIRONMENT = 'oauth.env';
+    private const string SECRET = 'access-token.secret';
+    private const string PRIVATE_KEY = 'private.key';
+    private const string PUBLIC_KEY = 'public.key';
+    private const array RSA_KEY_SIZES = [2048, 4096];
     private const int MAX_BYTES = 8192;
+    private const string UNPREPARED = 'OAuth secret bundle could not be prepared.';
 
-    public function prepare(string $directory, int $keySize): void
+    public function prepareHmac(string $directory): void
     {
-        try {
-            $this->path($directory);
-            if (!in_array($keySize, [2048, 4096], true)) {
-                throw new RuntimeException();
-            }
-            $parent = dirname($directory);
-            clearstatcache(true, $parent);
-            $parentStat = @lstat($parent);
-            if ($parentStat === false || @realpath($parent) !== $parent
-                || ($parentStat['mode'] & 0170000) !== 0040000
-                || ($parentStat['mode'] & 0022) !== 0 || $parentStat['uid'] !== posix_geteuid()
-                || !@mkdir($directory, 0700) || !@chmod($directory, 0700)
-            ) {
-                throw new RuntimeException();
-            }
-            $this->directory($directory);
-            $rsa = @openssl_pkey_new(['private_key_bits' => $keySize, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-            if ($rsa === false || !@openssl_pkey_export($rsa, $private)) {
-                throw new RuntimeException();
-            }
-            $details = @openssl_pkey_get_details($rsa);
-            if ($details === false) {
-                throw new RuntimeException();
-            }
-            $files = [
-                'private.key' => $private, 'public.key' => $details['key'],
-                'oauth.env' => $this->environment($directory),
-            ];
-            $this->keys($files['private.key'], $files['public.key']);
-            $hashes = [];
-            foreach ($files as $name => $contents) {
-                $this->write($directory, $name, $contents);
-                $hashes[$name] = hash('sha256', $contents);
-            }
-            // A crash before this exclusive final write leaves an inadmissible bundle.
-            $this->write($directory, 'manifest.json', json_encode(['version' => 1, 'sha256' => $hashes], JSON_THROW_ON_ERROR) . "\n");
-            $this->validate($directory);
-        } catch (Throwable) {
-            // Parser/native errors and stack traces may contain private input.
-            throw new RuntimeException('OAuth secret bundle could not be prepared.');
+        // 256 random bits as 64 hexadecimal digits: the access token secret floor, met by its first rule.
+        $this->prepare($directory, AccessTokenSigning::Hmac, static fn (): array => [self::SECRET => bin2hex(random_bytes(32)) . "\n"]);
+    }
+
+    public function prepareRsa(string $directory, int $keySize): void
+    {
+        if (!in_array($keySize, self::RSA_KEY_SIZES, true)) {
+            throw new RuntimeException(self::UNPREPARED);
         }
+
+        $this->prepare($directory, AccessTokenSigning::Rsa, fn (): array => $this->rsaPair($keySize));
     }
 
     public function validate(string $directory): void
     {
         try {
             $this->directory($directory);
-            $manifest = json_decode($this->read($directory, 'manifest.json'), false, 4, JSON_THROW_ON_ERROR);
-            if (!$manifest instanceof stdClass || count(get_object_vars($manifest)) !== 2
-                || array_diff($manifest |> get_object_vars(...) |> array_keys(...), ['version', 'sha256']) !== []
-                || $manifest->version !== 1 || !$manifest->sha256 instanceof stdClass
+            $manifest = json_decode($this->read($directory, self::MANIFEST), false, 4, JSON_THROW_ON_ERROR);
+            if (!$manifest instanceof stdClass) {
+                throw new RuntimeException();
+            }
+            $fields = get_object_vars($manifest);
+            $version = $fields['version'] ?? null;
+            if (is_int($version) && $version !== OAuthSecretBundleVersionUnsupported::SUPPORTED_VERSION) {
+                throw new OAuthSecretBundleVersionUnsupported($version);
+            }
+            $signing = is_string($fields['signing'] ?? null) ? AccessTokenSigning::tryFrom($fields['signing']) : null;
+            if (count($fields) !== 3 || array_diff(array_keys($fields), ['version', 'signing', 'sha256']) !== []
+                || $version !== OAuthSecretBundleVersionUnsupported::SUPPORTED_VERSION
+                || $signing === null || !$fields['sha256'] instanceof stdClass
             ) {
                 throw new RuntimeException();
             }
-            $hashes = get_object_vars($manifest->sha256);
-            if (count($hashes) !== count(self::FILES) || array_diff(array_keys($hashes), self::FILES) !== []) {
+            $names = self::files($signing);
+            $hashes = get_object_vars($fields['sha256']);
+            if (count($hashes) !== count($names) || array_diff(array_keys($hashes), $names) !== []) {
                 throw new RuntimeException();
             }
             $files = [];
-            foreach (self::FILES as $name) {
+            foreach ($names as $name) {
                 if (!isset($hashes[$name]) || !is_string($hashes[$name])
                     || preg_match('/\A[a-f0-9]{64}\z/D', $hashes[$name]) !== 1
                 ) {
@@ -89,20 +84,92 @@ final readonly class StagedOAuthSecretBundle implements OAuthSecretBundleInterfa
                 }
                 $files[$name] = $contents;
             }
-            $this->keys($files['private.key'], $files['public.key']);
-            if ($files['oauth.env'] !== $this->environment($directory)) {
+            if ($files[self::ENVIRONMENT] !== self::environment($signing, $directory)) {
                 throw new RuntimeException();
             }
+            match ($signing) {
+                // The web server's own key reads the secret: the floor rule, then one tag and its check.
+                AccessTokenSigning::Hmac => new HmacAccessTokenSigningKey($directory . '/' . self::SECRET),
+                AccessTokenSigning::Rsa => $this->keys($files[self::PRIVATE_KEY], $files[self::PUBLIC_KEY]),
+            };
             $this->directory($directory);
             $entries = @scandir($directory);
-            $expected = ['.', '..', 'manifest.json', ...self::FILES];
+            $expected = ['.', '..', self::MANIFEST, ...$names];
             sort($expected);
             if ($entries !== $expected) {
                 throw new RuntimeException();
             }
+        } catch (OAuthSecretBundleVersionUnsupported $unsupported) {
+            throw $unsupported;
         } catch (Throwable) {
             throw new RuntimeException('OAuth secret bundle is invalid.');
         }
+    }
+
+    /**
+     * Creates the bundle directory and writes the mode's key files, its configuration and,
+     * last, the manifest, then validates the result.
+     *
+     * @param Closure(): array<string, string> $keyFiles The mode's key files by name, made once the directory exists
+     */
+    private function prepare(string $directory, AccessTokenSigning $signing, Closure $keyFiles): void
+    {
+        try {
+            $this->path($directory);
+            $parent = dirname($directory);
+            clearstatcache(true, $parent);
+            $parentStat = @lstat($parent);
+            if ($parentStat === false || @realpath($parent) !== $parent
+                || ($parentStat['mode'] & 0170000) !== 0040000
+                || ($parentStat['mode'] & 0022) !== 0 || $parentStat['uid'] !== posix_geteuid()
+                || !@mkdir($directory, 0700) || !@chmod($directory, 0700)
+            ) {
+                throw new RuntimeException();
+            }
+            $this->directory($directory);
+            $files = [...$keyFiles(), self::ENVIRONMENT => self::environment($signing, $directory)];
+            $hashes = [];
+            foreach ($files as $name => $contents) {
+                $this->write($directory, $name, $contents);
+                $hashes[$name] = hash('sha256', $contents);
+            }
+            // A crash before this exclusive final write leaves an inadmissible bundle.
+            $manifest = ['version' => OAuthSecretBundleVersionUnsupported::SUPPORTED_VERSION, 'signing' => $signing->value, 'sha256' => $hashes];
+            $this->write($directory, self::MANIFEST, json_encode($manifest, JSON_THROW_ON_ERROR) . "\n");
+            $this->validate($directory);
+        } catch (Throwable) {
+            // Parser/native errors and stack traces may contain private input.
+            throw new RuntimeException(self::UNPREPARED);
+        }
+    }
+
+    /**
+     * A new RSA key pair as PEM files, checked before either is written.
+     *
+     * @return array<string, string>
+     */
+    private function rsaPair(int $keySize): array
+    {
+        $rsa = @openssl_pkey_new(['private_key_bits' => $keySize, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        if ($rsa === false || !@openssl_pkey_export($rsa, $private)) {
+            throw new RuntimeException();
+        }
+        $details = @openssl_pkey_get_details($rsa);
+        if ($details === false) {
+            throw new RuntimeException();
+        }
+        $this->keys($private, $details['key']);
+
+        return [self::PRIVATE_KEY => $private, self::PUBLIC_KEY => $details['key']];
+    }
+
+    /** @return list<string> The files of the mode's bundle besides the manifest */
+    private static function files(AccessTokenSigning $signing): array
+    {
+        return match ($signing) {
+            AccessTokenSigning::Hmac => [self::SECRET, self::ENVIRONMENT],
+            AccessTokenSigning::Rsa => [self::PRIVATE_KEY, self::PUBLIC_KEY, self::ENVIRONMENT],
+        };
     }
 
     private function path(string $directory): void
@@ -230,9 +297,13 @@ final readonly class StagedOAuthSecretBundle implements OAuthSecretBundleInterfa
         }
     }
 
-    private function environment(string $directory): string
+    /** The configuration lines that select the mode and name the bundle's key files. */
+    private static function environment(AccessTokenSigning $signing, string $directory): string
     {
-        return 'OAUTH_PRIVATE_KEY_PATH=' . $directory . "/private.key\n"
-            . 'OAUTH_PUBLIC_KEY_PATH=' . $directory . "/public.key\n";
+        return 'OAUTH_ACCESS_TOKEN_SIGNING=' . $signing->value . "\n" . match ($signing) {
+            AccessTokenSigning::Hmac => 'OAUTH_ACCESS_TOKEN_SECRET_PATH=' . $directory . '/' . self::SECRET . "\n",
+            AccessTokenSigning::Rsa => 'OAUTH_PRIVATE_KEY_PATH=' . $directory . '/' . self::PRIVATE_KEY . "\n"
+                . 'OAUTH_PUBLIC_KEY_PATH=' . $directory . '/' . self::PUBLIC_KEY . "\n",
+        };
     }
 }

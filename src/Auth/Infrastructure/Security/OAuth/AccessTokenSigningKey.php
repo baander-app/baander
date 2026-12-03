@@ -18,6 +18,7 @@ use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use Lcobucci\JWT\Validation\Validator;
+use RuntimeException;
 use SensitiveParameter;
 
 /**
@@ -33,6 +34,7 @@ abstract class AccessTokenSigningKey implements AccessTokenSigningKeyInterface
 
     /**
      * @param string|null $keyId The `kid` header of the tokens this key signs; none when null
+     * @throws RuntimeException when the key cannot sign, or cannot verify what it signed
      */
     protected function __construct(
         private readonly Signer $signer,
@@ -41,6 +43,7 @@ abstract class AccessTokenSigningKey implements AccessTokenSigningKeyInterface
         private readonly Key $verificationKey,
         private readonly ?string $keyId = null,
     ) {
+        $this->signAndVerifyOnce();
     }
 
     /**
@@ -115,5 +118,24 @@ abstract class AccessTokenSigningKey implements AccessTokenSigningKeyInterface
         return $token instanceof UnencryptedToken && (new Validator())->validate($token, new SignedWith($this->signer, $this->verificationKey))
             ? $token
             : null;
+    }
+
+    /**
+     * The JWT library measures a key only when it signs or verifies (an RSA key below 2048
+     * bits, an HMAC key below 256), and a private key from another pair passes until its
+     * signatures fail to verify. One round trip at build time stops the web server's start on
+     * either instead of failing every sign-in or every request.
+     */
+    private function signAndVerifyOnce(): void
+    {
+        $payload = random_bytes(32);
+        try {
+            $verified = $this->signer->verify($this->signer->sign($payload, $this->signingKey), $payload, $this->verificationKey);
+        } catch (JwtException $unusable) {
+            throw new RuntimeException('The access token signing key is unusable: ' . $unusable->getMessage());
+        }
+        if (!$verified) {
+            throw new RuntimeException('The access token signing key does not verify its own signature: the private key and the public key are not one pair.');
+        }
     }
 }

@@ -25,9 +25,17 @@ The signing key is the port `AccessTokenSigningKeyInterface`. `HmacAccessTokenSi
 
 The secret file holds one line: hexadecimal text of 64 characters or more, or base64 or base64url text of 32 bytes or more. `Baander\Core\Secrets::secretProblem()` measures it. The text is the HMAC key as it stands and is not decoded. A key identifier derived from a symmetric key would be a digest of the secret, so an HMAC token carries no `kid`, and the key set stays empty because the secret has no public half. A third party can therefore verify a token only in the `rsa` mode.
 
-Only the web process issues and verifies access tokens, so only it reads the key. The service container builds the key on first use, and `AccessTokenSigningKeyStartupCheck` builds it in the server master before the workers fork. A key checks its material when it is built, so a missing secret file, or one that holds less than 256 bits, stops the web server's start with a message that names the file. A worker or a console command runs without the file.
+Only the web process issues and verifies access tokens, so only it reads the key. The service container builds the key on first use, and `AccessTokenSigningKeyStartupCheck` builds it in the server master before the workers fork. A key checks its material when it is built: a missing secret file, or one that holds less than 256 bits, stops the web server's start with a message that names the file. `AccessTokenSigningKey` then signs a random payload once and verifies the result, because the JWT library measures a key only when it uses one. That round trip refuses an RSA key below 2048 bits and a private key from another pair. A worker or a console command runs without the file.
 
 A changed mode or secret invalidates the access tokens in use and nothing else. The server refuses them with `401` and `AUTH_INVALID_TOKEN`, refresh tokens stay valid, and a client recovers by refreshing. The revocation endpoint treats such a token as unknown.
+
+### Key creation and rotation
+
+`app:oauth:generate-keys` creates the key of the configured mode when it is missing: 32 random bytes written as 64 hexadecimal characters in `hmac`, an RSA-2048 pair in `rsa`. It replaces no existing file.
+
+`app:auth:rotate-secrets prepare` stages a replacement through `OAuthSecretBundleInterface`, whose `StagedOAuthSecretBundle` writes a private directory. `prepareHmac()` stages a new secret and `prepareRsa()` a new pair of 2048 or 4096 bits; the command stages the configured mode unless `--signing` names the other. Each bundle holds an `oauth.env` that sets `OAUTH_ACCESS_TOKEN_SIGNING` and the paths of the staged files, and a `manifest.json` of version 2 that names the mode and the SHA-256 of every other file. `validate()` checks the files, their hashes and the exact `oauth.env`, then the key material: the secret must build a `HmacAccessTokenSigningKey`, and the pair must be RSA of 2048 or 4096 bits and pass a sign-and-verify round trip. A manifest of any other version throws `OAuthSecretBundleVersionUnsupported`, whose message names the version and which the command prints. A bundle of version 1 is not read, because a staged bundle lives only until its cutover.
+
+Installing a bundle's `oauth.env` and restarting is a change of mode or secret as described above, so it ends only the access tokens in use. The command's `invalidate --offline` action additionally deletes every grant through `OAuthTokenInvalidatorInterface`, for a suspected compromise.
 
 ### Access token validation
 

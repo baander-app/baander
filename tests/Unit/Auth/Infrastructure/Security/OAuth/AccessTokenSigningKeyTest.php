@@ -114,6 +114,35 @@ final class AccessTokenSigningKeyTest extends TestCase
         new HmacAccessTokenSigningKey($path);
     }
 
+    /**
+     * The JWT library refuses an RSA key below 2048 bits only when it signs, so without a
+     * check at build time the web server would start and fail every sign-in.
+     */
+    public function testAnRsaPairBelow2048BitsIsRefusedWhenTheKeyIsBuilt(): void
+    {
+        [$private, $public] = $this->rsaKeyPair(1024);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('2048 bits');
+
+        new RsaAccessTokenSigningKey($private, $public);
+    }
+
+    /** Without a check at build time, every token the server signs would fail its own verification. */
+    public function testAPrivateKeyAndAPublicKeyOfTwoPairsAreRefusedWhenTheKeyIsBuilt(): void
+    {
+        [$private] = $this->rsaKeyPair();
+        [, $public] = $this->rsaKeyPair();
+
+        try {
+            new RsaAccessTokenSigningKey($private, $public);
+            self::fail('A private key and the public key of another pair must not build a signing key.');
+        } catch (RuntimeException $refusal) {
+            self::assertStringContainsString('pair', $refusal->getMessage());
+            self::assertStringNotContainsString('PRIVATE KEY', $refusal->getMessage());
+        }
+    }
+
     /** An instance holds the key material of the mode it runs in and needs none of the other. */
     public function testTheSettingSelectsTheKeyAndOnlyItsFilesAreRead(): void
     {
@@ -169,9 +198,9 @@ final class AccessTokenSigningKeyTest extends TestCase
     }
 
     /** @return array{string, string} Paths of a fresh private and public PEM file */
-    private function rsaKeyPair(): array
+    private function rsaKeyPair(int $bits = 2048): array
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $key = openssl_pkey_new(['private_key_bits' => $bits, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         self::assertNotFalse($key);
         self::assertTrue(openssl_pkey_export($key, $privatePem));
         $details = openssl_pkey_get_details($key);

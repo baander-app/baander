@@ -25,6 +25,11 @@ services:
             REDIS_TEST_ADMIN_DSN: 'redis://admin:da78baf8b2baebe8a2e4cdb3a472cebe@redis:6379'
             OAUTH_PRIVATE_KEY_PATH: /tmp/baander-oauth/private.key
             OAUTH_PUBLIC_KEY_PATH: /tmp/baander-oauth/public.key
+            # The access token signing mode the suites run in: the default `hmac` uses the
+            # committed test secret, and BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa on the host signs
+            # with the key pair above, for example
+            # BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa bash scripts/test-functional-container.sh tests/Functional/Auth
+            OAUTH_ACCESS_TOKEN_SIGNING: ${BAANDER_TEST_ACCESS_TOKEN_SIGNING:-hmac}
         depends_on:
             postgres:
                 condition: service_healthy
