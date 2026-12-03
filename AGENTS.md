@@ -34,6 +34,10 @@ written). Run `prose-fix` on documentation prose you write or change. Give clock
 and ETAs in the user's local time zone (CET/CEST, from `date`). Put each decision the
 user must make as a standalone question with options and a recommendation, through the
 harness's question tool where it has one, never as a line at the end of a report.
+When a short go-ahead ("go ahead", "clean it up") could cover several items, ask which
+ones through that tool instead of acting on all of them. Answer a status check in a
+few lines: what is done, what is running (with its PID or job and log path), what is
+blocked, and the next step.
 
 - A defect found in or beside code a plan touches goes into the plan's units once
   verified; "deferred" is only for separate work, with the reason stated.
@@ -49,6 +53,27 @@ harness's question tool where it has one, never as a line at the end of a report
 - Commits and pull requests carry the repository's git identity only: no AI
   co-author trailers or attribution. Run explicit git instructions as given,
   without pre-checking remotes.
+- Branch worker worktrees from a freshly fetched `master`, never from a stale local
+  ref, and never switch the main checkout's branch: other sessions may be using it.
+- After a merge, list the merged local and remote branches and the unused worktrees,
+  then remove them; ask about any whose state is ambiguous.
+
+## Shell and long-running commands
+
+- Never wrap long commands such as `make preview-up` in `timeout` or pipe them
+  through `tail`. Stream their output to a log file and report progress from it.
+- Kill processes by PID. `pkill -f <pattern>` can match the agent's own shell or
+  test run.
+- Use absolute paths in commands (`"$(git rev-parse --show-toplevel)/ui/site"`);
+  never rely on the shell's working directory.
+- Stop every background wait or poll loop you started before ending a turn.
+
+## Website deploys
+
+The public website lives in `ui/site` and deploys to Vercel as `baander.app`. After
+a production deploy, record the release in `ROADMAP.md` and push it. Verify visual
+changes with screenshots under a unique file name per run, and check text wrapping
+in the fallback font as well as the web font.
 
 ## Standing decisions
 
