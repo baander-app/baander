@@ -8,6 +8,9 @@ records the work merged after the evening checkpoint and the remaining disc work
 The [disc security review](#disc-security-review-december-2026) of 2026-12-02 records
 three reviewers' findings on `d97f1e6bb`, their proposed fixes and the owner's open
 decisions; no fix has been made in response to it.
+The [post-quantum secret safety checkpoint](#post-quantum-secret-safety-checkpoint-2026-12-03)
+records HMAC access tokens, the 256-bit secret floor and the registry's post-quantum
+changes on `feat/post-quantum-secret-safety`, with the checks still owed.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -1361,6 +1364,217 @@ models hold the current control descriptions.
   Member song paths are stripped by callers rather than centrally. Public 6to4 and
   Teredo answers remain admitted when their embedded IPv4 address is public, as
   the owner decided.
+
+## Post-quantum secret safety checkpoint (2026-12-03)
+
+A quantum computer breaks public-key cryptography, not Argon2id or 256-bit
+symmetric keys. Branch `feat/post-quantum-secret-safety`, 22 commits on master's
+`be871cd09`, changes the sites Baander controls: access
+tokens carry an HMAC-SHA-256 tag by default, production secrets must hold 256 bits
+and the preset generates them, and the registry prefers hybrid key exchange and
+encrypts backups only to post-quantum keys. Every other site has a verdict in the
+cryptographic inventory. The commits were rebased onto `7a8fa3884` on the
+afternoon of 2026-12-03, and the ids of the lead's earlier runs no longer exist,
+so the checks below name the units their tree held.
+[Plan](docs/plans/2026-12-02-1854-feat-post-quantum-secret-safety-plan.md) ·
+[Cryptographic inventory](docs-book/part-2-developer-guide/architecture/cryptographic-inventory.md) ·
+[Secret floor](CONCEPTS.md#secret-floor) ·
+[Access token signing mode](CONCEPTS.md#access-token-signing-mode)
+
+| Unit | Commit | Change |
+| --- | --- | --- |
+| U1 | `2571eefa4` docs(architecture): add the cryptographic inventory | One page lists every site that hashes, encrypts, signs or exchanges keys, with a verdict; both threat models cite it. |
+| | `c5a464170` test(auth): reset the per-address limiter a pushed authorization request charges | Fixes an order dependence in the Auth functional tests that also failed on `d97f1e6bb`. |
+| U9 | `79d46cb9f` refactor(auth): give each algorithm list one owner and refuse what nothing verifies | The server metadata reads the DPoP and client-assertion lists from the verifiers; a passkey identifier without a verifier stops the container build; an inline JWK Set an administrator gives holds only EC, OKP or RSA keys. |
+| U2 | `da5f0d0d4` feat(security): measure production secrets in bits and raise the password floor | `Baander\Core\Secrets` requires 64 hexadecimal digits or base64 of 32 bytes, and 32 characters for a database or Redis password; committed test values replaced. |
+| U1 | `bcac970fd` docs(architecture): bring the inventory in step with the algorithm lists | Rows for DPoP, client authentication and passkeys follow U9; ML-DSA sizes measured. |
+| U4 | `a72e1b86a` feat(auth): tag access tokens with HMAC-SHA-256 by default and validate them in Baander | HS256 by default, RS256 behind `OAUTH_ACCESS_TOKEN_SIGNING=rsa`; Baander's validator replaces League's; the key set is empty in HMAC mode. |
+| U3 | `92f61dac2` feat(deployment): generate the preset's secrets for a new installation | The preset generates and keeps the five secrets a configuration leaves out; with a database volume and nothing kept it refuses a missing `APP_SECRET`, TOTP key or `DB_PASSWORD` by name. |
+| U10 | `26b6042f1` feat(qualification): check the image's TLS groups and tell operators what the proxy must offer | Operator guide on `X25519MLKEM768` at the reverse proxy; the worker qualification checks the image's groups; the development gateway logs version and group. |
+| U13 | `878ecae41` feat(registry): refuse an enrollment key below 256 bits | Same encodings as U2; one trailing line feed is not counted. |
+| U7 | `c822562f1` feat(registry): set the key-exchange groups, with the hybrid group first | OpenSSL 3.5.9's default list with the hybrid group mandatory and first; no classical group dropped. |
+| U8 | `cdeaea14f` feat(registry): encrypt backups only to post-quantum age recipients | Only `age1pq1` and `age1tagpq1` recipients; anything else fails the attempt before a snapshot is requested. |
+| U12 | `e6e36d48c` build(registry): move the backup image to Debian 13 for its OpenSSL 3.5 | The backup and backup-gate images move to the pinned `debian:trixie-slim`, whose curl offers the hybrid group. |
+| U5 | `c199ea328` feat(auth): generate, rotate and health-check the access token key of either mode | Key generation, the rotation bundle (manifest version 2) and the health checks follow the mode; every signing key signs and verifies once when built. |
+| U6, U11 | `9100b8253` feat(deployment): follow the access token signing mode in the preset, tooling and tests | Preset, development bootstrap, CI image and fixtures follow the mode; existing instances move to HMAC at their next start; `CONCEPTS.md` entries. |
+| | `db11eab96` test(worker): lengthen the heartbeat bootstrap test's passwords to the floor | Fixture passwords below the U2 floor. |
+| | `8e54af713` refactor: simplify the secret floor, generator and registry runner after review | Behaviour unchanged. |
+| | `00be50e06` feat(registry): refuse a database password below 256 bits | The enrollment key's rule, now in `relay/cpp/core.cpp`, also judges the database password; the 256-byte bound stays. |
+| | `15ffc4720` fix(security): apply the code review of the secret floor, the preset and the registry | First review's fixes: example passwords, a handshake check of PHP's curl in the image, retired secrets and the TOTP length at boot, kept files with a control character, missing tests. |
+| U11 | `7473527be` docs(architecture): record the landed registry verdicts in the cryptographic inventory | Final registry verdicts. |
+| | `f7b22d71c` refactor: simplify the token mode's bootstrap and its parity tests after review | Behaviour unchanged. |
+| | `542d85408` fix(auth): refuse the committed access token secret in production | Second review's fix: the prod environment refuses an HMAC secret `Secrets::committed()` lists. |
+
+Owner decisions. The plan's Key Decisions were the owner's on 2026-12-02: HMAC
+tokens by default with RSA behind a setting and no ML-DSA, hybrid key exchange
+preferred with nothing refused, post-quantum age keys required, the 256-bit floor
+with generated secrets, and the 256-bit enrollment key. Around midnight of
+2026-12-02/03 the owner answered "Apply the 256-bit rule (Recommended)" for the
+registry database password, "Length only, as built (Recommended)" for service
+passwords, which replaces the URL-safe alphabet of the plan's KTD7, and "Switch
+existing instances too (Recommended)" for existing instances, the persistent one
+included. On 2026-12-03 the owner wrote "when done, merge to master and push both
+remotes" and, at about 12:30, "merge in when finished, i will not be here to
+babysit you, so be autonomous".
+
+The lead decided, without asking, four changes that narrow what is accepted: the
+key-type refusal covers only inline sets an administrator gives, while a set fetched
+from `jwks_uri` may still carry an unknown type, which is passed over (the plan said
+refused at registration); the preset refuses to fall back to a kept secret when a
+supplied value is removed and the last saved configuration ran on another value
+(the first review called it unrequested); and, from that review, the boot check
+refuses the four retired test secrets and the TOTP key must decode to exactly 32
+bytes, as its cipher already required. The lead also kept the API and voter images
+on Debian 12 and dropped the branch's own fix of the Swoole master PID race at the
+rebase, because master's `8dee11a61` fixes the same race.
+
+The lead ran these checks:
+
+- `make ci` on the branch at the commit now `15ffc4720` (`9a6b7ce6f` on master's
+  `7a8fa3884`, before the final rebase), in the CI image `baander-ci-pq-u6`, passed: composer
+  validate and normalize, PHPStan in both configurations without errors, Deptrac
+  and the tooling architecture check with 0 violations, imports 0 of 5745, tooling
+  format 0 of 575, and the backend coordinator's four lanes OK (1046, 11388, 2509
+  and 2600 tests). On the same tree the web runtime drill passed and the web
+  shutdown drill passed with all 29 PASS lines.
+- After `15ffc4720`, targeted runs only: on `7473527be` every local link resolved
+  and the website build made 311 pages; on `f7b22d71c` `DevelopmentBootstrapTest`
+  OK (22 tests, 152 assertions), `DevelopmentRuntimeTest` OK (21 tests, 209
+  assertions) and `tests/Unit/Auth/Infrastructure/Security/OAuth` OK (352 tests,
+  1487 assertions); on `542d85408` `OAuthProductionConfigurationTest` OK (4 tests,
+  49 assertions) and `AccessTokenSigningTest` OK (12 tests, 234 assertions).
+- Before the rebase, in the CI image. The tree with U5: the Auth, command, health,
+  interface, listener and drain unit tests OK (2460 tests, 13167 assertions);
+  `tests/Functional/Auth` OK (158 tests, 1602 assertions) and OK (94 tests, 1035
+  assertions) in HMAC mode and the same counts with
+  `BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa`; the rotation, firewall, production
+  configuration, grant path and `TwoCommandOriginTest` integration tests OK (53
+  tests, 464 assertions) and OK (54 tests, 923 assertions); PHPStan without errors,
+  imports 0 of 5729, Deptrac 0 violations. The tree with U4: `tests/Unit/Auth` OK
+  (1721 tests, 6624 assertions) and `tests/Functional/Auth` OK (154 tests, 1507
+  assertions) and OK (94 tests, 1035 assertions). The tree with U9:
+  `tests/Unit/Auth` OK (1653 tests, 6354 assertions).
+- Before the rebase, host PHP: for U2 `packages/baander-core/tests` OK (48 tests,
+  73 assertions), `tests/Unit/Shared/Infrastructure/Security` OK (71 tests, 263
+  assertions) and `packages/baander-deployment/tests` OK (117 tests, 1072
+  assertions); for the first review's fixes the same suites OK (51 tests, 76
+  assertions; 74 tests, 272 assertions; 158 tests, 1325 assertions),
+  `WorkerDrillTest` OK (17 tests, 92 assertions) and "PASS: backup CLI boundary
+  contract (134 checks)".
+- Registry, before the rebase, in the relay's images, on `d97f1e6bb` with U7, U8,
+  U12 and U13: the release qualification printed "100% tests passed, 0 tests
+  failed out of 41" and "Registry release qualification passed." on its second
+  run, after a first run whose load smoke failed with "lookup failed for
+  load-053: HTTP 503"; the static, backup and container gates passed. The backup
+  driver, on `d97f1e6bb` with U8 and U12, printed "backup: verified 116 packages and 254 components" and "PASS: curl
+  completed an X25519MLKEM768-only handshake with its default groups and failed it
+  when restricted to X25519". With the database password change added, the release
+  qualification printed the same ctest line twice and both load smokes failed at a
+  host load of about 7.5; static, backup and container gates passed.
+- On `d97f1e6bb` the two Auth limiter tests in reverse order failed (29 tests, 1
+  failure, 'Limiter "oauth_par_ip" was already in use'); with `c5a464170` OK (29
+  tests, 259 assertions).
+
+The two `ce-code-review` runs both ended "Ready with fixes". The first covered the
+units outside the token checkpoint; its fixes are `15ffc4720`. The second covered
+U4 to U6, reported no P0 to P2 finding and no way past the validator (`alg: none`,
+RS256 at an HMAC server and HS256 under the public key text at an RSA server
+refused); its fix is `542d85408`.
+
+Workers reported, not rerun by the lead: the failing runs before each change and
+the mutants named in the commit messages; 33 parity tests passing on League's
+validator before it was replaced; the web server refusing a missing and a
+32-hexadecimal-digit secret file; `tests/Functional/Auth` and the 23
+production-kernel integration test files passing in both modes; a disposable
+preset deployment that issued HS256 with an empty key set, kept its secret on a
+second start, issued RS256 with a key id in RSA mode, and added a secret to a
+volume holding only the pair; an earlier disposable deployment, before the
+fallback refusal, that reached running in 197 s with no secret configured; a
+drilled rotation of the preset's database password; age 1.3.2 encrypting to
+`age1tagpq1` with no plugin; nginx 1.30.8 logging `TLSv1.3` and
+`X25519MLKEM768`; the negotiated groups from the pinned OpenSSL tool; the
+sanitize qualification passing; and the new handshake check run against a worker
+image and against the same image with its OpenSSL defaults limited to classical
+groups.
+
+The registry release qualification on the final registry sources (lead, 2026-12-03,
+host load about 6) printed "100% tests passed, 0 tests failed out of 41" and "Registry
+release qualification passed.", load smoke included.
+
+The preview built from this branch (lead, 2026-12-03) published an empty key set
+(`{"keys":[]}`), so it ran in HMAC mode. A browser signed in to it: the first login
+request got the nonce challenge (400) and the second returned 200, and every
+authenticated API call after it returned 200. The development gateway logged each of
+these requests with `"tls":"TLSv1.3","group":"X25519MLKEM768"`.
+
+Not run or not verified:
+
+- `make ci` and the web drills on `7473527be`, `f7b22d71c` and `542d85408`, and on
+  the branch after its final rebase onto master's `be871cd09`, whose new commits touch
+  no file of this branch other than `ROADMAP.md`.
+- `scripts/test-worker-production-container.sh` to its end on a current worker
+  image, and the web image's production qualification.
+- The container lanes the secret floor listed beyond `make ci` and the two web
+  drills, and the latency of token checks in both modes, which the lead plans next.
+- By the lead: the registry's sanitize, thread and fuzz modes and `--nodes 5`. By
+  anyone: a deployment with the fallback refusal, decryption by a hardware-held age
+  key, a real storage provider, and the registry's own client against a real voter
+  in a test.
+- GitHub CI has not run this work.
+- The worker who wrote this record checked that the branch changes no file under
+  `ui/rn`, `ui/shared/dpop` or `ui/shared/crypto`.
+
+Open after this checkpoint:
+
+1. **The registry's load smoke fails under host load.** It ended with "Registry
+   workload generated an unbounded request backlog." or "Normal latency exceeded
+   release threshold." twice for the lead at a load of about 7.5, and once with an
+   HTTP 503; a worker saw the backlog failure on the unchanged binary as well. It
+   needs a run on a quiet host.
+2. **"Graceful drain lost committed response."** Two workers each saw the HTTP
+   contract fail with it once, the second at a load of 8.6; a rerun passed both
+   times. Not reproduced.
+3. **The registry logs one generic start-up refusal.** `relay/cpp/server.cpp`
+   prints "Registry startup configuration or TLS initialization failed." for a
+   weak key, a weak password and a missing group alike.
+4. **The enrollment issuer has no floor.** `relay/tools/issue_enrollment.py` still
+   accepts any key of 32 to 4096 bytes.
+5. **The API and voter images stay on Debian 12** while the backup image moved to
+   Debian 13, because the plan named only the backup image. Their TLS does not
+   depend on Debian's OpenSSL: the registry links its own OpenSSL 3.5.9 and
+   rqlited is a Go binary.
+6. **The voter image's rqlited was probed once, by a worker, with no test.** The
+   cluster contract asserts the group against the release binary only, because the
+   container gate's network has no OpenSSL 3.5 tool.
+7. **Drills this host cannot run.** The worker-operator drill needs PHP's posix
+   extension, which the host lacks; a worker reports the same for the two-command
+   drill.
+8. **The development database drill fails** with "target migration was not applied
+   in the isolated rehearsal", the same way on the commit before U6 (worker
+   report).
+9. **RSA mode runs in no CI job.** The Auth suites run in it only by hand, with
+   `BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa`.
+10. **The second review's residual risks:** the mode literals `hmac` and `rsa`
+    appear in about ten places beside the enum; six components each know a mode's
+    key files; RSA and HMAC key generation is duplicated between
+    `GenerateKeysCommand` and the rotation bundle; the validator is typed on the
+    abstract class; and whoever holds the signing key can name any user with any
+    live token id, as before this work.
+11. **Worker retirement was once not confirmed under load.** The first database
+    password drill stopped with "Worker recover was not confirmed" at a host load
+    of about 34 (worker report); `scripts/test-worker-retirement-container.sh`
+    needs a run on a quiet host.
+12. **The owner has not reviewed the four narrowing decisions** above; the lead
+    took them under the instruction to work autonomously.
+13. **The plan's deferred follow-ups**, each confirmed in the code: the pushed
+    authorization request identifier is stored unhashed; Web Push still accepts
+    the legacy `aesgcm` encoding when a client names it (the plan's wording that
+    subscriptions without an encoding get it is wrong: `contentEncoding` is
+    required); `RedisClientFactory` parses only `redis://` while worker validation
+    accepts `rediss://`; CI signs and attests no image; the registry's rclone is
+    built with `tlssha1=1`; ML-DSA certificates for the registry wait on an
+    end-to-end test with rqlite; and `compose.test.yaml` defaults to the floating
+    `redis/redis-stack-server:edge`.
 
 ## Disc security review, December 2026
 
