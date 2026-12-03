@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `2ac8d1f2b` carries the commits below on top of the
+Master `acfa91a8d` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -64,6 +64,7 @@ separate work.
 | `91eeb4d7d` | A failed run releases its claim under its latest revision; an empty failure reason names the exception and line; a media child's output reaches the container log. |
 | `8dee11a61`, `8e910fc0f`, `3a6b0f2a1` | CI repairs from the first full run: PHPStan scope, the signed delivery test's startup, the live Swoole master PID, the details page's Play waiting for the registration; every JavaScript project updated within its ranges. |
 | `2ac8d1f2b` | Blu-ray direct stream at the Source quality: the title's H.264 or HEVC video is stream-copied and its audio converted to AAC. |
+| `acfa91a8d` | Blu-ray titles are entered at disc entry points read from the EP map, so encode and copy seeks take milliseconds instead of minutes. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -170,16 +171,17 @@ Remaining work:
    fails after 20 s.
 8. **Blu-ray.** No real Blu-ray disc has run. `2ac8d1f2b` stream-copies a Blu-ray
    title's H.264 or HEVC video at the Source quality and converts only its audio;
-   Auto and named tiers keep encoding until a real disc is measured, because the
-   copy's keyframe listing reads the whole playlist first. Seeking on FFmpeg 8.1's
-   `bluray:` input is very slow on high-bitrate titles (about 172 s and 94 GB read to
-   seek 60 s into a 401 MB, 25 Mbps test title), and the encode path seeks the same
-   way, so a resumed Blu-ray encode on a real disc is likely to miss the 120 s
-   preparation window; Blu-ray entry points from the disc probe, as DVD has, are
-   the likely fix. A disc copy is checked against its scan-time identity only;
-   re-reading the title table at play time needs `baander-disc-probe` admitted by
-   native execution. The VLC HDMV browser comparison passes about half its
-   runs, and less often since its probe moved to PHP.
+   Auto and named tiers keep encoding until a real disc is measured. `acfa91a8d`
+   enters Blu-ray titles at disc entry points: on a 401 MB, 25 Mbps test title a
+   seek to 60 s gave the first copy segment in 241 ms and the first 720p encode
+   segment in 2.1 s, against 173.5 s and 349.8 s with the time seek (the worker's
+   measurements), and a copy no longer lists every keyframe first. A disc gains
+   entry points at its next scan with a worker image built from `acfa91a8d` or
+   later; multi-clock playlists keep the slow seek. A disc copy is checked against
+   its scan-time identity only; re-reading the title table at play time needs
+   `baander-disc-probe` admitted by native execution. Copies of H.264 with B-frames
+   start video about 83 ms after audio, on files as well; whether a browser plays
+   that out of sync was not checked.
 9. **Confinement limits.** A hard link inside a backup to another file on the
    same filesystem stays readable, and `/proc/<pid>/cmdline` of other processes
    is readable inside the domain.
