@@ -25,7 +25,7 @@ final class ConsoleHeartbeatBootstrapTest extends TestCase
         $root = dirname(__DIR__, 5);
         $nonce = random_bytes(8) |> bin2hex(...);
         $directory = sys_get_temp_dir() . '/baander-console-heartbeat-' . $nonce;
-        $dsn = 'redis://default:private-bootstrap-password@redis.baander.app:6379/other';
+        $dsn = 'redis://default:private-bootstrap-password-of-the-heartbeat-test@redis.baander.app:6379/other';
         $script = <<<'CHILD'
 <?php
 require $argv[1] . '/vendor/autoload.php';
@@ -74,12 +74,12 @@ CHILD;
                 // The test environment's private secrets, which a production kernel accepts.
                 ...array_combine(ProductionSecrets::VARIABLES, array_map(ProductionSecrets::environmentValue(...), ProductionSecrets::VARIABLES)),
                 'REDIS_URL' => $dsn,
-                'REDIS_PASSWORD' => 'private-bootstrap-password',
+                'REDIS_PASSWORD' => 'private-bootstrap-password-of-the-heartbeat-test',
                 'VAPID_PRIVATE_KEY' => '',
                 'SYMFONY_DOTENV_VARS' => false,
                 'MESSENGER_TRANSPORT_DSN' => 'redis://redis.baander.app:6379/messages/baander',
-                'DATABASE_URL' => 'postgresql://worker:unreachable-database@127.0.0.1:1/worker?serverVersion=18',
-                'DATABASE_CONTROL_URL' => 'postgresql://worker_control:unreachable-database@127.0.0.1:1/worker_control?serverVersion=18',
+                'DATABASE_URL' => 'postgresql://worker:unreachable-database-password-of-the-heartbeat@127.0.0.1:1/worker?serverVersion=18',
+                'DATABASE_CONTROL_URL' => 'postgresql://worker_control:unreachable-database-password-of-the-heartbeat@127.0.0.1:1/worker_control?serverVersion=18',
                 'XDEBUG_MODE' => 'off',
                 'SHELL_VERBOSITY' => '0',
             ]);
@@ -90,7 +90,7 @@ CHILD;
             self::assertTrue($process->isSuccessful(), $output);
             self::assertStringContainsString('Console heartbeat bootstrap ready.', $output);
             self::assertStringNotContainsString($dsn, $output);
-            self::assertStringNotContainsString('private-bootstrap-password', $output);
+            self::assertStringNotContainsString('private-bootstrap-password-of-the-heartbeat-test', $output);
         } finally {
             $filesystem->remove($directory);
         }
