@@ -8,7 +8,7 @@ import { PlaybackLocalRecovery } from '../services/playback-local-recovery'
 import { playbackClock } from '../services/playback-clock'
 import type { PlaybackRecoveryRecord } from '../services/playback-recovery-store'
 import { PlaybackPreparationAbandoned, registerPlaybackAdapter, requestPlayback, type PlaybackObservation } from '../services/playback-execution'
-import { PlaybackSessionCoordinator, getPlaybackClientRequestId, overridePlayback, registerPlaybackCoordinator, transferPlayback, PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '../services/playback-session-coordinator'
+import { PlaybackSessionCoordinator, getPlaybackClientRequestId, overridePlayback, registerPlaybackCoordinator, transferPlayback, untilPlaybackRegistrationAnswered, PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '../services/playback-session-coordinator'
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { post: vi.fn(), get: vi.fn() } }))
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
@@ -1699,6 +1699,56 @@ describe('browser playback coordination', () => {
       expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('connected', true)
       expect(controls()).toEqual([])
       expect(posts('/api/session/observe')).toEqual([])
+    })
+
+    it('ends a wait for the registration once its answer has brought the session, and at once when none is pending', async () => {
+      const h = loadingPage(null)
+      await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledOnce())
+      let seen: PlaybackSnapshotResource | undefined | null = null
+      const waited = untilPlaybackRegistrationAnswered().then(() => {
+        seen = h.client.getQueryData<PlaybackSnapshotResource>(PLAYBACK_SESSION_KEY)
+      })
+      await settled()
+      expect(seen).toBeNull()
+
+      h.answer()
+      await waited
+
+      expect(seen).toMatchObject({ media: song, observedState: 'paused' })
+      let again = false
+      untilPlaybackRegistrationAnswered().then(() => { again = true }, () => {})
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(again).toBe(true)
+    })
+
+    it('refuses a wait for a registration that stays unanswered after the request timeout, as an intent waiting for it', async () => {
+      vi.useFakeTimers()
+      const h = loadingPage(null)
+      await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledOnce())
+
+      let refused: Error | undefined
+      untilPlaybackRegistrationAnswered().catch((error: Error) => { refused = error })
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(refused).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(refused?.message).toBe('Playback connection is unavailable.')
+      expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).not.toHaveProperty('connected', true)
+    })
+
+    it('refuses a wait for the registration at once when the socket closes', async () => {
+      const h = loadingPage(null)
+      await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledOnce())
+      let refused: Error | undefined
+      untilPlaybackRegistrationAnswered().catch((error: Error) => { refused = error })
+      await settled()
+      expect(refused).toBeUndefined()
+
+      h.close()
+      await settled()
+
+      expect(refused?.message).toBe('Playback connection is unavailable.')
     })
 
     it('holds a Play that waited for the registration and was refused for unconfirmed playback, and plays it after Play here anyway', async () => {

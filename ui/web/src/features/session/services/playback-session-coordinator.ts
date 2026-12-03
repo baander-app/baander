@@ -663,6 +663,20 @@ export class PlaybackSessionCoordinator {
     }
   }
 
+  /**
+   * Resolves once the registration this page has pending is answered, so the caller reads the
+   * session that answer brought, and at once when none is pending. A wait that ends unanswered
+   * (the request timeout, a disconnect or an account change) is refused as an intent waiting
+   * for the same answer would be, so a caller that sends an intent next does not wait twice.
+   */
+  async untilRegistrationAnswered(): Promise<void> {
+    if (!this.current() || this.ready || !this.registrationPending) return
+    await this.untilRegistered().catch(() => {
+      // The wait timed out, or the connection or account changed: the check below refuses.
+    })
+    if (!this.current() || !this.ready) throw new Error('Playback connection is unavailable.')
+  }
+
   async pauseForRadio(): Promise<void> {
     if (!this.snapshot) throw new Error('Playback state is unavailable.')
     if (this.snapshot.transfer) throw new Error('Wait for playback transfer or recovery before starting radio.')
@@ -1315,6 +1329,10 @@ export function reconcilePlayback(): Promise<void> {
 
 export function retryPlaybackConnection(): Promise<void> {
   return activeCoordinator ? activeCoordinator.retry() : Promise.reject(new Error('Playback connection is unavailable.'))
+}
+
+export function untilPlaybackRegistrationAnswered(): Promise<void> {
+  return activeCoordinator ? activeCoordinator.untilRegistrationAnswered() : Promise.resolve()
 }
 
 export function pausePlaybackForRadio(): Promise<void> {

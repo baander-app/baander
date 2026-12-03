@@ -3,6 +3,7 @@ import { AxiosError, CanceledError } from 'axios'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useBaanderPlayer } from '@/features/catalog/hooks/useBaanderPlayer'
+import { PLAYBACK_START_TIMEOUT_MS } from '@/features/player/services/playback-start'
 import type { SubtitlePreference } from '@/features/catalog/hooks/hls-playback'
 
 interface TestAttachment {
@@ -2287,7 +2288,7 @@ describe('useBaanderPlayer authorization', () => {
         selectedSubtitleKey: null,
         subtitleOffsetMs: 0
       },
-      { signal: expect.any(AbortSignal), timeout: 5000 }
+      { signal: expect.any(AbortSignal), timeout: PLAYBACK_START_TIMEOUT_MS }
     )
     await act(async () =>
       resolve({

@@ -675,8 +675,9 @@ async function restingCursorNow() {
 // arrives once a local player attaches again, so the paused position is read from the
 // overlay's timeline.
 //
-// While the page is still recovering it shows no Play button, or only the overlay's
-// disabled one. Which Play button is on screen is read once one is enabled: beside the seek
+// While the page is still recovering, the overlay's Play button is disabled; the page's header
+// Play is enabled as soon as the movie loads and waits for the playback registration before it
+// decides between reopening and loading. Which Play button is on screen is read once one is enabled: beside the seek
 // slider it is the overlay's, which resumes playback; without the slider it is the page's,
 // which reopens the overlay. A reopen click chosen earlier would wait through the recovery
 // and land on the overlay's Play, queueing a second play behind the resume click.
