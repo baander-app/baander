@@ -505,6 +505,109 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame(1, $this->releases);
     }
 
+    /**
+     * A player that names its cursor as soon as the start answers seeks while the copy is still
+     * starting: during the source verification, the source probe or the keyframe listing. The copy
+     * starts at the sought generation from the 24 s keyframe, one GOP before the cursor's own.
+     */
+    #[DataProvider('copyStartupSteps')]
+    public function testASeekDuringTheCopyStartupStartsTheCopyAtTheSoughtGenerationWithoutFailing(string $step): void
+    {
+        $worker = $this->copyWorker();
+        $this->useLongCopySource();
+        // The copy's whole output: three 6 s segments from 24 s, past the cursor at 33 s.
+        $this->spawner->initialCount = 3;
+        $seek = function (): void {
+            $this->current = $this->claim(2, 2, position: 33.0);
+        };
+        if ($step === 'verification') {
+            $this->sourceOverride = static function (VideoSourceMetadata $file) use ($seek): VideoSourceMetadata {
+                $seek();
+
+                return $file;
+            };
+        } else {
+            $dispatches = 0;
+            $this->onDispatch = static function () use (&$dispatches, $seek, $step): void {
+                if (++$dispatches === ($step === 'probe' ? 1 : 2)) {
+                    $seek();
+                }
+            };
+        }
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        self::assertCount(1, $this->spawner->commands);
+        self::assertSame(TranscodeStatus::Completed, $this->job->getStatus());
+        self::assertStringEndsWith('/generation-2', $this->job->getOutputDirectory());
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(24.0, (float) $metadata['startTime']);
+        self::assertSame(1, $this->releases);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function copyStartupSteps(): iterable
+    {
+        yield 'source verification' => ['verification'];
+        yield 'source probe' => ['probe'];
+        yield 'keyframe listing' => ['keyframes'];
+    }
+
+    /**
+     * The cursor at 33 s copies from the 24 s keyframe, one GOP before its own, so it lies in the
+     * second published segment and its runway ends in the third.
+     */
+    public function testARunningCopyAtACursorPastZeroIsFirstOfferedWithTheRunwayAfterItsCursor(): void
+    {
+        $worker = $this->copyWorker();
+        $this->useLongCopySource();
+        $this->current = $this->claim(1, 1, position: 33.0);
+        $this->spawner->running = true;
+        $polls = 0;
+        $readyAtCursor = null;
+        $readyWithRunway = null;
+        $this->spawner->onRunning = function () use (&$polls, &$readyAtCursor, &$readyWithRunway): void {
+            ++$polls;
+            if ($polls === 1) {
+                $this->spawner->publish(2);
+            } elseif ($polls === 2) {
+                $readyAtCursor = in_array('ready', $this->observed, true);
+                $this->spawner->publish(3);
+            } elseif ($polls === 3) {
+                $readyWithRunway = in_array('ready', $this->observed, true);
+            } else {
+                $this->current = $this->claim(1, 2, 'cancelled', position: 33.0);
+            }
+        };
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertFalse($readyAtCursor);
+        self::assertTrue($readyWithRunway);
+        self::assertSame(['accepted', 'ready', 'cancelled'], $this->observed);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(24.0, (float) $metadata['startTime']);
+    }
+
+    public function testACancellationDuringTheCopySourceVerificationEndsItCancelledWithoutFailureOrMediaCommand(): void
+    {
+        $worker = $this->copyWorker();
+        $this->sourceOverride = function (VideoSourceMetadata $file): VideoSourceMetadata {
+            $this->current = $this->claim(1, 2, 'cancelled');
+
+            return $file;
+        };
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'cancelled'], $this->observed);
+        self::assertNotSame(TranscodeStatus::Failed, $this->job->getStatus());
+        self::assertSame([], $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+        self::assertSame(1, $this->releases);
+    }
+
     public function testEachExecutionLogsHowLongItsStartupStepsTookOnceAndNotForItsLaterAttempts(): void
     {
         $worker = $this->copyWorker();
@@ -601,6 +704,20 @@ final class TranscodeWorkerExecutionTest extends TestCase
         ];
         $this->spawner->publishAudio = true;
         return ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)));
+    }
+
+    /** A two-minute copy source with a keyframe every 6 s from 0. */
+    private function useLongCopySource(): void
+    {
+        $this->sourceProbeOutput = [
+            'format' => ['format_name' => 'matroska', 'start_time' => '0', 'duration' => '120'],
+            'packets' => [['stream_index' => 0, 'pts_time' => '0', 'flags' => 'K_']],
+            'frames' => array_map(static fn(int $second): array => ['best_effort_timestamp_time' => (string) $second, 'key_frame' => 1], range(0, 114, 6)),
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1280, 'height' => 720, 'tags' => ['DURATION' => '00:02:00.000']],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'channels' => 2, 'sample_rate' => '48000'],
+            ],
+        ];
     }
 
     public function testADiscTitleIsProbedAndEncodedThroughItsTitleAndTimedByTheDiscMetadata(): void

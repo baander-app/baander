@@ -180,7 +180,11 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     throw new RuntimeException('The admitted copy source identity changed.');
                 }
                 $verifyStartedAt = hrtime(true);
-                $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
+                $active = $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
+                if ($active->runtime->desired->status === 'cancelled') {
+                    $this->ownership->observe($active, 'cancelled');
+                    return;
+                }
                 $verifyMs = self::elapsedMilliseconds($verifyStartedAt, hrtime(true));
             }
             $probeStartedAt = hrtime(true);
@@ -817,9 +821,12 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     /**
      * The source's digest must still be the one admitted. The digest reads the whole file; its check
      * stops it within one check interval and one read of a stop or a lost lease, and within a second
-     * and one read of a cancellation or a replacing revision, which only the claim's record shows.
+     * and one read of a cancellation, which only the claim's record shows. A seek, pause or resume
+     * leaves the admitted source as it was, so the digest reads on through the revision; the first
+     * generation then starts from the claim's latest record.
      *
      * @param callable(): bool $stopRequested
+     * @return TranscodeExecutionClaim the claim's latest record, which names the cancellation that ended the digest
      */
     private function verifySource(
         string $path,
@@ -827,22 +834,31 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         TranscodeExecutionClaim $claim,
         TranscodeLoopOwnership $local,
         callable $stopRequested,
-    ): void {
+    ): TranscodeExecutionClaim {
         $recordReadAt = 0;
-        $digest = $this->sourceDigest->digest($path, function () use ($claim, $local, $stopRequested, &$recordReadAt): void {
-            if (hrtime(true) >= $recordReadAt) {
-                $this->assertCurrent($claim, $local, $stopRequested);
-                $recordReadAt = hrtime(true) + 1_000_000_000;
-                return;
-            }
-            $local->assertOwned();
-            if ($stopRequested()) {
-                throw new TranscodeLoopOwnershipLost();
-            }
-        });
+        try {
+            $digest = $this->sourceDigest->digest($path, function () use (&$claim, $local, $stopRequested, &$recordReadAt): void {
+                if (hrtime(true) >= $recordReadAt) {
+                    $claim = $this->refresh($claim, $local, $stopRequested);
+                    if ($claim->runtime->desired->status === 'cancelled') {
+                        throw new TranscodeStreamReplaced();
+                    }
+                    $recordReadAt = hrtime(true) + 1_000_000_000;
+                    return;
+                }
+                $local->assertOwned();
+                if ($stopRequested()) {
+                    throw new TranscodeLoopOwnershipLost();
+                }
+            });
+        } catch (TranscodeStreamReplaced) {
+            return $claim;
+        }
         if (!hash_equals($expected, $digest)) {
             throw new RuntimeException('The admitted source changed before copy execution.');
         }
+
+        return $claim;
     }
 
     private function encoder(): SegmentEncoder
