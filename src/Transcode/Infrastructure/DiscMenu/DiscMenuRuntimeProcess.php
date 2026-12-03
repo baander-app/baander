@@ -84,6 +84,8 @@ final class DiscMenuRuntimeProcess
     private bool $outputEnded = false;
     private bool $stopped = false;
     private ?int $exitCode = null;
+    /** The runtime's own pid: proc_open receives an argument array, so no shell sits between. */
+    private readonly int $pid;
     private readonly OutputTail $errors;
 
     /** When the newest output byte arrived; an incomplete message must progress from there. */
@@ -99,6 +101,7 @@ final class DiscMenuRuntimeProcess
         private readonly DiscFormat $format,
         private readonly int $messageProgressNanoseconds,
     ) {
+        $this->pid = proc_get_status($this->process)['pid'];
         $this->errors = new OutputTail(self::ERROR_TAIL_BYTES);
         $this->lastOutputAt = hrtime(true);
     }
@@ -106,6 +109,41 @@ final class DiscMenuRuntimeProcess
     public function __destruct()
     {
         $this->stop();
+    }
+
+    /**
+     * The runtime's own process status from `/proc/<pid>/status`: its thread count and the
+     * state of its first thread, the one that carries the parent-death signal. Text the
+     * parser cannot read counts as no status at all, so a caller never acts on a half-read.
+     *
+     * @return array{threads: int, state: string}|null
+     */
+    public function status(): ?array
+    {
+        $text = @file_get_contents('/proc/' . $this->pid . '/status');
+
+        return $text === false ? null : self::parseStatus($text);
+    }
+
+    /**
+     * The thread count and the first thread's state word, such as `S` or `Z`, from
+     * `/proc/<pid>/status` text. A status file always holds both; anything less is none.
+     *
+     * @return array{threads: int, state: string}|null
+     */
+    public static function parseStatus(string $text): ?array
+    {
+        $state = null;
+        $threads = null;
+        foreach (explode("\n", $text) as $line) {
+            if ($state === null && preg_match('/\AState:\s*(\S+)/', $line, $stateWord) === 1) {
+                $state = $stateWord[1];
+            } elseif ($threads === null && preg_match('/\AThreads:\s*([0-9]+)/', $line, $count) === 1) {
+                $threads = (int) $count[1];
+            }
+        }
+
+        return $state !== null && $threads !== null ? ['threads' => $threads, 'state' => $state] : null;
     }
 
     /**

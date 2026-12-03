@@ -443,6 +443,41 @@ final class DiscMenuRuntimeProcessTest extends TestCase
         }
     }
 
+    public function testTheStatusParserReadsTheThreadCountAndTheFirstThreadsStateFromProcText(): void
+    {
+        $running = "Name:\tbaander-disc-menu\nUmask:\t0022\nState:\tR (running)\nTgid:\t4242\n"
+            . "Pid:\t4242\nPPid:\t711\nThreads:\t164\nCores_allowed:\t2\n";
+        $sleeping = "Name:\tphp\nUmask:\t0022\nState:\tS (sleeping)\nPid:\t31\nThreads:\t1\n";
+        // A process whose whole group has exited awaits its reaper as a zombie first thread.
+        $zombie = "Name:\tbaander-disc-menu\nUmask:\t0022\nState:\tZ (zombie)\nThreads:\t1\n";
+
+        self::assertSame(['threads' => 164, 'state' => 'R'], DiscMenuRuntimeProcess::parseStatus($running));
+        self::assertSame(['threads' => 1, 'state' => 'S'], DiscMenuRuntimeProcess::parseStatus($sleeping));
+        self::assertSame(['threads' => 1, 'state' => 'Z'], DiscMenuRuntimeProcess::parseStatus($zombie));
+        self::assertNull(DiscMenuRuntimeProcess::parseStatus("Name:\tphp\nState:\tS (sleeping)\n"), 'A count is missing.');
+        self::assertNull(DiscMenuRuntimeProcess::parseStatus("Name:\tphp\nThreads:\t2\n"), 'A state is missing.');
+        self::assertNull(DiscMenuRuntimeProcess::parseStatus(''), 'No status at all.');
+    }
+
+    public function testTheRuntimeReportsItsOwnStatusWhileItRunsAndNoneOnceItIsReaped(): void
+    {
+        $scenario = self::scenario($this->directory, [
+            ['send' => ['type' => 'ready', 'protocol' => 1, 'format' => 'dvd', 'libdvdnav' => '6.1.1']],
+            ['await' => 1],
+        ]);
+        $runtime = DiscMenuRuntimeProcess::start(self::command(), $scenario);
+        try {
+            $status = $runtime->status();
+        } finally {
+            $runtime->stop();
+        }
+
+        self::assertNotNull($status);
+        self::assertSame(1, $status['threads'], 'The stand-in runs as one thread.');
+        self::assertContains($status['state'], ['R', 'S', 'D'], 'The runtime is alive while it waits for input.');
+        self::assertNull($runtime->status(), 'A reaped runtime has no status to read.');
+    }
+
     /**
      * @param callable(list<DiscMenuRuntimeMessage>): bool $done
      *

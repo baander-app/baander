@@ -43,6 +43,8 @@ final readonly class DiscMenuExecutor
         private int $scratchLimitBytes = DiscMenuSessionRun::SCRATCH_LIMIT_BYTES,
         private int $replacedFileWindowNanoseconds = DiscMenuSessionRun::REPLACED_FILE_WINDOW_NANOSECONDS,
         private int $replacedFileCeiling = DiscMenuSessionRun::REPLACED_FILE_CEILING,
+        private int $directoryLimitBytes = DiscMenuSessionRun::DIRECTORY_LIMIT_BYTES,
+        private int $threadCeiling = DiscMenuSessionRun::THREAD_CEILING,
     ) {
     }
 
@@ -78,6 +80,8 @@ final readonly class DiscMenuExecutor
                 $this->scratchLimitBytes,
                 $this->replacedFileWindowNanoseconds,
                 $this->replacedFileCeiling,
+                $this->directoryLimitBytes,
+                $this->threadCeiling,
             );
             $run->execute();
             // A failure does not get here: its record already holds the runtime's error output.

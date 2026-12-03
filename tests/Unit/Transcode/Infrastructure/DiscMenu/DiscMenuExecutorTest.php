@@ -449,6 +449,118 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertDirectoryDoesNotExist($log[0]['arguments'][3]);
     }
 
+    public function testACellFloodAboveTheDirectoryBudgetFailsTheSessionBeforeTheNextRenewal(): void
+    {
+        // One mebibyte cells, each under its own number and never named by a presentation, so
+        // the flood only grows and no encode removes any of it.
+        $cell = str_repeat('c', 1_048_576);
+        $scenario = $this->scenario([
+            self::READY,
+            ...array_map(static fn (int $number): array => ['send' => ['type' => 'cell', 'cell' => $number], 'payload' => $cell], range(1, 20)),
+            ['await' => 1],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], directoryLimitBytes: 8 * 1_048_576)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu stopped: the disc wrote more data than a menu may keep.', $this->sessions->finished['state']->error ?? null);
+        self::assertSame(
+            1,
+            $this->sessions->renewals,
+            'The session fails at a cell append once the directory holds past the budget, before the renewal that would measure it.',
+        );
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null, 'The runtime is stopped before its files go.');
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+    }
+
+    public function testOneByteCellsUnderDistinctNumbersFailTheSessionAtARenewalByTheirEntryCount(): void
+    {
+        // One-byte payloads stay far under the budget as bytes; one block per entry is what
+        // passes it, so the renewal's measurement, not the append check, ends the session.
+        $steps = [self::READY];
+        foreach (range(1, 100_000) as $number) {
+            $steps[] = ['send' => ['type' => 'cell', 'cell' => $number], 'payload' => 'x'];
+        }
+        $steps[] = ['await' => 1];
+        $scenario = $this->scenario($steps);
+        unset($steps);
+        $deadline = hrtime(true) + 30_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], directoryLimitBytes: 64 * 1_048_576)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu stopped: the disc wrote more data than a menu may keep.', $this->sessions->finished['state']->error ?? null);
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null, 'The runtime is stopped before its files go.');
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+    }
+
+    public function testARuntimeAboveTheThreadCeilingFailsTheSessionAtItsFirstRenewal(): void
+    {
+        $scenario = $this->scenario([self::READY, ['await' => 1]]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], threadCeiling: 0)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu stopped: the disc started more threads than a menu may use.', $this->sessions->finished['state']->error ?? null);
+        self::assertSame(
+            1,
+            $this->sessions->renewals,
+            'The renewal reads the runtime\'s thread count from /proc and fails the session at once.',
+        );
+        $log = DiscMenuRuntimeProcessTest::log($scenario);
+        self::assertSame(['command' => 'stop'], $log[1] ?? null, 'The runtime is stopped before its files go.');
+        self::assertDirectoryDoesNotExist($this->files->root . '/' . $this->claim->sessionId->toString());
+    }
+
+    public function testARuntimeUnderTheThreadCeilingRunsTheSessionAsBefore(): void
+    {
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->published !== []);
+        $scenario = $this->scenario([
+            self::READY,
+            self::overlay(1, 1, 'menu'),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], threadCeiling: 2)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertGreaterThanOrEqual(1, $this->sessions->renewals, 'The renewal checked the live runtime and let it run.');
+    }
+
+    public function testARuntimeThatExitsBetweenRenewalsFailsAsStoppedUnexpectedly(): void
+    {
+        // The input is released only after the first renewal has checked the live runtime, so
+        // the exit lands strictly between two renewals.
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->renewals >= 1);
+        $scenario = $this->scenario([
+            self::READY,
+            ['await' => 1],
+            ['exit' => 0],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], threadCeiling: 2)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame(
+            'The disc menu stopped unexpectedly.',
+            $this->sessions->finished['state']->error ?? null,
+            'A closed output reports a runtime that is gone, not the thread check that passed it.',
+        );
+        self::assertGreaterThanOrEqual(1, $this->sessions->renewals);
+    }
+
     public function testACellWithoutCapturedPacksIsLeftOutOfTheEncode(): void
     {
         $scenario = $this->scenario([
@@ -1046,6 +1158,8 @@ final class DiscMenuExecutorTest extends TestCase
         LoggerInterface $logger = new NullLogger(),
         int $scratchLimitBytes = DiscMenuSessionRun::SCRATCH_LIMIT_BYTES,
         int $replacedFileWindowNanoseconds = DiscMenuSessionRun::REPLACED_FILE_WINDOW_NANOSECONDS,
+        int $directoryLimitBytes = DiscMenuSessionRun::DIRECTORY_LIMIT_BYTES,
+        int $threadCeiling = DiscMenuSessionRun::THREAD_CEILING,
     ): DiscMenuExecutor {
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
@@ -1064,6 +1178,9 @@ final class DiscMenuExecutorTest extends TestCase
             $events,
             $scratchLimitBytes,
             $replacedFileWindowNanoseconds,
+            DiscMenuSessionRun::REPLACED_FILE_CEILING,
+            $directoryLimitBytes,
+            $threadCeiling,
         );
     }
 

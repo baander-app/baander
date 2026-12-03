@@ -25,7 +25,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * first and the menu's own ahead of the rest; while one encodes, the encoder's poll runs the rest
  * of the loop. Files of overlay revisions and presentation lists that neither the current nor
  * the previous published state names go once no player can still be fetching them. A Blu-ray
- * session also bounds the total size of its runtime scratch. A started title keeps the runtime:
+ * session also bounds the total size of its runtime scratch, every session bounds the bytes
+ * of its directory, and a runtime above the thread ceiling ends the session at its next
+ * renewal. A started title keeps the runtime:
  * the session stays open in content until the player calls a menu or a pop-up, reports the
  * title's end, or closes it. While the title plays without a pop-up, the session gives its video
  * slot back and asks for one again before it forwards the next input. A failure throws a
@@ -38,6 +40,14 @@ final class DiscMenuSessionRun
     public const int CLIENT_SILENCE_SECONDS = 60;
     /** What a Blu-ray runtime may keep in its scratch, checked on each lease renewal. */
     public const int SCRATCH_LIMIT_BYTES = 1_073_741_824;
+    /**
+     * What a session's directory may hold, checked on each lease renewal and at each cell the
+     * runtime appends. Every entry counts as one block at least, so the figure bounds file
+     * counts too.
+     */
+    public const int DIRECTORY_LIMIT_BYTES = 4_294_967_296;
+    /** What a runtime may run in threads, checked on each lease renewal. */
+    public const int THREAD_CEILING = 256;
     /**
      * How long a file stays after it left the previous published state. A player that applied
      * an older state may still ask for its files: it hears of a newer state by push, or within
@@ -104,6 +114,16 @@ final class DiscMenuSessionRun
     private bool $parked = false;
 
     /**
+     * The bytes of the session directory at the renewal that last measured it, and the cell bytes
+     * appended since. Their sum is what the directory holds between two measurements, from below:
+     * a cell the runtime removed since then keeps the sum high, so a flood never slips under the
+     * budget until the next measurement corrects the baseline.
+     */
+    private int $sessionDirectoryBytes = 0;
+
+    private int $appendedCellBytes = 0;
+
+    /**
      * The runtime answered the last forwarded input. Until it does, the input can still lead to
      * presentations to encode, so the session keeps its slot.
      */
@@ -134,6 +154,8 @@ final class DiscMenuSessionRun
         private readonly int $scratchLimitBytes = self::SCRATCH_LIMIT_BYTES,
         private readonly int $replacedFileWindowNanoseconds = self::REPLACED_FILE_WINDOW_NANOSECONDS,
         private readonly int $replacedFileCeiling = self::REPLACED_FILE_CEILING,
+        private readonly int $directoryLimitBytes = self::DIRECTORY_LIMIT_BYTES,
+        private readonly int $threadCeiling = self::THREAD_CEILING,
     ) {
         $this->awaitingPresentation = ['trigger' => 'open', 'at' => hrtime(true)];
     }
@@ -214,6 +236,8 @@ final class DiscMenuSessionRun
                 return;
             }
             $this->boundScratch();
+            $this->boundSessionDirectory();
+            $this->boundThreads();
             $this->nextRenew = $now + self::RENEW_NANOSECONDS;
         }
         if ($now >= $this->nextStopCheck) {
@@ -237,6 +261,53 @@ final class DiscMenuSessionRun
                 sprintf('The runtime scratch passed %d bytes.', $this->scratchLimitBytes),
             );
         }
+    }
+
+    /**
+     * The session's directory shares the worker's storage with transcodes, so each renewal
+     * measures it and each appended cell is checked against the last measurement. The walk
+     * stops once past the budget, so a renewal cannot outlast its lease.
+     */
+    private function boundSessionDirectory(): void
+    {
+        $this->sessionDirectoryBytes = WorkerOwnedTree::bytes(
+            $this->files->directory($this->claim->sessionId),
+            $this->directoryLimitBytes,
+        );
+        $this->appendedCellBytes = 0;
+        if ($this->sessionDirectoryBytes > $this->directoryLimitBytes) {
+            throw $this->directoryOverBudget();
+        }
+    }
+
+    private function directoryOverBudget(): DiscMenuFailure
+    {
+        return new DiscMenuFailure(
+            'The disc menu stopped: the disc wrote more data than a menu may keep.',
+            sprintf('The session directory passed %d bytes.', $this->directoryLimitBytes),
+        );
+    }
+
+    /**
+     * No kernel limit counts one process's threads, so the renewal reads the runtime's own
+     * count from /proc and ends the session above the ceiling. A status that cannot be read
+     * is not a violation, and neither is one whose first thread is a zombie or dead: the
+     * runtime is gone, and its closed output reports that on the next read.
+     */
+    private function boundThreads(): void
+    {
+        $status = $this->runtime->status();
+        if ($status === null) {
+            return;
+        }
+        ['threads' => $threads, 'state' => $state] = $status;
+        if ($threads <= $this->threadCeiling || in_array($state[0], ['Z', 'X'], true)) {
+            return;
+        }
+        throw new DiscMenuFailure(
+            'The disc menu stopped: the disc started more threads than a menu may use.',
+            sprintf('The runtime reached %d threads.', $threads),
+        );
     }
 
     private function handle(DiscMenuRuntimeMessage $message): void
@@ -286,6 +357,10 @@ final class DiscMenuSessionRun
         $path = $this->files->cellPath($this->claim->sessionId, $message->integer('cell'));
         if (file_put_contents($path, $message->payload, FILE_APPEND) === false) {
             throw new RuntimeException('A disc menu cell could not be written.');
+        }
+        $this->appendedCellBytes += strlen($message->payload);
+        if ($this->sessionDirectoryBytes + $this->appendedCellBytes > $this->directoryLimitBytes) {
+            throw $this->directoryOverBudget();
         }
     }
 
