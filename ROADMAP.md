@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `29a83b3c8` carries the commits below on top of the
+Master `2e0a79c94` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -60,6 +60,7 @@ separate work.
 | `24368f4e4` | Software encoders qualify by the same round trip as hardware encoders; every call site passes each encoder's own rate control; the declared AV1 level follows Annex A. |
 | `0e2425cd0` | An unanswered lease reply is retried inside the confirmed window instead of revoking; wider lease and heartbeat windows; the updater retries an unconfirmed retirement up to 3 times. |
 | `29a83b3c8` | A prepared Play seeks as soon as its start answers; a resumed encode starts in the cursor's segment; the first ready waits for a 6 s runway. |
+| `2e0a79c94` | Copy-source verification reads on through a seek, pause or resume, and a cancellation during it ends as cancelled; before, a seek during verification failed the copy with an empty reason. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -116,13 +117,19 @@ On the preview refreshed to `29a83b3c8` (00:40 CET), Harry Potter reached first
 picture 10.7 s and 10.0 s after load and played 12 s continuously each time, against
 21.3 s and 20.6 s on `99c1e9c3c`. *Kampen Om Næsbygaard* failed twice: "The video
 could not be converted for playback.", with the refresh signing answering 410
-`failed`. It played on `99c1e9c3c`, so a commit between the two broke it; a worker
-is tracing it.
+`failed`. A worker traced it to a defect from `faf4619a6` that `29a83b3c8` exposed: the
+player's early seek reached the worker while it still verified the copy source, and
+the seek's exception escaped as a failure. On the preview refreshed to `2e0a79c94`
+(01:25 CET), three Plays of *Kampen* reached first picture after 7.4 s each at
+1920×1080 and Harry Potter after 8.4 s, each playing 12 s continuously.
 
 Remaining work:
 
-1. **Copy playback regression.** *Kampen* (an H.264 file) does not play on
-   `29a83b3c8` (above). The persistent instance runs that revision.
+1. **Copy failures.** A failed run releases a stale claim, so the failed row keeps
+   its claim until the lease expires; an exception without a message records an
+   empty failure reason; the media child's output goes to `/dev/null`. On the
+   preview, Harry Potter's 480p picture now reports 854×641 where `99c1e9c3c` gave
+   640×480; its shape is still 4:3, and the cause was not traced.
 2. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
    4K and the signing retry.
 3. **CI on master.** GitHub has not completed a `CI` run since the repairs, because
@@ -138,7 +145,7 @@ Remaining work:
    run on real hardware. `SegmentEncoder::encodeSegment` and `encodeInit`, and the
    `FFmpegPortInterface` methods behind them, have no production caller; removing
    them changes a port contract and needs the owner.
-5. **Play-to-picture.** A DVD resume is at about 10 s. A copy start spends about
+5. **Play-to-picture.** A DVD resume took 8.4 s and a copy resume 7.4 s on the preview. A copy start spends about
    2.2 s hashing the source before any media command, which the copy rule requires.
 6. **Worker resilience.** An execution unit whose observes go unanswered can admit
    for up to 7.9 s after its last confirmed observe, and a dead peer is detected
