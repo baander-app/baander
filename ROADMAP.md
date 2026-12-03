@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `91eeb4d7d` carries the commits below on top of the
+Master `3a6b0f2a1` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -62,6 +62,7 @@ separate work.
 | `29a83b3c8` | A prepared Play seeks as soon as its start answers; a resumed encode starts in the cursor's segment; the first ready waits for a 6 s runway. |
 | `2e0a79c94` | Copy-source verification reads on through a seek, pause or resume, and a cancellation during it ends as cancelled; before, a seek during verification failed the copy with an empty reason. |
 | `91eeb4d7d` | A failed run releases its claim under its latest revision; an empty failure reason names the exception and line; a media child's output reaches the container log. |
+| `8dee11a61`, `8e910fc0f`, `3a6b0f2a1` | CI repairs from the first full run: PHPStan scope, the signed delivery test's startup, the live Swoole master PID, the details page's Play waiting for the registration; every JavaScript project updated within its ranges. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -137,10 +138,17 @@ Remaining work:
    because the earlier checks held playback for 5 s instead of 12 s.)
 2. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
    4K and the signing retry.
-3. **CI on master.** GitHub has not completed a `CI` run since the repairs, because
-   each push cancels the previous run; a verdict needs hours without pushes. The
-   PID 1 drain drill has never passed on GitHub, and the web runtime's PostgreSQL
-   alert check failed once locally at load 20. `bluray_fixture_check.py` in
+3. **CI on master.** The first full GitHub `CI` run after the repairs (47009092749
+   on `9cf000a11`, 2026-12-03) failed five steps; `8dee11a61` (application PHPStan
+   over the tooling fixture scripts, `SignedDeliveryFirewallTest`'s mocked startup,
+   the API server's stale Swoole master PID) and `3a6b0f2a1` (the details page's Play
+   racing the playback registration in Firefox, a mirrored hook test) address them;
+   no GitHub run has confirmed it yet. The scheduled Dependency advisories run failed
+   on JavaScript advisories and image drift, addressed by `8e910fc0f`, which records
+   policy exceptions for tar, minimatch and glob advisories whose fixes no dependent
+   accepts. Its Docker Hub login has failed with "incorrect username or password" on
+   every run since the secret was set on 2026-11-27: the owner needs to check
+   `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. `bluray_fixture_check.py` in
    `packages/baander-disc-runtime/tests` is Python outside the scanned roots.
 4. **Encoders.** `hevc_vaapi` on the RX 9070 (Mesa 25.0.7) writes init-segment
    parameter sets that differ from the stream's; qualification rejects it, so this
