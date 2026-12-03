@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+# The test environment tags access tokens with a committed secret, so the suites run in the
+# default signing mode without a generated file. The secret is public and test-only; an
+# OAUTH_ACCESS_TOKEN_SECRET_PATH in the environment still takes precedence.
+parameters:
+    env(OAUTH_ACCESS_TOKEN_SECRET_PATH): '%kernel.project_dir%/tests/Fixtures/Auth/access-token.secret'

@@ -8,6 +8,7 @@ use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\User;
+use App\Auth\Infrastructure\Security\OAuth\HmacAccessTokenSigningKey;
 use App\Auth\Infrastructure\Security\OAuth\JwtGenerator;
 use App\Shared\Domain\Model\Email;
 use Lcobucci\JWT\Encoding\JoseEncoder;
@@ -28,20 +29,20 @@ final class JwtPublicIdentityTest extends TestCase
     #[DataProvider('identities')]
     public function testCustomIssuerPublishesOnlyPublicEntityIdentities(bool $withUser): void
     {
-        $key = openssl_pkey_new(['private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $pem));
         $path = tempnam(sys_get_temp_dir(), 'baander-jwt-');
         self::assertNotFalse($path);
         chmod($path, 0600);
-        file_put_contents($path, $pem);
+        $secret = bin2hex(random_bytes(32));
+        file_put_contents($path, $secret);
         try {
             $client = Client::create('Public claims', ['https://baander.app/callback']);
             $user = $withUser ? User::register(new Email('claims@baander.app'), 'hashed', 'Claims') : null;
             $token = AccessToken::issue($client, SignInGrant::AuthorizationCode, $user);
-            $serialized = (new JwtGenerator($path, 'https://baander.app'))->generate($token, 'proof-thumbprint');
+            $serialized = (new JwtGenerator(new HmacAccessTokenSigningKey($path), 'https://baander.app'))->generate($token, 'proof-thumbprint');
             $jwt = (new Parser(new JoseEncoder()))->parse($serialized);
             self::assertInstanceOf(UnencryptedToken::class, $jwt);
+            self::assertSame('https://baander.app', $jwt->claims()->get('iss'));
+            self::assertSame(['https://baander.app'], $jwt->claims()->get('aud'));
             self::assertSame($user?->getPublicId()->toString() ?? $client->getPublicId()->toString(), $jwt->claims()->get('sub'));
             self::assertSame($client->getPublicId()->toString(), $jwt->claims()->get('client_id'));
             self::assertSame($token->getTokenId()->toString(), $jwt->claims()->get('jti'));

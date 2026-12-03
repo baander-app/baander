@@ -15,7 +15,6 @@ use App\Auth\Infrastructure\Security\AuthenticationFailureMessage;
 use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\PublicId;
-use League\OAuth2\Server\ResourceServer;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -34,8 +33,8 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 /**
  * Authenticates API requests using OAuth 2.0 access tokens.
  *
- * Extracts the token from the Authorization header, validates it through
- * the league/oauth2-server ResourceServer, and creates a Passport with
+ * Extracts the token from the Authorization header, validates it with
+ * DpopAwareBearerTokenValidator, and creates a Passport with
  * the user loaded from the database by public ID. A disabled account does not authenticate.
  * Whether the user's address is verified is set as a request attribute from that load, so
  * UnverifiedAccountListener can confine an unverified account.
@@ -60,7 +59,7 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 final class OAuth2Authenticator extends AbstractAuthenticator
 {
     public function __construct(
-        private readonly ResourceServer $resourceServer,
+        private readonly DpopAwareBearerTokenValidator $tokenValidator,
         private readonly UserRepositoryInterface $userRepository,
         private readonly HttpMessageFactoryInterface $psrHttpFactory,
         private readonly LoggerInterface $logger,
@@ -85,7 +84,7 @@ final class OAuth2Authenticator extends AbstractAuthenticator
     {
         $psrRequest = $this->psrHttpFactory->createRequest($request);
 
-        // Translate DPoP Authorization scheme to Bearer for League's BearerTokenValidator
+        // The validator reads the token under the Bearer scheme; which scheme presented it is judged below.
         $authHeader = (string) $request->headers->get('Authorization', '');
         $presentedAsDpop = str_starts_with($authHeader, 'DPoP ');
         if ($presentedAsDpop) {
@@ -93,7 +92,7 @@ final class OAuth2Authenticator extends AbstractAuthenticator
         }
 
         try {
-            $validatedRequest = $this->resourceServer->validateAuthenticatedRequest($psrRequest);
+            $validatedRequest = $this->tokenValidator->validateAuthorization($psrRequest);
         } catch (OAuthServerException $exception) {
             $this->logger->debug('OAuth2 authentication failed.', ['exception' => $exception]);
             throw new CustomUserMessageAuthenticationException(

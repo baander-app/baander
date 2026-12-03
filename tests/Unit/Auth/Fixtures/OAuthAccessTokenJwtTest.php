@@ -48,6 +48,22 @@ final class OAuthAccessTokenJwtTest extends TestCase
         self::assertTrue($this->signatureVerifies($jwt));
     }
 
+    public function testATagCoversTheRowClaimsUnderTheSecret(): void
+    {
+        $token = $this->token(new \DateTimeImmutable('+1 hour'));
+        $secret = bin2hex(random_bytes(32));
+
+        $jwt = OAuthAccessTokenJwt::tag($secret, $token, claims: ['scopes' => ['video:stream']]);
+
+        [$header, $payload, $tag] = explode('.', $jwt);
+        $decodedHeader = base64_decode(strtr($header, '-_', '+/'), true);
+        $decodedTag = base64_decode(strtr($tag, '-_', '+/'), true);
+        self::assertSame('{"alg":"HS256","typ":"JWT"}', $decodedHeader);
+        self::assertSame($token->getTokenId(), $this->claims($jwt)['jti']);
+        self::assertSame(['video:stream'], $this->claims($jwt)['scopes']);
+        self::assertSame(hash_hmac('sha256', "$header.$payload", $secret, true), $decodedTag);
+    }
+
     public function testAudienceArgumentIsTheAudClaim(): void
     {
         $jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $this->token(new \DateTimeImmutable('+1 hour')), 'https://other.baander.app');

@@ -4,19 +4,26 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Security\OAuth;
 
-use DateInterval;
-use League\OAuth2\Server\AuthorizationValidators\BearerTokenValidator;
+use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
+use Lcobucci\JWT\Validation\Validator;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
 /**
- * Extends BearerTokenValidator to read client_id from a dedicated JWT claim,
- * validate the aud claim against the configured resource server identifier,
- * require the iss claim to name the configured issuer (RFC 9068 section 4) and
- * expose the DPoP key binding of a bound token.
+ * Validates the access token of an API request and names what it authorizes.
+ *
+ * The signing key decides the algorithm: a token signed under another one, or by another
+ * key, is refused whatever its header says. An accepted token is also inside its validity
+ * (the `iat`, `nbf` and `exp` claims it carries, with no leeway), names the configured
+ * issuer in `iss` (RFC 9068 section 4) and in `aud`, and has a stored row that is neither
+ * revoked nor expired. Every refusal is the same access-denied error.
+ *
+ * The validated request carries the token id, client id, user id and scopes as attributes,
+ * and the DPoP key binding of a bound token.
  */
-final class DpopAwareBearerTokenValidator extends BearerTokenValidator
+final class DpopAwareBearerTokenValidator
 {
     /**
      * The request attribute carrying the cnf.jkt claim of a DPoP-bound token: the
@@ -24,78 +31,70 @@ final class DpopAwareBearerTokenValidator extends BearerTokenValidator
      */
     public const string DPOP_JKT_ATTRIBUTE = 'oauth_dpop_jkt';
 
+    /** @param string $issuer The issuer identifier, which is also the audience a token must name */
     public function __construct(
-        AccessTokenRepositoryInterface $accessTokenRepository,
-        ?DateInterval $jwtValidAtDateLeeway = null,
-        private readonly ?string $resourceServerUri = null,
-        private readonly ?string $issuer = null,
+        private readonly AccessTokenSigningKey $signingKey,
+        private readonly AccessTokenRepositoryInterface $accessTokenRepository,
+        private readonly ClockInterface $clock,
+        private readonly string $issuer,
     ) {
-        parent::__construct($accessTokenRepository, $jwtValidAtDateLeeway);
-    }
-
-    public function validateAuthorization(ServerRequestInterface $request): ServerRequestInterface
-    {
-        $authorization = $request->getHeaderLine('Authorization');
-        $jwt = trim((string) preg_replace('/^\s*Bearer\s/i', '', $authorization));
-        $claims = $this->parseJwtClaims($jwt);
-
-        // Reject malformed/missing audiences before the parent indexes aud[0].
-        // These unverified claims are used only to reject: acceptance still
-        // requires the parent's signature, expiry, and revocation validation.
-        if ($this->resourceServerUri !== null) {
-            $audience = $claims['aud'] ?? null;
-            $audiences = is_string($audience) ? [$audience] : $audience;
-            if (!is_array($audiences) || !array_is_list($audiences)
-                || array_filter($audiences, static fn (mixed $value): bool => !is_string($value)) !== []
-                || !in_array($this->resourceServerUri, $audiences, true)) {
-                throw OAuthServerException::accessDenied('Access token audience does not match resource server identifier');
-            }
-        }
-
-        if ($this->issuer !== null && ($claims['iss'] ?? null) !== $this->issuer) {
-            throw OAuthServerException::accessDenied('Access token issuer does not match the authorization server');
-        }
-
-        $validatedRequest = parent::validateAuthorization($request);
-
-        if (isset($claims['client_id'])) {
-            if (!is_string($claims['client_id']) || $claims['client_id'] === '') {
-                throw OAuthServerException::accessDenied('Access token client identifier is invalid');
-            }
-            $validatedRequest = $validatedRequest
-                ->withAttribute('oauth_client_id', $claims['client_id']);
-        }
-
-        $jkt = $claims['cnf']['jkt'] ?? null;
-        if (is_string($jkt) && $jkt !== '') {
-            $validatedRequest = $validatedRequest->withAttribute(self::DPOP_JKT_ATTRIBUTE, $jkt);
-        }
-
-        return $validatedRequest;
     }
 
     /**
-     * Parse JWT claims without full validation (parent already validated).
-     *
-     * @return array<string, mixed>
+     * @throws OAuthServerException when the request carries no access token this server accepts
      */
-    private function parseJwtClaims(string $jwt): array
+    public function validateAuthorization(ServerRequestInterface $request): ServerRequestInterface
     {
-        $parts = explode('.', $jwt);
-        if (count($parts) !== 3) {
-            return [];
+        if (!$request->hasHeader('Authorization')) {
+            throw OAuthServerException::accessDenied('Missing "Authorization" header');
+        }
+        $jwt = trim((string) preg_replace('/^\s*Bearer\s/i', '', $request->getHeader('Authorization')[0]));
+        if ($jwt === '') {
+            throw OAuthServerException::accessDenied('Missing "Bearer" token');
         }
 
-        $payload = base64_decode(strtr($parts[1], '-_', '+/'), true);
-        if ($payload === false) {
-            return [];
+        $token = $this->signingKey->verified($jwt);
+        if ($token === null || !(new Validator())->validate($token, new LooseValidAt($this->clock))) {
+            throw OAuthServerException::accessDenied('Access token could not be verified');
+        }
+        $claims = $token->claims();
+
+        // The parser gives `aud` as a list for a string and for a list, and leaves any other shape as it is.
+        $audiences = $claims->get('aud');
+        if (!is_array($audiences) || !array_is_list($audiences)
+            || array_any($audiences, static fn (mixed $audience): bool => !is_string($audience))
+            || !in_array($this->issuer, $audiences, true)) {
+            throw OAuthServerException::accessDenied('Access token audience does not match resource server identifier');
         }
 
-        $decoded = json_decode($payload, true);
-        if (!is_array($decoded)) {
-            return [];
+        if ($claims->get('iss') !== $this->issuer) {
+            throw OAuthServerException::accessDenied('Access token issuer does not match the authorization server');
         }
 
-        return $decoded;
+        $clientId = $claims->get('client_id');
+        if ($clientId !== null && (!is_string($clientId) || $clientId === '')) {
+            throw OAuthServerException::accessDenied('Access token client identifier is invalid');
+        }
+
+        $tokenId = $claims->get('jti');
+        if (!is_string($tokenId) || $tokenId === '') {
+            throw OAuthServerException::accessDenied('Access token has no identifier');
+        }
+        if ($this->accessTokenRepository->isAccessTokenRevoked($tokenId)) {
+            throw OAuthServerException::accessDenied('Access token has been revoked');
+        }
+
+        $validatedRequest = $request
+            ->withAttribute('oauth_access_token_id', $tokenId)
+            ->withAttribute('oauth_client_id', $clientId)
+            ->withAttribute('oauth_user_id', $claims->get('sub'))
+            ->withAttribute('oauth_scopes', $claims->get('scopes'));
+
+        $cnf = $claims->get('cnf');
+        $jkt = is_array($cnf) ? ($cnf['jkt'] ?? null) : null;
+
+        return is_string($jkt) && $jkt !== ''
+            ? $validatedRequest->withAttribute(self::DPOP_JKT_ATTRIBUTE, $jkt)
+            : $validatedRequest;
     }
 }

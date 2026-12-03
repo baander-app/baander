@@ -25,13 +25,13 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
+use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\OAuth2Authenticator;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Security\WsTicketAuthenticator;
 use App\Tests\Fixtures\Auth\AuthenticationFailureMessages;
 use App\Tests\Functional\TestCase;
-use League\OAuth2\Server\ResourceServer;
 use Psr\Log\NullLogger;
 use Symfony\Bridge\PsrHttpMessage\HttpMessageFactoryInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -203,7 +203,7 @@ final class DisabledUserAccessTest extends TestCase
         $spaClientId = static::getContainer()->getParameter('auth.spa_client_id');
         self::assertIsString($spaClientId);
         $authenticator = new OAuth2Authenticator(
-            $this->service(ResourceServer::class),
+            $this->service(DpopAwareBearerTokenValidator::class),
             $this->userRepository,
             $this->service(HttpMessageFactoryInterface::class),
             new NullLogger(),

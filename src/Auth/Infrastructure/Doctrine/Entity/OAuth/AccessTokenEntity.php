@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Doctrine\Entity\OAuth;
 
+use App\Auth\Application\DTO\AccessTokenClaims;
+use App\Auth\Application\Port\AccessTokenSigningKeyInterface;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\Mapping as ORM;
-use Lcobucci\JWT\Configuration;
-use Lcobucci\JWT\Signer\Key\InMemory;
-use Lcobucci\JWT\Signer\Rsa\Sha256;
 use League\OAuth2\Server\CryptKeyInterface;
 use League\OAuth2\Server\Entities\AccessTokenEntityInterface;
 use League\OAuth2\Server\Entities\ClientEntityInterface;
@@ -84,9 +83,8 @@ class AccessTokenEntity implements AccessTokenEntityInterface
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
-    private ?CryptKeyInterface $privateKey = null;
-
     // Transport configuration, deliberately not persisted with the token row.
+    private ?AccessTokenSigningKeyInterface $signingKey = null;
     private ?string $resourceServerUri = null;
 
     /** @param string[]|null $scopes */
@@ -227,9 +225,18 @@ class AccessTokenEntity implements AccessTokenEntityInterface
 
     // --- AccessTokenEntityInterface ---
 
+    /**
+     * A League grant hands the key of its authorization server to the tokens it mints. Baander's
+     * tokens are signed by the configured signing key ({@see setSigningKey()}), so that key is
+     * not kept.
+     */
     public function setPrivateKey(CryptKeyInterface $privateKey): void
     {
-        $this->privateKey = $privateKey;
+    }
+
+    public function setSigningKey(AccessTokenSigningKeyInterface $signingKey): void
+    {
+        $this->signingKey = $signingKey;
     }
 
     public function setResourceServerUri(string $resourceServerUri): void
@@ -240,31 +247,26 @@ class AccessTokenEntity implements AccessTokenEntityInterface
         $this->resourceServerUri = $resourceServerUri;
     }
 
+    /**
+     * The token as a JWT with the claims and header of every access token Baander issues,
+     * signed by the configured signing key.
+     */
     public function toString(): string
     {
-        if ($this->privateKey === null || $this->resourceServerUri === null || $this->expiresAt === null) {
+        if ($this->signingKey === null || $this->resourceServerUri === null || $this->expiresAt === null) {
             throw new RuntimeException('Access token signing requires a key, audience and expiry.');
         }
-        $configuration = Configuration::forAsymmetricSigner(
-            new Sha256(),
-            InMemory::plainText($this->privateKey->getKeyContents(), $this->privateKey->getPassPhrase() ?? ''),
-            InMemory::plainText('empty', 'empty'),
-        );
-        $now = new \DateTimeImmutable();
-        $builder = $configuration->builder()
-            ->permittedFor($this->resourceServerUri)
-            ->identifiedBy($this->tokenId)
-            ->issuedAt($now)
-            ->canOnlyBeUsedAfter($now)
-            ->expiresAt($this->expiresAt)
-            ->relatedTo($this->getUserIdentifier() ?? $this->client->getPublicId()->toString())
-            ->withClaim('scopes', $this->scopes ?? [])
-            ->withClaim('client_id', $this->client->getPublicId()->toString());
-        if ($this->dpopJkt !== null && $this->dpopJkt !== '') {
-            $builder = $builder->withClaim('cnf', ['jkt' => $this->dpopJkt]);
-        }
+        $clientId = $this->client->getPublicId()->toString();
 
-        return $builder->getToken($configuration->signer(), $configuration->signingKey())->toString();
+        return $this->signingKey->sign(new AccessTokenClaims(
+            issuer: $this->resourceServerUri,
+            tokenId: $this->tokenId,
+            subject: $this->getUserIdentifier() ?? $clientId,
+            clientId: $clientId,
+            scopes: $this->scopes ?? [],
+            expiresAt: $this->expiresAt,
+            dpopJkt: $this->dpopJkt === '' ? null : $this->dpopJkt,
+        ));
     }
 
     public function getName(): ?string

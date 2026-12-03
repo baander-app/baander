@@ -10,7 +10,7 @@ Every token pair, whichever path issues it, is bound to the client's DPoP key, a
 
 Tokens of the first-party client whose chain began with a password or passkey sign-in act with the user's full authority; every other token is delegated and reaches only the routes its scopes cover (see [Scope Enforcement](auth-tokens.md#scope-enforcement)).
 
-Auth implements the authorization server itself; it uses League OAuth2 Server only to validate access tokens, behind an anti-corruption layer. There is no client credentials grant.
+Auth implements the authorization server itself, and it signs and validates its access tokens itself (see [Access token signing](auth-tokens.md#access-token-signing)). From League OAuth2 Server it keeps the entity and repository interfaces, behind an anti-corruption layer. There is no client credentials grant.
 
 ## Development guides
 

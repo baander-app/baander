@@ -17,11 +17,11 @@ use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\TokenMetadataRepositoryInterface;
+use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Auth\Infrastructure\Security\OAuth\OAuth2Authenticator;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Tests\Fixtures\Auth\AuthenticationFailureMessages;
 use App\Tests\Functional\TestCase;
-use League\OAuth2\Server\ResourceServer;
 use Psr\Log\NullLogger;
 use Symfony\Bridge\PsrHttpMessage\HttpMessageFactoryInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -176,7 +176,7 @@ final class LogoutTest extends TestCase
     private function accessTokenStatus(string $accessToken): int
     {
         $authenticator = new OAuth2Authenticator(
-            $this->service(ResourceServer::class),
+            $this->service(DpopAwareBearerTokenValidator::class),
             $this->userRepository,
             $this->service(HttpMessageFactoryInterface::class),
             new NullLogger(),

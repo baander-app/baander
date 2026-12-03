@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Auth\Infrastructure\Adapter\OAuth;
 
+use App\Auth\Application\Port\AccessTokenSigningKeyInterface;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface as DomainAccessTokens;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface as DomainClients;
@@ -80,7 +81,7 @@ final class AccessTokenUserIdentityTest extends TestCase
     {
         $tokens = $this->createMock(DomainAccessTokens::class);
         $tokens->expects(self::never())->method('save');
-        return new AccessTokenRepository($tokens, $this->createStub(DomainClients::class), $users, new RequestStack(), 'https://baander.app');
+        return new AccessTokenRepository($tokens, $this->createStub(DomainClients::class), $users, new RequestStack(), 'https://baander.app', $this->createStub(AccessTokenSigningKeyInterface::class));
     }
 
     private function client(): ClientEntity

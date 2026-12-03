@@ -10,7 +10,35 @@ Every new token pair comes from `TokenPairIssuer`, whether password login, passk
 
 Each caller names the chain's [sign-in grant](../../../CONCEPTS.md#sign-in-grant) (`SignInGrant`): password and passkey login name `password` and `passkey`, and the code exchanges name `authorization_code` and `device_code`. The access token stores it in `oauth_access_tokens.grant_type`, a `text` column mapped with Doctrine `enumType` and held to those four values by `chk_oauth_access_tokens_grant_type`. `TokenPairIssuer` refuses with `unauthorized_client`, before anything is locked or written, a sign-in grant for any client but the first-party one and any other grant for the first-party client.
 
-The refresh token is an opaque identifier, stored only as its SHA-256 hash; neither League encryption nor an `OAUTH_ENCRYPTION_KEY` is involved. The access token JWT carries `iss` (`auth.oauth.issuer`), the header type `at+jwt` and, as `kid`, the RFC 7638 thumbprint of the signing key, which `AccessTokenSigningKeyInterface` also gives the JWKS document; `DpopAwareBearerTokenValidator` refuses a token whose `iss` is missing or different. Login asks for no scopes, so first-party tokens carry none.
+The refresh token is an opaque identifier, stored only as its SHA-256 hash; neither League encryption nor an `OAUTH_ENCRYPTION_KEY` is involved. The access token is a JWT of the RFC 9068 type `at+jwt`, which its header names. Its claims are `iss` and `aud` (both `auth.oauth.issuer`), `jti`, `sub`, `client_id`, `scopes`, `iat`, `nbf`, `exp`, and `cnf.jkt` for the DPoP key. Login asks for no scopes, so first-party tokens carry none.
+
+### Access token signing
+
+`auth.access_token.signing` (`OAUTH_ACCESS_TOKEN_SIGNING`) selects how access tokens are signed and verified. The `AccessTokenSigning` enum names its two values, and an instance that does not set it runs in `hmac`:
+
+| Mode | Algorithm | Key material | `kid` header | `/.well-known/jwks.json` |
+|------|-----------|--------------|--------------|--------------------------|
+| `hmac` | HS256, an HMAC-SHA-256 tag | The secret file at `auth.access_token.secret_path` (`OAUTH_ACCESS_TOKEN_SECRET_PATH`) | None | An empty key set |
+| `rsa` | RS256 | The key pair at `auth.private_key_path` and `auth.public_key_path` | The public key's RFC 7638 thumbprint | That public key |
+
+The signing key is the port `AccessTokenSigningKeyInterface`. `HmacAccessTokenSigningKey` and `RsaAccessTokenSigningKey` implement it on the JWT code they inherit from `AccessTokenSigningKey`, and `AccessTokenSigningKey::configured()` builds the one the setting selects. `configured()` reads only that mode's files and refuses any other value of the setting. Every issuer signs through the port: `JwtGenerator`, and `AccessTokenEntity::toString()` on the path a League grant would take. Both hand the port an `AccessTokenClaims`, so both produce the same claims and header.
+
+The secret file holds one line: hexadecimal text of 64 characters or more, or base64 or base64url text of 32 bytes or more. `Baander\Core\Secrets::secretProblem()` measures it. The text is the HMAC key as it stands and is not decoded. A key identifier derived from a symmetric key would be a digest of the secret, so an HMAC token carries no `kid`, and the key set stays empty because the secret has no public half. A third party can therefore verify a token only in the `rsa` mode.
+
+Only the web process issues and verifies access tokens, so only it reads the key. The service container builds the key on first use, and `AccessTokenSigningKeyStartupCheck` builds it in the server master before the workers fork. A key checks its material when it is built, so a missing secret file, or one that holds less than 256 bits, stops the web server's start with a message that names the file. A worker or a console command runs without the file.
+
+A changed mode or secret invalidates the access tokens in use and nothing else. The server refuses them with `401` and `AUTH_INVALID_TOKEN`, refresh tokens stay valid, and a client recovers by refreshing. The revocation endpoint treats such a token as unknown.
+
+### Access token validation
+
+`OAuth2Authenticator` validates the token with `DpopAwareBearerTokenValidator`. The validator takes the algorithm from the signing key and never from the token. `AccessTokenSigningKey::verified()` compares the token's `alg` header with the key's algorithm before it checks the signature, so it refuses a token of the other mode, an unsigned token, and an HMAC tag keyed with the text of the RSA public key. `tokenIdOf()`, which revocation uses, goes through the same check. A token that passes must also meet four conditions:
+
+- It is inside its validity: `iat` and `nbf` are not after the current time and `exp` is after it, with no leeway. A token without `exp` passes this check, and its stored row decides.
+- It names `auth.oauth.issuer` in `iss` and in `aud`. The audience is a string or a list of strings.
+- A `client_id` claim, when present, is a non-empty string. A token without one names no client, and the authenticator refuses it.
+- Its `jti` names a stored row that is neither revoked nor expired, which the League `AccessTokenRepositoryInterface` adapter answers.
+
+Every refusal is `OAuthServerException::accessDenied`, which the authenticator answers with `401` and `AUTH_INVALID_TOKEN`. The validated request carries the token id, the client id from the `client_id` claim, the user id from `sub`, the scopes, and the `cnf.jkt` thumbprint of a bound token.
 
 The delegated grants take their scopes from `ScopeAllowlist::grantable()`: requested scopes outside `auth.scopes.user_grants` are dropped, and a request left with none fails with `invalid_scope` when it is pushed or when the device flow starts. There is no default scope.
 

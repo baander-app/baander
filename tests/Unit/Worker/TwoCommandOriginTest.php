@@ -9,6 +9,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
+use App\Auth\Infrastructure\Security\OAuth\RsaAccessTokenSigningKey;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Fixtures\TwoCommand\LocalOrigin;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
@@ -16,12 +17,12 @@ use App\Tests\Fixtures\WebRuntime\StreamClient;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
-use League\OAuth2\Server\CryptKey;
 use League\OAuth2\Server\Exception\OAuthServerException;
 use League\OAuth2\Server\Repositories\AccessTokenRepositoryInterface;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Process\Process;
 
 final class TwoCommandOriginTest extends TestCase
@@ -51,8 +52,19 @@ final class TwoCommandOriginTest extends TestCase
             LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode, audience: LocalOrigin::BASE);
         $tokens = $this->createStub(AccessTokenRepositoryInterface::class);
         $tokens->method('isAccessTokenRevoked')->willReturn(false);
-        $validator = new DpopAwareBearerTokenValidator($tokens, resourceServerUri: LocalOrigin::BASE);
-        $validator->setPublicKey(new CryptKey($details['key'], null, false));
+        $privatePath = tempnam(sys_get_temp_dir(), 'baander-origin-');
+        $publicPath = tempnam(sys_get_temp_dir(), 'baander-origin-');
+        self::assertNotFalse($privatePath);
+        self::assertNotFalse($publicPath);
+        file_put_contents($privatePath, $private);
+        file_put_contents($publicPath, $details['key']);
+        try {
+            $key = new RsaAccessTokenSigningKey($privatePath, $publicPath);
+        } finally {
+            unlink($privatePath);
+            unlink($publicPath);
+        }
+        $validator = new DpopAwareBearerTokenValidator($key, $tokens, new NativeClock(), LocalOrigin::BASE);
         $request = new ServerRequest('GET', LocalOrigin::BASE . '/api/stream/track', ['Authorization' => 'Bearer ' . $client->accessToken()]);
         self::assertIsString($validator->validateAuthorization($request)->getAttribute('oauth_dpop_jkt'));
         $foreign = new StreamClient($manager, 'listener@baander.app', $private, LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode);

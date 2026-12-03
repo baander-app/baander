@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Adapter\OAuth;
 
+use App\Auth\Application\Port\AccessTokenSigningKeyInterface;
 use App\Auth\Domain\Model\OAuth\AccessToken;
 use App\Auth\Domain\Model\OAuth\AccessTokenState;
 use App\Auth\Domain\Model\OAuth\Client;
@@ -37,6 +38,7 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
         private readonly UserRepositoryInterface $userRepository,
         private readonly RequestStack $requestStack,
         private readonly string $resourceServerUri,
+        private readonly AccessTokenSigningKeyInterface $signingKey,
     ) {
     }
 
@@ -80,6 +82,7 @@ final class AccessTokenRepository implements AccessTokenRepositoryInterface
             array_map(fn ($scope) => $scope->getIdentifier(), $scopes),
         );
         $token->setResourceServerUri($this->resourceServerUri);
+        $token->setSigningKey($this->signingKey);
 
         return $token;
     }

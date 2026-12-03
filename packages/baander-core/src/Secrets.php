@@ -42,8 +42,10 @@ final class Secrets
      * the application secret, the stream-URL secret, the TOTP key, and the database, Redis,
      * PostgreSQL superuser and Redis administrator passwords. After them, the application
      * secret, stream-URL secret and TOTP key the fixture workflows give their production
-     * containers. The tests boot production kernels on all of them, so the boot check accepts
-     * them; the preset refuses them.
+     * containers. The tests boot production kernels on those, so the boot check accepts them.
+     * The last entry is the access-token secret the test environment reads from
+     * `tests/Fixtures/Auth/access-token.secret`, which the web start check accepts likewise.
+     * The preset refuses every one of them.
      */
     public const array COMMITTED_TEST_VALUES = [
         '5f013684378e17fd12b7ffdb3d52015d1ab933f3a78d0bfa81acef48d9eb62e8',
@@ -56,6 +58,7 @@ final class Secrets
         'f53b448377c08b87b20ddbc0ccd5f0c476ceae6896f61e29eeba5b6b09cf92a2',
         '2ccbcc3ee7bb72bcc73abe4ed37fe587a0b4105244a904813435f4fb0eb85ec3',
         'Zml4dHVyZS10ZXN0LW9ubHktdG90cC1rZXktMzJiISE=',
+        'fd5a43a039afeffb0e284ab871a530ce58706b3f68fcf0d6212319d89facf4c2',
     ];
 
     /**

@@ -75,6 +75,8 @@ class ProductionOAuthKernel extends Kernel
                 }
                 $container->setParameter('auth.private_key_path', $this->directory . '/private.pem');
                 $container->setParameter('auth.public_key_path', $this->directory . '/public.pem');
+                // The acceptance tests hold an RSA key pair and sign their tokens with it.
+                $container->setParameter('auth.access_token.signing', 'rsa');
                 $container->setParameter('auth.oauth.issuer', 'https://baander.app');
                 $container->setParameter('env(DATABASE_URL)', $this->databaseUrl);
                 // No collector is reachable from the test containers; a long request would

@@ -196,4 +196,4 @@ Passkey registration options and TOTP setup also need a verified email address. 
 
 A JWT signed with another key counts as unknown. An unknown token or one held by another user gets the same `200` answer. Delegated clients cannot reach this endpoint, and the server metadata does not advertise it. Both operations close the chain's WebSocket connections after revocation commits; socket reconciliation retries closure when immediate closure fails. A revocation failure answers `503` with `Retry-After`; retry the request.
 
-Access tokens can be verified with the keys at `GET /.well-known/jwks.json`.
+A third party can verify access tokens only when the server signs them with an RSA key pair (`OAUTH_ACCESS_TOKEN_SIGNING=rsa`); `GET /.well-known/jwks.json` then holds the public key. By default the server tags them with a secret only it holds, and the key set is empty.

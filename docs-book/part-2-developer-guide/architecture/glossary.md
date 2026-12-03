@@ -7,7 +7,7 @@ Terms used throughout the developer documentation. For the project's complete do
 | Term | Definition |
 |------|-----------|
 | **Aggregate Root** | The entity through which a cluster of related objects is reached and changed. It has a repository interface and enforces invariants across its children. Example: `Album` is an aggregate root — it manages its own fields and rules. |
-| **Anti-Corruption Layer** | A set of adapters or decorators that isolate domain code from external libraries, provider protocols, or cross-context internals. Baander applies it to League OAuth2 Server (which only validates access tokens), to `QualityFilteringStreamingDecorator` between `QoL` and `Transcode`, and to external metadata/station adapters. |
+| **Anti-Corruption Layer** | A set of adapters or decorators that isolate domain code from external libraries, provider protocols, or cross-context internals. Baander applies it to League OAuth2 Server (whose entity and repository interfaces Auth keeps), to `QualityFilteringStreamingDecorator` between `QoL` and `Transcode`, and to external metadata/station adapters. |
 | **Bounded Context** | A distinct area of the codebase that models a specific business capability with its own domain language, rules, and data. Example: the Playlist context knows nothing about Transcoding. |
 | **Command** | A CQRS write operation — a DTO that carries input data to a handler. Commands are immutable (`final readonly class`). Example: `CreatePlaylistCommand`. |
 | **Domain Event** | A signal that something happened in the domain. Events are captured in the PostgreSQL outbox for durable replay or dispatched live inside the producing process. Example: `TranscodeJobCompleted`. |

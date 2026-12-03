@@ -108,13 +108,28 @@ parameters:
     # verification_uri_complete.
     auth.device.verification_uri: '%auth.oauth.issuer%/device'
 
-    # --- OAuth 2.0 Key Paths ---
+    # --- Access Token Signing ---
 
-    # Path to the private key used for signing JWT access tokens.
+    # How access tokens are signed and verified: `hmac` tags them with HMAC-SHA-256 under the
+    # secret file below, and `rsa` signs them with RS256 under the key pair below. The server
+    # accepts only tokens of the selected mode, so changing the mode or the key invalidates the
+    # access tokens in use and nothing else: refresh tokens stay valid and clients refresh.
+    # Only the web process reads these files.
+    env(OAUTH_ACCESS_TOKEN_SIGNING): 'hmac'
+    auth.access_token.signing: '%env(OAUTH_ACCESS_TOKEN_SIGNING)%'
+
+    # Path to the secret of the `hmac` mode. The file holds one line of hexadecimal text
+    # (64 characters or more) or of base64 or base64url text (32 bytes or more); the web
+    # server refuses to start on less.
+    env(OAUTH_ACCESS_TOKEN_SECRET_PATH): '%kernel.project_dir%/config/secrets/oauth/access-token.secret'
+    auth.access_token.secret_path: '%env(resolve:OAUTH_ACCESS_TOKEN_SECRET_PATH)%'
+
+    # Path to the private key that signs access tokens in the `rsa` mode.
     env(OAUTH_PRIVATE_KEY_PATH): '%kernel.project_dir%/config/secrets/oauth/private.key'
     auth.private_key_path: '%env(resolve:OAUTH_PRIVATE_KEY_PATH)%'
 
-    # Path to the public key used for verifying JWT access tokens.
+    # Path to the public key that verifies access tokens in the `rsa` mode, and that the
+    # key set at /.well-known/jwks.json publishes.
     env(OAUTH_PUBLIC_KEY_PATH): '%kernel.project_dir%/config/secrets/oauth/public.key'
     auth.public_key_path: '%env(resolve:OAUTH_PUBLIC_KEY_PATH)%'
 

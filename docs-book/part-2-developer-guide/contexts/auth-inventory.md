@@ -127,7 +127,7 @@ Six queries serve the OAuth and admin endpoints. `GetAuthorizationRequestQuery` 
 | `OAuthClientThrottleInterface` | Per-client limit on token and pushed authorization requests, charged after the client authenticates (`RateLimiterOAuthClientThrottle`) |
 | `TotpSecretCipherInterface` | Seal and open TOTP secrets under `AUTH_TOTP_ENCRYPTION_KEY` (`SodiumTotpSecretCipher`); opening throws `TotpSecretUnavailableException` when the key does not fit |
 | `PasskeyChallengeStoreInterface` | Single-use WebAuthn ceremony options bound to their ceremony, shared by every worker (`RedisPasskeyChallengeStore`) |
-| `AccessTokenSigningKeyInterface` | The access token signing key as a JWK with its RFC 7638 thumbprint as `kid`, for the JWKS document and revocation by `jti` (`AccessTokenSigningKey`) |
+| `AccessTokenSigningKeyInterface` | Sign access tokens, give the keys the JWKS document publishes, and read the `jti` of a token the key signed for revocation (`HmacAccessTokenSigningKey` by default, `RsaAccessTokenSigningKey` when `auth.access_token.signing` is `rsa`) |
 | `OAuthSecretBundleInterface` | Prepare and validate key bundles for `app:auth:rotate-secrets` |
 | `OAuthTokenInvalidatorInterface` | Delete all token rows during offline key rotation |
 | `WebSocketTicketIssuerInterface` | Issue single-use 30-second WebSocket handshake tickets (`WebSocketTickets`) |
@@ -191,7 +191,7 @@ All endpoints except the two `/.well-known/` documents are under `/api`.
 | POST | `/api/ws/tickets` | Issue a single-use 30-second WebSocket handshake ticket (`WebSocketTicketController`) |
 | GET | `/api/live/recovery` | Recover current live-update authorization and health (`LiveRecoveryController`) |
 | GET | `/.well-known/oauth-authorization-server` | Authorization server metadata (RFC 8414) |
-| GET | `/.well-known/jwks.json` | JSON Web Key Set for verifying access tokens |
+| GET | `/.well-known/jwks.json` | JSON Web Key Set for verifying access tokens: empty in the default `hmac` signing mode, the RSA public key in the `rsa` mode |
 
 ### Admin — User Management
 
@@ -260,8 +260,10 @@ All routes under `/api/admin/login-blocks` (controller `AdminLoginBlockControlle
 
 | Component | Type | Purpose |
 |-----------|------|---------|
-| League OAuth adapters | Anti-corruption layer | League access token and refresh token repository interfaces aliased to internal adapters in `services.yaml` |
-| `ResourceServerFactory` | Security | Builds League's `ResourceServer` with `DpopAwareBearerTokenValidator` for access token validation |
+| League OAuth adapters | Anti-corruption layer | League access token and refresh token repository interfaces aliased to internal adapters in `services.yaml`; the access token validator asks the first for a token's stored row |
+| `DpopAwareBearerTokenValidator` | Security | Validates the access token of an API request for `OAuth2Authenticator`: signature and algorithm through the signing key, validity, issuer, audience and the stored row ([Access token validation](auth-tokens.md#access-token-validation)) |
+| `AccessTokenSigningKey`, `HmacAccessTokenSigningKey`, `RsaAccessTokenSigningKey` | Security | `AccessTokenSigningKeyInterface`: the JWT form of an access token and the key of each signing mode; `AccessTokenSigningKey::configured()` builds the one `auth.access_token.signing` selects ([Access token signing](auth-tokens.md#access-token-signing)) |
+| `AccessTokenSigningKeyStartupCheck` | Swoole | Builds the signing key in the server master, so the web server does not start on a missing or short secret file |
 | `CachedAccessTokenRepository` | Cache decorator | Caches access token lookups |
 | `TokenEndpointDpopListener` | Security | Requires a nonce-bearing DPoP proof at `POST /api/oauth/token` before the grant runs, and checks one sent to `POST /api/oauth/par` the same way; answers a rejected proof with `invalid_dpop_proof` or `use_dpop_nonce` |
 | `ClientAssertionVerifier` | Security | `ClientAssertionVerifierInterface` on `lcobucci/jwt` |

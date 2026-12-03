@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
-use App\Auth\Infrastructure\Security\OAuth\ResourceServerFactory;
+use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigningKey;
 use App\Kernel;
-use League\OAuth2\Server\ResourceServer;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\Filesystem\Filesystem;
@@ -33,10 +32,12 @@ final class OAuthProductionConfigurationTest extends TestCase
         self::assertTrue(chmod($this->directory . '/public.pem', 0600));
         $this->environment('OAUTH_PRIVATE_KEY_PATH', $this->directory . '/private.pem');
         $this->environment('OAUTH_PUBLIC_KEY_PATH', $this->directory . '/public.pem');
+        // The test is about the RSA key paths, which only the rsa mode reads.
+        $this->environment('OAUTH_ACCESS_TOKEN_SIGNING', 'rsa');
         // Kernel environment, rather than this ambient value, must govern admission.
         $this->environment('APP_ENV', 'test');
-        $this->environment('DATABASE_URL', 'postgresql://worker:private-database-password@db.baander.app/unused?serverVersion=18&charset=utf8');
-        $this->environment('REDIS_URL', 'redis://baander:private-redis-password@redis.baander.app:6379');
+        $this->environment('DATABASE_URL', 'postgresql://worker:private-database-password-of-this-test@db.baander.app/unused?serverVersion=18&charset=utf8');
+        $this->environment('REDIS_URL', 'redis://baander:private-redis-password-of-this-test-only@redis.baander.app:6379');
         $this->environment('APP_URL', 'https://baander.app');
     }
 
@@ -72,9 +73,9 @@ final class OAuthProductionConfigurationTest extends TestCase
             self::assertSame('test', $_SERVER['APP_ENV']);
             self::assertSame($this->directory . '/private.pem', $container->getParameter('auth.private_key_path'));
             self::assertSame($this->directory . '/public.pem', $container->getParameter('auth.public_key_path'));
-            $resourceFactory = $container->get('oauth.production.resource_factory');
-            self::assertInstanceOf(ResourceServerFactory::class, $resourceFactory);
-            self::assertInstanceOf(ResourceServer::class, $resourceFactory->create());
+            $signingKey = $container->get('oauth.production.signing_key');
+            self::assertInstanceOf(AccessTokenSigningKey::class, $signingKey);
+            self::assertCount(1, $signingKey->publicJwks(), 'The key pair at the external paths was read.');
         }
     }
 
@@ -140,6 +141,6 @@ final class OAuthProductionConfigurationKernel extends Kernel
     protected function build(ContainerBuilder $container): void
     {
         parent::build($container);
-        $container->setAlias('oauth.production.resource_factory', ResourceServerFactory::class)->setPublic(true);
+        $container->setAlias('oauth.production.signing_key', AccessTokenSigningKey::class)->setPublic(true);
     }
 }

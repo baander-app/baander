@@ -4,98 +4,116 @@ declare(strict_types=1);
 
 namespace App\Auth\Infrastructure\Security\OAuth;
 
+use App\Auth\Application\DTO\AccessTokenClaims;
 use App\Auth\Application\Port\AccessTokenSigningKeyInterface;
+use DateTimeImmutable;
+use InvalidArgumentException;
+use Lcobucci\JWT\Encoding\ChainedFormatter;
 use Lcobucci\JWT\Encoding\JoseEncoder;
-use Lcobucci\JWT\Signer\Key\InMemory;
-use Lcobucci\JWT\Signer\Rsa\Sha256;
+use Lcobucci\JWT\Exception as JwtException;
+use Lcobucci\JWT\Signer;
+use Lcobucci\JWT\Signer\Key;
+use Lcobucci\JWT\Token\Builder;
 use Lcobucci\JWT\Token\Parser;
 use Lcobucci\JWT\UnencryptedToken;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use Lcobucci\JWT\Validation\Validator;
-use OpenSSLAsymmetricKey;
-use RuntimeException;
-use Throwable;
+use SensitiveParameter;
 
 /**
- * The RS256 key pair's public half, read from the configured PEM file once per worker.
+ * The JWT form of an access token, shared by the signing keys of both modes.
+ *
+ * A subclass holds one mode's key material and checks it when it is built. Signing and
+ * verifying use that subclass's signer only: the `alg` header of a presented JWT is
+ * compared with the signer's algorithm and never selects one.
  */
-final class AccessTokenSigningKey implements AccessTokenSigningKeyInterface
+abstract class AccessTokenSigningKey implements AccessTokenSigningKeyInterface
 {
-    /** @var array{kty: string, use: string, alg: string, kid: string, n: string, e: string}|null */
-    private ?array $jwk = null;
-    private ?string $pem = null;
+    private const string TOKEN_TYPE = 'at+jwt';
 
-    public function __construct(private readonly string $publicKeyPath)
-    {
+    /**
+     * @param string|null $keyId The `kid` header of the tokens this key signs; none when null
+     */
+    protected function __construct(
+        private readonly Signer $signer,
+        #[SensitiveParameter]
+        private readonly Key $signingKey,
+        private readonly Key $verificationKey,
+        private readonly ?string $keyId = null,
+    ) {
     }
 
-    public function publicJwk(): array
+    /**
+     * The key the setting selects. Only that mode's files are read, so an instance needs
+     * no key material of the mode it does not run in.
+     *
+     * @param string $signing A value of {@see AccessTokenSigning}
+     * @throws InvalidArgumentException when the setting names no signing mode
+     */
+    public static function configured(string $signing, string $secretPath, string $privateKeyPath, string $publicKeyPath): self
     {
-        return $this->jwk ??= self::jwkOf(self::openPublicKey($this->pem()));
+        return match (AccessTokenSigning::tryFrom($signing)) {
+            AccessTokenSigning::Hmac => new HmacAccessTokenSigningKey($secretPath),
+            AccessTokenSigning::Rsa => new RsaAccessTokenSigningKey($privateKeyPath, $publicKeyPath),
+            null => throw new InvalidArgumentException(sprintf(
+                'OAUTH_ACCESS_TOKEN_SIGNING must be "%s" or "%s", got "%s".',
+                AccessTokenSigning::Hmac->value,
+                AccessTokenSigning::Rsa->value,
+                $signing,
+            )),
+        };
     }
 
-    public function tokenIdOf(string $jwt): ?string
+    final public function sign(AccessTokenClaims $claims): string
     {
-        try {
-            $token = (new Parser(new JoseEncoder()))->parse($jwt);
-            $signedByThisKey = (new Validator())->validate($token, new SignedWith(new Sha256(), InMemory::plainText($this->pem())));
-        } catch (Throwable) {
-            // Whatever does not parse as a JWT is not one of ours.
-            return null;
+        $now = new DateTimeImmutable();
+        $builder = Builder::new(new JoseEncoder(), ChainedFormatter::default())
+            ->withHeader('typ', self::TOKEN_TYPE)
+            ->issuedBy($claims->issuer)
+            ->permittedFor($claims->issuer)
+            ->identifiedBy($claims->tokenId)
+            ->issuedAt($now)
+            ->canOnlyBeUsedAfter($now)
+            ->expiresAt($claims->expiresAt)
+            ->relatedTo($claims->subject)
+            ->withClaim('scopes', array_values($claims->scopes))
+            ->withClaim('client_id', $claims->clientId);
+        if ($this->keyId !== null) {
+            $builder = $builder->withHeader('kid', $this->keyId);
         }
-        if (!$signedByThisKey || !$token instanceof UnencryptedToken) {
-            return null;
+        if ($claims->dpopJkt !== null) {
+            $builder = $builder->withClaim('cnf', ['jkt' => $claims->dpopJkt]);
         }
 
-        $tokenId = $token->claims()->get('jti');
+        return $builder->getToken($this->signer, $this->signingKey)->toString();
+    }
+
+    final public function tokenIdOf(string $jwt): ?string
+    {
+        $tokenId = $this->verified($jwt)?->claims()->get('jti');
 
         return is_string($tokenId) && $tokenId !== '' ? $tokenId : null;
     }
 
     /**
-     * The public JWK of an RSA key, private or public, with its RFC 7638 thumbprint as `kid`.
-     *
-     * @return array{kty: string, use: string, alg: string, kid: string, n: string, e: string}
+     * The parsed JWT when this key signed it under this key's algorithm, whatever its
+     * validity; null for any other string.
      */
-    public static function jwkOf(OpenSSLAsymmetricKey $key): array
+    final public function verified(string $jwt): ?UnencryptedToken
     {
-        $details = openssl_pkey_get_details($key);
-        if ($details === false || !isset($details['rsa']['n'], $details['rsa']['e'])) {
-            throw new RuntimeException('The access token signing key is not an RSA key.');
+        if ($jwt === '') {
+            return null;
         }
 
-        $encoder = new JoseEncoder();
-        $members = [
-            'kty' => 'RSA',
-            'n' => $encoder->base64UrlEncode($details['rsa']['n']),
-            'e' => $encoder->base64UrlEncode($details['rsa']['e']),
-        ];
-
-        return [
-            'kty' => 'RSA',
-            'use' => 'sig',
-            'alg' => 'RS256',
-            'kid' => DpopJwkThumbprint::compute($members),
-            'n' => $members['n'],
-            'e' => $members['e'],
-        ];
-    }
-
-    private function pem(): string
-    {
-        if ($this->pem === null) {
-            $pem = file_get_contents($this->publicKeyPath);
-            if ($pem === false || $pem === '') {
-                throw new RuntimeException(sprintf('Unable to read public key from "%s".', $this->publicKeyPath));
-            }
-            $this->pem = $pem;
+        try {
+            $token = (new Parser(new JoseEncoder()))->parse($jwt);
+        } catch (JwtException) {
+            // Whatever does not parse as a JWT is not one of ours.
+            return null;
         }
 
-        return $this->pem;
-    }
-
-    private static function openPublicKey(string $pem): OpenSSLAsymmetricKey
-    {
-        return openssl_pkey_get_public($pem) ?: throw new RuntimeException('Failed to parse the access token public key.');
+        return $token instanceof UnencryptedToken && (new Validator())->validate($token, new SignedWith($this->signer, $this->verificationKey))
+            ? $token
+            : null;
     }
 }

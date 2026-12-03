@@ -513,11 +513,18 @@ services:
         arguments:
             $appName: '%app.name%'
 
+    # --- Access token signing key ---
+    # Built on first use, so only a process that issues or verifies an access token reads the key
+    # files; the web server builds it when it starts (AccessTokenSigningKeyStartupCheck).
     App\Auth\Application\Port\AccessTokenSigningKeyInterface:
         alias: App\Auth\Infrastructure\Security\OAuth\AccessTokenSigningKey
 
     App\Auth\Infrastructure\Security\OAuth\AccessTokenSigningKey:
+        factory: [ 'App\Auth\Infrastructure\Security\OAuth\AccessTokenSigningKey', 'configured' ]
         arguments:
+            $signing: '%auth.access_token.signing%'
+            $secretPath: '%auth.access_token.secret_path%'
+            $privateKeyPath: '%auth.private_key_path%'
             $publicKeyPath: '%auth.public_key_path%'
 
     App\Auth\Application\Port\PasswordResetTokenRepositoryInterface:
@@ -590,12 +597,10 @@ services:
             $discoveryLimiter: '@limiter.discovery_endpoint_ip'
             $environment: '%kernel.environment%'
 
-    # --- OAuth 2.0 Resource Server ---
-    App\Auth\Infrastructure\Security\OAuth\ResourceServerFactory:
+    # --- Access token validation (built once per Swoole worker) ---
+    App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator:
         arguments:
-            $publicKeyPath: '%auth.public_key_path%'
             $issuer: '%auth.oauth.issuer%'
-            $resourceServerUri: '%auth.oauth.issuer%'
 
     App\Auth\Application\Port\OAuthSecretBundleInterface:
         alias: App\Auth\Infrastructure\Security\OAuth\StagedOAuthSecretBundle
@@ -616,7 +621,6 @@ services:
     App\Auth\Application\Port\JwtGeneratorInterface:
         class: App\Auth\Infrastructure\Security\OAuth\JwtGenerator
         arguments:
-            $privateKeyPath: '%auth.private_key_path%'
             $resourceServerUri: '%auth.oauth.issuer%'
 
     # --- Token Handlers ---
@@ -713,10 +717,6 @@ services:
         alias: App\Auth\Infrastructure\Adapter\OAuth\AccessTokenRepository
     League\OAuth2\Server\Repositories\RefreshTokenRepositoryInterface:
         alias: App\Auth\Infrastructure\Adapter\OAuth\RefreshTokenRepository
-
-    # --- OAuth Resource Server (shared singleton, built once per Swoole worker) ---
-    League\OAuth2\Server\ResourceServer:
-        factory: [ '@App\Auth\Infrastructure\Security\OAuth\ResourceServerFactory', 'create' ]
 
     # --- Domain Repository Aliases ---
     App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface:

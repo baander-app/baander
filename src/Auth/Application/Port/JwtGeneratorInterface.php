@@ -11,8 +11,9 @@ interface JwtGeneratorInterface
     /**
      * Generate a JWT access token string from a domain AccessToken.
      *
-     * The JWT is signed with RS256 and contains claims compatible with
-     * league/oauth2-server's BearerTokenValidator.
+     * The JWT carries the RFC 9068 claims and is signed with the access token signing key.
+     *
+     * @param string|null $dpopJkt The RFC 7638 thumbprint of the DPoP key the token is bound to; unbound when null
      */
     public function generate(AccessToken $accessToken, ?string $dpopJkt = null): string;
 }

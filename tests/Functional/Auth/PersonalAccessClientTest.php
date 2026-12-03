@@ -10,12 +10,12 @@ use App\Auth\Application\DTO\TokenResponseDTO;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
+use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
 use Doctrine\DBAL\ArrayParameterType;
 use League\OAuth2\Server\Exception\OAuthServerException;
-use League\OAuth2\Server\ResourceServer;
 use Nyholm\Psr7\ServerRequest;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -268,10 +268,10 @@ final class PersonalAccessClientTest extends TestCase
     /** Validate a bearer token the way the production OAuth2 authenticator does. */
     private function authenticatedUserId(string $accessToken): string
     {
-        $resourceServer = static::getContainer()->get(ResourceServer::class);
-        self::assertInstanceOf(ResourceServer::class, $resourceServer);
+        $validator = static::getContainer()->get(DpopAwareBearerTokenValidator::class);
+        self::assertInstanceOf(DpopAwareBearerTokenValidator::class, $validator);
 
-        $request = $resourceServer->validateAuthenticatedRequest(
+        $request = $validator->validateAuthorization(
             new ServerRequest('GET', 'https://baander.app/api/auth/me', ['Authorization' => 'Bearer ' . $accessToken]),
         );
         $userId = $request->getAttribute('oauth_user_id');
