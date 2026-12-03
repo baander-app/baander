@@ -19,9 +19,7 @@ namespace Baander\Core;
 final class Secrets
 {
     public const string PLACEHOLDER_PREFIX = 'replace-with-';
-    /** The content an application secret holds at least: 256 bits. */
     public const int MINIMUM_SECRET_BYTES = 32;
-    /** The same content written as hexadecimal digits. */
     public const int MINIMUM_SECRET_HEX_CHARACTERS = 2 * self::MINIMUM_SECRET_BYTES;
     public const int MINIMUM_PASSWORD_CHARACTERS = 32;
 

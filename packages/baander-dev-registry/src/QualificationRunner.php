@@ -225,7 +225,7 @@ final class QualificationRunner
         );
         $this->contract('run_transport_contract', ['--fixture', $build . '/registry_transport_fixture', ...$tool], $environment);
         $this->contract('run_http_contract', ['--rqlited', $rqlited, '--server', $server, ...$tool], $environment);
-        foreach (['run_cluster_contract' => 'cluster', 'run_restore_contract' => 'restore'] as $script => $directory) {
+        foreach (['run_cluster_contract' => ['cluster', $tool], 'run_restore_contract' => ['restore', []]] as $script => [$directory, $openssl]) {
             $this->contract(
                 $script,
                 [
@@ -236,7 +236,7 @@ final class QualificationRunner
                     $rqlited,
                     '--server',
                     $server,
-                    ...($script === 'run_cluster_contract' ? $tool : []),
+                    ...$openssl,
                 ],
                 $environment,
             );

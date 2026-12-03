@@ -13,7 +13,6 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 /** RFC 8414 metadata advertises exactly what the server implements. */
 final class AuthorizationServerMetadataTest extends TestCase
 {
-    /** The document holds no list of its own: whatever the verifiers report is what it publishes. */
     public function testThePublishedSigningAlgorithmsAreThoseReportedAsAccepted(): void
     {
         $accepted = $this->createStub(AcceptedSigningAlgorithmsInterface::class);
@@ -56,10 +55,7 @@ final class AuthorizationServerMetadataTest extends TestCase
         self::assertArrayNotHasKey('revocation_endpoint', $metadata, 'The revocation route authenticates the user, not the client (RFC 7009 section 2.1).');
     }
 
-    /**
-     * @param AcceptedSigningAlgorithmsInterface $accepted The verifiers' own lists unless a test gives others
-     * @return array<string, mixed> The document published for the issuer `https://music.baander.app/`
-     */
+    /** @return array<string, mixed> The document published for the issuer `https://music.baander.app/` */
     private function metadata(AcceptedSigningAlgorithmsInterface $accepted = new AcceptedSigningAlgorithms()): array
     {
         $paths = [

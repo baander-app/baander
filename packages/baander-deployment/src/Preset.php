@@ -311,7 +311,11 @@ final readonly class Preset
 
     private function notify(string $line): void
     {
-        $this->notice === null ? fwrite(STDERR, $line . "\n") : ($this->notice)($line);
+        if ($this->notice === null) {
+            fwrite(STDERR, $line . "\n");
+        } else {
+            ($this->notice)($line);
+        }
     }
 
     /** @param array<string,mixed> $previous */
