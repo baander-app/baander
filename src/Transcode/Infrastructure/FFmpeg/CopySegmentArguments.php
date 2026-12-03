@@ -112,6 +112,9 @@ final class CopySegmentArguments
                 array_push($arguments, '-tag:a', 'mp4a');
             }
         }
+        // Signed composition offsets keep a reordered stream's first keyframe at its decode time, where
+        // Media Source presents it. FFmpeg's MP4 demuxer reports such fragments' video later by the
+        // reorder delay; Chromium and Firefox do not.
         array_push(
             $arguments,
             '-sn',
