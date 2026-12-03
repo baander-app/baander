@@ -26,7 +26,7 @@ execution: code
   - Stop and ask if a fix would need an existing Landlock right or filter denial removed (R13).
   - Stop and ask if a commit of the libbluray series does not apply or compile on 1.3.4, or if a hostile input for L1 or L4 cannot be authored (U12).
   - Stop and ask if the fixture's measured peaks leave less than a factor of two below a recommended limit (U5, U6).
-- **Open blockers:** The owner's answers to D1, D2, D3, D4, D6 with D7, and D8. Units U1, U3, U7, U8, U9, U11 and U16 have no gate.
+- **Open blockers:** None. The owner answered D1 to D8 on 2026-12-03 (see [Open Decisions for the Owner](#open-decisions-for-the-owner)). Units U1, U3, U7, U8, U9, U11 and U16 had no gate and landed in `8243dfee9` and `8edab7ea5`.
 - **Finish:** `ce-work` implements, runs `ce-simplify-code` at phase boundaries and `ce-code-review` before the work is declared complete, applies justified findings, and records each delivered item with its verification checkpoint in `ROADMAP.md`.
 
 ---
@@ -160,6 +160,8 @@ Baander has no production deployments (`AGENTS.md`), so member-visible messages 
 ### Open Decisions for the Owner
 
 The numbers are those of "Open decisions for the owner" in `ROADMAP.md`. Each entry gives the options, a recommendation, and the units that wait. The recommended option is what the units plan.
+
+**Answered by the owner on 2026-12-03:** D1 (a), pass the property. D2 (B), rebuild 1.3.4 with the series and the two local CVE checks; (A) later as its own plan. D3 (b), keep `libaacs0` and `libbdplus0` and name them in the package list; U14 changes accordingly. D4, all three bounds at 2 GiB, 256 threads and niceness 10. D6 (a), a 4 GiB budget for the session directory. D8 (a), refuse descendants in the filter.
 
 - **D1. BD-J and the security manager (N1).** Waits: U4.
   - (a) Pass `-Djava.security.manager=allow`, so libbluray's own manager takes effect on Java 21.
@@ -667,6 +669,8 @@ Paths in the table without a directory are under `packages/baander-disc-runtime/
 - **Verification:** The `ci`, `worker` and `production` targets build with every gate passing, and the tooling suite passes.
 
 ### U14. Decryption libraries out of the images
+
+> **Replaced by the owner's answer to D3 (b).** The images keep `libaacs0` and `libbdplus0`. The unit instead names both in `docker/ffmpeg/runtime-packages.txt`, so the image states what it ships, and the gate of U13 asserts that both are installed from Debian. The text below is the option (a) unit and is not built.
 
 - **Goal:** No image holds `libaacs0` or `libbdplus0`, and the gate fails when either returns.
 - **Decision gate:** D3 (option a).
