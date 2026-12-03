@@ -8,6 +8,7 @@ final class Cluster
 {
     public string $enrollmentKey;
     public string $enrollmentKeyFile;
+    public string $databasePassword;
     public string $clientKey;
     public string $clientCert;
     public string $apiKey;
@@ -103,11 +104,14 @@ final class Cluster
                 $ports[] = Runtime::socketPort($this->reservations[$i]);
             }
             $this->httpPorts = array_slice($ports, 0, $count);
-            file_put_contents("{$directory}/password", "disposable-cluster-secret\n");
+            // The file `openssl rand -hex 32` writes. The registry drops the newline, so the
+            // voters hold the digits alone.
+            $this->databasePassword = bin2hex(random_bytes(32));
+            file_put_contents("{$directory}/password", $this->databasePassword . "\n");
             file_put_contents(
                 "{$directory}/auth.json",
                 json_encode(
-                    [['username' => 'registry', 'password' => 'disposable-cluster-secret', 'perms' => ['all']]],
+                    [['username' => 'registry', 'password' => $this->databasePassword, 'perms' => ['all']]],
                     JSON_THROW_ON_ERROR,
                 ),
             );
@@ -207,7 +211,7 @@ final class Cluster
             $target,
             $statements === null ? null : json_encode($statements, JSON_THROW_ON_ERROR),
             [
-                'Authorization' => 'Basic ' . base64_encode('registry:disposable-cluster-secret'),
+                'Authorization' => 'Basic ' . base64_encode('registry:' . $this->databasePassword),
                 'Content-Type' => 'application/json',
             ],
         );

@@ -20,7 +20,9 @@ final class TransportContract
             Tls::authority($directory);
             [$serverKey, $serverCertificate] = Tls::certificate($directory, 'server', 'rqlite.baander.app');
             [$clientKey, $clientCertificate] = Tls::certificate($directory, 'client');
-            file_put_contents($directory . '/password', "disposable-test-secret\n");
+            // The file `openssl rand -hex 32` writes: 64 hexadecimal digits and a newline.
+            $password = bin2hex(random_bytes(32));
+            file_put_contents($directory . '/password', $password . "\n");
             $events = $directory . '/events';
             file_put_contents($events, '');
             $start = static function (string $name, string $key, string $certificate, bool $legacy = false, ?string $body = null, bool $staticRsa = false) use ($directory, $events, &$processes, &$stops): array {
@@ -91,13 +93,13 @@ final class TransportContract
                 flock($file, LOCK_UN);
                 fclose($file);
             };
-            $run = static function (array $expected, int $count = 1, bool $ordered = false) use (&$config, $directory, $options): void {
+            $run = static function (array $expected, int $count = 1, bool $ordered = false) use (&$config, $directory, $options, $password): void {
                 file_put_contents($directory . '/config.json', json_encode($config));
                 $result = Runtime::run([$options['fixture'], $directory . '/config.json', (string) $count], null, 5);
                 Runtime::requireThat($result['code'] === 0, 'Transport fixture failed: ' . $result['stdout'] . $result['stderr']);
                 $diagnostic = $result['stdout'] . $result['stderr'];
                 Runtime::requireThat(
-                    !str_contains($diagnostic, 'disposable-test-secret') && !str_contains($diagnostic, base64_encode('registry:disposable-test-secret')),
+                    !str_contains($diagnostic, $password) && !str_contains($diagnostic, base64_encode('registry:' . $password)),
                     'Transport leaked credentials',
                 );
                 $actual = explode("\n", trim($result['stdout']));
@@ -111,7 +113,7 @@ final class TransportContract
             Runtime::requireThat(array_column($names(), 'name') === ['rqlite.baander.app'], 'TLS SNI mismatch');
             $first = $requests()[0];
             Runtime::requireThat(
-                $first['target'] === '/db/query?level=linearizable&associative' && $first['authorization'] === 'Basic ' . base64_encode('registry:disposable-test-secret') && $first['peer'],
+                $first['target'] === '/db/query?level=linearizable&associative' && $first['authorization'] === 'Basic ' . base64_encode('registry:' . $password) && $first['peer'],
                 'Mutual TLS/authenticated target mismatch',
             );
             $change(['delay' => 0.6]);

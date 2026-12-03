@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace registry {
 using Json = nlohmann::json;
@@ -37,6 +38,12 @@ void validate_schema_result(unsigned http_status, const Json &response);
 DatabaseRequest readiness_request();
 void validate_readiness_result(const Json &schema_snapshot, unsigned http_status,
                                const Json &response);
+// The floor for the enrollment key and the database password. Measures 256 bits by encoding,
+// without decoding. Text made only of hexadecimal digits needs 64 of them. Any other text must
+// be base64 or base64url, padded or not, that decodes to 32 or more bytes. Hexadecimal comes
+// first because its digits are also base64 characters, and 44 of them would otherwise pass as
+// 33 bytes.
+bool holds_256_bits(std::string_view text);
 bool validate_enrollment(const Registration &registration, const std::string &token,
                          const std::string &key, std::int64_t now_ms);
 DatabaseRequest register_request(const Registration &registration, std::int64_t now_ms,

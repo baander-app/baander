@@ -25,7 +25,7 @@ final class RestoreContract
             $target,
             $payload,
             [
-                'Authorization' => 'Basic ' . base64_encode('registry:disposable-cluster-secret'),
+                'Authorization' => 'Basic ' . base64_encode('registry:' . $cluster->databasePassword),
                 'Content-Type' => 'application/octet-stream',
             ],
             10,

@@ -7,6 +7,7 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <string_view>
 
 namespace registry {
 namespace {
@@ -152,6 +153,31 @@ void validate_readiness_result(const Json &schema_snapshot, unsigned status, con
     const auto &registry_table = response["results"][1];
     if (!registry_table.contains("types") || registry_table["types"] != expected_columns)
         throw SchemaIncompatible("Registry table is incompatible.");
+}
+bool holds_256_bits(std::string_view text) {
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+    const auto hexadecimal = [&](char c) {
+        return digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    };
+    if (!text.empty() && std::all_of(text.begin(), text.end(), hexadecimal))
+        return text.size() >= 64;
+    auto data = text;
+    std::size_t padding = 0;
+    while (padding < 2 && data.ends_with('=')) {
+        data.remove_suffix(1);
+        ++padding;
+    }
+    // One character alone in the last group of four encodes no byte, and padding, when
+    // present, must fill that group.
+    if (data.size() % 4 == 1 || (padding != 0 && (data.size() + padding) % 4 != 0))
+        return false;
+    const auto within = [&](char sixty_two, char sixty_three) {
+        return std::all_of(data.begin(), data.end(), [&](char c) {
+            return digit(c) || letter(c) || c == sixty_two || c == sixty_three;
+        });
+    };
+    return (within('+', '/') || within('-', '_')) && data.size() * 3 / 4 >= 32;
 }
 bool validate_enrollment(const Registration &r, const std::string &token, const std::string &key,
                          std::int64_t now_ms) {

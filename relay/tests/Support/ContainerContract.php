@@ -28,7 +28,7 @@ final class ContainerContract
     private array $secretVolumes = [];
     private DockerOwnership $ownership;
     private float $cleanupSeconds = 120;
-    private string $password = 'disposable-container-secret';
+    private string $password;
     private string $credential;
     private string $apiImage;
     private string $rqliteImage;
@@ -59,6 +59,8 @@ final class ContainerContract
         $self->rqliteImage = $options['rqlite-image'];
         $self->prefix = 'baander-registry-test-' . (random_bytes(6) |> bin2hex(...));
         $self->credential = str_repeat('bc', 32);
+        // The API reads this password from a file and requires 256 bits by its encoding.
+        $self->password = bin2hex(random_bytes(32));
         $self->directory = Runtime::temporaryDirectory($self->prefix);
         chmod($self->directory, 0755);
         $primary = null;

@@ -489,7 +489,7 @@ on 2026-12-02).
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| Database password | HTTP Basic authentication inside the mutual TLS connection. The password file may hold 1 to 256 bytes; nothing measures its strength. | Query and execute authority on the voters, beside the client certificate the same listener requires, until the operator replaces it | Open: a secret a machine presents should hold at least 128 bits, and this one has no floor. | [`transport.cpp`](../../../relay/cpp/transport.cpp) (`authorization`), [`registry.example.json`](../../../relay/docker/registry.example.json) (`passwordFile`) |
+| Database password | HTTP Basic authentication inside the mutual TLS connection. The password must hold 256 bits by its encoding, by the rule the [registry enrollment key](#registry-enrollment-key) follows: text of only hexadecimal digits needs 64 of them, and any other text must be base64 or base64url, padded or not, that decodes to 32 bytes or more. Hexadecimal is tested first, because 44 hexadecimal digits also decode as base64 to 33 bytes. The registry measures the bytes it sends, which are the password file of at most 256 bytes without one line ending, and refuses to start below the floor. The rule bounds the alphabet and the length, not the randomness. | Query and execute authority on the voters, beside the client certificate the same listener requires, until the operator replaces it | Safe as it is | [`transport.cpp`](../../../relay/cpp/transport.cpp) (`authorization`), [`core.cpp`](../../../relay/cpp/core.cpp) (`holds_256_bits`), [`registry.example.json`](../../../relay/docker/registry.example.json) (`passwordFile`) |
 
 ## The clients
 

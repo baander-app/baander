@@ -266,6 +266,14 @@ Configuration and its DNS remain privileged inputs; this is not a public-address
 allowlist. `relay/tests/run_transport_contract.php` checks certificates, hostname
 binding, redirects, deadlines and reconnection with disposable TLS peers.
 
+The API refuses to start unless the Basic password holds at least 256 bits by the
+enrollment key's rule, measured on the bytes it sends: the password file of at most
+256 bytes without one line ending. The inventory states the rule under
+[Registry database login](cryptographic-inventory.md#registry-database-login), and
+`relay/tests/run_http_contract.php` serves a lookup under a password of 64
+hexadecimal digits and under base64 of 32 bytes, and requires a refused start below
+the floor.
+
 ### TLS or quorum downgrade
 
 Both API and database TLS contexts disable SSLv2/3 and TLS 1.0/1.1, and one cipher

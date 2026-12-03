@@ -502,6 +502,35 @@ file. Set its filesystem access for the service account only. Optional endpoint
 `connectAddress` supplies a static IP without changing the verified hostname.
 Redirects are rejected with 503, never followed to an unconfigured host or weaker
 read level; a subsequent connection rotates through configured endpoints.
+
+Generate the database password with one command:
+
+```sh
+(umask 077 && openssl rand -hex 32 > /etc/baander-registry/database-password)
+```
+
+The API drops one line ending from the end of the file and sends the rest as the
+password, so give the `registry` account in every voter's `auth.json` the 64
+digits without the newline that ends the file. The enrollment key differs: its
+final newline is key material.
+
+The registry refuses to start when the file is missing or empty, exceeds 256
+bytes, or holds a password of less than 256 bits by its encoding. It measures the
+password it sends by the enrollment key's rule: a password of hexadecimal digits
+needs 64 or more of them, and any other password must be base64 or base64url,
+padded or not, that decodes to 32 or more bytes. Hexadecimal is measured first, so
+44 hexadecimal digits are refused. The 256-byte bound on the file also bounds the
+`Authorization` header that every database request carries. The check bounds the
+alphabet and the length; it cannot tell whether the password is random, so
+generate it as shown.
+
+The API test starts the registry under a password of 64 hexadecimal digits and
+under base64 of 32 bytes, each for an rqlite account of its own, and looks up a
+registered identity through each. It then requires a refused start for 32 and 44
+hexadecimal digits, base64 of 31 bytes, 64 characters outside both alphabets and
+a file of 257 bytes. The transport test compares the `Authorization` header a
+disposable peer receives with the file's digits.
+
 Both TLS contexts accept TLS 1.2 and 1.3 only. TLS 1.2 is limited to ECDHE key
 exchange with AES-GCM or ChaCha20-Poly1305, so neither the listener nor the database
 client negotiates static-RSA key exchange or CBC; rqlite's Go TLS server offers
@@ -790,9 +819,11 @@ voters that hold no client-CA certificate, so on those paths no voter makes a
 client-authenticated HTTP call to another. The `registry` auth
 account needs `query` and `execute`; `registry-cluster` needs the `join` permission
 for joining and bootstrap notifications. Keep administrative accounts separate.
-The API password file and
-rqlite auth file must agree. Credentials are supplied through mounted files,
-not command-line passwords. Private files must be readable by UID/GID 10001,
+The API password file and rqlite auth file must agree: create the password as
+[Server configuration](#server-configuration) shows and give the `registry`
+account the same text without the file's final newline. The API refuses to start
+with a password that holds less than 256 bits. Credentials are supplied through
+mounted files, not command-line passwords. Private files must be readable by UID/GID 10001,
 for example owned by that UID with mode 0600; never make operator keys world-readable.
 Do not mount either CA signing key into any runtime.
 

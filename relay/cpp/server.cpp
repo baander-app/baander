@@ -26,38 +26,6 @@ using tcp = asio::ip::tcp;
 // never logged, so the log neither grows with traffic nor carries request data.
 void log_state(std::string_view line) { std::cerr << line << '\n'; }
 
-namespace {
-// Measures 256 bits by encoding, without decoding. Text made only of hexadecimal digits needs
-// 64 of them. Any other text must be base64 or base64url, padded or not, that decodes to 32
-// or more bytes. Hexadecimal comes first because its digits are also base64 characters, and
-// 44 of them would otherwise pass as 33 bytes.
-bool holds_256_bits(std::string_view text) {
-    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
-    const auto letter = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
-    const auto hexadecimal = [&](char c) {
-        return digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-    };
-    if (!text.empty() && std::all_of(text.begin(), text.end(), hexadecimal))
-        return text.size() >= 64;
-    auto data = text;
-    std::size_t padding = 0;
-    while (padding < 2 && data.ends_with('=')) {
-        data.remove_suffix(1);
-        ++padding;
-    }
-    // One character alone in the last group of four encodes no byte, and padding, when
-    // present, must fill that group.
-    if (data.size() % 4 == 1 || (padding != 0 && (data.size() + padding) % 4 != 0))
-        return false;
-    const auto within = [&](char sixty_two, char sixty_three) {
-        return std::all_of(data.begin(), data.end(), [&](char c) {
-            return digit(c) || letter(c) || c == sixty_two || c == sixty_three;
-        });
-    };
-    return (within('+', '/') || within('-', '_')) && data.size() * 3 / 4 >= 32;
-}
-} // namespace
-
 struct Server {
     struct Session;
     asio::io_context &context;

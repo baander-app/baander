@@ -9,6 +9,13 @@ final class HttpContract
 {
     private string $directory;
     private string $enrollmentKey;
+    private string $databasePassword;
+    /**
+     * One rqlite account for each encoding the password floor accepts: label => [username, password].
+     *
+     * @var array<string,array{string,string}>
+     */
+    private array $floorAccounts;
     /**
      * @var list<string>
      */
@@ -362,7 +369,7 @@ final class HttpContract
             self::json($statements),
             [
                 'Content-Type' => 'application/json',
-                'Authorization' => 'Basic ' . base64_encode('registry:disposable-test-secret'),
+                'Authorization' => 'Basic ' . base64_encode('registry:' . $this->databasePassword),
             ],
         );
         $result = json_decode($body, true, 64, JSON_THROW_ON_ERROR);
@@ -382,16 +389,29 @@ final class HttpContract
         [$dbKey, $dbCertificate] = Tls::certificate($d, 'database', 'rqlite.baander.app', authority: 'node-ca');
         [$apiKey, $apiCertificate] = Tls::certificate($d, 'api', 'api.registry.baander.app', authority: 'client-ca');
         [$clientKey, $clientCertificate] = Tls::certificate($d, 'client', authority: 'client-ca');
-        file_put_contents($d . '/password', "disposable-test-secret\n");
-        file_put_contents(
-            $d . '/auth.json',
-            self::json([['username' => 'registry', 'password' => 'disposable-test-secret', 'perms' => ['all']]]),
+        // The file `openssl rand -hex 32` writes: 64 hexadecimal digits and a newline. The
+        // registry drops the newline, so rqlite holds the digits alone.
+        $this->databasePassword = bin2hex(random_bytes(32));
+        file_put_contents($d . '/password', $this->databasePassword . "\n");
+        // The last two bytes encode to "+/8=", so the base64 password never reads as hexadecimal.
+        $this->floorAccounts = [
+            '64 hexadecimal digits' => ['registry-hexadecimal', bin2hex(random_bytes(32))],
+            'base64 of 32 bytes' => ['registry-base64', base64_encode(random_bytes(30) . "\xfb\xff")],
+        ];
+        $accounts = [['registry', $this->databasePassword], ...array_values($this->floorAccounts)];
+        $auth = array_map(
+            static fn(array $account): array => ['username' => $account[0], 'password' => $account[1], 'perms' => ['all']],
+            $accounts,
         );
+        file_put_contents($d . '/auth.json', self::json($auth));
         // The file `openssl rand -hex 32` writes: 64 hexadecimal digits and a newline. Every
         // byte of the file is key material, so capabilities are minted over the newline too.
         $this->enrollmentKey = bin2hex(random_bytes(32)) . "\n";
         file_put_contents($d . '/enrollment.key', $this->enrollmentKey);
-        $this->secrets = [rtrim($this->enrollmentKey), 'disposable-test-secret', base64_encode('registry:disposable-test-secret')];
+        $this->secrets = [rtrim($this->enrollmentKey)];
+        foreach ($accounts as [$username, $password]) {
+            array_push($this->secrets, $password, base64_encode($username . ':' . $password));
+        }
         $this->databasePort = Runtime::port();
         $this->port = Runtime::port();
         $raftPort = Runtime::port();
@@ -568,6 +588,7 @@ final class HttpContract
             'Hostile update changed metadata.',
         );
         $this->enrollmentKeyFloor($owned);
+        $this->databasePasswordFloor($snapshot);
         foreach ([
             ['GET', '/api/servers/missing', null, 404],
             ['POST', '/api/servers/register', '{', 400],
@@ -730,6 +751,60 @@ final class HttpContract
         }
         echo "PASS: enrollment keys of 64 hexadecimal digits and of 32 bytes in base64 or base64url start the API and authorize a first claim; "
             . "shorter keys, other alphabets and files over 4096 bytes are refused at start\n";
+    }
+
+    /**
+     * The password the database client sends must hold 256 bits by its encoding, by the rule
+     * the enrollment key follows, and its file at most 256 bytes. Each instance takes the
+     * running API's configuration with its own port, account and password file, so a refused
+     * start is the password file's doing.
+     *
+     * @param array<string,mixed> $snapshot the stored row of server-one, as a lookup returns it
+     */
+    private function databasePasswordFloor(array $snapshot): void
+    {
+        $started = 0;
+        $start = function (string $username, string $file) use (&$started): array {
+            $name = 'database-password-' . ++$started;
+            $port = Runtime::port();
+            file_put_contents($this->directory . '/' . $name . '.password', $file);
+            $config = $this->config;
+            $config['api']['port'] = $port;
+            $config['database'] = array_replace(
+                $config['database'],
+                ['username' => $username, 'passwordFile' => $this->directory . '/' . $name . '.password'],
+            );
+            return [$port, $this->launch($config, $name, $name . '.log')];
+        };
+        foreach ($this->floorAccounts as $label => [$username, $password]) {
+            [$port, $process] = $start($username, $password . "\n");
+            $this->ready($port, failure: 'Registry did not start with a database password of ' . $label . '.');
+            [$status, $body] = $this->request('GET', '/api/servers/server-one', port: $port);
+            self::check(
+                $status === 200 && $body['data'] === $snapshot,
+                'A lookup under a database password of ' . $label . ' did not return the stored row.',
+            );
+            $process->signal(SIGTERM);
+            self::check($process->wait(3) === 0, 'Database password instance did not stop.');
+        }
+        foreach ([
+            '32 hexadecimal digits' => bin2hex(random_bytes(16)) . "\n",
+            '44 hexadecimal digits, which base64 would decode to 33 bytes' => bin2hex(random_bytes(22)) . "\n",
+            'base64 of 31 bytes' => base64_encode(random_bytes(31)) . "\n",
+            '64 characters that are neither hexadecimal nor base64' => substr(str_repeat('not base64! ', 6), 0, 64) . "\n",
+            '257 hexadecimal digits' => str_repeat('a', 257),
+        ] as $label => $file) {
+            [, $process] = $start('registry', $file);
+            $exit = null;
+            try {
+                $exit = $process->wait(3);
+            } catch (\RuntimeException) {
+                // Still running: the registry accepted the password file.
+            }
+            self::check($exit === 2, 'Registry started with a database password of ' . $label . '.');
+        }
+        echo "PASS: database passwords of 64 hexadecimal digits and of 32 bytes in base64 start the API and serve a lookup; "
+            . "shorter passwords, other alphabets and files over 256 bytes are refused at start\n";
     }
 
     /**

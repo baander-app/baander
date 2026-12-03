@@ -85,9 +85,11 @@ std::string authorization(const DatabaseConfig &config) {
         password.pop_back();
     if (!password.empty() && password.back() == '\r')
         password.pop_back();
-    if (password.empty() || password.find_first_of("\r\n") != std::string::npos) {
+    // Measured after the line ending is dropped, so the floor judges the bytes the client
+    // sends. An empty password and one with an inner line break hold no 256 bits either.
+    if (!holds_256_bits(password)) {
         OPENSSL_cleanse(password.data(), password.size());
-        throw std::invalid_argument("Database password file is invalid.");
+        throw std::invalid_argument("Database password must hold 256 bits by its encoding.");
     }
     std::string input = config.username + ':' + password;
     OPENSSL_cleanse(password.data(), password.size());

@@ -130,7 +130,7 @@ final class EncryptedBackupContract
         file_put_contents(
             $curl,
             implode("\n", [
-                'user = "registry:disposable-cluster-secret"',
+                'user = "registry:' . $source->databasePassword . '"',
                 'cacert = "' . $source->directory . '/node-ca.crt"',
                 'cert = "' . $source->clientCert . '"',
                 'key = "' . $source->clientKey . '"',
