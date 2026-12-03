@@ -95,14 +95,83 @@ export function libraryProblems(libraries) {
   return problems;
 }
 
+// The slug and container path of the only library a disc capture's preview may have: a movie
+// library whose folder holds one movie's disc backups, mounted read-only from dev.local.json.
+export const DISC_LIBRARY = { slug: 'movies', type: 'movie', path: '/media/movies' };
+
+// The accounts of a disc capture: the listener, granted the movie library, and the administrator,
+// who sees every library and lets the preview's development super administrator be deleted.
+export const DISC_ACCOUNTS = [{ ...SAMPLE_ACCOUNTS[0], library: DISC_LIBRARY.slug }, SAMPLE_ACCOUNTS[2]];
+
+// The metadata providers that look a title up at an outside service. A disc capture needs every
+// one switched off, so that the disc's name is sent nowhere; the local provider reads files only.
+export const ONLINE_PROVIDERS = ['musicbrainz', 'discogs', 'lastfm', 'spotify', 'tastedive', 'coverartarchive', 'tvdb', 'tmdb'];
+
+/** The settings a disc capture keeps off: the two of every capture and each online provider's switch. */
+export const DISC_SETTINGS_KEPT_OFF = [...SETTINGS_KEPT_OFF, ...ONLINE_PROVIDERS.map(id => `metadata.provider.${id}.enabled`)];
+
+/** How the accounts differ from the disc capture's accounts alone. */
+export function discAccountProblems(users) {
+  const problems = [];
+  for (const user of users) {
+    const own = DISC_ACCOUNTS.find(account => account.email === user.email);
+    if (!own) {
+      problems.push(`An account that is not the disc capture's account exists: ${user.email} (${user.name}).`);
+    } else if (own.name !== user.name) {
+      problems.push(`The account ${user.email} is named "${user.name}", not "${own.name}".`);
+    }
+  }
+  for (const own of DISC_ACCOUNTS.filter(account => !users.some(user => user.email === account.email))) {
+    problems.push(`The account ${own.email} is missing.`);
+  }
+  return problems;
+}
+
+/** How the libraries, as `app:library:list --json` prints them, differ from the one movie library. */
+export function discLibraryProblems(libraries) {
+  const problems = libraries
+    .filter(library => library.slug !== DISC_LIBRARY.slug)
+    .map(library => `A library other than the movie library exists: "${library.name}" (${library.slug}).`);
+  const movies = libraries.find(library => library.slug === DISC_LIBRARY.slug);
+  if (!movies) {
+    problems.push(`The movie library "${DISC_LIBRARY.slug}" is missing.`);
+  } else {
+    for (const field of ['type', 'path']) {
+      if (movies[field] !== undefined && movies[field] !== DISC_LIBRARY[field]) {
+        problems.push(`The movie library's ${field} is ${movies[field]}, not ${DISC_LIBRARY[field]}.`);
+      }
+    }
+  }
+  return problems;
+}
+
+/**
+ * How the movie catalog differs from what a disc capture needs. `movies` holds the `titles` the
+ * application listed, the `total` it reported and how many of the wanted movie's versions open a
+ * disc menu, `discVersions`. Each disc backup of the library's folder is a movie of its own when
+ * no provider names it, so the catalog may hold one per backup; the wanted one must be listed.
+ */
+export function discCatalogProblems({ titles, total, discVersions }, wanted) {
+  const problems = [];
+  if (total > titles.length) {
+    problems.push(`The catalog holds ${total} movies and the application listed only ${titles.length} of them.`);
+  }
+  if (!titles.includes(wanted)) {
+    problems.push(`The catalog lacks the movie "${wanted}".`);
+  } else if (discVersions < 1) {
+    problems.push(`The movie "${wanted}" has no disc version.`);
+  }
+  return problems;
+}
+
 /** The value in the table `app:settings:get` prints, as the JSON literal it shows, or null. */
 export function settingValue(output) {
   return output.match(/^\s*Value\s+(.+?)\s*$/m)?.[1] ?? null;
 }
 
 /** The settings among `values`, keyed by setting, that are not off. */
-export function settingProblems(values) {
-  return SETTINGS_KEPT_OFF
+export function settingProblems(values, keys = SETTINGS_KEPT_OFF) {
+  return keys
     .filter(key => values[key] !== 'false')
     .map(key => `The setting ${key} is ${values[key] ?? 'unreadable'}; a capture needs it off.`);
 }

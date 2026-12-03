@@ -2,7 +2,9 @@
 //
 //   node ui/site/scripts/capture/capture.mjs --base-url <preview url> [--out <directory>] [--scene <name>]
 //
-// The preview must hold the sample library of sample-library.mjs and nothing else. The script
+// The preview must hold the sample library of sample-library.mjs and nothing else; the disc menus
+// scene, which runs only when named, needs a preview of one movie library of disc backups instead,
+// with the preconditions of its own in checks.mjs. The script
 // first requires that the sample library is the preview's only library, creates the three sample
 // accounts when they are missing, then checks the preview and refuses to take a picture while
 // anything differs: the accounts, the libraries, the catalog's artists and albums, the two
@@ -28,19 +30,42 @@ import { parseArgs, promisify } from 'node:util';
 import { chromium, firefox } from '@playwright/test';
 import { SCALE, THEMES, WINDOW, chooseTheme, leave, openFromSidebar, openWindow, readCatalog, signIn } from './application.mjs';
 import {
-  NotReady, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, contactSheet, coverFailures, libraryProblems,
-  mergeRecords, pendingWorkProblems, recordEntry, settingProblems, settingValue,
+  DISC_ACCOUNTS, DISC_SETTINGS_KEPT_OFF, NotReady, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, contactSheet,
+  coverFailures, discAccountProblems, discCatalogProblems, discLibraryProblems, libraryProblems, mergeRecords, pendingWorkProblems,
+  recordEntry, settingProblems, settingValue,
 } from './checks.mjs';
 import { buildManifest } from './library-manifest.mjs';
 import administration from './scenes/administration.mjs';
 import destinations from './scenes/destinations.mjs';
+import discMenus, { MOVIE, readMovies } from './scenes/disc-menus.mjs';
 import equalizer from './scenes/equalizer.mjs';
 import libraries from './scenes/libraries.mjs';
 import library from './scenes/library.mjs';
 import player from './scenes/player.mjs';
 import playlists from './scenes/playlists.mjs';
 
-const SCENES = [equalizer, library, player, playlists, destinations, libraries, administration];
+const SCENES = [equalizer, library, player, playlists, destinations, libraries, administration, discMenus];
+
+// What each kind of preview must hold. A scene names its kind as `preview`; the sample library is
+// the default, and a run without --scene takes the sample library's scenes. A disc scene runs only
+// when it is named, against a preview whose only library is one movie's disc backups.
+const PREVIEWS = {
+  sample: {
+    accounts: SAMPLE_ACCOUNTS,
+    settings: SETTINGS_KEPT_OFF,
+    libraryProblems,
+    accountProblems,
+    catalogProblems: async page => catalogProblems(buildManifest(), await readCatalog(page)),
+  },
+  disc: {
+    accounts: DISC_ACCOUNTS,
+    settings: DISC_SETTINGS_KEPT_OFF,
+    libraryProblems: discLibraryProblems,
+    accountProblems: discAccountProblems,
+    catalogProblems: async page => discCatalogProblems(await readMovies(page), MOVIE),
+  },
+};
+const previewOf = scene => scene.preview ?? 'sample';
 const ROOT = resolve(import.meta.dirname, '../../../..');
 // Everything under ui/site/assets is published with the site, so the record is kept beside the pages' data instead.
 const PICTURES = join(ROOT, 'ui/site/assets/screenshots');
@@ -84,11 +109,11 @@ const consoleJson = async words => JSON.parse(await consoleCommand([...words, '-
 const listUsers = () => consoleJson(['app:user:list', '--limit=100']);
 const listLibraries = () => consoleJson(['app:library:list']);
 
-/** Creates the sample accounts the preview lacks and returns every sample account's password, by address. */
-async function ensureAccounts() {
+/** Creates the accounts the preview lacks and returns every account's password, by address. */
+async function ensureAccounts(accounts) {
   const passwords = JSON.parse(await readFile(ACCOUNTS_FILE, 'utf8').catch(() => '{}'));
   const present = new Set((await listUsers()).map(user => user.email));
-  for (const account of SAMPLE_ACCOUNTS.filter(({ email }) => !present.has(email))) {
+  for (const account of accounts.filter(({ email }) => !present.has(email))) {
     // The password is kept before the account exists, so no account is left without one.
     passwords[account.email] = randomBytes(18).toString('base64url');
     await mkdir(SCRATCH, { recursive: true });
@@ -100,7 +125,7 @@ async function ensureAccounts() {
     );
     console.log(`Created the sample account ${account.email}.`);
   }
-  for (const { email } of SAMPLE_ACCOUNTS) {
+  for (const { email } of accounts) {
     if (!passwords[email]) {
       throw new Error(`No password for ${email} is kept in ${relative(ROOT, ACCOUNTS_FILE)}. Set one with app:user:reset-password and record it there.`);
     }
@@ -112,23 +137,23 @@ async function ensureAccounts() {
  * Grants each sample listener the sample library. Granting twice changes nothing, so this runs on
  * every capture, which also repairs a grant that failed after its account was created.
  */
-async function grantSampleLibrary() {
-  for (const { email, library } of SAMPLE_ACCOUNTS.filter(account => account.library)) {
+async function grantLibrary(accounts) {
+  for (const { email, library } of accounts.filter(account => account.library)) {
     await consoleCommand(['app:library:member:grant', email, library]);
   }
 }
 
 /** What the console can tell is wrong with the preview. */
-async function previewProblems() {
+async function previewProblems(kind) {
   const libraries = await listLibraries();
   const settings = {};
-  for (const key of SETTINGS_KEPT_OFF) {
+  for (const key of kind.settings) {
     settings[key] = settingValue(await consoleCommand(['app:settings:get', key]));
   }
   return [
-    ...accountProblems(await listUsers()),
-    ...libraryProblems(libraries),
-    ...settingProblems(settings),
+    ...kind.accountProblems(await listUsers()),
+    ...kind.libraryProblems(libraries),
+    ...settingProblems(settings, kind.settings),
     ...pendingWorkProblems(await consoleJson(['app:monitor:status']), libraries),
   ];
 }
@@ -277,7 +302,7 @@ async function encode(png, name, out) {
 
 async function main() {
   const { values } = parseArgs({ options: { 'base-url': { type: 'string' }, out: { type: 'string' }, scene: { type: 'string' } } });
-  const scenes = values.scene ? SCENES.filter(scene => scene.name === values.scene) : SCENES;
+  const scenes = values.scene ? SCENES.filter(scene => scene.name === values.scene) : SCENES.filter(scene => previewOf(scene) === 'sample');
   if (!values['base-url'] || scenes.length === 0) {
     throw new Error(`Usage: node ui/site/scripts/capture/capture.mjs --base-url <preview url> [--out <directory>] [--scene ${SCENES.map(scene => scene.name).join('|')}]`);
   }
@@ -287,10 +312,11 @@ async function main() {
   const commit = await applicationCommit();
   // A preview whose libraries are not the sample library alone gets no accounts, and a grant
   // never names a library that does not exist.
-  refuseOver(libraryProblems(await listLibraries()));
-  const passwords = await ensureAccounts();
-  refuseOver(await previewProblems());
-  await grantSampleLibrary();
+  const kind = PREVIEWS[previewOf(scenes[0])];
+  refuseOver(kind.libraryProblems(await listLibraries()));
+  const passwords = await ensureAccounts(kind.accounts);
+  refuseOver(await previewProblems(kind));
+  await grantLibrary(kind.accounts);
   // A directory that cannot be made stops the run here, before any browser has opened.
   await mkdir(join(SCRATCH, 'work'), { recursive: true });
   await mkdir(out, { recursive: true });
@@ -328,7 +354,7 @@ async function main() {
       return others;
     };
 
-    refuseOver(catalogProblems(buildManifest(), await readCatalog((await sessionOf(scenes[0].account)).page)));
+    refuseOver(await kind.catalogProblems((await sessionOf(scenes[0].account)).page));
 
     for (const scene of scenes) {
       const session = await sessionOf(scene.account);

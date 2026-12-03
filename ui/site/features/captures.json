@@ -62,6 +62,42 @@
       "light": "b813587fae95fcb690f1074ac6e4f2736d53a527d5c1a46d442518912e8e2cf2"
     }
   },
+  "disc-menus": {
+    "scene": "disc-menus",
+    "commit": "8edab7ea546c839fbc9ab25b4274618c0cd70f87",
+    "date": "2026-12-03",
+    "sha256": {
+      "dark": "ca20e123bb752262529d1873df7ecb750bad072d0bb1eb7c6b07709c53af2bf6",
+      "light": "7e1b967b46760eb8815d0b342d9bdab911377f4601d465cf59525ea33a37f4bf"
+    }
+  },
+  "disc-menus-highlight": {
+    "scene": "disc-menus",
+    "commit": "8edab7ea546c839fbc9ab25b4274618c0cd70f87",
+    "date": "2026-12-03",
+    "sha256": {
+      "dark": "7b834d8f4ec62ba37c31010a2d15dcd6fc58b9e3f364f66920798f94ba2e655f",
+      "light": "3920c6662248ebc96000097d6014dcb1d6c0397d1625e4b1b33123809266284b"
+    }
+  },
+  "disc-menus-movie": {
+    "scene": "disc-menus",
+    "commit": "8edab7ea546c839fbc9ab25b4274618c0cd70f87",
+    "date": "2026-12-03",
+    "sha256": {
+      "dark": "da0c22cc87870ac5798fec1630b9db8d8b762d8a16119ac4798de7d17a78884b",
+      "light": "cfc3459a17110af77ecc4e991a8779ba5ef13f3fd0c5163f810fda578875f548"
+    }
+  },
+  "disc-menus-scenes": {
+    "scene": "disc-menus",
+    "commit": "8edab7ea546c839fbc9ab25b4274618c0cd70f87",
+    "date": "2026-12-03",
+    "sha256": {
+      "dark": "b36ef6d92337dc8b0797eeadc4e47bc392ef9244ce1c520436f31ce7b77d58bb",
+      "light": "3564e84eb325aa2e1163b224c0d39018ce5bc4be6e06874e6afd84d0e8fbf19d"
+    }
+  },
   "equalizer-compare": {
     "scene": "equalizer",
     "commit": "0326c6acb67e44ab6ac79bac9bb61e230e04c878",

@@ -21,6 +21,12 @@ final class FeatureFile
 {
     /** A picture file may be this many bytes at most. */
     private const int PICTURE_BYTES = 500_000;
+    /**
+     * Lossless pictures of a disc's menu are film frames, which pass the general limit; these may
+     * be this many bytes at most, by the owner's decision of 2026-12-03.
+     */
+    private const array FILM_FRAME_PICTURES = ['disc-menus', 'disc-menus-highlight', 'disc-menus-scenes'];
+    private const int FILM_FRAME_BYTES = 1_500_000;
     private const array PICTURE = ['picture' => FeatureField::Id, 'alt' => FeatureField::Text, 'caption' => FeatureField::Text];
     private const array MANUAL_BLOCK = ['manual' => FeatureField::Text, 'contains' => FeatureField::Text];
     private const string KEBAB_CASE = '/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/';
@@ -265,8 +271,9 @@ final class FeatureFile
             }
             $sizes[$variant] = $size;
             $bytes = (int) filesize($absolute);
-            if ($bytes > self::PICTURE_BYTES) {
-                $this->fail($at, 'picture "' . $name . '": ' . $path . ' is ' . $bytes . ' bytes; a picture file has at most ' . self::PICTURE_BYTES);
+            $limit = in_array($name, self::FILM_FRAME_PICTURES, true) ? self::FILM_FRAME_BYTES : self::PICTURE_BYTES;
+            if ($bytes > $limit) {
+                $this->fail($at, 'picture "' . $name . '": ' . $path . ' is ' . $bytes . ' bytes; a picture file has at most ' . $limit);
             }
         }
         if (count($sizes) !== 2) {

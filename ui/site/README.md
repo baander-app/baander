@@ -291,6 +291,35 @@ one part of the window, and a page shows it at no more than half its pixel width
 The files are lossless WebP, compared pixel for pixel with what the browser drew;
 lossy WebP blurs small interface text.
 
+The disc menus scene photographs a disc backup instead of the sample library, so it
+runs only when named, against a preview of its own:
+
+1. Write `dev.local.json` with one movie library, slug `movies`, whose path is a
+   folder holding one movie's disc backups, such as its ISO images. The preview mounts
+   it read-only at `/media/movies`.
+2. Start the preview and switch off every lookup at an outside service before the
+   scan: the two settings above and each online metadata provider, so that the disc's
+   name reaches no provider. Then scan:
+
+   ```bash
+   make exec cmd="php bin/console app:settings:set metadata.auto_sync false"
+   make exec cmd="php bin/console app:settings:set lyrics.auto_fetch false"
+   for provider in musicbrainz discogs lastfm spotify tastedive coverartarchive tvdb tmdb; do
+       make exec cmd="php bin/console app:metadata:provider:set $provider false"
+   done
+   make exec cmd="php bin/console app:library:scan movies"
+   ```
+
+3. Delete the two development accounts as in step 4 above, then run
+   `node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)" --scene disc-menus`.
+
+Before the first picture it requires the movie library as the only library; the
+listener `maja@baander.app` and the administrator `signe@baander.app` as the only
+accounts, which it creates, granting the listener that library; the two settings and
+every online provider off; the photographed movie in the catalog with a disc version;
+and no unfinished scan or job. Each disc image in the folder becomes a movie of its
+own, named after its file, because no provider is asked for a name.
+
 The playback destinations scene signs one account in to Chromium and Firefox and
 expects the application to list them as "Chrome on Linux" and "Firefox on Linux".
 On another operating system, change those two names in

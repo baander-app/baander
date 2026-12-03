@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { awaitedLater } from './capture/application.mjs';
 import {
-  NotReady, SAMPLE_ACCOUNTS, accountProblems, catalogProblems, contactSheet, coverFailures, libraryProblems, mergeRecords,
+  DISC_ACCOUNTS, DISC_SETTINGS_KEPT_OFF, NotReady, SAMPLE_ACCOUNTS, accountProblems, discAccountProblems, discCatalogProblems,
+  discLibraryProblems, catalogProblems, contactSheet, coverFailures, libraryProblems, mergeRecords,
   pendingWorkProblems, recordEntry, settingProblems, settingValue,
 } from './capture/checks.mjs';
 import { buildManifest } from './capture/library-manifest.mjs';
@@ -190,4 +191,41 @@ test('the contact sheet shows each pair with its name and size, at half its pixe
   assert.match(sheet, /equalizer scene · crop · 1728 × 714 px, shown at 864 × 357/);
   assert.match(sheet, /<img src="out\/equalizer-curve\.webp" width="864" height="357" alt="equalizer-curve, dark">/);
   assert.match(sheet, /<img src="out\/equalizer-curve-light\.webp" width="864" height="357" alt="equalizer-curve, light">/);
+});
+
+test('the disc capture accepts its two accounts alone and names a development account', () => {
+  const users = DISC_ACCOUNTS.map(({ email, name }) => ({ email, name }));
+  assert.deepEqual(discAccountProblems(users), []);
+  assert.deepEqual(discAccountProblems([...users, { email: 'admin@baander.test', name: 'Admin User' }]), [
+    "An account that is not the disc capture's account exists: admin@baander.test (Admin User).",
+  ]);
+  assert.deepEqual(discAccountProblems(users.slice(1)), [`The account ${DISC_ACCOUNTS[0].email} is missing.`]);
+});
+
+test('the disc capture needs the movie library alone, of its type and at its path', () => {
+  const movies = { name: 'Movies', slug: 'movies', type: 'movie', path: '/media/movies' };
+  assert.deepEqual(discLibraryProblems([movies]), []);
+  assert.deepEqual(discLibraryProblems([movies, { name: 'Music', slug: 'music' }]), ['A library other than the movie library exists: "Music" (music).']);
+  assert.deepEqual(discLibraryProblems([{ ...movies, path: '/media/other' }]), ["The movie library's path is /media/other, not /media/movies."]);
+  assert.deepEqual(discLibraryProblems([]), ['The movie library "movies" is missing.']);
+});
+
+test('the disc capture keeps every online provider off besides the two settings', () => {
+  assert.ok(DISC_SETTINGS_KEPT_OFF.includes('metadata.provider.tmdb.enabled'));
+  assert.ok(!DISC_SETTINGS_KEPT_OFF.includes('metadata.provider.local.enabled'));
+  const values = Object.fromEntries(DISC_SETTINGS_KEPT_OFF.map(key => [key, 'false']));
+  assert.deepEqual(settingProblems(values, DISC_SETTINGS_KEPT_OFF), []);
+  assert.deepEqual(settingProblems({ ...values, 'metadata.provider.tmdb.enabled': 'true' }, DISC_SETTINGS_KEPT_OFF), [
+    'The setting metadata.provider.tmdb.enabled is true; a capture needs it off.',
+  ]);
+});
+
+test('the disc capture needs the photographed movie listed with a disc version', () => {
+  const wanted = 'Film - Disc 1';
+  assert.deepEqual(discCatalogProblems({ titles: [wanted, 'Film - Disc 2'], total: 2, discVersions: 1 }, wanted), []);
+  assert.deepEqual(discCatalogProblems({ titles: ['Film - Disc 2'], total: 2, discVersions: 0 }, wanted), [
+    'The catalog holds 2 movies and the application listed only 1 of them.',
+    'The catalog lacks the movie "Film - Disc 1".',
+  ]);
+  assert.deepEqual(discCatalogProblems({ titles: [wanted], total: 1, discVersions: 0 }, wanted), ['The movie "Film - Disc 1" has no disc version.']);
 });

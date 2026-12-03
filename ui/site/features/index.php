@@ -18,6 +18,12 @@ return [
             'pages' => ['library', 'player', 'equalizer', 'playlists', 'destinations'],
         ],
         [
+            'id' => 'watchers',
+            'title' => 'For watching',
+            'lead' => 'Play your films and disc backups, menus included.',
+            'pages' => ['disc-menus'],
+        ],
+        [
             'id' => 'operators',
             'title' => 'For running it',
             'lead' => 'Add libraries, follow the jobs and manage an instance.',
