@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `3a6b0f2a1` carries the commits below on top of the
+Master `2ac8d1f2b` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -63,6 +63,7 @@ separate work.
 | `2e0a79c94` | Copy-source verification reads on through a seek, pause or resume, and a cancellation during it ends as cancelled; before, a seek during verification failed the copy with an empty reason. |
 | `91eeb4d7d` | A failed run releases its claim under its latest revision; an empty failure reason names the exception and line; a media child's output reaches the container log. |
 | `8dee11a61`, `8e910fc0f`, `3a6b0f2a1` | CI repairs from the first full run: PHPStan scope, the signed delivery test's startup, the live Swoole master PID, the details page's Play waiting for the registration; every JavaScript project updated within its ranges. |
+| `2ac8d1f2b` | Blu-ray direct stream at the Source quality: the title's H.264 or HEVC video is stream-copied and its audio converted to AAC. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -167,8 +168,17 @@ Remaining work:
 7. **Closed browsers.** A page that closes without a close report stays the
    session's runner for up to 30 s, and a Play from another tab in that window
    fails after 20 s.
-8. **Blu-ray.** No real Blu-ray disc has run. Blu-ray direct stream is unchanged
-   from the evening list. The VLC HDMV browser comparison passes about half its
+8. **Blu-ray.** No real Blu-ray disc has run. `2ac8d1f2b` stream-copies a Blu-ray
+   title's H.264 or HEVC video at the Source quality and converts only its audio;
+   Auto and named tiers keep encoding until a real disc is measured, because the
+   copy's keyframe listing reads the whole playlist first. Seeking on FFmpeg 8.1's
+   `bluray:` input is very slow on high-bitrate titles (about 172 s and 94 GB read to
+   seek 60 s into a 401 MB, 25 Mbps test title), and the encode path seeks the same
+   way, so a resumed Blu-ray encode on a real disc is likely to miss the 120 s
+   preparation window; Blu-ray entry points from the disc probe, as DVD has, are
+   the likely fix. A disc copy is checked against its scan-time identity only;
+   re-reading the title table at play time needs `baander-disc-probe` admitted by
+   native execution. The VLC HDMV browser comparison passes about half its
    runs, and less often since its probe moved to PHP.
 9. **Confinement limits.** A hard link inside a backup to another file on the
    same filesystem stays readable, and `/proc/<pid>/cmdline` of other processes
