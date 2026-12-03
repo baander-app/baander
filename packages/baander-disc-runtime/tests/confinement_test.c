@@ -3,6 +3,7 @@
 #include "filter_probes.h"
 
 #include <assert.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -171,11 +172,15 @@ static void check_other_processes(const char *root, enum signal_restriction rest
     assert(sibling > 0 && probe_read_state(sibling, &before));
     pid_t child = fork();
     if (child == 0) {
+        /* The runtime sets its death signal before it confines itself; the
+         * probes below re-set the value it holds. */
+        assert(prctl(PR_SET_PDEATHSIG, SIGKILL) == 0);
         int file_fd = open(scratch, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         int watch_fd = inotify_init1(IN_CLOEXEC);
         assert(file_fd >= 0 && watch_fd >= 0);
         assert(probe_sibling_calls(sibling, &before, 0) == 0);
         assert(probe_memory_and_watches(0) == 0);
+        assert(probe_descendants(0) == 0);
         assert(restriction == SYSCALL_FILTER ? filter_syscalls() : confine_source(source_fd, &source));
         _exit(probe_confined(sibling, &before, watch_fd, root, file_fd) == 0 ? 0 : 1);
     }
@@ -183,6 +188,64 @@ static void check_other_processes(const char *root, enum signal_restriction rest
     assert(probe_read_state(sibling, &after) && probe_same_state(&before, &after));
     probe_stop_sibling(sibling);
     assert(unlink(scratch) == 0);
+    assert(close(source_fd) == 0);
+}
+
+/* The confined process dies with its parent: it set the parent-death signal
+ * before confinement, the filter refuses to change it, and the kernel still
+ * delivers it. The pipe's write end stays open only in the confined process, so
+ * the read end reaches end of file once its parent's exit kills it. A failure
+ * path writes one byte first, so the check cannot pass on a child that never
+ * confined itself. */
+static void check_parent_death(const char *root)
+{
+    int source_fd = open_source(root, "backup");
+    struct stat source;
+    assert(source_fd >= 0 && fstat(source_fd, &source) == 0);
+    int pipe_fds[2];
+    assert(pipe(pipe_fds) == 0);
+    /* The middle process waits for the confined child to arm its death signal
+     * before it exits: the scheduler orders nothing between forked siblings,
+     * and a middle that exits first, as a loaded build can arrange, leaves
+     * the signal aimed at the reaper, which never exits, so the child
+     * survives the check that expects it dead. A child that fails closes the
+     * ready pipe instead, and the data pipe's byte still names the failure. */
+    int ready_fds[2];
+    assert(pipe(ready_fds) == 0);
+    pid_t middle = fork();
+    if (middle == 0) {
+        assert(close(pipe_fds[0]) == 0);
+        pid_t confined = fork();
+        if (confined == 0) {
+            const pid_t parent = getppid();
+            if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) {
+                (void)write(pipe_fds[1], "R", 1);
+                _exit(1);
+            }
+            if (!confine_source(source_fd, &source)) {
+                (void)write(pipe_fds[1], "C", 1);
+                _exit(1);
+            }
+            (void)write(ready_fds[1], "S", 1);
+            pause();
+            _exit(0);
+        }
+        assert(confined > 0);
+        assert(close(pipe_fds[1]) == 0);
+        assert(close(ready_fds[1]) == 0);
+        char ready;
+        (void)read(ready_fds[0], &ready, 1);
+        _exit(0);
+    }
+    assert(close(pipe_fds[1]) == 0);
+    assert(close(ready_fds[1]) == 0);
+    assert(close(ready_fds[0]) == 0);
+    expect_child(middle);
+    struct pollfd descriptor = {.fd = pipe_fds[0], .events = POLLIN};
+    assert(poll(&descriptor, 1, 1000) == 1);
+    char byte;
+    assert(read(pipe_fds[0], &byte, 1) == 0);
+    assert(close(pipe_fds[0]) == 0);
     assert(close(source_fd) == 0);
 }
 
@@ -240,6 +303,7 @@ int main(void)
     if (landlock_abi() < 6) puts("Landlock ABI below 6: signal scoping not checked");
     check_other_processes(root, SYSCALL_FILTER);
     check_other_processes(root, BOTH);
+    check_parent_death(root);
     assert(unlink(escape) == 0);
     assert(unlink(member) == 0);
     assert(unlink(outside) == 0);

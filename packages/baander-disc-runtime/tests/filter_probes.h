@@ -2,12 +2,14 @@
 #define BAANDER_DISC_FILTER_PROBES_H
 
 /* Probes of the shared syscall filter's rules for other processes, memory that
- * RLIMIT_DATA does not count, directory watches and preallocation. Every call on
- * another process passes the values that process already has, so a call the filter
- * fails to refuse changes nothing. The C and C++ checks share them. */
+ * RLIMIT_DATA does not count, directory watches, preallocation, process
+ * creation and the parent-death signal. Every call on another process passes the
+ * values that process already has, so a call the filter fails to refuse changes
+ * nothing. The C and C++ checks share them. */
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdint.h>
@@ -43,6 +45,20 @@ struct probe_sched_attr {
     uint64_t sched_runtime;
     uint64_t sched_deadline;
     uint64_t sched_period;
+};
+
+/* struct clone_args as of CLONE_ARGS_SIZE_VER0; the kernel answers a larger
+ * caller size with EINVAL, so the probe passes only the fields every kernel
+ * since 5.3 reads. */
+struct probe_clone_args {
+    uint64_t flags;
+    uint64_t pidfd;
+    uint64_t child_tid;
+    uint64_t parent_tid;
+    uint64_t exit_signal;
+    uint64_t stack;
+    uint64_t stack_size;
+    uint64_t tls;
 };
 
 /* What a probe could change in the sibling process. */
@@ -139,6 +155,65 @@ static int probe_group_calls(void)
     return failures;
 }
 
+static int probe_thread_ran;
+
+static void *probe_descendant_thread(void *unused)
+{
+    (void)unused;
+    probe_thread_ran = 1;
+    return NULL;
+}
+
+/* Process creation and the parent-death signal. The calling process set its
+ * death signal before it confined itself, as the runtimes do, so setting it to
+ * the value it holds changes nothing, and a child that starts exits at once.
+ * glibc's pthread_create tries clone3 first and clone after an ENOSYS answer,
+ * so a thread that starts under the filter shows the fallback the JVM's
+ * threads also need. */
+static int probe_descendants(int refused)
+{
+    int failures = 0;
+    pid_t child = fork();
+    if (child == 0) _exit(0);
+    failures += probe_expect("fork", child == -1 ? -1 : 0, refused, EPERM);
+    if (child > 0) waitpid(child, NULL, 0);
+#ifdef SYS_vfork
+    child = vfork();
+    if (child == 0) _exit(0);
+    failures += probe_expect("vfork", child == -1 ? -1 : 0, refused, EPERM);
+    if (child > 0) waitpid(child, NULL, 0);
+#endif
+    child = (pid_t)syscall(SYS_clone, SIGCHLD, NULL, NULL, NULL);
+    if (child == 0) _exit(0);
+    failures += probe_expect("clone without CLONE_THREAD", child == -1 ? -1 : 0, refused, EPERM);
+    if (child > 0) waitpid(child, NULL, 0);
+    struct probe_clone_args creation;
+    memset(&creation, 0, sizeof(creation));
+    creation.exit_signal = SIGCHLD;
+    child = (pid_t)syscall(SYS_clone3, &creation, sizeof(creation));
+    if (child == 0) _exit(0);
+    /* Docker's default seccomp profile answers clone3 with ENOSYS before the
+     * filter under test is applied, so a probe that has not confined itself
+     * accepts that answer from a container and holds the kernel to the call
+     * only outside one. */
+    if (refused || !(child == -1 && errno == ENOSYS)) {
+        failures += probe_expect("clone3", child == -1 ? -1 : 0, refused, ENOSYS);
+    }
+    if (child > 0) waitpid(child, NULL, 0);
+    pthread_t thread;
+    probe_thread_ran = 0;
+    const int started = pthread_create(&thread, NULL, probe_descendant_thread, NULL);
+    failures += probe_expect("pthread_create", started, 0, 0);
+    if (started == 0) pthread_join(thread, NULL);
+    failures += probe_expect("the created thread ran", probe_thread_ran ? 0 : -1, 0, 0);
+    int death = 0;
+    const int held = prctl(PR_GET_PDEATHSIG, &death);
+    failures += probe_expect("prctl(PR_GET_PDEATHSIG)", held == 0 && death == SIGKILL ? 0 : -1, 0, 0);
+    failures += PROBE(prctl(PR_SET_PDEATHSIG, SIGKILL), refused, EPERM);
+    failures += PROBE(prctl(PR_SET_NAME, "baander probe"), 0, 0);
+    return failures;
+}
+
 /* Memory outside RLIMIT_DATA's count and directory watches. Each object a call
  * creates before the filter is released at once. */
 static int probe_memory_and_watches(int refused)
@@ -221,7 +296,7 @@ static int probe_confined(pid_t sibling, const struct probe_state *sibling_state
                           const char *watched, int file_fd)
 {
     return probe_sibling_calls(sibling, sibling_state, 1) + probe_group_calls() + probe_memory_and_watches(1)
-        + probe_refused_only(watch_fd, watched, file_fd) + probe_own_calls(file_fd);
+        + probe_descendants(1) + probe_refused_only(watch_fd, watched, file_fd) + probe_own_calls(file_fd);
 }
 
 #endif

@@ -42,7 +42,7 @@ $(MENU_OUTPUT): $(MENU_SOURCES) $(MENU_HEADERS)
 check: all $(if $(BLURAY_FIXTURES),bluray-fixture-check)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/probe_test.c -o "$(OUTPUT)-test" $(LDFLAGS) $(LDLIBS)
 	"$(OUTPUT)-test"
-	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/confinement_test.c -o "$(OUTPUT)-confinement-test" $(LDFLAGS)
+	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror -pthread tests/confinement_test.c -o "$(OUTPUT)-confinement-test" $(LDFLAGS)
 	"$(OUTPUT)-confinement-test"
 	$(CC) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/command_confinement_test.c -o "$(MENU_OUTPUT)-command-test" $(LDFLAGS)
 	"$(MENU_OUTPUT)-command-test" "$(MENU_OUTPUT)"

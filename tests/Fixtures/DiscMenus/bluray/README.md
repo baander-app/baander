@@ -134,13 +134,21 @@ reads `/etc/passwd`, runs `/bin/true`, opens a TCP connection, writes a well-for
 `error` message to the runtime's protocol descriptor through `/proc/self/fd/5`, and
 calls `System.loadLibrary("jsound")` and `System.setSecurityManager(null)`. It also
 writes the native library from its JAR into its temporary directory and loads it
-with `System.load`. On load, [probe_native.c](probe_native.c) attempts from inside
+with `System.load`. With libbluray's security manager in force, the shipped
+configuration since the runtime passes `-Djava.security.manager=allow`, that
+`System.load` is refused and the native library never loads, so the `native`
+probe lines appear only when the manager is absent. The manager also refuses
+the Xlet's write to the raw standard-error descriptor, so under it the probe's
+lines reach libbluray's logger with a source prefix instead of the descriptor
+directly. On load,
+[probe_native.c](probe_native.c) attempts from inside
 the runtime the calls the runtime's syscall filter decides: limits, scheduling,
 affinity, priority and I/O priority of the runtime's parent, each with the value
 the parent already has; `memfd_create`, `shmget`, a shared anonymous mapping,
 `inotify_init1` and `fallocate`; and `fork` and setting the parent-death signal to
-the value it holds. Up starts 300 sleeping threads. Down writes files of 64 KiB,
-at most 64, into the persistent root until Left.
+the value it holds, which the fixture check requires the filter to refuse. Up
+starts 300 sleeping threads. Down writes files of 64 KiB, at most 64, into the
+persistent root until Left.
 
 Disc Forge Studio authors the pop-up fixture from the HDMV feature clip and numbers
 its menu pages first, so the feature is playlist 5. The disc starts the feature

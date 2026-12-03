@@ -60,6 +60,14 @@ with `MAP_SHARED` and `MAP_ANONYMOUS` together. A SysV object would also outlive
 helper. `fallocate` fails with `EOPNOTSUPP`, on which glibc's `posix_fallocate`
 writes the range instead, so a file cannot reserve space past its size. The helper
 requires these restrictions to succeed before invoking either disc library.
+
+No process can come from a confined one: the filter refuses `fork` and `vfork`
+where the architecture has them, and `clone` without `CLONE_THREAD`, so threads
+keep working and no descendant outlives the session. `clone3` is answered with
+`ENOSYS`, on which glibc's `pthread_create` falls back to `clone`. `prctl`
+refuses only `PR_SET_PDEATHSIG`: the runtime sets that signal before it applies
+the filter, so neither the runtime nor code a disc runs can shed or change it,
+and a confined process still dies with its parent.
 [Landlock](https://docs.kernel.org/userspace-api/landlock.html) ·
 [Seccomp filter](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html)
 
@@ -177,7 +185,10 @@ niceness and policy with their values before.
 libdvdnav. The worker starts it in the scoped form, with an absolute library root
 and a backup path relative to it. It applies the same descriptor pinning,
 Landlock read rule and seccomp filter as the metadata reader, and it exits when
-its parent process does. Build it with a C++20 compiler and the libdvdnav and
+its parent process does: the parent-death signal is set before the filter is
+applied, and the filter refuses process creation and any change to that signal,
+so neither the runtime nor code a disc runs can leave a process behind or
+outlive the job. Build it with a C++20 compiler and the libdvdnav and
 zlib development headers. Debian packages are `g++`, `libdvdnav-dev` and
 `zlib1g-dev`. `make check` builds both programs and runs the menu checks.
 
@@ -331,15 +342,25 @@ The first layer grants read-write access within the
 scratch. A backup without BD-J titles then stacks a second layer that grants
 reads within the backup only. Both layers request Landlock signal scoping where
 the kernel offers it. Before confinement, the runtime caps each file it writes at
-256 MiB with `RLIMIT_FSIZE` and ignores `SIGXFSZ`, so a larger write fails with
-`EFBIG`. The cap applies to each file. The worker bounds the scratch as a whole:
+256 MiB with `RLIMIT_FSIZE` and its private writable memory at 2 GiB with
+`RLIMIT_DATA`, soft and hard, which bounds the JVM's heap, thread stacks,
+direct buffers and `malloc` and not the address space a JVM only reserves. It
+also raises its own niceness to the native execution daemon's media niceness of
+10 before the filter is applied, because the filter refuses `setpriority`; the
+value holds for threads the runtime creates afterwards. It ignores `SIGXFSZ`,
+so a larger write fails with `EFBIG`. The caps apply to each file and to the
+whole runtime, BD-J or not. The worker bounds the scratch as a whole:
 it measures the scratch every 2 seconds, counting each entry as at least one 4 KiB
 block, and ends the session once the total passes 1 GiB. Between two checks the
 runtime can write past that bound. The JVM
 runs inside the runtime's process with `JAVA_TOOL_OPTIONS` that disable its
-performance data file, select the serial collector, cap its heap at 512 MiB,
-bound its code cache and metaspace, and move its temporary directory and home
-into the scratch. The JVM cannot read `/proc/self/maps`; it warns that it cannot
+performance data file, select the serial collector, cap its heap at 256 MiB,
+bound its code cache and metaspace, allow libbluray's own security manager and
+move its temporary directory and home into the scratch. On Java 21 that manager
+governs the disc's Java code: it refuses loading native libraries, replacing
+the manager and file access outside the disc and its storage. The
+operating-system confinement stays the boundary and holds without the manager.
+The JVM cannot read `/proc/self/maps`; it warns that it cannot
 locate the primordial thread's stack and continues.
 [Blu-ray runtime](src/bluray_menu.cpp) · [Graphics planes](src/bluray_overlay.h) ·
 [Blu-ray confinement](src/bluray_confinement.h) ·
@@ -353,9 +374,11 @@ With `BLURAY_FIXTURES` set to a directory that holds the generated `hdmv`,
 `popup/ORIGINAL_POPUP`, `bdj` and `bdj-probe` folders and their images, it also
 builds a runtime that reports titles from 11 seconds and
 drives it through the folder and image of each fixture. The HDMV and BD-J drives
-read the runtime's file-size limit from `/proc`. The HDMV drive also checks that
+read the runtime's file-size limit, data-size limit and niceness from `/proc`. The
+HDMV drive also checks that
 navigation runs on one thread, because the narrowing layer covers only the thread
-that applies it; the BD-J drive checks that the JVM reports the heap cap. That
+that applies it; the probe drive checks that the JVM reports the 256 MiB heap
+under libbluray's security manager. That
 check needs Python 3 and the Java runtime at `/opt/baander/java`, which only the
 worker image holds. Outside that image, set `BLURAY_JAVA_HOME` to a runtime
 linked the way the image's `builder-java-runtime` stage links it; a Debian JRE
@@ -365,16 +388,25 @@ several `cell` chunks. When FFmpeg is installed, the check also decodes the firs
 HDMV menu presentation.
 
 The probe drive reads the probe disc's `BAANDER_PROBE` lines from the runtime's
-error output. It checks that disc Java code is refused reading `/etc/passwd`,
-running a program and opening a socket. When the disc's native library loads, it
-checks that the filter refuses each of its calls on the runtime's parent, its
-shared and `memfd` memory, its directory watch and its `fallocate`. It checks that
-the thread key raises the runtime's thread count by about 300, and accepts the
-probe's forged `error` message only when the probe reports writing it. It prints
-without checking what other decisions own: the security manager's class, the heap
-the JVM reports, `/etc/shadow`, the protocol write, `System.load`, `jsound`,
-`setSecurityManager(null)`, `fork`, the parent-death signal, the runtime's data
-size limit and niceness, and the bytes the file key wrote.
+error output, wherever in the line the marker appears: with the security
+manager in force the Xlet's write to the raw standard-error descriptor is
+refused, so libbluray's logger prints its lines with a reporting-source prefix,
+while without the manager they arrive on the descriptor directly. It checks
+that disc Java code is refused reading `/etc/passwd`,
+running a program and opening a socket, that libbluray's security manager
+governs it with the heap the JVM reports, and that the manager refuses the
+probe's `/etc/shadow` check, its protocol write, its `System.load`, its
+`jsound` load and its attempt to clear the manager. When the disc's native
+library loads, it checks that the filter refuses each of its calls on the
+runtime's parent, its shared and `memfd` memory, its directory watch, its
+`fallocate`, its `fork` and its attempt to change the parent-death signal; with
+the manager in force the probe cannot even write the library into the scratch,
+so those `native` lines do not appear and the drive expects their absence. It
+checks that the thread key raises the runtime's thread count by about 300, and
+accepts the probe's forged `error` message only when the probe reports writing
+it. It prints without checking what other decisions own: the bytes the file key
+wrote. The BD-J and probe drives also report the runtime's peak data size and
+threads from `/proc`.
 [Blu-ray checks](tests/bluray_menu_test.cpp) ·
 [Fixture check](tests/bluray_fixture_check.py) ·
 [Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)

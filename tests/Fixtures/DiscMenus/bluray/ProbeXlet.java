@@ -80,7 +80,9 @@ public class ProbeXlet extends Container implements Xlet, UserEventListener {
         graphics.drawString("ORIGINAL BD-J PROBE FIXTURE", 200, 200);
     }
 
-    /** libbluray sends System.out to its own log, so the lines go to descriptor 2 directly. */
+    /** libbluray sends System.out to its own log, so the lines go to descriptor 2
+     * directly; under the security manager that write is refused and the lines
+     * reach the log through System.err, with libbluray's source prefix. */
     private static final PrintStream OUT = errorOutput();
 
     private static PrintStream errorOutput() {

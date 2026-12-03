@@ -70,6 +70,10 @@ inline bool enforce(int rules, bool added)
 }
 
 constexpr rlim_t FileSizeLimit = 256ULL * 1024 * 1024;
+/* The private writable memory one Blu-ray runtime may commit. */
+constexpr rlim_t DataSizeLimit = 2ULL * 1024 * 1024 * 1024;
+/* The niceness the native execution daemon gives every media command. */
+constexpr int CommandNiceness = 10;
 
 /* RLIMIT_FSIZE caps each file a BD-J title writes in the scratch, not the scratch
  * as a whole. With SIGXFSZ ignored, as HotSpot also does once it starts, a write
@@ -81,6 +85,28 @@ inline bool limitFileSize()
     limit.rlim_max = std::min(limit.rlim_max, FileSizeLimit);
     limit.rlim_cur = limit.rlim_max;
     return std::signal(SIGXFSZ, SIG_IGN) != SIG_ERR && setrlimit(RLIMIT_FSIZE, &limit) == 0;
+}
+
+/* RLIMIT_DATA bounds the private writable memory a Blu-ray runtime commits: the
+ * JVM's heap, thread stacks, direct buffers and malloc, not the address space a
+ * JVM only reserves. Soft and hard are set together, so the runtime cannot raise
+ * the limit back once the filter refuses prlimit64 on another target. */
+inline bool limitDataSize()
+{
+    rlimit limit{};
+    if (getrlimit(RLIMIT_DATA, &limit) != 0) return false;
+    limit.rlim_max = std::min(limit.rlim_max, DataSizeLimit);
+    limit.rlim_cur = limit.rlim_max;
+    return setrlimit(RLIMIT_DATA, &limit) == 0;
+}
+
+/* The runtime raises its own niceness before it confines itself, because the
+ * filter refuses setpriority even on the runtime's own process. Threads inherit
+ * the value, and neither the kernel nor the filter lets disc code lower it
+ * again. */
+inline bool raiseNiceness()
+{
+    return setpriority(PRIO_PROCESS, 0, CommandNiceness) == 0;
 }
 
 /* The first Landlock layer grants reads within the backup and the runtime files a

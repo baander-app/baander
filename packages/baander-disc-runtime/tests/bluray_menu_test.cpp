@@ -1,4 +1,5 @@
 #include "../src/bluray_confinement.h"
+#include "../src/bluray_menu.h"
 #include "../src/bluray_overlay.h"
 #include "filter_probes.h"
 
@@ -293,12 +294,16 @@ static void layersReadsScratchAndNarrowing()
     probe_state before{}, after{};
     EXPECT(sibling > 0 && probe_read_state(sibling, &before));
     inChild([&] {
+        /* The runtime sets its death signal before it confines itself; the
+         * probes re-set the value it holds. */
+        EXPECT(prctl(PR_SET_PDEATHSIG, SIGKILL) == 0);
         const int source = open((root + "/disc").c_str(), O_PATH | O_CLOEXEC);
         const int scratch = open((root + "/scratch").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC);
         const int file = open((root + "/scratch/preallocated").c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
         const int watch = inotify_init1(IN_CLOEXEC);
         EXPECT(file >= 0 && watch >= 0);
         EXPECT(probe_sibling_calls(sibling, &before, 0) == 0 && probe_memory_and_watches(0) == 0);
+        EXPECT(probe_descendants(0) == 0);
         EXPECT(confineBluray(source, scratch, {root + "/runtime", root + "/runtime-file.jar", root + "/missing"}));
         EXPECT(probe_confined(sibling, &before, watch, root.c_str(), file) == 0);
         EXPECT(readable(root + "/disc/index.bdmv"));
@@ -358,6 +363,57 @@ static void limitsEachWrittenFile()
     rmdir(base);
 }
 
+/* The JVM options the runtime hands to libbluray: the security-manager
+ * allowance that restores libbluray's own manager on Java 21, the heap that
+ * matches libbluray's, and the scratch's temporary and home directories. */
+static void buildsJavaToolOptions()
+{
+    const std::string options = javaToolOptions("/session/scratch/tmp");
+    EXPECT(options.find("-Djava.security.manager=allow") != std::string::npos);
+    EXPECT(options.find("-Xmx256m") != std::string::npos && options.find("-Xmx512m") == std::string::npos);
+    EXPECT(options.find("-Djava.io.tmpdir=/session/scratch/tmp") != std::string::npos);
+    EXPECT(options.find("-Duser.home=/session/scratch/tmp") != std::string::npos);
+}
+
+/* The runtime bounds its own data size and niceness before it confines itself:
+ * a mapping past the limit fails with ENOMEM, the value holds for threads the
+ * runtime creates afterwards, and the filter refuses to set the niceness back. */
+static void limitsDataSizeAndNiceness()
+{
+    char base[] = "/tmp/baander-bluray-data-size-XXXXXX";
+    if (!mkdtemp(base)) {
+        EXPECT(false);
+        return;
+    }
+    inChild([&] {
+        EXPECT(limitDataSize());
+        rlimit limit{};
+        EXPECT(getrlimit(RLIMIT_DATA, &limit) == 0 && limit.rlim_cur == DataSizeLimit
+               && limit.rlim_max == DataSizeLimit);
+        errno = 0;
+        EXPECT(mmap(NULL, DataSizeLimit + (256ULL << 20), PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == MAP_FAILED && errno == ENOMEM);
+        void *small = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        EXPECT(small != MAP_FAILED);
+        if (small != MAP_FAILED) munmap(small, 4096);
+        EXPECT(raiseNiceness());
+        errno = 0;
+        EXPECT(getpriority(PRIO_PROCESS, 0) == CommandNiceness && errno == 0);
+        int threadNice = -1, threadErrno = -1;
+        std::thread thread([&] {
+            errno = 0;
+            threadNice = getpriority(PRIO_PROCESS, 0);
+            threadErrno = errno;
+        });
+        thread.join();
+        EXPECT(threadErrno == 0 && threadNice == CommandNiceness);
+        EXPECT(filter_syscalls());
+        errno = 0;
+        EXPECT(setpriority(PRIO_PROCESS, 0, 0) == -1 && errno == EPERM);
+    });
+    rmdir(base);
+}
+
 int main()
 {
     convertsPaletteEntriesPerDefinition();
@@ -368,8 +424,10 @@ int main()
     mergesStatesAndWipesButtons();
     limitsButtonsToTheProtocolTable();
     composesStraightAlphaArgb();
+    buildsJavaToolOptions();
     layersReadsScratchAndNarrowing();
     limitsEachWrittenFile();
+    limitsDataSizeAndNiceness();
     if (failures) return EXIT_FAILURE;
     std::puts("Blu-ray menu checks passed");
     return EXIT_SUCCESS;

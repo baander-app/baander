@@ -1118,6 +1118,14 @@ int runBlurayMenu(int argc, char **argv)
         std::fprintf(stderr, "Disc menu failed: cannot limit the size of written files\n");
         return 1;
     }
+    if (!limitDataSize()) {
+        std::fprintf(stderr, "Disc menu failed: cannot limit the runtime's data size\n");
+        return 1;
+    }
+    if (!raiseNiceness()) {
+        std::fprintf(stderr, "Disc menu failed: cannot raise the runtime's niceness\n");
+        return 1;
+    }
     if (!confineBluray(source, scratch, javaRuntimeReads())) {
         std::fprintf(stderr, "Disc menu failed: cannot enforce disc source confinement\n");
         return 1;
@@ -1129,10 +1137,7 @@ int runBlurayMenu(int argc, char **argv)
     const bool bdmv = S_ISDIR(status.st_mode) && fstatat(source, "index.bdmv", &index, 0) == 0;
     const std::string disc = descriptorPath(source, bdmv ? "/.." : "");
     const std::string tmp = descriptorPath(scratch, "/tmp");
-    const std::string javaOptions = "-XX:-UsePerfData -XX:+UseSerialGC -Xmx512m -XX:ReservedCodeCacheSize=64m "
-                                    "-XX:MaxMetaspaceSize=128m -Djava.io.tmpdir="
-        + tmp + " -Duser.home=" + tmp;
-    setenv("JAVA_TOOL_OPTIONS", javaOptions.c_str(), 1);
+    setenv("JAVA_TOOL_OPTIONS", javaToolOptions(tmp).c_str(), 1);
     /* libbluray keeps per-disc properties in the user cache directory. */
     setenv("XDG_CACHE_HOME", descriptorPath(scratch, "/cache").c_str(), 1);
     BLURAY *bluray = bd_init();

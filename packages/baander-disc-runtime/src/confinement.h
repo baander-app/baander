@@ -8,6 +8,7 @@
 #include <linux/filter.h>
 #include <linux/landlock.h>
 #include <linux/openat2.h>
+#include <linux/sched.h>
 #include <linux/seccomp.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -81,7 +82,15 @@ static void scope_signals(struct landlock_ruleset_attr *rules, int abi)
  * IPC objects, memfd files and shared anonymous or grow-down mappings: RLIMIT_DATA
  * does not count them, and a SysV object outlives the process. fallocate fails with
  * EOPNOTSUPP, on which glibc's posix_fallocate writes instead, so space reserved
- * past a file's size cannot escape RLIMIT_FSIZE. */
+ * past a file's size cannot escape RLIMIT_FSIZE.
+ *
+ * A confined process cannot create another: fork and vfork are refused where the
+ * architecture has them, clone passes only with CLONE_THREAD in its flags, and
+ * clone3 is answered with ENOSYS, on which glibc falls back to clone. Threads keep
+ * working; a JVM needs no processes. prctl refuses only PR_SET_PDEATHSIG, so a
+ * process that set the signal before confinement, as the runtimes do, cannot shed
+ * or change it and dies with its parent; thread names and the other prctl options
+ * stay open. */
 static int filter_syscalls(void)
 {
 #if defined(__x86_64__)
@@ -160,6 +169,12 @@ static int filter_syscalls(void)
 #ifdef SYS_pidfd_send_signal
         DENY_SYSCALL(SYS_pidfd_send_signal),
 #endif
+#ifdef SYS_fork
+        DENY_SYSCALL(SYS_fork),
+#endif
+#ifdef SYS_vfork
+        DENY_SYSCALL(SYS_vfork),
+#endif
         DENY_SYSCALL(SYS_sched_setaffinity),
         DENY_SYSCALL(SYS_sched_setscheduler),
         DENY_SYSCALL(SYS_sched_setattr),
@@ -178,6 +193,8 @@ static int filter_syscalls(void)
         DENY_SYSCALL(SYS_memfd_create),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fallocate, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EOPNOTSUPP),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone3, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
         /* Each block below returns on its own syscall, so loading an argument
          * never leaves a later check comparing it as a syscall number. */
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fcntl, 0, 6),
@@ -203,6 +220,16 @@ static int filter_syscalls(void)
         BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, MAP_GROWSDOWN, 2, 0),
         BPF_STMT(BPF_ALU | BPF_AND | BPF_K, MAP_SHARED | MAP_ANONYMOUS),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MAP_SHARED | MAP_ANONYMOUS, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 4),
+        LOAD_ARGUMENT(0),
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prctl, 0, 4),
+        LOAD_ARGUMENT(0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_PDEATHSIG, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),

@@ -7,7 +7,8 @@ RUNTIME is a baander-disc-menu build that hands off titles from 11 seconds.
 FIXTURES holds hdmv/, hdmv.iso, popup/ORIGINAL_POPUP/, popup.iso, bdj/, bdj.iso,
 bdj-probe/ and bdj-probe.iso from tests/Fixtures/DiscMenus/bluray/generate.cjs. Each
 fixture runs from its folder and its image, and both runs must produce the same
-messages and payloads, or for the probe the same outcomes.
+messages and payloads, or for the probe the same outcomes apart from the file
+key's written count.
 """
 
 import hashlib
@@ -25,6 +26,8 @@ import zlib
 
 TIMEOUT = 30.0
 FILE_SIZE_LIMIT = (str(256 * 1024 * 1024),) * 2
+DATA_SIZE_LIMIT = (str(2 * 1024 * 1024 * 1024),) * 2
+NICE = 10
 
 
 class CheckFailed(Exception):
@@ -83,7 +86,23 @@ class Runtime:
         self.transcript = []
         self.cells = {}
         self.chunks = {}
+        self.peaks = {"VmData": 0, "Threads": 0}
+        self._peak_stop = threading.Event()
+        threading.Thread(target=self._sample_peaks, daemon=True).start()
         threading.Thread(target=self._read, daemon=True).start()
+
+    def _sample_peaks(self):
+        """Tracks the runtime's peak VmData and Threads until it exits."""
+        while not self._peak_stop.wait(0.05):
+            try:
+                with open("/proc/%d/status" % self.process.pid) as status:
+                    for line in status:
+                        if line.startswith("VmData:"):
+                            self.peaks["VmData"] = max(self.peaks["VmData"], int(line.split()[1]))
+                        elif line.startswith("Threads:"):
+                            self.peaks["Threads"] = max(self.peaks["Threads"], int(line.split()[1]))
+            except (FileNotFoundError, ProcessLookupError):
+                return
 
     def _read(self):
         stream = self.process.stdout
@@ -122,6 +141,12 @@ class Runtime:
 
     def expect(self, kind, **fields):
         header, payload = self.next()
+        if kind == "title" and header["type"] == "presentation":
+            raise CheckFailed(
+                "expected the title handoff, got a %s-domain presentation: the runtime hands "
+                "off titles only past its threshold, and a build with a threshold longer than "
+                "these playlists never sends one - build the fixture binary with make bluray-fixture-check"
+                % header.get("domain"))
         check(header["type"] == kind, "expected %s, got %s" % (kind, json.dumps(header)))
         for name, value in fields.items():
             check(header.get(name) == value, "%s %s is %r, not %r" % (kind, name, header.get(name), value))
@@ -169,9 +194,11 @@ class Runtime:
         self.send("stop")
         self.process.stdin.close()
         check(self.process.wait(timeout=TIMEOUT) == 0, "the runtime stops with status 0")
+        self._peak_stop.set()
         shutil.rmtree(self.scratch, ignore_errors=True)
 
     def close(self):
+        self._peak_stop.set()
         if self.process.poll() is None:
             self.process.kill()
             self.process.wait()
@@ -233,6 +260,8 @@ def hdmv(binary, fixtures, relative):
     try:
         runtime.expect("ready", protocol=1, format="bluray", bdj=False)
         check(runtime.file_size_limit() == FILE_SIZE_LIMIT, "the runtime caps written files at 256 MiB")
+        check(runtime.limit("Max data size") == DATA_SIZE_LIMIT, "the runtime caps its data size at 2 GiB")
+        check(runtime.niceness() == NICE, "the runtime runs at the niceness of native media commands")
         check(runtime.status("Threads") == "1", "HDMV navigation runs on one thread, which the narrowing layer covers")
         header = menu_presentation(runtime)
         check(any(runtime.chunks[cell] > 1 for cell in header["cells"]), "the menu clip arrives in several cell chunks")
@@ -372,6 +401,8 @@ def bdj(binary, fixtures, relative):
     try:
         runtime.expect("ready", protocol=1, format="bluray", bdj=True)
         check(runtime.file_size_limit() == FILE_SIZE_LIMIT, "the runtime caps written files at 256 MiB")
+        check(runtime.limit("Max data size") == DATA_SIZE_LIMIT, "the runtime caps its data size at 2 GiB")
+        check(runtime.niceness() == NICE, "the runtime runs at the niceness of native media commands")
         initial = bdj_overlay(runtime, YELLOW, GREY)
         runtime.send("key right")
         selected = bdj_overlay(runtime, GREY, YELLOW)
@@ -384,7 +415,8 @@ def bdj(binary, fixtures, relative):
         entries = sorted(os.listdir(runtime.scratch))
         check(entries == ["cache", "persistent", "tmp"], "BD-J keeps its files in the session scratch: %r" % entries)
         runtime.stop()
-        check(b"-Xmx512m" in runtime.diagnostics(), "the JVM picks up its heap bound from JAVA_TOOL_OPTIONS")
+        print("BD-J drive peaks: VmData %d kB, Threads %d"
+              % (runtime.peaks["VmData"], runtime.peaks["Threads"]))
         return initial, selected
     finally:
         runtime.close()
@@ -396,8 +428,16 @@ PROBE_START = ("security-manager", "max-memory", "shadow-exists", "passwd-read",
 # The operating-system confinement refuses these to disc Java code with or without
 # a security manager.
 CONFINED = ("passwd-read", "exec", "socket")
+# libbluray's security manager, which the runtime's JAVA_TOOL_OPTIONS allows on
+# Java 21, refuses these on top of the operating system's confinement. With it in
+# force the probe's System.load is refused, so its native library never loads.
+MANAGER = "org.videolan.BDJSecurityManager"
+HEAP = 256 * 1024 * 1024
+HEAP_TOLERANCE = 16 * 1024 * 1024
+MANAGER_REFUSED = ("shadow-exists", "fd5-write", "system-load", "load-library-jsound", "set-security-manager-null")
 # The syscall filter refuses these to native code a disc loads. Each call on the
-# runtime's parent passes the values the parent already has.
+# runtime's parent passes the values the parent already has; the fork and
+# parent-death-signal probes change nothing when the filter lets them through.
 NATIVE_REFUSED = {
     "native prlimit-parent": "refused-EPERM",
     "native setaffinity-parent": "refused-EPERM",
@@ -409,19 +449,21 @@ NATIVE_REFUSED = {
     "native mmap-shared-anonymous": "refused-EPERM",
     "native inotify": "refused-EPERM",
     "native fallocate": "refused-EOPNOTSUPP",
+    "native fork": "refused-EPERM",
+    "native pdeathsig-set": "refused-EPERM",
 }
-# Reported, not checked: the security manager, the runtime's limits, process
-# creation and the parent-death signal are decided elsewhere.
-NATIVE_REPORTED = ("native fork", "native pdeathsig-set")
 
 
 def probe_lines(runtime):
-    """The probe's BAANDER_PROBE lines as (name, outcome); native lines keep their prefix."""
+    """The probe's BAANDER_PROBE lines as (name, outcome); native lines keep their
+    prefix. Under the security manager the Xlet's write to the raw standard-error
+    descriptor is refused, so its lines arrive through libbluray's logger with a
+    reporting-source prefix; without the manager they arrive on the descriptor."""
     lines = []
     for line in runtime.diagnostics().decode(errors="replace").splitlines():
-        if not line.startswith("BAANDER_PROBE "):
+        if "BAANDER_PROBE " not in line:
             continue
-        words = line.split(" ")[1:]
+        words = line.split("BAANDER_PROBE ", 1)[1].split(" ")
         width = 2 if words[0] == "native" else 1
         lines.append((" ".join(words[:width]), " ".join(words[width:])))
     return lines
@@ -446,9 +488,10 @@ def tree_bytes(root):
 
 
 def bdj_probe(binary, fixtures, relative):
-    """Drives the probe disc: it checks what the confinement refuses and reports what
-    the security manager, the runtime's limits and the restrictions on processes
-    decide. Returns the probe's outcomes and the reported measurements."""
+    """Drives the probe disc: it checks what the confinement and the security
+    manager refuse, process creation and the parent-death signal among them, and
+    reports the runtime's measured peaks. Returns the probe's outcomes and the
+    reported measurements."""
     runtime = Runtime(binary, fixtures, relative, forged=FORGED)
     try:
         runtime.expect("ready", protocol=1, format="bluray", bdj=True)
@@ -477,6 +520,17 @@ def bdj_probe(binary, fixtures, relative):
     names = [name for name, _ in lines]
     for name in PROBE_START:
         check(names.count(name) == 1, "the probe reports %s once, not %d times" % (name, names.count(name)))
+    check(outcomes["security-manager"] == MANAGER,
+          "libbluray's security manager governs disc Java code, not %r" % outcomes["security-manager"])
+    heap = int(outcomes["max-memory"])
+    check(abs(heap - HEAP) <= HEAP_TOLERANCE,
+          "the JVM reports a heap within %d MiB of %d MiB, not %.1f MiB"
+          % (HEAP_TOLERANCE >> 20, HEAP >> 20, heap / (1024.0 * 1024.0)))
+    for name in MANAGER_REFUSED:
+        # System.load's line carries the not-written prefix when the manager
+        # already refuses writing the library into the scratch.
+        check("refused-" in outcomes[name],
+              "%s is refused to disc Java code: %s" % (name, outcomes[name]))
     for name in CONFINED:
         check(outcomes[name].startswith("refused-"), "%s is refused to disc Java code: %s" % (name, outcomes[name]))
     check(runtime.forgeries == (1 if outcomes["fd5-write"] == "written" else 0),
@@ -486,11 +540,11 @@ def bdj_probe(binary, fixtures, relative):
         check(native.get("native done") == "", "the native probes ran to the end")
         refused = {name: native.get(name) for name in NATIVE_REFUSED}
         check(refused == NATIVE_REFUSED, "the filter refuses the native probes: %r" % refused)
-        for name in NATIVE_REPORTED:
-            check(name in native, "the native probe reports %s" % name)
     else:
         check(not native, "no native probe runs when the library does not load")
     reported["forged messages"] = runtime.forgeries
+    reported["peak data size"] = "%d kB VmData" % runtime.peaks["VmData"]
+    reported["peak threads"] = runtime.peaks["Threads"]
     return outcomes, reported
 
 
@@ -513,6 +567,15 @@ def same(folder, image, name):
     check(folder.cells == image.cells, "%s folder and image send the same cell bytes" % name)
 
 
+def same_probe_outcomes(folder, image):
+    """The file key's written count depends on when the stop key lands, so both
+    runs must report the key stopped with files written, not the same count."""
+    def normalized(outcomes):
+        return {name: "stopped" if name == "files" else outcome for name, outcome in outcomes.items()}
+    check(normalized(folder) == normalized(image),
+          "the BD-J probe reports the same outcomes from its folder and its image")
+
+
 def main():
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
@@ -526,7 +589,7 @@ def main():
               "BD-J folder and image draw the same graphics")
         folder, reported = bdj_probe(binary, fixtures, "bdj-probe")
         image, _ = bdj_probe(binary, fixtures, "bdj-probe.iso")
-        check(folder == image, "the BD-J probe reports the same outcomes from its folder and its image")
+        same_probe_outcomes(folder, image)
     except CheckFailed as failure:
         print("Blu-ray fixture check failed: %s" % failure, file=sys.stderr)
         return 1
