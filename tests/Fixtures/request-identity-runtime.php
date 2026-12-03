@@ -10,6 +10,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Kernel;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Infrastructure\Swoole\Control\SocketServerControlClient;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\WebRuntime\HeldConnection;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
@@ -76,7 +77,7 @@ $container = $kernel->getContainer();
 $manager = $container->get('doctrine')->getManager();
 identityCheck($manager instanceof EntityManagerInterface, 'No entity manager.');
 $control = new SocketServerControlClient((string) $container->getParameter('app.server_control.socket_path'));
-$privateKey = (string) file_get_contents('config/secrets/oauth/private.key');
+$tokenKey = AccessTokenTestKey::of($container);
 $firstParty = FirstPartyOAuthClient::entity($container, $manager);
 
 /**
@@ -86,7 +87,7 @@ $firstParty = FirstPartyOAuthClient::entity($container, $manager);
  *
  * @return array{name: string, id: string, session: StreamClient}
  */
-$signIn = static function (string $name, array $roles) use ($manager, $privateKey, $firstParty): array {
+$signIn = static function (string $name, array $roles) use ($manager, $tokenKey, $firstParty): array {
     $email = 'identity-' . (random_bytes(6) |> bin2hex(...)) . '@baander.app';
     $user = new UserEntity(new PublicId(), 'Request identity ' . $name, $email, 'test-only-unused-password', roles: $roles);
     $user->markEmailAsVerified();
@@ -96,7 +97,7 @@ $signIn = static function (string $name, array $roles) use ($manager, $privateKe
     return [
         'name' => $name,
         'id' => $user->getPublicId()->toString(),
-        'session' => new StreamClient($manager, $email, $privateKey, IDENTITY_SERVER . '/api/stream/track', SignInGrant::Password, client: $firstParty),
+        'session' => new StreamClient($manager, $email, $tokenKey, IDENTITY_SERVER . '/api/stream/track', SignInGrant::Password, client: $firstParty),
     ];
 };
 $admin = $signIn('admin', ['ROLE_USER', 'ROLE_ADMIN']);

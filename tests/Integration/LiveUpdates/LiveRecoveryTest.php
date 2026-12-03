@@ -10,7 +10,7 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Shared\Domain\Model\Email;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Doctrine\ORM\EntityManagerInterface;
@@ -37,15 +37,7 @@ final class LiveRecoveryTest extends TestCase
         }
         $this->directory = sys_get_temp_dir() . '/baander-live-recovery-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir($this->directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        file_put_contents($this->directory . '/private.pem', $privateKey);
-        file_put_contents($this->directory . '/public.pem', $details['key']);
-        chmod($this->directory . '/private.pem', 0600);
-        chmod($this->directory . '/public.pem', 0600);
+        $key = AccessTokenTestKey::create($this->directory);
         $this->kernel = new ProductionOAuthKernel($this->directory, $url);
         $this->kernel->boot();
         $container = $this->kernel->getContainer();
@@ -68,7 +60,7 @@ final class LiveRecoveryTest extends TestCase
         );
         $manager->persist($token);
         $manager->flush();
-        $this->jwt = OAuthAccessTokenJwt::sign($privateKey, $token);
+        $this->jwt = $key->token($token);
     }
 
     protected function tearDown(): void

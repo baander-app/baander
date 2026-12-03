@@ -751,12 +751,6 @@ COPY ./docker/dev/php.ini /usr/local/etc/php/conf.d/zzz-baander.ini
 COPY --chown=www-data:www-data . ${APP_HOME}/
 COPY --chown=www-data:www-data .env.example ${APP_HOME}/.env
 
-# Generate stub OAuth keys so PHPStan's Symfony extension can boot the kernel
-RUN umask 077 && mkdir -p ${APP_HOME}/config/secrets/oauth \
-    && openssl genrsa -out ${APP_HOME}/config/secrets/oauth/private.key 2048 2>/dev/null \
-    && openssl rsa -in ${APP_HOME}/config/secrets/oauth/private.key -pubout -out ${APP_HOME}/config/secrets/oauth/public.key 2>/dev/null \
-    && chown -R www-data:www-data ${APP_HOME}/config/secrets
-
 # PHPUnit's isolated child processes read PHP ini rather than the parent's -d flags.
 # Give them the same memory ceiling as the sharded runner, and leave writable
 # cache and coverage directories for the unprivileged test process.

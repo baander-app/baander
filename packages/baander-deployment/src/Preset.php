@@ -506,18 +506,27 @@ final readonly class Preset
         DisposableContainer::run($this->docker, $this->store->directory . '/migration.json', $arguments, array_replace($this->environment, $environment), $this->cleanupSeconds, timeout: 600, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
     }
 
-    /** @param array<string,mixed> $state */
+    /**
+     * Creates the access token key the configured signing mode reads when the secrets volume
+     * lacks it: the secret file in `hmac`, the default, also beside an RSA key pair; the key
+     * pair in `rsa`, also beside a secret file. The mode comes from the helper's environment,
+     * which the console command it runs reads too.
+     *
+     * @param array<string,mixed> $state
+     */
     private function initializeSecrets(PresetConfiguration $configuration, array $state, ApplicationLayout $layout, ImageProfile $profile): void
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'secrets-bootstrap', $state['images']['application']['id']);
         $environment = Renderer::environment($configuration, $profile);
         $arguments = self::privateHelperArguments($configuration, $layout, $environment);
         $program = $measurement['bootstrap'] . "\n" . <<<'PHP'
-$private = $argv[1] . '/config/secrets/oauth/private.key';
-$public = $argv[1] . '/config/secrets/oauth/public.key';
-if (file_exists($private) || is_link($private) || file_exists($public) || is_link($public)) {
-    if (!is_file($private) || is_link($private) || !is_file($public) || is_link($public)) {
-        fwrite(STDERR, "Incomplete OAuth key pair; preserve the secret volume for recovery.\n"); exit(1);
+$oauth = $argv[1] . '/config/secrets/oauth/';
+[$files, $refusal] = getenv('OAUTH_ACCESS_TOKEN_SIGNING') === 'rsa'
+    ? [[$oauth . 'private.key', $oauth . 'public.key'], "Incomplete OAuth key pair; preserve the secret volume for recovery.\n"]
+    : [[$oauth . 'access-token.secret'], "The access token secret is not a regular file; preserve the secret volume for recovery.\n"];
+if (array_any($files, static fn (string $file): bool => file_exists($file) || is_link($file))) {
+    if (!array_all($files, static fn (string $file): bool => is_file($file) && !is_link($file))) {
+        fwrite(STDERR, $refusal); exit(1);
     }
 } else {
     $argv = [$argv[1] . '/bin/console', 'app:oauth:generate-keys', '--no-interaction'];

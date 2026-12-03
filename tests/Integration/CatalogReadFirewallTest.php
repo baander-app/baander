@@ -32,8 +32,8 @@ use App\Media\Infrastructure\Doctrine\Entity\ImageEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\CatalogOAuthKernel;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Catalog\Application\Port\AlbumPortInterface;
@@ -58,7 +58,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 final class CatalogReadFirewallTest extends TestCase
 {
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private CatalogOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -92,16 +92,7 @@ final class CatalogReadFirewallTest extends TestCase
         if (!isset(self::$directory)) {
             self::$directory = sys_get_temp_dir() . '/baander-catalog-read-' . bin2hex(random_bytes(8));
             self::assertTrue(mkdir(self::$directory, 0700));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            self::$privateKey = $privateKey;
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-            self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-            self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-            self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+            self::$tokenKey = AccessTokenTestKey::create(self::$directory);
         }
 
         $this->kernel = new CatalogOAuthKernel(self::$directory, $url);
@@ -718,7 +709,7 @@ final class CatalogReadFirewallTest extends TestCase
         $this->persistFixture($entity, $entity->getId());
         $this->persistFixture($token, $token->getId());
         $this->manager->flush();
-        $this->jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+        $this->jwt = self::$tokenKey->token($token);
     }
 
     private function assertNoUnhandledException(Response $response): void

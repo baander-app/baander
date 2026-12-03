@@ -727,7 +727,12 @@ class ComposeRuntime
             $name = $model['volumes'][$key]['name'];
             $script = match ($key) {
                 'public', 'vendor' => 'find /seed -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; cp -a ' . $source . '/. /seed/; ',
-                'secrets' => 'if [ -z "$(ls -A /seed)" ] && [ -d ' . $source . ' ]; then cp -a ' . $source . '/. /seed/; fi; ',
+                'secrets' => 'if [ -z "$(ls -A /seed)" ] && [ -d ' . $source . ' ]; then cp -a ' . $source . '/. /seed/; fi; '
+                    // In the default HMAC mode access tokens are tagged with this secret, which an
+                    // instance created before that mode lacks; every start gives it one if it has none.
+                    . (($model['services']['app']['environment'][EnvironmentVariable::OAUTH_ACCESS_TOKEN_SIGNING] ?? 'hmac') === 'rsa' ? ''
+                        : 'if [ ! -e /seed/oauth/access-token.secret ] && [ ! -L /seed/oauth/access-token.secret ]; then '
+                        . '(umask 077; mkdir -p /seed/oauth; openssl rand -hex 32 > /seed/oauth/access-token.secret); fi; '),
                 'var' => 'rm -rf /seed/cache; mkdir -p /seed/cache /seed/log; ',
                 default => '',
             };

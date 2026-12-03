@@ -22,8 +22,8 @@ use App\Media\Infrastructure\Service\StreamService;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\TrackStreamOAuthKernel;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,7 +43,7 @@ final class TrackStreamFirewallTest extends TestCase
     private const string BYTES = '0123456789abcdef';
     private const string ENDPOINT = 'https://baander.app/api/stream/track';
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private TrackStreamOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -77,16 +77,7 @@ final class TrackStreamFirewallTest extends TestCase
         if (!isset(self::$directory)) {
             self::$directory = sys_get_temp_dir() . '/baander-track-firewall-' . bin2hex(random_bytes(8));
             self::assertTrue(mkdir(self::$directory, 0700));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            self::$privateKey = $privateKey;
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-            self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-            self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-            self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+            self::$tokenKey = AccessTokenTestKey::create(self::$directory);
         }
         $this->kernel = new TrackStreamOAuthKernel(self::$directory, $url);
         $this->kernel->boot();
@@ -274,7 +265,7 @@ final class TrackStreamFirewallTest extends TestCase
             $this->manager->flush();
         }
         if ($kind === 'audience') {
-            $this->jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $this->token, 'https://other.baander.app');
+            $this->jwt = self::$tokenKey->token($this->token, 'https://other.baander.app');
         }
         self::assertNotNull($this->jwt);
         $proof = $kind === 'wrong-key' ? new SignedDpopProof() : $this->proof;
@@ -329,7 +320,7 @@ final class TrackStreamFirewallTest extends TestCase
         $this->manager->persist($this->token);
         $this->entities[] = $this->token;
         $this->manager->flush();
-        $this->jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $this->token);
+        $this->jwt = self::$tokenKey->token($this->token);
     }
 
     private function request(

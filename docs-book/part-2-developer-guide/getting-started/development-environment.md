@@ -89,8 +89,12 @@ Run these commands from the repository root:
 | `make preview-down` | Stop this worktree's preview, retaining data |
 
 On first startup, the controller creates private configuration, initializes an empty
-database, creates OAuth keys and clients, and seeds development accounts. Subsequent
-starts reuse that identity and data. Lifecycle commands do not reset databases.
+database, creates the access token key and the OAuth clients, and seeds development
+accounts. Subsequent starts reuse that identity and data. In the default `hmac` mode,
+every start also gives the instance's secrets volume an access token secret when it has
+none, so an instance created when access tokens were RSA-signed switches to HMAC at its
+next start; its users' access tokens end then, and their sessions continue by
+refreshing. Lifecycle commands do not reset databases.
 Development credentials are `admin@baander.test` / `admin` and
 `user@baander.test` / `user`; keep these instances local.
 

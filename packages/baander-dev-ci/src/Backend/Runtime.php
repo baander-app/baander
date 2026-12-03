@@ -380,12 +380,13 @@ class Runtime
         try {
             $this->docker(['cp', $run . '/.', $app . ':' . self::RUN_DIRECTORY]);
             if ($spec['services']) {
+                // The test environment's default HMAC mode reads the committed test secret; a run
+                // with OAUTH_ACCESS_TOKEN_SIGNING=rsa signs with a key pair the application creates.
                 $this->docker(['exec', '--user', 'www-data', $app, 'sh', '-ec', <<<'SH'
-                    mkdir -p /tmp/baander-oauth
-                    umask 077
-                    openssl genrsa -out "$OAUTH_PRIVATE_KEY_PATH" 2048
-                    openssl rsa -in "$OAUTH_PRIVATE_KEY_PATH" -pubout -out "$OAUTH_PUBLIC_KEY_PATH"
                     php -d memory_limit=512M bin/console cache:clear --env=test --no-debug
+                    if [ "${OAUTH_ACCESS_TOKEN_SIGNING:-hmac}" = rsa ]; then
+                        php -d memory_limit=512M bin/console app:oauth:generate-keys --no-interaction --env=test
+                    fi
                     php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --env=test
                     php -d memory_limit=512M bin/console doctrine:migrations:migrate --no-interaction --env=test
                     SH], $log);

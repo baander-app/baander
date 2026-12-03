@@ -121,9 +121,7 @@ final class StaticCheck
                 tar -xf /tmp/checkout.tar -C APPLICATION_ROOT
                 rm /tmp/checkout.tar
                 cp APPLICATION_ROOT/.env.example APPLICATION_ROOT/.env
-                mkdir -p APPLICATION_ROOT/config/secrets/oauth APPLICATION_ROOT/var
-                openssl genrsa -out APPLICATION_ROOT/config/secrets/oauth/private.key 2048 2>/dev/null
-                openssl rsa -in APPLICATION_ROOT/config/secrets/oauth/private.key -pubout -out APPLICATION_ROOT/config/secrets/oauth/public.key 2>/dev/null
+                mkdir -p APPLICATION_ROOT/var
                 chown -R www-data:www-data APPLICATION_ROOT
                 SH;
             $docker->run(['exec', $name, 'sh', '-ec', str_replace('APPLICATION_ROOT', escapeshellarg($layout->root), $provision)]);

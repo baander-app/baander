@@ -9,12 +9,12 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Notification\Infrastructure\Doctrine\Entity\PushSubscriptionEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,7 +29,7 @@ use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 final class PushUnsubscribeFirewallTest extends TestCase
 {
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private ProductionOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -40,16 +40,7 @@ final class PushUnsubscribeFirewallTest extends TestCase
     {
         self::$directory = sys_get_temp_dir() . '/baander-push-firewall-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir(self::$directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        self::$privateKey = $privateKey;
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-        self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-        self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-        self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+        self::$tokenKey = AccessTokenTestKey::create(self::$directory);
     }
 
     public static function tearDownAfterClass(): void
@@ -136,7 +127,7 @@ final class PushUnsubscribeFirewallTest extends TestCase
             $this->manager->persist($token);
             $this->entities[] = $token;
             $this->manager->flush();
-            $jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+            $jwt = self::$tokenKey->token($token);
         } else {
             $this->manager->flush();
         }
@@ -210,7 +201,7 @@ final class PushUnsubscribeFirewallTest extends TestCase
             $this->manager->persist($token);
             $this->entities[] = $token;
             $this->manager->flush();
-            $jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+            $jwt = self::$tokenKey->token($token);
         } else {
             $this->manager->flush();
         }

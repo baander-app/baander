@@ -1,6 +1,6 @@
 # app:dev:setup
 
-Bootstrap the development environment: run migrations, generate OAuth keys, seed OAuth clients, and create dev users. This development-only command runs the other setup commands as isolated subprocesses.
+Bootstrap the development environment: run migrations, create the access token key, seed OAuth clients, and create dev users. This development-only command runs the other setup commands as isolated subprocesses.
 
 The development lifecycle runs this only when initializing an empty instance.
 `make exec` below targets the current worktree's preview. Do not rerun setup with
@@ -27,7 +27,7 @@ make exec cmd="php bin/console app:dev:setup --fresh"
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--fresh`, `-f` | off (boolean flag) | Drop all tables and clear cache before setup |
-| `--skip-keys`, `-k` | off (boolean flag) | Skip OAuth key generation |
+| `--skip-keys`, `-k` | off (boolean flag) | Skip the access token key check and creation |
 | `--origin` | `https://baander.test` | Instance origin for a newly created OAuth client |
 
 ## Details
@@ -36,13 +36,16 @@ The command runs these steps in order, each as a separate `php bin/console` subp
 
 1. If `--fresh`: `doctrine:schema:drop --force --full-database`, then the cache directory is removed.
 2. `doctrine:migrations:migrate --no-interaction`
-3. Unless `--skip-keys` or a matching existing key pair is found: `app:oauth:generate-keys --no-interaction`
+3. Unless `--skip-keys` is given or the key of the configured signing mode exists: `app:oauth:generate-keys --no-interaction`
 4. `app:auth:setup-clients --origin=<instance-origin> --no-interaction`
 5. `app:dev:create-users --no-interaction`
 
-Unless `--skip-keys` is given, the command checks existing OAuth keys as a pair
-before the migrations. It keeps a valid matching pair; a partial or mismatched pair
-fails setup instead of being replaced. The origin is passed to OAuth client setup
+Unless `--skip-keys` is given, the command checks the access token key of the mode
+`OAUTH_ACCESS_TOKEN_SIGNING` selects before the migrations. In the default `hmac`
+mode it keeps an existing secret file and creates one when none exists, also beside
+an RSA key pair; a secret path that is not a regular file fails setup. In the `rsa`
+mode it keeps a valid matching key pair; a partial or mismatched pair fails setup
+instead of being replaced. The origin is passed to OAuth client setup
 and applies only to a new client; an existing client keeps its identity.
 
 Each subprocess boots a fresh kernel, so it is unaffected by the cache clear of
@@ -55,5 +58,5 @@ On success the command prints the dev account credentials (`admin@baander.test` 
 ## Tips
 
 - Use `--fresh` only when you want a completely clean database: it drops every table.
-- Pass `--skip-keys` to skip the OAuth key check and key generation. Without it, setup keeps a matching key pair and generates keys only when none exist.
+- Pass `--skip-keys` to skip the key check and key creation. Without it, setup keeps the existing key of the configured mode and creates one only when it is missing.
 - Production refuses the command because it can drop every table and creates accounts with public passwords.

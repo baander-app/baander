@@ -8,7 +8,7 @@ use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\SuspendedRequestOAuthKernel;
 use App\Tests\Fixtures\Swoole\CoroutineProbe;
@@ -24,6 +24,7 @@ use Symfony\Component\Filesystem\Filesystem;
 final class RequestIdentityInterleaveTest extends TestCase
 {
     private string $directory;
+    private AccessTokenTestKey $tokenKey;
     private SuspendedRequestOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     /** @var list<UserEntity> */
@@ -37,13 +38,7 @@ final class RequestIdentityInterleaveTest extends TestCase
         }
         $this->directory = sys_get_temp_dir() . '/baander-request-identity-' . (random_bytes(8) |> bin2hex(...));
         self::assertTrue(mkdir($this->directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        $this->writeKey('private.pem', $privateKey);
-        $this->writeKey('public.pem', $details['key']);
+        $this->tokenKey = AccessTokenTestKey::create($this->directory);
         $this->kernel = new SuspendedRequestOAuthKernel($this->directory, $url);
         $this->kernel->boot();
         $manager = $this->kernel->getContainer()->get('oauth.acceptance.entity_manager');
@@ -126,7 +121,7 @@ final class RequestIdentityInterleaveTest extends TestCase
         return [
             'publicId' => $user->getPublicId()->toString(),
             'keyPath' => $this->writeKey('dpop-' . $name . '.pem', $pem),
-            'accessToken' => OAuthAccessTokenJwt::sign((string) file_get_contents($this->directory . '/private.pem'), $token),
+            'accessToken' => $this->tokenKey->token($token),
         ];
     }
 

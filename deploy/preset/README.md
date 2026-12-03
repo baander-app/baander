@@ -64,8 +64,9 @@ as a super admin with `app:user:create` and `--role=super-admin` in the web cont
 through the installation's [command context](../../docs-book/part-1-operator-guide/getting-started/installation.md#command-context).
 The examples set `MAILER_DSN` to `null://null`, which discards mail; opening
 self-registration on that mailer draws a configuration warning, because new accounts
-never receive their verification link. OAuth key
-generation is automatic for an empty secrets volume and preserves an existing pair.
+never receive their verification link. `start` creates the access token key that
+the configured signing mode reads when the secrets volume lacks it, and never replaces
+one; see [Access token signing](#access-token-signing).
 
 ## Secrets
 
@@ -139,6 +140,36 @@ secret and password the repository
 commits, including the test values in `.env.test` that the containers accept, and any
 value that still begins with `replace-with-`.
 
+## Access token signing
+
+Web signs access tokens in the mode that `OAUTH_ACCESS_TOKEN_SIGNING` in the
+configuration's `environment` selects: `hmac`, the default, or `rsa`.
+[Access token signing](../../docs-book/part-1-operator-guide/configuration/authentication-and-limits.md#access-token-signing)
+compares the two. Rendering and starting refuse any other value before anything is
+stopped. The key lives in the `<name>-secrets` volume, which only web mounts, read-only;
+the worker pair mounts neither the secret nor the key pair. The preset derives the key
+paths: it refuses `OAUTH_ACCESS_TOKEN_SECRET_PATH`, `OAUTH_PRIVATE_KEY_PATH` and
+`OAUTH_PUBLIC_KEY_PATH` in `environment`.
+
+Each `start` checks the secrets volume after the migrations. When the volume lacks
+what the mode needs, a helper from the application image runs
+`app:oauth:generate-keys`, which creates it; nothing that exists is replaced:
+
+| Mode | Secrets volume holds | `start` |
+|------|----------------------|---------|
+| `hmac` | the secret | Creates nothing |
+| `hmac` | no secret, with or without RSA key files | Creates the secret; the RSA files stay and are not read |
+| `hmac` | a directory or a link at the secret's path | Stops with an error and leaves the volume as it is |
+| `rsa` | both RSA key files | Creates nothing |
+| `rsa` | no RSA key file | Creates the key pair; a secret stays and is not read |
+| `rsa` | one of the two RSA key files | Stops with an incomplete-pair error and leaves the volume as it is |
+
+A deployment started before the `hmac` mode existed holds only the RSA key pair, so
+its next `start` creates the secret and web tags access tokens with it. Changing the
+mode in `environment` takes effect at the next `start` in the same way. Either change
+ends the access tokens in use and nothing else: clients refresh with their refresh
+tokens, and users stay signed in.
+
 ## Gateway and client addresses
 
 The gateway serves HTTP on `listen.address` and `listen.port`; the address may be IPv4
@@ -203,7 +234,7 @@ identity. Start creates owned named volumes, loads the rendered PostgreSQL
 configuration, gives the database
 role and the pooler's auth file one SCRAM verifier, writes Redis's access control list,
 runs pending schema
-migrations through the pooler, initializes a missing OAuth key pair, verifies
+migrations through the pooler, creates a missing [access token key](#access-token-signing), verifies
 effective database settings, starts web services and launches the worker pair.
 See [Connection pooler](../../docs-book/part-1-operator-guide/configuration/deployment-profiles.md#connection-pooler)
 for the pooler's aliases and pools.
@@ -251,7 +282,7 @@ before installing the selected release; no live toggle exists.
 
 Stop retires workers and removes service containers and the private and edge networks. It
 retains every named data volume. Application code caches remain inside each
-container, while media, storage, conversions, transcode state and OAuth keys
+container, while media, storage, conversions, transcode state and the access token key
 persist separately. The media volume is mounted read-only for playback and workers;
 populate it through a separately authorized import into that named volume.
 

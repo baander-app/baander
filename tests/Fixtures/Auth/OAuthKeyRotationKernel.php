@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Auth;
 
+use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
 use App\Auth\Infrastructure\Security\OAuth\DoctrineOAuthTokenInvalidator;
 use App\Auth\Interface\Console\RotateSecretsCommand;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
-/** Production OAuth services with isolated signing bundles and one cache namespace across restarts. */
+/**
+ * Production OAuth services that read the access token key from a staged rotation bundle,
+ * with one cache namespace across restarts.
+ */
 final class OAuthKeyRotationKernel extends ProductionOAuthKernel
 {
     public function __construct(
@@ -17,8 +21,9 @@ final class OAuthKeyRotationKernel extends ProductionOAuthKernel
         string $databaseUrl,
         private readonly string $bundleDirectory,
         private readonly string $cacheSeed,
+        ?AccessTokenSigning $signing = null,
     ) {
-        parent::__construct($runtimeDirectory, $databaseUrl);
+        parent::__construct($runtimeDirectory, $databaseUrl, $signing);
     }
 
     protected function getContainerClass(): string
@@ -39,6 +44,7 @@ final class OAuthKeyRotationKernel extends ProductionOAuthKernel
 
             public function process(ContainerBuilder $container): void
             {
+                $container->setParameter('auth.access_token.secret_path', $this->bundleDirectory . '/access-token.secret');
                 $container->setParameter('auth.private_key_path', $this->bundleDirectory . '/private.key');
                 $container->setParameter('auth.public_key_path', $this->bundleDirectory . '/public.key');
             }

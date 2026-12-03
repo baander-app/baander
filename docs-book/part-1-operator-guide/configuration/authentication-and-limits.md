@@ -1,6 +1,6 @@
 # Authentication
 
-Configure OAuth signing keys, token lifetimes and client access here. Each section
+Configure access token signing, token lifetimes and client access here. Each section
 names the environment variables or `config/packages/auth.yaml` parameters it uses.
 For request budgets, use [Rate limits](rate-limits.md). Passkeys, TOTP, password
 reset and email verification have their own [account security reference](account-security.md).
@@ -9,8 +9,10 @@ reset and email verification have their own [account security reference](account
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `OAUTH_PRIVATE_KEY_PATH` | `%kernel.project_dir%/config/secrets/oauth/private.key` | Path to the RSA private key for signing JWT access tokens. Generate with `app:oauth:generate-keys`. |
-| `OAUTH_PUBLIC_KEY_PATH` | `%kernel.project_dir%/config/secrets/oauth/public.key` | Path to the RSA public key for verifying JWT access tokens. |
+| `OAUTH_ACCESS_TOKEN_SIGNING` | `hmac` | How access tokens are signed; see [Access token signing](#access-token-signing). `hmac` tags them with HMAC-SHA-256 under the secret file, and `rsa` signs them with the RSA key pair. Any other value, an empty one included, stops the web server from starting. |
+| `OAUTH_ACCESS_TOKEN_SECRET_PATH` | `%kernel.project_dir%/config/secrets/oauth/access-token.secret` | Path to the access token secret, which the `hmac` mode reads. Create it with `app:oauth:generate-keys`. |
+| `OAUTH_PRIVATE_KEY_PATH` | `%kernel.project_dir%/config/secrets/oauth/private.key` | Path to the RSA private key, which signs access tokens in the `rsa` mode. Create the pair with `app:oauth:generate-keys`. |
+| `OAUTH_PUBLIC_KEY_PATH` | `%kernel.project_dir%/config/secrets/oauth/public.key` | Path to the RSA public key, which verifies access tokens in the `rsa` mode and which `/.well-known/jwks.json` publishes. |
 | `AUTH_SPA_CLIENT_ID` | `baander_dev_spa_00001` | Public ID of the first-party OAuth client that password and passkey login issue tokens to. The web and Electron apps both use it. Seeded by `app:auth:setup-clients`. Only tokens of this client from a password or passkey sign-in act with the user's full authority, and the OAuth endpoints refuse this client; see [Delegated tokens and scopes](#delegated-tokens-and-scopes). |
 | `AUTH_EXTRA_ORIGINS` | empty | Comma-separated origins, besides the origin of `APP_URL`, that the installation also answers on, such as a LAN address. A DPoP proof's `htu` may name any of them. Passkey registration and sign-in accept those whose host is the host of `APP_URL` or a subdomain of it; the relying party ID is the host of `APP_URL`. A request that arrives on a listed origin gets that origin as the web app's API URL, as the WebSocket origin its Content-Security-Policy allows, and as the base of absolute URLs in API responses, such as cover image URLs; any other `Host`, sent directly or forwarded by a trusted proxy, gets the origin of `APP_URL`. The WebSocket handshake does not read this list: it accepts only the origin of `APP_URL`, or the origins of the `app.websocket.allowed_origins` parameter in `config/services.yaml` when that is set, so a web app opened on a listed origin is refused its WebSocket connection. Baander never takes the expected origin from the scheme and `Host` a request arrived with. An entry that is not an absolute `http` or `https` URL stops the application from booting. |
 | `AUTH_TOTP_ENCRYPTION_KEY` | development value in `.env` | Key that encrypts stored TOTP secrets: 32 random bytes, base64-encoded. Generate one with `openssl rand -base64 32`. Production refuses to boot without a private value; see [Hardening checklist](../maintenance/security.md#hardening-checklist). |
@@ -26,10 +28,39 @@ with TOTP then cannot sign in, and their login answers `AUTH_TOTP_UNAVAILABLE`, 
 an operator resets their TOTP with [`app:user:reset-totp`](../commands/app-user-reset-totp.md).
 A database restored without the key its secrets were sealed with has the same effect.
 
-Provision the RSA key files outside the image and set the two key-path variables to
-readable paths inside the web container. The default paths resolve relative to the
-project directory. Keep the private key readable only by the application user;
-production images contain no OAuth keys.
+### Access token signing
+
+`OAUTH_ACCESS_TOKEN_SIGNING` selects one of two modes. The web server takes the
+algorithm from this setting and never from a token, so a token signed any other way
+is refused.
+
+| Mode | Signs access tokens with | Key files | `/.well-known/jwks.json` |
+|------|--------------------------|-----------|--------------------------|
+| `hmac`, the default | HMAC-SHA-256 (`HS256`) | The secret file at `OAUTH_ACCESS_TOKEN_SECRET_PATH`: one line of 64 or more hexadecimal characters, or base64 or base64url of 32 or more bytes | An empty key set; the server metadata keeps its `jwks_uri` |
+| `rsa` | RSA (`RS256`) | The key pair at `OAUTH_PRIVATE_KEY_PATH` and `OAUTH_PUBLIC_KEY_PATH`, 2048 bits or more | The public key, which a third party can verify tokens with |
+
+The web server does not start without the key of its mode, or with a secret below
+256 bits. Only the web process reads the key, and the preset mounts neither the secret
+nor the key pair into the worker pair. In the `hmac` mode, RSA key files left at their
+paths are not read, and [`app:config:validate`](../commands/app-config-validate.md)
+names them in a warning.
+
+An installation that ran before the `hmac` mode existed changes signer at its next
+`start`: the preset creates the secret when it is missing, and web tags access tokens
+with it from then on. Changing the mode, or the secret or key pair
+of the mode in use, ends the access tokens in use and nothing else. A client's next
+request is refused, it refreshes, and the session continues; refresh tokens, signed-in
+sessions and the credential epoch are unaffected. After a suspected compromise of the
+key, follow the offline cutover in
+[Rotate credentials](../maintenance/credential-rotation.md#rotating-oauth-20-keys)
+instead, which also ends every session.
+
+Provision the key files outside the image. The default paths resolve relative to the
+project directory. Keep the secret and the private key readable only by the
+application user; production images contain no OAuth keys. In a preset
+installation, `start` creates the key of the configured mode in the secrets volume;
+the [preset reference](../../../deploy/preset/README.md#access-token-signing) describes
+what it creates and when.
 
 ### Token lifetimes
 

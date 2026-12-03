@@ -14,6 +14,7 @@ use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Event\Outbox\OutboxRepository;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\GrantPathOAuthKernel;
 use App\Tests\Fixtures\Auth\IssuanceFaults;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
@@ -68,15 +69,7 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         if (!isset(self::$sharedDirectory)) {
             self::$sharedDirectory = sys_get_temp_dir() . '/baander-oauth-grant-paths-' . (random_bytes(8) |> bin2hex(...));
             self::assertTrue(mkdir(self::$sharedDirectory, 0700));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            self::assertSame(strlen($privateKey), file_put_contents(self::$sharedDirectory . '/private.pem', $privateKey));
-            self::assertSame(strlen($details['key']), file_put_contents(self::$sharedDirectory . '/public.pem', $details['key']));
-            self::assertTrue(chmod(self::$sharedDirectory . '/private.pem', 0600));
-            self::assertTrue(chmod(self::$sharedDirectory . '/public.pem', 0600));
+            AccessTokenTestKey::create(self::$sharedDirectory);
         }
         $this->kernel = new GrantPathOAuthKernel(self::$sharedDirectory, $url);
         $this->kernel->boot();
@@ -623,7 +616,10 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         self::assertSame(['profile', 'email', 'library', 'playlist'], $metadata['scopes_supported']);
     }
 
-    /** RFC 9068: an access token names its issuer and type, and its key ID is the one the JWKS publishes. */
+    /**
+     * RFC 9068: an access token names its issuer and type. A token signed with the RSA key pair
+     * names the key the JWKS publishes; in the default HMAC mode the JWKS publishes no key.
+     */
     public function testAnAccessTokenNamesItsIssuerTypeAndTheKeyTheJwksPublishes(): void
     {
         $login = $this->login(new SignedDpopProof());
@@ -635,7 +631,12 @@ final class OAuthGrantPathAcceptanceTest extends TestCase
         $keys = json_decode((string) $jwks->getContent(), true, flags: JSON_THROW_ON_ERROR)['keys'];
 
         self::assertSame('at+jwt', $header['typ']);
-        self::assertSame([$header['kid']], array_column($keys, 'kid'));
+        if ($this->kernel->getContainer()->getParameter('auth.access_token.signing') === 'rsa') {
+            self::assertSame([$header['kid']], array_column($keys, 'kid'));
+        } else {
+            self::assertSame(['HS256', []], [$header['alg'], $keys]);
+            self::assertArrayNotHasKey('kid', $header);
+        }
         self::assertSame('https://baander.app', self::claims($login['accessToken'])['iss']);
     }
 

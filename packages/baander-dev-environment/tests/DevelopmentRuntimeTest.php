@@ -15,6 +15,7 @@ use Baander\DevEnvironment\WorkflowError;
 use Baander\Filesystem\AtomicFile;
 use Baander\Process\Execution\ProcessResult;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DevelopmentRuntimeTest extends TestCase
@@ -318,6 +319,49 @@ final class DevelopmentRuntimeTest extends TestCase
             self::assertFileDoesNotExist($receipts[0]);
             self::assertSame([], glob($this->root . '/runtime-resource-*.json'));
         }
+    }
+
+    /** @return iterable<string,array{array<string,string>,bool}> */
+    public static function accessTokenSigningModes(): iterable
+    {
+        yield 'default mode' => [[], true];
+        yield 'rsa' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], false];
+    }
+
+    /** @param array<string,string> $mode */
+    #[DataProvider('accessTokenSigningModes')]
+    public function testEachStartGivesASecretsVolumeWithoutAnAccessTokenSecretOneInTheDefaultMode(array $mode, bool $created): void
+    {
+        file_put_contents($this->store->directory('persistent') . '/env.json', json_encode(['REDIS_PASSWORD' => 'secret$literal'] + $mode, JSON_THROW_ON_ERROR));
+        $this->runtime->prepare($this->instance, $this->release);
+        $scripts = [];
+        foreach ($this->runner->calls as $args) {
+            if (in_array('--mount', $args, true)) {
+                $scripts[$args[array_search('--mount', $args, true) + 1]] = $args[array_key_last($args)];
+            }
+        }
+        $seed = $this->root . '/seed';
+        mkdir($seed . '/oauth', 0700, true);
+        file_put_contents($seed . '/oauth/private.key', 'retained private key');
+        file_put_contents($seed . '/oauth/public.key', 'retained public key');
+        $script = str_replace(
+            [ApplicationLayout::fromArray($this->release['layout'])->path('config/secrets'), '/seed'],
+            [escapeshellarg($this->root . '/image-secrets'), escapeshellarg($seed)],
+            $scripts['type=volume,src=baander-persistent-secrets,dst=/seed'],
+        );
+        new DevelopmentCommandExecutor()->execute(['/bin/sh', '-ec', 'chown() { :; }; ' . $script]);
+        self::assertSame('retained private key', file_get_contents($seed . '/oauth/private.key'));
+        if (!$created) {
+            self::assertFileDoesNotExist($seed . '/oauth/access-token.secret');
+
+            return;
+        }
+        $secret = file_get_contents($seed . '/oauth/access-token.secret');
+        self::assertIsString($secret);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\n\z/', $secret);
+        self::assertSame(0600, fileperms($seed . '/oauth/access-token.secret') & 0777);
+        new DevelopmentCommandExecutor()->execute(['/bin/sh', '-ec', 'chown() { :; }; ' . $script]);
+        self::assertSame($secret, file_get_contents($seed . '/oauth/access-token.secret'), 'A later start keeps the secret.');
     }
 
     public function testStartRecordsFrontendAddressBeforeAppAndDownRetainsVolumes(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
 use Doctrine\DBAL\Connection;
@@ -15,6 +16,7 @@ use Swoole\WebSocket\Frame;
  * @var string $project
  * @var Closure(): StreamClient $client
  * @var Closure(): ClientEntity $firstParty
+ * @var AccessTokenTestKey $tokenKey
  * @var EntityManagerInterface $manager
  * @var Connection $db
  */
@@ -87,7 +89,7 @@ $state = state(); $auth = $client(); $sessions = []; $slots = profileSlots();
 // One owner per video slot fills every slot; one more owner's 1080p admission waits behind them.
 $owners = [$auth];
 foreach (range(1, $slots['video']) as $index) {
-    $owners[] = drillOwner($manager, $project, 'media-control-' . $index, $firstParty());
+    $owners[] = drillOwner($manager, $tokenKey, 'media-control-' . $index, $firstParty());
 }
 $qualities = ['360p', '480p', '720p'];
 foreach (range(0, $slots['video'] - 1) as $index) {

@@ -249,10 +249,12 @@ The endpoint validates environment variables, key file existence, whether `APP_S
 | `DATABASE_URL` and `REDIS_URL` format | Error |
 | `APP_URL` uses HTTPS | Error (prod only) |
 | `APP_SECRET` is not the default placeholder | Error (prod only) |
-| OAuth key file existence | Warning (dev) / Error (prod) |
+| The configured access token signing mode's key: in `hmac` the secret file exists and holds 256 bits; in `rsa` both key files exist | Warning (dev) / Error (prod) |
+| `OAUTH_ACCESS_TOKEN_SIGNING` is neither `hmac` nor `rsa` | Error |
+| In `hmac` mode, RSA key files exist that the web server does not read | Warning; the check still passes |
 | VAPID key pair consistency | Warning |
 | External API key lengths | Warning |
-| Optional `MAILER_DSN`, `OAUTH_PRIVATE_KEY_PATH`, `OAUTH_PUBLIC_KEY_PATH` or `MESSENGER_TRANSPORT_DSN` unset | Warning |
+| Optional `MAILER_DSN` or `MESSENGER_TRANSPORT_DSN` unset, or, in `rsa` mode, `OAUTH_PRIVATE_KEY_PATH` or `OAUTH_PUBLIC_KEY_PATH` unset | Warning |
 | Self-registration is open while `MAILER_DSN` is a `null://` mailer, which discards the verification links new accounts need | Warning |
 
 ## Logs

@@ -10,6 +10,7 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\BorrowLimitingRedisClientFactory;
 use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\RedisOutageOAuthKernel;
@@ -85,19 +86,12 @@ final class DpopStoreOutageTest extends TestCase
         $this->databaseUrl = $url;
         if (!isset(self::$sharedDirectory)) {
             self::$sharedDirectory = sys_get_temp_dir() . '/baander-dpop-store-outage-' . (random_bytes(8) |> bin2hex(...));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            // Each kernel variant compiles into its own directory and reads the keys from it.
+            // Each kernel variant compiles into its own directory and reads the same key from it.
+            $key = AccessTokenTestKey::generate();
             foreach (['working', 'refused', 'refused-isolated'] as $variant) {
                 $directory = self::$sharedDirectory . '/' . $variant;
                 self::assertTrue(mkdir($directory, 0700, true));
-                self::assertSame(strlen($privateKey), file_put_contents($directory . '/private.pem', $privateKey));
-                self::assertSame(strlen($details['key']), file_put_contents($directory . '/public.pem', $details['key']));
-                self::assertTrue(chmod($directory . '/private.pem', 0600));
-                self::assertTrue(chmod($directory . '/public.pem', 0600));
+                $key->writeTo($directory);
             }
         }
 

@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
 use App\Auth\Infrastructure\Security\OAuth\DoctrineOAuthTokenInvalidator;
 use App\Auth\Interface\Console\RotateSecretsCommand;
 use App\Shared\Domain\Model\Email;
@@ -17,6 +18,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use Symfony\Component\Console\Command\Command;
@@ -25,7 +27,10 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Exercise offline key cutover through production signing, authentication, and refresh services. */
+/**
+ * Exercise offline key cutover through production signing, authentication, and refresh services,
+ * in each access token signing mode.
+ */
 final class OAuthKeyRotationAcceptanceTest extends TestCase
 {
     private const string ORIGIN = 'https://baander.app';
@@ -40,6 +45,14 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
     private OAuthKeyRotationKernel $kernel;
     private EntityManagerInterface $manager;
     private SignedDpopProof $proof;
+    private AccessTokenSigning $signing;
+
+    /** @return iterable<string, array{AccessTokenSigning}> */
+    public static function signingModes(): iterable
+    {
+        yield 'hmac, the default' => [AccessTokenSigning::Hmac];
+        yield 'rsa' => [AccessTokenSigning::Rsa];
+    }
 
     protected function setUp(): void
     {
@@ -75,8 +88,10 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
         parent::tearDown();
     }
 
-    public function testOfflineCutoverRejectsOldSessionsAndAllowsFreshLoginWithTheReplacementKey(): void
+    #[DataProvider('signingModes')]
+    public function testOfflineCutoverRejectsOldSessionsAndAllowsFreshLoginWithTheReplacementKey(AccessTokenSigning $signing): void
     {
+        $this->signing = $signing;
         $originalBundle = $this->directory . '/original';
         $replacementBundle = $this->directory . '/replacement';
         $this->bootKernel('before', $originalBundle);
@@ -91,13 +106,16 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
         ) |> $users->save(...);
         FirstPartyOAuthClient::entity($container, $this->manager);
 
-        $originalJwk = $this->jwk();
+        $originalKeys = $this->keys();
+        self::assertCount($signing === AccessTokenSigning::Rsa ? 1 : 0, $originalKeys, 'Only an RSA key is published.');
         $login = $this->login();
+        self::assertTrue($this->signedWith($login['accessToken'], $originalBundle));
         self::assertSame(200, $this->me($login['accessToken'])->getStatusCode());
         $refreshed = $this->tokens($this->refresh($login['refreshToken']));
         self::assertSame(200, $this->me($refreshed['accessToken'])->getStatusCode());
         $this->runRotation('prepare', $replacementBundle);
-        self::assertSame($originalJwk, $this->jwk(), 'Preparing a bundle keeps the active signing key.');
+        self::assertSame($originalKeys, $this->keys(), 'Preparing a bundle keeps the active signing key.');
+        self::assertTrue($this->signedWith($this->login()['accessToken'], $originalBundle), 'Preparing a bundle keeps signing with the active key.');
 
         // Stop the issuer and resource server before the dedicated maintenance invocation.
         $this->stopKernel();
@@ -108,13 +126,20 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
         $this->stopKernel();
 
         $this->bootKernel('after', $replacementBundle);
-        $replacementJwk = $this->jwk();
-        self::assertNotSame($originalJwk['kid'], $replacementJwk['kid']);
+        $replacementKeys = $this->keys();
         self::assertSame(401, $this->me($refreshed['accessToken'])->getStatusCode());
         self::assertSame(401, $this->refresh($refreshed['refreshToken'])->getStatusCode());
 
         $fresh = $this->login();
-        self::assertSame($replacementJwk['kid'], $this->jwtHeader($fresh['accessToken'])['kid']);
+        self::assertTrue($this->signedWith($fresh['accessToken'], $replacementBundle));
+        self::assertFalse($this->signedWith($fresh['accessToken'], $originalBundle));
+        if ($signing === AccessTokenSigning::Rsa) {
+            self::assertNotSame($originalKeys[0]['kid'], $replacementKeys[0]['kid']);
+            self::assertSame($replacementKeys[0]['kid'], $this->jwtHeader($fresh['accessToken'])['kid']);
+        } else {
+            self::assertSame([], $replacementKeys);
+            self::assertArrayNotHasKey('kid', $this->jwtHeader($fresh['accessToken']));
+        }
         self::assertSame(200, $this->me($fresh['accessToken'])->getStatusCode());
         $freshRefresh = $this->tokens($this->refresh($fresh['refreshToken']));
         self::assertSame(200, $this->me($freshRefresh['accessToken'])->getStatusCode());
@@ -127,6 +152,7 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
             $this->databaseUrl,
             $bundle,
             $this->directory,
+            $this->signing,
         );
         $this->kernel->boot();
         $container = $this->kernel->getContainer();
@@ -169,13 +195,27 @@ final class OAuthKeyRotationAcceptanceTest extends TestCase
         self::assertSame(Command::SUCCESS, $tester->execute($input, ['interactive' => false]), $tester->getDisplay());
     }
 
-    /** @return array<string, mixed> */
-    private function jwk(): array
+    /** @return list<array<string, mixed>> */
+    private function keys(): array
     {
         $response = $this->send('GET', '/.well-known/jwks.json');
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
 
-        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['keys'][0];
+        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR)['keys'];
+    }
+
+    /** Whether the token's signature or tag is the one the key staged in the bundle makes. */
+    private function signedWith(string $token, string $bundle): bool
+    {
+        [$header, $payload, $signature] = explode('.', $token);
+        $signature = (string) base64_decode(strtr($signature, '-_', '+/'), true);
+        if ($this->signing === AccessTokenSigning::Hmac) {
+            $secret = (string) preg_replace('/\r?\n\z/', '', (string) file_get_contents($bundle . '/access-token.secret'));
+
+            return hash_equals(hash_hmac('sha256', $header . '.' . $payload, $secret, true), $signature);
+        }
+
+        return openssl_verify($header . '.' . $payload, $signature, (string) file_get_contents($bundle . '/public.key'), OPENSSL_ALGO_SHA256) === 1;
     }
 
     /** @return array{accessToken: string, refreshToken: string} */

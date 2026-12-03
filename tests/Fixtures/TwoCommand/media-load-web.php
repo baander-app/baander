@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use Doctrine\ORM\EntityManagerInterface;
 
 const LOAD_WEB_CLIENTS = 8;
@@ -13,11 +14,11 @@ const LOAD_WEB_PATH = '/api/albums/?limit=20';
  * signed-in clients each request the album listing again as soon as their previous request
  * finishes. Every request's status and curl-measured latency is recorded.
  *
- * @var string $project
  * @var EntityManagerInterface $manager
  * @var Closure(): ClientEntity $firstParty
+ * @var AccessTokenTestKey $tokenKey
  */
-$owner = drillOwner($manager, $project, 'media-load-web', $firstParty());
+$owner = drillOwner($manager, $tokenKey, 'media-load-web', $firstParty());
 await(static fn (): bool => is_file(ROOT . '/load-go'), 'load barrier', 1200);
 $log = fopen(ROOT . '/web-latency.jsonl', 'wb') ?: throw new RuntimeException('Cannot record web latency.');
 $multi = curl_multi_init();

@@ -162,10 +162,12 @@ sealed them.
 
 ## Rotating OAuth 2.0 Keys
 
-OAuth keys sign JWT access tokens. The supported offline rotation also deletes
-access and refresh tokens, authorization codes, device codes and token metadata
-from PostgreSQL. All API clients must authenticate again. Replacing a key alone
-is not the same operation as revoking stored grants.
+The access token signing key, an HMAC secret by default or an RSA key pair when
+`OAUTH_ACCESS_TOKEN_SIGNING=rsa`, signs access tokens. Replacing it ends the access
+tokens in use and nothing else: clients refresh and users stay signed in. After a
+suspected compromise, the offline rotation also deletes access and refresh tokens,
+authorization codes, device codes and token metadata from PostgreSQL, and all API
+clients must authenticate again.
 
 ### Staged offline rotation
 
@@ -176,7 +178,7 @@ stop every issuer, resource server, and background worker before running
 
 The command deletes OAuth grants and metadata in one PostgreSQL transaction, then
 clears the token cache. Keep all instances stopped through retries and installation
-of the bundle's two `OAUTH_*` configuration values. Restart and verify fresh
+of the bundle's `OAUTH_*` configuration values. Restart and verify fresh
 authentication before resuming traffic. Never retry invalidation after resuming.
 
 The command leaves active key files in place and prints the replacement bundle's
@@ -185,13 +187,15 @@ private key was exposed, keep service offline until every instance starts with a
 trusted replacement. Follow the [runbook's recovery table](../commands/app-auth-rotate-secrets.md#failure-and-recovery)
 if configuration or startup fails.
 
-The deployment preset cannot run this cutover yet. It keeps the key pair at fixed
-paths in its `baander-secrets` volume, mounted read-only into web, and refuses
-`OAUTH_PRIVATE_KEY_PATH` and `OAUTH_PUBLIC_KEY_PATH` in its configuration, so the
-bundle's two values cannot be installed. It also has no action that runs
-PostgreSQL and Redis while web and the worker pair stay stopped, which
-`invalidate --offline` needs. `start` generates a key pair only when the secrets
-volume holds none, and keeps an existing pair.
+The deployment preset cannot run this cutover yet. It keeps the access token key
+at fixed paths in its `baander-secrets` volume, mounted read-only into web, and
+refuses `OAUTH_ACCESS_TOKEN_SECRET_PATH`, `OAUTH_PRIVATE_KEY_PATH` and
+`OAUTH_PUBLIC_KEY_PATH` in its configuration, so the bundle's paths cannot be
+installed. It also has no action that runs PostgreSQL and Redis while web and the
+worker pair stay stopped, which `invalidate --offline` needs. `start` creates the
+key of the configured mode only when the secrets volume lacks it, and keeps an
+existing one; [Access token signing](../../../deploy/preset/README.md#access-token-signing)
+in the preset reference lists what it creates.
 
 ## Rotating Redis Password
 

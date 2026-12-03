@@ -164,8 +164,9 @@ Scheduling stays at class/file level; the coordinator does not use ParaTest's
 method-level `--functional` mode.
 
 
-Each stack owns its cache, temporary files, sockets, database, Redis server and
-OAuth keys, and uses no writable host mounts or published ports. The runner exports
+Each stack owns its cache, temporary files, sockets, database and Redis server, and
+an RSA key pair when `BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa`; the default `hmac` mode
+reads the committed test secret. It uses no writable host mounts or published ports. The runner exports
 the database and Redis DSNs so nested PHP processes reach the same stack. Each
 database runs migrations twice. Setup runs as root inside the disposable container,
 and tests run as `www-data`, so permission checks still apply. Test worker PHP

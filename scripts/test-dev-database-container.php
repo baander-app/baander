@@ -396,8 +396,7 @@ try {
             }
             DisposableContainer::run($docker, $root . '/seed-resources.json', ['--network', 'none', '--user', '0:0', '--entrypoint', '/bin/sh',
                 '--mount', 'type=volume,src=' . $model['volumes']['secrets']['name'] . ',dst=/seed', $release['images']['app_image']['resolvedId'], '-ec',
-                'umask 077; mkdir -p /seed/oauth; openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /seed/oauth/private.key 2>/dev/null; '
-                . 'openssl pkey -in /seed/oauth/private.key -pubout -out /seed/oauth/public.key; chown -R www-data:www-data /seed'], $commandEnvironment, $tooling->budgets->seconds('cleanup'));
+                'umask 077; mkdir -p /seed/oauth; openssl rand -hex 32 > /seed/oauth/access-token.secret; chown -R www-data:www-data /seed'], $commandEnvironment, $tooling->budgets->seconds('cleanup'));
             drillCheck(drillLines(drillRedis($docker, $sourceRedis, 'CONFIG', 'GET', 'appendonly')) === ['appendonly', 'yes']);
             drillCheck(drillLines(drillRedis($docker, $sourceRedis, 'CONFIG', 'GET', 'dir')) === ['dir', '/data'], 'Redis persistence must use its mounted volume');
             drillCheck(drillRedis($docker, $sourceRedis, 'SET', 'checkpoint:durable', 'queue-payload') === 'OK');
@@ -476,7 +475,7 @@ try {
                     drillCheck(is_file($extracted . '/checkpoint-probe') && file_get_contents($extracted . '/checkpoint-probe') === $key);
                 }
                 if ($key === 'secrets') {
-                    drillCheck((fileperms($extracted . '/oauth/private.key') & 0777) === 0600);
+                    drillCheck((fileperms($extracted . '/oauth/access-token.secret') & 0777) === 0600);
                 }
             }
             $restoredRedis = $name . '-restored-redis';

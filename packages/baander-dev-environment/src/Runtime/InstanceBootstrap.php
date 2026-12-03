@@ -288,7 +288,9 @@ class InstanceBootstrap
         ) {
             throw new WorkflowError('Record the current worker manifests and owner before adopting writable resources.');
         }
-        $keyCheck = <<<'CODE'
+        // The access token key of the configured signing mode: in RSA mode a matching key pair; in
+        // the default HMAC mode a secret file, which the start creates when the volume has none.
+        $keyCheck = ($environment[EnvironmentVariable::OAUTH_ACCESS_TOKEN_SIGNING] ?? 'hmac') === 'rsa' ? [<<<'CODE'
 $base=$argv[3];
 $a=str_replace('%kernel.project_dir%',$base,$argv[1]);
 $b=str_replace('%kernel.project_dir%',$base,$argv[2]);
@@ -296,17 +298,16 @@ if (!is_file($a)||!is_file($b)||is_link($a)||is_link($b)) { exit(2); }
 $p=openssl_pkey_get_private(file_get_contents($a));
 $q=openssl_pkey_get_public(file_get_contents($b));
 if ($p===false||$q===false||!openssl_sign('adoption',$s,$p,OPENSSL_ALGO_SHA256)||openssl_verify('adoption',$s,$q,OPENSSL_ALGO_SHA256)!==1) { exit(3); }
-CODE;
-        $docker->run([
-            'exec',
-            $containers['app'],
-            'php',
-            '-r',
-            $keyCheck,
+CODE,
             $environment[EnvironmentVariable::OAUTH_PRIVATE_KEY_PATH] ?? $layout->path('config/secrets/oauth/private.key'),
             $environment[EnvironmentVariable::OAUTH_PUBLIC_KEY_PATH] ?? $layout->path('config/secrets/oauth/public.key'),
-            $layout->root,
-        ]);
+        ] : [<<<'CODE'
+$a=str_replace('%kernel.project_dir%',$argv[2],$argv[1]);
+if ((file_exists($a)||is_link($a))&&(!is_file($a)||is_link($a))) { exit(2); }
+CODE,
+            $environment[EnvironmentVariable::OAUTH_ACCESS_TOKEN_SECRET_PATH] ?? $layout->path('config/secrets/oauth/access-token.secret'),
+        ];
+        $docker->run(['exec', $containers['app'], 'php', '-r', ...$keyCheck, $layout->root]);
         return array_replace($instance, [
             'adoption' => $adoption,
             'adoption_inventory' => $inspections,

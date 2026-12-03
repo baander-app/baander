@@ -32,6 +32,6 @@ The key material is generated, and a key pair is checked, before any file is wri
 
 ## Tips
 
-- Run this once during initial setup. The web server reads the files at every start.
+- Run this once during initial setup; a preset installation's `start` and `app:dev:setup` run it when the configured mode's key is missing. The web server reads the files at every start.
 - Never commit the generated secret or private key to version control.
 - Re-running this command fails without changing existing files. Use `app:auth:rotate-secrets` for replacement.

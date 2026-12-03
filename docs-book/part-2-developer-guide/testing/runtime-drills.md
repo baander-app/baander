@@ -124,7 +124,7 @@ The outbox, producer and web runners also enforce their own 180-second timeout.
 ### WebSocket handshake security
 
 The security runtime runner starts production `app:serve` with disposable
-PostgreSQL, Redis and OAuth keys on an internal network:
+PostgreSQL, Redis and an access token secret on an internal network:
 
 ```bash
 BAANDER_TEST_IMAGE=baander-ci-prewarm:local bash scripts/test-security-runtime-container.sh

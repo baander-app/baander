@@ -25,6 +25,7 @@ use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\UserLibraryAccessEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\WebRuntime\HeldRendition;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
@@ -78,7 +79,7 @@ $storageRoot = (string) getenv('CONVERT_STORAGE_PATH');
 $streamClient = static fn (): StreamClient => new StreamClient(
     $manager,
     STREAM_USER,
-    (string) file_get_contents($projectDir . '/config/secrets/oauth/private.key'),
+    AccessTokenTestKey::of($kernel->getContainer()),
     SERVER . '/api/stream/track',
     SignInGrant::AuthorizationCode,
 );

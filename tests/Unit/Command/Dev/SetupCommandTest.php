@@ -144,22 +144,16 @@ PHP,
         }
     }
 
-    public function testMatchingKeysSurviveResumedSetup(): void
+    public function testInRsaModeMatchingKeysSurviveResumedSetup(): void
     {
         $directory = sys_get_temp_dir() . '/baander-resume-' . bin2hex(random_bytes(8));
         $filesystem = new Filesystem();
         $filesystem->mkdir([$directory . '/bin', $directory . '/config/secrets/oauth']);
-        $key = openssl_pkey_new(['private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        openssl_pkey_export($key, $private);
-        $details = openssl_pkey_get_details($key);
-        self::assertNotFalse($details);
-        file_put_contents($directory . '/config/secrets/oauth/private.key', $private);
-        file_put_contents($directory . '/config/secrets/oauth/public.key', $details['key']);
+        $private = self::writeKeyPair($directory);
         $log = $directory . '/commands.jsonl';
         file_put_contents($directory . '/bin/console', '<?php file_put_contents(' . var_export($log, true) . ', json_encode($argv) . PHP_EOL, FILE_APPEND);');
         try {
-            $tester = new CommandTester(new SetupCommand($this->kernel, $filesystem, $directory, 'dev', false));
+            $tester = new CommandTester(new SetupCommand($this->kernel, $filesystem, $directory, 'dev', false, accessTokenSigning: 'rsa'));
             self::assertSame(Command::SUCCESS, $tester->execute(['--origin' => 'https://dev.baander.app']));
             $calls = file_get_contents($log);
             self::assertIsString($calls);
@@ -169,6 +163,56 @@ PHP,
         } finally {
             $filesystem->remove($directory);
         }
+    }
+
+    public function testAnAccessTokenSecretSurvivesResumedSetup(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-resume-' . bin2hex(random_bytes(8));
+        $filesystem = new Filesystem();
+        $filesystem->mkdir([$directory . '/bin', $directory . '/config/secrets/oauth']);
+        $secret = bin2hex(random_bytes(32)) . "\n";
+        file_put_contents($directory . '/config/secrets/oauth/access-token.secret', $secret);
+        $log = $directory . '/stages.log';
+        file_put_contents($directory . '/bin/console', '<?php file_put_contents(' . var_export($log, true) . ', $argv[1] . PHP_EOL, FILE_APPEND);');
+        try {
+            $tester = new CommandTester(new SetupCommand($this->kernel, $filesystem, $directory, 'dev', false));
+            self::assertSame(Command::SUCCESS, $tester->execute([]));
+            self::assertSame(['doctrine:migrations:migrate', 'app:auth:setup-clients', 'app:dev:create-users'], file($log, FILE_IGNORE_NEW_LINES));
+            self::assertSame($secret, file_get_contents($directory . '/config/secrets/oauth/access-token.secret'));
+        } finally {
+            $filesystem->remove($directory);
+        }
+    }
+
+    public function testResumedSetupCreatesTheAccessTokenSecretBesideAnRsaKeyPair(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-resume-' . bin2hex(random_bytes(8));
+        $filesystem = new Filesystem();
+        $filesystem->mkdir([$directory . '/bin', $directory . '/config/secrets/oauth']);
+        self::writeKeyPair($directory);
+        $log = $directory . '/stages.log';
+        file_put_contents($directory . '/bin/console', '<?php file_put_contents(' . var_export($log, true) . ', $argv[1] . PHP_EOL, FILE_APPEND);');
+        try {
+            $tester = new CommandTester(new SetupCommand($this->kernel, $filesystem, $directory, 'dev', false));
+            self::assertSame(Command::SUCCESS, $tester->execute([]));
+            self::assertContains('app:oauth:generate-keys', file($log, FILE_IGNORE_NEW_LINES));
+        } finally {
+            $filesystem->remove($directory);
+        }
+    }
+
+    /** Writes a matching RSA key pair where the setup looks for it and returns the private key. */
+    private static function writeKeyPair(string $directory): string
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        self::assertNotFalse($key);
+        openssl_pkey_export($key, $private);
+        $details = openssl_pkey_get_details($key);
+        self::assertNotFalse($details);
+        file_put_contents($directory . '/config/secrets/oauth/private.key', $private);
+        file_put_contents($directory . '/config/secrets/oauth/public.key', $details['key']);
+
+        return $private;
     }
 
     /** @return iterable<string, array{string, bool}> */

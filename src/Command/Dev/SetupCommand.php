@@ -34,6 +34,10 @@ final class SetupCommand extends Command
         private readonly string $privateKeyPath = '',
         #[Autowire('%env(resolve:OAUTH_PUBLIC_KEY_PATH)%')]
         private readonly string $publicKeyPath = '',
+        #[Autowire(param: 'auth.access_token.signing')]
+        private readonly string $accessTokenSigning = 'hmac',
+        #[Autowire(param: 'auth.access_token.secret_path')]
+        private readonly string $accessTokenSecretPath = '',
     ) {
         parent::__construct();
     }
@@ -78,7 +82,7 @@ final class SetupCommand extends Command
 
         if (!$skipKeys) {
             try {
-                $skipKeys = $this->existingKeysMatch();
+                $skipKeys = $this->accessTokenSigning === 'rsa' ? $this->existingKeysMatch() : $this->existingSecret();
             } catch (\RuntimeException $error) {
                 $io->error($error->getMessage());
 
@@ -143,6 +147,21 @@ final class SetupCommand extends Command
         return true;
     }
 
+    /** Whether the access token secret file exists; the secret is created when it does not. */
+    private function existingSecret(): bool
+    {
+        $path = $this->accessTokenSecretPath !== '' ? $this->accessTokenSecretPath : $this->projectDir . '/config/secrets/oauth/access-token.secret';
+        if (!file_exists($path) && !is_link($path)) {
+            return false;
+        }
+        if (!is_file($path) || is_link($path)) {
+            throw new \RuntimeException('OAuth initialization requires the access token secret to be a regular file. Preserve it and reconcile it before resuming.');
+        }
+
+        return true;
+    }
+
+    /** Whether a matching RSA key pair exists; the pair is created when neither file does. */
     private function existingKeysMatch(): bool
     {
         $privatePath = $this->privateKeyPath !== '' ? $this->privateKeyPath : $this->projectDir . '/config/secrets/oauth/private.key';

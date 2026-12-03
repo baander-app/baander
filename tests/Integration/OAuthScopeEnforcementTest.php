@@ -26,8 +26,8 @@ use App\Playlist\Infrastructure\Doctrine\Entity\PlaylistEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Doctrine\ORM\EntityManagerInterface;
@@ -45,7 +45,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class OAuthScopeEnforcementTest extends TestCase
 {
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private ProductionOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -58,16 +58,7 @@ final class OAuthScopeEnforcementTest extends TestCase
     {
         self::$directory = sys_get_temp_dir() . '/baander-oauth-scopes-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir(self::$directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        self::$privateKey = $privateKey;
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        file_put_contents(self::$directory . '/private.pem', $privateKey);
-        file_put_contents(self::$directory . '/public.pem', $details['key']);
-        chmod(self::$directory . '/private.pem', 0600);
-        chmod(self::$directory . '/public.pem', 0600);
+        self::$tokenKey = AccessTokenTestKey::create(self::$directory);
     }
 
     public static function tearDownAfterClass(): void
@@ -405,7 +396,7 @@ final class OAuthScopeEnforcementTest extends TestCase
         $this->manager->persist($token);
         $this->manager->flush();
 
-        return OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+        return self::$tokenKey->token($token);
     }
 
     /**

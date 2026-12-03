@@ -37,7 +37,7 @@ Application console commands run inside `web`. The control and execution worker 
 
 | Command | Description |
 |---------|-------------|
-| [app:auth:rotate-secrets](app-auth-rotate-secrets.md) | Prepare an OAuth bundle and invalidate grants during offline cutover |
+| [app:auth:rotate-secrets](app-auth-rotate-secrets.md) | Stage a replacement access token signing key and invalidate grants during offline cutover |
 | [app:auth:setup-clients](app-auth-setup-clients.md) | Create the first-party OAuth client that password and passkey login issue tokens to |
 | [app:login-block:delete](app-login-block-delete.md) | Remove one login block, or every block with `--all` |
 | [app:login-block:list](app-login-block-list.md) | List the login honeypot's blocks, newest first |
@@ -47,7 +47,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:oauth:client:replace-keys](app-oauth-client-replace-keys.md) | Replace the public keys of an OAuth client that authenticates with `private_key_jwt` |
 | [app:oauth:client:revoke](app-oauth-client-revoke.md) | Revoke an OAuth client and every token issued to it |
 | [app:oauth:client:rotate-secret](app-oauth-client-rotate-secret.md) | Give an OAuth client that authenticates with a secret a new one |
-| [app:oauth:generate-keys](app-oauth-generate-keys.md) | Generate OAuth2 private and public keys for JWT signing |
+| [app:oauth:generate-keys](app-oauth-generate-keys.md) | Create the access token signing key of the configured mode: an HMAC secret or an RSA key pair |
 | [app:oauth:purge-codes](app-oauth-purge-codes.md) | Delete authorization codes, device codes and pushed authorization requests that expired more than an hour ago |
 | [app:user:change-email](app-user-change-email.md) | Change a user's email address; the new address counts as verified |
 | [app:user:create](app-user-create.md) | Create a new user account |

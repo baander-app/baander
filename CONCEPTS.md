@@ -60,6 +60,10 @@ How an operator reaches an installation's services: the `dc` shell function, `do
 
 The preset's allow-listing nginx service between the log agent and the Docker socket. It passes `GET` on the five read routes the agent needs and answers `403` to everything else; the agent mounts only the proxy's socket.
 
+### Secret floor
+
+The least a production secret must hold: 256 bits, written as 64 or more hexadecimal digits or as base64 or base64url of 32 or more bytes; a service password needs 32 characters. `Baander\Core\Secrets` holds the rule, and the boot check, the web server's start check of the [access token secret](#access-token-signing-mode), the preset and its secret generator all apply it. It bounds a value's alphabet and length, not its randomness.
+
 ## Local development
 
 ### Persistent development instance
@@ -146,6 +150,10 @@ An account whose current email address has not yet been confirmed through its ve
 ### Pending email change
 
 A new address a user asked for in a self-service email change that is not yet confirmed. The account keeps its current address, and that address's verification, until the user opens the link sent to the new address in a signed-in session of the account; then the new address replaces it, verified, and every other session of the account ends. Asking for the current address, an operator's email change and a password reset drop it.
+
+### Access token signing mode
+
+How the web server signs and verifies access tokens, set by `OAUTH_ACCESS_TOKEN_SIGNING`: `hmac`, the default, tags them with HMAC-SHA-256 under the access token secret, a file that meets the [secret floor](#secret-floor); `rsa` signs them with the RSA key pair, whose public key `/.well-known/jwks.json` publishes. The mode comes from configuration and never from the token. Only the web process holds the key. Changing the mode or its key ends the access tokens in use and nothing else: clients refresh, and sessions continue.
 
 ### Refresh token chain
 

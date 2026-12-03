@@ -6,6 +6,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\QoL\Domain\Service\LearningModel;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
 use Doctrine\DBAL\DriverManager;
@@ -24,6 +25,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * @var string $project
  * @var EntityManagerInterface $manager
  * @var Closure(): ClientEntity $firstParty
+ * @var AccessTokenTestKey $tokenKey
  */
 require_once $project . '/tests/Fixtures/Worker/MediaControlObservation.php';
 
@@ -48,7 +50,7 @@ ensure(mkdir(ROOT . '/cost-progress', 0700) || is_dir(ROOT . '/cost-progress'), 
 /** @var list<StreamClient> $owners */
 $owners = [];
 foreach (range(0, max($videoSlots, $audioSlots) - 1) as $index) {
-    $owners[] = drillOwner($manager, $project, 'media-load-' . $index, $firstParty());
+    $owners[] = drillOwner($manager, $tokenKey, 'media-load-' . $index, $firstParty());
 }
 $now = static fn (): float => hrtime(true) / 1e9;
 $clock = ['monotonic' => $now(), 'wall' => microtime(true)];

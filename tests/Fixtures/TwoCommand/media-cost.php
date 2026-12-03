@@ -7,6 +7,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
 use Doctrine\DBAL\Connection;
@@ -21,6 +22,7 @@ use Doctrine\ORM\EntityManagerInterface;
  * @var string $project
  * @var EntityManagerInterface $manager
  * @var Closure(): ClientEntity $firstParty
+ * @var AccessTokenTestKey $tokenKey
  * @var Connection $db
  */
 require_once $project . '/tests/Fixtures/Worker/MediaControlObservation.php';
@@ -43,8 +45,7 @@ foreach (range(0, 7) as $index) {
     $owner->markEmailAsVerified();
     $manager->persist($owner);
     $manager->flush();
-    $owners[] = new StreamClient($manager, $email,
-        (string) file_get_contents($project . '/config/secrets/oauth/private.key'), BASE . '/api/stream/track', SignInGrant::Password, audience: BASE,
+    $owners[] = new StreamClient($manager, $email, $tokenKey, BASE . '/api/stream/track', SignInGrant::Password, audience: BASE,
         client: $firstParty());
 }
 $phases = [];

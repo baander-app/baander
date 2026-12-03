@@ -22,9 +22,9 @@ use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzReleaseSummary;
 use App\Metadata\Application\Port\MusicBrainzLookupInterface;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\MusicBrainzMatchOAuthKernel;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeMusicBrainzLookup;
 use App\Tests\Unit\Catalog\Application\Service\MusicBrainzMatch\MusicBrainzReleaseFixtures;
@@ -49,7 +49,7 @@ final class MusicBrainzMatchFirewallTest extends TestCase
     private const string RELEASE_ID = '0e1ea5e0-0000-4000-8000-000000000001';
 
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private MusicBrainzMatchOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -66,16 +66,7 @@ final class MusicBrainzMatchFirewallTest extends TestCase
     {
         self::$directory = sys_get_temp_dir() . '/baander-match-firewall-' . (random_bytes(8) |> bin2hex(...));
         self::assertTrue(mkdir(self::$directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        self::$privateKey = $privateKey;
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-        self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-        self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-        self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+        self::$tokenKey = AccessTokenTestKey::create(self::$directory);
     }
 
     public static function tearDownAfterClass(): void
@@ -258,7 +249,7 @@ final class MusicBrainzMatchFirewallTest extends TestCase
         );
         $this->persist($token);
         $this->manager->flush();
-        $this->jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+        $this->jwt = self::$tokenKey->token($token);
     }
 
     /** @param array<string, mixed> $content */

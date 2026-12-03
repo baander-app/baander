@@ -215,9 +215,8 @@ final class RuntimeWorkflow
         $this->app([
             'sh',
             '-c',
-            'test -f config/secrets/oauth/private.key || (umask 077 && mkdir -p config/secrets/oauth && '
-                . 'openssl genrsa -out config/secrets/oauth/private.key 2048 2>/dev/null && '
-                . 'openssl rsa -in config/secrets/oauth/private.key -pubout -out config/secrets/oauth/public.key 2>/dev/null)',
+            'test -f config/secrets/oauth/access-token.secret || (umask 077 && mkdir -p config/secrets/oauth && '
+                . 'openssl rand -hex 32 > config/secrets/oauth/access-token.secret)',
         ]);
         $this->app(['php', 'bin/console', 'doctrine:migrations:migrate', '--no-interaction']);
         if (!$this->security) {

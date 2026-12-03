@@ -198,6 +198,52 @@ final class DevelopmentBootstrapTest extends DevDataTestCase
         self::assertSame('/original/library', $configured['state_mounts']['media']['source']);
     }
 
+    /**
+     * Key material an adopted application holds, by the signing mode its environment selects,
+     * and whether adoption accepts it. A missing secret is accepted: the start creates it.
+     *
+     * @return iterable<string,array{array<string,string>,list<string>,bool}>
+     */
+    public static function adoptedKeyMaterial(): iterable
+    {
+        yield 'default mode, key pair without a secret' => [[], ['private.key', 'public.key'], true];
+        yield 'default mode, secret' => [[], ['access-token.secret'], true];
+        yield 'default mode, secret is a directory' => [[], ['access-token.secret/'], false];
+        yield 'rsa, secret without a key pair' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], ['access-token.secret'], false];
+        yield 'rsa, matching key pair' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], ['private.key', 'public.key'], true];
+    }
+
+    /**
+     * @param array<string,string> $mode
+     * @param list<string> $files Names under config/secrets/oauth; a trailing slash makes a directory.
+     */
+    #[DataProvider('adoptedKeyMaterial')]
+    public function testAdoptionChecksTheKeyMaterialOfTheConfiguredSigningMode(array $mode, array $files, bool $accepted): void
+    {
+        $environment = $this->environment() + $mode;
+        $runner = $this->inventoryRunner($environment, applicationRoot: '/srv/baander');
+        new InstanceBootstrap($this->store, $runner)->configure($this->instance, $environment, $this->adoption());
+        $checks = array_values(array_filter($runner->calls, static fn(array $call): bool => in_array('-r', $call['arguments'], true)
+            && !str_contains(implode(' ', $call['arguments']), 'bootEnv')));
+        self::assertCount(1, $checks);
+        $application = $this->root . '/adopted-application';
+        mkdir($application . '/config/secrets/oauth', 0700, true);
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        self::assertNotFalse($key);
+        self::assertTrue(openssl_pkey_export($key, $private));
+        $details = openssl_pkey_get_details($key);
+        self::assertIsArray($details);
+        $contents = ['private.key' => $private, 'public.key' => $details['key'], 'access-token.secret' => bin2hex(random_bytes(32)) . "\n"];
+        foreach ($files as $file) {
+            str_ends_with($file, '/') ? mkdir($application . '/config/secrets/oauth/' . $file) : file_put_contents($application . '/config/secrets/oauth/' . $file, $contents[$file]);
+        }
+        $arguments = $checks[0]['arguments'];
+        $program = array_slice($arguments, array_search('-r', $arguments, true) + 1);
+        $program = array_map(static fn(string $argument): string => str_replace('/srv/baander', $application, $argument), $program);
+        $result = new DevelopmentCommandExecutor()->execute([PHP_BINARY, '-r', ...$program], check: false);
+        self::assertSame($accepted, $result->exitCode === 0, $result->stderr);
+    }
+
     public function testImageLayoutControlsAdoptionPathsAndIdentityProbes(): void
     {
         $digests = [];

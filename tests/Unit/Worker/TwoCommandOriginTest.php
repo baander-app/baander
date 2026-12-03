@@ -8,9 +8,11 @@ use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
+use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
 use App\Auth\Infrastructure\Security\OAuth\DpopAwareBearerTokenValidator;
-use App\Auth\Infrastructure\Security\OAuth\RsaAccessTokenSigningKey;
+use App\Auth\Infrastructure\Security\OAuth\HmacAccessTokenSigningKey;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\TwoCommand\LocalOrigin;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
 use App\Tests\Fixtures\WebRuntime\StreamClient;
@@ -43,31 +45,23 @@ final class TwoCommandOriginTest extends TestCase
         $repository->method('findOneBy')->willReturn($user);
         $manager = $this->createStub(EntityManagerInterface::class);
         $manager->method('getRepository')->willReturn($repository);
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $private));
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        $client = new StreamClient($manager, 'listener@baander.app', $private,
+        $directory = sys_get_temp_dir() . '/baander-origin-' . bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($directory, 0700));
+        try {
+            $tokenKey = AccessTokenTestKey::create($directory, AccessTokenSigning::Hmac);
+            $key = new HmacAccessTokenSigningKey($directory . '/access-token.secret');
+        } finally {
+            array_map(unlink(...), glob($directory . '/*') ?: []);
+            rmdir($directory);
+        }
+        $client = new StreamClient($manager, 'listener@baander.app', $tokenKey,
             LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode, audience: LocalOrigin::BASE);
         $tokens = $this->createStub(AccessTokenRepositoryInterface::class);
         $tokens->method('isAccessTokenRevoked')->willReturn(false);
-        $privatePath = tempnam(sys_get_temp_dir(), 'baander-origin-');
-        $publicPath = tempnam(sys_get_temp_dir(), 'baander-origin-');
-        self::assertNotFalse($privatePath);
-        self::assertNotFalse($publicPath);
-        file_put_contents($privatePath, $private);
-        file_put_contents($publicPath, $details['key']);
-        try {
-            $key = new RsaAccessTokenSigningKey($privatePath, $publicPath);
-        } finally {
-            unlink($privatePath);
-            unlink($publicPath);
-        }
         $validator = new DpopAwareBearerTokenValidator($key, $tokens, new NativeClock(), LocalOrigin::BASE);
         $request = new ServerRequest('GET', LocalOrigin::BASE . '/api/stream/track', ['Authorization' => 'Bearer ' . $client->accessToken()]);
         self::assertIsString($validator->validateAuthorization($request)->getAttribute('oauth_dpop_jkt'));
-        $foreign = new StreamClient($manager, 'listener@baander.app', $private, LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode);
+        $foreign = new StreamClient($manager, 'listener@baander.app', $tokenKey, LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode);
         $foreignRequest = $request->withHeader('Authorization', 'Bearer ' . $foreign->accessToken());
         try {
             $validator->validateAuthorization($foreignRequest);
@@ -90,14 +84,19 @@ final class TwoCommandOriginTest extends TestCase
                 $tokens[] = $entity;
             }
         });
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $private));
+        $directory = sys_get_temp_dir() . '/baander-origin-' . bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($directory, 0700));
+        try {
+            $tokenKey = AccessTokenTestKey::create($directory, AccessTokenSigning::Hmac);
+        } finally {
+            array_map(unlink(...), glob($directory . '/*') ?: []);
+            rmdir($directory);
+        }
         $configured = new ClientEntity(
             new PublicId(), 'Baander', '["https://baander.app/callback"]', firstParty: true,
         );
-        new StreamClient($manager, 'listener@baander.app', $private, LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode);
-        new StreamClient($manager, 'listener@baander.app', $private, LocalOrigin::BASE . '/api/stream/track', SignInGrant::Password, client: $configured);
+        new StreamClient($manager, 'listener@baander.app', $tokenKey, LocalOrigin::BASE . '/api/stream/track', SignInGrant::AuthorizationCode);
+        new StreamClient($manager, 'listener@baander.app', $tokenKey, LocalOrigin::BASE . '/api/stream/track', SignInGrant::Password, client: $configured);
         self::assertCount(2, $tokens);
         self::assertFalse($tokens[0]->getClient()->isFirstParty());
         self::assertNotSame($configured, $tokens[0]->getClient());

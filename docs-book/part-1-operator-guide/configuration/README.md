@@ -37,7 +37,8 @@ variables it derives: `APP_ENV`, always `prod`, and `APP_DEBUG`; `APP_URL`,
 `DEFAULT_URI` and `APP_DOMAIN` from `origin`; `DATABASE_URL` and
 `DATABASE_CONTROL_URL` from `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`;
 `REDIS_URL` and `MESSENGER_TRANSPORT_DSN` from `REDIS_PASSWORD`;
-`MEDIA_STORAGE_PATH`, `CONVERT_STORAGE_PATH`, `APP_HOME` and the OAuth key paths;
+`MEDIA_STORAGE_PATH`, `CONVERT_STORAGE_PATH`, `APP_HOME`, the OAuth key paths and
+the access token secret path;
 `BAANDER_DEPLOYMENT_PROFILE` from `capability` and `size`; and `TRUSTED_PROXIES`,
 which names the gateway. Declare a reverse proxy in front of the gateway in
 `listen.frontProxies` instead. The image's `.env`, copied from `.env.example` when
@@ -89,7 +90,7 @@ checks that both adapters resolve without credentials.
 - A real environment variable set in the container runtime, such as Docker Compose
   or Kubernetes, overrides the same variable in `.env`.
 - For each deployment, generate a unique `APP_SECRET` and `STREAM_URL_HMAC_SECRET` with `php -r 'echo bin2hex(random_bytes(32));'`, and an `AUTH_TOTP_ENCRYPTION_KEY` with `openssl rand -base64 32`. In `prod`, every process refuses to boot while one of the three is unset, a committed default, a `replace-with-` placeholder or below [the floor](../maintenance/security.md#secret-and-password-floor): 256 bits for the two secrets, and 32 bytes after base64 decoding for the TOTP key.
-- OAuth keys should be at least 2048-bit RSA. Generate with `openssl genrsa -out private.key 2048` and `openssl rsa -in private.key -pubout > public.key`.
+- Access tokens are tagged with HMAC-SHA-256 under a 256-bit secret file unless `OAUTH_ACCESS_TOKEN_SIGNING` is `rsa`, which signs them with an RSA key pair of 2048 bits or more. Create the key of the configured mode with [`app:oauth:generate-keys`](../commands/app-oauth-generate-keys.md); [Access token signing](authentication-and-limits.md#access-token-signing) compares the two modes.
 - Rate limiting requires Redis. While its state is unavailable, protected work stops
   with `503`; logout and revocation keep the narrow exceptions described in
   [Sessions, logout and a Redis outage](../../part-2-developer-guide/development/session-and-access-behavior.md#sessions-logout-and-a-redis-outage).

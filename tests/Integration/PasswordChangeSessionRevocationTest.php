@@ -24,6 +24,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\PasswordChangeOAuthKernel;
 use App\Tests\Fixtures\Auth\RecordingLiveConnections;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
@@ -87,15 +88,7 @@ final class PasswordChangeSessionRevocationTest extends TestCase
         if (!isset(self::$sharedDirectory)) {
             self::$sharedDirectory = sys_get_temp_dir() . '/baander-password-sessions-' . (random_bytes(8) |> bin2hex(...));
             self::assertTrue(mkdir(self::$sharedDirectory, 0700));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            self::assertSame(strlen($privateKey), file_put_contents(self::$sharedDirectory . '/private.pem', $privateKey));
-            self::assertSame(strlen($details['key']), file_put_contents(self::$sharedDirectory . '/public.pem', $details['key']));
-            self::assertTrue(chmod(self::$sharedDirectory . '/private.pem', 0600));
-            self::assertTrue(chmod(self::$sharedDirectory . '/public.pem', 0600));
+            AccessTokenTestKey::create(self::$sharedDirectory);
         }
         $this->kernel = new PasswordChangeOAuthKernel(self::$sharedDirectory, $url);
         $this->kernel->boot();

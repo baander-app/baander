@@ -113,7 +113,8 @@ and anonymous-detail rows, and the delivery suite proves the signing endpoint's 
 `400` answers through the kernel.
 
 The other real-firewall suites under `tests/Integration/` are
-`OAuthFirewallAcceptanceTest.php` (the production firewall with real RS256 tokens,
+`OAuthFirewallAcceptanceTest.php` (the production firewall with real HMAC-tagged tokens,
+and with RS256 tokens in `OAuthFirewallAcceptanceInRsaModeTest.php`,
 ES256 proofs and Redis replay storage: a bound proof reconstructs the user, a
 replay is refused, an invalid presentation is refused), `TrackStreamFirewallTest.php`
 (audio track streams: authorization before filesystem resolution, exact range bytes,

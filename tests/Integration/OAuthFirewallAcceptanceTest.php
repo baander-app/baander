@@ -10,11 +10,12 @@ use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
+use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Auth\LeadingZeroDpopKey;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
@@ -38,13 +39,19 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Production firewall/authenticators/listeners and actual PostgreSQL/Redis; no TestAuthenticator. */
-final class OAuthFirewallAcceptanceTest extends TestCase
+/**
+ * Production firewall/authenticators/listeners and actual PostgreSQL/Redis; no TestAuthenticator.
+ * Access tokens are tagged with HMAC, the default; {@see OAuthFirewallAcceptanceInRsaModeTest}
+ * runs every case with an RSA key pair.
+ */
+class OAuthFirewallAcceptanceTest extends TestCase
 {
-    private static string $sharedDirectory;
-    private static string $sharedPrivateKey;
+    /** @var array<string, string> the kernel directory of each signing mode, shared by its cases */
+    private static array $sharedDirectories = [];
+    /** @var array<string, AccessTokenTestKey> */
+    private static array $sharedKeys = [];
     private string $directory;
-    private string $privateKey;
+    private AccessTokenTestKey $key;
     private ProductionOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private User $user;
@@ -54,10 +61,15 @@ final class OAuthFirewallAcceptanceTest extends TestCase
 
     public static function tearDownAfterClass(): void
     {
-        if (isset(self::$sharedDirectory)) {
-            new Filesystem()->remove(self::$sharedDirectory);
-        }
+        new Filesystem()->remove(self::$sharedDirectories);
+        self::$sharedDirectories = [];
+        self::$sharedKeys = [];
         parent::tearDownAfterClass();
+    }
+
+    protected function signing(): AccessTokenSigning
+    {
+        return AccessTokenSigning::Hmac;
     }
 
     protected function setUp(): void
@@ -66,23 +78,16 @@ final class OAuthFirewallAcceptanceTest extends TestCase
         if ($url === false || $url === '') {
             self::markTestSkipped('Disposable PostgreSQL and Redis services are required.');
         }
-        if (!isset(self::$sharedDirectory)) {
-            self::$sharedDirectory = sys_get_temp_dir() . '/baander-oauth-firewall-' . (random_bytes(8) |> bin2hex(...));
-            self::assertTrue(mkdir(self::$sharedDirectory, 0700));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            self::$sharedPrivateKey = $privateKey;
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            self::assertSame(strlen($privateKey), file_put_contents(self::$sharedDirectory . '/private.pem', $privateKey));
-            self::assertSame(strlen($details['key']), file_put_contents(self::$sharedDirectory . '/public.pem', $details['key']));
-            self::assertTrue(chmod(self::$sharedDirectory . '/private.pem', 0600));
-            self::assertTrue(chmod(self::$sharedDirectory . '/public.pem', 0600));
+        $signing = $this->signing();
+        if (!isset(self::$sharedDirectories[$signing->value])) {
+            $directory = sys_get_temp_dir() . '/baander-oauth-firewall-' . (random_bytes(8) |> bin2hex(...));
+            self::assertTrue(mkdir($directory, 0700));
+            self::$sharedDirectories[$signing->value] = $directory;
+            self::$sharedKeys[$signing->value] = AccessTokenTestKey::create($directory, $signing);
         }
-        $this->directory = self::$sharedDirectory;
-        $this->privateKey = self::$sharedPrivateKey;
-        $this->kernel = new SecuritySurfaceOAuthKernel($this->directory, $url);
+        $this->directory = self::$sharedDirectories[$signing->value];
+        $this->key = self::$sharedKeys[$signing->value];
+        $this->kernel = new SecuritySurfaceOAuthKernel($this->directory, $url, $signing);
         $this->kernel->boot();
         $container = $this->kernel->getContainer();
         self::assertSame('prod', $container->getParameter('kernel.environment'));
@@ -360,7 +365,7 @@ final class OAuthFirewallAcceptanceTest extends TestCase
         $this->manager->persist($token);
         $this->manager->flush();
         try {
-            $jwt = OAuthAccessTokenJwt::sign($this->privateKey, $token);
+            $jwt = $this->key->token($token);
             $uri = 'https://baander.app/api/admin/users';
             $response = $this->request($jwt, $this->proof->create('GET', $uri, $jwt), $uri);
 
@@ -397,7 +402,7 @@ final class OAuthFirewallAcceptanceTest extends TestCase
         $this->manager->flush();
         try {
             $uri = 'https://baander.app/api/auth/me';
-            $jwt = OAuthAccessTokenJwt::sign($this->privateKey, $token);
+            $jwt = $this->key->token($token);
             $exploit = $this->request($jwt, $this->proof->create('GET', $uri, $jwt));
             $signIn = $this->accessJwt();
             $owner = $this->request($signIn, $this->proof->create('GET', $uri, $signIn));
@@ -619,23 +624,13 @@ final class OAuthFirewallAcceptanceTest extends TestCase
 
     private function accessJwt(string $audience = 'https://baander.app', ?string $subject = null): string
     {
-        $claims = [
-            'iss' => 'https://baander.app',
-            'jti' => $this->token->getTokenId(),
+        return $this->key->token($this->token, $audience, [
             'sub' => $subject ?? $this->user->getPublicId()->toString(),
-            'aud' => $audience,
             'client_id' => $this->client->getIdentifier(),
             'scopes' => ['profile'],
-            'iat' => time(),
-            'nbf' => time() - 1,
             'exp' => time() + 3600,
             'cnf' => ['jkt' => $this->proof->thumbprint()],
-        ];
-        $body = SignedDpopProof::encode(json_encode(['alg' => 'RS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR)) . '.'
-            . SignedDpopProof::encode(json_encode($claims, JSON_THROW_ON_ERROR));
-        self::assertTrue(openssl_sign($body, $signature, $this->privateKey, OPENSSL_ALGO_SHA256));
-
-        return $body . '.' . SignedDpopProof::encode($signature);
+        ]);
     }
 
     private function request(string $jwt, ?string $proof, string $uri = 'https://baander.app/api/auth/me', string $method = 'GET', ?string $origin = null): Response

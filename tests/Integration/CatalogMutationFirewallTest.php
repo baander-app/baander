@@ -38,9 +38,9 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Repository\SystemSettingRepository;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\CatalogMutationOAuthKernel;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
@@ -61,7 +61,7 @@ use Symfony\Component\Messenger\Transport\TransportInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * The catalog and library mutation matrix through the production firewall: real RS256 access
+ * The catalog and library mutation matrix through the production firewall: real access
  * tokens, ES256 proofs, the Redis replay store and the ORM adapters over a disposable PostgreSQL,
  * with the Messenger transports in memory and the storage port as the only fixtures.
  *
@@ -127,7 +127,7 @@ final class CatalogMutationFirewallTest extends TestCase
     private const string DISCOGS_SETTING = 'metadata.provider.discogs.enabled';
 
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private CatalogMutationOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -171,16 +171,7 @@ final class CatalogMutationFirewallTest extends TestCase
     {
         self::$directory = sys_get_temp_dir() . '/baander-catalog-mutation-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir(self::$directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        self::$privateKey = $privateKey;
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-        self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-        self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-        self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+        self::$tokenKey = AccessTokenTestKey::create(self::$directory);
     }
 
     public static function tearDownAfterClass(): void
@@ -1208,7 +1199,7 @@ final class CatalogMutationFirewallTest extends TestCase
         );
         $this->persist($token);
         $this->manager->flush();
-        $jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+        $jwt = self::$tokenKey->token($token);
         $this->tokens[] = $jwt;
 
         return $jwt;

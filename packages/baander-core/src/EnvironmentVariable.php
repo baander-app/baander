@@ -33,6 +33,8 @@ final class EnvironmentVariable
     public const string TVDB_API_KEY = 'TVDB_API_KEY';
 
     public const string AUTH_TOTP_ENCRYPTION_KEY = 'AUTH_TOTP_ENCRYPTION_KEY';
+    public const string OAUTH_ACCESS_TOKEN_SIGNING = 'OAUTH_ACCESS_TOKEN_SIGNING';
+    public const string OAUTH_ACCESS_TOKEN_SECRET_PATH = 'OAUTH_ACCESS_TOKEN_SECRET_PATH';
     public const string OAUTH_PRIVATE_KEY_PATH = 'OAUTH_PRIVATE_KEY_PATH';
     public const string OAUTH_PUBLIC_KEY_PATH = 'OAUTH_PUBLIC_KEY_PATH';
     public const string STREAM_URL_HMAC_SECRET = 'STREAM_URL_HMAC_SECRET';

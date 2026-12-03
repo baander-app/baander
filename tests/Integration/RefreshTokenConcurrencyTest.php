@@ -14,6 +14,7 @@ use App\Shared\Infrastructure\Redis\RedisClientFactory;
 use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\ServicePool\ServicePoolContainer;
 use App\Shared\Infrastructure\Swoole\SwoolePoolStatsProvider;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\GrantPathOAuthKernel;
 use App\Tests\Fixtures\Auth\IssuanceFaults;
 use App\Tests\Fixtures\Auth\RecordingLiveConnections;
@@ -81,15 +82,7 @@ final class RefreshTokenConcurrencyTest extends TestCase
         if (!isset(self::$sharedDirectory)) {
             self::$sharedDirectory = sys_get_temp_dir() . '/baander-refresh-concurrency-' . bin2hex(random_bytes(8));
             self::assertTrue(mkdir(self::$sharedDirectory, 0700));
-            $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-            self::assertNotFalse($key);
-            self::assertTrue(openssl_pkey_export($key, $privateKey));
-            $details = openssl_pkey_get_details($key);
-            self::assertIsArray($details);
-            self::assertSame(strlen($privateKey), file_put_contents(self::$sharedDirectory . '/private.pem', $privateKey));
-            self::assertSame(strlen($details['key']), file_put_contents(self::$sharedDirectory . '/public.pem', $details['key']));
-            self::assertTrue(chmod(self::$sharedDirectory . '/private.pem', 0600));
-            self::assertTrue(chmod(self::$sharedDirectory . '/public.pem', 0600));
+            AccessTokenTestKey::create(self::$sharedDirectory);
         }
         $this->faultDirectory = self::$sharedDirectory . '/faults-' . bin2hex(random_bytes(6));
         self::assertTrue(mkdir($this->faultDirectory, 0700));

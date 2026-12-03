@@ -24,9 +24,9 @@ use App\Lyrics\Infrastructure\Doctrine\Entity\LyricsEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\LyricsOAuthKernel;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -40,7 +40,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class LyricsFirewallTest extends TestCase
 {
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private LyricsOAuthKernel $kernel;
     private EntityManagerInterface $manager;
     private UserRepositoryInterface $users;
@@ -58,16 +58,7 @@ final class LyricsFirewallTest extends TestCase
     {
         self::$directory = sys_get_temp_dir() . '/baander-lyrics-firewall-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir(self::$directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        self::$privateKey = $privateKey;
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-        self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-        self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-        self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+        self::$tokenKey = AccessTokenTestKey::create(self::$directory);
     }
 
     public static function tearDownAfterClass(): void
@@ -379,7 +370,7 @@ final class LyricsFirewallTest extends TestCase
         $this->manager->persist($token);
         $this->entities[] = $token;
         $this->manager->flush();
-        $this->jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token);
+        $this->jwt = self::$tokenKey->token($token);
     }
 
     /** @param array<string, mixed> $content */

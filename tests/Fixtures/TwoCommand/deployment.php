@@ -23,6 +23,7 @@ use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use App\Tests\Fixtures\TwoCommand\LocalOrigin;
@@ -596,14 +597,14 @@ function indexMovieVideo(EntityManagerInterface $manager, MovieEntity $movie, Vi
     ));
 }
 /** One more administrator signed in to the web app, whose video sessions get jobs of their own. */
-function drillOwner(EntityManagerInterface $manager, string $project, string $name, ClientEntity $firstParty): StreamClient
+function drillOwner(EntityManagerInterface $manager, AccessTokenTestKey $tokenKey, string $name, ClientEntity $firstParty): StreamClient
 {
     $email = $name . '@baander.app';
     $owner = new UserEntity(new PublicId(), str_replace('-', ' ', $name) |> ucfirst(...), $email, 'unused-password', roles: ['ROLE_ADMIN']);
     $owner->markEmailAsVerified();
     $manager->persist($owner);
     $manager->flush();
-    return new StreamClient($manager, $email, (string) file_get_contents($project . '/config/secrets/oauth/private.key'), BASE . '/api/stream/track', SignInGrant::Password, audience: BASE, client: $firstParty);
+    return new StreamClient($manager, $email, $tokenKey, BASE . '/api/stream/track', SignInGrant::Password, audience: BASE, client: $firstParty);
 }
 /**
  * Occupies every audio slot with renditions of one track, each in a distinct format and bitrate,
@@ -670,8 +671,8 @@ $db = $manager->getConnection();
 // The drill's administrators sign in as the web app does: a delegated token authenticates its
 // user with ROLE_USER alone, which needs library membership for playback and reaches no admin route.
 $firstParty = static fn (): ClientEntity => FirstPartyOAuthClient::entity($kernel->getContainer(), $manager);
-$client = static fn (): StreamClient => new StreamClient($manager, EMAIL,
-    (string) file_get_contents($project . '/config/secrets/oauth/private.key'), BASE . '/api/stream/track', SignInGrant::Password, audience: BASE,
+$tokenKey = AccessTokenTestKey::of($kernel->getContainer());
+$client = static fn (): StreamClient => new StreamClient($manager, EMAIL, $tokenKey, BASE . '/api/stream/track', SignInGrant::Password, audience: BASE,
     client: $firstParty());
 $result = [];
 if ($mode === 'prepare') {
@@ -872,7 +873,7 @@ if ($mode === 'prepare') {
     $state = state(); $auth = $client(); $sessions = []; $slots = profileSlots();
     // Three qualities give one owner three jobs; every further slot gets an owner of its own.
     foreach (range(0, $slots['video'] - 1) as $index) {
-        [$owner, $quality] = $index < 3 ? [$auth, ['360p', '480p', '720p'][$index]] : [drillOwner($manager, $project, 'capacity-' . $index, $firstParty()), '360p'];
+        [$owner, $quality] = $index < 3 ? [$auth, ['360p', '480p', '720p'][$index]] : [drillOwner($manager, $tokenKey, 'capacity-' . $index, $firstParty()), '360p'];
         $response = twoCommandExchange($owner, '/api/transcode/sessions/', 'POST', ['requestId' => $state['requestId'], 'videoId' => $state['video'], 'qualityTier' => $quality])->complete(20);
         ensure($response->status() === 201, 'Capacity video admission failed: ' . $response->body);
         $sessions[] = jsonBody($response);

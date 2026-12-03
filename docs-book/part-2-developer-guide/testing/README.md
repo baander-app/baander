@@ -53,6 +53,15 @@ make preview-up
 E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless
 ```
 
+The suites run with access tokens in the default `hmac` mode, under the committed test
+secret `tests/Fixtures/Auth/access-token.secret`. Set
+`BAANDER_TEST_ACCESS_TOKEN_SIGNING=rsa` to run them with tokens signed by an RSA key
+pair: `compose.test.yaml` passes the value to the application container as
+`OAUTH_ACCESS_TOKEN_SIGNING`, and the runner then creates the pair with
+`app:oauth:generate-keys`. The integration tests that boot the production kernel
+follow the same setting, through the key that `AccessTokenTestKey` writes for them.
+The firewall and key rotation acceptance tests run in both modes in every run.
+
 These environment and fixture rules apply to every suite:
 
 - **Test domains:** Always use `baander.app` or its subdomains in fixtures and email addresses (`user@baander.app`). Keep HTTP and DNS mocked or routed to disposable local services.

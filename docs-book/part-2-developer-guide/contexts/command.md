@@ -14,8 +14,8 @@ Each console command in `src/Command/` is a self-contained Symfony `Command` cla
 |---------|--------------|---------|
 | `ExportOpenApiSpecCommand` | `app:export-openapi-spec` | Exports or checks (`--check`) the native OpenAPI specification (`json` or `yaml`) |
 | `GenerateDocsCommand` | `app:generate-docs` | Scans `src/` and `docs-book/` to generate the HTML documentation site |
-| `SetupCommand` (`src/Command/Dev/SetupCommand.php`) | `app:dev:setup` | Bootstraps the development environment by running migrations, `app:oauth:generate-keys`, `app:auth:setup-clients`, and `app:dev:create-users` in isolated subprocesses |
-| `GenerateKeysCommand` (`src/Command/OAuth/GenerateKeysCommand.php`) | `app:oauth:generate-keys` | Generates the initial 2048-bit RSA key pair for OAuth 2.0 JWT signing (`app:auth:rotate-secrets` replaces existing keys) |
+| `SetupCommand` (`src/Command/Dev/SetupCommand.php`) | `app:dev:setup` | Bootstraps the development environment by running migrations, `app:oauth:generate-keys` when the configured mode's key is missing, `app:auth:setup-clients`, and `app:dev:create-users` in isolated subprocesses |
+| `GenerateKeysCommand` (`src/Command/OAuth/GenerateKeysCommand.php`) | `app:oauth:generate-keys` | Creates the access token signing key of the configured mode when it is missing: a 256-bit HMAC secret in `hmac`, a 2048-bit RSA key pair in `rsa` (`app:auth:rotate-secrets` replaces an existing one) |
 
 ## Ports
 

@@ -23,6 +23,7 @@ use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
@@ -65,7 +66,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * The video delivery authorization matrix through the production firewall: real RS256 access
+ * The video delivery authorization matrix through the production firewall: real access
  * tokens, ES256 proofs, the Redis replay store, the HMAC signature and the SQL library check,
  * with only the media and encoding boundary as a fixture.
  *
@@ -100,7 +101,7 @@ final class SignedDeliveryFirewallTest extends TestCase
     ];
 
     private static string $directory;
-    private static string $privateKey;
+    private static AccessTokenTestKey $tokenKey;
     private SignedDeliveryKernel $kernel;
     private EntityManagerInterface $manager;
     private TranscodeStreamingPortInterface&MockObject $streaming;
@@ -140,16 +141,7 @@ final class SignedDeliveryFirewallTest extends TestCase
     {
         self::$directory = sys_get_temp_dir() . '/baander-signed-firewall-' . bin2hex(random_bytes(8));
         self::assertTrue(mkdir(self::$directory, 0700));
-        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
-        self::assertNotFalse($key);
-        self::assertTrue(openssl_pkey_export($key, $privateKey));
-        self::$privateKey = $privateKey;
-        $details = openssl_pkey_get_details($key);
-        self::assertIsArray($details);
-        self::assertSame(strlen($privateKey), file_put_contents(self::$directory . '/private.pem', $privateKey));
-        self::assertSame(strlen($details['key']), file_put_contents(self::$directory . '/public.pem', $details['key']));
-        self::assertTrue(chmod(self::$directory . '/private.pem', 0600));
-        self::assertTrue(chmod(self::$directory . '/public.pem', 0600));
+        self::$tokenKey = AccessTokenTestKey::create(self::$directory);
         self::assertSame(13, file_put_contents(self::$directory . '/segment.mp4', 'fixture-media'));
     }
 
@@ -854,7 +846,7 @@ final class SignedDeliveryFirewallTest extends TestCase
         if ($fingerprint !== null) {
             $this->entities[] = OAuthAccessTokenJwt::bindFingerprint($this->manager, $token, $fingerprint);
         }
-        $jwt = OAuthAccessTokenJwt::sign(self::$privateKey, $token, claims: $claims);
+        $jwt = self::$tokenKey->token($token, claims: $claims);
         $this->tokens[] = $jwt;
 
         return $jwt;

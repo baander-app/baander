@@ -6,6 +6,7 @@ namespace App\Tests\Fixtures\Auth;
 
 use App\Auth\Application\Port\JwtGeneratorInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
 use App\Kernel;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Infrastructure\Redis\RedisClientFactory;
@@ -26,11 +27,18 @@ use Symfony\Component\DependencyInjection\Reference;
  * pool-growth proof. No web server runs, so the live-connections port is the recording
  * fake (RecordingLiveConnections), whose file in the kernel directory is shared with the
  * child processes that boot the same kernel.
+ *
+ * Access tokens are signed with the key {@see AccessTokenTestKey::create()} writes into the
+ * directory, in the mode the constructor names or else the one OAUTH_ACCESS_TOKEN_SIGNING
+ * selects, HMAC by default. A directory serves one mode: the compiled container stays in it.
  */
 class ProductionOAuthKernel extends Kernel
 {
-    public function __construct(private readonly string $directory, private readonly string $databaseUrl)
-    {
+    public function __construct(
+        private readonly string $directory,
+        private readonly string $databaseUrl,
+        private readonly ?AccessTokenSigning $signing = null,
+    ) {
         parent::__construct('prod', false);
     }
 
@@ -63,8 +71,8 @@ class ProductionOAuthKernel extends Kernel
         $container->register(FaultInjectingJwtGenerator::class)
             ->setDecoratedService(JwtGeneratorInterface::class)
             ->setArguments([new Reference(FaultInjectingJwtGenerator::class . '.inner')]);
-        $container->addCompilerPass(new class($this->directory, $this->databaseUrl) implements CompilerPassInterface {
-            public function __construct(private readonly string $directory, private readonly string $databaseUrl)
+        $container->addCompilerPass(new class($this->directory, $this->databaseUrl, $this->signing) implements CompilerPassInterface {
+            public function __construct(private readonly string $directory, private readonly string $databaseUrl, private readonly ?AccessTokenSigning $signing)
             {
             }
 
@@ -73,10 +81,12 @@ class ProductionOAuthKernel extends Kernel
                 foreach (['stdout', 'security', 'messenger'] as $handler) {
                     $container->setDefinition('monolog.handler.' . $handler, new Definition(NullHandler::class));
                 }
+                $container->setParameter('auth.access_token.secret_path', $this->directory . '/access-token.secret');
                 $container->setParameter('auth.private_key_path', $this->directory . '/private.pem');
                 $container->setParameter('auth.public_key_path', $this->directory . '/public.pem');
-                // The acceptance tests hold an RSA key pair and sign their tokens with it.
-                $container->setParameter('auth.access_token.signing', 'rsa');
+                if ($this->signing !== null) {
+                    $container->setParameter('auth.access_token.signing', $this->signing->value);
+                }
                 $container->setParameter('auth.oauth.issuer', 'https://baander.app');
                 $container->setParameter('env(DATABASE_URL)', $this->databaseUrl);
                 // No collector is reachable from the test containers; a long request would

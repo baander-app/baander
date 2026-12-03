@@ -116,10 +116,14 @@ final readonly class Configuration
                 'Deployment derives TRUSTED_PROXIES from the gateway; declare reverse proxies in front of the gateway in listen.frontProxies.',
             );
         }
-        foreach ([EnvironmentVariable::BAANDER_DEPLOYMENT_PROFILE, EnvironmentVariable::APP_ENV, EnvironmentVariable::APP_DEBUG, EnvironmentVariable::DATABASE_URL, EnvironmentVariable::DATABASE_CONTROL_URL, EnvironmentVariable::REDIS_URL, EnvironmentVariable::MESSENGER_TRANSPORT_DSN, EnvironmentVariable::APP_URL, EnvironmentVariable::DEFAULT_URI, EnvironmentVariable::APP_DOMAIN, EnvironmentVariable::MEDIA_STORAGE_PATH, EnvironmentVariable::CONVERT_STORAGE_PATH, EnvironmentVariable::APP_HOME, EnvironmentVariable::OAUTH_PRIVATE_KEY_PATH, EnvironmentVariable::OAUTH_PUBLIC_KEY_PATH] as $key) {
+        foreach ([EnvironmentVariable::BAANDER_DEPLOYMENT_PROFILE, EnvironmentVariable::APP_ENV, EnvironmentVariable::APP_DEBUG, EnvironmentVariable::DATABASE_URL, EnvironmentVariable::DATABASE_CONTROL_URL, EnvironmentVariable::REDIS_URL, EnvironmentVariable::MESSENGER_TRANSPORT_DSN, EnvironmentVariable::APP_URL, EnvironmentVariable::DEFAULT_URI, EnvironmentVariable::APP_DOMAIN, EnvironmentVariable::MEDIA_STORAGE_PATH, EnvironmentVariable::CONVERT_STORAGE_PATH, EnvironmentVariable::APP_HOME, EnvironmentVariable::OAUTH_PRIVATE_KEY_PATH, EnvironmentVariable::OAUTH_PUBLIC_KEY_PATH, EnvironmentVariable::OAUTH_ACCESS_TOKEN_SECRET_PATH] as $key) {
             if (array_key_exists($key, $environment)) {
                 throw new \InvalidArgumentException('Deployment derives environment variable ' . $key . '.');
             }
+        }
+        // The web server refuses any other value, and a start stops the running deployment first.
+        if (!in_array($environment[EnvironmentVariable::OAUTH_ACCESS_TOKEN_SIGNING] ?? 'hmac', ['hmac', 'rsa'], true)) {
+            throw new \InvalidArgumentException('OAUTH_ACCESS_TOKEN_SIGNING must be hmac, the default, or rsa.');
         }
         $resources = $data['resources'] ?? [];
         if (!is_array($resources)) {

@@ -80,7 +80,7 @@ on the installation host in its checkout. These steps interrupt new work.
    recreate Redis or describe the set as preserving pending work. Never copy a live
    PostgreSQL data directory as a substitute for a database-aware backup.
 4. **Retain the matching configuration.** Copy the private configuration, the
-   preset state directory, the OAuth key pair in the `baander-secrets` volume and
+   preset state directory, the access token key in the `baander-secrets` volume and
    the deployment inventory into protected recovery storage. The state directory
    holds the retired worker pair's record; keep it so restoration does not
    introduce ambiguous old ownership. Keep this set outside the volumes it is

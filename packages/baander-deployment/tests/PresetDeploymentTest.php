@@ -624,6 +624,8 @@ final class PresetDeploymentTest extends TestCase
             [['size' => array_diff_key($size, ['webWorkers' => true])], 'Deployment size requires webWorkers.'],
             [['volumes' => ['media' => '/home/operator/music']], 'Persistent storage requires named Docker volumes.'],
             [['environment' => $data['environment'] + ['BAANDER_DEPLOYMENT_PROFILE' => '{}']], 'Deployment derives environment variable BAANDER_DEPLOYMENT_PROFILE.'],
+            [['environment' => $data['environment'] + ['OAUTH_ACCESS_TOKEN_SECRET_PATH' => '/run/baander/access-token.secret']], 'Deployment derives environment variable OAUTH_ACCESS_TOKEN_SECRET_PATH.'],
+            [['environment' => $data['environment'] + ['OAUTH_ACCESS_TOKEN_SIGNING' => 'RS256']], 'OAUTH_ACCESS_TOKEN_SIGNING must be hmac, the default, or rsa.'],
             [
                 ['environment' => $data['environment'] + ['TRUSTED_PROXIES' => '192.0.2.10']],
                 'Deployment derives TRUSTED_PROXIES from the gateway; declare reverse proxies in front of the gateway in listen.frontProxies.',
@@ -839,6 +841,23 @@ final class PresetDeploymentTest extends TestCase
         foreach ([$web, $worker] as $environment) {
             self::assertSame(['true', 'http://collector.baander.app:4318'], [$environment['OTEL_ENABLED'], $environment['OTEL_EXPORTER_OTLP_ENDPOINT']]);
         }
+    }
+
+    public function testTheTokenSigningModeAndItsKeyReachWebAndNoWorker(): void
+    {
+        $layout = ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']);
+        $data = self::configuration();
+        $data['environment']['OAUTH_ACCESS_TOKEN_SIGNING'] = 'rsa';
+        $configuration = Configuration::fromArray($data);
+        $web = Renderer::render($configuration, $this->images(), $layout, $this->profile(), 'max_connections = 21', 'owner')['services']['web'];
+        self::assertSame('rsa', $web['environment']['OAUTH_ACCESS_TOKEN_SIGNING']);
+        self::assertContains(['type' => 'volume', 'source' => 'secrets', 'target' => '/srv/baander/config/secrets', 'read_only' => true], $web['volumes']);
+        $workerVariables = array_keys(Renderer::workerEnvironment($configuration, $this->profile()));
+        self::assertSame([], array_filter($workerVariables, static fn(string $name): bool => str_starts_with($name, 'OAUTH_')));
+        $workerMounts = Renderer::mediaMounts($configuration, $layout);
+        self::assertNotContains($configuration->volumes['secrets'], array_column($workerMounts, 'volume'));
+        $workerTargets = array_column($workerMounts, 'target');
+        self::assertSame([], array_filter($workerTargets, static fn(string $target): bool => str_starts_with($target, '/srv/baander/config')));
     }
 
     public function testWorkerEnvironmentIsAdmittedByTheWorkerRuntime(): void
@@ -1460,6 +1479,99 @@ final class PresetDeploymentTest extends TestCase
             self::assertSame([23, 23], [$migration->exitCode, $secrets->exitCode]);
             self::assertSame(['argv' => [$console, 'doctrine:migrations:migrate', '--no-interaction'], 'argc' => 3, 'script' => $console], json_decode($migration->stdout, true, flags: JSON_THROW_ON_ERROR));
             self::assertSame(['argv' => [$console, 'app:oauth:generate-keys', '--no-interaction'], 'argc' => 3, 'script' => $console], json_decode($secrets->stdout, true, flags: JSON_THROW_ON_ERROR));
+        } finally {
+            $actual->close();
+            Collector::remove($directory);
+        }
+    }
+
+    /**
+     * What start's secret initialisation does to the secrets volume, by the token signing mode
+     * its environment selects and the files the volume holds: the console command it runs,
+     * nothing, or a refusal.
+     *
+     * @return iterable<string,array{array<string,string>,list<string>,int,?string}>
+     */
+    public static function secretInitialisations(): iterable
+    {
+        yield 'default mode, empty volume' => [[], [], 23, 'app:oauth:generate-keys'];
+        yield 'default mode, secret present' => [[], ['access-token.secret'], 0, null];
+        yield 'default mode, key pair present without a secret' => [[], ['private.key', 'public.key'], 23, 'app:oauth:generate-keys'];
+        yield 'default mode, one key file without a secret' => [[], ['private.key'], 23, 'app:oauth:generate-keys'];
+        yield 'hmac, key pair and secret present' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'hmac'], ['private.key', 'public.key', 'access-token.secret'], 0, null];
+        yield 'default mode, secret is a directory' => [[], ['access-token.secret/'], 1, 'The access token secret is not a regular file'];
+        yield 'rsa, empty volume' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], [], 23, 'app:oauth:generate-keys'];
+        yield 'rsa, secret present without a key pair' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], ['access-token.secret'], 23, 'app:oauth:generate-keys'];
+        yield 'rsa, key pair present' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], ['private.key', 'public.key'], 0, null];
+        yield 'rsa, one key file' => [['OAUTH_ACCESS_TOKEN_SIGNING' => 'rsa'], ['public.key'], 1, 'Incomplete OAuth key pair'];
+    }
+
+    /**
+     * @param array<string,string> $environment
+     * @param list<string> $files Names under config/secrets/oauth; a trailing slash makes a directory.
+     * @param ?string $outcome The console command run, or the start of the refusal.
+     */
+    #[DataProvider('secretInitialisations')]
+    public function testSecretInitialisationCreatesWhatTheConfiguredModeNeedsAndTheVolumeLacks(array $environment, array $files, int $code, ?string $outcome): void
+    {
+        $root = sys_get_temp_dir() . '/baander.app-secrets-' . (random_bytes(8) |> bin2hex(...));
+        mkdir($root . '/config/secrets/oauth', 0700, true);
+        mkdir($root . '/bin');
+        file_put_contents($root . '/bin/console', '<?php echo json_encode(array_slice($_SERVER["argv"], 1), JSON_THROW_ON_ERROR); exit(23);');
+        foreach ($files as $file) {
+            str_ends_with($file, '/') ? mkdir($root . '/config/secrets/oauth/' . $file) : file_put_contents($root . '/config/secrets/oauth/' . $file, "fixture\n");
+        }
+        $executor = new EngineExecutor(ExecutionContext::bounded(30, getenv()));
+        try {
+            $result = $executor->run(new ProcessSpec(
+                [PHP_BINARY, '-r', $this->secretsBootstrapProgram(), $root],
+                environment: array_diff_key(getenv(), ['OAUTH_ACCESS_TOKEN_SIGNING' => true]) + $environment,
+            ), new CompletionPolicy(null));
+            self::assertSame($code, $result->exitCode, $result->stderr);
+            match ($code) {
+                23 => self::assertSame([$outcome, '--no-interaction'], json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR)),
+                0 => self::assertSame('', $result->stdout),
+                default => self::assertStringStartsWith((string) $outcome, $result->stderr),
+            };
+        } finally {
+            $executor->close();
+            Collector::remove($root);
+        }
+    }
+
+    /** The program start runs in the application image to initialise the secrets volume. */
+    private function secretsBootstrapProgram(): string
+    {
+        static $program = null;
+        if (is_string($program)) {
+            return $program;
+        }
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $store = new StateStore($directory);
+        copy(dirname(__DIR__, 3) . '/tests/Support/Tooling/Fixtures/development-lifecycle-docker.php', $directory . '/docker');
+        chmod($directory . '/docker', 0700);
+        AtomicFile::writeJson($directory . '/daemon.json', ['daemonId' => 'owned-daemon']);
+        $actual = new EngineExecutor(ExecutionContext::bounded(30, getenv()));
+        $executor = $this->createStub(CommandExecutor::class);
+        $created = null;
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command, CompletionPolicy $policy) use ($actual, &$created): ProcessResult {
+            if (in_array('create', $command->argv, true)) {
+                $created = $command;
+            }
+            return $actual->run($command, $policy);
+        });
+        $target = new Target($directory . '/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
+        try {
+            new \ReflectionMethod(Preset::class, 'initializeSecrets')->invoke(
+                new Preset($store, new Client($executor, $target, getenv()), $executor, getenv()),
+                Configuration::fromArray(self::configuration()),
+                ['owner' => 'fixture-owner', 'images' => ['application' => ['id' => 'sha256:' . str_repeat('a', 64)]]],
+                ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']),
+                $this->profile(),
+            );
+            self::assertInstanceOf(ProcessSpec::class, $created);
+
+            return $program = $created->argv[array_search('-r', $created->argv, true) + 1];
         } finally {
             $actual->close();
             Collector::remove($directory);

@@ -7,6 +7,7 @@ use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Kernel;
 use App\Shared\Domain\Model\PublicId;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\WebRuntime\HttpExchange;
@@ -119,7 +120,7 @@ $user = new UserEntity(new PublicId(), 'WebSocket runtime', $email, 'test-only-u
 $user->markEmailAsVerified();
 $manager->persist($user);
 $manager->flush();
-$client = new StreamClient($manager, $email, (string) file_get_contents('config/secrets/oauth/private.key'), WS_SERVER . '/api/stream/track',
+$client = new StreamClient($manager, $email, AccessTokenTestKey::of($kernel->getContainer()), WS_SERVER . '/api/stream/track',
     SignInGrant::Password, client: FirstPartyOAuthClient::entity($kernel->getContainer(), $manager));
 wsRemember($client->accessToken());
 $ticket = static function () use ($client): string {

@@ -56,7 +56,7 @@ configuration's `volumes` object when identifying your data.
 | `baander-storage` | `/var/www/html/storage` | Application media assets and derivatives |
 | `baander-conversions` | `/storage/conversions`, selected by `CONVERT_STORAGE_PATH` | Converted media and quality-learning state |
 | `baander-transcode-state` | `/var/www/html/var/transcode_state` | Shared media file state |
-| `baander-secrets` | `/var/www/html/config/secrets`, read-only in `web` | OAuth key pair |
+| `baander-secrets` | `/var/www/html/config/secrets`, read-only in `web` | The access token secret, or the RSA key pair when `OAUTH_ACCESS_TOKEN_SIGNING` is `rsa` |
 
 Web, scanners, catalog ingestion and encoders need consistent absolute paths.
 Seeing a source file inside `web` does not prove that a worker can read it.

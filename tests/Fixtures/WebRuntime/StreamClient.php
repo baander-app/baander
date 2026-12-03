@@ -10,14 +10,14 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
+use App\Tests\Fixtures\Auth\AccessTokenTestKey;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
 
 /**
- * Calls the track stream endpoint as a user, with a DPoP-bound access token signed by
- * the server's OAuth key and a fresh proof for every request.
+ * Calls the track stream endpoint as a user, with a DPoP-bound access token made with the
+ * server's access token key in its signing mode and a fresh proof for every request.
  *
  * The token belongs to a delegated client of its own unless the caller supplies one, and
  * records the grant the caller names: a password or passkey sign-in on the first-party
@@ -31,7 +31,7 @@ final readonly class StreamClient
     public function __construct(
         EntityManagerInterface $manager,
         string $email,
-        string $privateKey,
+        AccessTokenTestKey $key,
         private string $endpoint,
         SignInGrant $grant,
         string $audience = 'https://baander.app',
@@ -56,10 +56,10 @@ final readonly class StreamClient
         $manager->persist($client);
         $manager->persist($token);
         $manager->flush();
-        $this->jwt = OAuthAccessTokenJwt::sign($privateKey, $token, $audience);
+        $this->jwt = $key->token($token, $audience);
     }
 
-    /** The signed access token, also used by negative authentication probes. */
+    /** The access token, also used by negative authentication probes. */
     public function accessToken(): string
     {
         return $this->jwt;

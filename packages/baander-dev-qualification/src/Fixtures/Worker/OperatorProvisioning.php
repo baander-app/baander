@@ -701,10 +701,7 @@ RUN if [ "$MEDIA_CONTROL_OBSERVATION" = 1 ]; then \
         && chmod 755 /usr/bin/ffmpeg; \
     fi
 RUN rm -rf %APP_HOME%/var/cache && mkdir -p %APP_HOME%/var/cache %APP_HOME%/var/log && chown -R www-data:www-data %APP_HOME%/var
-RUN rm -rf %APP_HOME%/config/secrets && mkdir -p %APP_HOME%/config/secrets/oauth \
-    && openssl genrsa -out %APP_HOME%/config/secrets/oauth/private.key 2048 2>/dev/null \
-    && openssl rsa -in %APP_HOME%/config/secrets/oauth/private.key -pubout -out %APP_HOME%/config/secrets/oauth/public.key 2>/dev/null \
-    && chown -R www-data:www-data %APP_HOME%/config/secrets
+RUN rm -rf %APP_HOME%/config/secrets
 ENV APP_ENV=prod APP_DEBUG=0 XDEBUG_MODE=off
 WORKDIR %APP_HOME%
 USER www-data
@@ -743,11 +740,10 @@ PHP_PROBE;
 
     private const string MEDIA_PREPARATION = <<<'SH'
 mkdir -p %APP_HOME%/storage/media %APP_HOME%/storage/conversions /scratch-secrets/oauth
-openssl genrsa -out /scratch-secrets/oauth/private.key 2048 2>/dev/null
-openssl rsa -in /scratch-secrets/oauth/private.key -pubout -out /scratch-secrets/oauth/public.key 2>/dev/null
+openssl rand -hex 32 > /scratch-secrets/oauth/access-token.secret
 chown -R www-data:www-data /media/source %APP_HOME%/storage %APP_HOME%/var/transcode_state /scratch-secrets /run/baander-worker
 chmod 700 /scratch-secrets /scratch-secrets/oauth
-chmod 600 /scratch-secrets/oauth/private.key /scratch-secrets/oauth/public.key
+chmod 600 /scratch-secrets/oauth/access-token.secret
 SH;
 
     private const string APP_PREPARATION = <<<'SH'
