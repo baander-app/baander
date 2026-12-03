@@ -163,8 +163,93 @@ static void dvd_title_linearity_follows_its_program_chains_and_cell_commands(voi
     assert(!dvd_title_is_linear(&ifo, &source, &parts));
 }
 
+static void ep_map_times_drop_the_low_bits(void)
+{
+    /* 600 s at 90 kHz is 54,000,000 ticks; the map keeps PTS[32:19] in the coarse entry and PTS[19:9] in the fine one. */
+    uint64_t pts = UINT64_C(54000000);
+    CLPI_EP_COARSE coarse = {.pts_ep = (int)(pts >> 19)};
+    CLPI_EP_FINE fine = {.pts_ep = (int)((pts >> 9) & 0x7ff)};
+    assert(ep_time(&coarse, &fine) == pts - pts % EP_MAP_PRECISION);
+    assert(pts - ep_time(&coarse, &fine) < EP_MAP_PRECISION);
+}
+
+static void bluray_playlists_on_one_clock_continue_the_title_timeline(void)
+{
+    BLURAY_CLIP_INFO clips[2] = {
+        {.start_time = 0, .in_time = 600U * CLOCK_RATE, .out_time = 661U * CLOCK_RATE},
+        {.start_time = 61U * CLOCK_RATE, .in_time = 661U * CLOCK_RATE, .out_time = 720U * CLOCK_RATE},
+    };
+    BLURAY_TITLE_INFO info = {.clip_count = 2, .clips = clips};
+    assert(bluray_one_clock(&info));
+    /* A clip muxed on its own restarts its clock. */
+    clips[1].in_time = 600U * CLOCK_RATE;
+    clips[1].out_time = 659U * CLOCK_RATE;
+    assert(!bluray_one_clock(&info));
+    clips[1] = (BLURAY_CLIP_INFO){.start_time = 61U * CLOCK_RATE, .in_time = 661U * CLOCK_RATE, .out_time = PTS_MODULO};
+    assert(!bluray_one_clock(&info));
+    info.clip_count = 0;
+    assert(!bluray_one_clock(&info));
+}
+
+/* An EP map with a keyframe every `step` ticks from `first`, listed by `fine_count` fine entries. */
+static CLPI_CPI ep_map(CLPI_EP_MAP_ENTRY *map, CLPI_EP_COARSE *coarse, CLPI_EP_FINE *fine, int fine_count, uint64_t first,
+                       uint64_t step)
+{
+    for (int i = 0; i < fine_count; i++) {
+        uint64_t pts = first + (uint64_t)i * step;
+        coarse[i] = (CLPI_EP_COARSE){.ref_ep_fine_id = i, .pts_ep = (int)(pts >> 19)};
+        fine[i] = (CLPI_EP_FINE){.pts_ep = (int)((pts >> 9) & 0x7ff)};
+    }
+    *map = (CLPI_EP_MAP_ENTRY){.num_ep_coarse = fine_count, .num_ep_fine = fine_count, .coarse = coarse, .fine = fine};
+    return (CLPI_CPI){.num_stream_pid = 1, .entry = map};
+}
+
+static void bluray_keyframe_gap_spans_the_ep_maps_of_all_clips(void)
+{
+    /* A unit the EP map stores exactly, about 0.57 s. */
+    const uint64_t unit = EP_MAP_PRECISION * 100U;
+    CLPI_EP_MAP_ENTRY map;
+    CLPI_EP_COARSE coarse[4];
+    CLPI_EP_FINE fine[4];
+    /* Keyframes at 1000, 1002, 1004 and 1006 units; the play item runs from 1000 to 1007. */
+    CLPI_CPI cpi = ep_map(&map, coarse, fine, 4, 1000U * unit, 2U * unit);
+    BLURAY_CLIP_INFO clip = {.start_time = 0, .in_time = 1000U * unit, .out_time = 1007U * unit};
+    uint64_t previous = 0, widest = 0;
+    int listed = 0;
+    assert(bluray_clip_keyframes(&cpi, &clip, &previous, &listed, &widest));
+    assert(listed && previous == 6U * unit && widest == 2U * unit + EP_MAP_PRECISION);
+
+    /* A second clip continues the title at 7 units with keyframes 1007.5 and 1011.5 on the same clock. */
+    cpi = ep_map(&map, coarse, fine, 2, 1007U * unit + unit / 2, 4U * unit);
+    clip = (BLURAY_CLIP_INFO){.start_time = 7U * unit, .in_time = 1007U * unit, .out_time = 1015U * unit};
+    assert(bluray_clip_keyframes(&cpi, &clip, &previous, &listed, &widest));
+    assert(previous == 11U * unit + unit / 2 && widest == 4U * unit + EP_MAP_PRECISION);
+
+    /* A keyframe less than the map's precision before the in time starts the title. */
+    cpi = ep_map(&map, coarse, fine, 4, 1000U * unit, 2U * unit);
+    clip = (BLURAY_CLIP_INFO){.start_time = 0, .in_time = 1000U * unit + EP_MAP_PRECISION - 1, .out_time = 1007U * unit};
+    listed = 0;
+    widest = 0;
+    assert(bluray_clip_keyframes(&cpi, &clip, &previous, &listed, &widest));
+    assert(previous == 6U * unit - (EP_MAP_PRECISION - 1) && widest == 2U * unit + EP_MAP_PRECISION);
+
+    /* A play item that starts between keyframes does not start the title on one. */
+    clip.in_time = 1001U * unit;
+    listed = 0;
+    assert(!bluray_clip_keyframes(&cpi, &clip, &previous, &listed, &widest));
+
+    /* A fine entry index past the table is refused rather than read. */
+    clip.in_time = 1000U * unit;
+    coarse[1].ref_ep_fine_id = 9;
+    listed = 0;
+    assert(!bluray_clip_keyframes(&cpi, &clip, &previous, &listed, &widest));
+}
+
 int main(void)
 {
+    ep_map_times_drop_the_low_bits();
+    bluray_playlists_on_one_clock_continue_the_title_timeline();
+    bluray_keyframe_gap_spans_the_ep_maps_of_all_clips();
     dvd_cell_commands_continue_only_to_the_next_cell();
     dvd_title_linearity_follows_its_program_chains_and_cell_commands();
     dvd_chapters_include_every_program_cell();

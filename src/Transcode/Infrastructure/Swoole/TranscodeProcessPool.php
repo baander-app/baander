@@ -75,14 +75,36 @@ final class TranscodeProcessPool
     public function probeCopyKeyframes(TranscodeJob $job, VideoSourceInput $source, int $streamIndex, int $generation): string
     {
         $key = sprintf('copy_keyframes:%s:%d', $job->getId()->toString(), $generation);
-        // The noise bitstream filter drops every non-key packet before framecrc, so nothing is
-        // decoded and only keyframes reach the output, about 58 bytes each: the listing fits the
-        // native output bound up to some 18,000 keyframes; past that the copy session fails with
-        // the bound as its reason.
-        $this->submit($key, DiscInputConfinement::command([$this->ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts',
-            ...FFmpegArguments::videoSourceClause($source),
-            '-map', '0:' . $streamIndex, '-c', 'copy', '-bsf:v', 'noise=drop=not(key)', '-f', 'framecrc', '-'], $source), 3600);
+        // Only keyframes reach the output, about 58 bytes each: the listing fits the native output
+        // bound up to some 18,000 keyframes; past that the copy session fails with the bound as its reason.
+        $this->submit($key, $this->keyframeListing($source, $streamIndex), 3600);
         return $key;
+    }
+
+    /** The keyframe a Blu-ray title starts on when it is read from an entry point's byte offset. */
+    public function probeCopyEntryKeyframe(TranscodeJob $job, VideoSourceInput $source, int $streamIndex, int $generation, int $offset): string
+    {
+        $key = sprintf('copy_entry_keyframe:%s:%d', $job->getId()->toString(), $generation);
+        $this->submit($key, $this->keyframeListing($source, $streamIndex, $offset), 30);
+
+        return $key;
+    }
+
+    /**
+     * A framecrc listing of a video stream's keyframes on the source's clock, from the source's start or
+     * only the first one read from a byte offset. The noise bitstream filter drops every non-key packet
+     * before framecrc, so nothing is decoded.
+     *
+     * @return list<string>
+     */
+    private function keyframeListing(VideoSourceInput $source, int $streamIndex, ?int $offset = null): array
+    {
+        return DiscInputConfinement::command([$this->ffmpegPath, '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts',
+            ...($offset === null ? [] : ['-skip_initial_bytes', (string) $offset]),
+            ...FFmpegArguments::videoSourceClause($source),
+            '-map', '0:' . $streamIndex, '-c', 'copy', '-bsf:v', 'noise=drop=not(key)',
+            ...($offset === null ? [] : ['-frames:v', '1']),
+            '-f', 'framecrc', '-'], $source);
     }
 
     public function extractSubtitles(TranscodeJob $job, VideoSourceInput $source, int $streamIndex, string $outputPath, int $generation, float $startTime = 0.0, ?float $sourceTimestampOrigin = null): string

@@ -538,13 +538,20 @@ open menu starts fewer automatic quality tiers so the menu fits beside it.
 
 ### Disc entry point
 
-A place in a DVD title where playback can start exactly: each cell start and
-roughly every 30 seconds inside a cell, a VOBU whose first block the metadata
-reader can address. It records the time to pass to FFmpeg's DVD seek, chosen so
-the seek lands on that VOBU, and the presentation time at which the VOBU's first
-keyframe plays. A DVD seek enters at the latest entry point before the target
-and trims the remainder; a title without entry points enters at its chapter
-start.
+A place in a disc title where playback can start exactly, with the presentation
+time at which the keyframe read there plays. In a DVD title it is each cell start
+and roughly every 30 seconds inside a cell, a VOBU whose first block the metadata
+reader can address, and it records the time to pass to FFmpeg's DVD seek, chosen
+so the seek lands on that VOBU. In a Blu-ray playlist it is a keyframe about every
+5 seconds, and it records the byte offset into the playlist's stream at which the
+keyframe starts; FFmpeg reads from there with one byte seek instead of its slow
+time search. A Blu-ray playlist with entry points also states its keyframe gap,
+the longest stretch between keyframes in its EP map, from which a stream copy
+takes its HLS target duration without reading the playlist. A DVD seek enters at the latest entry point before the target and
+trims the remainder; a DVD title without entry points enters at its chapter start.
+A Blu-ray encode or copy enters at the latest entry point at least a second before
+the target; a Blu-ray title without entry points seeks by time. A title scanned
+before the reader listed entry points has none until the next scan.
 
 ### Provider order
 

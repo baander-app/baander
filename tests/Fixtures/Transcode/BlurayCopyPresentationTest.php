@@ -46,26 +46,29 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 /**
  * Copies the feature of the synthetic HDMV disc (tests/Fixtures/DiscMenus/bluray) through the worker's
- * real copy path: the confined `bluray:` probe, keyframe listing and copy, with the title's AC-3
- * converted to AAC. The feature, playlist 1, is a 12.012 s H.264 test pattern whose marker box is red
- * before 4 s, green from 4 s and blue from 8 s, with a keyframe every 1.001 s on a clock from 600 s.
- * No suite holds it: it runs by hand in the worker image, whose FFmpeg opens `bluray:` inputs under
- * the disc runtime's confinement launcher, with BAANDER_BLURAY_FIXTURES naming a generated fixture
- * set, as the fixtures' README shows.
+ * real copy path: the confined `bluray:` probe, keyframe listing or entry point keyframe, and copy, with
+ * the title's AC-3 converted to AAC. The feature, playlist 1, is a 12.012 s H.264 test pattern whose
+ * marker box is red before 4 s, green from 4 s and blue from 8 s, with a keyframe every 1.001 s on a
+ * clock from 600 s. No suite holds it: it runs by hand in the worker image, whose FFmpeg opens
+ * `bluray:` inputs under the disc runtime's confinement launcher, with BAANDER_BLURAY_FIXTURES naming
+ * a generated fixture set, as the fixtures' README shows. The entry points come from the disc
+ * reader at BAANDER_DISC_PROBE, the worker image's by default.
  */
 final class BlurayCopyPresentationTest extends TestCase
 {
     private const string MARKER_CROP = 'crop=1:1:160:110,format=rgb24';
 
-    /** @return iterable<string, array{string}> */
+    /** @return iterable<string, array{string, bool}> */
     public static function backups(): iterable
     {
-        yield 'folder' => ['hdmv'];
-        yield 'image' => ['hdmv.iso'];
+        yield 'folder' => ['hdmv', false];
+        yield 'image' => ['hdmv.iso', false];
+        yield 'folder entered at entry points' => ['hdmv', true];
+        yield 'image entered at entry points' => ['hdmv.iso', true];
     }
 
     #[DataProvider('backups')]
-    public function testACopyOfTheFeaturePlaysFromItsStartAndAfterASeek(string $backup): void
+    public function testACopyOfTheFeaturePlaysFromItsStartAndAfterASeek(string $backup, bool $entryPoints): void
     {
         $fixtures = getenv('BAANDER_BLURAY_FIXTURES');
         if (!is_string($fixtures) || $fixtures === '' || !is_executable(NativeMediaCommand::CONFINEMENT_LAUNCHER)) {
@@ -73,6 +76,7 @@ final class BlurayCopyPresentationTest extends TestCase
         }
         $path = rtrim($fixtures, '/') . '/' . $backup;
         self::assertFileExists($path);
+        [$points, $keyframeGap] = $entryPoints ? self::entryPoints(rtrim($fixtures, '/'), $backup) : [[], null];
         $root = sys_get_temp_dir() . '/baander-bluray-copy-' . (random_bytes(8) |> bin2hex(...));
         mkdir($root, 0700);
         $native = null;
@@ -101,6 +105,8 @@ final class BlurayCopyPresentationTest extends TestCase
                 framerate: 23.976,
                 duration: 12.012,
                 discTitle: $title,
+                entryPoints: $points,
+                keyframeGap: $keyframeGap,
             );
             $videos = $this->createStub(VideoPortInterface::class);
             $videos->method('findByUuid')->willReturn($video);
@@ -178,12 +184,14 @@ final class BlurayCopyPresentationTest extends TestCase
             self::assertSame('complete', array_last($outcomes), json_encode([$outcomes, $errors]));
             $directory = $job->getOutputDirectory();
             $metadata = json_decode(file_get_contents($directory . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
-            // The seek starts one GOP before the cursor's keyframe at 8.008 s.
-            self::assertEqualsWithDelta(7.007, $metadata['startTime'], 0.001);
+            // Without entry points the seek starts one GOP before the cursor's keyframe at 8.008 s; with
+            // them, at the reader's entry point a second or more before the cursor, the keyframe at 4.004 s.
+            $keyframe = $entryPoints ? 4 : 7;
+            self::assertEqualsWithDelta($keyframe * 1.001, $metadata['startTime'], 0.000001);
             $manifest = $directory . '/manifest.mpd';
-            self::assertSame(array_slice($original, 7 * 24), $this->frameHashes($manifest), 'The seek copies the source from the keyframe at 7.007 s');
+            self::assertSame(array_slice($original, $keyframe * 24), $this->frameHashes($manifest), 'The seek copies the source from the boundary keyframe');
             self::assertSame([[0, 255, 0], [0, 0, 255]], array_map(fn(float $time): array => $this->marker($manifest, $time), [0.0, 8.5 - $metadata['startTime']]));
-            self::assertGreaterThan(4.9, $this->audioSeconds($manifest));
+            self::assertGreaterThan(12.0 - $metadata['startTime'] - 0.1, $this->audioSeconds($manifest));
         } finally {
             $native?->close();
             $entries = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
@@ -192,6 +200,26 @@ final class BlurayCopyPresentationTest extends TestCase
             }
             rmdir($root);
         }
+    }
+
+    /**
+     * The feature's entry points and keyframe gap as the disc reader lists them.
+     *
+     * @return array{list<array{offset: int, start: float}>, float}
+     */
+    public static function entryPoints(string $root, string $backup): array
+    {
+        $executable = getenv('BAANDER_DISC_PROBE') ?: '/usr/bin/baander-disc-probe';
+        $probe = new Process([$executable, 'bluray', $root, $backup]);
+        $probe->mustRun();
+        $titles = json_decode($probe->getOutput(), true, flags: JSON_THROW_ON_ERROR)['titles'];
+        $feature = array_values(array_filter($titles, static fn(array $title): bool => $title['number'] === 1))[0];
+        if (($feature['entryPoints'] ?? []) === []) {
+            self::markTestSkipped('The disc reader at ' . $executable . ' lists no Blu-ray entry points.');
+        }
+        $points = array_map(static fn(array $point): array => ['offset' => $point['offset'], 'start' => (float) $point['start']], $feature['entryPoints']);
+
+        return [$points, (float) $feature['keyframeGap']];
     }
 
     private function claim(TranscodeJob $job, TranscodeSession $session, PresentationSelection $selection, int $generation, float $position): TranscodeExecutionClaim

@@ -106,12 +106,13 @@ final readonly class VideoService implements VideoPortInterface
             $disc->bound->binding->title,
             array_map(static fn (array $chapter): float => $chapter['start'], $disc->title['chapters']),
             $disc->title['entryPoints'] ?? [],
+            $disc->title['keyframeGap'] ?? null,
         );
     }
 
     /**
      * @param list<float> $chapterStarts
-     * @param list<array{search: float, start: float}> $entryPoints
+     * @param list<array{search: float, start: float}>|list<array{offset: int, start: float}> $entryPoints
      */
     private static function metadata(
         Video $video,
@@ -126,6 +127,7 @@ final readonly class VideoService implements VideoPortInterface
         ?DiscTitle $discTitle = null,
         array $chapterStarts = [],
         array $entryPoints = [],
+        ?float $keyframeGap = null,
     ): VideoSourceMetadata {
         $probe = $video->getProbe();
 
@@ -158,6 +160,7 @@ final readonly class VideoService implements VideoPortInterface
             discTitle: $discTitle,
             chapterStarts: $chapterStarts,
             entryPoints: $entryPoints,
+            keyframeGap: $keyframeGap,
         );
     }
 

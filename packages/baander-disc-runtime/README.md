@@ -56,9 +56,12 @@ selected `BDMV` directory. Neighboring disc content stays outside its read scope
 
 The JSON has `format` and `titles` fields. Each title contains `key`, `number`,
 `duration` and `chapters`. Each chapter contains `number`, `start` and `end`. A
-DVD title also contains `linear` and `entryPoints`. Each entry point contains
-`search` and `start`. Durations and positions are seconds with nine decimal places,
-measured on the title timeline from zero. Chapter numbers start at one.
+DVD title also contains `linear` and `entryPoints`; each of its entry points
+contains `search` and `start`. A Blu-ray title also contains `entryPoints`; each of
+its entry points contains `offset` and `start`, and a title with entry points also
+contains `keyframeGap`. Durations and positions are seconds with nine decimal
+places, measured on the title timeline from zero. Offsets are bytes. Chapter
+numbers start at one.
 
 DVD identity uses the disc's logical title number, for example `dvd:title:2`.
 The reader follows the IFO title, part, program-chain and cell tables. Each chapter
@@ -98,11 +101,41 @@ Menu playlists and short extras remain in the returned metadata. The caller can
 associate those identities with authored playback and feature choices.
 [Playlist and chapter API](https://videolan.videolan.me/libbluray/bluray_8h.html)
 
+A Blu-ray entry point is a byte offset into a playlist's stream at which a
+keyframe starts. FFmpeg's `bluray:` protocol answers a byte seek with libbluray's
+`bd_seek()`, which moves to the access unit at or before the offset, so reading
+from an entry point's offset is one byte seek that starts on its keyframe. A time
+seek on that protocol is slow on a large title: libbluray lands on an access unit
+while FFmpeg's I/O layer records the byte it asked for, so the transport stream
+demuxer's timestamp search reads the wrong bytes at every step. The
+[Transcode context](../../docs-book/part-2-developer-guide/contexts/transcode.md)
+records the measurements.
+
+The reader runs libbluray's time seek for every five seconds of the title and
+records the offset and title time of the access unit it lands on. That time,
+`start`, comes from the clip's EP map, which stores a presentation time without its
+low 9 bits, so it lies up to 512 ticks of the 90 kHz clock (5.7 ms) before the
+keyframe; libbluray reports a keyframe less than that before a clip's in time at
+the clip's start. `keyframeGap` is the longest stretch between consecutive
+keyframes in the clips' EP maps, or from the last of them to the playlist's end,
+widened by those 512 ticks. It bounds the segment length of a stream copy without
+reading the stream.
+
+A playlist gets entry points only when its first clip starts on a keyframe and all
+its clips play on one clock: each clip's presentation timestamps run at the same
+offset from the title timeline, as across a seamless connection that keeps its
+system time clock. FFmpeg passes timestamps through unchanged when it copies them,
+so only then does a title time name one stream time. The reader lists at most
+10,000 entry points per disc, about 13.9 hours of playlists, longest playlist
+first; a playlist that does not fit gets none. The worker seeks in a title without
+entry points with FFmpeg's time seek.
+
 The arithmetic checks exercise DVD chapters spanning several programs and cells,
 first-angle duration and PAL/NTSC frame conversion. They also cover time search
 lengths, the search offset that lands on a given block, presentation timestamp
 wrap, reading the PTS of a pack's first video picture, which cell commands let
-playback continue, and title linearity. Synthetic fixture
+playback continue, and title linearity. For Blu-ray they cover EP map times, the
+single-clock test and the keyframe gap across clips. Synthetic fixture
 verification uses the generated DVD and Blu-ray folders and images. Compare the JSON from both
 representations to verify the same title identities and chapter timeline.
 [Arithmetic checks](tests/probe_test.c) ·

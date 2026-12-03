@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Catalog;
 
 use App\Auth\Infrastructure\Security\SecurityUser;
 use App\Catalog\Application\CommandHandler\DiscBackupObservedHandler;
+use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Port\MemberVideoCatalogReadInterface;
 use App\Catalog\Application\Port\VideoAvailabilityPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
@@ -519,6 +520,35 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame(['s2', 's3'], array_column($information['subtitleTracks'], 'key'));
         self::assertSame(['en', 'es'], array_column($information['subtitleTracks'], 'language'));
         self::assertSame([false, false], array_column($information['subtitleTracks'], 'isText'));
+    }
+
+    /**
+     * A title table scanned before the reader listed Blu-ray entry points has none; the next scan adds
+     * the playlist's entry points and keyframe gap to the source the worker opens without changing the
+     * title's identity.
+     */
+    public function testABlurayTitleCarriesItsEntryPointsAndKeyframeGapToItsSource(): void
+    {
+        $entryPoints = [['offset' => 768, 'start' => 0.0], ['offset' => 13403712, 'start' => 4.000711111]];
+        $title = ['key' => 'bluray:playlist:00800', 'number' => 800, 'duration' => 6000.0, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 6000.0]]];
+        $scope = LibraryReadScope::restricted([$this->library]);
+        /** @param DiscMetadata $metadata */
+        $source = function (array $metadata) use ($scope): ?VideoSourceMetadata {
+            $backup = $this->observe($metadata);
+            $this->ingest($backup);
+
+            return $this->service(VideoPortInterface::class)->getSourceMetadata($this->publicId($this->boundVideos($backup)['bluray:playlist:00800']), $scope);
+        };
+
+        $unlisted = $source(['format' => 'bluray', 'titles' => [$title]]);
+        $listed = $source(['format' => 'bluray', 'titles' => [[...$title, 'entryPoints' => $entryPoints, 'keyframeGap' => 1.006933333]]]);
+
+        self::assertNotNull($listed);
+        self::assertNotNull($unlisted);
+        self::assertEquals(new DiscTitle(DiscFormat::Bluray, 800), $listed->discTitle);
+        self::assertSame([$entryPoints, 1.006933333], [$listed->entryPoints, $listed->keyframeGap]);
+        self::assertSame([[], null], [$unlisted->entryPoints, $unlisted->keyframeGap]);
+        self::assertSame($listed->hash, $unlisted->hash);
     }
 
     /**

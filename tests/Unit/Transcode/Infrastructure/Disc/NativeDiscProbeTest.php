@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Transcode\Infrastructure\Disc\NativeDiscProbe;
 use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use UnexpectedValueException;
 
@@ -107,6 +108,41 @@ final class NativeDiscProbeTest extends TestCase
             . '"entryPoints":[{"search":30,"start":31},{"search":29,"start":32}]}]}');
     }
 
+    public function testABlurayPlaylistKeepsItsByteOffsetsAndKeyframeGap(): void
+    {
+        $probe = $this->probe('{"format":"bluray","titles":[{"key":"bluray:playlist:00000","number":0,"duration":12.012,'
+            . '"chapters":[{"number":1,"start":0,"end":12.012}],"entryPoints":[{"offset":768,"start":0},{"offset":7936512,"start":4.000711111}],'
+            . '"keyframeGap":1.006933333},{"key":"bluray:playlist:00001","number":1,"duration":0.5,"chapters":[],"entryPoints":[]}]}', 'bluray');
+
+        self::assertSame(
+            [['offset' => 768, 'start' => 0.0], ['offset' => 7936512, 'start' => 4.000711111]],
+            $probe['titles'][0]['entryPoints'] ?? null,
+        );
+        self::assertSame(1.006933333, $probe['titles'][0]['keyframeGap'] ?? null);
+        self::assertSame([], $probe['titles'][1]['entryPoints'] ?? null);
+        self::assertArrayNotHasKey('keyframeGap', $probe['titles'][1]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function invalidBlurayEntryTables(): iterable
+    {
+        yield 'offsets out of order' => ['"entryPoints":[{"offset":7936512,"start":0},{"offset":768,"start":4}],"keyframeGap":1'];
+        yield 'a time offset' => ['"entryPoints":[{"search":0,"start":0}],"keyframeGap":1'];
+        yield 'a fractional offset' => ['"entryPoints":[{"offset":768.5,"start":0}],"keyframeGap":1'];
+        yield 'past the title' => ['"entryPoints":[{"offset":768,"start":13}],"keyframeGap":1'];
+        yield 'without a keyframe gap' => ['"entryPoints":[{"offset":768,"start":0}]'];
+        yield 'a gap without entry points' => ['"entryPoints":[],"keyframeGap":1'];
+        yield 'a gap of zero' => ['"entryPoints":[{"offset":768,"start":0}],"keyframeGap":0'];
+    }
+
+    #[DataProvider('invalidBlurayEntryTables')]
+    public function testAnInvalidBlurayEntryTableIsRefused(string $table): void
+    {
+        $this->expectException(UnexpectedValueException::class);
+        $this->probe('{"format":"bluray","titles":[{"key":"bluray:playlist:00000","number":0,"duration":12.012,'
+            . '"chapters":[{"number":1,"start":0,"end":12.012}],' . $table . '}]}', 'bluray');
+    }
+
     public function testAConfirmedTimeoutLeavesTheDiscUnconfirmed(): void
     {
         $executor = $this->createMock(NativeExecutionClientInterface::class);
@@ -119,12 +155,21 @@ final class NativeDiscProbeTest extends TestCase
     /** @return array{format: 'dvd'|'bluray', titles: list<array<string, mixed>>}|null */
     private function probeDvd(string $stdout): ?array
     {
+        return $this->probe($stdout, 'dvd');
+    }
+
+    /**
+     * @param 'dvd'|'bluray' $format
+     * @return array{format: 'dvd'|'bluray', titles: list<array<string, mixed>>}|null
+     */
+    private function probe(string $stdout, string $format): ?array
+    {
         $client = $this->createStub(NativeExecutionClientInterface::class);
         $client->method('submit')->willReturn(new NativeExecutionHandle(str_repeat('c', 64), 1));
         $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => $stdout]);
         $client->method('release')->willReturn(true);
         ProcessExecutor::configureNativeExecution($client);
 
-        return new NativeDiscProbe()->probe('/media/movies', 'Film/VIDEO_TS', 'dvd');
+        return new NativeDiscProbe()->probe('/media/movies', $format === 'dvd' ? 'Film/VIDEO_TS' : 'Film/BDMV', $format);
     }
 }

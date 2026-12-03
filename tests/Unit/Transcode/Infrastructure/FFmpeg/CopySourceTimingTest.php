@@ -161,6 +161,18 @@ final class CopySourceTimingTest extends TestCase
         CopySourceTiming::fromProbe(self::blurayFeatureProbe(), $selection, 12.012);
     }
 
+    /** A 6 s segment ends at the next keyframe, so the target duration covers the largest keyframe gap. */
+    public function testTheTargetDurationFromAStatedKeyframeGapMatchesTheListing(): void
+    {
+        $timing = CopySourceTiming::fromProbe(self::blurayFeatureProbe('hevc'), new PresentationSelection('copy', 'hash', 0, 1, 'mp4'), 12.012, true);
+        $listing = array_map(static fn(int $second): array => ['key_frame' => 1, 'best_effort_timestamp_time' => 600.0 + $second * 1.001], range(0, 11));
+
+        self::assertSame(8.0, $timing->targetDuration($listing));
+        self::assertSame(8.0, $timing->targetDurationForGap(1.006933), 'The EP map widens the gap by its precision');
+        self::assertSame(9.0, $timing->targetDurationForGap(2.008178));
+        self::assertSame(13.0, $timing->targetDurationForGap(30.0), 'The title lasts 12.012 s');
+    }
+
     public function testAListingWithoutATimeBaseHasNoKeyframes(): void
     {
         self::assertSame([], CopySourceTiming::keyframes("0,       3167,       3250,       41,     4101, 0xc4b57c4e\n"));

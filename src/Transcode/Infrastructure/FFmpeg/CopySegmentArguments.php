@@ -34,8 +34,11 @@ final class CopySegmentArguments
     }
 
     /**
+     * @param float $sourceBoundary the keyframe the copy starts on, on the source's clock
      * @param string $videoCodec the selected video stream's codec, one of CopySourceTiming::VIDEO_CODECS
      * @param CopyAudioConversion|null $audioConversion the AAC encode of the selected audio, or null to copy it
+     * @param int|null $sourceOffset the byte offset of the Blu-ray entry point whose keyframe is the boundary;
+     *                               the copy reads from there instead of seeking to the boundary
      * @return list<string>
      */
     public function build(
@@ -45,6 +48,7 @@ final class CopySegmentArguments
         float $sourceBoundary = 0.0,
         string $videoCodec = 'h264',
         ?CopyAudioConversion $audioConversion = null,
+        ?int $sourceOffset = null,
     ): array {
         if ($selection->mode !== 'copy' || $selection->outputContainer !== 'mp4' || $selection->videoStreamIndex === null
             || !is_finite($sourceBoundary) || $sourceBoundary < 0) {
@@ -53,10 +57,17 @@ final class CopySegmentArguments
         if ($source->isDvdTitle()) {
             throw new InvalidArgumentException('A DVD title is always encoded, never copied.');
         }
+        if ($sourceOffset !== null && ($sourceOffset < 0 || !$source->entersByOffset())) {
+            throw new InvalidArgumentException('Only a Blu-ray title with entry points is read from a byte offset.');
+        }
         $videoTag = self::VIDEO_TAGS[$videoCodec] ?? throw new InvalidArgumentException('A video copy passes only H.264 and HEVC.');
         $conversion = $selection->audioStreamIndex === null ? null : $audioConversion;
         $arguments = [$this->ffmpegPath, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-threads', '1', '-copyts'];
-        if ($sourceBoundary > 0) {
+        if ($sourceOffset !== null) {
+            // A time seek on FFmpeg's bluray protocol searches the whole title; the offset is one byte seek
+            // that libbluray lands on the entry point's keyframe.
+            array_push($arguments, '-skip_initial_bytes', (string) $sourceOffset);
+        } elseif ($sourceBoundary > 0) {
             array_push($arguments, '-seek_timestamp', '1', '-ss', sprintf('%.6f', $sourceBoundary));
             // Under -copyts and -seek_timestamp an accurate seek trims decoded audio from the seek time
             // plus the input's start time, which drops all audio of a Blu-ray title, whose clock starts

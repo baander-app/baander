@@ -16,7 +16,8 @@ use InvalidArgumentException;
  *
  * @phpstan-type DiscChapterMetadata array{number: int, start: float, end: float}
  * @phpstan-type DiscEntryPointMetadata array{search: float, start: float}
- * @phpstan-type DiscTitleMetadata array{key: string, number: int, duration: float, chapters: list<DiscChapterMetadata>, entryPoints?: list<DiscEntryPointMetadata>, linear?: bool}
+ * @phpstan-type BlurayEntryPointMetadata array{offset: int, start: float}
+ * @phpstan-type DiscTitleMetadata array{key: string, number: int, duration: float, chapters: list<DiscChapterMetadata>, entryPoints?: list<DiscEntryPointMetadata>|list<BlurayEntryPointMetadata>, keyframeGap?: float, linear?: bool}
  * @phpstan-type DiscMetadata array{format: 'dvd'|'bluray', titles: list<DiscTitleMetadata>}
  */
 final readonly class DiscBackupObserved

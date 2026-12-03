@@ -120,6 +120,57 @@ final class CopySegmentArgumentsTest extends TestCase
         ], $args);
     }
 
+    /**
+     * A Blu-ray title with entry points is read from the entry point whose keyframe is the boundary,
+     * one byte seek that libbluray lands on that keyframe, instead of a time seek over the title.
+     */
+    public function testABlurayTitleWithEntryPointsCopiesFromTheEntryPointsOffset(): void
+    {
+        $title = VideoSourceInput::disc('/library/Films/Heat (1995)', new DiscTitle(DiscFormat::Bluray, 1), [], [
+            ['offset' => 768, 'start' => 0.0],
+            ['offset' => 178007424, 'start' => 53.050311],
+        ], 1.006933);
+        $args = new CopySegmentArguments()->build(
+            $title,
+            new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'),
+            '/output',
+            653.053,
+            'h264',
+            new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::Ffmpeg, ''),
+            178007424,
+        );
+
+        self::assertSame([
+            '/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-threads', '1', '-copyts',
+            '-skip_initial_bytes', '178007424', '-readrate_initial_burst', '48', '-readrate', '2.0',
+            '-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '1', '-i', 'bluray:/library/Films/Heat (1995)',
+        ], array_slice($args, 0, array_search('-i', $args, true) + 2));
+        self::assertSame(['atrim=start=653.053000'], $this->values($args, '-af'));
+        self::assertSame(['-653.053000'], $this->values($args, '-output_ts_offset'));
+        foreach (['-ss', '-seek_timestamp', '-noaccurate_seek'] as $option) {
+            self::assertNotContains($option, $args);
+        }
+
+        foreach ([
+            static fn(): array => new CopySegmentArguments()->build(
+                VideoSourceInput::disc('/library/Films/Heat (1995)', new DiscTitle(DiscFormat::Bluray, 1)),
+                new PresentationSelection('copy', 'source-hash', 0, null, 'mp4'), '/output', 653.053, sourceOffset: 178007424,
+            ),
+            static fn(): array => new CopySegmentArguments()->build(
+                VideoSourceInput::file('/source.mkv'), new PresentationSelection('copy', 'source-hash', 0, null, 'mp4'), '/output', 6.0, sourceOffset: 0,
+            ),
+            static fn(): array => new CopySegmentArguments()->build(
+                $title, new PresentationSelection('copy', 'source-hash', 0, null, 'mp4'), '/output', 653.053, sourceOffset: -192,
+            ),
+        ] as $invalid) {
+            try {
+                $invalid();
+                self::fail('A copy read a source from a byte offset it cannot enter at.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+    }
+
     public function testAnHevcCopyNamesTheSampleEntryBrowsersDeclare(): void
     {
         $args = new CopySegmentArguments()->build(

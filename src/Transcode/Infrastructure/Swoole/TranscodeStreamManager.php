@@ -78,6 +78,8 @@ final class TranscodeStreamManager
      * @param string $videoFilters FFmpeg video filter chain, may be empty
      * @param ?int $startSegment Starting segment number (for seek restart)
      * @param float $sourceDuration Selected video end relative to the source clock origin; 0 when unknown
+     * @param ?int $sourceOffset A copy's Blu-ray entry point offset, whose keyframe is the source boundary
+     * @param ?float $sourceStartTime The start time FFmpeg reads at the source's head, on its own clock
      * @return string Output directory path
      */
     public function startStream(
@@ -103,6 +105,8 @@ final class TranscodeStreamManager
         ?SubtitleBurnIn $subtitleBurnIn = null,
         string $copyVideoCodec = 'h264',
         ?CopyAudioConversion $copyAudioConversion = null,
+        ?int $sourceOffset = null,
+        ?float $sourceStartTime = null,
     ): string {
         $tierName = is_string($tier) ? $tier : $tier->name;
         $jobId = $job->getId();
@@ -122,7 +126,9 @@ final class TranscodeStreamManager
         }
 
         $command = $presentationSelection?->mode === 'copy'
-            ? $this->copyArguments->build($source, $presentationSelection, $outputDir, $sourceBoundary, $copyVideoCodec, $copyAudioConversion)
+            ? $this->copyArguments->build(
+                $source, $presentationSelection, $outputDir, $sourceBoundary, $copyVideoCodec, $copyAudioConversion, $sourceOffset,
+            )
             : $this->encoder()->buildStreamArgs(
                 $source,
                 $tier,
@@ -140,6 +146,7 @@ final class TranscodeStreamManager
                 sourceAudioCodec: $sourceAudioCodec,
                 audioOffsetMs: $audioOffsetMs,
                 subtitleBurnIn: $subtitleBurnIn,
+                sourceStartTime: $sourceStartTime,
             );
 
         $this->logger->info('Starting long-lived video stream', [

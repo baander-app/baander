@@ -91,16 +91,25 @@ php scripts/test-bluray-title-input.php /absolute/path/to/ffmpeg \
 The copy check runs the worker's copy of the feature from the folder and from the image:
 the confined probe, keyframe listing and copy, with the AC-3 converted to AAC. It decodes
 the copy back and compares its frames with the playlist's, from the start and after a seek
-to 8.5 seconds, and samples the chapter marker. Run it in a worker image whose disc runtime
-has the `confine` mode, with the repository and the generated set mounted.
+to 8.5 seconds, and samples the chapter marker. It runs once without entry points, as for
+a title scanned before the disc reader listed them, and once with the reader's entry
+points; the seek then reads from the entry point at 4 seconds instead of listing
+keyframes and seeking by time. The encode check builds the encoder's arguments for the
+feature's second segment, compares the frames they pass to the encoder with a decode
+from the start trimmed at 6 seconds, and encodes the segment under confinement. Run both
+in a worker image whose disc runtime has the `confine` mode, with the repository and the
+generated set mounted. `BAANDER_DISC_PROBE` names the disc reader that lists the entry
+points; it defaults to the image's.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" \
   -v /absolute/scratch/new-disc-fixtures:/fixtures -e BAANDER_BLURAY_FIXTURES=/fixtures \
-  --entrypoint php WORKER_IMAGE vendor/bin/phpunit tests/Fixtures/Transcode/BlurayCopyPresentationTest.php
+  --entrypoint php WORKER_IMAGE vendor/bin/phpunit \
+  tests/Fixtures/Transcode/BlurayCopyPresentationTest.php tests/Fixtures/Transcode/BlurayEncodeSeekTest.php
 ```
 
-[Copy check](../../Transcode/BlurayCopyPresentationTest.php)
+[Copy check](../../Transcode/BlurayCopyPresentationTest.php) ·
+[Encode check](../../Transcode/BlurayEncodeSeekTest.php)
 
 The BD-J fixture draws two buttons. An arrow changes selection. Enter requests the
 selected playlist through JMF and hides the graphics plane. Another arrow opens

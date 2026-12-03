@@ -13,6 +13,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Infrastructure\FFmpeg\CopySourceTiming;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -152,6 +153,33 @@ final class TranscodeProcessPoolTest extends TestCase
         self::assertSame([...$launcher, '--read', '/media/Heat/VIDEO_TS', '--', '/usr/bin/ffprobe'], array_slice($submitted[1], 0, 6));
         self::assertSame([...$launcher, '--read', '/media/Heat', '--', '/usr/bin/ffmpeg'], array_slice($submitted[2], 0, 6));
         self::assertSame([...$launcher, '--read', '/media/Heat', '--write', $output, '--', '/usr/bin/ffmpeg'], array_slice($submitted[3], 0, 8));
+    }
+
+    /** A Blu-ray entry point's keyframe is listed alone, read from its byte offset under confinement. */
+    public function testTheEntryPointKeyframeIsReadFromItsOffset(): void
+    {
+        $submitted = [];
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturnCallback(static function (array $argv, float $timeout) use (&$submitted): NativeExecutionHandle {
+            $submitted[] = [$argv, $timeout];
+            return new NativeExecutionHandle(str_repeat('a', 64), count($submitted));
+        });
+        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => "#tb 0: 1/90000\n0, 58774770, 58774770, 0, 61440, 0x1\n"]);
+        $client->method('release')->willReturn(true);
+        $pool = new TranscodeProcessPool($client, new NullLogger(), new JsonEncoder(), new DeploymentProfile());
+        $job = TranscodeJob::create(Uuid::generate(), QualityTier::p720(), '/cache', Uuid::generate());
+        $bluray = VideoSourceInput::disc('/media/Heat', new DiscTitle(DiscFormat::Bluray, 801), [], [['offset' => 768, 'start' => 0.0], ['offset' => 178007424, 'start' => 53.05]], 1.0);
+
+        $result = $pool->readResult($pool->probeCopyEntryKeyframe($job, $bluray, 0, 3, 178007424));
+
+        self::assertSame([['key_frame' => 1, 'best_effort_timestamp_time' => 653.053]], CopySourceTiming::keyframes((string) ($result['data'] ?? '')));
+        self::assertSame([
+            NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', '/media/Heat', '--',
+            '/usr/bin/ffmpeg', '-nostdin', '-loglevel', 'error', '-nostats', '-threads', '1', '-copyts', '-skip_initial_bytes', '178007424',
+            '-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '801', '-i', 'bluray:/media/Heat',
+            '-map', '0:0', '-c', 'copy', '-bsf:v', 'noise=drop=not(key)', '-frames:v', '1', '-f', 'framecrc', '-',
+        ], $submitted[0][0]);
+        self::assertSame(30.0, $submitted[0][1]);
     }
 
     public function testAHelperStoppedAtTheOutputBoundReportsTheReasonAfterItsErrorTail(): void

@@ -43,6 +43,12 @@ final class VideoSourceInputTest extends TestCase
         ['search' => 30.0, 'start' => 31.5],
         ['search' => 60.0, 'start' => 62.25],
     ];
+    /** Byte offsets of three keyframes in a Blu-ray playlist's stream, as the disc reader lists them. */
+    private const array BLURAY_ENTRY_POINTS = [
+        ['offset' => 768, 'start' => 0.0],
+        ['offset' => 178007424, 'start' => 53.05],
+        ['offset' => 398652480, 'start' => 119.115378],
+    ];
 
     /** @return iterable<string, array{VideoSourceInput, list<string>}> */
     public static function sources(): iterable
@@ -272,9 +278,9 @@ final class VideoSourceInputTest extends TestCase
         }
     }
 
-    public function testTheCatalogSourceCarriesTheChapterStartsOfADvdTitleOnly(): void
+    public function testTheCatalogSourceCarriesWhatEachDiscFormatEntersBy(): void
     {
-        $metadata = static fn(?DiscTitle $title): VideoSourceMetadata => new VideoSourceMetadata(
+        $metadata = static fn(DiscTitle $title, array $entryPoints, ?float $keyframeGap = null): VideoSourceMetadata => new VideoSourceMetadata(
             new Uuid(),
             '123456789012345678901',
             self::DVD_FOLDER,
@@ -292,14 +298,104 @@ final class VideoSourceInputTest extends TestCase
             600.0,
             discTitle: $title,
             chapterStarts: [0.0, 120.5],
-            entryPoints: self::ENTRY_POINTS,
+            entryPoints: $entryPoints,
+            keyframeGap: $keyframeGap,
         );
-        $dvd = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Dvd, 1)));
-        $bluray = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800)));
+        $dvd = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Dvd, 1), self::ENTRY_POINTS));
+        $bluray = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800), self::BLURAY_ENTRY_POINTS, 1.006933));
+        $unlisted = VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800), []));
 
         self::assertSame([0.0, 120.5], $dvd->chapterStarts);
         self::assertSame(self::ENTRY_POINTS, $dvd->entryPoints);
-        self::assertSame([[], []], [$bluray->chapterStarts, $bluray->entryPoints]);
+        self::assertSame([[], [], [], null], [$dvd->blurayEntryPoints, $bluray->chapterStarts, $bluray->entryPoints, $dvd->keyframeGap]);
+        self::assertSame([self::BLURAY_ENTRY_POINTS, 1.006933], [$bluray->blurayEntryPoints, $bluray->keyframeGap]);
+        self::assertTrue($bluray->entersByOffset());
+        self::assertSame([false, false], [$unlisted->entersByOffset(), $dvd->entersByOffset()]);
+
+        foreach ([
+            static fn(): VideoSourceInput => VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800), self::ENTRY_POINTS, 1.0)),
+            static fn(): VideoSourceInput => VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Dvd, 1), self::BLURAY_ENTRY_POINTS)),
+            static fn(): VideoSourceInput => VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800), self::BLURAY_ENTRY_POINTS)),
+            static fn(): VideoSourceInput => VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800), [], 1.0)),
+            static fn(): VideoSourceInput => VideoSourceInput::of($metadata(new DiscTitle(DiscFormat::Bluray, 800), self::BLURAY_ENTRY_POINTS, 0.0)),
+        ] as $invalid) {
+            try {
+                $invalid();
+                self::fail('A disc title accepted entry points of another format or without its keyframe gap.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+    }
+
+    /**
+     * A Blu-ray title is read from the latest entry point a second or more before a position, or from its
+     * start when none is that early.
+     */
+    public function testABlurayTitleIsEnteredAtTheLatestEntryPointASecondBeforeThePosition(): void
+    {
+        $title = self::blurayEntryPointTitle();
+
+        self::assertNull($title->blurayEntryBefore(0.0));
+        self::assertNull($title->blurayEntryBefore(0.999));
+        self::assertSame(self::BLURAY_ENTRY_POINTS[0], $title->blurayEntryBefore(1.0));
+        self::assertSame(self::BLURAY_ENTRY_POINTS[0], $title->blurayEntryBefore(54.0));
+        self::assertSame(self::BLURAY_ENTRY_POINTS[1], $title->blurayEntryBefore(54.1));
+        self::assertSame(self::BLURAY_ENTRY_POINTS[2], $title->blurayEntryBefore(5400.0));
+        self::assertNull(VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800))->blurayEntryBefore(60.0));
+
+        foreach ([
+            [['offset' => 768, 'start' => 0.0], ['offset' => 768, 'start' => 4.0]],
+            [['offset' => 768, 'start' => 4.0], ['offset' => 13403712, 'start' => 4.0]],
+            [['offset' => -192, 'start' => 0.0]],
+            [['offset' => 768, 'start' => NAN]],
+        ] as $points) {
+            try {
+                VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800), [], $points, 1.0);
+                self::fail('Entry points out of order were accepted.');
+            } catch (InvalidArgumentException) {
+            }
+        }
+    }
+
+    /**
+     * Segment 10 starts at 60 s on a title whose clock starts at 600 s. The video input reads from the
+     * entry point at 53.05 s and the audio input, corrected 1.5 s later, from the one before 58.5 s;
+     * both keep the title's clock moved so that 660 s plays at zero, and trims drop what precedes it.
+     */
+    public function testABlurayTitleWithEntryPointsIsEnteredByOffsetOnItsOwnClock(): void
+    {
+        $arguments = $this->encoder()->buildStreamArgs(
+            self::blurayEntryPointTitle(), QualityTier::p720(), 'scale=1280:720', '/output', 10,
+            audioOffsetMs: 1500, sourceDuration: 120.0, sourceStartTime: 600.0,
+        );
+        $clause = ['-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '800', '-i', 'bluray:' . self::BLURAY_ROOT];
+        $video = ['-copyts', '-itsoffset', '-660.000000', '-skip_initial_bytes', '178007424', ...$clause];
+        $audio = ['-itsoffset', '-658.500000', '-skip_initial_bytes', '178007424', ...$clause];
+
+        self::assertSame($video, self::openings($arguments, $video)[0]);
+        self::assertSame($audio, self::openings($arguments, $audio)[1]);
+        self::assertNotContains('-ss', $arguments);
+        self::assertSame(['trim=start=0,scale=1280:720'], self::values($arguments, '-vf'));
+        self::assertStringStartsWith('atrim=start=0.000000,aresample=first_pts=0', self::values($arguments, '-af')[0]);
+    }
+
+    /** From its start, or without entry points or a known start time, a Blu-ray title opens as before. */
+    public function testABlurayTitleSeeksByTimeWithoutEntryPointsOrStartTime(): void
+    {
+        $clause = ['-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '800', '-i', 'bluray:' . self::BLURAY_ROOT];
+        $length = count($clause);
+        foreach ([
+            [self::blurayEntryPointTitle(), null, 600.0],
+            [self::blurayEntryPointTitle(), 10, null],
+            [VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800)), 10, 600.0],
+        ] as [$source, $segment, $startTime]) {
+            $arguments = $this->encoder()->buildStreamArgs($source, QualityTier::p720(), '', '/output', $segment, sourceStartTime: $startTime);
+
+            self::assertSame([$clause, $clause], self::inputClauses($arguments, $length));
+            self::assertNotContains('-copyts', $arguments);
+            self::assertNotContains('-skip_initial_bytes', $arguments);
+            self::assertSame($segment === null ? [] : ['60.000000', '60.000000'], self::values($arguments, '-ss'));
+        }
     }
 
     /**
@@ -380,7 +476,10 @@ final class VideoSourceInputTest extends TestCase
      * Past the entry point at 31.5 s, a DVD seek to 60 s draws the subtitle before the lead filters
      * drop the 28.5 s that precede the start, so the stream and the video move together.
      *
-     * @return iterable<string, array{VideoSourceInput, int, SubtitleBurnIn, string}>
+     * A Blu-ray title entered at an entry point keeps its clock through the overlay, so the stream and
+     * the video share the input offset, and the trim after the overlay drops the lead of both.
+     *
+     * @return iterable<string, array{0: VideoSourceInput, 1: int, 2: SubtitleBurnIn, 3: string, 4?: float}>
      */
     public static function discBurnIns(): iterable
     {
@@ -397,13 +496,23 @@ final class VideoSourceInputTest extends TestCase
             VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800)), 12, new SubtitleBurnIn(self::BLURAY_ROOT, true, 5, offsetMs: -250),
             '[0:5]setpts=PTS-0.250000/TB[subtitle];[0:V:0][subtitle]overlay=eof_action=pass:shortest=0,scale=640:360[burned]',
         ];
+        yield 'Blu-ray entered at an entry point' => [
+            self::blurayEntryPointTitle(), 10, new SubtitleBurnIn(self::BLURAY_ROOT, true, 5),
+            '[0:V:0][0:5]overlay=eof_action=pass:shortest=0,trim=start=0,scale=640:360[burned]', 600.0,
+        ];
     }
 
     #[DataProvider('discBurnIns')]
-    public function testADiscTitleBurnsInAStreamOfTheTitleItsVideoInputOpens(VideoSourceInput $source, int $segment, SubtitleBurnIn $burnIn, string $graph): void
-    {
+    public function testADiscTitleBurnsInAStreamOfTheTitleItsVideoInputOpens(
+        VideoSourceInput $source,
+        int $segment,
+        SubtitleBurnIn $burnIn,
+        string $graph,
+        ?float $startTime = null,
+    ): void {
         $build = fn(?SubtitleBurnIn $subtitle): array => $this->encoder()->buildStreamArgs(
             $source, QualityTier::p360(), 'scale=640:360', '/output', $segment, sourceFrameRate: 29.97, subtitleBurnIn: $subtitle,
+            sourceStartTime: $startTime,
         );
         $arguments = $build($burnIn);
         $plain = $build(null);
@@ -536,6 +645,11 @@ final class VideoSourceInputTest extends TestCase
     private static function entryPointTitle(): VideoSourceInput
     {
         return VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 2), [0.0, 250.0, 600.0], self::ENTRY_POINTS);
+    }
+
+    private static function blurayEntryPointTitle(): VideoSourceInput
+    {
+        return VideoSourceInput::disc(self::BLURAY_ROOT, new DiscTitle(DiscFormat::Bluray, 800), [], self::BLURAY_ENTRY_POINTS, 1.006933);
     }
 
     /** @return list<string> */

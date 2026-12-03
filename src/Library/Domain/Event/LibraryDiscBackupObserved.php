@@ -12,7 +12,8 @@ use InvalidArgumentException;
  * Captured with the scan transaction that reconciled one disc backup observation, so Catalog
  * learns of every committed observation and of none that rolled back.
  *
- * @phpstan-type ObservedMetadata array{format: 'dvd'|'bluray', titles: list<array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>, linear?: bool}>}
+ * @phpstan-type ObservedTitle array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>|list<array{offset: int, start: float}>, keyframeGap?: float, linear?: bool}
+ * @phpstan-type ObservedMetadata array{format: 'dvd'|'bluray', titles: list<ObservedTitle>}
  */
 final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
 {
@@ -96,7 +97,7 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
         ];
     }
 
-    /** @return array{key: string, number: int, duration: float, chapters: list<array{number: int, start: float, end: float}>, entryPoints?: list<array{search: float, start: float}>, linear?: bool} */
+    /** @return ObservedTitle */
     private static function title(mixed $title): array
     {
         if (!is_array($title) || !is_string($title['key'] ?? null) || !is_int($title['number'] ?? null)
@@ -120,9 +121,12 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
                 ];
             }, $title['chapters']),
         ];
-        // A title table read before the reader listed entry points or linearity has neither.
+        // A title table read before the reader listed entry points, keyframe gaps or linearity has none.
         if (array_key_exists('entryPoints', $title)) {
             $result['entryPoints'] = self::entryPoints($title['entryPoints']);
+        }
+        if (array_key_exists('keyframeGap', $title)) {
+            $result['keyframeGap'] = self::seconds($title['keyframeGap']);
         }
         if (array_key_exists('linear', $title)) {
             $result['linear'] = is_bool($title['linear'])
@@ -133,11 +137,25 @@ final readonly class LibraryDiscBackupObserved extends AbstractDomainEvent
         return $result;
     }
 
-    /** @return list<array{search: float, start: float}> */
+    /**
+     * A DVD title's entry points hold a time search, a Blu-ray playlist's a byte offset into its stream.
+     *
+     * @return list<array{search: float, start: float}>|list<array{offset: int, start: float}>
+     */
     private static function entryPoints(mixed $entryPoints): array
     {
         if (!is_array($entryPoints) || !array_is_list($entryPoints)) {
             throw new InvalidArgumentException('Disc backup event entry points must be a list.');
+        }
+        if ($entryPoints !== [] && is_array($entryPoints[0]) && array_key_exists('offset', $entryPoints[0])) {
+            return array_map(static function (mixed $entryPoint): array {
+                $offset = is_array($entryPoint) ? ($entryPoint['offset'] ?? null) : null;
+                if (!is_int($offset) || $offset < 0) {
+                    throw new InvalidArgumentException('Disc backup event entry points must hold a byte offset and a start.');
+                }
+
+                return ['offset' => $offset, 'start' => self::seconds($entryPoint['start'] ?? null)];
+            }, $entryPoints);
         }
 
         return array_map(static function (mixed $entryPoint): array {

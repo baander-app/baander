@@ -230,7 +230,11 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
             }
             $active = $this->refresh($active, $local, $stopRequested);
-            if ($copyTiming !== null) {
+            if ($copyTiming !== null && $source->keyframeGap !== null) {
+                // A Blu-ray title's EP map bounds the time between its keyframes, and its entry points
+                // place a seek; the title is not read through to list them.
+                $targetDuration = $copyTiming->targetDurationForGap($source->keyframeGap);
+            } elseif ($copyTiming !== null) {
                 $keyframeListingStartedAt = hrtime(true);
                 $keyframes = $this->processPool->probeCopyKeyframes(
                     $job,
@@ -323,7 +327,17 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $start = $candidate;
                         }
                         $sourceBoundary = $copyTiming === null ? 0.0 : $copyTiming->origin;
-                        if ($copyTiming !== null && $active->runtime->desired->position > 0) {
+                        $sourceOffset = null;
+                        if ($copyTiming !== null && $active->runtime->desired->position > 0 && $source->entersByOffset()) {
+                            $entry = $source->blurayEntryBefore($active->runtime->desired->position);
+                            if ($entry !== null) {
+                                $sourceBoundary = $this->entryKeyframe(
+                                    $job, $source, $selection->videoStreamIndex, $entry['offset'], $copyTiming,
+                                    $active->runtime->desired->position, $active, $local, $stopRequested,
+                                );
+                                $sourceOffset = $entry['offset'];
+                            }
+                        } elseif ($copyTiming !== null && $active->runtime->desired->position > 0) {
                             $sourceBoundary = $copyTiming->boundary($copyFrames, $active->runtime->desired->position);
                         }
                         $startTime = $copyTiming === null ? $start * SegmentEncoder::getSegmentDuration() : $sourceBoundary - $copyTiming->origin;
@@ -409,6 +423,8 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             subtitleBurnIn: $subtitle['burnIn'] ?? null,
                             copyVideoCodec: $copyTiming->videoCodec ?? 'h264',
                             copyAudioConversion: $copyAudio,
+                            sourceOffset: $sourceOffset,
+                            sourceStartTime: $probe->containerStartTime,
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
                         $firstAttempt = $generation === null;
@@ -954,6 +970,33 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             Async::sleep(0.1);
         } while (true);
+    }
+
+    /**
+     * The keyframe a Blu-ray title starts on when it is read from an entry point's offset, on the title's
+     * clock. The EP map gives its time only to 5.7 ms, while the copy's timeline is cut at it exactly.
+     *
+     * @param callable(): bool $stopRequested
+     */
+    private function entryKeyframe(
+        TranscodeJob $job,
+        VideoSourceInput $source,
+        int $streamIndex,
+        int $offset,
+        CopySourceTiming $timing,
+        float $position,
+        TranscodeExecutionClaim $claim,
+        TranscodeLoopOwnership $local,
+        callable $stopRequested,
+    ): float {
+        $key = $this->processPool->probeCopyEntryKeyframe($job, $source, $streamIndex, $claim->runtime->generation, $offset);
+        $keyframe = CopySourceTiming::keyframes($this->awaitHelper($key, 'The entry point keyframe probe', $claim, $local, $stopRequested))[0] ?? null;
+        $time = $keyframe['best_effort_timestamp_time'] ?? null;
+        if ($time === null || $time < $timing->origin || $time > $timing->origin + $position) {
+            throw new RuntimeException('The Blu-ray entry point does not start on a keyframe before the position.');
+        }
+
+        return $time;
     }
 
     private function startRenewal(

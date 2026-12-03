@@ -43,6 +43,23 @@ final class LibraryDiscBackupObservedTest extends TestCase
         self::assertSame($metadata, LibraryDiscBackupObserved::metadataFromPayload($decoded));
     }
 
+    public function testBlurayByteOffsetsAndKeyframeGapsRoundTrip(): void
+    {
+        $title = ['key' => 'bluray:playlist:00001', 'number' => 1, 'duration' => 12.012, 'chapters' => [['number' => 1, 'start' => 0.0, 'end' => 12.012]]];
+        $metadata = ['format' => 'bluray', 'titles' => [
+            [...$title, 'entryPoints' => [['offset' => 768, 'start' => 0.0], ['offset' => 7936512, 'start' => 4.000711111]], 'keyframeGap' => 1.006933333],
+            [...$title, 'key' => 'bluray:playlist:00002', 'number' => 2, 'entryPoints' => []],
+            [...$title, 'key' => 'bluray:playlist:00003', 'number' => 3],
+        ]];
+        $decoded = json_decode(json_encode($metadata, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+
+        self::assertSame($metadata, LibraryDiscBackupObserved::metadataFromPayload($decoded));
+
+        $decoded['titles'][0]['entryPoints'][1]['offset'] = 7936512.5;
+        $this->expectException(InvalidArgumentException::class);
+        LibraryDiscBackupObserved::metadataFromPayload($decoded);
+    }
+
     public function testAnAbsentBackupCarriesNoMetadata(): void
     {
         $event = new LibraryDiscBackupObserved('0199fba0-7c00-7000-8000-000000000002', '0199fba0-7c00-7000-8000-000000000001', 'Heat.iso', 'iso_image', false, null);

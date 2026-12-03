@@ -22,9 +22,12 @@ final readonly class VideoSourceMetadata
      *                                  of a DVD folder, or the folder that holds a Blu-ray `BDMV`
      * @param list<float> $chapterStarts a disc title's chapter starts in seconds on its timeline, chapter N at
      *                                   index N-1, as the disc's title table states them; empty for a file
-     * @param list<array{search: float, start: float}> $entryPoints the times a DVD time search reaches exactly
-     *                                   in the title, each with where the keyframe it lands on plays; empty when
-     *                                   the disc reader listed none
+     * @param list<array{search: float, start: float}>|list<array{offset: int, start: float}> $entryPoints where
+     *                                   a disc title can be entered exactly, each with where the keyframe read there
+     *                                   plays in the title: for a DVD the time a time search names, for a Blu-ray
+     *                                   playlist the byte offset into its stream; empty when the reader listed none
+     * @param float|null $keyframeGap a Blu-ray playlist's longest stretch between the keyframes its EP map lists,
+     *                                stated with its entry points
      */
     public function __construct(
         public Uuid $videoId,
@@ -55,6 +58,7 @@ final readonly class VideoSourceMetadata
         public ?DiscTitle $discTitle = null,
         public array $chapterStarts = [],
         public array $entryPoints = [],
+        public ?float $keyframeGap = null,
     ) {
     }
 }

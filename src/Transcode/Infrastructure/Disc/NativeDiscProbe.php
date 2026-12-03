@@ -13,6 +13,7 @@ use UnexpectedValueException;
  * @phpstan-import-type DiscProbeMetadata from DiscProbePortInterface
  * @phpstan-import-type DiscChapter from DiscProbePortInterface
  * @phpstan-import-type DiscEntryPoint from DiscProbePortInterface
+ * @phpstan-import-type BlurayEntryPoint from DiscProbePortInterface
  */
 final class NativeDiscProbe implements DiscProbePortInterface
 {
@@ -74,6 +75,19 @@ final class NativeDiscProbe implements DiscProbePortInterface
             if ($format === 'dvd' && array_key_exists('entryPoints', $title)) {
                 $entry['entryPoints'] = self::readEntryPoints($title['entryPoints'], $duration);
             }
+            if ($format === 'bluray' && array_key_exists('entryPoints', $title)) {
+                $entry['entryPoints'] = self::readBlurayEntryPoints($title['entryPoints'], $duration);
+                // The reader states the keyframe gap exactly when it lists entry points.
+                if (($entry['entryPoints'] === []) !== !array_key_exists('keyframeGap', $title)) {
+                    throw new UnexpectedValueException('Disc metadata has entry points without a keyframe gap or the reverse.');
+                }
+                if ($entry['entryPoints'] !== []) {
+                    $entry['keyframeGap'] = self::seconds($title['keyframeGap']);
+                    if ($entry['keyframeGap'] <= 0.0) {
+                        throw new UnexpectedValueException('Disc metadata has an invalid keyframe gap.');
+                    }
+                }
+            }
             if ($format === 'dvd' && array_key_exists('linear', $title)) {
                 $entry['linear'] = is_bool($title['linear'])
                     ? $title['linear']
@@ -132,6 +146,34 @@ final class NativeDiscProbe implements DiscProbePortInterface
                 throw new UnexpectedValueException('Disc metadata has an invalid entry point timeline.');
             }
             $result[] = ['search' => $search, 'start' => $start];
+        }
+
+        return $result;
+    }
+
+    /**
+     * The byte offsets into a Blu-ray playlist's stream at which a keyframe starts, each with the title
+     * time the playlist's EP map gives that keyframe.
+     *
+     * @return list<BlurayEntryPoint>
+     */
+    private static function readBlurayEntryPoints(mixed $entryPoints, float $duration): array
+    {
+        if (!is_array($entryPoints) || !array_is_list($entryPoints)) {
+            throw new UnexpectedValueException('Disc metadata has an invalid entry point table.');
+        }
+        $result = [];
+        foreach ($entryPoints as $entryPoint) {
+            $offset = is_array($entryPoint) ? ($entryPoint['offset'] ?? null) : null;
+            if (!is_int($offset) || $offset < 0) {
+                throw new UnexpectedValueException('Disc metadata has an invalid entry point.');
+            }
+            $start = self::seconds($entryPoint['start'] ?? null);
+            $previous = array_last($result);
+            if ($start > $duration || ($previous !== null && ($offset <= $previous['offset'] || $start <= $previous['start']))) {
+                throw new UnexpectedValueException('Disc metadata has an invalid entry point timeline.');
+            }
+            $result[] = ['offset' => $offset, 'start' => $start];
         }
 
         return $result;

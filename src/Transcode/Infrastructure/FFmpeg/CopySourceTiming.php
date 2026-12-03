@@ -135,8 +135,18 @@ final readonly class CopySourceTiming
             $gap = max($gap, $time - $previous);
             $previous = $time;
         }
-        $gap = max($gap, $this->origin + $this->duration - $previous);
-        return max(1.0, min($this->duration, 6.0 + $gap) |> ceil(...));
+
+        return $this->targetDurationForGap(max($gap, $this->origin + $this->duration - $previous));
+    }
+
+    /**
+     * The target duration for a source whose keyframes lie at most `$keyframeGap` apart, the last of them
+     * at most that far before the end, as a Blu-ray title's EP map bounds them: a 6 s segment is cut
+     * at the next keyframe.
+     */
+    public function targetDurationForGap(float $keyframeGap): float
+    {
+        return max(1.0, min($this->duration, 6.0 + $keyframeGap) |> ceil(...));
     }
 
     /** @param list<array<string, mixed>> $packets */

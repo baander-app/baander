@@ -4,6 +4,7 @@
 #include <dvdread/ifo_read.h>
 #include <dvdread/nav_read.h>
 #include <libbluray/bluray.h>
+#include <libbluray/clpi_data.h>
 
 #include <inttypes.h>
 #include <stdarg.h>
@@ -25,25 +26,39 @@
 /* Blocks after a NAV pack searched for the VOBU's first video picture. */
 #define VOBU_SCAN_BLOCKS 8U
 #define PTS_MODULO (UINT64_C(1) << 33)
+/* Nominal time between the Blu-ray entry points the reader lists. */
+#define BLURAY_ENTRY_STEP (5U * CLOCK_RATE)
+/* Blu-ray entry points listed for one disc in all; the longest playlists are listed first, and a
+ * playlist that does not fit gets none. It keeps the JSON well inside the caller's output bound. A
+ * build can lower it to exercise the budget on a small disc. */
+#ifndef MAX_DISC_ENTRY_POINTS
+#define MAX_DISC_ENTRY_POINTS 10000U
+#endif
+/* An EP map stores a presentation time without its low 9 bits. */
+#define EP_MAP_PRECISION 512U
 
 typedef struct {
     uint64_t start;
     uint64_t end;
 } Chapter;
 
-/* A time a DVD time search can name, and where the keyframe it lands on plays in the title. */
+/* Where playback can enter a title, and where the keyframe it reads there plays in the title. The
+ * address is a DVD time search in clock ticks, or a byte offset into a Blu-ray playlist's stream. */
 typedef struct {
-    uint64_t search;
+    uint64_t address;
     uint64_t start;
 } EntryPoint;
 
 typedef struct {
     uint32_t number;
+    uint32_t index;
     uint64_t duration;
     uint32_t chapter_count;
     Chapter *chapters;
     uint32_t entry_count;
     EntryPoint *entries;
+    /* The longest stretch of a Blu-ray title between keyframes its EP map lists, or 0 when unknown. */
+    uint64_t keyframe_gap;
     int linear;
 } Title;
 
@@ -220,11 +235,11 @@ static uint32_t vobu_at(const vobu_admap_t *map, uint32_t entries, uint32_t bloc
     return low ? map->vobu_start_sectors[low - 1] : 0;
 }
 
-static int append_entry(Title *title, uint64_t search, uint64_t start)
+static int append_entry(Title *title, uint64_t address, uint64_t start)
 {
     if (title->entry_count) {
         const EntryPoint *last = &title->entries[title->entry_count - 1];
-        if (search <= last->search || start <= last->start) {
+        if (address <= last->address || start <= last->start) {
             return 1;
         }
     }
@@ -239,7 +254,7 @@ static int append_entry(Title *title, uint64_t search, uint64_t start)
         }
         title->entries = grown;
     }
-    title->entries[title->entry_count++] = (EntryPoint){.search = search, .start = start};
+    title->entries[title->entry_count++] = (EntryPoint){.address = address, .start = start};
     return 1;
 }
 
@@ -479,6 +494,180 @@ static int title_order(const void *first, const void *second)
     return a->number < b->number ? -1 : a->number > b->number;
 }
 
+/* The longest title first, then by playlist number. */
+static int duration_order(const void *first, const void *second)
+{
+    const Title *a = *(Title *const *)first, *b = *(Title *const *)second;
+    if (a->duration != b->duration) {
+        return a->duration > b->duration ? -1 : 1;
+    }
+    return a->number < b->number ? -1 : a->number > b->number;
+}
+
+/* An EP map entry's presentation time at the clock rate, as the map stores it: without its low 9 bits. */
+static uint64_t ep_time(const CLPI_EP_COARSE *coarse, const CLPI_EP_FINE *fine)
+{
+    return ((uint64_t)((unsigned)coarse->pts_ep & ~1U) << 19) + ((uint64_t)(unsigned)fine->pts_ep << 9);
+}
+
+/*
+ * Whether every clip of a playlist plays on one clock: each clip's presentation timestamps run at the
+ * same offset from the title timeline, as across a seamless connection that keeps its system time
+ * clock, and none of them wraps. FFmpeg passes a playlist's timestamps through unchanged when it
+ * copies timestamps, so only on such a playlist does a title time name one stream time.
+ */
+static int bluray_one_clock(const BLURAY_TITLE_INFO *info)
+{
+    if (!info->clip_count || !info->clips) {
+        return 0;
+    }
+    const BLURAY_CLIP_INFO *first = &info->clips[0];
+    for (uint32_t i = 0; i < info->clip_count; i++) {
+        const BLURAY_CLIP_INFO *clip = &info->clips[i];
+        if (clip->in_time < clip->start_time || clip->out_time < clip->in_time || clip->out_time >= PTS_MODULO
+            || clip->in_time - clip->start_time != first->in_time - first->start_time) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
+ * Adds one clip's EP map to the longest stretch between keyframes so far. `previous` holds the title
+ * time of the last keyframe listed, once `listed` is set. A keyframe less than the map's precision
+ * before the clip's in time plays at the clip's start; earlier ones and those from the out time on
+ * lie outside the play item. The title must start on a keyframe: FFmpeg's clock for the title then
+ * starts where the title timeline does, which places an entry point's time on that clock.
+ */
+static int bluray_clip_keyframes(const CLPI_CPI *cpi, const BLURAY_CLIP_INFO *clip, uint64_t *previous, int *listed,
+                                 uint64_t *widest)
+{
+    if (!cpi->num_stream_pid || !cpi->entry) {
+        return 0;
+    }
+    const CLPI_EP_MAP_ENTRY *map = &cpi->entry[0];
+    if (map->num_ep_coarse < 0 || map->num_ep_fine < 0 || (map->num_ep_coarse && !map->coarse)
+        || (map->num_ep_fine && !map->fine)) {
+        return 0;
+    }
+    for (int k = 0; k < map->num_ep_coarse; k++) {
+        int first = map->coarse[k].ref_ep_fine_id;
+        int end = k + 1 < map->num_ep_coarse ? map->coarse[k + 1].ref_ep_fine_id : map->num_ep_fine;
+        if (first < 0 || first > end || end > map->num_ep_fine) {
+            return 0;
+        }
+        for (int f = first; f < end; f++) {
+            uint64_t pts = ep_time(&map->coarse[k], &map->fine[f]);
+            if (pts + EP_MAP_PRECISION <= clip->in_time || pts >= clip->out_time) {
+                continue;
+            }
+            uint64_t at = clip->start_time + (pts > clip->in_time ? pts - clip->in_time : 0);
+            if (!*listed && at) {
+                return 0;
+            }
+            if (*listed) {
+                if (at < *previous) {
+                    return 0;
+                }
+                /* Each time lies up to the map's precision before its keyframe. */
+                if (at - *previous + EP_MAP_PRECISION > *widest) {
+                    *widest = at - *previous + EP_MAP_PRECISION;
+                }
+            }
+            *previous = at;
+            *listed = 1;
+        }
+    }
+    return 1;
+}
+
+/*
+ * The longest stretch of a selected playlist between the keyframes its clips' EP maps list, and from
+ * the last of them to the playlist's end: a bound on the time between two random access points.
+ */
+static int bluray_keyframe_gap(BLURAY *reader, const BLURAY_TITLE_INFO *info, uint64_t *gap)
+{
+    uint64_t previous = 0, widest = 0;
+    int listed = 0;
+    for (uint32_t i = 0; i < info->clip_count; i++) {
+        struct clpi_cl *clip = bd_get_clpi(reader, i);
+        int valid = clip && bluray_clip_keyframes(&clip->cpi, &info->clips[i], &previous, &listed, &widest);
+        if (clip) {
+            bd_free_clpi(clip);
+        }
+        if (!valid) {
+            return 0;
+        }
+    }
+    if (!listed || previous > info->duration) {
+        return 0;
+    }
+    *gap = info->duration - previous > widest ? info->duration - previous : widest;
+    return 1;
+}
+
+/*
+ * Entry points of a selected one-clock playlist: for every BLURAY_ENTRY_STEP of the title, the access
+ * unit libbluray's time seek lands on, as the byte offset into the playlist's stream and the title
+ * time the EP map gives it. FFmpeg's bluray protocol hands a byte seek to bd_seek(), which moves to the
+ * access unit at or before the offset, so a seek to one of these offsets starts exactly on its
+ * keyframe. The title time is a lower bound: the map drops the low bits, and libbluray reports a
+ * keyframe just before a clip's in time at the clip's start.
+ */
+static int bluray_entry_points(BLURAY *reader, Title *title)
+{
+    uint64_t size = bd_get_title_size(reader);
+    for (uint64_t time = 0; time < title->duration; time += BLURAY_ENTRY_STEP) {
+        if (bd_seek_time(reader, time) < 0) {
+            return 0;
+        }
+        uint64_t offset = bd_tell(reader), start = bd_tell_time(reader);
+        if (offset >= size || offset % 192 || start > time || !append_entry(title, offset, start)) {
+            return 0;
+        }
+    }
+    return title->entry_count > 0;
+}
+
+/*
+ * Lists entry points and the keyframe gap of the longest one-clock playlists while the disc's budget
+ * of entry points lasts. A playlist gets both or neither.
+ */
+static int bluray_entry_tables(BLURAY *reader, Disc *disc)
+{
+    Title **order = malloc((disc->title_count ? disc->title_count : 1) * sizeof(*order));
+    if (!order) {
+        return fail("cannot allocate the playlist order");
+    }
+    for (uint32_t i = 0; i < disc->title_count; i++) {
+        order[i] = &disc->titles[i];
+    }
+    qsort(order, disc->title_count, sizeof(*order), duration_order);
+    uint32_t left = MAX_DISC_ENTRY_POINTS;
+    for (uint32_t i = 0; i < disc->title_count; i++) {
+        Title *title = order[i];
+        if (!title->duration || title->duration / BLURAY_ENTRY_STEP >= left) {
+            continue;
+        }
+        BLURAY_TITLE_INFO *info = bd_get_title_info(reader, title->index, 0);
+        int listed = info && bluray_one_clock(info) && bd_select_title(reader, title->index)
+            && bluray_keyframe_gap(reader, info, &title->keyframe_gap) && bluray_entry_points(reader, title);
+        if (info) {
+            bd_free_title_info(info);
+        }
+        if (listed) {
+            left -= title->entry_count;
+            continue;
+        }
+        free(title->entries);
+        title->entries = NULL;
+        title->entry_count = 0;
+        title->keyframe_gap = 0;
+    }
+    free(order);
+    return 1;
+}
+
 static int probe_bluray(const char *path, Disc *disc)
 {
     BLURAY *reader = bd_open(path, NULL);
@@ -495,6 +684,7 @@ static int probe_bluray(const char *path, Disc *disc)
         }
         Title *title = &disc->titles[i];
         title->number = source->playlist;
+        title->index = i;
         title->duration = source->duration;
         valid = source->playlist <= 99999 && (!source->chapter_count || source->chapters);
         if (!valid) fail("Blu-ray playlist identity or chapter table is invalid");
@@ -511,6 +701,7 @@ static int probe_bluray(const char *path, Disc *disc)
         }
         bd_free_title_info(source);
     }
+    if (valid) valid = bluray_entry_tables(reader, disc);
     bd_close(reader);
     if (valid) {
         qsort(disc->titles, disc->title_count, sizeof(*disc->titles), title_order);
@@ -555,12 +746,24 @@ static int emit(const Disc *disc)
             printf(",\"linear\":%s,\"entryPoints\":[", title->linear ? "true" : "false");
             for (uint32_t j = 0; j < title->entry_count; j++) {
                 printf("%s{\"search\":", j ? "," : "");
-                seconds(title->entries[j].search);
+                seconds(title->entries[j].address);
                 printf(",\"start\":");
                 seconds(title->entries[j].start);
                 putchar('}');
             }
             putchar(']');
+        } else {
+            printf(",\"entryPoints\":[");
+            for (uint32_t j = 0; j < title->entry_count; j++) {
+                printf("%s{\"offset\":%" PRIu64 ",\"start\":", j ? "," : "", title->entries[j].address);
+                seconds(title->entries[j].start);
+                putchar('}');
+            }
+            putchar(']');
+            if (title->entry_count) {
+                printf(",\"keyframeGap\":");
+                seconds(title->keyframe_gap);
+            }
         }
         putchar('}');
     }
