@@ -41,6 +41,11 @@ final class MediaWorkerRunner
     /** @var array<string, int> */
     private array $slotGenerations = [];
 
+    /**
+     * @param resource|null $childOutput where each child's standard output and standard error go: by
+     *        default the worker's standard error, which carries the log records of every worker role,
+     *        so a child's records reach the container output as well as the per-boot log file
+     */
     public function __construct(
         private readonly TranscodeExecutionOwnershipPort $video,
         private readonly AudioRenditionRuntimePort $audio,
@@ -49,6 +54,7 @@ final class MediaWorkerRunner
         private readonly DeploymentProfile $deploymentProfile,
         private readonly string $jobScript = __DIR__ . '/../../../../bin/worker-media-job.php',
         private readonly string $phpBinary = PHP_BINARY,
+        private readonly mixed $childOutput = null,
     ) {}
 
     /** @param Closure():void|null $ready */
@@ -149,7 +155,9 @@ final class MediaWorkerRunner
             EnvironmentVariable::BAANDER_NATIVE_CLIENT_ID => $slot,
             EnvironmentVariable::BAANDER_NATIVE_CLIENT_GENERATION => (string) $generation,
         ]);
-        $descriptors = [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'], 3 => STDERR];
+        // The worker's standard output keeps only its own lifecycle events, such as its readiness.
+        $output = $this->childOutput ?? STDERR;
+        $descriptors = [0 => ['file', '/dev/null', 'r'], 1 => $output, 2 => $output, 3 => STDERR];
         $channel = null;
         if ($kind === 'disc-menu') {
             $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);

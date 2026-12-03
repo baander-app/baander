@@ -74,6 +74,7 @@ use App\Transcode\Infrastructure\Swoole\SourceFileDigest;
 use App\Transcode\Infrastructure\Swoole\TranscodeProcessPool;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
 use App\Transcode\Infrastructure\Swoole\TranscodeStreamManager;
+use App\Transcode\Infrastructure\Swoole\TranscodeStreamReplaced;
 use App\Transcode\Infrastructure\Transcode\SubtitleBurnInResolver;
 use Closure;
 use Monolog\Handler\TestHandler;
@@ -450,6 +451,46 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame('The admitted source changed before copy execution.', $this->observedErrors[1]);
         self::assertSame([], $this->probeCommands);
         self::assertSame([], $this->spawner->commands);
+        self::assertSame(1, $this->releases);
+    }
+
+    /**
+     * A seek during the source verification moves the claim to a new revision, and the failure is
+     * recorded under it after the write fenced on the old one is refused; the claim is released
+     * under that revision too.
+     */
+    public function testAFailureAfterTheClaimMovedOnReleasesTheClaimUnderItsLatestRevision(): void
+    {
+        $worker = $this->copyWorker();
+        file_put_contents($this->root . '/source', ' and more', FILE_APPEND);
+        $this->sourceOverride = function (VideoSourceMetadata $file): VideoSourceMetadata {
+            $this->current = $this->claim(1, 2, position: 33.0);
+
+            return $file;
+        };
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'failed'], $this->observed);
+        self::assertSame('The admitted source changed before copy execution.', $this->observedErrors[1]);
+        self::assertSame(TranscodeStatus::Failed, $this->job->getStatus());
+        self::assertSame(1, $this->releases);
+    }
+
+    /** An exception without a message, such as a replaced stream, still names what failed. */
+    public function testAFailureWithoutAMessageRecordsTheExceptionClassAndWhereItWasThrown(): void
+    {
+        $line = __LINE__ + 2;
+        $this->sourceOverride = static function (): never {
+            throw new TranscodeStreamReplaced();
+        };
+
+        $this->worker->run($this->current, static fn(): bool => false);
+
+        $reason = sprintf('TranscodeStreamReplaced at %s:%d', basename(__FILE__), $line);
+        self::assertSame(['accepted', 'failed'], $this->observed);
+        self::assertSame($reason, $this->observedErrors[1]);
+        self::assertSame($reason, $this->job->getFailReason());
         self::assertSame(1, $this->releases);
     }
 

@@ -19,6 +19,7 @@ use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
 use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class MediaWorkerRunnerTest extends TestCase
 {
@@ -409,6 +410,53 @@ PHP);
         (new MediaWorkerRunner($video, $audio, $menus, $authority, new DeploymentProfile()))->run(static fn(): bool => false, static function (): void {
             self::fail('Uninitialized role reported readiness.');
         });
+    }
+
+    /** A child's log records and failure lines reach the worker's error stream instead of being discarded. */
+    public function testAChildsStandardOutputAndErrorReachTheWorkersErrorStream(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-output-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $script = $directory . '/child.php';
+        file_put_contents($script, <<<'PHP'
+            <?php
+            fwrite(STDOUT, "output of {$argv[1]} {$argv[2]}\n");
+            fwrite(STDERR, "error of {$argv[1]} {$argv[2]}\n");
+            PHP);
+        $captured = $directory . '/worker-errors';
+        $errors = fopen($captured, 'w');
+        $job = new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null);
+        $launched = false;
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        // The first poll checks the connection; the job is pending until its child launched once.
+        $video->method('pending')->willReturnCallback(static function (int $limit) use ($job, &$launched): array {
+            if ($limit === 1 || $launched) {
+                return [];
+            }
+            $launched = true;
+
+            return [$job];
+        });
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn([]);
+        $expected = sprintf("output of video %1\$s\nerror of video %1\$s\n", $job->jobId->toString());
+        $deadline = microtime(true) + 5;
+        try {
+            (new MediaWorkerRunner(
+                $video,
+                $audio,
+                $this->noDiscMenus(),
+                $this->createStub(MediaWorkerAuthorityInterface::class),
+                new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 0),
+                $script,
+                childOutput: $errors,
+            ))->run(static fn(): bool => file_get_contents($captured) === $expected || microtime(true) >= $deadline);
+
+            self::assertSame($expected, file_get_contents($captured));
+        } finally {
+            fclose($errors);
+            new Filesystem()->remove($directory);
+        }
     }
 
     private function noDiscMenus(): DiscMenuSessionStoreInterface

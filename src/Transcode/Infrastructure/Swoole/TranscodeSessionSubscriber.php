@@ -615,7 +615,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $this->streamManager->stopStream($jobId);
             if ($local->isActive() && !$stopRequested()) {
                 try {
-                    $this->recordFailure($active, $local, $stopRequested, $error->getMessage());
+                    $this->recordFailure($active, $local, $stopRequested, self::failureReason($error));
                 } catch (TranscodeLoopOwnershipLost|TranscodeStreamReplaced) {
                 }
             }
@@ -793,12 +793,15 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     /**
      * A control revision, such as a playback report, refuses a write fenced on the claim it
      * moved past. The failure is then recorded again under the refreshed claim, so it is
-     * neither lost nor decided again; markFailed() leaves a failed job as it is.
+     * neither lost nor decided again; markFailed() leaves a failed job as it is. The caller's
+     * claim follows each refresh, also when recording ends in an exception: the release is
+     * fenced on the revision, so a release under the claim the run failed with would leave the
+     * claim in place until its lease expires.
      *
      * @param callable(): bool $stopRequested
      */
     private function recordFailure(
-        TranscodeExecutionClaim $claim,
+        TranscodeExecutionClaim &$claim,
         TranscodeLoopOwnership $local,
         callable $stopRequested,
         string $reason,
@@ -816,6 +819,22 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             }
             $claim = $this->refresh($claim, $local, $stopRequested);
         }
+    }
+
+    /**
+     * The reason a failed job and its execution record: the exception's message, or, for an
+     * exception without one, its class and where it was thrown, the fields the media child's
+     * failure diagnostic names. Job listings show the reason, so it carries no directory.
+     */
+    private static function failureReason(Throwable $error): string
+    {
+        if (trim($error->getMessage()) !== '') {
+            return $error->getMessage();
+        }
+        // An anonymous class's name carries its file's path after a NUL byte.
+        $class = strstr($error::class, "\0", true) ?: $error::class;
+
+        return sprintf('%s at %s:%d', basename(strtr($class, '\\', '/')), basename($error->getFile()), $error->getLine());
     }
 
     /**
