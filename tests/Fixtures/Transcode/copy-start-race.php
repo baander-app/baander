@@ -98,6 +98,7 @@ final class CopyStartRace
             $transaction ?? $plain,
             self::worker($connection, $runtime),
             $share,
+            self::settings(),
         );
     }
 
@@ -125,9 +126,13 @@ final class CopyStartRace
     private static function settings(): SystemSettingsPortInterface
     {
         return new class implements SystemSettingsPortInterface {
-            public function get(string $key): int
+            public function get(string $key): int|string
             {
-                return $key === TranscodeSettingDefinitions::SESSIONS_PER_USER ? 6 : throw new \LogicException($key);
+                return match ($key) {
+                    TranscodeSettingDefinitions::SESSIONS_PER_USER => 6,
+                    TranscodeSettingDefinitions::AAC_IMPLEMENTATION => 'bac',
+                    default => throw new \LogicException($key),
+                };
             }
         };
     }

@@ -20,6 +20,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\CopyAudioConversion;
 use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
 use App\Transcode\Infrastructure\FFmpeg\DiscInputConfinement;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
@@ -100,6 +101,8 @@ final class TranscodeStreamManager
         ?string $sourceAudioCodec = null,
         int $audioOffsetMs = 0,
         ?SubtitleBurnIn $subtitleBurnIn = null,
+        string $copyVideoCodec = 'h264',
+        ?CopyAudioConversion $copyAudioConversion = null,
     ): string {
         $tierName = is_string($tier) ? $tier : $tier->name;
         $jobId = $job->getId();
@@ -119,7 +122,7 @@ final class TranscodeStreamManager
         }
 
         $command = $presentationSelection?->mode === 'copy'
-            ? $this->copyArguments->build($source, $presentationSelection, $outputDir, $sourceBoundary)
+            ? $this->copyArguments->build($source, $presentationSelection, $outputDir, $sourceBoundary, $copyVideoCodec, $copyAudioConversion)
             : $this->encoder()->buildStreamArgs(
                 $source,
                 $tier,

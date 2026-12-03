@@ -10,6 +10,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
+use App\Tests\Support\FixedAacImplementationSetting;
 use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
@@ -26,6 +27,7 @@ use App\Transcode\Application\Service\CopyPresentationService;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Model\TranscodeSession;
+use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -108,6 +110,7 @@ final class CopyPresentationServiceTest extends TestCase
             $transaction,
             $sleeper,
             $this->freeSessionShare(),
+            new FixedAacImplementationSetting(),
         );
         if (!$succeeds) {
             $this->expectException(TranscodeStartupUnavailableException::class);
@@ -193,33 +196,45 @@ final class CopyPresentationServiceTest extends TestCase
         self::assertSame($replacement->getPublicId()->toString(), $presentation->sessionId->toString());
     }
 
-    public function testADiscTitleIsRefusedBeforeAnyCopyIsAdmitted(): void
+    public function testADvdTitleIsRefusedBeforeAnyCopyIsAdmitted(): void
     {
-        $input = new CopyPresentationInput(
-            Uuid::generate(),
-            Uuid::generate(),
-            str_repeat('a', 64),
-            0,
-            1,
-            'mp4',
-            1920,
-            1080,
-            Uuid::generate()->toString(),
-            new DiscTitle(DiscFormat::Bluray, 800),
-        );
         $ownership = $this->createMock(TranscodeExecutionOwnershipPort::class);
         $ownership->expects(self::never())->method('admit');
         $sessions = $this->createMock(TranscodeSessionPortInterface::class);
         $sessions->expects(self::never())->method('createSession');
 
-        $this->expectExceptionObject(new \InvalidArgumentException('A disc title is always encoded, never copied.'));
+        $this->expectExceptionObject(new \InvalidArgumentException('A DVD title is always encoded, never copied.'));
         $this->service($this->createStub(TranscodeSessionSharePort::class), $ownership, $this->createStub(TranscodeJobPortInterface::class), $sessions)
-            ->start($input);
+            ->start($this->input(new DiscTitle(DiscFormat::Dvd, 1)));
     }
 
-    private function input(): CopyPresentationInput
+    /** The copy converts a Blu-ray title's audio with the AAC implementation the setting names at the start. */
+    public function testABlurayTitleIsAdmittedAsACopyWithTheConfiguredAacImplementation(): void
     {
-        return new CopyPresentationInput(Uuid::generate(), Uuid::generate(), 'source-hash', 0, 1, 'mp4', 1920, 1080, Uuid::generate()->toString());
+        $input = $this->input(new DiscTitle(DiscFormat::Bluray, 1));
+        [$job, $session] = $this->copyOf($input);
+        $admitted = null;
+        $ownership = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $ownership->method('find')->willReturnOnConsecutiveCalls(null, $this->runtime($job, $session, $input, 'accepted'));
+        $ownership->method('admit')->willReturnCallback(static function (Uuid $job, Uuid $session, string $requestId, DesiredTranscodeState $desired) use (&$admitted): TranscodeRuntimeSnapshot {
+            $admitted = $desired;
+
+            return new TranscodeRuntimeSnapshot($job, $session, $requestId, $desired, 1, 0, 1, 'pending', null, null);
+        });
+        $sessions = $this->createStub(TranscodeSessionPortInterface::class);
+        $sessions->method('createSession')->willReturn($session);
+
+        $presentation = $this->service($this->createStub(TranscodeSessionSharePort::class), $ownership, $this->jobs($job), $sessions)->start($input);
+
+        self::assertSame($session->getPublicId()->toString(), $presentation->sessionId->toString());
+        self::assertInstanceOf(DesiredTranscodeState::class, $admitted);
+        self::assertSame(AacImplementation::FdkAac, $admitted->aacImplementation);
+        self::assertSame('copy', $admitted->presentationSelection?->mode);
+    }
+
+    private function input(?DiscTitle $title = null): CopyPresentationInput
+    {
+        return new CopyPresentationInput(Uuid::generate(), Uuid::generate(), 'source-hash', 0, 1, 'mp4', 1920, 1080, Uuid::generate()->toString(), $title);
     }
 
     /** @return array{TranscodeJob, TranscodeSession} */
@@ -279,6 +294,7 @@ final class CopyPresentationServiceTest extends TestCase
             $transaction,
             $this->createStub(SleeperInterface::class),
             $this->freeSessionShare($share),
+            new FixedAacImplementationSetting(AacImplementation::FdkAac),
         );
     }
 }

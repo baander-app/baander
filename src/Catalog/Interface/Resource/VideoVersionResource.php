@@ -34,7 +34,7 @@ use OpenApi\Spec as OA;
                     type: 'boolean',
                 ),
                 'playable' => new OA\Schema(
-                    description: 'Whether this server can play the version. A disc title always plays encoded, so a server that encodes no video cannot play it; whether a file suits the viewer\'s device is decided when playback starts.',
+                    description: 'Whether this server can play the version. A disc title plays encoded, or a Blu-ray title as a copy whose audio the server converts, so a server that encodes no video cannot play it; whether a file or disc title suits the viewer\'s device is decided when playback starts.',
                     type: 'boolean',
                 ),
                 'unavailableReason' => new OA\Schema(

@@ -6,7 +6,7 @@ may use an existing artifact, stream copy or encoding.
 
 Under `transcode`, video encoding produces CMAF segments served through HLS v6 and DASH.
 Music can be encoded to Opus, AAC or MP3 when audio transcoding is enabled.
-DVD and Blu-ray backups always play encoded, so they need a `transcode` deployment with video slots; on a server that encodes no video, Movie Details shows the disc version as unplayable with that reason. Under `remux`, audio and video re-encoding are prohibited. See
+A DVD title always plays encoded, and a Blu-ray title plays encoded or, at the Source quality, as a copy whose audio the worker converts, so disc backups need a `transcode` deployment with video slots; on a server that encodes no video, Movie Details shows the disc version as unplayable with that reason. Under `remux`, audio and video re-encoding are prohibited. See
 [Deployment capability and size](../configuration/deployment-profiles.md#deployment-capability-and-size) and
 [Audio Transcoding](audio-transcoding.md#audio-transcoding).
 

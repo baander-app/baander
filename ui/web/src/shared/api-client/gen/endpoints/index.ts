@@ -2536,7 +2536,7 @@ export type VideoVersionResourceSource = {
   format: VideoVersionResourceSourceFormat;
   /** Whether the disc's authored menu can be opened: true for a DVD or Blu-ray backup on a server that encodes video; false for a file and on a server that encodes no video. */
   menu: boolean;
-  /** Whether this server can play the version. A disc title always plays encoded, so a server that encodes no video cannot play it; whether a file suits the viewer's device is decided when playback starts. */
+  /** Whether this server can play the version. A disc title plays encoded, or a Blu-ray title as a copy whose audio the server converts, so a server that encodes no video cannot play it; whether a file or disc title suits the viewer's device is decided when playback starts. */
   playable: boolean;
   /**
      * Why the server cannot play the version, in the reason vocabulary of a playback delivery; null when it can.

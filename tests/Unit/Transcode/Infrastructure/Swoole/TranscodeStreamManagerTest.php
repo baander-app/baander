@@ -18,9 +18,11 @@ use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Domain\Exception\FFmpegProcessFailedException;
 use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\ValueObject\AacImplementation;
+use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\EncoderProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\QualityTier;
+use App\Transcode\Infrastructure\FFmpeg\CopyAudioConversion;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\ProcessSpawnerInterface;
@@ -140,21 +142,45 @@ final class TranscodeStreamManagerTest extends TestCase
         self::assertNotContains(NativeMediaCommand::CONFINEMENT_LAUNCHER, $this->spawner->lastCommand ?? []);
     }
 
-    public function testADiscTitleIsNeverStreamCopied(): void
+    public function testADvdTitleIsNeverStreamCopied(): void
     {
         try {
             $this->manager->startStream(
                 $this->makeJob(),
-                VideoSourceInput::disc('/videos/Heat', new DiscTitle(DiscFormat::Bluray, 800)),
+                VideoSourceInput::disc('/videos/Heat/VIDEO_TS', new DiscTitle(DiscFormat::Dvd, 1)),
                 'copy',
                 '',
                 presentationSelection: new PresentationSelection('copy', str_repeat('d', 64), 0, 1, 'mp4'),
             );
-            self::fail('A disc title started a stream copy.');
+            self::fail('A DVD title started a stream copy.');
         } catch (\InvalidArgumentException) {
         }
 
         self::assertSame(0, $this->spawner->spawnCount);
+    }
+
+    public function testABlurayCopyRunsConfinedWithItsAudioConverted(): void
+    {
+        $outputDir = $this->manager->startStream(
+            $this->makeJob(),
+            VideoSourceInput::disc('/videos/Heat', new DiscTitle(DiscFormat::Bluray, 800)),
+            'copy',
+            '',
+            presentationSelection: new PresentationSelection('copy', str_repeat('d', 64), 0, 1, 'mp4'),
+            sourceBoundary: 600.0,
+            copyVideoCodec: 'hevc',
+            copyAudioConversion: new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::FdkAac, ''),
+        );
+
+        $command = $this->spawner->lastCommand ?? [];
+        self::assertSame(
+            [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', '/videos/Heat', '--write', $outputDir, '--'],
+            array_slice($command, 0, 7),
+        );
+        self::assertSame(['bluray:/videos/Heat'], self::optionValues($command, '-i'));
+        self::assertSame([['hvc1'], ['libfdk_aac'], ['atrim=start=600.000000']], [
+            self::optionValues($command, '-tag:v'), self::optionValues($command, '-c:a'), self::optionValues($command, '-af'),
+        ]);
     }
 
     public function testStartStreamIdempotentReturnsExistingDir(): void

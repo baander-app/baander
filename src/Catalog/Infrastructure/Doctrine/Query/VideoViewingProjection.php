@@ -188,9 +188,9 @@ final readonly class VideoViewingProjection
     }
 
     /**
-     * A disc title always plays encoded, and a menu session encodes too, so a server that encodes
-     * no video, being a remux deployment or one without video slots, plays no disc title and opens
-     * no disc menu.
+     * A disc title plays encoded, or a Blu-ray title as a copy whose audio is converted on a video
+     * slot, and a menu session encodes too, so a server that encodes no video, being a remux
+     * deployment or one without video slots, plays no disc title and opens no disc menu.
      *
      * @return VersionSource
      */

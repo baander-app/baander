@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Transcode\Application\Service;
 
 use App\Shared\Application\Port\SleeperInterface;
+use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Transcode\Application\DTO\CopyPresentation;
 use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
@@ -17,7 +19,9 @@ use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Port\TranscodeStoragePortInterface;
+use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\Model\TranscodeSession;
+use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
 use App\Transcode\Domain\ValueObject\SessionPriority;
@@ -36,13 +40,14 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
         private TransactionPortInterface $transaction,
         private SleeperInterface $sleeper,
         private TranscodeSessionShare $share,
+        private SystemSettingsPortInterface $settings,
     ) {
     }
 
     public function start(CopyPresentationInput $input): CopyPresentation
     {
-        if ($input->discTitle !== null) {
-            throw new \InvalidArgumentException('A disc title is always encoded, never copied.');
+        if ($input->discTitle?->format === DiscFormat::Dvd) {
+            throw new \InvalidArgumentException('A DVD title is always encoded, never copied.');
         }
         $owner = $input->owner;
         $video = $input->video;
@@ -53,7 +58,10 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
         Uuid::fromString($requestId);
         $this->policy->assertAllowed(MediaOperation::VideoStreamCopy);
         $profile = AudioProfile::streamingStereo();
-        $session = $this->transaction->run(function () use ($owner, $video, $selection, $width, $height, $requestId, $profile): TranscodeSession {
+        // Fixed for the session's lifetime as an encode's is; a copy encodes with it only the audio
+        // it converts, such as a Blu-ray title's.
+        $implementation = AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
+        $session = $this->transaction->run(function () use ($owner, $video, $selection, $width, $height, $requestId, $profile, $implementation): TranscodeSession {
             // The user's lock comes before any row lock, so one user's copy and encode starts count their sessions in turn.
             $this->share->lock($owner);
             $this->ownership->lockAdmission($video);
@@ -79,7 +87,7 @@ final readonly class CopyPresentationService implements CopyPresentationPortInte
             $job->attachSession();
             $this->jobs->save($job);
             $session = $this->sessions->createSession($owner, $job->getId(), $video, $profile, SessionPriority::Normal);
-            $this->ownership->admit($job->getId(), $session->getId(), $requestId, new DesiredTranscodeState($profile, presentationSelection: $selection));
+            $this->ownership->admit($job->getId(), $session->getId(), $requestId, new DesiredTranscodeState($profile, presentationSelection: $selection, aacImplementation: $implementation));
             return $session;
         });
         for ($poll = 0; $poll < 50; ++$poll) {

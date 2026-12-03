@@ -88,6 +88,20 @@ php scripts/test-bluray-title-input.php /absolute/path/to/ffmpeg \
 
 [Selected-title check](../../../../scripts/test-bluray-title-input.php)
 
+The copy check runs the worker's copy of the feature from the folder and from the image:
+the confined probe, keyframe listing and copy, with the AC-3 converted to AAC. It decodes
+the copy back and compares its frames with the playlist's, from the start and after a seek
+to 8.5 seconds, and samples the chapter marker. Run it in a worker image whose disc runtime
+has the `confine` mode, with the repository and the generated set mounted.
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" \
+  -v /absolute/scratch/new-disc-fixtures:/fixtures -e BAANDER_BLURAY_FIXTURES=/fixtures \
+  --entrypoint php WORKER_IMAGE vendor/bin/phpunit tests/Fixtures/Transcode/BlurayCopyPresentationTest.php
+```
+
+[Copy check](../../Transcode/BlurayCopyPresentationTest.php)
+
 The BD-J fixture draws two buttons. An arrow changes selection. Enter requests the
 selected playlist through JMF and hides the graphics plane. Another arrow opens
 the graphics again. `BAANDER_BDJ_INIT`, `BAANDER_BDJ_START`, `BAANDER_BDJ_SELECT`,

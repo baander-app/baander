@@ -1069,7 +1069,7 @@ PHP;
         });
         $publicView->method('session')->willReturnCallback(static fn (TranscodeSession $session): TranscodeSessionDto => TranscodeSessionDto::fromModel($session, new PublicId(), new PublicId(), new PublicId()));
         $controller = new TranscodeSessionController($security, $bus, $sessions, $playback, $publicView);
-        $copy = new CopyPresentationService(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $sleeper, $share);
+        $copy = new CopyPresentationService(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $sleeper, $share, self::settings());
 
         return ['connection' => $connection, 'runtime' => $runtime, 'playback' => $playback, 'controller' => $controller, 'copy' => $copy, 'share' => $share, 'profile' => $profile];
     }

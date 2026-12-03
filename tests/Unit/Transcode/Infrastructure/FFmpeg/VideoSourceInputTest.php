@@ -366,9 +366,9 @@ final class VideoSourceInputTest extends TestCase
         }
     }
 
-    public function testAStreamCopyRefusesADiscTitle(): void
+    public function testAStreamCopyRefusesADvdTitle(): void
     {
-        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionObject(new InvalidArgumentException('A DVD title is always encoded, never copied.'));
         new CopySegmentArguments()->build(
             VideoSourceInput::disc(self::DVD_FOLDER, new DiscTitle(DiscFormat::Dvd, 1)),
             new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'),

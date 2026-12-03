@@ -25,7 +25,10 @@ final readonly class DeliverySource
         public ?string $pixelFormat = null,
         public bool $audioSelectionRequiresRemux = false,
         public bool $hasSubtitles = false,
-        /** A title of a disc backup, which only FFmpeg's disc input opens: never a file or a stream copy. */
+        /**
+         * A title of a disc backup, which only FFmpeg's disc input opens, so it is never an original file;
+         * a Blu-ray title can be a copy with its audio converted, while a DVD title is always encoded.
+         */
         public ?DiscTitle $discTitle = null,
     ) {
     }

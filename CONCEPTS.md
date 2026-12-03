@@ -866,7 +866,8 @@ remain separate.
 
 ### Copy presentation
 
-A media presentation produced by repackaging selected source streams without audio or video re-encoding.
+A media presentation produced by repackaging selected source streams without video re-encoding.
+Its AAC audio is copied too. A Blu-ray title carries no AAC, so the copy of its video converts the audio to AAC.
 Its identity includes the selected streams and output container, and its timing comes from the copied media rather than an encoder's fixed keyframe schedule.
 It uses the same execution ownership and publication guarantees as other presentations.
 

@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Unit\Transcode\Infrastructure\FFmpeg;
 
+use App\Shared\Domain\ValueObject\DiscFormat;
+use App\Shared\Domain\ValueObject\DiscTitle;
+use App\Transcode\Domain\ValueObject\AacImplementation;
+use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Domain\ValueObject\PresentationSelection;
+use App\Transcode\Domain\ValueObject\VideoProbeResult;
+use App\Transcode\Infrastructure\FFmpeg\CopyAudioConversion;
 use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
 use App\Transcode\Infrastructure\Swoole\TranscodeSessionSubscriber;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class CopySegmentArgumentsTest extends TestCase
@@ -81,6 +88,78 @@ final class CopySegmentArgumentsTest extends TestCase
             '-media_seg_name', 'track-$RepresentationID$-seg-$Number%05d$.m4s', '-output_ts_offset', '-6.000000',
             '/output/manifest.mpd',
         ], $args);
+    }
+
+    /**
+     * The copy opens the playlist through the confined `bluray:` input, seeks to the keyframe boundary
+     * on the title's own clock, which starts past zero, and trims the converted audio at that boundary
+     * itself, since an accurate seek would trim it at the boundary plus the clock's start.
+     */
+    public function testABlurayTitleCopiesItsVideoAndConvertsItsAudioFromTheBoundary(): void
+    {
+        $args = new CopySegmentArguments()->build(
+            VideoSourceInput::disc('/library/Films/Heat (1995)', new DiscTitle(DiscFormat::Bluray, 1)),
+            new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'),
+            '/output',
+            603.003,
+            'h264',
+            new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::Bac, 'aformat=channel_layouts=stereo'),
+        );
+
+        self::assertSame([
+            '/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-threads', '1', '-copyts',
+            '-seek_timestamp', '1', '-ss', '603.003000', '-noaccurate_seek', '-readrate_initial_burst', '48', '-readrate', '2.0',
+            '-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '1', '-i', 'bluray:/library/Films/Heat (1995)',
+            '-map', '0:0', '-map', '0:1', '-c:v', 'copy', '-tag:v', 'avc1',
+            '-c:a', 'libbac', '-b:a', '128000', '-ac', '2', '-ar', '48000', '-af', 'atrim=start=603.003000,aformat=channel_layouts=stereo',
+            '-sn', '-dn', '-f', 'dash', '-seg_duration', '6', '-dash_segment_type', 'mp4', '-format_options', 'movflags=+negative_cts_offsets',
+            '-use_template', '1', '-use_timeline', '1', '-hls_playlist', '1', '-hls_master_name', 'master.m3u8',
+            '-adaptation_sets', 'id=0,streams=v id=1,streams=a', '-init_seg_name', 'init-$RepresentationID$.mp4',
+            '-media_seg_name', 'track-$RepresentationID$-seg-$Number%05d$.m4s', '-output_ts_offset', '-603.003000',
+            '/output/manifest.mpd',
+        ], $args);
+    }
+
+    public function testAnHevcCopyNamesTheSampleEntryBrowsersDeclare(): void
+    {
+        $args = new CopySegmentArguments()->build(
+            VideoSourceInput::disc('/library/Films/heat.iso', new DiscTitle(DiscFormat::Bluray, 800)),
+            new PresentationSelection('copy', 'source-hash', 0, null, 'mp4'),
+            '/output',
+            600.0,
+            'hevc',
+            new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::Ffmpeg, ''),
+        );
+
+        self::assertSame(['hvc1'], $this->values($args, '-tag:v'));
+        self::assertSame(['copy'], $this->values($args, '-c'), 'Without selected audio nothing is converted');
+        foreach (['-noaccurate_seek', '-c:a', '-af'] as $option) {
+            self::assertNotContains($option, $args);
+        }
+    }
+
+    public function testOnlyH264AndHevcAreCopied(): void
+    {
+        $this->expectExceptionObject(new InvalidArgumentException('A video copy passes only H.264 and HEVC.'));
+
+        new CopySegmentArguments()->build(VideoSourceInput::file('/source.mkv'), new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'), '/output', 0.0, 'vc1');
+    }
+
+    public function testTheConversionDownmixesSurroundAndKeepsTheSourceLoudness(): void
+    {
+        $probe = VideoProbeResult::fromProbeOutput(['streams' => [
+            ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1920, 'height' => 1080],
+            ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'truehd', 'channels' => 6, 'channel_layout' => '5.1(side)', 'sample_rate' => '96000'],
+        ]])->withSelectedAudioStream(1);
+
+        $conversion = CopyAudioConversion::of($probe, AudioProfile::streamingStereo(), null);
+
+        self::assertSame(AacImplementation::Ffmpeg, $conversion->implementation);
+        self::assertStringStartsWith('pan=stereo|', $conversion->filters);
+        self::assertStringEndsWith(',aformat=channel_layouts=stereo,aresample=resampler=soxr:osr=48000', $conversion->filters);
+        self::assertStringNotContainsString('loudnorm', $conversion->filters);
+        $this->expectException(InvalidArgumentException::class);
+        CopyAudioConversion::of($probe, AudioProfile::opusStereo(), AacImplementation::Bac);
     }
 
     /** @param list<string> $arguments

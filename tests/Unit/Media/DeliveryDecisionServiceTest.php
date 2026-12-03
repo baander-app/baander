@@ -27,6 +27,7 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaReadScope;
 use App\Transcode\Application\DTO\CompletedVideoArtifact;
 use App\Transcode\Application\DTO\CopyPresentation;
+use App\Transcode\Application\DTO\CopyPresentationInput;
 use App\Transcode\Application\Port\CopyPresentationPortInterface;
 use App\Transcode\Application\Port\CompletedVideoArtifactPort;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
@@ -140,7 +141,48 @@ final class DeliveryDecisionServiceTest extends TestCase
         );
     }
 
-    public function testADiscTitleIsEncodedAndNeverStartsACopyEvenWithCopyableStreams(): void
+    /**
+     * The Source quality of a Blu-ray title with H.264 video and AC-3 audio starts a copy of its title,
+     * Auto keeps the encode and offers Source, and a server that encodes no video, which could not
+     * convert the audio, plays nothing.
+     */
+    public function testTheSourceQualityOfABlurayTitleStartsACopyOfItsTitleWhileAutoEncodes(): void
+    {
+        $title = new DiscTitle(DiscFormat::Bluray, 800);
+        $videos = $this->discTitleVideos($title, 'h264');
+        $requestId = new Uuid()->toString();
+        $copies = $this->createMock(CopyPresentationPortInterface::class);
+        $copies->expects(self::once())->method('start')
+            ->with(self::callback(static fn(CopyPresentationInput $input): bool => $input->discTitle === $title
+                && [$input->videoStreamIndex, $input->audioStreamIndex, $input->container] === [0, 1, 'mp4']))
+            ->willReturn(new CopyPresentation(new PublicId(), new PublicId(), $requestId));
+        $destination = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls', 'file']);
+        $copying = $this->service(videos: $videos, profile: new DeploymentProfile(), copies: $copies);
+
+        $auto = $copying->video(new Uuid(), new PublicId(), $destination, $requestId);
+        $source = $copying->video(new Uuid(), new PublicId(), $destination->withQualityTier('source'), $requestId);
+        $remux = $this->service(videos: $videos)->video(new Uuid(), new PublicId(), $destination->withQualityTier('source'), $requestId);
+
+        self::assertSame([DeliveryKind::Encoded, 'audio_codec_unsupported'], [$auto->kind, $auto->reason]);
+        self::assertTrue($auto->sourceQualityAvailable);
+        self::assertSame([DeliveryKind::Copy, null, 'hls'], [$source->kind, $source->reason, $source->selection?->transport]);
+        self::assertSame([DeliveryKind::Incompatible, 'disc_title_requires_encoding'], [$remux->kind, $remux->reason]);
+    }
+
+    public function testADvdTitleIsEncodedAndNeverStartsACopyEvenWithCopyableStreams(): void
+    {
+        $copies = $this->createMock(CopyPresentationPortInterface::class);
+        $copies->expects(self::never())->method('start');
+        $destination = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls', 'file']);
+
+        $encoded = $this->service(videos: $this->discTitleVideos(new DiscTitle(DiscFormat::Dvd, 1), 'h264', 'aac'), profile: new DeploymentProfile(), copies: $copies)
+            ->video(new Uuid(), new PublicId(), $destination, new Uuid()->toString());
+
+        self::assertSame([DeliveryKind::Encoded, 'disc_title_requires_encoding'], [$encoded->kind, $encoded->reason]);
+        self::assertSame([0, 1, 'hls'], [$encoded->selection?->videoStreamIndex, $encoded->selection?->audioStreamIndex, $encoded->selection?->transport]);
+    }
+
+    private function discTitleVideos(DiscTitle $title, string $videoCodec, string $audioCodec = 'ac3'): VideoPortInterface
     {
         $videos = $this->createStub(VideoPortInterface::class);
         $videos->method('getSourceMetadata')->willReturn(new VideoSourceMetadata(
@@ -152,30 +194,19 @@ final class DeliveryDecisionServiceTest extends TestCase
             'application/octet-stream',
             str_repeat('a', 64),
             'mpegts',
-            'h264',
+            $videoCodec,
             0,
-            [['codec' => 'aac', 'channels' => 2, 'streamIndex' => 1, 'isDefault' => true]],
+            [['codec' => $audioCodec, 'channels' => 6, 'streamIndex' => 1, 'isDefault' => true]],
             1920,
             1080,
             23.976,
             7260.0,
             pixFmt: 'yuv420p',
             colorSpace: ['transfer' => 'bt709'],
-            discTitle: new DiscTitle(DiscFormat::Bluray, 800),
+            discTitle: $title,
         ));
-        $copies = $this->createMock(CopyPresentationPortInterface::class);
-        $copies->expects(self::never())->method('start');
-        $destination = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls', 'file']);
 
-        $encoded = $this->service(videos: $videos, profile: new DeploymentProfile(), copies: $copies)
-            ->video(new Uuid(), new PublicId(), $destination, new Uuid()->toString());
-        $remux = $this->service(videos: $videos, copies: $copies)->video(new Uuid(), new PublicId(), $destination, new Uuid()->toString());
-
-        self::assertSame(DeliveryKind::Encoded, $encoded->kind);
-        self::assertSame('disc_title_requires_encoding', $encoded->reason);
-        self::assertSame([0, 1, 'hls'], [$encoded->selection?->videoStreamIndex, $encoded->selection?->audioStreamIndex, $encoded->selection?->transport]);
-        self::assertSame(DeliveryKind::Incompatible, $remux->kind);
-        self::assertSame('disc_title_requires_encoding', $remux->reason);
+        return $videos;
     }
 
     /** @return iterable<string, array{string, string, string, string, string}> */

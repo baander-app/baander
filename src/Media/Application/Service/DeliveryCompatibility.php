@@ -9,12 +9,18 @@ use App\Media\Application\DTO\DeliveryDestination;
 use App\Media\Application\DTO\DeliveryKind;
 use App\Media\Application\DTO\DeliverySelection;
 use App\Media\Application\DTO\DeliverySource;
+use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\DTO\RequestedQuality;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
 
 final readonly class DeliveryCompatibility
 {
+    /** The video codecs a Blu-ray title's copy passes into MP4 unchanged. */
+    private const array COPIED_VIDEO_CODECS = ['h264', 'hevc'];
+    /** The channels of a copy session's stereo AAC, which a Blu-ray title's audio is converted to. */
+    private const int CONVERTED_AUDIO_CHANNELS = 2;
+
     public function __construct(
         private MediaExecutionPolicyInterface $policy,
     ) {}
@@ -62,6 +68,16 @@ final readonly class DeliveryCompatibility
                     : DeliveryKind::Incompatible,
                 'browser_rejected_source',
             );
+        }
+        // Only the Source quality copies a Blu-ray title: a copy lists the whole playlist's keyframes
+        // before its first picture, and FFmpeg's seek on the bluray: input can take minutes, neither
+        // yet measured on a real disc, so Auto and the tiers keep the encode.
+        if (
+            $source->discTitle?->format === DiscFormat::Bluray
+            && $destination->qualityTier === RequestedQuality::SOURCE
+            && $this->videoEncodingReason($source, $destination) === null
+        ) {
+            return $this->blurayTitle($source, $destination);
         }
         $reason = $this->encodingReason($source, $destination);
         if ($reason !== null) {
@@ -125,7 +141,51 @@ final readonly class DeliveryCompatibility
             && in_array($source->container, $destination->containers, true);
     }
 
+    /**
+     * At the Source quality, a Blu-ray title whose video the destination plays is copied into MP4 over
+     * HLS or DASH: its H.264 or HEVC video passes unchanged, and its audio, which a disc never carries
+     * as AAC, is converted to the copy session's stereo AAC. Converting runs on a video slot as an encode's audio does, so a
+     * server that encodes no video plays no disc title, as the version's source states. Where the
+     * destination takes no such copy, the title is encoded.
+     */
+    private function blurayTitle(DeliverySource $source, DeliveryDestination $destination): DeliveryDecision
+    {
+        if (!$this->policy->permits(MediaOperation::VideoEncode)) {
+            return new DeliveryDecision(DeliveryKind::Incompatible, 'disc_title_requires_encoding');
+        }
+        if ($source->videoStreamIndex === null || ($source->audioCodec !== null && $source->audioStreamIndex === null)) {
+            return new DeliveryDecision(DeliveryKind::Incompatible, 'source_stream_metadata_unavailable');
+        }
+        $audioReason = $source->audioCodec === null || $source->audioCodec === 'aac'
+            ? $this->audioEncodingReason($source, $destination)
+            : $this->audioEncodingReason(
+                new DeliverySource(null, null, null, 'aac', $source->audioStreamIndex, self::CONVERTED_AUDIO_CHANNELS),
+                $destination,
+            );
+        if ($audioReason !== null) {
+            return new DeliveryDecision(DeliveryKind::Encoded, $audioReason);
+        }
+        $transports = array_values(array_intersect(['hls', 'dash'], $destination->transports));
+        if (
+            !in_array($source->videoCodec, self::COPIED_VIDEO_CODECS, true)
+            || !in_array('mp4', $destination->containers, true)
+            || $transports === []
+        ) {
+            return new DeliveryDecision(DeliveryKind::Encoded, 'disc_title_requires_encoding');
+        }
+
+        return new DeliveryDecision(
+            DeliveryKind::Copy,
+            selection: new DeliverySelection('mp4', $source->videoStreamIndex, $source->audioStreamIndex, $transports[0]),
+        );
+    }
+
     private function encodingReason(DeliverySource $source, DeliveryDestination $destination): ?string
+    {
+        return $this->videoEncodingReason($source, $destination) ?? $this->audioEncodingReason($source, $destination);
+    }
+
+    private function videoEncodingReason(DeliverySource $source, DeliveryDestination $destination): ?string
     {
         if ($source->video && ($source->bitDepth === null || $source->hdr === null || $source->pixelFormat === null)) {
             return 'source_color_metadata_unavailable';
@@ -163,6 +223,12 @@ final readonly class DeliveryCompatibility
         ) {
             return 'video_dimensions_unsupported';
         }
+
+        return null;
+    }
+
+    private function audioEncodingReason(DeliverySource $source, DeliveryDestination $destination): ?string
+    {
         if ($source->audioCodec !== null && !in_array($source->audioCodec, $destination->audioCodecs, true)) {
             return 'audio_codec_unsupported';
         }

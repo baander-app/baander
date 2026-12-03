@@ -122,6 +122,45 @@ final class CopySourceTimingTest extends TestCase
         ], CopySourceTiming::keyframes($listing));
     }
 
+    /**
+     * The synthetic HDMV feature as FFmpeg 8.1 probes its playlist: the clock starts at 600 s and the
+     * transport stream's bitrate estimate ends the video 0.876 s before the playlist's stated 12.012 s.
+     *
+     * @return array<string, mixed>
+     */
+    private static function blurayFeatureProbe(string $videoCodec = 'h264'): array
+    {
+        return [
+            'format' => ['format_name' => 'mpegts', 'start_time' => '600.000000', 'duration' => '11.168000'],
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => $videoCodec, 'start_time' => '600.000000', 'duration' => '11.136111'],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'ac3', 'start_time' => '600.000000', 'duration' => '11.168000'],
+            ],
+            'packets' => [
+                ['stream_index' => 1, 'pts_time' => '600.000000', 'flags' => 'K__'],
+                ['stream_index' => 0, 'pts_time' => '600.000000', 'flags' => 'K__'],
+            ],
+        ];
+    }
+
+    public function testABlurayTitleIsTimedByItsPlaylistAndConvertsItsAudio(): void
+    {
+        $selection = new PresentationSelection('copy', 'hash', 0, 1, 'mp4');
+
+        $timing = CopySourceTiming::fromProbe(self::blurayFeatureProbe('hevc'), $selection, 12.012, true);
+
+        self::assertSame([600.0, 'hevc'], [$timing->origin, $timing->videoCodec]);
+        self::assertEqualsWithDelta(12.012, $timing->duration, 0.000001);
+        self::assertSame(603.003, $timing->boundary([
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 600.0],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 603.003],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 604.004],
+            ['key_frame' => 1, 'best_effort_timestamp_time' => 605.005],
+        ], 4.5), 'A seek keeps one GOP before the cursor on the title clock');
+        $this->expectExceptionObject(new \RuntimeException('The selected source streams no longer support copy delivery.'));
+        CopySourceTiming::fromProbe(self::blurayFeatureProbe(), $selection, 12.012);
+    }
+
     public function testAListingWithoutATimeBaseHasNoKeyframes(): void
     {
         self::assertSame([], CopySourceTiming::keyframes("0,       3167,       3250,       41,     4101, 0xc4b57c4e\n"));

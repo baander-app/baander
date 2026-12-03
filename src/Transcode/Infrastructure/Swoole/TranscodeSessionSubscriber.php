@@ -32,6 +32,7 @@ use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
+use App\Transcode\Infrastructure\FFmpeg\CopyAudioConversion;
 use App\Transcode\Infrastructure\FFmpeg\CopySourceTiming;
 use App\Transcode\Infrastructure\FFmpeg\EncodePresentationIdentity;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
@@ -110,6 +111,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         $copyTiming = null;
         $duration = 0.0;
         $hasAudio = false;
+        $convertsAudio = false;
         $copyFrames = [];
         $targetDuration = 7.0;
         $startTime = 0.0;
@@ -159,8 +161,8 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             $claimToAcceptedMs = self::elapsedMilliseconds($workerStartedAt, hrtime(true));
             $video = $this->source($job->getVideoId());
             $source = VideoSourceInput::of($video);
-            if ($source->isDisc() && $copy) {
-                throw new RuntimeException('A disc title is always encoded, never copied.');
+            if ($source->isDvdTitle() && $copy) {
+                throw new RuntimeException('A DVD title is always encoded, never copied.');
             }
             if ($selection !== null && $selection->sourceHash !== $video->hash) {
                 throw new RuntimeException('The admitted video source identity changed.');
@@ -179,13 +181,18 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 ) {
                     throw new RuntimeException('The admitted copy source identity changed.');
                 }
-                $verifyStartedAt = hrtime(true);
-                $active = $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
-                if ($active->runtime->desired->status === 'cancelled') {
-                    $this->ownership->observe($active, 'cancelled');
-                    return;
+                // A Blu-ray title has no content digest to compare: its source hash names the revision
+                // of the disc's confirmed title table, which resolving the source matched against the
+                // latest scan above. Its copy, like its encode, starts without reading the disc first.
+                if (!$source->isDisc()) {
+                    $verifyStartedAt = hrtime(true);
+                    $active = $this->verifySource($source->path, $selection->sourceHash, $active, $local, $stopRequested);
+                    if ($active->runtime->desired->status === 'cancelled') {
+                        $this->ownership->observe($active, 'cancelled');
+                        return;
+                    }
+                    $verifyMs = self::elapsedMilliseconds($verifyStartedAt, hrtime(true));
                 }
-                $verifyMs = self::elapsedMilliseconds($verifyStartedAt, hrtime(true));
             }
             $probeStartedAt = hrtime(true);
             $key = $this->processPool->probeVideo($job, $source, $active->runtime->generation);
@@ -203,9 +210,13 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                     }
                     $rawProbe = json_decode($result['data'], true, 512, JSON_THROW_ON_ERROR);
                     $probe = VideoProbeResult::fromProbeOutput($rawProbe)->withSelectedAudioStream($selection?->audioStreamIndex);
-                    $copyTiming = $copy ? CopySourceTiming::fromProbe($rawProbe, $selection) : null;
+                    // A Blu-ray title is timed by its playlist, and its audio, never AAC, is converted.
+                    $copyTiming = $copy
+                        ? CopySourceTiming::fromProbe($rawProbe, $selection, self::statedDuration($video), $source->isDisc())
+                        : null;
                     $duration = $copyTiming === null ? self::sourceDuration($video, $probe) : $copyTiming->duration;
                     $hasAudio = $copy ? $selection->audioStreamIndex !== null : $probe->hasAudio();
+                    $convertsAudio = $copy && $hasAudio && $probe->selectedAudioStream()?->codec !== 'aac';
                     break;
                 }
                 if (hrtime(true) >= $deadline) {
@@ -214,6 +225,10 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                 Async::sleep(0.1);
             } while (true);
             $probeMs = self::elapsedMilliseconds($probeStartedAt, hrtime(true));
+            if ($convertsAudio) {
+                // The audio is encoded in the copy's video slot, as an encode's audio is.
+                $this->executionPolicy->assertAllowed(MediaOperation::VideoEncode);
+            }
             $active = $this->refresh($active, $local, $stopRequested);
             if ($copyTiming !== null) {
                 $keyframeListingStartedAt = hrtime(true);
@@ -334,6 +349,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $targetDuration,
                             $actualSelection,
                             $source->path,
+                            $convertsAudio,
                         );
                         $estimated = (int) ceil(($duration - $startTime) / SegmentEncoder::getSegmentDuration());
                         $this->persist($active, function (TranscodeJob $fresh) use ($output, $probe, $estimated): void {
@@ -357,11 +373,16 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $probe,
                             $active->runtime->desired->audioProfile,
                         );
+                        $copyAudio = $convertsAudio ? CopyAudioConversion::of(
+                            $probe,
+                            $active->runtime->desired->audioProfile,
+                            $active->runtime->desired->aacImplementation,
+                        ) : null;
                         $this->assertCurrent($active, $local, $stopRequested);
                         $sourceAudioCodec = $probe->selectedAudioStream()?->codec;
                         $this->assertAacImplementationAvailable(
                             $active->runtime->desired,
-                            $copy,
+                            $copy && !$convertsAudio,
                             $hasAudio,
                             $sourceAudioCodec,
                         );
@@ -386,6 +407,8 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             sourceAudioCodec: $sourceAudioCodec,
                             audioOffsetMs: $selection->audioOffsetMs ?? 0,
                             subtitleBurnIn: $subtitle['burnIn'] ?? null,
+                            copyVideoCodec: $copyTiming->videoCodec ?? 'h264',
+                            copyAudioConversion: $copyAudio,
                         );
                         $this->assertCurrent($active, $local, $stopRequested);
                         $firstAttempt = $generation === null;
@@ -675,9 +698,14 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     /** A disc demuxer estimates a title's length from its streams, while the disc's navigation tables state it. */
     private static function sourceDuration(VideoSourceMetadata $video, VideoProbeResult $probe): float
     {
+        return self::statedDuration($video) ?? $probe->duration;
+    }
+
+    private static function statedDuration(VideoSourceMetadata $video): ?float
+    {
         $stated = $video->discTitle === null ? null : $video->duration;
 
-        return $stated !== null && is_finite($stated) && $stated > 0.0 ? $stated : $probe->duration;
+        return $stated !== null && is_finite($stated) && $stated > 0.0 ? $stated : null;
     }
 
     /** @param callable(): bool $stopRequested */
@@ -885,15 +913,18 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         return ($this->segmentEncoder)();
     }
 
-    /** An encode that would use the session's AAC implementation fails before the spawn when the binary lacks it. */
+    /**
+     * An encode, or a copy that converts its audio, that would use the session's AAC implementation
+     * fails before the spawn when the binary lacks it.
+     */
     private function assertAacImplementationAvailable(
         DesiredTranscodeState $desired,
-        bool $copy,
+        bool $audioCopied,
         bool $hasAudio,
         ?string $sourceAudioCodec,
     ): void {
         $implementation = $desired->aacImplementation;
-        if ($copy || !$hasAudio || $implementation === null) {
+        if ($audioCopied || !$hasAudio || $implementation === null) {
             return;
         }
         if ($desired->audioProfile->codec === 'aac' || $sourceAudioCodec === 'aac') {
@@ -1025,6 +1056,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
         float $targetDuration,
         ?PresentationSelection $actualSelection,
         string $source,
+        bool $convertsAudio,
     ): void {
         $selection = $claim->runtime->desired->presentationSelection;
         $copy = $selection?->mode === 'copy';
@@ -1044,7 +1076,9 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
             'presentationSelection' => $actualSelection?->jsonSerialize(),
             'hlsTargetDuration' => $targetDuration,
             'sourceSize' => filesize($source), 'sourceModified' => filemtime($source),
-            'audioChannels' => $copy ? $this->copyAudioChannels($probe, $selection->audioStreamIndex) : $claim->runtime->desired->audioProfile->channelCount,
+            'audioChannels' => $copy && !$convertsAudio
+                ? $this->copyAudioChannels($probe, $selection->audioStreamIndex)
+                : $claim->runtime->desired->audioProfile->channelCount,
             'duration' => $duration, 'nativeAvailabilityStartTime' => null,
         ], JSON_THROW_ON_ERROR);
         $this->publishMetadata($output . '/generation.json', $metadata, 'Unable to publish generation metadata.');

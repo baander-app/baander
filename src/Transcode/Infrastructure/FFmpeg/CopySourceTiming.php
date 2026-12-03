@@ -11,16 +11,31 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class CopySourceTiming
 {
+    /** The video codecs a copy passes into MP4 unchanged. */
+    public const array VIDEO_CODECS = ['h264', 'hevc'];
+
     /** How framecrc prints a timestamp a packet does not carry. */
     private const string NO_TIMESTAMP = '-9223372036854775808';
 
-    private function __construct(public float $origin, public float $duration)
+    /** @param string $videoCodec the selected video stream's codec, one of VIDEO_CODECS */
+    private function __construct(public float $origin, public float $duration, public string $videoCodec)
     {
     }
 
-    /** @param array<string, mixed> $probe */
-    public static function fromProbe(array $probe, PresentationSelection $selection): self
-    {
+    /**
+     * A copy's audio stays AAC unless the copy converts it, as it does for a Blu-ray title, whose audio
+     * is never AAC. A disc's playlist states the title's length, which FFmpeg can only estimate from
+     * the transport stream's bitrate.
+     *
+     * @param array<string, mixed> $probe
+     * @param float|null $statedDuration the length the disc's navigation tables state, from the first keyframe
+     */
+    public static function fromProbe(
+        array $probe,
+        PresentationSelection $selection,
+        ?float $statedDuration = null,
+        bool $convertsAudio = false,
+    ): self {
         $video = $audio = null;
         foreach ($probe['streams'] ?? [] as $stream) {
             if (($stream['index'] ?? null) === $selection->videoStreamIndex) {
@@ -30,8 +45,10 @@ final readonly class CopySourceTiming
                 $audio = $stream;
             }
         }
-        if (($video['codec_type'] ?? null) !== 'video' || ($video['codec_name'] ?? null) !== 'h264'
-            || ($selection->audioStreamIndex !== null && (($audio['codec_type'] ?? null) !== 'audio' || ($audio['codec_name'] ?? null) !== 'aac'))) {
+        $codec = $video['codec_name'] ?? null;
+        if (($video['codec_type'] ?? null) !== 'video' || !is_string($codec) || !in_array($codec, self::VIDEO_CODECS, true)
+            || ($selection->audioStreamIndex !== null && (($audio['codec_type'] ?? null) !== 'audio'
+                || (!$convertsAudio && ($audio['codec_name'] ?? null) !== 'aac')))) {
             throw new RuntimeException('The selected source streams no longer support copy delivery.');
         }
         $origin = null;
@@ -47,7 +64,9 @@ final readonly class CopySourceTiming
         }
         $end = null;
         $tag = $video['tags']['DURATION'] ?? null;
-        if (is_string($tag) && preg_match('/^(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)$/D', $tag, $parts) === 1) {
+        if ($statedDuration !== null) {
+            $end = $origin + $statedDuration;
+        } elseif (is_string($tag) && preg_match('/^(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)$/D', $tag, $parts) === 1) {
             $end = (float) $parts[1] * 3600 + (float) $parts[2] * 60 + (float) $parts[3];
         } elseif (is_numeric($video['duration'] ?? null) && is_numeric($video['start_time'] ?? null)) {
             $end = (float) $video['start_time'] + (float) $video['duration'];
@@ -57,7 +76,7 @@ final readonly class CopySourceTiming
         if ($end === null || !is_finite($end) || $end <= $origin) {
             throw new RuntimeException('The source video has no verified duration.');
         }
-        return new self($origin, $end - $origin);
+        return new self($origin, $end - $origin, $codec);
     }
 
     /**

@@ -796,18 +796,111 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame($expected->encodingFingerprint, $metadata['presentationSelection']['encodingFingerprint']);
     }
 
-    public function testADiscTitleIsNeverStreamCopiedOrVerifiedAsAFile(): void
+    public function testADvdTitleIsNeverStreamCopied(): void
     {
         $worker = $this->copyWorker();
-        $this->useDiscSource(new DiscTitle(DiscFormat::Bluray, 800), 9.25);
+        $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 9.25);
 
         $worker->run($this->current, static fn(): bool => false);
 
         self::assertSame(['accepted', 'failed'], $this->observed);
-        self::assertSame('A disc title is always encoded, never copied.', $this->observedErrors[1]);
+        self::assertSame('A DVD title is always encoded, never copied.', $this->observedErrors[1]);
         self::assertSame([], $this->probeCommands);
         self::assertSame([], $this->spawner->commands);
         self::assertSame(TranscodeStatus::Failed, $this->job->getStatus());
+    }
+
+    /**
+     * The title's folder is never read as a file: its identity is its title table's revision. The
+     * probe, the keyframe listing and the copy open the playlist under the confinement launcher, the
+     * copy starts at the first keyframe on the title's clock, its AC-3 is converted to stereo AAC, and
+     * the playlist's stated length times it.
+     */
+    public function testABlurayTitleIsCopiedFromItsPlaylistWithItsAudioConverted(): void
+    {
+        $this->copyWorker();
+        $folder = $this->useBlurayCopy();
+        $worker = ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()));
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed, json_encode($this->observedErrors));
+        $started = array_values(array_filter($this->logs->getRecords(), static fn(LogRecord $record): bool => $record->message === 'Video execution started'));
+        self::assertSame(['copy', null], [$started[0]->context['mode'], $started[0]->context['verifyMs']]);
+        // The last probe reads the published manifest, which is no disc input.
+        self::assertCount(3, $this->probeCommands);
+        self::assertStringEndsWith('/manifest.mpd', array_last($this->probeCommands[2]));
+        foreach ([$this->probeCommands[0], $this->probeCommands[1], ...$this->spawner->commands] as $command) {
+            self::assertSame([NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', $folder], array_slice($command, 0, 4));
+            self::assertSame(['bluray:' . $folder], self::optionValues($command, '-i'));
+            self::assertSame(['1'], self::optionValues($command, '-playlist'));
+        }
+        self::assertContains('framecrc', $this->probeCommands[1]);
+        $copy = $this->spawner->commands[0];
+        self::assertSame(['600.000000'], self::optionValues($copy, '-ss'));
+        self::assertContains('-noaccurate_seek', $copy);
+        self::assertSame([['copy'], ['avc1'], ['aac'], ['2']], [
+            self::optionValues($copy, '-c:v'), self::optionValues($copy, '-tag:v'), self::optionValues($copy, '-c:a'), self::optionValues($copy, '-ac'),
+        ]);
+        self::assertStringStartsWith('atrim=start=600.000000,pan=stereo|', self::optionValues($copy, '-af')[0]);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['copy', 0], [$metadata['videoEncoder'], $metadata['startTime']]);
+        self::assertEqualsWithDelta(12.012, $metadata['duration'], 0.000001, 'The playlist, not the bitrate estimate, times the title');
+    }
+
+    public function testABlurayCopyConvertsItsAudioWithTheSessionsAacImplementationOnlyWhenTheBuildHasIt(): void
+    {
+        $this->copyWorker();
+        $this->useBlurayCopy();
+        $this->current = $this->claim(1, 1, implementation: AacImplementation::FdkAac);
+        ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()))->run($this->current, static fn(): bool => false);
+        self::assertSame(['libfdk_aac'], self::optionValues($this->spawner->commands[0], '-c:a'));
+
+        $this->observed = [];
+        $this->spawner->commands = [];
+        $this->current = $this->claim(2, 2, implementation: AacImplementation::Bac);
+        ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()), $this->probeWithout('libbac'))->run($this->current, static fn(): bool => false);
+        self::assertContains('failed', $this->observed);
+        self::assertSame([], $this->spawner->commands, 'no copy was spawned');
+        self::assertSame('AAC implementation "Bånder Audio Core" is not available in this FFmpeg build', $this->job->getFailReason());
+    }
+
+    /** Converting the audio is encoding, which a remux deployment refuses before the keyframe listing. */
+    public function testABlurayCopyOnAServerThatEncodesNoVideoFailsBeforeTheCopyStarts(): void
+    {
+        $worker = $this->copyWorker();
+        $this->useBlurayCopy();
+
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'failed'], $this->observed);
+        self::assertSame('Audio and video encoding is unavailable in a remux deployment.', $this->observedErrors[1]);
+        self::assertCount(1, $this->probeCommands);
+        self::assertSame([], $this->spawner->commands);
+    }
+
+    /**
+     * Admits a copy of playlist 1 of a Blu-ray folder, probed as the synthetic HDMV feature: H.264 and
+     * 5.1 AC-3 on a clock that starts at 600 s, keyframes about a second apart. Returns the folder.
+     */
+    private function useBlurayCopy(): string
+    {
+        $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Bluray, 1), 12.012);
+        $state = get_object_vars($this->job->getState());
+        $state['presentationSelection'] = new PresentationSelection('copy', str_repeat('e', 64), 0, 1, 'mp4');
+        $this->job = TranscodeJob::reconstitute(new TranscodeJobState(...$state));
+        $this->current = $this->claim(1, 1);
+        $this->sourceProbeOutput = [
+            'format' => ['format_name' => 'mpegts', 'start_time' => '600.000000', 'duration' => '11.168000'],
+            'packets' => [['stream_index' => 1, 'pts_time' => '600.000000', 'flags' => 'K__'], ['stream_index' => 0, 'pts_time' => '600.000000', 'flags' => 'K__']],
+            'frames' => array_map(static fn(int $second): array => ['best_effort_timestamp_time' => (string) (600 + $second * 1.001), 'key_frame' => 1], range(0, 11)),
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264', 'width' => 1920, 'height' => 1080, 'start_time' => '600.000000', 'duration' => '11.136111'],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'ac3', 'channels' => 6, 'channel_layout' => '5.1(side)', 'sample_rate' => '48000'],
+            ],
+        ];
+
+        return $folder;
     }
 
     public function testADiscTitleBurnsInTheSelectedStreamOfTheTitleItOpens(): void

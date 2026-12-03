@@ -21,7 +21,7 @@ final readonly class CopyPresentationInput
         public int $width,
         public int $height,
         public string $requestId,
-        /** The source's disc title, which a copy refuses: a disc title is always encoded. */
+        /** The source's disc title: a Blu-ray title's video is copied, while a DVD title is always encoded. */
         public ?DiscTitle $discTitle = null,
     ) {
     }

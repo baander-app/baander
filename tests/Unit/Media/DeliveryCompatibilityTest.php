@@ -12,6 +12,7 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DeliveryCompatibilityTest extends TestCase
@@ -179,34 +180,107 @@ final class DeliveryCompatibilityTest extends TestCase
         self::assertSame('requested_quality_unavailable', $refused->reason);
     }
 
-    public function testADiscTitleIsEncodedEvenWhenItsStreamsCouldBeDeliveredOrCopied(): void
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function copiedBlurayVideo(): iterable
     {
-        $title = new DeliverySource('mp4', 'h264', 4, 'aac', 7, 2, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
-            discTitle: new DiscTitle(DiscFormat::Bluray, 800));
-        $encoding = $this->service(new DeploymentProfile());
-
-        foreach ([
-            new DeliveryDestination(['mp4'], ['h264'], ['aac']),
-            new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']),
-            new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: '1080p'),
-        ] as $destination) {
-            $decision = $encoding->decide($title, $destination);
-            self::assertSame(DeliveryKind::Encoded, $decision->kind);
-            self::assertSame('disc_title_requires_encoding', $decision->reason);
-        }
-        self::assertSame(DeliveryKind::Original, $encoding->decide($this->source(), new DeliveryDestination(['mp4'], ['h264'], ['aac']))->kind);
+        yield 'H.264 over HLS' => ['h264', 'hls', ['hls', 'dash', 'file']];
+        yield 'H.264 over DASH' => ['h264', 'dash', ['dash']];
+        yield 'HEVC where the destination plays it' => ['hevc', 'hls', ['hls']];
     }
 
+    /**
+     * At the Source quality, a Blu-ray title whose video the destination plays is a copy whose AC-3 audio
+     * is converted.
+     *
+     * @param list<string> $transports
+     */
+    #[DataProvider('copiedBlurayVideo')]
+    public function testABlurayTitleWhoseVideoTheDestinationPlaysIsACopyAtTheSourceQuality(string $codec, string $transport, array $transports): void
+    {
+        $decision = $this->service(new DeploymentProfile())->decide(
+            $this->bluray($codec),
+            new DeliveryDestination(['mp4'], [$codec], ['aac'], maxAudioChannels: 2, transports: $transports, qualityTier: 'source'),
+        );
+
+        self::assertSame(DeliveryKind::Copy, $decision->kind, (string) $decision->reason);
+        self::assertNull($decision->reason);
+        self::assertSame(['mp4', 0, 1, $transport], [
+            $decision->selection?->container, $decision->selection?->videoStreamIndex, $decision->selection?->audioStreamIndex, $decision->selection?->transport,
+        ]);
+    }
+
+    /** Auto and the tier of the title's own height encode a Blu-ray title as they did before it could be copied. */
+    public function testAutoAndTheTiersKeepEncodingABlurayTitle(): void
+    {
+        $aac = new DeliverySource(null, 'h264', 0, 'aac', 1, 2, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Bluray, 1));
+
+        foreach ([null, '1080p'] as $tier) {
+            $destination = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: $tier);
+            $converted = $this->service(new DeploymentProfile())->decide($this->bluray(), $destination);
+            $copyable = $this->service(new DeploymentProfile())->decide($aac, $destination);
+
+            self::assertSame([DeliveryKind::Encoded, 'audio_codec_unsupported'], [$converted->kind, $converted->reason]);
+            self::assertSame([DeliveryKind::Encoded, 'disc_title_requires_encoding'], [$copyable->kind, $copyable->reason]);
+        }
+    }
+
+    /** @return iterable<string, array{DeliverySource, DeliveryDestination, string}> */
+    public static function encodedBlurayTitles(): iterable
+    {
+        $hls = static fn(array $codecs = ['h264'], array $audio = ['aac'], ?string $tier = 'source', int $bitDepth = 8): DeliveryDestination
+            => new DeliveryDestination(['mp4'], $codecs, $audio, transports: ['hls'], maxBitDepth: $bitDepth, qualityTier: $tier);
+        $title = static fn(string $codec = 'h264', int $bitDepth = 8): DeliverySource => new DeliverySource(
+            null, $codec, 0, 'ac3', 1, 6, 1920, 1080, bitDepth: $bitDepth, hdr: false,
+            pixelFormat: $bitDepth === 8 ? 'yuv420p' : 'yuv420p10le', discTitle: new DiscTitle(DiscFormat::Bluray, 1),
+        );
+
+        yield 'VC-1 video' => [$title('vc1'), $hls(['h264', 'vc1']), 'disc_title_requires_encoding'];
+        yield 'HEVC the destination does not play' => [$title('hevc'), $hls(), 'video_codec_unsupported'];
+        yield '10-bit video' => [$title('hevc', 10), $hls(['hevc'], bitDepth: 8), 'video_pixel_format_unsupported'];
+        yield 'a smaller tier' => [$title(), $hls(tier: '720p'), 'requested_quality_requires_encoding'];
+        yield 'a destination without AAC' => [$title(), $hls(audio: ['opus']), 'audio_codec_unsupported'];
+        yield 'a destination without adaptive streaming' => [$title(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], qualityTier: 'source'), 'disc_title_requires_encoding'];
+        yield 'burnt-in subtitles' => [$title(), new DeliveryDestination(['mp4'], ['h264'], ['aac'], subtitleBurnIn: true, transports: ['hls'], qualityTier: 'source'), 'subtitle_burn_in_required'];
+    }
+
+    #[DataProvider('encodedBlurayTitles')]
+    public function testABlurayTitleTheDestinationTakesNoCopyOfIsEncoded(DeliverySource $title, DeliveryDestination $destination, string $reason): void
+    {
+        $decision = $this->service(new DeploymentProfile())->decide($title, $destination);
+
+        self::assertSame([DeliveryKind::Encoded, $reason], [$decision->kind, $decision->reason]);
+    }
+
+    public function testADvdTitleIsEncodedEvenWhenItsStreamsCouldBeCopied(): void
+    {
+        $title = new DeliverySource(null, 'h264', 0, 'aac', 1, 2, 720, 480, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+
+        foreach ([null, 'source'] as $tier) {
+            $decision = $this->service(new DeploymentProfile())->decide($title, new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls'], qualityTier: $tier));
+
+            self::assertSame([DeliveryKind::Encoded, 'disc_title_requires_encoding'], [$decision->kind, $decision->reason]);
+        }
+    }
+
+    /** Converting a Blu-ray title's audio is encoding, so a server that encodes no video plays no disc title. */
     public function testADiscTitleIsIncompatibleWhereOnlyCopiesRun(): void
     {
-        $title = new DeliverySource(null, 'h264', 4, 'aac', 7, 2, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
-            discTitle: new DiscTitle(DiscFormat::Bluray, 800));
+        $destination = new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']);
 
-        $decision = $this->service()->decide($title, new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']));
+        foreach ([$this->bluray(), new DeliverySource(null, 'h264', 0, null, null, null, 1920, 1080, bitDepth: 8, hdr: false,
+            pixelFormat: 'yuv420p', discTitle: new DiscTitle(DiscFormat::Bluray, 2))] as $title) {
+            $decision = $this->service()->decide($title, $destination->withQualityTier('source'));
+            self::assertSame([DeliveryKind::Incompatible, 'disc_title_requires_encoding'], [$decision->kind, $decision->reason]);
+        }
+        self::assertSame(DeliveryKind::Copy, $this->service()->decide($this->source('matroska'), $destination)->kind);
+    }
 
-        self::assertSame(DeliveryKind::Incompatible, $decision->kind);
-        self::assertSame('disc_title_requires_encoding', $decision->reason);
-        self::assertSame(DeliveryKind::Copy, $this->service()->decide($this->source('matroska'), new DeliveryDestination(['mp4'], ['h264'], ['aac'], transports: ['hls']))->kind);
+    private function bluray(string $codec = 'h264'): DeliverySource
+    {
+        return new DeliverySource(null, $codec, 0, 'ac3', 1, 6, 1920, 1080, bitDepth: 8, hdr: false, pixelFormat: 'yuv420p',
+            discTitle: new DiscTitle(DiscFormat::Bluray, 1));
     }
 
     public function testTheSourceQualityTakesTheOriginalThenACopyThenAnEncodeAtTheSourceFrame(): void
