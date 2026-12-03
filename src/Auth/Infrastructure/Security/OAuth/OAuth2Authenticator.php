@@ -84,7 +84,6 @@ final class OAuth2Authenticator extends AbstractAuthenticator
     {
         $psrRequest = $this->psrHttpFactory->createRequest($request);
 
-        // The validator reads the token under the Bearer scheme; which scheme presented it is judged below.
         $authHeader = (string) $request->headers->get('Authorization', '');
         $presentedAsDpop = str_starts_with($authHeader, 'DPoP ');
         if ($presentedAsDpop) {

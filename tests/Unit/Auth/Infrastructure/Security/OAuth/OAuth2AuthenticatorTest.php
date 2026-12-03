@@ -184,7 +184,6 @@ final class OAuth2AuthenticatorTest extends TestCase
     #[DataProvider('fingerprintBindings')]
     public function testAuthenticateEnforcesTheFingerprintOfBoundTokens(?string $stored, ?string $sent, bool $accepted): void
     {
-        // The JWT jti is the access token's public identifier.
         $accessTokenId = TokenId::generate();
         $this->presentToken($accessTokenId->toString(), (new PublicId())->toString());
 

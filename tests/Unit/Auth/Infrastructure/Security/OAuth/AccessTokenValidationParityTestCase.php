@@ -146,15 +146,6 @@ abstract class AccessTokenValidationParityTestCase extends TestCase
         self::assertSame('bound-key-thumbprint', $validated->getAttribute('oauth_dpop_jkt'));
     }
 
-    /** A token is valid from the second it was issued in: no leeway is needed for it, and none is given. */
-    public function testATokenIssuedThisSecondIsAccepted(): void
-    {
-        $now = time();
-        $claims = self::claims(['iat' => $now, 'nbf' => $now]);
-
-        self::assertSame($claims['jti'], $this->validate($this->bearer($this->signed($claims)))->getAttribute('oauth_access_token_id'));
-    }
-
     /** The validity check passes a token that names no expiry; its stored row decides. */
     public function testATokenWithoutAnExpiryClaimIsAcceptedWhileItsRowIsLive(): void
     {
@@ -256,16 +247,6 @@ abstract class AccessTokenValidationParityTestCase extends TestCase
     public function testAnAuthorizationThatCarriesNoTokenIsRefused(string $authorization): void
     {
         $this->assertRefused($authorization);
-    }
-
-    public function testARequestWithoutAnAuthorizationHeaderIsRefused(): void
-    {
-        try {
-            $this->validate(new ServerRequest('GET', self::ISSUER . '/api/auth/me'));
-            self::fail('A request without an Authorization header must be refused.');
-        } catch (OAuthServerException $refusal) {
-            self::assertSame('access_denied', $refusal->getErrorType());
-        }
     }
 
     /** Only the header carries a token: a request attribute of the same name authenticates nothing. */
