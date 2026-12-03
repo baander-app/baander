@@ -21,11 +21,27 @@ parameters:
     - packages/baander-media-metadata/tests/
     - tests/
 
+  # phpstan-tooling.neon analyses the tooling tests and these standalone fixture scripts, with
+  # the stubs they need (FFI declarations among them).
   excludePaths:
     analyse:
       - migrations/
       - tests/Tooling/
       - tests/Support/Tooling/
+      - tests/Fixtures/DiscMenus/browser/probe.php
+      - tests/Fixtures/DiscMenus/browser/run.php
+      - tests/Fixtures/Http/dns-orphan-supervisor.php
+      - tests/Fixtures/Http/dns-server.php
+      - tests/Fixtures/Intro/generate.php
+      - tests/Fixtures/Transcode/Subtitles/generate-font.php
+      - tests/Fixtures/Transcode/Subtitles/generate.php
+      - tests/Fixtures/Transcode/Subtitles/verify.php
+      - tests/Fixtures/Worker/autoscaling-verify.php
+      - tests/Fixtures/Worker/control-capacity-postgres-sample.php
+      - tests/Fixtures/Worker/control-capacity-verify.php
+      - tests/Fixtures/Worker/legacy-runtime.php
+      - tests/Fixtures/Worker/lifecycle-checkpoint.php
+      - tests/Fixtures/Worker/media-control-verify.php
 
   # Doctrine discovers migration classes outside Composer PSR-4 autoloading.
   scanDirectories:

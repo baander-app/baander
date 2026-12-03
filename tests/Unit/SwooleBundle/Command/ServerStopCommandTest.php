@@ -72,6 +72,17 @@ final class ServerStopCommandTest extends TestCase
         self::assertStringContainsString(sprintf('master PID %d) is still running', $masterPid), $display);
     }
 
+    public function testAStatusWithoutAMasterPidFailsAfterRequestingTheStop(): void
+    {
+        $port = $this->startApiServer(0);
+
+        [$exitCode, $display] = $this->stop($port, shutdownTimeout: 30);
+
+        self::assertSame(Command::FAILURE, $exitCode, $display);
+        self::assertStringContainsString('reported master PID 0, so this command cannot wait', $display);
+        self::assertSame('stop requested', $this->apiServerLine());
+    }
+
     public function testAnUnreachableApiServerFails(): void
     {
         $listener = stream_socket_server('tcp://127.0.0.1:0');

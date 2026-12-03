@@ -19,7 +19,9 @@ use Throwable;
  * The API server reports the master's PID as the master's own PID namespace sees it. A master
  * that is PID 1 is its container's init: inside that container, the kernel kills this command with
  * every other process when the master exits; outside it, /proc/1 is some other process. Either way
- * this command cannot watch the master exit, so it reports the stop request and exits 0.
+ * this command cannot watch the master exit, so it reports the stop request and exits 0. A
+ * reported PID below 1 means the API server could not read the master's PID; the stop is still
+ * requested, but the command exits 1 rather than claim the master stopped.
  */
 final class ServerStopCommand extends Command
 {
@@ -51,6 +53,12 @@ final class ServerStopCommand extends Command
             })->run();
         } catch (Throwable $exception) {
             $io->error(sprintf('Cannot stop the server through its API server: %s', $exception->getMessage()));
+
+            return 1;
+        }
+
+        if ($masterPid < 1) {
+            $io->error(sprintf('The stop was requested, but the API server reported master PID %d, so this command cannot wait for the server to exit.', $masterPid));
 
             return 1;
         }

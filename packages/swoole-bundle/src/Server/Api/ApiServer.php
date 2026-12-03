@@ -75,6 +75,10 @@ final readonly class ApiServer implements Api
     }
 
     /**
+     * The master and manager PIDs come from the server's shared state, not from the master_pid and
+     * manager_pid properties: a worker copies those at its start, and the master records its PID
+     * only after the manager has forked the workers, so an early worker's master_pid stays 0.
+     *
      * @return array{
      *   manager: array{pid: int},
      *   master: array{pid: int},
@@ -87,10 +91,10 @@ final readonly class ApiServer implements Api
 
         return [
             'manager' => [
-                'pid' => $swooleServer->manager_pid,
+                'pid' => $swooleServer->getManagerPid(),
             ],
             'master' => [
-                'pid' => $swooleServer->master_pid,
+                'pid' => $swooleServer->getMasterPid(),
             ],
             'worker' => [
                 'id' => $swooleServer->worker_id,

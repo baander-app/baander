@@ -28,6 +28,7 @@ use App\Tests\Fixtures\Auth\OAuthAccessTokenJwt;
 use App\Tests\Fixtures\Auth\ProductionOAuthKernel;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
 use App\Tests\Fixtures\Shared\SignedDeliveryRoutes;
+use App\Tests\Unit\Transcode\AcceptingTranscodeStartup;
 use App\Transcode\Application\Port\SegmentAvailabilityInterface;
 use App\Transcode\Application\Port\CompletedVideoDeliveryPort;
 use App\Transcode\Application\Port\EncodePresentationPort;
@@ -42,6 +43,7 @@ use App\Transcode\Infrastructure\Doctrine\Entity\TranscodeJobEntity;
 use App\Transcode\Infrastructure\Doctrine\Entity\TranscodeSessionEntity;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Transcode\Application\Port\TranscodeStreamingPortInterface;
+use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -77,6 +79,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  */
 final class SignedDeliveryFirewallTest extends TestCase
 {
+    use AcceptingTranscodeStartup;
+
     private const string INVALID_TOKEN = 'AUTH_INVALID_TOKEN';
     private const string SIGNATURE_REFUSED = 'Invalid or expired signature.';
     private const string VIDEO_NOT_ACCESSIBLE = 'Video is not accessible.';
@@ -205,6 +209,8 @@ final class SignedDeliveryFirewallTest extends TestCase
         $presentations = $this->createStub(EncodePresentationPort::class);
         $presentations->method('select')->willReturn(new PresentationSelection('encode', 'source', 0, 1, 'mp4', 'configuration'));
         $container->set(EncodePresentationPort::class, $presentations);
+        // A media worker accepts every session the fixture admits, so a start does not wait it out.
+        $container->set(TranscodeStartupWait::class, $this->acceptingStartup($this->manager->getConnection()));
         $this->signer = new HmacStreamAuthAdapter('disposable-stream-secret', 'https://baander.app');
         $this->proof = new SignedDpopProof();
         $this->jobId = new PublicId();
@@ -1114,7 +1120,8 @@ final class SignedDeliveryFirewallTest extends TestCase
             return (string) $response->getContent();
         }
         $details = '';
-        $lines = file(self::$directory . '/logs/error.log');
+        $log = self::$directory . '/logs/error.log';
+        $lines = is_file($log) ? file($log) : false;
         if ($lines !== false) {
             foreach ($lines as $line) {
                 $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
@@ -1167,7 +1174,7 @@ final class SignedDeliveryKernel extends ProductionOAuthKernel
         $container->addCompilerPass(new class implements CompilerPassInterface {
             public function process(ContainerBuilder $container): void
             {
-                foreach ([CompletedVideoDeliveryPort::class, TranscodeStreamingPortInterface::class, SegmentAvailabilityInterface::class, EncodePresentationPort::class, 'messenger.bus.default'] as $id) {
+                foreach ([CompletedVideoDeliveryPort::class, TranscodeStreamingPortInterface::class, SegmentAvailabilityInterface::class, EncodePresentationPort::class, TranscodeStartupWait::class, 'messenger.bus.default'] as $id) {
                     $container->removeAlias($id);
                     $container->setDefinition($id, (new Definition())->setSynthetic(true)->setPublic(true));
                 }
