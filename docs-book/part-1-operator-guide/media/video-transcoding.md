@@ -72,7 +72,7 @@ A file's copy first reads the whole file and compares its digest with the source
 
 ### Audio Profiles
 
-An encoded session is assigned an audio profile that controls codec, bitrate, channel layout, sample rate, loudness target, and dynamic range compression. Stream copy preserves the selected source audio instead of applying these transformations, except for a Blu-ray title, whose audio it converts as [Blu-ray titles](#blu-ray-titles) describes.
+An encoded session is assigned an audio profile that controls codec, bitrate, channel layout, sample rate, loudness target, and dynamic range compression. Stream copy preserves the selected source audio instead of applying these transformations, with two exceptions. A Blu-ray title's audio is converted, as [Blu-ray titles](#blu-ray-titles) describes. AAC that becomes audible more than one AAC frame, about 21 ms, after the copy's first video frame is converted the same way, to the session's stereo AAC with silence before it: copied, it would carry its delay in an MP4 edit that Chromium ignores, and Chromium would play it early by that delay. A `remux` deployment, which encodes nothing, copies such audio anyway and logs a warning with the delay.
 
 | Profile | Codec | Bitrate | Channels | Sample Rate | Loudness Standard | DRC |
 |---------|-------|---------|----------|-------------|-------------------|-----|

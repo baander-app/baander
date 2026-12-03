@@ -17,6 +17,7 @@ use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\CopyAudioConversion;
 use App\Transcode\Infrastructure\FFmpeg\CopySegmentArguments;
+use App\Transcode\Infrastructure\FFmpeg\CopySourceTiming;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\SegmentEncoder;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
@@ -57,27 +58,32 @@ final class BFramePresentationSyncMediaTest extends TestCase
         (new Filesystem())->remove($this->directory);
     }
 
-    /** @return iterable<string, array{string, string, float, float}> */
+    /** @return iterable<string, array{string, string, float, float, float}> */
     public static function presentations(): iterable
     {
-        yield 'copy from the start' => ['copy', 'aac', 0.0, 0.0];
-        yield 'copy from a later keyframe' => ['copy', 'aac', 0.0, 4 * self::CUE_INTERVAL];
-        yield 'copy converting AC-3 on a clock past zero' => ['copy', 'ac3', 10.0, 10.0];
-        yield 'copy converting AC-3 from a later keyframe' => ['copy', 'ac3', 10.0, 10.0 + 4 * self::CUE_INTERVAL];
-        yield 'H.264 encode from the start' => ['libx264', 'aac', 0.0, 0.0];
-        yield 'H.264 encode from the second segment' => ['libx264', 'aac', 0.0, 6.0];
-        yield 'HEVC encode from the second segment' => ['libx265', 'aac', 0.0, 6.0];
+        yield 'copy from the start' => ['copy', 'aac', 0.0, 0.0, 0.0];
+        yield 'copy from a later keyframe' => ['copy', 'aac', 0.0, 4 * self::CUE_INTERVAL, 0.0];
+        yield 'copy of AAC audible 15 ms after the video' => ['copy', 'aac', 0.0, 0.0, 0.015];
+        yield 'copy of AAC audible 40 ms after the video' => ['copy', 'aac', 0.0, 0.0, 0.040];
+        yield 'copy of AAC audible half a second after the video' => ['copy', 'aac', 0.0, 0.0, 0.5];
+        yield 'copy converting AC-3 on a clock past zero' => ['copy', 'ac3', 10.0, 10.0, 0.0];
+        yield 'copy converting AC-3 from a later keyframe' => ['copy', 'ac3', 10.0, 10.0 + 4 * self::CUE_INTERVAL, 0.0];
+        yield 'copy converting AC-3 audible half a second after the video' => ['copy', 'ac3', 10.0, 10.0, 0.5];
+        yield 'H.264 encode from the start' => ['libx264', 'aac', 0.0, 0.0, 0.0];
+        yield 'H.264 encode from the second segment' => ['libx264', 'aac', 0.0, 6.0, 0.0];
+        yield 'HEVC encode from the second segment' => ['libx265', 'aac', 0.0, 6.0, 0.0];
     }
 
     /**
      * @param string $producer `copy` or the software encoder
      * @param float $clock the source clock's start
      * @param float $start where the presentation starts, on the source clock
+     * @param float $audioDelay how long after the video the source's audio becomes audible
      */
     #[DataProvider('presentations')]
-    public function testFlashAndBeepPlayTogether(string $producer, string $audioCodec, float $clock, float $start): void
+    public function testFlashAndBeepPlayTogether(string $producer, string $audioCodec, float $clock, float $start, float $audioDelay): void
     {
-        $source = $this->createSource($audioCodec, $clock);
+        $source = $this->createSource($audioCodec, $clock, $audioDelay);
         $output = $this->directory . '/presentation';
         mkdir($output);
         $this->runMedia($producer === 'copy' ? $this->copy($source, $output, $start, $audioCodec) : $this->encode($producer, $source, $output, $start));
@@ -92,11 +98,14 @@ final class BFramePresentationSyncMediaTest extends TestCase
         $flashes = $this->flashes($output, $video);
         $beeps = $this->beeps($output, $audio);
 
-        $tolerance = 0.5 / self::FRAME_RATE;
+        // The cues are measured to the sample. The largest offset of a correct presentation here is the
+        // 6 ms by which an encode from 6 seconds shows its first frame early, at zero.
+        $tolerance = 0.010;
         $firstCue = ceil(($start - $clock) / self::CUE_INTERVAL - 0.01) * self::CUE_INTERVAL - ($start - $clock);
         self::assertGreaterThanOrEqual(5, count($flashes), json_encode($flashes, JSON_THROW_ON_ERROR));
-        self::assertEqualsWithDelta($firstCue, $flashes[0], $tolerance, 'The first cue at or after the start plays at its place on the timeline.');
-        foreach ($flashes as $flash) {
+        self::assertEqualsWithDelta($firstCue, $flashes[0], 0.5 / self::FRAME_RATE, 'The first cue at or after the start plays at its place on the timeline.');
+        // A cue before the audio begins has no beep.
+        foreach (array_filter($flashes, static fn(float $flash): bool => $flash + $start - $clock >= $audioDelay) as $flash) {
             $beep = self::nearest($beeps, $flash);
             self::assertEqualsWithDelta($flash, $beep, $tolerance, sprintf('The beep with the flash at %.3f s plays %.1f ms away from it.', $flash, ($beep - $flash) * 1000));
         }
@@ -110,15 +119,21 @@ final class BFramePresentationSyncMediaTest extends TestCase
         return $times[0];
     }
 
-    private function createSource(string $audioCodec, float $clock): string
+    private function createSource(string $audioCodec, float $clock, float $audioDelay): string
     {
         $source = $this->directory . '/source.mkv';
         $flash = "color=c=black:s=64x64:r=24000/1001,drawbox=c=white:t=fill:enable='eq(mod(n\\,24)\\,0)'";
-        $beep = sprintf("aevalsrc='if(lt(mod(t\\,%.6F)\\,0.03)\\,0.8*sin(2*PI*1000*t)\\,0)':s=%d:c=stereo", self::CUE_INTERVAL, self::SAMPLE_RATE);
+        // A delayed beep source still sounds on the cues of the video's clock.
+        $beep = sprintf(
+            "aevalsrc='if(lt(mod(t+%.6F\\,%.6F)\\,0.03)\\,0.8*sin(2*PI*1000*t)\\,0)':s=%d:c=stereo",
+            $audioDelay,
+            self::CUE_INTERVAL,
+            self::SAMPLE_RATE,
+        );
         // Three B-frames with a pyramid reorder each picture up to two frames, and a fixed 48-frame
         // GOP puts a keyframe on every second cue.
         $this->runMedia(['/usr/bin/ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
-            '-f', 'lavfi', '-i', $flash, '-f', 'lavfi', '-i', $beep, '-t', sprintf('%.6F', self::SOURCE_DURATION),
+            '-f', 'lavfi', '-i', $flash, '-itsoffset', sprintf('%.6F', $audioDelay), '-f', 'lavfi', '-i', $beep, '-t', sprintf('%.6F', self::SOURCE_DURATION),
             '-c:v', 'libx264', '-threads', '1', '-bf', '3', '-g', '48', '-keyint_min', '48', '-sc_threshold', '0', '-pix_fmt', 'yuv420p',
             '-c:a', $audioCodec, '-b:a', '192k', '-output_ts_offset', sprintf('%.6F', $clock), $source]);
         $probe = json_decode($this->runMedia(['/usr/bin/ffprobe', '-v', 'error', '-select_streams', 'v:0',
@@ -127,16 +142,25 @@ final class BFramePresentationSyncMediaTest extends TestCase
         return $source;
     }
 
-    /** @return list<string> */
+    /**
+     * The copy converts its audio when the worker would: audio that is not AAC, or AAC that starts after
+     * the boundary on the source probe's packets.
+     *
+     * @return list<string>
+     */
     private function copy(string $source, string $output, float $boundary, string $audioCodec): array
     {
+        $selection = new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4');
+        $probe = json_decode($this->runMedia(FFprobeArguments::video(VideoSourceInput::file($source))), true, 512, JSON_THROW_ON_ERROR);
+        $converts = $audioCodec !== 'aac' || CopySourceTiming::fromProbe($probe, $selection)->audioStartsAfter($boundary);
+
         return new CopySegmentArguments()->build(
             VideoSourceInput::file($source),
-            new PresentationSelection('copy', 'source-hash', 0, 1, 'mp4'),
+            $selection,
             $output,
             $boundary,
             'h264',
-            $audioCodec === 'aac' ? null : new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::Ffmpeg, 'aformat=channel_layouts=stereo'),
+            $converts ? new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::Ffmpeg, 'aformat=channel_layouts=stereo') : null,
         );
     }
 

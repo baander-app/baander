@@ -17,9 +17,20 @@ final readonly class CopySourceTiming
     /** How framecrc prints a timestamp a packet does not carry. */
     private const string NO_TIMESTAMP = '-9223372036854775808';
 
-    /** @param string $videoCodec the selected video stream's codec, one of VIDEO_CODECS */
-    private function __construct(public float $origin, public float $duration, public string $videoCodec)
-    {
+    /** Matroska's default timestamp resolution, so that its rounding alone never converts a copy's audio. */
+    private const float AUDIO_DELAY_TOLERANCE = 0.001;
+
+    /**
+     * @param string $videoCodec the selected video stream's codec, one of VIDEO_CODECS
+     * @param float|null $audioStart when the selected audio starts on the source clock, its encoder priming
+     *                               included, or null when unknown or no audio is selected
+     */
+    private function __construct(
+        public float $origin,
+        public float $duration,
+        public string $videoCodec,
+        public ?float $audioStart = null,
+    ) {
     }
 
     /**
@@ -76,7 +87,50 @@ final readonly class CopySourceTiming
         if ($end === null || !is_finite($end) || $end <= $origin) {
             throw new RuntimeException('The source video has no verified duration.');
         }
-        return new self($origin, $end - $origin, $codec);
+        return new self($origin, $end - $origin, $codec, self::audioStart($probe, $selection->audioStreamIndex, $audio));
+    }
+
+    /**
+     * How long after a boundary on the source clock the selected audio starts, encoder priming included;
+     * zero when it starts at or before the boundary or its start is unknown.
+     */
+    public function audioDelay(float $boundary): float
+    {
+        return $this->audioStart === null ? 0.0 : max(0.0, $this->audioStart - $boundary);
+    }
+
+    /**
+     * Whether a copy from the boundary must convert its audio to keep it in sync. MP4 delays a track
+     * whose first packet starts after the presentation's start with an empty edit, and Chromium's
+     * Media Source ignores an empty edit, so a copied AAC stream would play early by the delay. AAC
+     * priming puts the first packet one frame, 1024 samples, before the first audible sample, so audio
+     * that becomes audible within a frame of the boundary still starts before it.
+     */
+    public function audioStartsAfter(float $boundary): bool
+    {
+        return $this->audioDelay($boundary) > self::AUDIO_DELAY_TOLERANCE;
+    }
+
+    /**
+     * The earliest packet time of the selected audio among the probed packets, or its stream's start
+     * when none of its packets is among them.
+     *
+     * @param array<string, mixed> $probe
+     */
+    private static function audioStart(array $probe, ?int $index, mixed $stream): ?float
+    {
+        if ($index === null) {
+            return null;
+        }
+        $times = [];
+        foreach ($probe['packets'] ?? [] as $packet) {
+            if (($packet['stream_index'] ?? null) === $index && is_numeric($packet['pts_time'] ?? null)) {
+                $times[] = (float) $packet['pts_time'];
+            }
+        }
+        $start = $times === [] ? (is_array($stream) ? $stream['start_time'] ?? null : null) : min($times);
+
+        return is_numeric($start) && is_finite((float) $start) ? (float) $start : null;
     }
 
     /**

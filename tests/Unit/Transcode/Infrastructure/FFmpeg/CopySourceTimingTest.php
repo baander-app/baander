@@ -59,6 +59,57 @@ final class CopySourceTimingTest extends TestCase
         yield 'five milliseconds after' => [12.005, 11.0];
     }
 
+    /**
+     * The audio's start is its earliest probed packet, AAC priming included, or its stream's start when
+     * the probe read none of its packets.
+     *
+     * @param list<array<string, mixed>> $audioPackets
+     */
+    #[DataProvider('audioStarts')]
+    public function testTheAudioStartsAfterABoundaryWhenItsFirstPacketDoes(array $audioPackets, ?string $streamStart, float $boundary, float $delay, bool $after): void
+    {
+        $timing = CopySourceTiming::fromProbe([
+            'format' => ['duration' => '30'],
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264'],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', ...($streamStart === null ? [] : ['start_time' => $streamStart])],
+            ],
+            'packets' => [['stream_index' => 0, 'pts_time' => '0', 'flags' => 'K_'], ...$audioPackets],
+        ], new PresentationSelection('copy', 'hash', 0, 1, 'mp4'));
+
+        self::assertEqualsWithDelta($delay, $timing->audioDelay($boundary), 0.000001);
+        self::assertSame($after, $timing->audioStartsAfter($boundary));
+    }
+
+    /** @return iterable<string, array{list<array<string, mixed>>, ?string, float, float, bool}> */
+    public static function audioStarts(): iterable
+    {
+        $packet = static fn(string $time): array => ['stream_index' => 1, 'pts_time' => $time, 'flags' => 'K_'];
+        yield 'priming before the keyframe' => [[$packet('-0.021'), $packet('0.000')], '0.000000', 0.0, 0.0, false];
+        yield 'audible 15 ms late, its priming still first' => [[$packet('-0.006')], '0.015000', 0.0, 0.0, false];
+        yield 'a millisecond of rounding' => [[$packet('0.001')], '0.022000', 0.0, 0.001, false];
+        yield 'audible 40 ms late' => [[$packet('0.019')], '0.040000', 0.0, 0.019, true];
+        yield 'half a second late' => [[$packet('0.479')], '0.500000', 0.0, 0.479, true];
+        yield 'a later boundary past its start' => [[$packet('0.479')], '0.500000', 4.0, 0.0, false];
+        yield 'no packet among the probed, by its stream start' => [[], '6.000000', 0.0, 6.0, true];
+        yield 'an unknown start' => [[], null, 0.0, 0.0, false];
+    }
+
+    public function testACopyWithoutAudioHasNoAudioToConvert(): void
+    {
+        $timing = CopySourceTiming::fromProbe([
+            'format' => ['duration' => '30'],
+            'streams' => [
+                ['index' => 0, 'codec_type' => 'video', 'codec_name' => 'h264'],
+                ['index' => 1, 'codec_type' => 'audio', 'codec_name' => 'aac', 'start_time' => '6.000000'],
+            ],
+            'packets' => [['stream_index' => 0, 'pts_time' => '0', 'flags' => 'K_']],
+        ], new PresentationSelection('copy', 'hash', 0, null, 'mp4'));
+
+        self::assertNull($timing->audioStart);
+        self::assertFalse($timing->audioStartsAfter(0.0));
+    }
+
     public function testOnlyUsesKeyframesPresentInTheVerifiedFrameList(): void
     {
         $timing = CopySourceTiming::fromProbe([

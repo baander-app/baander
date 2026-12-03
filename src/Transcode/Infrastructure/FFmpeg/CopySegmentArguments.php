@@ -102,7 +102,13 @@ final class CopySegmentArguments
                 '-ac', (string) $profile->channelCount,
                 '-ar', (string) $profile->sampleRate,
                 '-af', implode(',', array_filter(
-                    [sprintf('atrim=start=%.6f', $sourceBoundary), $conversion->filters],
+                    [
+                        sprintf('atrim=start=%.6f', $sourceBoundary),
+                        $conversion->filters,
+                        // Audio that starts after the boundary would reach MP4 as an empty edit, which
+                        // Chromium's Media Source ignores; silence from the boundary takes its place.
+                        sprintf('aresample=%d:first_pts=%d', $profile->sampleRate, (int) round($sourceBoundary * $profile->sampleRate)),
+                    ],
                     static fn(string $filter): bool => $filter !== '',
                 )),
             );

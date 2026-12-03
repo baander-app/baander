@@ -111,7 +111,7 @@ final class CopySegmentArgumentsTest extends TestCase
             '-seek_timestamp', '1', '-ss', '603.003000', '-noaccurate_seek', '-readrate_initial_burst', '48', '-readrate', '2.0',
             '-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '1', '-i', 'bluray:/library/Films/Heat (1995)',
             '-map', '0:0', '-map', '0:1', '-c:v', 'copy', '-tag:v', 'avc1',
-            '-c:a', 'libbac', '-b:a', '128000', '-ac', '2', '-ar', '48000', '-af', 'atrim=start=603.003000,aformat=channel_layouts=stereo',
+            '-c:a', 'libbac', '-b:a', '128000', '-ac', '2', '-ar', '48000', '-af', 'atrim=start=603.003000,aformat=channel_layouts=stereo,aresample=48000:first_pts=28944144',
             '-sn', '-dn', '-f', 'dash', '-seg_duration', '6', '-dash_segment_type', 'mp4', '-format_options', 'movflags=+negative_cts_offsets',
             '-use_template', '1', '-use_timeline', '1', '-hls_playlist', '1', '-hls_master_name', 'master.m3u8',
             '-adaptation_sets', 'id=0,streams=v id=1,streams=a', '-init_seg_name', 'init-$RepresentationID$.mp4',
@@ -145,7 +145,7 @@ final class CopySegmentArgumentsTest extends TestCase
             '-skip_initial_bytes', '178007424', '-readrate_initial_burst', '48', '-readrate', '2.0',
             '-format_whitelist', 'mpegts', '-protocol_whitelist', 'file,bluray', '-playlist', '1', '-i', 'bluray:/library/Films/Heat (1995)',
         ], array_slice($args, 0, array_search('-i', $args, true) + 2));
-        self::assertSame(['atrim=start=653.053000'], $this->values($args, '-af'));
+        self::assertSame(['atrim=start=653.053000,aresample=48000:first_pts=31346544'], $this->values($args, '-af'));
         self::assertSame(['-653.053000'], $this->values($args, '-output_ts_offset'));
         foreach (['-ss', '-seek_timestamp', '-noaccurate_seek'] as $option) {
             self::assertNotContains($option, $args);

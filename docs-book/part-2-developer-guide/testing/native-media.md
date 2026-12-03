@@ -251,11 +251,14 @@ on actual media.
 `BFramePresentationSyncMediaTest` checks that a source with B-frames keeps its
 picture and sound together through a copy and an encode. The source runs at
 24000/1001 fps with three B-frames in a pyramid and a keyframe every 48 frames,
-and shows a white frame with a 1 kHz beep every 24 frames. Seven cases run the
+and shows a white frame with a 1 kHz beep every 24 frames. Eleven cases run the
 production builders: copies from the start and from a later keyframe with the
-source's AAC, copies that convert AC-3 on a source clock that starts at 10
-seconds, from that start and from a later keyframe, and `libx264` and `libx265`
-encodes from the start and from the second segment.
+source's AAC; copies of AAC that becomes audible 15 ms, 40 ms and 0.5 seconds
+after the video; copies that convert AC-3 on a source clock that starts at 10
+seconds, from that start, from a later keyframe and with the audio 0.5 seconds
+late; and `libx264` and `libx265` encodes from the start and from the second
+segment. A copy converts its AAC when `CopySourceTiming::audioStartsAfter()`
+says the worker would, from the source's probe.
 
 The test places each published sample where Chromium's Media Source presents
 it: the `tfdt` decode time plus the signed `trun` composition offset, less the
@@ -265,12 +268,16 @@ frames and PCM with the edit list ignored and gives the k-th decoded frame the
 k-th smallest composition time, so FFmpeg's demuxer timestamps play no part:
 that demuxer reports this video two frames (83.4 ms) late; see
 [FFmpeg](../contexts/transcode.md#ffmpeg). The first cue at or after the start
-must play at its source position, and every flash must have its beep within half
-a frame. With the CI image's FFmpeg 8.1 the largest offset was 6.0 ms, an encode
-from 6 seconds that shows the source frame at 6.006 seconds at zero.
+must play within half a frame of its source position, and every flash after the
+audio begins must have its beep within 10 ms. With the CI image's FFmpeg 8.1 the
+largest offset was 6.0 ms, an encode from 6 seconds that shows the source frame
+at 6.006 seconds at zero. Before late AAC was converted and converted audio was
+padded, the 40 ms copy played its beeps 18.6 ms early on this timeline and both
+0.5-second copies 478.6 ms early. The 15 ms copy keeps its AAC, and its beeps
+play within 1.4 ms.
 
-A `setts` bitstream filter that delayed a copy's audio by two frames failed all
-four copy cases. The AAC copy from a later keyframe failed by 83.0 ms. In the
+In the test's first, seven-case form, a `setts` bitstream filter that delayed a
+copy's audio by two frames failed all four copy cases. The AAC copy from a later keyframe failed by 83.0 ms. In the
 other three the audio no longer started before zero, so FFmpeg wrote the delay
 as an empty edit, which Chromium ignores: those copies failed by 21.4 ms, the
 AAC priming that a media time of 0 leaves in place.

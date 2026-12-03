@@ -178,7 +178,7 @@ final class TranscodeStreamManagerTest extends TestCase
             array_slice($command, 0, 7),
         );
         self::assertSame(['bluray:/videos/Heat'], self::optionValues($command, '-i'));
-        self::assertSame([['hvc1'], ['libfdk_aac'], ['atrim=start=600.000000']], [
+        self::assertSame([['hvc1'], ['libfdk_aac'], ['atrim=start=600.000000,aresample=48000:first_pts=28800000']], [
             self::optionValues($command, '-tag:v'), self::optionValues($command, '-c:a'), self::optionValues($command, '-af'),
         ]);
     }

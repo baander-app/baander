@@ -341,6 +341,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $sourceBoundary = $copyTiming->boundary($copyFrames, $active->runtime->desired->position);
                         }
                         $startTime = $copyTiming === null ? $start * SegmentEncoder::getSegmentDuration() : $sourceBoundary - $copyTiming->origin;
+                        $audioConverted = $convertsAudio || $this->convertsLateAudio($copyTiming, $hasAudio, $sourceBoundary, $job);
                         $actualSelection = $copy ? $selection : ($selection === null ? null : EncodePresentationIdentity::derive(
                             $source,
                             $video->hash,
@@ -363,7 +364,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $targetDuration,
                             $actualSelection,
                             $source->path,
-                            $convertsAudio,
+                            $audioConverted,
                         );
                         $estimated = (int) ceil(($duration - $startTime) / SegmentEncoder::getSegmentDuration());
                         $this->persist($active, function (TranscodeJob $fresh) use ($output, $probe, $estimated): void {
@@ -387,7 +388,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                             $probe,
                             $active->runtime->desired->audioProfile,
                         );
-                        $copyAudio = $convertsAudio ? CopyAudioConversion::of(
+                        $copyAudio = $audioConverted ? CopyAudioConversion::of(
                             $probe,
                             $active->runtime->desired->audioProfile,
                             $active->runtime->desired->aacImplementation,
@@ -396,7 +397,7 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
                         $sourceAudioCodec = $probe->selectedAudioStream()?->codec;
                         $this->assertAacImplementationAvailable(
                             $active->runtime->desired,
-                            $copy && !$convertsAudio,
+                            $copy && !$audioConverted,
                             $hasAudio,
                             $sourceAudioCodec,
                         );
@@ -927,6 +928,26 @@ final class TranscodeSessionSubscriber implements TranscodeLoopStarterInterface
     private function encoder(): SegmentEncoder
     {
         return ($this->segmentEncoder)();
+    }
+
+    /**
+     * A copy converts the AAC it would otherwise pass through when that audio starts after the copy's
+     * boundary, so the conversion's silence fills the gap; see CopySourceTiming::audioStartsAfter().
+     * Where audio cannot be encoded the copy keeps the audio and logs the delay, which Chromium will not apply.
+     */
+    private function convertsLateAudio(?CopySourceTiming $timing, bool $hasAudio, float $boundary, TranscodeJob $job): bool
+    {
+        if ($timing === null || !$hasAudio || !$timing->audioStartsAfter($boundary)) {
+            return false;
+        }
+        if ($this->executionPolicy->permits(MediaOperation::VideoEncode)) {
+            return true;
+        }
+        $this->logger->warning('A copied audio track starts after its video, and this deployment cannot pad it', [
+            'jobId' => $job->getId()->toString(),
+            'audioDelayMs' => (int) round($timing->audioDelay($boundary) * 1000),
+        ]);
+        return false;
     }
 
     /**

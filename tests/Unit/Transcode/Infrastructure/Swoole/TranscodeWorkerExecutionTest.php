@@ -401,6 +401,53 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame('aac', $metadata['audioCodec']);
     }
 
+    /**
+     * AAC whose first packet comes 0.479 s after the first keyframe would reach MP4 behind an empty edit,
+     * which Chromium ignores. The copy converts it, padded with silence from the keyframe, where the
+     * deployment can encode audio, and keeps the plain copy, with a warning, where it cannot.
+     */
+    public function testACopyConvertsAudioThatStartsAfterItsFirstKeyframe(): void
+    {
+        $this->copyWorker();
+        $this->sourceProbeOutput['packets'][] = ['stream_index' => 1, 'pts_time' => '3.729', 'flags' => 'K_'];
+        ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()))->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        $command = $this->spawner->commands[0];
+        self::assertSame('aac', $command[array_search('-c:a', $command, true) + 1]);
+        self::assertSame('atrim=start=3.250000,aformat=channel_layouts=stereo,aresample=48000:first_pts=156000', $command[array_search('-af', $command, true) + 1]);
+        self::assertNotContains('-tag:a', $command);
+        $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['aac', 2], [$metadata['audioCodec'], $metadata['audioChannels']]);
+    }
+
+    public function testARemuxCopyKeepsLateAudioAndLogsTheDelay(): void
+    {
+        $worker = $this->copyWorker();
+        $this->sourceProbeOutput['packets'][] = ['stream_index' => 1, 'pts_time' => '3.729', 'flags' => 'K_'];
+        $worker->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        $command = $this->spawner->commands[0];
+        self::assertSame('copy', $command[array_search('-c', $command, true) + 1]);
+        self::assertNotContains('-af', $command);
+        $warnings = array_values(array_filter($this->logs->getRecords(), static fn(LogRecord $record): bool => str_contains($record->message, 'cannot pad')));
+        self::assertSame([479], array_map(static fn(LogRecord $record): mixed => $record->context['audioDelayMs'] ?? null, $warnings));
+    }
+
+    /** Matroska rounds its timestamps to the millisecond, so a delay within one keeps the audio copied. */
+    public function testACopyKeepsAudioThatStartsWithinAMillisecondOfItsFirstKeyframe(): void
+    {
+        $this->copyWorker();
+        $this->sourceProbeOutput['packets'][] = ['stream_index' => 1, 'pts_time' => '3.2505', 'flags' => 'K_'];
+        ($this->workerForPolicy)(new MediaExecutionPolicy(new DeploymentProfile()))->run($this->current, static fn(): bool => false);
+
+        self::assertSame(['accepted', 'ready', 'complete'], $this->observed);
+        $command = $this->spawner->commands[0];
+        self::assertSame(['copy', 'mp4a'], [$command[array_search('-c', $command, true) + 1], $command[array_search('-tag:a', $command, true) + 1]]);
+        self::assertNotContains('-af', $command);
+    }
+
     public function testCopyPauseReplacementAndCancellationRetainOwnedLifecycle(): void
     {
         $worker = $this->copyWorker();
