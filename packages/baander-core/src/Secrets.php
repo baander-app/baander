@@ -62,8 +62,8 @@ final class Secrets
     /**
      * The test secrets `.env.test` and the fixture workflows committed while the floor was 32
      * bytes of any text. Git history keeps them, and each still passes the secret rule as
-     * unpadded base64url, so the preset refuses them. The passwords retired with them are
-     * under the password floor and need no entry.
+     * unpadded base64url, so the preset and the production boot check refuse them by value.
+     * The passwords retired with them are under the password floor and need no entry.
      */
     public const array RETIRED_TEST_VALUES = [
         'test-only-app-secret-never-use-in-production',
@@ -105,7 +105,8 @@ final class Secrets
 
     /**
      * A problem with a key that is base64 of its bytes, such as the TOTP encryption key, or
-     * null. The key is measured decoded and by PHP's own strict decoder, as its consumer reads it.
+     * null. The key is measured decoded and by PHP's own strict decoder, as its consumer reads it,
+     * and must hold exactly 32 bytes: the TOTP cipher refuses any other length when it is built.
      */
     public static function base64KeyProblem(string $variable, string $value): ?string
     {
@@ -118,6 +119,7 @@ final class Secrets
         return match (true) {
             $bytes === false => $variable . ' is not base64.',
             strlen($bytes) < self::MINIMUM_SECRET_BYTES => sprintf('%s is shorter than %d bytes.', $variable, self::MINIMUM_SECRET_BYTES),
+            strlen($bytes) > self::MINIMUM_SECRET_BYTES => sprintf('%s is longer than %d bytes.', $variable, self::MINIMUM_SECRET_BYTES),
             default => null,
         };
     }

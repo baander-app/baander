@@ -24,7 +24,7 @@ records trust boundaries, regression evidence and unresolved findings.
 
 ### Hardening checklist
 
-- [ ] **Private secrets** — set `APP_SECRET`, `STREAM_URL_HMAC_SECRET` and `AUTH_TOTP_ENCRYPTION_KEY` to private random values. With `APP_ENV=prod`, every web, worker and console process refuses to boot while one of them is unset, still the value committed in `.env`, a `replace-with-` placeholder or below [the floor](#secret-and-password-floor): 256 bits for `APP_SECRET` and `STREAM_URL_HMAC_SECRET`, and 32 bytes after base64 decoding for `AUTH_TOTP_ENCRYPTION_KEY`. The error names the variable.
+- [ ] **Private secrets** — set `APP_SECRET`, `STREAM_URL_HMAC_SECRET` and `AUTH_TOTP_ENCRYPTION_KEY` to private random values. With `APP_ENV=prod`, every web, worker and console process refuses to boot while one of them is unset, still the value committed in `.env`, a `replace-with-` placeholder or below [the floor](#secret-and-password-floor): 256 bits for `APP_SECRET` and `STREAM_URL_HMAC_SECRET`, and exactly 32 bytes after base64 decoding for `AUTH_TOTP_ENCRYPTION_KEY`. The error names the variable.
 - [ ] **Strong Redis password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while `REDIS_PASSWORD` is unset, `baander` or shorter than 32 characters, or while the password in `REDIS_URL` is missing, `baander` or shorter than 32 characters.
 - [ ] **Strong database password** — at least 32 characters and not the default `baander`. With `APP_ENV=prod`, every process refuses to boot while the password in `DATABASE_URL`, or in `DATABASE_CONTROL_URL` when it is set, is empty, `baander` or shorter than 32 characters.
 - [ ] **Own Web Push keys** — generate the VAPID pair with `app:generate-vapid-keys`. With `APP_ENV=prod`, every process refuses to boot with a `VAPID_PRIVATE_KEY` the repository has ever committed, because anyone can read those keys from its history.
@@ -47,23 +47,21 @@ operator:
 ```json
 "origin": "https://baander.app",
 "environment": {
-    "APP_SECRET": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
-    "STREAM_URL_HMAC_SECRET": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
-    "AUTH_TOTP_ENCRYPTION_KEY": "<generate with: openssl rand -base64 32>",
     "DB_USERNAME": "baander",
-    "DB_PASSWORD": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
     "DB_DATABASE": "baander",
-    "REDIS_PASSWORD": "<generate with: php -r 'echo bin2hex(random_bytes(32));'>",
     "MAILER_DSN": "smtp://user:pass@smtp.baander.app:587",
-    "VAPID_PUBLIC_KEY": "<from app:generate-vapid-keys>",
-    "VAPID_PRIVATE_KEY": "<from app:generate-vapid-keys>"
+    "VAPID_PUBLIC_KEY": "replace-with-the-public-key-from-app:generate-vapid-keys",
+    "VAPID_PRIVATE_KEY": "replace-with-the-private-key-from-app:generate-vapid-keys"
 }
 ```
 
-`APP_SECRET`, `STREAM_URL_HMAC_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY`, `DB_PASSWORD` and
-`REDIS_PASSWORD` may be left out. The preset then generates them and keeps them in
-its state directory, as the preset README's
-[Secrets](../../../deploy/preset/README.md#secrets) section describes.
+The example leaves out `APP_SECRET`, `STREAM_URL_HMAC_SECRET`,
+`AUTH_TOTP_ENCRYPTION_KEY`, `DB_PASSWORD` and `REDIS_PASSWORD`. The preset generates
+each one a configuration leaves out and keeps it in its state directory, as the preset
+README's [Secrets](../../../deploy/preset/README.md#secrets) section describes. A value
+you supply instead must meet [the floor](#secret-and-password-floor), whose table
+gives a command that generates each one. The preset refuses the example as written
+until both VAPID keys are replaced.
 
 The preset refuses the settings it controls in `environment`: `APP_ENV` and
 `APP_DEBUG`; `APP_URL`, `DEFAULT_URI` and `APP_DOMAIN`, derived from `origin`;
@@ -74,7 +72,8 @@ it sets to its gateway. Rendering and starting refuse any value that still begin
 with `replace-with-`, and they apply [the floor](#secret-and-password-floor) before
 any container starts. They also refuse every secret and password the repository
 commits, the values in `.env.test` included. The containers themselves still accept
-the `.env.test` values, because the test suites boot production kernels on them. The
+the `.env.test` values, because the test suites boot production kernels on them. They
+refuse the test secrets the repository committed before the floor rose. The
 preset initializes PostgreSQL. On every `start` it gives the database roles and the
 connection pooler's auth file their verifiers and builds both database URLs, all from
 the one `DB_PASSWORD`.
@@ -89,7 +88,7 @@ random.
 | Value | Floor | Generate with |
 |---|---|---|
 | `APP_SECRET`, `STREAM_URL_HMAC_SECRET` | 256 bits: 64 hexadecimal characters, or base64 or base64url text of 32 bytes or more | `php -r 'echo bin2hex(random_bytes(32));'` |
-| `AUTH_TOTP_ENCRYPTION_KEY` | Base64 of 32 bytes; this rule has not changed | `openssl rand -base64 32` |
+| `AUTH_TOTP_ENCRYPTION_KEY` | Base64 of exactly 32 bytes, the key length its cipher takes | `openssl rand -base64 32` |
 | `DB_PASSWORD`, `REDIS_PASSWORD`, and the passwords in `DATABASE_URL`, `DATABASE_CONTROL_URL` and `REDIS_URL` | 32 characters | `php -r 'echo bin2hex(random_bytes(32));'` |
 
 A secret made only of hexadecimal digits is measured as hexadecimal. A string of 44

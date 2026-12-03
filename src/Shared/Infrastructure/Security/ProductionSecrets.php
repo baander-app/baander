@@ -12,15 +12,17 @@ use Baander\Core\Secrets;
  * deployment preset applies too ({@see Secrets}). Each must be set and private: not a value
  * committed to the repository's environment files and not a deployment-example placeholder.
  * APP_SECRET and STREAM_URL_HMAC_SECRET must hold 256 bits, as 64 hexadecimal digits or as
- * base64 or base64url of 32 bytes; the TOTP key keeps its own rule, base64 of 32 bytes.
+ * base64 or base64url of 32 bytes; the TOTP key keeps its own rule, base64 of exactly 32 bytes.
  *
  * The service credentials are checked too: the Redis password and the database password
  * must be set, at least 32 characters long and not the committed development password, in
  * REDIS_PASSWORD and in each connection URL that carries one, where the password is
  * measured percent-decoded. A Web Push private key, when one is configured, must not be a
  * key the repository ever committed. The test values `.env.test` commits pass this check,
- * because the tests boot production kernels on them; the preset refuses them. Problems name
- * the variable and never print its value.
+ * because the tests boot production kernels on them; the preset refuses them. The test
+ * secrets retired before the floor rose are refused here too: they pass the secret rule, git
+ * history publishes them, and no test boots on them. Problems name the variable and never
+ * print its value.
  */
 final readonly class ProductionSecrets
 {
@@ -50,9 +52,11 @@ final readonly class ProductionSecrets
         $problems = [];
         foreach (self::VARIABLES as $variable) {
             $value = $lookup($variable) ?? '';
-            $problem = $variable === self::BASE64_ENCODED_KEY
-                ? Secrets::base64KeyProblem($variable, $value)
-                : Secrets::secretProblem($variable, $value);
+            $problem = match (true) {
+                in_array($value, Secrets::RETIRED_TEST_VALUES, true) => $variable . ' is a retired test value.',
+                $variable === self::BASE64_ENCODED_KEY => Secrets::base64KeyProblem($variable, $value),
+                default => Secrets::secretProblem($variable, $value),
+            };
             if ($problem !== null) {
                 $problems[] = $problem;
             }

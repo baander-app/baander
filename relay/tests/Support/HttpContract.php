@@ -7,6 +7,9 @@ namespace Baander\RegistryTests;
 
 final class HttpContract
 {
+    /** The line the registry writes when it refuses its configuration at start. */
+    private const string STARTUP_REFUSAL = 'Registry startup configuration or TLS initialization failed.';
+
     private string $directory;
     private string $enrollmentKey;
     private string $databasePassword;
@@ -738,19 +741,48 @@ final class HttpContract
             '44 hexadecimal digits, which base64 would decode to 33 bytes' => bin2hex(random_bytes(22)),
             'base64 of 31 bytes' => base64_encode(random_bytes(31)),
             '64 characters that are neither hexadecimal nor base64' => substr(str_repeat('not base64! ', 6), 0, 64),
+            ...self::refusedBase64Shapes(),
             '4097 hexadecimal digits' => str_repeat('a', 4097),
         ] as $label => $key) {
-            [, $process] = $start($key);
-            $exit = null;
-            try {
-                $exit = $process->wait(3);
-            } catch (\RuntimeException) {
-                // Still running: the registry accepted the key file.
-            }
-            self::check($exit === 2, 'Registry started with an enrollment key of ' . $label . '.');
+            [, $process, $name] = $start($key);
+            $this->refusedAtStart($process, $name . '.log', 'Registry started with an enrollment key of ' . $label . '.');
         }
         echo "PASS: enrollment keys of 64 hexadecimal digits and of 32 bytes in base64 or base64url start the API and authorize a first claim; "
-            . "shorter keys, other alphabets and files over 4096 bytes are refused at start\n";
+            . "shorter keys, other alphabets, malformed base64 and files over 4096 bytes are refused at start\n";
+    }
+
+    /**
+     * Base64 texts the 256-bit rule refuses by their shape, although their digits alone would
+     * count 32 bytes or more. Each holds a character that no hexadecimal value has.
+     *
+     * @return array<string,string>
+     */
+    private static function refusedBase64Shapes(): array
+    {
+        // The last group of base64url of these 32 bytes is "-_8"; a "/" there mixes in the other alphabet.
+        $base64 = base64_encode(random_bytes(30) . "\xfb\xff");
+        $base64url = rtrim(strtr($base64, '+/', '-_'), '=');
+        // 44 digits of 33 bytes, the first one outside the hexadecimal digits.
+        $thirtyThreeBytes = base64_encode(random_bytes(33));
+        $digits = 'z' . substr($thirtyThreeBytes, 1);
+
+        return [
+            'base64 of 32 bytes that mixes the two alphabets' => substr($base64url, 0, -2) . '/8',
+            '45 base64 digits, the last one alone in its group of four' => $digits . 'A',
+            '44 base64 digits with padding that completes no group of four' => $digits . '=',
+        ];
+    }
+
+    /** Requires an instance to exit 2 before it serves, logging the registry's startup refusal. */
+    private function refusedAtStart(Process $process, string $log, string $failure): void
+    {
+        $exit = null;
+        try {
+            $exit = $process->wait(3);
+        } catch (\RuntimeException) {
+            // Still running: the registry accepted the file.
+        }
+        self::check($exit === 2 && in_array(self::STARTUP_REFUSAL, $this->logLines($log), true), $failure);
     }
 
     /**
@@ -774,7 +806,7 @@ final class HttpContract
                 $config['database'],
                 ['username' => $username, 'passwordFile' => $this->directory . '/' . $name . '.password'],
             );
-            return [$port, $this->launch($config, $name, $name . '.log')];
+            return [$port, $this->launch($config, $name, $name . '.log'), $name];
         };
         foreach ($this->floorAccounts as $label => [$username, $password]) {
             [$port, $process] = $start($username, $password . "\n");
@@ -792,19 +824,14 @@ final class HttpContract
             '44 hexadecimal digits, which base64 would decode to 33 bytes' => bin2hex(random_bytes(22)) . "\n",
             'base64 of 31 bytes' => base64_encode(random_bytes(31)) . "\n",
             '64 characters that are neither hexadecimal nor base64' => substr(str_repeat('not base64! ', 6), 0, 64) . "\n",
+            ...array_map(static fn(string $password): string => $password . "\n", self::refusedBase64Shapes()),
             '257 hexadecimal digits' => str_repeat('a', 257),
         ] as $label => $file) {
-            [, $process] = $start('registry', $file);
-            $exit = null;
-            try {
-                $exit = $process->wait(3);
-            } catch (\RuntimeException) {
-                // Still running: the registry accepted the password file.
-            }
-            self::check($exit === 2, 'Registry started with a database password of ' . $label . '.');
+            [, $process, $name] = $start('registry', $file);
+            $this->refusedAtStart($process, $name . '.log', 'Registry started with a database password of ' . $label . '.');
         }
         echo "PASS: database passwords of 64 hexadecimal digits and of 32 bytes in base64 start the API and serve a lookup; "
-            . "shorter passwords, other alphabets and files over 256 bytes are refused at start\n";
+            . "shorter passwords, other alphabets, malformed base64 and files over 256 bytes are refused at start\n";
     }
 
     /**

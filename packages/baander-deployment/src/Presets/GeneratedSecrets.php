@@ -117,6 +117,11 @@ final readonly class GeneratedSecrets
         $content = is_file($path) ? @file_get_contents($path) : false;
         // One trailing newline is the file's own; anything else belongs to the value and is measured with it.
         $value = $content === false || !str_ends_with($content, "\n") ? $content : substr($content, 0, -1);
+        // The configuration refuses the same characters in an environment value. The password rule
+        // would count a carriage return, and the strict base64 decoder skips one.
+        if (is_string($value) && preg_match('/[\x00-\x1f\x7f]/', $value) === 1) {
+            throw new \RuntimeException('The kept secret ' . $path . ' holds a control character, such as the carriage return of a CRLF line ending. The preset does not replace a kept file: restore or correct it.');
+        }
         if ($value === false || Configuration::secretProblem($variable, $value) !== null) {
             throw new \RuntimeException('The kept secret ' . $path . ' does not meet the rule for ' . $variable . '. The preset does not replace a kept file: restore or correct it.');
         }

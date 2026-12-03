@@ -35,6 +35,7 @@ use Baander\Process\Execution\ProcessSpec;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Dotenv\Dotenv;
+use Symfony\Component\Yaml\Yaml;
 
 final class PresetDeploymentTest extends TestCase
 {
@@ -291,9 +292,19 @@ final class PresetDeploymentTest extends TestCase
     public static function committedSecrets(): iterable
     {
         $variables = ['APP_SECRET' => 'APP_SECRET', 'STREAM_URL_HMAC_SECRET' => 'STREAM_URL_HMAC_SECRET', 'AUTH_TOTP_ENCRYPTION_KEY' => 'AUTH_TOTP_ENCRYPTION_KEY', 'REDIS_PASSWORD' => 'REDIS_PASSWORD'];
-        $urls = ['DATABASE_URL' => 'DB_PASSWORD', 'DATABASE_CONTROL_URL' => 'DB_PASSWORD', 'REDIS_URL' => 'REDIS_PASSWORD'];
+        $urls = ['DATABASE_URL' => 'DB_PASSWORD', 'DATABASE_CONTROL_URL' => 'DB_PASSWORD', 'REDIS_URL' => 'REDIS_PASSWORD', 'REDIS_TEST_ADMIN_DSN' => 'REDIS_PASSWORD'];
+        $root = dirname(__DIR__, 3);
+        $sources = [];
         foreach (['.env.dev', '.env.example', '.env.test'] as $file) {
-            $values = new Dotenv()->parse((string) file_get_contents(dirname(__DIR__, 3) . '/' . $file), $file);
+            $sources[$file] = new Dotenv()->parse((string) file_get_contents($root . '/' . $file), $file);
+        }
+        // The test stack's compose file commits the application's credentials again, and the
+        // PostgreSQL superuser's and the Redis administrator's besides.
+        $services = Yaml::parseFile($root . '/compose.test.yaml')['services'];
+        $sources['compose.test.yaml'] = $services['app']['environment'];
+        yield 'compose.test.yaml POSTGRES_PASSWORD' => ['DB_PASSWORD', $services['postgres']['environment']['POSTGRES_PASSWORD']];
+        yield 'compose.test.yaml REDISCLI_AUTH' => ['REDIS_PASSWORD', $services['redis']['environment']['REDISCLI_AUTH']];
+        foreach ($sources as $file => $values) {
             foreach ($variables as $variable => $setting) {
                 if (($values[$variable] ?? '') !== '') {
                     yield $file . ' ' . $variable => [$setting, $values[$variable]];
@@ -332,6 +343,8 @@ final class PresetDeploymentTest extends TestCase
         yield '31-character database password' => ['DB_PASSWORD', str_repeat('d', 31), 'DB_PASSWORD is shorter than 32 characters'];
         yield '31-character Redis password' => ['REDIS_PASSWORD', str_repeat('r', 31), 'REDIS_PASSWORD is shorter than 32 characters'];
         yield '31-byte TOTP key' => ['AUTH_TOTP_ENCRYPTION_KEY', str_repeat("\x02", 31) |> base64_encode(...), 'AUTH_TOTP_ENCRYPTION_KEY is shorter than 32 bytes'];
+        // The cipher takes a key of exactly 32 bytes.
+        yield '33-byte TOTP key' => ['AUTH_TOTP_ENCRYPTION_KEY', str_repeat("\x02", 33) |> base64_encode(...), 'AUTH_TOTP_ENCRYPTION_KEY is longer than 32 bytes'];
     }
 
     #[DataProvider('shortSecrets')]
@@ -395,12 +408,21 @@ final class PresetDeploymentTest extends TestCase
         Configuration::fromArray($data);
     }
 
-    public function testAFirstStartGeneratesEverySecretTheConfigurationOmitsAndSaysWhereTheyAreKept(): void
+    /** @return iterable<string, array{string}> */
+    public static function absentVolumeAnswers(): iterable
+    {
+        // The two wordings of an absent volume the preset reads as a new installation.
+        yield 'get NAME: no such volume' => ["Error response from daemon: get operator-named-database: no such volume\n"];
+        yield 'No such volume: NAME' => ["Error: No such volume: operator-named-database\n"];
+    }
+
+    #[DataProvider('absentVolumeAnswers')]
+    public function testAFirstStartGeneratesEverySecretTheConfigurationOmitsAndSaysWhereTheyAreKept(string $answer): void
     {
         $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
         $data = self::configurationWithout(...self::GENERATED);
         $data['volumes'] = ['postgres' => 'operator-named-database'];
-        $absent = new ProcessResult(1, null, false, false, "[]\n", "Error response from daemon: get operator-named-database: no such volume\n", 0);
+        $absent = new ProcessResult(1, null, false, false, "[]\n", $answer, 0);
         $commands = [];
         $notices = [];
         $preset = $this->presetAnswering($directory, $absent, $commands, $notices);

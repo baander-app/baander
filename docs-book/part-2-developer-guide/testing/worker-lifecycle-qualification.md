@@ -74,8 +74,13 @@ immutable image with default Docker seccomp, all capabilities dropped and
 `no-new-privileges`. This catches an io_uring-enabled Swoole build that cannot use
 its native file backend under those restrictions. The supported image builds
 Swoole without io_uring; no runtime INI switch substitutes for that build choice.
-It also asks the image's OpenSSL for its TLS 1.3 groups and fails when
-`X25519MLKEM768` is missing, because outbound TLS takes its groups from that library.
+It also checks that outbound HTTPS offers the hybrid key-exchange group. Inside the
+image, under `--network none`, it starts `openssl s_server` on loopback with a
+throwaway certificate, accepting TLS 1.3 with `X25519MLKEM768` as its only group. PHP's curl
+extension, with its default groups, must complete a request to that server, and the
+same request restricted to `X25519` must fail its handshake. Outbound HTTPS takes its
+groups from the image's OpenSSL and its configuration, so a change to either that
+drops the group from the default offer fails the step.
 The runner then uses `BAANDER_TEST_USE_IMAGE=1` with container controller mode to
 run the lifecycle against that exact immutable image. This skips the fixture rebuild and injects no
 source, dependencies, keys or cache into the worker. Test preparation and Docker

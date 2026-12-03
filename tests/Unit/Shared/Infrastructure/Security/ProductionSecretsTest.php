@@ -40,10 +40,15 @@ final class ProductionSecretsTest extends TestCase
         yield 'example stream secret' => ['STREAM_URL_HMAC_SECRET', 'change-me-to-a-random-64-char-secret-in-production', 'STREAM_URL_HMAC_SECRET is a committed default'];
         yield 'committed TOTP key' => ['AUTH_TOTP_ENCRYPTION_KEY', 'vhDAUukeCl95XW2ZyaTcQbB67hk3cv0yLDiezobAarA=', 'AUTH_TOTP_ENCRYPTION_KEY is a committed default'];
         yield 'placeholder stream secret' => ['STREAM_URL_HMAC_SECRET', 'replace-with-a-separate-private-random-value', 'STREAM_URL_HMAC_SECRET is a placeholder'];
+        // Git history keeps both, and each reads as base64url of more than 32 bytes.
+        yield 'retired test APP_SECRET' => ['APP_SECRET', 'test-only-app-secret-never-use-in-production', 'APP_SECRET is a retired test value'];
+        yield 'retired fixture stream secret' => ['STREAM_URL_HMAC_SECRET', 'fixture-test-only-stream-secret-not-for-production', 'STREAM_URL_HMAC_SECRET is a retired test value'];
         // The same 44 characters decode as base64 to 33 bytes; hexadecimal digits are measured as hexadecimal.
         yield '44-character hexadecimal APP_SECRET' => ['APP_SECRET', str_repeat('a1b2', 11), 'APP_SECRET holds less than 256 bits'];
         yield 'stream secret in no accepted encoding' => ['STREAM_URL_HMAC_SECRET', str_repeat('k9!x', 16), 'STREAM_URL_HMAC_SECRET is neither hexadecimal nor base64 or base64url'];
         yield 'short TOTP key' => ['AUTH_TOTP_ENCRYPTION_KEY', str_repeat("\x01", 31) |> base64_encode(...), 'AUTH_TOTP_ENCRYPTION_KEY is shorter than 32 bytes'];
+        // The cipher takes a key of exactly 32 bytes and refuses any other length when it is built.
+        yield 'long TOTP key' => ['AUTH_TOTP_ENCRYPTION_KEY', str_repeat("\x01", 33) |> base64_encode(...), 'AUTH_TOTP_ENCRYPTION_KEY is longer than 32 bytes'];
         yield 'TOTP key that is not base64' => ['AUTH_TOTP_ENCRYPTION_KEY', str_repeat('!', 44), 'AUTH_TOTP_ENCRYPTION_KEY is not base64'];
         yield 'unset Redis password' => ['REDIS_PASSWORD', null, 'REDIS_PASSWORD is not set'];
         yield 'committed Redis password' => ['REDIS_PASSWORD', 'baander', 'REDIS_PASSWORD is a committed default'];

@@ -249,10 +249,10 @@ the algorithm.
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
 | Floor for `APP_SECRET` and `STREAM_URL_HMAC_SECRET` | 256 bits of content, not a placeholder or a committed value. A value of only hexadecimal digits needs 64 characters; any other value must be base64 or base64url, padded or not, of 32 bytes or more. Hexadecimal is tested first, because 44 hexadecimal characters hold 176 bits and also decode as base64 to 33 bytes. The value is measured as written, so whitespace around it is refused. The rule bounds the alphabet and the length, not the randomness. | The key of every site keyed by one of the two secrets, for the life of the deployment | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`secretProblem`, `MINIMUM_SECRET_BYTES`, `MINIMUM_SECRET_HEX_CHARACTERS`) |
-| Floor for `AUTH_TOTP_ENCRYPTION_KEY` | Base64 that decodes to at least 32 bytes; the cipher itself requires exactly 32 | The TOTP cipher's key | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`base64KeyProblem`), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) |
+| Floor for `AUTH_TOTP_ENCRYPTION_KEY` | Base64 that decodes to exactly 32 bytes, the key length the cipher takes | The TOTP cipher's key | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`base64KeyProblem`), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) |
 | Floor for database and Redis passwords | At least 32 characters that are not a committed value or a placeholder, in `REDIS_PASSWORD`, in the preset's `DB_PASSWORD` and, percent-decoded, in each connection URL. Any character counts, so the rule bounds the length alone: 32 random hexadecimal characters hold 128 bits. | The service logins, for the life of the deployment | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`passwordProblem`, `MINIMUM_PASSWORD_CHARACTERS`), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) |
 | Committed Web Push key | The boot check refuses a VAPID private key whose SHA-256 is that of a key the repository once committed | Push signatures against a key that is public in history | Safe as it is | [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) (`COMMITTED_VAPID_KEY_DIGESTS`) |
-| Retired test values | The secrets that `.env.test` and the fixture workflows committed before the floor rose. Each still passes the secret rule as unpadded base64url, and git history keeps them. The preset refuses them, as it refuses every committed test value; the boot check refuses no test value, because the tests boot production kernels on the current ones. | A deployment against a secret that is public in the repository's history | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`RETIRED_TEST_VALUES`, `COMMITTED_TEST_VALUES`, `committed`) |
+| Retired test values | The secrets that `.env.test` and the fixture workflows committed before the floor rose. Each still passes the secret rule as unpadded base64url, and git history keeps them. The preset refuses them, as it refuses every committed test value. The boot check refuses them too, as `APP_SECRET`, `STREAM_URL_HMAC_SECRET` or the TOTP key, because no test boots on them. It accepts the current test values, which the tests boot production kernels on. | A deployment against a secret that is public in the repository's history | Safe as it is | [`Secrets`](../../../packages/baander-core/src/Secrets.php) (`RETIRED_TEST_VALUES`, `COMMITTED_TEST_VALUES`, `committed`), [`ProductionSecrets`](../../../src/Shared/Infrastructure/Security/ProductionSecrets.php) (`problems`) |
 | Where the floor runs | Every production process checks it at boot, and the preset checks it before it renders or starts a deployment and before it stops a running one. On 2026-12-02 a `start` with a 44-character hexadecimal `APP_SECRET` and a 31-character `DB_PASSWORD` was refused on a disposable deployment, and its seven service containers kept running. The preset generates each secret and password a configuration leaves out, from 32 random bytes: the TOTP key as base64, the other four as 64 hexadecimal characters. It keeps each in a file of mode 0600 in its state directory and never writes a kept one again. Once the deployment's database volume exists, it generates only `STREAM_URL_HMAC_SECRET` and `REDIS_PASSWORD`, and refuses by name when `APP_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY` or `DB_PASSWORD` is neither supplied nor kept. | The same | Safe as it is | [`Kernel`](../../../src/Kernel.php), [`Configuration`](../../../packages/baander-deployment/src/Presets/Configuration.php) (`assertDeployable`, `assertSuppliedSecretsDeployable`), [`Preset`](../../../packages/baander-deployment/src/Preset.php) (`start`, `resolveSecrets`), [`GeneratedSecrets`](../../../packages/baander-deployment/src/Presets/GeneratedSecrets.php) |
 
 ### Keyed hashes
@@ -313,7 +313,7 @@ discloses what the notification said.
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| Requests to metadata providers, push services, webhook receivers, mail and tracing endpoints | TLS from the image's OpenSSL through curl or PHP streams. The provider and push clients verify the certificate and host name. No code sets a group list. | Provider credentials and request content in transit. A recording can be decrypted later when the handshake used a classical group. | Safe as it is: the client offers the hybrid group first. A destination that lacks it still negotiates a classical group. | [`PublicHttpClient`](../../../packages/baander-http-client/src/PublicHttpClient.php), [`PushTransport`](../../../src/Notification/Infrastructure/Push/PushTransport.php), [`Dockerfile`](../../../Dockerfile) (the base image) |
+| Requests to metadata providers, push services, webhook receivers, mail and tracing endpoints | TLS from the image's OpenSSL through curl or PHP streams. The provider and push clients verify the certificate and host name. No code sets a group list. | Provider credentials and request content in transit. A recording can be decrypted later when the handshake used a classical group. | Safe as it is: the client offers the hybrid group first. A destination that lacks it still negotiates a classical group. | [`PublicHttpClient`](../../../packages/baander-http-client/src/PublicHttpClient.php), [`PushTransport`](../../../src/Notification/Infrastructure/Push/PushTransport.php), [`Dockerfile`](../../../Dockerfile) (the base image), [`Production`](../../../packages/baander-dev-qualification/src/Fixtures/Worker/Production.php) (`validateOutboundKeyExchange`, the check that curl offers the hybrid group) |
 
 Checked on 2026-12-02 in the CI image built from commit `d97f1e6bb`, which shares
 its runtime stage with the production image: OpenSSL is 3.5.9, and with no settings
@@ -326,17 +326,25 @@ on its default groups, and each completed a handshake with a listener that accep
 only that group.
 
 The image does not pin OpenSSL; it takes Debian's package and upgrades it at build.
-The production worker qualification guards the group instead.
+The production worker qualification guards the offer instead.
 [`Production`](../../../packages/baander-dev-qualification/src/Fixtures/Worker/Production.php)
-(`validateTlsGroups`) runs `openssl list -tls1_3 -tls-groups` in the worker image and
-fails when `X25519MLKEM768` is not among the names. CI's quality gate runs it through
+(`validateOutboundKeyExchange`) starts `openssl s_server` on loopback in the worker
+image, under `--network none`, with a throwaway certificate, accepting TLS 1.3 with
+`X25519MLKEM768` as its only group. PHP's curl extension, with its default groups, must complete a
+request to that server, and the same request restricted to `X25519` must fail its
+handshake; otherwise the server accepted a classical group and the first request
+proved nothing. A change to the image's OpenSSL or to its configuration that drops the
+hybrid group from the default offer therefore fails the check. On 2026-12-03, in the
+worker image built from commit `d97f1e6bb`, the check passed as built. Under an
+OpenSSL configuration whose default groups were `X25519:secp256r1`, the default request
+failed its handshake, while `openssl list -tls1_3 -tls-groups` still named
+`X25519MLKEM768`. CI's quality gate runs the check through
 `scripts/test-worker-production-container.sh` on the worker image it builds for every
 push to `master` and every pull request
-([`ci.yaml`](../../../.github/workflows/ci.yaml)). The check has two limits. It reads
-the groups the library supports, not the groups a client offers or their order, so a
-change to the image's OpenSSL configuration could alter the offer and leave the list
-as it is. It also asks the worker image only: that image is built from the web image's
-stage, and no qualification asks the web image itself.
+([`ci.yaml`](../../../.github/workflows/ci.yaml)). The check has three limits. It
+proves that curl offers the group, not that it offers it first. It does not exercise
+PHP's stream client. It also asks the worker image only: that image is built from the
+web image's stage, and no qualification asks the web image itself.
 
 A webhook receiver may be plain `http`
 ([`WebhookDestinationPolicy`](../../../src/Notification/Infrastructure/Webhook/WebhookDestinationPolicy.php)),

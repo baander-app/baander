@@ -102,6 +102,23 @@ final class SecretsTest extends TestCase
         self::assertNull($problem);
     }
 
+    /** @return iterable<string, array{int, ?string}> */
+    public static function base64KeyLengths(): iterable
+    {
+        yield '31 bytes' => [31, 'AUTH_TOTP_ENCRYPTION_KEY is shorter than 32 bytes.'];
+        yield '32 bytes' => [32, null];
+        yield '33 bytes' => [33, 'AUTH_TOTP_ENCRYPTION_KEY is longer than 32 bytes.'];
+    }
+
+    /** The TOTP cipher takes a key of exactly 32 bytes and refuses any other length when it is built. */
+    #[DataProvider('base64KeyLengths')]
+    public function testABase64KeyMustDecodeToExactly32Bytes(int $length, ?string $problem): void
+    {
+        $key = str_repeat("\xa5", $length) |> base64_encode(...);
+
+        self::assertSame($problem, Secrets::base64KeyProblem('AUTH_TOTP_ENCRYPTION_KEY', $key));
+    }
+
     public function testTheTestSecretsCommittedBeforeTheFloorRoseStayCommitted(): void
     {
         // Git history keeps all four, and each still reads as base64url of 32 bytes or more.

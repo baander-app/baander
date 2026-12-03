@@ -8,6 +8,9 @@ use Baander\DevQualification\Fixtures\Runtime;
 
 final class Production
 {
+    /** curl's CURLE_SSL_CONNECT_ERROR: the TLS handshake failed. */
+    private const int CURL_SSL_CONNECT_ERROR = 35;
+
     /** @param array<string,mixed> $config */
     public static function validateConfiguration(array $config, string $appHome): void
     {
@@ -40,13 +43,27 @@ final class Production
         Runtime::require(empty($config['Volumes']), 'Worker target declares host volumes');
     }
 
-    /** @param string $listing the colon-separated names `openssl list -tls1_3 -tls-groups` prints */
-    public static function validateTlsGroups(string $listing): void
+    /**
+     * PHP's curl extension, with its default groups, completes a request to a server that accepts
+     * only X25519MLKEM768. The same request restricted to X25519 has to fail its handshake, or the
+     * server accepted a classical group and the first request proved nothing.
+     *
+     * @param string $report the JSON the outbound key-exchange probe prints: curl's error number,
+     *                       error message and HTTP status for the default and the restricted request
+     */
+    public static function validateOutboundKeyExchange(string $report): void
     {
-        $groups = explode(':', trim($listing));
+        $requests = json_decode($report, true);
+        $default = is_array($requests) && is_array($requests['default'] ?? null) ? $requests['default'] : [];
+        $restricted = is_array($requests) && is_array($requests['x25519'] ?? null) ? $requests['x25519'] : [];
+        $error = is_string($default['error'] ?? null) && $default['error'] !== '' ? ': ' . $default['error'] : '';
         Runtime::require(
-            in_array('X25519MLKEM768', $groups, true),
-            'Image OpenSSL does not list X25519MLKEM768 among its TLS 1.3 groups',
+            ($default['errno'] ?? null) === 0 && ($default['status'] ?? null) === 200,
+            'PHP curl with its default groups did not complete a request to a server that accepts only X25519MLKEM768' . $error,
+        );
+        Runtime::require(
+            ($restricted['errno'] ?? null) === self::CURL_SSL_CONNECT_ERROR,
+            'The X25519MLKEM768-only server did not refuse the handshake of a request restricted to X25519',
         );
     }
 
@@ -100,16 +117,18 @@ final class Production
                 '-r',
                 self::FILE_PROBE,
             ]);
-            // Outbound TLS takes its groups from this library: no application code sets a group list.
-            self::validateTlsGroups($resources->runContainer($resources->id . '-tls-groups', [
+            // Outbound HTTPS goes through PHP's curl extension, which takes its groups from the
+            // image's OpenSSL and its configuration: no application code sets a group list.
+            self::validateOutboundKeyExchange($resources->runContainer($resources->id . '-outbound-tls', [
                 '--network',
                 'none',
                 '--entrypoint',
-                '/usr/bin/openssl',
+                '/bin/sh',
                 $identity,
-                'list',
-                '-tls1_3',
-                '-tls-groups',
+                '-c',
+                self::OUTBOUND_TLS_SERVER,
+                'outbound-tls',
+                self::OUTBOUND_TLS_PROBE,
             ])->stdout);
             $runtime->run(
                 [PHP_BINARY, 'scripts/test-worker-operator-container.php'],
@@ -174,6 +193,42 @@ final class Production
         if (is_dir('/usr/lib/jvm')) {
             throw new RuntimeException('Worker image holds a Debian Java runtime beside the linked one');
         }
+        PHP_CODE;
+    /**
+     * Starts the image's `openssl s_server` on loopback with a throwaway certificate, accepting TLS
+     * 1.3 with X25519MLKEM768 alone, then runs the probe it is given on the server's directory.
+     */
+    private const string OUTBOUND_TLS_SERVER = <<<'SHELL'
+        set -eu
+        directory=$(mktemp -d)
+        /usr/bin/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
+            -keyout "$directory/server.key" -out "$directory/server.crt" \
+            -subj /CN=outbound-tls.baander.app -addext subjectAltName=IP:127.0.0.1 >/dev/null
+        /usr/bin/openssl s_server -accept 127.0.0.1:8443 -key "$directory/server.key" -cert "$directory/server.crt" \
+            -tls1_3 -groups X25519MLKEM768 -www </dev/null >"$directory/server.log" 2>&1 &
+        exec /usr/local/bin/php -r "$1" "$directory"
+        SHELL;
+    /**
+     * Requests the server the shell started twice through PHP's curl extension: with its default
+     * groups, and restricted to X25519. Prints each request's outcome as JSON.
+     */
+    private const string OUTBOUND_TLS_PROBE = <<<'PHP_CODE'
+        $directory = $argv[1];
+        $deadline = microtime(true) + 10;
+        while (($socket = @stream_socket_client('tcp://127.0.0.1:8443', timeout: 0.2)) === false) {
+            if (microtime(true) > $deadline) {
+                throw new RuntimeException('The X25519MLKEM768-only server did not start: ' . file_get_contents($directory . '/server.log'));
+            }
+            usleep(50000);
+        }
+        fclose($socket);
+        $request = static function (array $options) use ($directory): array {
+            $curl = curl_init('https://127.0.0.1:8443/');
+            curl_setopt_array($curl, [CURLOPT_CAINFO => $directory . '/server.crt', CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_NOPROXY => '*'] + $options);
+            curl_exec($curl);
+            return ['errno' => curl_errno($curl), 'status' => curl_getinfo($curl, CURLINFO_RESPONSE_CODE), 'error' => curl_error($curl)];
+        };
+        echo json_encode(['default' => $request([]), 'x25519' => $request([CURLOPT_SSL_EC_CURVES => 'X25519'])], JSON_THROW_ON_ERROR);
         PHP_CODE;
     private const string FILE_PROBE = <<<'PHP_CODE'
         Swoole\Runtime::enableCoroutine(SWOOLE_HOOK_ALL);

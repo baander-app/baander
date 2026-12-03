@@ -46,6 +46,8 @@ final class BackupContract
                 'plugin' => "age1yubikey1controlledpluginrecipient\n",
                 'SSH' => "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIControlledRecipient\n",
                 'unrecognised' => "AGE-SECRET-KEY-PQ-1CONTROLLEDIDENTITY\n",
+                // age trims no whitespace but one trailing carriage return.
+                'line 2: unrecognised' => "age1pq1controlledrecipient\n age1pq1secondcontrolledrecipient\n",
                 'names no recipient' => "# recovery recipients\n\n",
                 'is unreadable' => null,
             ];
@@ -153,7 +155,35 @@ final class BackupContract
                 file_put_contents($fixture->root . '/rclone.conf', $remote);
                 $check($fixture->invoke()['code'] === 1, 'Insecure storage remote accepted.');
             }
+            self::recipientLineEndings($python, $coordinator, $check);
             return $checks;
+        } finally {
+            $fixture->close();
+        }
+    }
+
+    /**
+     * A recipients file is read as age reads it: one trailing carriage return is dropped from a
+     * line, and the last line needs no line feed. Age then receives the checked lines alone.
+     * A fixture of its own keeps the history the main contract counts.
+     *
+     * @param \Closure(bool, string): void $check
+     */
+    private static function recipientLineEndings(string $python, string $coordinator, \Closure $check): void
+    {
+        $fixture = new BackupFixture($python, $coordinator);
+        try {
+            $checked = "controlled-encryption-fixture\nage1pq1controlledrecipient\nage1pq1secondcontrolledrecipient\nSQLite";
+            foreach ([
+                'CRLF line endings' => "age1pq1controlledrecipient\r\nage1pq1secondcontrolledrecipient\r\n",
+                'no line feed after the last line' => "age1pq1controlledrecipient\nage1pq1secondcontrolledrecipient",
+            ] as $shape => $content) {
+                file_put_contents($fixture->root . '/recipients', $content);
+                $check($fixture->invoke()['code'] === 0, 'Post-quantum recipients with ' . $shape . ' were refused.');
+                $object = $fixture->root . '/objects/' . basename($fixture->status()['last_success']['object_key']);
+                $check(str_contains((string) file_get_contents($object), $checked), 'Encryption did not get the checked lines of a file with ' . $shape . '.');
+                $fixture->assertClean();
+            }
         } finally {
             $fixture->close();
         }

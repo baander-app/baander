@@ -209,29 +209,27 @@ final class WorkerDrillTest extends TestCase
         }
     }
 
-    public function testProductionImageMustListTheHybridKeyExchangeGroupForTls13(): void
+    public function testProductionImageCurlMustCompleteAHybridOnlyHandshakeThatX25519AloneFails(): void
     {
-        // Both listings are OpenSSL 3.5.9's own output, for `-tls1_3` and for `-tls1_2`.
-        $tls13 = 'secp256r1:secp384r1:secp521r1:x25519:x448:brainpoolP256r1tls13:brainpoolP384r1tls13:'
-            . 'brainpoolP512r1tls13:ffdhe2048:ffdhe3072:ffdhe4096:ffdhe6144:ffdhe8192:MLKEM512:MLKEM768:MLKEM1024:'
-            . "SecP256r1MLKEM768:X25519MLKEM768:SecP384r1MLKEM1024\n";
-        $tls12 = 'sect163k1:sect163r1:sect163r2:sect193r1:sect193r2:sect233k1:sect233r1:sect239k1:sect283k1:'
-            . 'sect283r1:sect409k1:sect409r1:sect571k1:sect571r1:secp160k1:secp160r1:secp160r2:secp192k1:secp192r1:'
-            . 'secp224k1:secp224r1:secp256k1:secp256r1:secp384r1:secp521r1:brainpoolP256r1:brainpoolP384r1:'
-            . "brainpoolP512r1:x25519:x448\n";
-        Production::validateTlsGroups($tls13);
+        // The accepted report is the probe's own output in a worker image with OpenSSL 3.5.9 and curl 8.14.1.
+        $completed = ['errno' => 0, 'status' => 200, 'error' => ''];
+        $handshakeFailure = ['errno' => 35, 'status' => 0, 'error' => 'TLS connect error: error:0A000410:SSL routines::ssl/tls alert handshake failure'];
+        $report = static fn(array $default, array $x25519): string => json_encode(['default' => $default, 'x25519' => $x25519], JSON_THROW_ON_ERROR);
+        Production::validateOutboundKeyExchange($report($completed, $handshakeFailure));
         foreach ([
-            'classical groups only' => $tls12,
-            'other hybrid groups only' => str_replace(':X25519MLKEM768', '', $tls13),
+            'a default request that offers no hybrid group' => $report($handshakeFailure, $handshakeFailure),
+            'a server that also accepts X25519' => $report($completed, $completed),
+            'a restricted request that failed before any handshake' => $report($completed, ['errno' => 7, 'status' => 0, 'error' => 'Failed to connect to 127.0.0.1 port 8443']),
+            'a default request the server answered with an error' => $report(['errno' => 0, 'status' => 500, 'error' => ''], $handshakeFailure),
             'no output' => '',
-        ] as $case => $listing) {
+        ] as $case => $output) {
             $refusal = null;
             try {
-                Production::validateTlsGroups($listing);
+                Production::validateOutboundKeyExchange($output);
             } catch (RuntimeException $error) {
                 $refusal = $error->getMessage();
             }
-            self::assertNotNull($refusal, 'Accepted a TLS 1.3 group listing with ' . $case);
+            self::assertNotNull($refusal, 'Accepted an outbound TLS probe report with ' . $case);
             self::assertStringContainsString('X25519MLKEM768', $refusal, $case);
         }
     }

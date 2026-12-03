@@ -240,6 +240,35 @@ final class GeneratedSecretsTest extends TestCase
         self::assertSame($files, $this->fileIdentities());
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function keptFilesWithAControlCharacter(): iterable
+    {
+        // Each value meets its variable's rule once the control character is taken out.
+        yield 'database password saved with CRLF' => ['DB_PASSWORD', str_repeat('c3', 32) . "\r\n"];
+        yield 'TOTP key saved with CRLF' => ['AUTH_TOTP_ENCRYPTION_KEY', (str_repeat("\x07", 32) |> base64_encode(...)) . "\r\n"];
+        yield 'Redis password with a tab inside' => ['REDIS_PASSWORD', str_repeat('c3', 16) . "\t" . str_repeat('c3', 16) . "\n"];
+    }
+
+    #[DataProvider('keptFilesWithAControlCharacter')]
+    public function testAKeptValueWithAControlCharacterIsRefusedByItsFile(string $variable, string $content): void
+    {
+        $secrets = new GeneratedSecrets($this->directory);
+        $secrets->resolve(self::ALL, self::VOLUME, self::volumeAbsent(...), []);
+        $path = $this->directory . '/' . $variable;
+        file_put_contents($path, $content);
+
+        $refused = null;
+        try {
+            $secrets->resolve(self::ALL, self::VOLUME, self::volumePresent(...), []);
+        } catch (\RuntimeException $error) {
+            $refused = $error;
+        }
+
+        self::assertNotNull($refused, 'Accepted a kept ' . $variable . ' that holds a control character.');
+        self::assertStringContainsString('The kept secret ' . $path, $refused->getMessage());
+        self::assertStringNotContainsString(trim($content), $refused->getMessage());
+    }
+
     public function testTheNoticeNamesEachGeneratedSecretAndItsDirectoryAndAsksForABackup(): void
     {
         $secrets = new GeneratedSecrets($this->directory);
