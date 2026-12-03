@@ -51,12 +51,13 @@ abstract class AccessTokenSigningKey implements AccessTokenSigningKeyInterface
      * no key material of the mode it does not run in.
      *
      * @param string $signing A value of {@see AccessTokenSigning}
+     * @param bool $refusesCommittedSecret Whether the HMAC mode refuses a secret the repository commits
      * @throws InvalidArgumentException when the setting names no signing mode
      */
-    public static function configured(string $signing, string $secretPath, string $privateKeyPath, string $publicKeyPath): self
+    public static function configured(string $signing, string $secretPath, string $privateKeyPath, string $publicKeyPath, bool $refusesCommittedSecret = true): self
     {
         return match (AccessTokenSigning::tryFrom($signing)) {
-            AccessTokenSigning::Hmac => new HmacAccessTokenSigningKey($secretPath),
+            AccessTokenSigning::Hmac => new HmacAccessTokenSigningKey($secretPath, $refusesCommittedSecret),
             AccessTokenSigning::Rsa => new RsaAccessTokenSigningKey($privateKeyPath, $publicKeyPath),
             null => throw new InvalidArgumentException(sprintf(
                 'OAUTH_ACCESS_TOKEN_SIGNING must be "%s" or "%s", got "%s".',

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigningKey;
+use App\Auth\Infrastructure\Swoole\AccessTokenSigningKeyStartupCheck;
 use App\Kernel;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -89,6 +91,38 @@ final class OAuthProductionConfigurationTest extends TestCase
         self::assertSame($root . '/config/secrets/oauth/public.key', $container->getParameter('auth.public_key_path'));
     }
 
+    /**
+     * The test environment's access token secret is public in the repository, and the release
+     * image keeps the test fixtures, so a production web server refuses to start on it.
+     */
+    public function testAProductionWebServerDoesNotStartOnTheCommittedTestSecret(): void
+    {
+        $committed = dirname(__DIR__, 2) . '/tests/Fixtures/Auth/access-token.secret';
+        $this->environment('OAUTH_ACCESS_TOKEN_SIGNING', 'hmac');
+        $this->environment('OAUTH_ACCESS_TOKEN_SECRET_PATH', $committed);
+        $check = $this->kernel()->getContainer()->get('oauth.production.start_check');
+        self::assertInstanceOf(AccessTokenSigningKeyStartupCheck::class, $check);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(sprintf('The access token secret file "%s" holds a secret the repository commits.', $committed));
+
+        $check->boot();
+    }
+
+    public function testAProductionWebServerStartsOnAGeneratedSecret(): void
+    {
+        $secret = $this->directory . '/access-token.secret';
+        self::assertSame(65, file_put_contents($secret, bin2hex(random_bytes(32)) . "\n"));
+        $this->environment('OAUTH_ACCESS_TOKEN_SIGNING', 'hmac');
+        $this->environment('OAUTH_ACCESS_TOKEN_SECRET_PATH', $secret);
+        $check = $this->kernel()->getContainer()->get('oauth.production.start_check');
+        self::assertInstanceOf(AccessTokenSigningKeyStartupCheck::class, $check);
+
+        $check->boot();
+
+        $this->addToAssertionCount(1);
+    }
+
     private function kernel(): OAuthProductionConfigurationKernel
     {
         $kernel = new OAuthProductionConfigurationKernel($this->directory . '/kernel-' . count($this->kernels));
@@ -142,5 +176,6 @@ final class OAuthProductionConfigurationKernel extends Kernel
     {
         parent::build($container);
         $container->setAlias('oauth.production.signing_key', AccessTokenSigningKey::class)->setPublic(true);
+        $container->setAlias('oauth.production.start_check', AccessTokenSigningKeyStartupCheck::class)->setPublic(true);
     }
 }

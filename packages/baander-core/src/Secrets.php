@@ -42,8 +42,8 @@ final class Secrets
      * secret, stream-URL secret and TOTP key the fixture workflows give their production
      * containers. The tests boot production kernels on those, so the boot check accepts them.
      * The last entry is the access-token secret the test environment reads from
-     * `tests/Fixtures/Auth/access-token.secret`, which the web start check accepts likewise.
-     * The preset refuses every one of them.
+     * `tests/Fixtures/Auth/access-token.secret`, which the web start check accepts outside the
+     * prod environment. The preset refuses every one of them.
      */
     public const array COMMITTED_TEST_VALUES = [
         '5f013684378e17fd12b7ffdb3d52015d1ab933f3a78d0bfa81acef48d9eb62e8',

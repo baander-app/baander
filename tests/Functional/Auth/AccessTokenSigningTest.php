@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Auth;
 use App\Auth\Infrastructure\Swoole\AccessTokenSigningKeyStartupCheck;
 use App\Tests\Fixtures\Auth\FirstPartyOAuthClient;
 use App\Tests\Fixtures\Auth\SignedDpopProof;
+use Baander\Core\Secrets;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class AccessTokenSigningTest extends RateLimitTestCase
 {
-    private const string ORIGIN = 'http://localhost';
+    private const string ORIGIN = 'https://baander.app';
     private const string IP = '198.18.44.7';
     private const string PASSWORD = 'password123';
     private const array SETTINGS = [
@@ -293,6 +294,22 @@ final class AccessTokenSigningTest extends RateLimitTestCase
         }
     }
 
+    /** The test environment starts on the secret the repository commits for it. */
+    public function testTheWebServerStartsOnTheCommittedTestSecret(): void
+    {
+        $this->restartOn(['OAUTH_ACCESS_TOKEN_SIGNING' => 'hmac', 'OAUTH_ACCESS_TOKEN_SECRET_PATH' => null]);
+        $path = static::getContainer()->getParameter('auth.access_token.secret_path');
+        self::assertIsString($path);
+        $secret = (string) file_get_contents($path) |> trim(...);
+        self::assertTrue(Secrets::committed($secret), 'The test environment reads the committed test secret.');
+        $check = static::getContainer()->get(AccessTokenSigningKeyStartupCheck::class);
+        self::assertInstanceOf(AccessTokenSigningKeyStartupCheck::class, $check);
+
+        $check->boot();
+
+        $this->addToAssertionCount(1);
+    }
+
     /**
      * Boots a fresh kernel on these settings, as a restarted instance does; a null removes one.
      *
@@ -403,7 +420,7 @@ final class AccessTokenSigningTest extends RateLimitTestCase
     /** @param array<string, string> $server */
     private function send(string $method, string $path, array $server = [], ?string $body = null): Response
     {
-        $this->client->request($method, $path, [], [], ['REMOTE_ADDR' => self::IP, 'CONTENT_TYPE' => 'application/json', ...$server], $body);
+        $this->client->request($method, self::ORIGIN . $path, [], [], ['REMOTE_ADDR' => self::IP, 'CONTENT_TYPE' => 'application/json', ...$server], $body);
 
         return $this->client->getResponse();
     }

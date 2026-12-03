@@ -526,6 +526,8 @@ services:
             $secretPath: '%auth.access_token.secret_path%'
             $privateKeyPath: '%auth.private_key_path%'
             $publicKeyPath: '%auth.public_key_path%'
+            # The test environment's secret is public in the repository and ships in the release image.
+            $refusesCommittedSecret: '@=parameter("kernel.environment") === "prod"'
 
     App\Auth\Application\Port\PasswordResetTokenRepositoryInterface:
         alias: App\Auth\Infrastructure\Repository\PasswordResetTokenRepository
