@@ -298,7 +298,7 @@ exhaustive taint analysis of logging or external observability.
 
 Use the CI image and disposable runners from [Testing](../testing/README.md). The security
 runtime runner creates an internal Docker network and disposable PostgreSQL and
-Redis, generates test-only OAuth keys and removes its containers on exit. It has a
+Redis, uses a test-only access token key and removes its containers on exit. It has a
 360-second outer deadline. Malformed-input sockets have three-second deadlines;
 WebSocket and outage probes use bounded request budgets of up to ten seconds. It
 does not reset the development database. The
