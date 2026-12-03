@@ -28,7 +28,7 @@ final readonly class Configuration
     /** PostgreSQL memory bounds in MiB, as [minimum, maximum]. */
     public const array POSTGRES_BOUNDS = ['sharedBuffersMiB' => [32, 16384], 'workMemMiB' => [1, 1024]];
     public const array HARDWARE_KEYS = ['accelerator', 'device', 'group'];
-    /** The prefix of the example configurations' placeholder values. */
+    /** The prefix of a placeholder value, which no deployment accepts. */
     public const string PLACEHOLDER_PREFIX = Secrets::PLACEHOLDER_PREFIX;
     /** The secrets the containers refuse to boot without; true marks the TOTP key, which is base64 of its bytes and keeps its own rule. */
     public const array SECRETS = [EnvironmentVariable::APP_SECRET => false, EnvironmentVariable::STREAM_URL_HMAC_SECRET => false, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY => true];
@@ -107,7 +107,8 @@ final readonly class Configuration
                 throw new \InvalidArgumentException('Environment must map variable names to strings.');
             }
         }
-        foreach ([EnvironmentVariable::APP_SECRET, EnvironmentVariable::STREAM_URL_HMAC_SECRET, EnvironmentVariable::AUTH_TOTP_ENCRYPTION_KEY, 'DB_USERNAME', 'DB_PASSWORD', 'DB_DATABASE', EnvironmentVariable::REDIS_PASSWORD] as $key) {
+        // A secret or password may be left out for the preset to generate; one that is present holds a value.
+        foreach (['DB_USERNAME', 'DB_DATABASE', ...array_intersect(self::secretVariables(), array_keys($environment))] as $key) {
             self::string($environment, $key);
         }
         if (array_key_exists(EnvironmentVariable::TRUSTED_PROXIES, $environment)) {
@@ -168,14 +169,65 @@ final readonly class Configuration
         return inet_pton($this->listenAddress) === inet_pton('::1');
     }
 
+    /** @return list<string> The secrets and passwords: a configuration supplies each or leaves it to the preset. */
+    public static function secretVariables(): array
+    {
+        return [...array_keys(self::SECRETS), ...self::PASSWORDS];
+    }
+
+    /** @return list<string> The secrets and passwords the environment leaves out. */
+    public function missingSecrets(): array
+    {
+        return array_diff(self::secretVariables(), array_keys($this->environment)) |> array_values(...);
+    }
+
     /**
-     * Refuses a configuration that still carries an example's `replace-with-` placeholder, so
-     * a copied example cannot be deployed: the shipped examples parse; they do not deploy. It
-     * also refuses the secrets and passwords the containers would refuse to boot with, by the
-     * rules they apply ({@see Secrets}), and any secret or password the repository commits,
-     * the test values the containers accept included. Problems name the variable alone.
+     * The configuration with the given values for the secrets and passwords it leaves out. A
+     * value the environment already carries stays.
+     *
+     * @param array<string,string> $secrets
+     */
+    public function withSecrets(#[\SensitiveParameter] array $secrets): self
+    {
+        $variables = array_flip(self::secretVariables());
+
+        return clone($this, ['environment' => $this->environment + array_intersect_key($secrets, $variables)]);
+    }
+
+    /** A problem with a secret's or password's value under the rule the containers apply to it, or null. */
+    public static function secretProblem(string $variable, #[\SensitiveParameter] string $value): ?string
+    {
+        if (in_array($variable, self::PASSWORDS, true)) {
+            return Secrets::passwordProblem($variable, $value);
+        }
+        $base64 = self::SECRETS[$variable] ?? throw new \InvalidArgumentException($variable . ' is not a deployment secret.');
+
+        return $base64 ? Secrets::base64KeyProblem($variable, $value) : Secrets::secretProblem($variable, $value);
+    }
+
+    /**
+     * Refuses an environment value that is still a `replace-with-` placeholder. It also
+     * refuses the secrets and passwords the containers would refuse to boot with, by the rules
+     * they apply ({@see Secrets}), and any secret or password the repository commits, the test
+     * values the containers accept included. One the environment leaves out is refused as not
+     * set. Problems name the variable alone.
      */
     public function assertDeployable(): void
+    {
+        $this->assertSecrets(self::secretVariables());
+    }
+
+    /**
+     * The same refusal for the secrets and passwords the environment carries; the ones it
+     * leaves out are the preset's to resolve.
+     */
+    public function assertSuppliedSecretsDeployable(): void
+    {
+        $this->assertSecrets(array_intersect(self::secretVariables(), array_keys($this->environment)));
+    }
+
+    /** @param array<string> $variables */
+    private function assertSecrets(array $variables): void
     {
         foreach ($this->environment as $key => $value) {
             if (str_starts_with($value, self::PLACEHOLDER_PREFIX)) {
@@ -183,14 +235,10 @@ final readonly class Configuration
             }
         }
         $problems = [];
-        foreach (self::SECRETS as $variable => $base64) {
-            $value = $this->environment[$variable] ?? '';
-            $problems[] = $base64 ? Secrets::base64KeyProblem($variable, $value) : Secrets::secretProblem($variable, $value);
+        foreach ($variables as $variable) {
+            $problems[] = self::secretProblem($variable, $this->environment[$variable] ?? '');
         }
-        foreach (self::PASSWORDS as $variable) {
-            $problems[] = Secrets::passwordProblem($variable, $this->environment[$variable] ?? '');
-        }
-        foreach ([...array_keys(self::SECRETS), ...self::PASSWORDS] as $variable) {
+        foreach ($variables as $variable) {
             if (Secrets::committed($this->environment[$variable] ?? '')) {
                 $problems[] = $variable . ' is a value the repository commits.';
             }

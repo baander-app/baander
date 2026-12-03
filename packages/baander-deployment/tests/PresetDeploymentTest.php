@@ -18,6 +18,7 @@ use Baander\Deployment\Database\PostgresConfiguration;
 use Baander\Deployment\Database\PostgresSettings;
 use Baander\Deployment\Preset;
 use Baander\Deployment\Presets\Configuration;
+use Baander\Deployment\Presets\GeneratedSecrets;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Deployment\Presets\Renderer;
 use Baander\Deployment\Presets\StateStore;
@@ -37,6 +38,9 @@ use Symfony\Component\Dotenv\Dotenv;
 
 final class PresetDeploymentTest extends TestCase
 {
+    /** The secrets and passwords a configuration may leave out for the preset to generate. */
+    private const array GENERATED = ['APP_SECRET', 'STREAM_URL_HMAC_SECRET', 'AUTH_TOTP_ENCRYPTION_KEY', 'DB_PASSWORD', 'REDIS_PASSWORD'];
+
     /** @return array<string,mixed> A remux deployment of two web workers, four database slots, one consumer and two copy slots. */
     public static function configuration(): array
     {
@@ -60,6 +64,15 @@ final class PresetDeploymentTest extends TestCase
     {
         return array_replace(self::configuration(), ['capability' => 'transcode',
             'size' => [...['webWorkers' => 4, 'databaseSlots' => 10, 'ordinaryConsumers' => 4, 'sharedBuffersMiB' => 256, 'workMemMiB' => 16], ...$size]]);
+    }
+
+    /** @return array<string,mixed> The remux configuration without the named environment variables. */
+    private static function configurationWithout(string ...$variables): array
+    {
+        $data = self::configuration();
+        $data['environment'] = array_diff_key($data['environment'], array_flip($variables));
+
+        return $data;
     }
 
     public function testManagedLoggingUsesPinnedCollectorAndRetainedDedicatedVolumes(): void
@@ -362,12 +375,192 @@ final class PresetDeploymentTest extends TestCase
         }
     }
 
-    public function testPresetRequiresTheTotpEncryptionKey(): void
+    public function testAConfigurationMayOmitEachSecretThePresetGenerates(): void
+    {
+        $configuration = Configuration::fromArray(self::configurationWithout(...self::GENERATED));
+
+        self::assertSame(self::GENERATED, $configuration->missingSecrets());
+        self::assertSame(['DB_USERNAME' => 'baander', 'DB_DATABASE' => 'baander'], $configuration->environment);
+        // Without its secrets a configuration renders nothing: render and start resolve them first.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('AUTH_TOTP_ENCRYPTION_KEY is not set.');
+        $configuration->assertDeployable();
+    }
+
+    public function testPresetRefusesATotpEncryptionKeyThatIsPresentButBlank(): void
     {
         $data = self::configuration();
-        unset($data['environment']['AUTH_TOTP_ENCRYPTION_KEY']);
+        $data['environment']['AUTH_TOTP_ENCRYPTION_KEY'] = ' ';
         $this->expectExceptionMessage('Missing or invalid AUTH_TOTP_ENCRYPTION_KEY.');
         Configuration::fromArray($data);
+    }
+
+    public function testAFirstStartGeneratesEverySecretTheConfigurationOmitsAndSaysWhereTheyAreKept(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $data = self::configurationWithout(...self::GENERATED);
+        $data['volumes'] = ['postgres' => 'operator-named-database'];
+        $absent = new ProcessResult(1, null, false, false, "[]\n", "Error response from daemon: get operator-named-database: no such volume\n", 0);
+        $commands = [];
+        $notices = [];
+        $preset = $this->presetAnswering($directory, $absent, $commands, $notices);
+        try {
+            $configuration = self::resolveSecrets($preset, $data);
+
+            $configuration->assertDeployable();
+            self::assertSame(['info', 'volume'], array_column($commands, 0));
+            self::assertContains('operator-named-database', $commands[1]);
+            self::assertCount(1, $notices);
+            foreach (self::GENERATED as $variable) {
+                self::assertStringContainsString($variable, $notices[0]);
+                self::assertStringNotContainsString($configuration->environment[$variable], $notices[0]);
+            }
+            self::assertStringContainsString($directory . '/generated-secrets', $notices[0]);
+        } finally {
+            Collector::remove($directory);
+        }
+    }
+
+    public function testADaemonThatGivesNoAnswerAboutTheDatabaseVolumeGeneratesNothing(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $unanswered = new ProcessResult(1, null, false, false, '', "Cannot connect to the Docker daemon at unix:///run/baander.app-docker.sock. Is the docker daemon running?\n", 0);
+        $commands = [];
+        $notices = [];
+        $preset = $this->presetAnswering($directory, $unanswered, $commands, $notices);
+        try {
+            $error = null;
+            try {
+                self::resolveSecrets($preset, self::configurationWithout(...self::GENERATED));
+            } catch (\RuntimeException $unanswered) {
+                $error = $unanswered;
+            }
+            self::assertNotNull($error, 'Read an unanswered question as a new installation.');
+            self::assertStringContainsString('Cannot tell whether the volume baander-preset-postgres exists', $error->getMessage());
+            self::assertSame([], glob($directory . '/generated-secrets/*') ?: []);
+            self::assertSame([], $notices);
+        } finally {
+            Collector::remove($directory);
+        }
+    }
+
+    public function testASecretTheConfigurationSuppliesIsUsedAndALaterStartChangesNoKeptSecret(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $absent = new ProcessResult(1, null, false, false, "[]\n", "Error response from daemon: get baander-preset-postgres: no such volume\n", 0);
+        $present = new ProcessResult(0, null, false, false, '[{"Name":"baander-preset-postgres"}]', '', 0);
+        $commands = [];
+        $notices = [];
+        try {
+            $first = self::resolveSecrets($this->presetAnswering($directory, $absent, $commands, $notices), self::configurationWithout(...self::GENERATED));
+            $kept = [];
+            foreach (self::GENERATED as $variable) {
+                $kept[$variable] = hash_file('sha256', $directory . '/generated-secrets/' . $variable);
+            }
+            $supplied = str_repeat('c3', 32);
+            $data = self::configurationWithout(...self::GENERATED);
+            $data['environment']['APP_SECRET'] = $supplied;
+            $notices = [];
+
+            $second = self::resolveSecrets($this->presetAnswering($directory, $present, $commands, $notices), $data);
+
+            self::assertSame($supplied, $second->environment['APP_SECRET']);
+            self::assertNotSame($supplied, $first->environment['APP_SECRET']);
+            foreach (array_diff(self::GENERATED, ['APP_SECRET']) as $variable) {
+                self::assertSame($first->environment[$variable], $second->environment[$variable], $variable);
+            }
+            foreach (self::GENERATED as $variable) {
+                self::assertSame($kept[$variable], hash_file('sha256', $directory . '/generated-secrets/' . $variable), $variable);
+            }
+            self::assertSame([], $notices);
+        } finally {
+            Collector::remove($directory);
+        }
+    }
+
+    public function testStartRefusesAMissingAppSecretOverADatabaseVolumeBeforeItStopsAnything(): void
+    {
+        $this->withSavedDeployment(function (Preset $deployment, StateStore $store, array &$commands): void {
+            try {
+                $deployment->start(Configuration::fromArray(self::configurationWithout('APP_SECRET', 'STREAM_URL_HMAC_SECRET')));
+                self::fail('Generated an APP_SECRET for a deployment that has data.');
+            } catch (\InvalidArgumentException $refused) {
+                self::assertStringContainsString('APP_SECRET', $refused->getMessage());
+                self::assertStringContainsString('baander-preset-postgres', $refused->getMessage());
+            }
+            self::assertSame(['info', 'volume'], array_column($commands, 0));
+            self::assertSame('starting', $store->load()['phase']);
+            self::assertSame([], glob($store->directory . '/generated-secrets/*') ?: []);
+        });
+    }
+
+    public function testStartRefusesToGoBackToAKeptSecretBeforeItStopsAnything(): void
+    {
+        $this->withSavedDeployment(function (Preset $deployment, StateStore $store, array &$commands): void {
+            // Kept from an earlier start. The saved deployment last ran on the values its configuration supplied.
+            $directory = $store->directory . '/generated-secrets';
+            new GeneratedSecrets($directory)->resolve(self::GENERATED, 'baander-preset-postgres', static fn(): bool => false, []);
+            $kept = hash_file('sha256', $directory . '/APP_SECRET');
+            try {
+                $deployment->start(Configuration::fromArray(self::configurationWithout('APP_SECRET')));
+                self::fail('Went back to a kept APP_SECRET the deployment no longer runs on.');
+            } catch (\InvalidArgumentException $refused) {
+                self::assertStringContainsString('APP_SECRET', $refused->getMessage());
+                self::assertStringContainsString($directory, $refused->getMessage());
+            }
+            self::assertSame([], $commands);
+            self::assertSame('starting', $store->load()['phase']);
+            self::assertSame($kept, hash_file('sha256', $directory . '/APP_SECRET'));
+        });
+    }
+
+    public function testAStartThatFailsAfterGeneratingASecretCanBeRunAgain(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $present = new ProcessResult(0, null, false, false, '[{"Name":"baander-preset-postgres"}]', '', 0);
+        $commands = [];
+        $notices = [];
+        try {
+            // The last render used a Redis password the configuration supplied, and no file is kept for it.
+            $supplied = Configuration::fromArray(self::configuration());
+            new StateStore($directory)->save(['version' => 1, 'phase' => 'stopped', 'configuration' => $supplied->toArray()]);
+            $data = self::configurationWithout('REDIS_PASSWORD');
+
+            $first = self::resolveSecrets($this->presetAnswering($directory, $present, $commands, $notices), $data);
+            // The start then failed before it rendered, and the operator runs it again.
+            $second = self::resolveSecrets($this->presetAnswering($directory, $present, $commands, $notices), $data);
+
+            self::assertNotSame($supplied->environment['REDIS_PASSWORD'], $first->environment['REDIS_PASSWORD']);
+            self::assertSame($first->environment['REDIS_PASSWORD'], $second->environment['REDIS_PASSWORD']);
+            self::assertCount(1, $notices);
+        } finally {
+            Collector::remove($directory);
+        }
+    }
+
+    public function testASuppliedSecretBelowTheFloorIsRefusedBeforeAnythingIsGenerated(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $data = self::configurationWithout('APP_SECRET', 'STREAM_URL_HMAC_SECRET', 'AUTH_TOTP_ENCRYPTION_KEY', 'REDIS_PASSWORD');
+        $data['environment']['DB_PASSWORD'] = str_repeat('d', 31);
+        $configuration = Configuration::fromArray($data);
+        $commands = [];
+        $notices = [];
+        $preset = $this->presetAnswering($directory, new ProcessResult(1, null, false, false, '', 'Error response from daemon: get baander-preset-postgres: no such volume', 0), $commands, $notices);
+        try {
+            foreach (['render', 'start'] as $action) {
+                try {
+                    $preset->{$action}($configuration);
+                    self::fail($action . ' accepted a 31-character database password.');
+                } catch (\InvalidArgumentException $error) {
+                    self::assertSame('Generate private values before deploying: DB_PASSWORD is shorter than 32 characters.', $error->getMessage());
+                }
+            }
+            self::assertSame([], $commands);
+            self::assertSame([], glob($directory . '/generated-secrets/*') ?: []);
+        } finally {
+            Collector::remove($directory);
+        }
     }
 
     public function testPoolsAndConnectionsAreDerivedFromTheDeploymentSize(): void
@@ -600,6 +793,9 @@ final class PresetDeploymentTest extends TestCase
         foreach ($examples as $path) {
             $document = JsonDocument::read($path);
             $configuration = Configuration::fromArray($document);
+            // An example sets none of the secrets: a copy deploys as it is, and the preset generates them.
+            self::assertSame(self::GENERATED, $configuration->missingSecrets(), $path);
+            $configuration = $configuration->withSecrets(self::configuration()['environment']);
             self::assertStringEndsWith('-' . $configuration->capability . '.json', $path);
             // Each example spells out the dual-stack default and the edge network's subnet in both families.
             self::assertSame(['subnet' => '10.231.0.0/28', 'ipv6' => true, 'subnet6' => 'fd00:baa:231::/64'], $document['network'], $path);
@@ -1428,6 +1624,42 @@ final class PresetDeploymentTest extends TestCase
             Collector::remove($directory);
         }
         self::fail('Start ignored a failed Compose step.');
+    }
+
+    /**
+     * A preset over the given state directory whose daemon answers the question about the
+     * database volume with the given result and takes no other command than its identity check.
+     *
+     * @param list<list<string>> $commands
+     * @param list<string> $notices
+     */
+    private function presetAnswering(string $directory, ProcessResult $volume, array &$commands, array &$notices): Preset
+    {
+        $executor = $this->createStub(CommandExecutor::class);
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command) use (&$commands, $volume): ProcessResult {
+            $arguments = array_slice($command->argv, 3);
+            $commands[] = $arguments;
+            return match ($arguments[0]) {
+                'info' => new ProcessResult(0, null, false, false, '{"ID":"owned-daemon"}', '', 0),
+                'volume' => $volume,
+                default => throw new \LogicException('Unexpected Docker command: ' . implode(' ', $arguments)),
+            };
+        });
+        $target = new Target('/usr/bin/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
+
+        return new Preset(new StateStore($directory), new Client($executor, $target, []), $executor, [], notice: static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+    }
+
+    /**
+     * The configuration render and start go on with: the given one, completed with the secrets it omits.
+     *
+     * @param array<string,mixed> $data
+     */
+    private static function resolveSecrets(Preset $preset, array $data): Configuration
+    {
+        return new \ReflectionMethod(Preset::class, 'resolveSecrets')->invoke($preset, Configuration::fromArray($data));
     }
 
     /** @return array<string,array{id:string}> */

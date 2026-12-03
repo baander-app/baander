@@ -15,8 +15,9 @@ mount the checkout into the web container; the
 describes them.
 
 This procedure has been run once end to end, on a disposable installation of commit
-`e4fb6fc56`. [Verified](#verified) records what that run established and what it
-left unchecked.
+`e4fb6fc56`. That run supplied its own secrets; the generation of steps 4 and 5 came
+later and has run once on its own. [Verified](#verified) records what each run
+established and what it left unchecked.
 
 ## Prerequisites
 
@@ -29,8 +30,8 @@ left unchecked.
   the measured cost of each job and the starting points for each host size.
 - Docker with Compose and Buildx. The image builds pull base images and the
   project's FFmpeg image from public registries.
-- Git, OpenSSL for generating secrets, and host PHP 8.5 with the Swoole extension
-  and Composer for the build and deployment tooling.
+- Git, and host PHP 8.5 with the Swoole extension and Composer for the build and
+  deployment tooling.
 - A free TCP port on the address the gateway will listen on, and the media files
   you want to scan.
 
@@ -184,26 +185,24 @@ The excerpt shows only the keys to change; keep the example's `capability`, `siz
    gateway; a proxy on the same host reaches the loopback listener, and a proxy
    elsewhere must be declared in `listen.frontProxies`. See
    [Gateway and client addresses](../../../deploy/preset/README.md#gateway-and-client-addresses).
-3. **Secrets.** Replace every value in `environment` that begins with
-   `replace-with-`; rendering and starting refuse any that remain. Generate
-   `APP_SECRET`, `STREAM_URL_HMAC_SECRET`, `DB_PASSWORD` and `REDIS_PASSWORD` each
-   with `openssl rand -hex 32`, and `AUTH_TOTP_ENCRYPTION_KEY` with
-   `openssl rand -base64 32`. The containers refuse to boot when `APP_SECRET` or
-   `STREAM_URL_HMAC_SECRET` holds less than 256 bits, when
-   `AUTH_TOTP_ENCRYPTION_KEY` decodes to fewer than 32 bytes, when the database or
-   Redis password is shorter than 32 characters, and when either password is
-   `baander`, the repository's development password. Rendering and starting apply
-   the same rules before anything starts. They also refuse every secret and
-   password the repository commits, including the test values in `.env.test`, and
-   name each variable they refuse, as in
-   `DB_PASSWORD is shorter than 32 characters.`
-4. **Mail.** The examples set `MAILER_DSN` to `null://null`, which discards every
+3. **Mail.** The examples set `MAILER_DSN` to `null://null`, which discards every
    message. Set an SMTP DSN before users need verification or recovery mail.
-5. **Network.** The edge network takes `10.231.0.0/28` and `fd00:baa:231::/64` by
+4. **Network.** The edge network takes `10.231.0.0/28` and `fd00:baa:231::/64` by
    default. If a range is in use, or the daemon cannot create IPv6 networks,
    change `network` as the
    [preset README](../../../deploy/preset/README.md#gateway-and-client-addresses)
    describes.
+
+The configuration needs no secrets. The examples leave `APP_SECRET`,
+`STREAM_URL_HMAC_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY`, `DB_PASSWORD` and
+`REDIS_PASSWORD` out of `environment`, and [step 5](#5-render-and-start-the-deployment)
+generates them. To supply a value of your own instead, add it to `environment` and
+keep it there. It
+must meet the rules in the preset README's
+[Secrets](../../../deploy/preset/README.md#secrets) section, which also says what
+the preset does when a supplied value is left out again. Rendering and
+starting name each variable they refuse, as in
+`DB_PASSWORD is shorter than 32 characters.`
 
 The preset derives `APP_ENV=prod`, the database and Redis URLs, the media paths,
 `TRUSTED_PROXIES` and the deployment profile, and refuses them in `environment`.
@@ -221,6 +220,16 @@ php scripts/deploy-preset.php render --config /srv/baander/preset.json --state /
 php scripts/deploy-preset.php start --config /srv/baander/preset.json --state /srv/baander/preset-state
 php scripts/deploy-preset.php status --state /srv/baander/preset-state
 ```
+
+On this first run `render` generates the five secrets the configuration leaves out.
+It writes each to a file of its own, readable by your account only, in
+`/srv/baander/preset-state/generated-secrets`, and reports on standard error which
+variables it generated and that directory, never a value. Every later `render` and
+`start` reads the same files back and replaces none of them. Once the database volume
+exists, the preset never generates `APP_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY` or
+`DB_PASSWORD` again: a `start` that finds one of them neither in the configuration
+nor in the state directory refuses and names it. Back up the state directory
+together with the database.
 
 `start` creates each missing named volume, writes Redis's access control list,
 starts PostgreSQL and Redis, creates the application's database role without
@@ -310,7 +319,9 @@ These checks establish the paths you exercised. They do not qualify the deployme
 for all media, failure recovery or external services. Keep the configuration file
 and the state directory private, and include them in your backups;
 [Storage and data](storage-and-data.md#what-must-be-preserved) identifies the state
-that needs preservation.
+that needs preservation. The state directory holds the generated secrets, and a
+restored database opens its stored webhook and TOTP secrets only under the
+`APP_SECRET` and `AUTH_TOTP_ENCRYPTION_KEY` kept there.
 
 ## Verified
 
@@ -376,6 +387,41 @@ credentials helper's superuser session and the preset's verification SQL pin
 `search_path` to `pg_catalog, pg_temp`, so an object the application role plants in
 its own database cannot run as the superuser. The helper ships inside the database
 image, so a preset receives that change only from a rebuilt image; step 3 builds one.
+
+The run also predates the generated secrets of steps 4 and 5; it supplied its own.
+On 2026-12-02 the generation ran once on a disposable deployment, with the preset
+tooling of the change that introduced it. The host had a rootful Docker 29.9.2
+daemon with cgroup v2 and SELinux enforcing, and host PHP 8.5.12. The configuration
+took the sizes of `example-4gb-remux.json`, the name `baander-pq-wgen`, the origin
+`http://pq-wgen.baander.app:18571`, the listener `127.0.0.1:18571` and the edge
+subnets `10.231.57.0/28` and `fd00:baa:257::/64`. Its `environment` held
+`DB_USERNAME`, `DB_DATABASE` and `MAILER_DSN` and no secret. The application, worker
+and operator images were built from commit `d97f1e6bb`, which is older than the
+generation. The run established the following:
+
+1. **First start.** `start`, run without a `render` before it, named the five
+   generated variables and their directory on standard error and completed in 3
+   minutes 17 seconds. `status` reported `"phase": "running"` and
+   `"workersRunning": true`, and `app:health:check` reported PostgreSQL, Redis,
+   Messenger and the worker profile as `OK`. The five files had mode 0600 in a
+   directory of mode 0700. `AUTH_TOTP_ENCRYPTION_KEY` held 44 characters and the
+   other four 64 each, and each matched, by SHA-256, the value in the configuration
+   the state directory saved.
+2. **Second start.** A second `start` with the same configuration completed in 3
+   minutes 19 seconds and reported nothing generated. Each of the five files kept
+   its SHA-256, its inode and its modification time. `status` and
+   `app:health:check` reported as after the first start.
+3. **Refusal.** While the deployment ran, a `start` with the same configuration and
+   an empty state directory failed with
+   `The configuration leaves out APP_SECRET, AUTH_TOTP_ENCRYPTION_KEY and DB_PASSWORD, and the database volume baander-pq-wgen-postgres already exists. The preset generates them only for a new installation: set each in the configuration to the value this installation ran with, or restore the state directory that kept it.`
+   It wrote no secret file. The seven service containers kept running, and `status`
+   on the original state directory still reported `"phase": "running"` and
+   `"workersRunning": true`.
+
+The run started no deployment from a shipped example file, ran no `render` as a
+separate first command, and did not check the sign-in client, an account, media, a
+replaced secret or a restore from a backup. The images' own boot check was the one
+of their commit.
 
 ## What's Next
 

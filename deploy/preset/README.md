@@ -44,18 +44,9 @@ application code.
 
 Copy the example for the nearest starting point and capability, such as
 `example-4gb-remux.json` or `example-16gb-transcode.json`, to a private file, adjust
-its `size` if needed, replace every secret and set the origin and
-listening address for your installation. Rendering and starting refuse any value that
-still begins with `replace-with-`. `APP_SECRET` and `STREAM_URL_HMAC_SECRET` must each
-hold 256 bits, as 64 hexadecimal characters or as base64 of 32 bytes,
-`AUTH_TOTP_ENCRYPTION_KEY` must be base64 of 32 bytes, and `DB_PASSWORD` and
-`REDIS_PASSWORD` must each be at least 32 characters, or the containers refuse to boot;
-generate the TOTP key with `openssl rand -base64 32`. The containers also refuse to
-boot with `baander`,
-the repository's development password, as the Redis or database password, and with a
-VAPID private key the repository has committed. Rendering and starting apply the same
-rules before anything starts, and also refuse every secret and password the repository
-commits, including the test values in `.env.test` that the containers accept. The default listener is
+its `size` if needed and set the origin and
+listening address for your installation. The examples set no secret;
+[Secrets](#secrets) describes the ones the preset generates. The default listener is
 reachable only from the local host; [Gateway and client addresses](#gateway-and-client-addresses)
 covers HTTPS and reverse proxies. Keep the configuration file and state directory
 accessible only to the operator.
@@ -75,6 +66,78 @@ The examples set `MAILER_DSN` to `null://null`, which discards mail; opening
 self-registration on that mailer draws a configuration warning, because new accounts
 never receive their verification link. OAuth key
 generation is automatic for an empty secrets volume and preserves an existing pair.
+
+## Secrets
+
+A deployment runs on five secret values: `APP_SECRET`,
+`STREAM_URL_HMAC_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY`, `DB_PASSWORD` and
+`REDIS_PASSWORD`. A configuration may leave any of them out of `environment`.
+`render` and `start` generate each one that is left out and keep it in the state
+directory, under `generated-secrets/`: one file per variable, named after it, with
+mode 0600 in a directory of mode 0700. Each holds 256 random bits, the TOTP key as
+base64 of 32 bytes and the other four as 64 hexadecimal characters. The command
+reports on standard error which variables it generated and the directory that holds
+them, and never a value:
+
+```text
+Generated APP_SECRET, STREAM_URL_HMAC_SECRET, AUTH_TOTP_ENCRYPTION_KEY, DB_PASSWORD and REDIS_PASSWORD, one file each in /srv/baander/preset-state/generated-secrets. Back up the state directory together with the database: for a deployment that has data, the preset never generates APP_SECRET, AUTH_TOTP_ENCRYPTION_KEY or DB_PASSWORD again.
+```
+
+The preset writes a kept file once. Every later `render` and `start` reads it back
+and refuses a file whose content does not meet its variable's rule; it does not
+replace one. The 64 hexadecimal characters are the generator's choice: the rule for a
+password counts characters of any kind.
+
+The database volume decides whether an installation is new, not the state directory.
+While the volume named by `volumes.postgres`, by default `<name>-postgres`, does not
+exist, the preset generates all five. Once it exists, the preset generates only
+`STREAM_URL_HMAC_SECRET` and `REDIS_PASSWORD`, which no stored data depends on. For
+`APP_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY` and `DB_PASSWORD` it refuses, names each one
+that is neither in the configuration nor kept, and generates nothing: a new
+`APP_SECRET` or TOTP key cannot open the webhook and TOTP secrets the database
+stores, and the database's roles already hold another password. A state directory
+lost over a live database therefore brings no fresh secrets to it. Restore the
+directory, or set the three values in the configuration. The refusal comes before
+`start` stops a running deployment. If the Docker daemon does not answer whether the
+volume exists, the preset stops and generates nothing.
+
+A value in `environment` takes precedence over a kept file, and the preset leaves
+that file as it is. To replace a generated secret, set the new value in
+`environment` and keep it there, following
+[Rotate credentials](../../docs-book/part-1-operator-guide/maintenance/credential-rotation.md).
+The kept file then holds the value that was replaced, and the preset does not go
+back to it on its own. Each `render` saves the configuration it used in the state
+directory. When a configuration leaves out a secret whose kept file differs from the
+value in that saved configuration, `render` and `start` refuse, name the variable and
+change nothing; `start` refuses before it stops a running deployment:
+
+```text
+The configuration leaves out APP_SECRET, but the last render or start did not use what is kept under /srv/baander/preset-state/generated-secrets. The preset does not go back to a kept value on its own: set the value in the configuration again, or write that value to the kept file.
+```
+
+This holds for all five secrets. A return to the kept `STREAM_URL_HMAC_SECRET` or
+`REDIS_PASSWORD` would lose no data, but it would bring back a value you replaced,
+perhaps because it leaked. There are two ways on:
+
+1. Set the value in `environment` again.
+2. Write that value to the kept file, as its one line, and keep the file readable
+   by your account only. The configuration may then leave the variable out. For
+   `STREAM_URL_HMAC_SECRET` and `REDIS_PASSWORD` you may delete the kept file
+   instead, and the next `render` or `start` generates a fresh value.
+
+A value you supply must meet the rules the containers apply. `APP_SECRET` and
+`STREAM_URL_HMAC_SECRET` must each
+hold 256 bits, as 64 hexadecimal characters or as base64 of 32 bytes,
+`AUTH_TOTP_ENCRYPTION_KEY` must be base64 of 32 bytes, and `DB_PASSWORD` and
+`REDIS_PASSWORD` must each be at least 32 characters, or the containers refuse to boot;
+generate the TOTP key with `openssl rand -base64 32`. The containers also refuse to
+boot with `baander`,
+the repository's development password, as the Redis or database password, and with a
+VAPID private key the repository has committed. Rendering and starting apply the same
+rules before anything starts and before anything is generated. They also refuse every
+secret and password the repository
+commits, including the test values in `.env.test` that the containers accept, and any
+value that still begins with `replace-with-`.
 
 ## Gateway and client addresses
 
@@ -132,7 +195,8 @@ php scripts/deploy-preset.php status --state /srv/baander/preset-state
 php scripts/deploy-preset.php stop --state /srv/baander/preset-state
 ```
 
-Rendering asks each image to build the deployment profile from the capability and
+Rendering generates the [secrets](#secrets) the configuration leaves out, asks each
+image to build the deployment profile from the capability and
 size, which refuses values outside their bounds, renders the PostgreSQL
 configuration from the size, and saves the private Compose document and release
 identity. Start creates owned named volumes, loads the rendered PostgreSQL

@@ -21,6 +21,7 @@ use Baander\Deployment\Presets\StateStore;
 use Baander\Deployment\Presets\Configuration as PresetConfiguration;
 use Baander\Deployment\Presets\EdgeNetwork;
 use Baander\Deployment\Presets\EdgeSubnet;
+use Baander\Deployment\Presets\GeneratedSecrets;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Deployment\Workers\KillOrder;
 use Baander\Deployment\Profiles\ImageProfile;
@@ -35,13 +36,17 @@ use Baander\Deployment\Profiles\ContainerMeasurement;
 
 final readonly class Preset
 {
-    /** @param array<string,string> $environment */
+    /**
+     * @param array<string,string> $environment
+     * @param (\Closure(string): void)|null $notice Takes a line for the operator; standard error when null, so standard output stays the JSON report.
+     */
     public function __construct(
         private StateStore $store,
         private Client $docker,
         private CommandExecutor $executor,
         private array $environment,
         private float $cleanupSeconds = 120.0,
+        private ?\Closure $notice = null,
     ) {}
 
     /** @param list<string> $arguments
@@ -90,7 +95,7 @@ final readonly class Preset
     /** @return array<string,mixed> */
     public function render(PresetConfiguration $configuration): array
     {
-        $configuration->assertDeployable();
+        $configuration->assertSuppliedSecretsDeployable();
         $previous = $this->store->load();
         if ($previous !== null && !in_array($previous['phase'] ?? null, ['prepared', 'stopped'], true)) {
             throw new \RuntimeException('Stop the saved deployment before rendering its replacement.');
@@ -98,6 +103,7 @@ final readonly class Preset
         if ($previous !== null) {
             self::assertSameDeployment($previous, $configuration);
         }
+        $configuration = $this->resolveSecrets($configuration);
         KillOrder::assertApplicable($this->docker->validateIdentity());
         $this->docker->requireCompose();
         $owner = $previous['owner'] ?? random_bytes(16) |> bin2hex(...);
@@ -158,10 +164,14 @@ final readonly class Preset
     /** @return array<string,mixed> */
     public function start(PresetConfiguration $configuration): array
     {
-        $configuration->assertDeployable();
+        $configuration->assertSuppliedSecretsDeployable();
         $previous = $this->store->load();
         if ($previous !== null) {
             self::assertSameDeployment($previous, $configuration);
+        }
+        // Before the stop, so that a refused secret leaves a running deployment running.
+        $configuration = $this->resolveSecrets($configuration);
+        if ($previous !== null) {
             $this->stop();
         }
         $this->render($configuration);
@@ -245,6 +255,63 @@ final readonly class Preset
         }
         $result['services'] = $services;
         return $result;
+    }
+
+    /**
+     * The configuration with every secret and password it leaves out: the one kept in the
+     * state directory, or a generated one. Whether the installation is new is the database
+     * volume's to say, never the state directory's: a state directory lost over a live
+     * database must not bring fresh secrets to it. The saved configuration says which value
+     * the deployment last used, so a kept one it has since left behind is refused.
+     */
+    private function resolveSecrets(PresetConfiguration $configuration): PresetConfiguration
+    {
+        $missing = $configuration->missingSecrets();
+        if ($missing !== []) {
+            $state = $this->store->load();
+            $lastUsed = $state['configuration']['environment'] ?? null;
+            $secrets = new GeneratedSecrets($this->store->directory . '/generated-secrets');
+            $resolved = $secrets->resolve($missing, $configuration->volumes['postgres'], $this->holdsVolume(...), is_array($lastUsed) ? array_filter($lastUsed, is_string(...)) : []);
+            if ($resolved['generated'] !== []) {
+                if (is_array($lastUsed)) {
+                    // A start that fails before it renders is run again. It must then find the
+                    // kept files to be what the saved configuration last used, or it is refused.
+                    $state['configuration']['environment'] = array_intersect_key($resolved['secrets'], array_flip($resolved['generated'])) + $lastUsed;
+                    $this->store->save($state);
+                }
+                $this->notify($secrets->notice($resolved['generated']));
+            }
+            $configuration = $configuration->withSecrets($resolved['secrets']);
+        }
+        $configuration->assertDeployable();
+
+        return $configuration;
+    }
+
+    /**
+     * Whether the captured daemon holds a volume of this name, whoever owns it. Only the
+     * daemon's own "no such volume" answer counts as absent: an unreachable daemon read as
+     * absent would pass for a new installation.
+     */
+    private function holdsVolume(string $name): bool
+    {
+        $this->docker->validateIdentity();
+        $result = $this->docker->run(['volume', 'inspect', '--', $name], check: false);
+        if ($result->exitCode === 0) {
+            return true;
+        }
+        $message = trim($result->stderr);
+        $escaped = preg_quote($name, '/');
+        if ($result->exitCode === 1 && (preg_match('/^(?:Error response from daemon: )?get ' . $escaped . ': no such volume$/Di', $message) === 1
+            || preg_match('/^(?:Error(?: response from daemon)?: )?No such volume: ' . $escaped . '$/Di', $message) === 1)) {
+            return false;
+        }
+        throw new \RuntimeException('Cannot tell whether the volume ' . $name . ' exists: ' . $message);
+    }
+
+    private function notify(string $line): void
+    {
+        $this->notice === null ? fwrite(STDERR, $line . "\n") : ($this->notice)($line);
     }
 
     /** @param array<string,mixed> $previous */

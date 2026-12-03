@@ -59,6 +59,11 @@ operator:
 }
 ```
 
+`APP_SECRET`, `STREAM_URL_HMAC_SECRET`, `AUTH_TOTP_ENCRYPTION_KEY`, `DB_PASSWORD` and
+`REDIS_PASSWORD` may be left out. The preset then generates them and keeps them in
+its state directory, as the preset README's
+[Secrets](../../../deploy/preset/README.md#secrets) section describes.
+
 The preset refuses the settings it controls in `environment`: `APP_ENV` and
 `APP_DEBUG`; `APP_URL`, `DEFAULT_URI` and `APP_DOMAIN`, derived from `origin`;
 `DATABASE_URL` and `DATABASE_CONTROL_URL` from the three `DB_*` values; `REDIS_URL`
