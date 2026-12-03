@@ -26,6 +26,23 @@ final class DiscMenuRuntimeProcess
     public const int HEADER_BYTES = 65_536;
     public const int CELL_BYTES = 1_048_576;
     public const int OVERLAY_BYTES = 2_097_152;
+    /**
+     * The error messages the shipped runtimes send. The runtime's output is the disc's to forge,
+     * so a member sees an error message only when it is one of these.
+     */
+    public const array FAILURES = [
+        'command exceeded its length limit',
+        'menu graphics could not be composed',
+        'menu overlay could not be encoded within its size limit',
+        'menu presentation exceeded its size limit',
+        'navigation exceeded its read budget before a stable menu',
+        'navigation read failed',
+        'navigation reported a fatal error',
+        'navigation selected a playlist that cannot be read',
+        'the backup is encrypted',
+    ];
+    /** What a warning log keeps of the runtime's text: the newest bytes. */
+    public const int LOGGED_TEXT_BYTES = 4096;
 
     private const int ERROR_TAIL_BYTES = 65_536;
     private const int READ_CHUNK_BYTES = 1_048_576;
@@ -183,6 +200,30 @@ final class DiscMenuRuntimeProcess
             throw new DiscMenuFailure('The disc menu stopped accepting input.');
         }
         $this->flushInput();
+    }
+
+    /** What a member sees of an error message from the runtime. */
+    public static function failureMessage(string $runtimeMessage): string
+    {
+        return in_array($runtimeMessage, self::FAILURES, true)
+            ? 'The disc menu failed: ' . $runtimeMessage
+            : 'The disc menu failed.';
+    }
+
+    /**
+     * Text from the runtime as a log may hold it: valid UTF-8 without control, format or line
+     * separator characters, and with a limit, only its newest bytes up to that limit.
+     */
+    public static function loggable(string $text, ?int $limit = self::LOGGED_TEXT_BYTES): string
+    {
+        $scrubbed = mb_scrub($text, 'UTF-8')
+            |> (static fn (string $valid): string => str_replace(["\r\n", "\n", "\r", "\t"], ' ', $valid))
+            |> (static fn (string $spaced): string => (string) preg_replace('/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u', '?', $spaced));
+        if ($limit === null || strlen($scrubbed) <= $limit) {
+            return $scrubbed;
+        }
+
+        return mb_strcut($scrubbed, strlen($scrubbed) - $limit, $limit, 'UTF-8');
     }
 
     /** The newest standard error of the runtime, for diagnostics only. */

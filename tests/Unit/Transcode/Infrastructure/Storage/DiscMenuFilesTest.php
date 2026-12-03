@@ -8,6 +8,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
+use App\Transcode\Infrastructure\Storage\WorkerOwnedTreeRemovalException;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -110,6 +111,27 @@ final class DiscMenuFilesTest extends TestCase
         self::assertSame(6, $this->files->bytes($this->session));
         $this->files->remove($this->session);
 
+        self::assertDirectoryDoesNotExist($scratch);
+    }
+
+    public function testASessionDirectoryThatStaysDoesNotKeepTheScratchAndIsReported(): void
+    {
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('Directory modes do not bind root.');
+        }
+        file_put_contents($this->files->directory($this->session) . '/presentation-1.mp4', 'menu');
+        $scratch = $this->files->scratchDirectory($this->session);
+        file_put_contents($scratch . '/store', 'bdj');
+        chmod($this->root . '/disc-menus', 0o500);
+
+        try {
+            $this->files->remove($this->session);
+            self::fail('A session directory that stays is reported.');
+        } catch (WorkerOwnedTreeRemovalException $failure) {
+            self::assertSame($this->root . '/disc-menus/' . $this->session->toString(), $failure->root);
+        } finally {
+            chmod($this->root . '/disc-menus', 0o700);
+        }
         self::assertDirectoryDoesNotExist($scratch);
     }
 

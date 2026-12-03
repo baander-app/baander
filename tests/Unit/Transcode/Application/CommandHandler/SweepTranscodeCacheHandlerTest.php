@@ -8,6 +8,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Command\SweepTranscodeCacheCommand;
 use App\Transcode\Application\CommandHandler\SweepTranscodeCacheHandler;
+use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
@@ -23,9 +24,16 @@ use App\Transcode\Domain\ValueObject\TranscodeStatus;
 use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
+use App\Transcode\Interface\Console\SweepTranscodeCacheCommand as SweepTranscodeCacheConsoleCommand;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use ReflectionClass;
+use RuntimeException;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\ErrorHandler\BufferingLogger;
 
 /**
  * Unit tests for SweepTranscodeCacheHandler.
@@ -365,6 +373,55 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         self::assertFileExists($this->discMenuFiles->cellPath($left, 1));
     }
 
+    public function testADiscMenuSessionThatCannotBeMeasuredIsKeptAndTheOthersGo(): void
+    {
+        [$first, $second, $third] = [Uuid::v7(), Uuid::v7(), Uuid::v7()];
+        foreach ([$first, $second, $third] as $session) {
+            $this->writeSegment($this->discMenuFiles->directory($session), 'cell-1.mpg', 'capture', 0);
+        }
+        $logger = new BufferingLogger();
+
+        $result = $this->buildHandler($this->failingDiscMenuFiles(measure: $second), $logger)->sweep();
+
+        self::assertEqualsCanonicalizing(['disc-menus/' . $first->toString(), 'disc-menus/' . $third->toString()], $result->deletedDirectories);
+        self::assertContains('disc-menus/' . $second->toString(), $result->retainedDirectories);
+        self::assertSame(['disc-menus/' . $second->toString()], $result->failedDirectories);
+        self::assertDirectoryDoesNotExist($this->cacheRoot . '/disc-menus/' . $first->toString());
+        self::assertDirectoryExists($this->cacheRoot . '/disc-menus/' . $second->toString());
+        self::assertDirectoryDoesNotExist($this->cacheRoot . '/disc-menus/' . $third->toString());
+        $errors = self::errors($logger);
+        self::assertCount(1, $errors);
+        self::assertSame(['disc-menus/' . $second->toString(), 'measure'], [$errors[0]['directory'] ?? null, $errors[0]['step'] ?? null]);
+    }
+
+    public function testADiscMenuSessionThatCannotBeRemovedIsReportedAndTheOthersGo(): void
+    {
+        [$first, $second] = [Uuid::v7(), Uuid::v7()];
+        foreach ([$first, $second] as $session) {
+            $this->writeSegment($this->discMenuFiles->directory($session), 'cell-1.mpg', 'capture', 0);
+        }
+        $logger = new BufferingLogger();
+        $handler = $this->buildHandler($this->failingDiscMenuFiles(remove: $first), $logger);
+
+        $result = $handler->sweep();
+
+        $stayed = 'disc-menus/' . $first->toString();
+        self::assertSame(['disc-menus/' . $second->toString()], $result->deletedDirectories);
+        self::assertSame([$stayed], $result->failedDirectories);
+        self::assertContains($stayed, $result->retainedDirectories);
+        self::assertSame(7, $result->totalCacheBytesAfter, 'The files left behind still count.');
+        self::assertDirectoryExists($this->cacheRoot . '/' . $stayed);
+        $errors = self::errors($logger);
+        self::assertCount(1, $errors);
+        self::assertSame([$stayed, 'remove'], [$errors[0]['directory'] ?? null, $errors[0]['step'] ?? null]);
+        self::assertStringContainsString($stayed, $handler(new SweepTranscodeCacheCommand()), 'The scheduled run names it.');
+
+        $console = new CommandTester(new SweepTranscodeCacheConsoleCommand($handler));
+        self::assertSame(Command::FAILURE, $console->execute([]));
+        self::assertStringContainsString($stayed, $console->getDisplay());
+        self::assertCount(2, self::errors($logger), 'Each later run logs the directory again.');
+    }
+
     public function testNoDiscMenuFilesMeansNoSessionLookup(): void
     {
         $this->buildHandler()->sweep();
@@ -434,9 +491,86 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
 
     // --- helpers -----------------------------------------------------------
 
-    private function buildHandler(): SweepTranscodeCacheHandler
+    private function buildHandler(?DiscMenuFilesInterface $discMenuFiles = null, LoggerInterface $logger = new NullLogger()): SweepTranscodeCacheHandler
     {
-        return new SweepTranscodeCacheHandler($this->storage, $this->jobPort, $this->sessionPort, $this->discMenuFiles, $this->discMenuSessions);
+        return new SweepTranscodeCacheHandler(
+            $this->storage,
+            $this->jobPort,
+            $this->sessionPort,
+            $discMenuFiles ?? $this->discMenuFiles,
+            $this->discMenuSessions,
+            $logger,
+        );
+    }
+
+    /** The disc menu files, with the measurement or the removal of one session failing. */
+    private function failingDiscMenuFiles(?Uuid $measure = null, ?Uuid $remove = null): DiscMenuFilesInterface
+    {
+        return new readonly class($this->discMenuFiles, $measure, $remove) implements DiscMenuFilesInterface {
+            public function __construct(private DiscMenuFiles $files, private ?Uuid $measure, private ?Uuid $remove)
+            {
+            }
+
+            public function directory(Uuid $sessionId): string
+            {
+                return $this->files->directory($sessionId);
+            }
+
+            public function cellPath(Uuid $sessionId, int $cell): string
+            {
+                return $this->files->cellPath($sessionId, $cell);
+            }
+
+            public function presentationPath(Uuid $sessionId, int $sequence): string
+            {
+                return $this->files->presentationPath($sessionId, $sequence);
+            }
+
+            public function overlayPath(Uuid $sessionId, int $revision): string
+            {
+                return $this->files->overlayPath($sessionId, $revision);
+            }
+
+            public function actionOverlayPath(Uuid $sessionId, int $revision): string
+            {
+                return $this->files->actionOverlayPath($sessionId, $revision);
+            }
+
+            public function scratchDirectory(Uuid $sessionId): string
+            {
+                return $this->files->scratchDirectory($sessionId);
+            }
+
+            public function remove(Uuid $sessionId): void
+            {
+                if ($this->remove?->equals($sessionId) === true) {
+                    throw new RuntimeException('The directory could not be removed.');
+                }
+                $this->files->remove($sessionId);
+            }
+
+            public function sessionIds(): array
+            {
+                return $this->files->sessionIds();
+            }
+
+            public function bytes(Uuid $sessionId): int
+            {
+                if ($this->measure?->equals($sessionId) === true) {
+                    throw new RuntimeException('The directory could not be measured.');
+                }
+
+                return $this->files->bytes($sessionId);
+            }
+        };
+    }
+
+    /** @return list<array<string, mixed>> the context of each error the logger holds */
+    private static function errors(BufferingLogger $logger): array
+    {
+        return array_filter($logger->cleanLogs(), static fn (array $log): bool => $log[0] === 'error')
+            |> (static fn (array $errors): array => array_map(static fn (array $log): array => $log[2], $errors))
+            |> array_values(...);
     }
 
     private function buildRealStorage(): TranscodeStoragePortInterface

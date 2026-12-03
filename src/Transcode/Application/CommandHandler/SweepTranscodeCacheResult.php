@@ -20,6 +20,7 @@ final class SweepTranscodeCacheResult
      * @param list<string> $deletedDirectories  cache directories actually deleted
      * @param list<string> $retainedDirectories cache directories kept (active or within TTL)
      * @param list<string> $skippedActive       cache directories kept because they are in active use
+     * @param list<string> $failedDirectories   directories kept because they could not be measured or removed
      */
     public function __construct(
         public readonly array $deletedDirectories,
@@ -29,6 +30,7 @@ final class SweepTranscodeCacheResult
         public readonly int $totalCacheBytesBefore,
         public readonly int $totalCacheBytesAfter,
         public readonly bool $dryRun,
+        public readonly array $failedDirectories = [],
     ) {
     }
 

@@ -23,12 +23,13 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * The loop of one claimed session: it turns runtime messages into files and published state,
  * forwards the owner's inputs and keeps the lease. Presentations encode one at a time, the list's
  * first and the menu's own ahead of the rest; while one encodes, the encoder's poll runs the rest
- * of the loop. A Blu-ray session also bounds the total size of its runtime scratch. A started
- * title keeps the runtime: the session stays open in content until the player calls a menu or a
- * pop-up, reports the title's end, or closes it. While the title plays without a pop-up, the
- * session gives its video slot back and asks for one again before it forwards the next input.
- * A failure throws a DiscMenuFailure for the executor to record; a lost claim ends the loop
- * silently.
+ * of the loop. Files of overlay revisions and presentation lists that neither the current nor
+ * the previous published state names go once no player can still be fetching them. A Blu-ray
+ * session also bounds the total size of its runtime scratch. A started title keeps the runtime:
+ * the session stays open in content until the player calls a menu or a pop-up, reports the
+ * title's end, or closes it. While the title plays without a pop-up, the session gives its video
+ * slot back and asks for one again before it forwards the next input. A failure throws a
+ * DiscMenuFailure for the executor to record; a lost claim ends the loop silently.
  */
 #[Exclude]
 final class DiscMenuSessionRun
@@ -37,6 +38,17 @@ final class DiscMenuSessionRun
     public const int CLIENT_SILENCE_SECONDS = 60;
     /** What a Blu-ray runtime may keep in its scratch, checked on each lease renewal. */
     public const int SCRATCH_LIMIT_BYTES = 1_073_741_824;
+    /**
+     * How long a file stays after it left the previous published state. A player that applied
+     * an older state may still ask for its files: it hears of a newer state by push, or within
+     * its 5 s backstop read, and treats a missing file as a failed menu.
+     */
+    public const int REPLACED_FILE_WINDOW_NANOSECONDS = 15_000_000_000;
+    /**
+     * How many replaced overlay revisions and presentation lists may wait out that window; the
+     * oldest goes first beyond it. 256 revisions last 8.5 s at 30 inputs a second.
+     */
+    public const int REPLACED_FILE_CEILING = 256;
 
     private const int INPUT_POLL_NANOSECONDS = 50_000_000;
     /** While the player plays a title, the only inputs are a menu call and the title's end. */
@@ -52,6 +64,12 @@ final class DiscMenuSessionRun
 
     /** @var array<int, DiscMenuPresentation> by sequence, in arrival order */
     private array $presentations = [];
+
+    /** @var list<list<int>> the sequences of each list the current one replaced, oldest first; a title or an empty start is a list without any */
+    private array $replacedLists = [];
+
+    /** @var list<array{files: list<string>, at: int}> files neither the current nor the previous state names, oldest first */
+    private array $replacedFiles = [];
 
     /** @var array<int, array{cells: list<int>, transport: bool}> the cells of each presentation still to encode, by sequence */
     private array $pendingEncodes = [];
@@ -114,6 +132,8 @@ final class DiscMenuSessionRun
         private readonly DiscMenuSlotInterface $slot = new KeptDiscMenuSlot(),
         private readonly ?string $scratch = null,
         private readonly int $scratchLimitBytes = self::SCRATCH_LIMIT_BYTES,
+        private readonly int $replacedFileWindowNanoseconds = self::REPLACED_FILE_WINDOW_NANOSECONDS,
+        private readonly int $replacedFileCeiling = self::REPLACED_FILE_CEILING,
     ) {
         $this->awaitingPresentation = ['trigger' => 'open', 'at' => hrtime(true)];
     }
@@ -252,8 +272,8 @@ final class DiscMenuSessionRun
                 break;
             case 'error':
                 throw new DiscMenuFailure(
-                    'The disc menu failed: ' . mb_substr($message->text('message'), 0, 200),
-                    $this->runtime->errorTail(),
+                    DiscMenuRuntimeProcess::failureMessage($message->text('message')),
+                    'The runtime reported: ' . $message->text('message'),
                 );
             case 'stopped':
                 $this->finish(DiscMenuStatus::Closed, $this->state());
@@ -271,12 +291,15 @@ final class DiscMenuSessionRun
 
     private function addPresentation(DiscMenuRuntimeMessage $message): void
     {
+        $newList = $this->restartPresentations || $this->presentations === [];
         if ($this->restartPresentations) {
             $this->dropPendingEncodes();
-            $this->presentations = [];
             // The overlay's buttons belong to a presentation that is gone.
             $this->overlay = null;
             $this->restartPresentations = false;
+        }
+        if ($newList) {
+            $this->replacePresentations();
         }
         $sequence = $message->integer('sequence');
         $aspect = $message->text('aspect') === '16:9' ? '16:9' : '4:3';
@@ -303,7 +326,9 @@ final class DiscMenuSessionRun
             $this->status = DiscMenuStatus::Menu;
             $this->title = null;
         }
-        $this->publish();
+        if ($this->publish() && $newList) {
+            $this->retireReplacedLists();
+        }
     }
 
     private function navigate(DiscMenuRuntimeMessage $message): void
@@ -347,7 +372,12 @@ final class DiscMenuSessionRun
             $this->status = DiscMenuStatus::Menu;
             $this->title = null;
         }
-        $this->publish();
+        if ($this->publish() && $revision > 2) {
+            $this->replaced([
+                $this->files->overlayPath($this->claim->sessionId, $revision - 2),
+                $this->files->actionOverlayPath($this->claim->sessionId, $revision - 2),
+            ]);
+        }
         if ($this->awaitingOverlay !== null) {
             ($this->event)([
                 'event' => 'disc_menu_overlay_published',
@@ -380,12 +410,62 @@ final class DiscMenuSessionRun
             self::stream($message->optionalInteger('subtitle')),
         );
         $this->dropPendingEncodes();
-        $this->presentations = [];
+        $this->replacePresentations();
         $this->overlay = null;
         $this->restartPresentations = false;
         $this->awaitingOverlay = null;
         $this->status = DiscMenuStatus::Content;
-        $this->publish();
+        if ($this->publish()) {
+            $this->retireReplacedLists();
+        }
+    }
+
+    /** The current list becomes the previous one; the session starts a new list. */
+    private function replacePresentations(): void
+    {
+        $this->replacedLists[] = array_keys($this->presentations);
+        $this->presentations = [];
+    }
+
+    /**
+     * After the publish that starts a list, the lists before the previous one are named by no
+     * state the player can hold, so their files are replaced. A runtime that numbers a
+     * presentation again keeps the file the current or the previous list names.
+     */
+    private function retireReplacedLists(): void
+    {
+        $previous = $this->replacedLists[array_key_last($this->replacedLists)] ?? [];
+        while (count($this->replacedLists) > 1) {
+            $files = [];
+            foreach (array_shift($this->replacedLists) as $sequence) {
+                if (!isset($this->presentations[$sequence]) && !in_array($sequence, $previous, true)) {
+                    $files[] = $this->files->presentationPath($this->claim->sessionId, $sequence);
+                }
+            }
+            $this->replaced($files);
+        }
+    }
+
+    /**
+     * Queues files no published state the player may still hold names, and deletes those that
+     * left the previous state longer ago than the window, or the oldest beyond the ceiling.
+     * Runs only after an accepted publish; a hard link into the encode cache leaves the cache
+     * entry.
+     *
+     * @param list<string> $files
+     */
+    private function replaced(array $files): void
+    {
+        $now = hrtime(true);
+        $this->replacedFiles[] = ['files' => $files, 'at' => $now];
+        while ($this->replacedFiles !== [] && (
+            count($this->replacedFiles) > $this->replacedFileCeiling
+            || $now - $this->replacedFiles[0]['at'] >= $this->replacedFileWindowNanoseconds
+        )) {
+            foreach (array_shift($this->replacedFiles)['files'] as $file) {
+                @unlink($file);
+            }
+        }
     }
 
     private function dropPendingEncodes(): void
@@ -517,8 +597,13 @@ final class DiscMenuSessionRun
         } finally {
             $this->removeCells($cells);
         }
-        // A navigation during the encode can have replaced the presentation.
+        // A navigation during the encode can have replaced the presentation, which no state
+        // then named as ready, so no player asks for its file.
         if (!$encoded || $this->ended || !isset($this->presentations[$sequence])) {
+            if ($encoded && !$this->ended) {
+                @unlink($this->files->presentationPath($this->claim->sessionId, $sequence));
+            }
+
             return;
         }
         $this->presentations[$sequence] = $presentation->ready();
@@ -541,13 +626,16 @@ final class DiscMenuSessionRun
         }
     }
 
-    private function publish(): void
+    /** Whether the store accepted the state; a refusal ends the loop. */
+    private function publish(): bool
     {
         $published = $this->sessions->publish($this->claim, $this->status, $this->state(), $this->forwardedSequence);
         $this->publishedForwardedSequence = $this->forwardedSequence;
         if (!$published) {
             $this->ended = true;
         }
+
+        return $published;
     }
 
     private static function writeImage(string $path, string $png): void

@@ -66,10 +66,19 @@ final readonly class DiscMenuFiles implements DiscMenuFilesInterface
         return $directory;
     }
 
+    /** @throws WorkerOwnedTreeRemovalException for the first directory that stayed, after both were tried */
     public function remove(Uuid $sessionId): void
     {
+        $failure = null;
         foreach ($this->sessionDirectories($sessionId) as $directory) {
-            WorkerOwnedTree::remove($directory);
+            try {
+                WorkerOwnedTree::remove($directory);
+            } catch (WorkerOwnedTreeRemovalException $stayed) {
+                $failure ??= $stayed;
+            }
+        }
+        if ($failure !== null) {
+            throw $failure;
         }
     }
 

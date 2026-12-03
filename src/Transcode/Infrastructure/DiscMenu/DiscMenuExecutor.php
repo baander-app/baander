@@ -41,6 +41,8 @@ final readonly class DiscMenuExecutor
         private array $runtimeCommand = [DiscMenuRuntimeProcess::EXECUTABLE],
         private string $eventStream = 'php://fd/3',
         private int $scratchLimitBytes = DiscMenuSessionRun::SCRATCH_LIMIT_BYTES,
+        private int $replacedFileWindowNanoseconds = DiscMenuSessionRun::REPLACED_FILE_WINDOW_NANOSECONDS,
+        private int $replacedFileCeiling = DiscMenuSessionRun::REPLACED_FILE_CEILING,
     ) {
     }
 
@@ -74,14 +76,17 @@ final readonly class DiscMenuExecutor
                 $slot ?? new KeptDiscMenuSlot(),
                 $scratch,
                 $this->scratchLimitBytes,
+                $this->replacedFileWindowNanoseconds,
+                $this->replacedFileCeiling,
             );
             $run->execute();
             // A failure does not get here: its record already holds the runtime's error output.
             if ($run->showedNothingOnBdj()) {
                 $this->logger->warning('Disc menu session of a BD-J disc ended without showing a menu or a title', [
                     'session' => $claim->sessionId->toString(),
-                    'runtimeErrors' => $runtime->errorTail(),
+                    'runtimeErrors' => DiscMenuRuntimeProcess::loggable($runtime->errorTail()),
                 ]);
+                $this->logErrorOutput($claim, $runtime);
             }
         } catch (MediaEncodingProhibitedException $refusal) {
             $this->fail($claim, 'This server does not encode video, which disc menus need.', $refusal->getMessage(), $runtime);
@@ -96,10 +101,27 @@ final readonly class DiscMenuExecutor
             $this->fail($claim, 'The disc menu failed.', $error::class . ': ' . $error->getMessage(), $runtime);
         } finally {
             $runtime?->stop();
-            $this->files->remove($claim->sessionId);
+            $this->removeFiles($claim);
             if (is_resource($events)) {
                 fclose($events);
             }
+        }
+    }
+
+    /**
+     * The session's outcome is recorded by now. Files that stay, such as a tree the disc left
+     * that cannot be removed, must not end the media job: the cache sweep tries them again.
+     */
+    private function removeFiles(DiscMenuSessionClaim $claim): void
+    {
+        try {
+            $this->files->remove($claim->sessionId);
+        } catch (Throwable $error) {
+            $this->logger->error('The files of a disc menu session could not be removed', [
+                'session' => $claim->sessionId->toString(),
+                'exception' => $error::class,
+                'reason' => $error->getMessage(),
+            ]);
         }
     }
 
@@ -119,10 +141,28 @@ final readonly class DiscMenuExecutor
         $this->logger->warning('Disc menu session failed: {message}', [
             'message' => $message,
             'session' => $claim->sessionId->toString(),
-            'diagnostics' => $diagnostics,
-            'runtimeErrors' => $runtime?->errorTail() ?? '',
+            'diagnostics' => DiscMenuRuntimeProcess::loggable($diagnostics),
+            'runtimeErrors' => DiscMenuRuntimeProcess::loggable($runtime?->errorTail() ?? ''),
         ]);
+        if ($runtime !== null) {
+            $this->logErrorOutput($claim, $runtime);
+        }
         $this->sessions->finish($claim, DiscMenuStatus::Failed, new DiscMenuState(error: $message));
+    }
+
+    /**
+     * The whole error output the runtime kept, which a disc can fill with any text: a warning
+     * holds its newest bytes, and only debug holds it all.
+     */
+    private function logErrorOutput(DiscMenuSessionClaim $claim, DiscMenuRuntimeProcess $runtime): void
+    {
+        $output = $runtime->errorTail();
+        if (strlen($output) > DiscMenuRuntimeProcess::LOGGED_TEXT_BYTES) {
+            $this->logger->debug('Disc menu runtime error output', [
+                'session' => $claim->sessionId->toString(),
+                'runtimeErrors' => DiscMenuRuntimeProcess::loggable($output, null),
+            ]);
+        }
     }
 
     /**

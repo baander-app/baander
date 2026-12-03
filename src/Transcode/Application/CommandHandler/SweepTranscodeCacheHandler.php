@@ -16,6 +16,7 @@ use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Throwable;
 
 /**
  * Sweeps the transcode segment cache.
@@ -47,7 +48,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * A disc menu session's files, reported as `disc-menus/<session>`, are no cache:
  * a worker removes them when the session ends, and the sweep removes those a
  * worker left behind when it died, once no worker can run the session again.
- * Neither the TTL nor the size budget applies to them.
+ * Neither the TTL nor the size budget applies to them. Files the sweep cannot measure or remove
+ * stay, are logged, and are named in the result; the next sweep tries them again.
  */
 final class SweepTranscodeCacheHandler
 {
@@ -69,6 +71,9 @@ final class SweepTranscodeCacheHandler
     /** Prefix of the reported name of a disc menu session's files. */
     public const string DISC_MENU_UNIT_PREFIX = 'disc-menus/';
 
+    /** Failed units the scheduled run's outcome names; it counts the others. */
+    private const int NAMED_FAILURES = 5;
+
     public function __construct(
         private readonly TranscodeStoragePortInterface $storage,
         private readonly TranscodeJobPortInterface $jobPort,
@@ -87,7 +92,7 @@ final class SweepTranscodeCacheHandler
     {
         $result = $this->sweep(['ttl_hours' => $command->ttlHours, 'max_gb' => (float) $command->maxGb]);
 
-        return sprintf(
+        $outcome = sprintf(
             'Deleted %d cache units and freed %d bytes; kept %d, %d of them in use; %d bytes remain.',
             $result->deletedCount(),
             $result->bytesFreed,
@@ -95,6 +100,19 @@ final class SweepTranscodeCacheHandler
             count($result->skippedActive),
             $result->totalCacheBytesAfter,
         );
+        $failed = count($result->failedDirectories);
+        if ($failed > 0) {
+            // The outcome is one stored line, so it names the first few and counts the rest.
+            $named = array_slice($result->failedDirectories, 0, self::NAMED_FAILURES);
+            $outcome .= sprintf(
+                ' Could not measure or remove %d: %s%s.',
+                $failed,
+                implode(', ', $named),
+                $failed > count($named) ? sprintf(' and %d more', $failed - count($named)) : '',
+            );
+        }
+
+        return $outcome;
     }
 
     /**
@@ -137,17 +155,34 @@ final class SweepTranscodeCacheHandler
         $dirNewestMtime = [];
         $totalBytes = 0;
 
+        // A disc wrote these files, so one session's tree that cannot be measured or removed must
+        // not keep the others or the cache units; the next sweep tries it again.
+        $failed = [];
         foreach ($this->discMenuSessionsOnDisk() as $unit => [$sessionId, $inUse]) {
-            $size = $this->discMenuFiles->bytes($sessionId);
-            $dirSize[$unit] = $size;
-            if ($inUse) {
-                $totalBytes += $size;
-                $skippedActive[] = $unit;
+            $step = 'measure';
+            try {
+                $size = $this->discMenuFiles->bytes($sessionId);
+                $dirSize[$unit] = $size;
+                if ($inUse) {
+                    $totalBytes += $size;
+                    $skippedActive[] = $unit;
+                    $retained[$unit] = true;
+                    continue;
+                }
+                $step = 'remove';
+                if (!$dryRun) {
+                    $this->discMenuFiles->remove($sessionId);
+                }
+            } catch (Throwable $failure) {
+                $failed[] = $unit;
                 $retained[$unit] = true;
+                $totalBytes += $dirSize[$unit] ?? 0;
+                $this->logger->error('Cache sweep: could not {step} the disc menu files {directory}.', [
+                    'step' => $step,
+                    'directory' => $unit,
+                    'exception' => $failure,
+                ]);
                 continue;
-            }
-            if (!$dryRun) {
-                $this->discMenuFiles->remove($sessionId);
             }
             $deleted[$unit] = true;
             $bytesFreed += $size;
@@ -225,6 +260,7 @@ final class SweepTranscodeCacheHandler
             totalCacheBytesBefore: array_sum($dirSize),
             totalCacheBytesAfter: $totalBytes,
             dryRun: $dryRun,
+            failedDirectories: $failed,
         );
     }
 
@@ -263,7 +299,7 @@ final class SweepTranscodeCacheHandler
         }
         try {
             $uuid = Uuid::fromString($videoId);
-        } catch (\Throwable) {
+        } catch (Throwable) {
             // Not a UUID-shaped directory — leave it alone, treat as retained.
             return true;
         }

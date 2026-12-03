@@ -7,12 +7,16 @@ namespace App\Tests\Unit\Transcode\Infrastructure\DiscMenu;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Port\DiscMenuFilesInterface;
 use LogicException;
+use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
 {
     /** @var list<string> */
     public array $removed = [];
+
+    /** @var list<int> the removals, counted from one, that fail after they are recorded */
+    public array $failingRemovals = [];
 
     public function __construct(public readonly string $root)
     {
@@ -61,6 +65,9 @@ final class TemporaryDiscMenuFiles implements DiscMenuFilesInterface
     public function remove(Uuid $sessionId): void
     {
         $this->removed[] = $sessionId->toString();
+        if (in_array(count($this->removed), $this->failingRemovals, true)) {
+            throw new RuntimeException('The disc menu files of the session could not be removed.');
+        }
         new Filesystem()->remove([$this->root . '/' . $sessionId->toString(), $this->root . '/scratch-' . $sessionId->toString()]);
     }
 

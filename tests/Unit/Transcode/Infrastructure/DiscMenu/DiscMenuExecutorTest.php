@@ -19,6 +19,7 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuExecutor;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
 use App\Transcode\Infrastructure\DiscMenu\DiscMenuSessionRun;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -600,6 +601,298 @@ final class DiscMenuExecutorTest extends TestCase
         self::assertSame(['command' => 'stop'], DiscMenuRuntimeProcessTest::log($scenario)[1] ?? null);
     }
 
+    public function testOnlyTheCurrentAndThePreviousOverlayRevisionsStayOnceTheWindowHasPassed(): void
+    {
+        $previousAtPublish = [];
+        $this->sessions->onPublish(function (DiscMenuStatus $status, DiscMenuState $state) use (&$previousAtPublish): void {
+            $revision = $state->overlay?->revision;
+            if ($revision !== null && $revision > 1) {
+                $previousAtPublish[$revision] = is_file($this->files->overlayPath($this->claim->sessionId, $revision - 1));
+            }
+        });
+        $onDisk = null;
+        $this->sessions->queue(1, 'key down', function (InMemoryDiscMenuSessionStore $store) use (&$onDisk): bool {
+            if (self::lastOverlayRevision($store) !== 5) {
+                return false;
+            }
+            $onDisk ??= $this->sessionFiles('{overlay,action}-*.png');
+
+            return true;
+        });
+        $scenario = $this->scenario([
+            self::READY,
+            ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'menu'],
+            ['send' => ['type' => 'presentation', 'sequence' => 1, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [1]]],
+            ...array_map(static fn (int $revision): array => self::overlay(1, 1 + $revision % 2, 'overlay-' . $revision, 'action-' . $revision), range(1, 5)),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], replacedFileWindowNanoseconds: 0)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame(['action-4.png', 'action-5.png', 'overlay-4.png', 'overlay-5.png'], $onDisk);
+        self::assertSame([2 => true, 3 => true, 4 => true, 5 => true], $previousAtPublish, 'The previous revision stays for a fetch in flight.');
+    }
+
+    public function testARefusedPublishDeletesNothing(): void
+    {
+        $this->sessions->onPublish(function (DiscMenuStatus $status, DiscMenuState $state): void {
+            if ($state->overlay?->revision === 3) {
+                $this->sessions->publishAccepted = false;
+            }
+        });
+        // The files stay after the run when their removal fails, so the test can look at them.
+        $this->files->failingRemovals = [2];
+        $scenario = $this->scenario([
+            self::READY,
+            ...array_map(static fn (int $revision): array => self::overlay(1, 1, 'overlay-' . $revision), range(1, 4)),
+            ['await' => 1],
+        ]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], replacedFileWindowNanoseconds: 0)
+            ->run($this->claim, static fn (): bool => false);
+
+        self::assertNull($this->sessions->finished);
+        self::assertCount(3, $this->sessions->published, 'The refused publish ends the loop.');
+        self::assertSame(['overlay-1.png', 'overlay-2.png', 'overlay-3.png'], $this->sessionFiles('overlay-*.png'));
+    }
+
+    public function testAReplacedPresentationListGoesWhenTheListAfterTheNextStarts(): void
+    {
+        $onDisk = null;
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $this->sessions->queue(2, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [2]);
+        $this->sessions->queue(3, 'key enter', function (InMemoryDiscMenuSessionStore $store) use (&$onDisk): bool {
+            if ($store->readySequences() !== [3]) {
+                return false;
+            }
+            $onDisk ??= $this->sessionFiles('presentation-*.mp4');
+
+            return true;
+        });
+        $list = static fn (int $sequence): array => [
+            ['send' => ['type' => 'cell', 'cell' => $sequence], 'payload' => 'menu-' . $sequence],
+            ['send' => ['type' => 'presentation', 'sequence' => $sequence, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [$sequence]]],
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+        ];
+        $scenario = $this->scenario([self::READY, ...$list(1), ...$list(2), ...$list(3), ['send' => ['type' => 'stopped']]]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], replacedFileWindowNanoseconds: 0)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame(['presentation-2.mp4', 'presentation-3.mp4'], $onDisk);
+    }
+
+    public function testATitleStartReplacesTheMenusPresentationsByTheSameRule(): void
+    {
+        $onDisk = null;
+        $this->sessions->queue(1, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [1]);
+        $this->sessions->queue(2, 'key enter', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [2]);
+        $this->sessions->queue(3, 'ended 2', function (InMemoryDiscMenuSessionStore $store) use (&$onDisk): bool {
+            if ($store->lastStatus() !== DiscMenuStatus::Content) {
+                return false;
+            }
+            $onDisk ??= $this->sessionFiles('presentation-*.mp4');
+
+            return true;
+        });
+        $list = static fn (int $sequence): array => [
+            ['send' => ['type' => 'cell', 'cell' => $sequence], 'payload' => 'menu-' . $sequence],
+            ['send' => ['type' => 'presentation', 'sequence' => $sequence, 'mode' => 'loop', 'domain' => 'menu', 'width' => 720, 'height' => 480, 'aspect' => '4:3', 'cells' => [$sequence]]],
+            ['await' => 1],
+            ['send' => ['type' => 'navigate', 'reason' => 'activate']],
+        ];
+        $scenario = $this->scenario([
+            self::READY,
+            ...$list(1),
+            ...$list(2),
+            ['send' => ['type' => 'title', 'titleKey' => 'dvd:title:2', 'title' => 2, 'chapter' => 1, 'seconds' => 0.0, 'audio' => 0, 'audioLanguage' => null, 'subtitle' => -1, 'subtitleLanguage' => null]],
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId), $this->title(2, new PublicId())], replacedFileWindowNanoseconds: 0)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame(['presentation-2.mp4'], $onDisk);
+    }
+
+    /** @return iterable<string, array{int, int, int}> window, the most overlay files seen at a publish, the overlay files left */
+    public static function overlayFloods(): iterable
+    {
+        yield 'window passed' => [0, 3, 2];
+        yield 'within the window, at the ceiling' => [
+            DiscMenuSessionRun::REPLACED_FILE_WINDOW_NANOSECONDS,
+            DiscMenuSessionRun::REPLACED_FILE_CEILING + 3,
+            DiscMenuSessionRun::REPLACED_FILE_CEILING + 2,
+        ];
+    }
+
+    #[DataProvider('overlayFloods')]
+    public function testAFloodOfOverlaysKeepsABoundedNumberOfFiles(int $window, int $mostAtAPublish, int $left): void
+    {
+        $most = 0;
+        $this->sessions->onPublish(function () use (&$most): void {
+            $most = max($most, count($this->sessionFiles('overlay-*.png')));
+        });
+        $onDisk = null;
+        $this->sessions->queue(1, 'key down', function (InMemoryDiscMenuSessionStore $store) use (&$onDisk): bool {
+            if (self::lastOverlayRevision($store) !== 1000) {
+                return false;
+            }
+            $onDisk ??= count($this->sessionFiles('overlay-*.png'));
+
+            return true;
+        });
+        $scenario = $this->scenario([
+            self::READY,
+            ...array_map(static fn (int $revision): array => self::overlay(1, 1 + $revision % 2, 'menu'), range(1, 1000)),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 30_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], replacedFileWindowNanoseconds: $window)
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null, $this->sessions->finished['state']->error ?? '');
+        self::assertSame($mostAtAPublish, $most);
+        self::assertSame($left, $onDisk);
+    }
+
+    public function testRevisionsReplacedWithinTheWindowStay(): void
+    {
+        $onDisk = null;
+        $this->sessions->queue(1, 'key down', function (InMemoryDiscMenuSessionStore $store) use (&$onDisk): bool {
+            if (self::lastOverlayRevision($store) !== 3) {
+                return false;
+            }
+            $onDisk ??= $this->sessionFiles('overlay-*.png');
+
+            return true;
+        });
+        $scenario = $this->scenario([
+            self::READY,
+            ...array_map(static fn (int $revision): array => self::overlay(1, 1, 'overlay-' . $revision), range(1, 3)),
+            ['await' => 1],
+            ['send' => ['type' => 'stopped']],
+        ]);
+        $deadline = hrtime(true) + 10_000_000_000;
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])
+            ->run($this->claim, static fn (): bool => hrtime(true) >= $deadline);
+
+        self::assertSame(['overlay-1.png', 'overlay-2.png', 'overlay-3.png'], $onDisk, 'A player that applied revision 1 may still fetch it.');
+    }
+
+    public function testARuntimeErrorWithANulShowsTheFixedMessageAndStoresNoNul(): void
+    {
+        $scenario = $this->scenario([self::READY, ['send' => ['type' => 'error', 'message' => "\u{0}"]]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu failed.', $this->sessions->finished['state']->error ?? null);
+    }
+
+    public function testARuntimeErrorTheRuntimeSendsReachesTheMember(): void
+    {
+        $scenario = $this->scenario([self::READY, ['send' => ['type' => 'error', 'message' => 'menu presentation exceeded its size limit']]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertSame('The disc menu failed: menu presentation exceeded its size limit', $this->sessions->finished['state']->error ?? null);
+    }
+
+    public function testOtherRuntimeErrorTextShowsTheFixedMessageAndIsLoggedScrubbed(): void
+    {
+        $logger = new BufferingLogger();
+        $text = str_repeat('forged ', 25) . "\e[31m\u{202E}x";
+        $scenario = $this->scenario([self::READY, ['send' => ['type' => 'error', 'message' => $text]]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame('The disc menu failed.', $this->sessions->finished['state']->error ?? null);
+        $warnings = self::contexts($logger->cleanLogs(), 'warning');
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString(str_repeat('forged ', 25), $warnings[0]['diagnostics'] ?? '');
+        self::assertDoesNotMatchRegularExpression('/[\p{Cc}\p{Cf}]/u', $warnings[0]['diagnostics'] ?? '');
+    }
+
+    public function testTheLoggedRuntimeErrorOutputIsBoundedAtWarningAndWholeAtDebug(): void
+    {
+        $logger = new BufferingLogger();
+        $output = str_repeat("disc\x01output\x1b\n", 6_000) . 'the newest line';
+        self::assertGreaterThan(65_536, strlen($output));
+        $scenario = $this->scenario([self::READY, ['stderr' => $output], ['send' => ['type' => 'error', 'message' => 'navigation reported a fatal error']]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        $logs = $logger->cleanLogs();
+        $warnings = self::contexts($logs, 'warning');
+        self::assertCount(1, $warnings);
+        $logged = $warnings[0]['runtimeErrors'] ?? '';
+        self::assertLessThanOrEqual(4_096, strlen($logged));
+        self::assertStringEndsWith('the newest line', $logged);
+        self::assertDoesNotMatchRegularExpression('/[\p{Cc}\p{Cf}]/u', $logged);
+        $debug = self::contexts($logs, 'debug');
+        self::assertCount(1, $debug);
+        self::assertSame($this->claim->sessionId->toString(), $debug[0]['session'] ?? null);
+        self::assertGreaterThan(60_000, strlen($debug[0]['runtimeErrors'] ?? ''));
+        self::assertStringEndsWith('the newest line', $debug[0]['runtimeErrors'] ?? '');
+    }
+
+    public function testTheRuntimesOwnErrorMessagesAreTheOnesAMemberSees(): void
+    {
+        $sent = [];
+        foreach (['menu.cpp', 'bluray_menu.cpp'] as $source) {
+            $code = (string) file_get_contents(dirname(__DIR__, 5) . '/packages/baander-disc-runtime/src/' . $source);
+            preg_match_all('/\bfail\("((?:[^"\\\\]|\\\\.)*)"\)/', $code, $calls);
+            array_push($sent, ...$calls[1]);
+        }
+
+        self::assertNotEmpty($sent);
+        self::assertEqualsCanonicalizing(array_unique($sent) |> array_values(...), DiscMenuRuntimeProcess::FAILURES);
+    }
+
+    public function testFilesThatCannotBeRemovedAtTheEndKeepTheOutcomeAndAreLogged(): void
+    {
+        $logger = new BufferingLogger();
+        $this->files->failingRemovals = [2];
+        $scenario = $this->scenario([self::READY, ['send' => ['type' => 'stopped']]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)], logger: $logger)->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Closed, $this->sessions->finished['status'] ?? null);
+        self::assertSame($this->bothRemovals(), $this->files->removed);
+        self::assertDirectoryDoesNotExist('/proc/' . DiscMenuRuntimeProcessTest::log($scenario)[0]['pid']);
+        $errors = array_values(array_filter($logger->cleanLogs(), static fn (array $log): bool => $log[0] === 'error'));
+        self::assertCount(1, $errors);
+        self::assertSame($this->claim->sessionId->toString(), $errors[0][2]['session'] ?? null);
+        self::assertSame(\RuntimeException::class, $errors[0][2]['exception'] ?? null);
+    }
+
+    public function testFilesThatCannotBeRemovedAtTheStartFailTheSession(): void
+    {
+        $this->files->failingRemovals = [1];
+        $scenario = $this->scenario([self::READY, ['send' => ['type' => 'stopped']]]);
+
+        $this->executor($scenario, [$this->title(1, $this->claim->videoPublicId)])->run($this->claim, static fn (): bool => false);
+
+        self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
+        self::assertSame('The disc menu failed.', $this->sessions->finished['state']->error ?? null);
+        self::assertSame([], DiscMenuRuntimeProcessTest::log($scenario), 'The runtime never starts.');
+        self::assertSame($this->bothRemovals(), $this->files->removed);
+    }
+
     public function testABdjSessionThatClosesBeforeItShowedAnythingLogsTheRuntimeErrorOutput(): void
     {
         $logger = new BufferingLogger();
@@ -693,7 +986,7 @@ final class DiscMenuExecutorTest extends TestCase
         $this->executor($scenario, [$this->bluRayTitle()], logger: $logger)->run($this->claim, static fn (): bool => false);
 
         self::assertSame(DiscMenuStatus::Failed, $this->sessions->finished['status'] ?? null);
-        self::assertSame('The disc menu failed: the first title could not start', $this->sessions->finished['state']->error ?? null);
+        self::assertSame('The disc menu failed.', $this->sessions->finished['state']->error ?? null);
         self::assertOneWarningHoldsTheRuntimeErrorOutput($logger);
     }
 
@@ -752,6 +1045,7 @@ final class DiscMenuExecutorTest extends TestCase
         string $events = '/dev/null',
         LoggerInterface $logger = new NullLogger(),
         int $scratchLimitBytes = DiscMenuSessionRun::SCRATCH_LIMIT_BYTES,
+        int $replacedFileWindowNanoseconds = DiscMenuSessionRun::REPLACED_FILE_WINDOW_NANOSECONDS,
     ): DiscMenuExecutor {
         $scopes = $this->createStub(LibraryReadScopeProviderInterface::class);
         $scopes->method('forUser')->willReturn($scope ?? LibraryReadScope::restricted([$this->libraryId]));
@@ -769,17 +1063,46 @@ final class DiscMenuExecutorTest extends TestCase
             DiscMenuRuntimeProcessTest::command(),
             $events,
             $scratchLimitBytes,
+            $replacedFileWindowNanoseconds,
         );
     }
 
-    /** The whole log of the run is one warning, which holds the runtime's error output. */
+    /** @return list<string> the names of the session's files that match the pattern, sorted */
+    private function sessionFiles(string $pattern): array
+    {
+        $names = array_map(basename(...), glob($this->files->directory($this->claim->sessionId) . '/' . $pattern, GLOB_BRACE) ?: []);
+        sort($names);
+
+        return $names;
+    }
+
+    /** The revision of the newest published overlay, or null. */
+    private static function lastOverlayRevision(InMemoryDiscMenuSessionStore $store): ?int
+    {
+        return $store->published === [] ? null : end($store->published)['state']->overlay?->revision;
+    }
+
+    /** The run logs one warning, which holds the runtime's error output, and nothing above it. */
     private static function assertOneWarningHoldsTheRuntimeErrorOutput(BufferingLogger $logger): void
     {
         $logs = $logger->cleanLogs();
-        self::assertCount(1, $logs);
-        [$level, , $context] = $logs[0];
-        self::assertSame('warning', $level);
-        self::assertStringContainsString(self::JAVA_ERROR, $context['runtimeErrors'] ?? '');
+        $louder = array_filter($logs, static fn (array $log): bool => !in_array($log[0], ['warning', 'debug'], true));
+        self::assertSame([], $louder);
+        $warnings = self::contexts($logs, 'warning');
+        self::assertCount(1, $warnings);
+        self::assertStringContainsString(rtrim(self::JAVA_ERROR), $warnings[0]['runtimeErrors'] ?? '');
+    }
+
+    /**
+     * @param list<array{0: string, 1: string, 2: array<string, mixed>}> $logs
+     *
+     * @return list<array<string, mixed>> the context of each log at the level
+     */
+    private static function contexts(array $logs, string $level): array
+    {
+        return array_filter($logs, static fn (array $log): bool => $log[0] === $level)
+            |> (static fn (array $matching): array => array_map(static fn (array $log): array => $log[2], $matching))
+            |> array_values(...);
     }
 
     /** @param list<array<string, mixed>> $steps */

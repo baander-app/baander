@@ -19,7 +19,9 @@ use App\Transcode\Application\DTO\DiscMenu\DiscMenuSessionView;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuState;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuStatus;
 use App\Transcode\Application\DTO\DiscMenu\DiscMenuTitle;
+use App\Transcode\Infrastructure\DiscMenu\DiscMenuRuntimeProcess;
 use App\Transcode\Infrastructure\Doctrine\DiscMenuSessionStore;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use PHPUnit\Framework\TestCase;
 
@@ -492,6 +494,23 @@ final class DiscMenuSessionStoreTest extends TestCase
         self::assertSame(1, $view->revision, 'A repeated close changes nothing.');
         self::assertNull($view->state->error);
         self::assertNull($this->column($session->id, 'claim_token'));
+    }
+
+    public function testARuntimeErrorWithANulFinishesAsTheFixedMessageWhileTheRawTextCannotBeStored(): void
+    {
+        $owner = $this->createUser();
+        $player = Uuid::v7();
+        $session = $this->open($owner, $player);
+
+        $this->store()->finish($this->claim($session->id), DiscMenuStatus::Failed, new DiscMenuState(error: DiscMenuRuntimeProcess::failureMessage("\u{0}")));
+
+        $view = $this->store()->read($session->id, $owner, $player);
+        self::assertSame(DiscMenuStatus::Failed, $view?->status);
+        self::assertSame('The disc menu failed.', $view->state->error);
+
+        $raw = $this->open($this->createUser(), Uuid::v7());
+        $this->expectException(DriverException::class);
+        $this->store()->finish($this->claim($raw->id), DiscMenuStatus::Failed, new DiscMenuState(error: "The disc menu failed: \u{0}"));
     }
 
     public function testClosingIsLimitedToThePlayer(): void
