@@ -36,7 +36,8 @@
     "path-to-regexp@npm:6.1.0": "npm:6.3.0",
     "path-to-regexp@npm:8.3.0": "npm:8.4.2",
     "smol-toml@npm:1.5.2": "npm:1.9.1",
-    "tar@npm:7.5.11": "npm:7.5.22",
+    "tar@npm:7.5.11": "npm:7.5.24",
+    "tar@npm:7.5.22": "npm:7.5.24",
     "undici@npm:5.28.4": "npm:5.29.0",
     "zod@npm:4.1.11": "npm:4.6.7"
   }
