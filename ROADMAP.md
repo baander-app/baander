@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `2e0a79c94` carries the commits below on top of the
+Master `91eeb4d7d` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -61,6 +61,7 @@ separate work.
 | `0e2425cd0` | An unanswered lease reply is retried inside the confirmed window instead of revoking; wider lease and heartbeat windows; the updater retries an unconfirmed retirement up to 3 times. |
 | `29a83b3c8` | A prepared Play seeks as soon as its start answers; a resumed encode starts in the cursor's segment; the first ready waits for a 6 s runway. |
 | `2e0a79c94` | Copy-source verification reads on through a seek, pause or resume, and a cancellation during it ends as cancelled; before, a seek during verification failed the copy with an empty reason. |
+| `91eeb4d7d` | A failed run releases its claim under its latest revision; an empty failure reason names the exception and line; a media child's output reaches the container log. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -125,11 +126,15 @@ the seek's exception escaped as a failure. On the preview refreshed to `2e0a79c9
 
 Remaining work:
 
-1. **Copy failures.** A failed run releases a stale claim, so the failed row keeps
-   its claim until the lease expires; an exception without a message records an
-   empty failure reason; the media child's output goes to `/dev/null`. On the
-   preview, Harry Potter's 480p picture now reports 854×641 where `99c1e9c3c` gave
-   640×480; its shape is still 4:3, and the cause was not traced.
+1. **Copy failures.** `91eeb4d7d` releases a failed run's claim under its latest
+   revision, names the exception in an empty failure reason, and sends a media
+   child's output to the container log. A run that ends because it lost its lease or
+   was asked to stop skips the failure record, and a revision that moved after the
+   last refresh would still leave its claim held until the lease expires; this was
+   not reproduced. Each media child now adds its boot deprecation lines to the
+   control container's log. (The 854×641 picture seen on the preview is the 480p
+   tier, 854×480 with a 4:3 shape; the earlier 640×480 was the 360p tier, reached
+   because the earlier checks held playback for 5 s instead of 12 s.)
 2. **Browser checks.** Not yet seen in a browser: the Source quality, tiers above
    4K and the signing retry.
 3. **CI on master.** GitHub has not completed a `CI` run since the repairs, because
