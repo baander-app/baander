@@ -1061,6 +1061,22 @@ SH;
         self::assertSame(['buildx rm baander-ci-101-1'], array_slice($calls, 1));
     }
 
+    public function testQualityGateImageBuildLogsReachTheVerificationArtifactOnBothForges(): void
+    {
+        $gate = $this->workflow('ci.yaml')['jobs']['quality-gate'];
+        $builds = array_filter($gate['steps'], static fn(array $step): bool => str_contains($step['run'] ?? '', 'build-application.php'));
+        self::assertCount(2, $builds);
+        foreach ($builds as $build) {
+            self::assertMatchesRegularExpression('~--log var/test-runs/\S+\.log\s*$~', $build['run'], $build['name']);
+        }
+        foreach (['GitHub', 'Forgejo'] as $forge) {
+            $upload = $this->step($gate, 'Preserve backend verification artifacts on ' . $forge);
+            self::assertStringStartsWith('always() && ', $upload['if']);
+            $paths = explode("\n", trim($upload['with']['path']));
+            self::assertContains('var/test-runs/', $paths);
+        }
+    }
+
     /** @return array<string, array{source: string, document: array<string, mixed>}> */
     private static function documents(string $root): array
     {

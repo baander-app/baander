@@ -319,12 +319,61 @@ PHP);
         preg_match('~See (/[^\s]+/build\.log)~', $result->stderr, $matches);
         $log = $matches[1];
         try {
+            self::assertStringStartsWith("qualification build failure\n", $result->stderr);
+            self::assertSame(1, substr_count($result->stderr, $log));
             self::assertStringContainsString('qualification build failure', file_get_contents($log));
             $logEntries = array_diff($log |> dirname(...) |> scandir(...), ['.', '..']);
             self::assertSame(['build.log'], array_values($logEntries));
         } finally {
             unlink($log);
             rmdir(dirname($log));
+        }
+    }
+
+    public function testRequestedLogReplacesTheEarlierRunsAndOutlivesBothOutcomes(): void
+    {
+        $this->layout('/srv/baander');
+        $docker = $this->source . '/docker-log.fixture';
+        file_put_contents($docker, '#!' . PHP_BINARY . "\n" . <<<'PHP'
+<?php
+if (in_array('info', $argv, true)) {
+    echo '{"ID":"build-fixture"}';
+} elseif (in_array('inspect', $argv, true)) {
+    echo json_encode([['Id' => 'sha256:' . str_repeat('b', 64), 'Config' => [
+        'Env' => ['APP_HOME=/srv/baander'], 'WorkingDir' => '/srv/baander',
+        'Labels' => ['org.baander.application-layout' => '{"version":1,"root":"/srv/baander"}'],
+    ]]]);
+} else {
+    fwrite(STDERR, getenv('BAANDER_BUILD_FIXTURE_OUTPUT') . "\n");
+    exit((int) getenv('BAANDER_BUILD_FIXTURE_EXIT'));
+}
+PHP);
+        chmod($docker, 0700);
+        $log = $this->source . '/build-log.fixture';
+        $temporary = $this->source . '/temporary';
+        mkdir($temporary, 0700);
+        $executor = new EngineExecutor(new ExecutionContext([]));
+        $build = fn(string $output, int $exit): ProcessResult => $executor->run(new ProcessSpec(
+            [PHP_BINARY, dirname(__DIR__, 3) . '/scripts/build-application.php', '--source', $this->source,
+                '--target', 'dev', '--tag', 'baander:qualification', '--log', $log],
+            environment: ['BAANDER_DOCKER_EXECUTABLE' => $docker, 'DOCKER_HOST' => 'unix:///run/baander-build-fixture.sock',
+                'TMPDIR' => $temporary, 'BAANDER_BUILD_FIXTURE_OUTPUT' => $output, 'BAANDER_BUILD_FIXTURE_EXIT' => (string) $exit],
+        ), new CompletionPolicy(null));
+        try {
+            $passed = $build('qualification build output', 0);
+            self::assertSame(0, $passed->exitCode, $passed->stderr);
+            self::assertSame("qualification build output\n", file_get_contents($log));
+            self::assertSame(['.', '..'], scandir($temporary));
+
+            $failed = $build('qualification build failure', 9);
+            self::assertSame(9, $failed->exitCode);
+            self::assertStringStartsWith("qualification build failure\n", $failed->stderr);
+            self::assertSame(1, substr_count($failed->stderr, 'See ' . $log));
+            self::assertSame("qualification build failure\n", file_get_contents($log));
+            self::assertSame(['.', '..'], scandir($temporary));
+        } finally {
+            $executor->close();
+            rmdir($temporary);
         }
     }
 

@@ -130,12 +130,16 @@ jobs:
                       --driver-opt image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
 
             -   name: Build CI image
+                # The build log goes into the backend-verification artifact, which
+                # is uploaded whether or not the build succeeds; a failed build
+                # also prints the log's tail here.
                 run: |
                     php scripts/build-application.php --buildx --builder "$CI_BUILDER" \
                       --target ci --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
                       --tag "$CI_IMAGE" \
                       --cache-to type=local,dest=/tmp/buildkit-cache-new,mode=max \
-                      --cache-from type=local,src=/tmp/buildkit-cache
+                      --cache-from type=local,src=/tmp/buildkit-cache \
+                      --log var/test-runs/image-builds/ci.log
 
             -   name: Replace BuildKit cache with this build's export
                 # The local cache exporter does not remove blobs it finds in its
@@ -217,7 +221,8 @@ jobs:
                     php scripts/build-application.php --buildx --builder "$CI_BUILDER" --target worker \
                       --revision "${{ github.event.pull_request.head.sha || github.sha }}" \
                       --tag "${CI_IMAGE}-worker" \
-                      --cache-from type=local,src=/tmp/buildkit-cache
+                      --cache-from type=local,src=/tmp/buildkit-cache \
+                      --log var/test-runs/image-builds/worker.log
 
             -   name: Collect and verify worker packaged inventory
                 run: |

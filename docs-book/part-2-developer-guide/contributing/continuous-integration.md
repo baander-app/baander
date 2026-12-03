@@ -330,13 +330,20 @@ builder on the job's own daemon so it can export that cache; the default `docker
 driver may refuse `--cache-to type=local`. The builder's BuildKit image is pinned by
 version and digest.
 
+The CI and worker image builds write their BuildKit logs to `var/test-runs/image-builds/`
+through `build-application.php --log`, so the `backend-verification` artifact carries
+them whether the build passes or fails. When a build fails, `build-application.php`
+prints the last 100 lines of its log before its error message; those lines hold
+BuildKit's summary of the failed step. Without `--log`, the tool keeps the log only
+after a failure, in a temporary directory that the error message names.
+
 ## Artifacts
 
 Both forges keep the same artifacts for 14 days:
 
 | Artifact | Workflow | Kept |
 | --- | --- | --- |
-| `backend-verification` | `ci.yaml` | Always; `var/test-runs/`, `var/test-isolation/` and `coverage/` |
+| `backend-verification` | `ci.yaml` | Always; `var/test-runs/` (with the image build logs), `var/test-isolation/` and `coverage/` |
 | `registry-packaged-inventory` | `ci.yaml` | Always; fails when the inventory is missing |
 | `application-packaged-inventory-production` | `ci.yaml` | Always |
 | `public-website-<sha>` | `website.yaml` | After a successful build; the archive and its SHA-256 sum |
