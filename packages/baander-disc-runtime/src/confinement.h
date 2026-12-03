@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -69,7 +70,18 @@ static void scope_signals(struct landlock_ruleset_attr *rules, int abi)
  * F_SETSIG, which would aim SIGIO at another process. tgkill stays open within the
  * calling process's own thread group: glibc's raise, abort and pthread_kill use it,
  * and the JVM signals its own threads through them. Argument checks compare the low
- * 32 bits, which is all the kernel reads of a pid_t or int. */
+ * 32 bits, which is all the kernel reads of a pid_t or int.
+ *
+ * The kernel lets a process change the limits, scheduling and priorities of any
+ * process of its user, and Landlock does not mediate those calls. prlimit64 passes
+ * only for target 0 or the caller itself, which glibc's getrlimit and setrlimit and
+ * the JVM use. The scheduling, affinity, priority and I/O priority setters are
+ * refused whatever the target: target 0 of setpriority and ioprio_set selects the
+ * caller's whole process group or user. Directory watches are refused. So are SysV
+ * IPC objects, memfd files and shared anonymous or grow-down mappings: RLIMIT_DATA
+ * does not count them, and a SysV object outlives the process. fallocate fails with
+ * EOPNOTSUPP, on which glibc's posix_fallocate writes instead, so space reserved
+ * past a file's size cannot escape RLIMIT_FSIZE. */
 static int filter_syscalls(void)
 {
 #if defined(__x86_64__)
@@ -148,6 +160,24 @@ static int filter_syscalls(void)
 #ifdef SYS_pidfd_send_signal
         DENY_SYSCALL(SYS_pidfd_send_signal),
 #endif
+        DENY_SYSCALL(SYS_sched_setaffinity),
+        DENY_SYSCALL(SYS_sched_setscheduler),
+        DENY_SYSCALL(SYS_sched_setattr),
+        DENY_SYSCALL(SYS_sched_setparam),
+        DENY_SYSCALL(SYS_setpriority),
+        DENY_SYSCALL(SYS_ioprio_set),
+#ifdef SYS_inotify_init
+        DENY_SYSCALL(SYS_inotify_init),
+#endif
+        DENY_SYSCALL(SYS_inotify_init1),
+        DENY_SYSCALL(SYS_inotify_add_watch),
+        DENY_SYSCALL(SYS_fanotify_init),
+        DENY_SYSCALL(SYS_shmget),
+        DENY_SYSCALL(SYS_msgget),
+        DENY_SYSCALL(SYS_semget),
+        DENY_SYSCALL(SYS_memfd_create),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fallocate, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EOPNOTSUPP),
         /* Each block below returns on its own syscall, so loading an argument
          * never leaves a later check comparing it as a syscall number. */
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_fcntl, 0, 6),
@@ -160,6 +190,19 @@ static int filter_syscalls(void)
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_tgkill, 0, 4),
         LOAD_ARGUMENT(0),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, self, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_prlimit64, 0, 5),
+        LOAD_ARGUMENT(0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 2, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, self, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_mmap, 0, 6),
+        LOAD_ARGUMENT(3),
+        BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, MAP_GROWSDOWN, 2, 0),
+        BPF_STMT(BPF_ALU | BPF_AND | BPF_K, MAP_SHARED | MAP_ANONYMOUS),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MAP_SHARED | MAP_ANONYMOUS, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),

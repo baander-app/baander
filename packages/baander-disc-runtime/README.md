@@ -43,8 +43,23 @@ access, device ioctls and metadata mutations. It also denies `kill`, `tkill`,
 `rt_sigqueueinfo`, `rt_tgsigqueueinfo` and `pidfd_send_signal`, and the `fcntl`
 commands `F_SETOWN`, `F_SETOWN_EX` and `F_SETSIG`, which would direct `SIGIO` at
 another process. `tgkill` is allowed only within the helper's own thread group,
-where `raise`, `abort` and `pthread_kill` use it. The helper requires these
-restrictions to succeed before invoking either disc library.
+where `raise`, `abort` and `pthread_kill` use it.
+
+The kernel lets a process change the resource limits, scheduling and priorities of
+any process of the same user, and Landlock does not mediate those calls. The filter
+allows `prlimit64` only for target 0 or the helper itself; glibc's `getrlimit` and
+`setrlimit` and the JVM use that form. It refuses `sched_setaffinity`,
+`sched_setscheduler`, `sched_setattr`, `sched_setparam`, `setpriority` and
+`ioprio_set` whatever their target, because target 0 of `setpriority` and
+`ioprio_set` selects the caller's whole process group or user. The read-only calls
+stay open. The filter also refuses directory watches (`inotify_init`,
+`inotify_init1`, `inotify_add_watch` and `fanotify_init`). It refuses memory that
+`RLIMIT_DATA` does not count: SysV shared memory, message queues and semaphores
+(`shmget`, `msgget`, `semget`), `memfd_create`, and `mmap` with `MAP_GROWSDOWN` or
+with `MAP_SHARED` and `MAP_ANONYMOUS` together. A SysV object would also outlive the
+helper. `fallocate` fails with `EOPNOTSUPP`, on which glibc's `posix_fallocate`
+writes the range instead, so a file cannot reserve space past its size. The helper
+requires these restrictions to succeed before invoking either disc library.
 [Landlock](https://docs.kernel.org/userspace-api/landlock.html) ·
 [Seccomp filter](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html)
 
@@ -148,8 +163,13 @@ readable identity while its replacement is refused. The signal checks apply the
 Landlock scope alone, the syscall filter alone and both together. Under each,
 every signal syscall sends signal 0 to the parent, which runs the kernel's
 permission check without delivering a signal. The confined process can still
-signal itself.
-[Confinement checks](tests/confinement_test.c)
+signal itself. The filter checks aim at a sibling process the check starts before
+it confines itself, under the filter alone and under the filter with the Landlock
+rule. Each call passes values the sibling already has, such as its current
+affinity mask and niceness, and succeeds before confinement. Under confinement
+each one is refused, and afterwards the check compares the sibling's limits, mask,
+niceness and policy with their values before.
+[Confinement checks](tests/confinement_test.c) · [Filter probes](tests/filter_probes.h)
 
 # DVD menu runtime
 
@@ -327,9 +347,11 @@ locate the primordial thread's stack and continues.
 
 `make check` adds the plane, PNG and layered confinement checks. It also checks
 signals under both layers, including one to a thread of the confined process,
-and a write past the file-size cap. With `BLURAY_FIXTURES` set to a directory
-that holds the generated `hdmv`, `popup/ORIGINAL_POPUP` and `bdj` folders and
-their images, it also builds a runtime that reports titles from 11 seconds and
+the filter probes under the first layer and after the narrowing layer, a write
+past the file-size cap, and that the decoder refuses an object without width.
+With `BLURAY_FIXTURES` set to a directory that holds the generated `hdmv`,
+`popup/ORIGINAL_POPUP`, `bdj` and `bdj-probe` folders and their images, it also
+builds a runtime that reports titles from 11 seconds and
 drives it through the folder and image of each fixture. The HDMV and BD-J drives
 read the runtime's file-size limit from `/proc`. The HDMV drive also checks that
 navigation runs on one thread, because the narrowing layer covers only the thread
@@ -340,7 +362,20 @@ linked the way the image's `builder-java-runtime` stage links it; a Debian JRE
 keeps its configuration under `/etc`, which confinement no longer grants. The
 HDMV menu clip is larger than 1 MiB, and the check requires it to arrive in
 several `cell` chunks. When FFmpeg is installed, the check also decodes the first
-HDMV menu presentation. [Blu-ray checks](tests/bluray_menu_test.cpp) ·
+HDMV menu presentation.
+
+The probe drive reads the probe disc's `BAANDER_PROBE` lines from the runtime's
+error output. It checks that disc Java code is refused reading `/etc/passwd`,
+running a program and opening a socket. When the disc's native library loads, it
+checks that the filter refuses each of its calls on the runtime's parent, its
+shared and `memfd` memory, its directory watch and its `fallocate`. It checks that
+the thread key raises the runtime's thread count by about 300, and accepts the
+probe's forged `error` message only when the probe reports writing it. It prints
+without checking what other decisions own: the security manager's class, the heap
+the JVM reports, `/etc/shadow`, the protocol write, `System.load`, `jsound`,
+`setSecurityManager(null)`, `fork`, the parent-death signal, the runtime's data
+size limit and niceness, and the bytes the file key wrote.
+[Blu-ray checks](tests/bluray_menu_test.cpp) ·
 [Fixture check](tests/bluray_fixture_check.py) ·
 [Fixtures](../../tests/Fixtures/DiscMenus/bluray/README.md)
 

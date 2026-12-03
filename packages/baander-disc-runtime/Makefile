@@ -37,8 +37,8 @@ $(MENU_OUTPUT): $(MENU_SOURCES) $(MENU_HEADERS)
 	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(BLURAY_TITLE_SECONDS) $(CXXFLAGS) -std=c++20 \
 		-Wall -Wextra -Werror $(MENU_SOURCES) -o "$@" $(LDFLAGS) $(MENU_LDLIBS)
 
-# BLURAY_FIXTURES names a directory with the generated hdmv, popup and bdj
-# fixtures; without it the check runs only the self-contained checks.
+# BLURAY_FIXTURES names a directory with the generated hdmv, popup, bdj and
+# bdj-probe fixtures; without it the check runs only the self-contained checks.
 check: all $(if $(BLURAY_FIXTURES),bluray-fixture-check)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -std=c11 -Wall -Wextra -Werror tests/probe_test.c -o "$(OUTPUT)-test" $(LDFLAGS) $(LDLIBS)
 	"$(OUTPUT)-test"

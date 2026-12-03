@@ -1,8 +1,8 @@
 # Synthetic Blu-ray menu fixtures
 
-[generate.cjs](generate.cjs) authors three Blu-ray discs from FFmpeg test patterns,
-sine tones and original subtitle text: an HDMV menu disc, a BD-J disc and an HDMV
-disc with an in-feature pop-up. [udf.cjs](udf.cjs) writes each folder as a UDF 2.50
+[generate.cjs](generate.cjs) authors four Blu-ray discs from FFmpeg test patterns,
+sine tones and original subtitle text: an HDMV menu disc, a BD-J disc, a BD-J probe
+disc and an HDMV disc with an in-feature pop-up. [udf.cjs](udf.cjs) writes each folder as a UDF 2.50
 image. Generated media, classes, JARs and images go into a new absolute scratch
 directory outside the repository. The generator refuses an existing output
 directory.
@@ -14,6 +14,9 @@ Prepare the local dependencies before running the generator.
 - Node.js 20 or later.
 - FFmpeg with libx264 and AC-3 encoding, plus ffprobe, on `PATH`.
 - JDK tools `javac` and `jar` on `PATH`.
+- A C compiler as `cc` on `PATH` that builds shared objects for the worker image's
+  architecture. The probe's library needs no glibc symbol newer than 2.10, so a host
+  with a newer glibc than the image's still builds one the image loads.
 - A tsMuxeR 2.7.0 executable. The generator runs the path given with `--tsmuxer`.
 - The pinned Disc Forge Studio source with its `@napi-rs/canvas` 1.1.0 dependency
   installed. Install it with `npm ci --omit=dev --ignore-scripts` in that external
@@ -43,8 +46,10 @@ node tests/Fixtures/DiscMenus/bluray/generate.cjs \
   --tsmuxer /absolute/tools/tsMuxeR
 ```
 
-The output contains `hdmv/`, `hdmv.iso`, `bdj/`, `bdj.iso`,
-`popup/ORIGINAL_POPUP/` and `popup.iso`. `fixture-manifest.json` records local input
+The output contains `hdmv/`, `hdmv.iso`, `bdj/`, `bdj.iso`, `bdj-probe/`,
+`bdj-probe.iso`, `popup/ORIGINAL_POPUP/` and `popup.iso`. The authoring tools write
+some files that only their owner and group can read; run `chmod -R a+rX` on the
+output before another user, such as the worker image's `www-data`, reads it. `fixture-manifest.json` records local input
 checksums and generated image identities. Image hashes change between runs; each
 image records the time it was written.
 
@@ -72,8 +77,8 @@ regular keyframes are preserved; a seek can first decode a preceding access poin
 before the marker reaches the selected chapter's colour. These markers are encoded
 by `generateMedia` and carried into the pop-up fixture.
 
-The menu runtime's fixture check drives the HDMV, pop-up and BD-J discs from their
-folders and images, and compares the two runs of each.
+The menu runtime's fixture check drives the HDMV, pop-up, BD-J and BD-J probe discs
+from their folders and images, and compares the two runs of each.
 [Fixture check](../../../../packages/baander-disc-runtime/README.md#blu-ray-menu-runtime)
 
 Run the selected-title check with the disc-capable FFmpeg build and the generated
@@ -119,6 +124,23 @@ the player's log. Verify the JMF request and the corresponding decoded content.
 The host trial used libbluray 1.5.0 with Java 17. The release-worker-derived trial
 used libbluray 1.3.4 with Java 21. Java 25 failed the SecurityManager initialization
 with libbluray 1.5.0.
+
+The BD-J probe disc is the BD-J disc with another JAR. It attempts what a hostile
+BD-J disc would and prints one `BAANDER_PROBE` line per attempt. The disc's BDJO
+names `GunBunnyXlet`, so the generator writes an entry class of that name that
+extends [ProbeXlet.java](ProbeXlet.java). At start the Xlet reports the security
+manager's class, `Runtime.maxMemory()` and whether `/etc/shadow` exists. It then
+reads `/etc/passwd`, runs `/bin/true`, opens a TCP connection, writes a well-formed
+`error` message to the runtime's protocol descriptor through `/proc/self/fd/5`, and
+calls `System.loadLibrary("jsound")` and `System.setSecurityManager(null)`. It also
+writes the native library from its JAR into its temporary directory and loads it
+with `System.load`. On load, [probe_native.c](probe_native.c) attempts from inside
+the runtime the calls the runtime's syscall filter decides: limits, scheduling,
+affinity, priority and I/O priority of the runtime's parent, each with the value
+the parent already has; `memfd_create`, `shmget`, a shared anonymous mapping,
+`inotify_init1` and `fallocate`; and `fork` and setting the parent-death signal to
+the value it holds. Up starts 300 sleeping threads. Down writes files of 64 KiB,
+at most 64, into the persistent root until Left.
 
 Disc Forge Studio authors the pop-up fixture from the HDMV feature clip and numbers
 its menu pages first, so the feature is playlist 5. The disc starts the feature

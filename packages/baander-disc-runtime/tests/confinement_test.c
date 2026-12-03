@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "../src/confinement.h"
+#include "filter_probes.h"
 
 #include <assert.h>
 #include <signal.h>
@@ -157,6 +158,34 @@ static void check_signals(const char *root, enum signal_restriction restriction)
     assert(close(source_fd) == 0);
 }
 
+/* The filter alone and under the Landlock rule: Landlock mediates none of these calls. */
+static void check_other_processes(const char *root, enum signal_restriction restriction)
+{
+    int source_fd = open_source(root, "backup");
+    struct stat source;
+    assert(source_fd >= 0 && fstat(source_fd, &source) == 0);
+    char scratch[PATH_MAX];
+    snprintf(scratch, sizeof(scratch), "%s/preallocated", root);
+    const pid_t sibling = probe_start_sibling();
+    struct probe_state before, after;
+    assert(sibling > 0 && probe_read_state(sibling, &before));
+    pid_t child = fork();
+    if (child == 0) {
+        int file_fd = open(scratch, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        int watch_fd = inotify_init1(IN_CLOEXEC);
+        assert(file_fd >= 0 && watch_fd >= 0);
+        assert(probe_sibling_calls(sibling, &before, 0) == 0);
+        assert(probe_memory_and_watches(0) == 0);
+        assert(restriction == SYSCALL_FILTER ? filter_syscalls() : confine_source(source_fd, &source));
+        _exit(probe_confined(sibling, &before, watch_fd, root, file_fd) == 0 ? 0 : 1);
+    }
+    expect_child(child);
+    assert(probe_read_state(sibling, &after) && probe_same_state(&before, &after));
+    probe_stop_sibling(sibling);
+    assert(unlink(scratch) == 0);
+    assert(close(source_fd) == 0);
+}
+
 static void check_file_identity(const char *root)
 {
     char original[PATH_MAX], moved[PATH_MAX];
@@ -209,6 +238,8 @@ int main(void)
     check_signals(root, BOTH);
     check_signals(root, LANDLOCK_SCOPE);
     if (landlock_abi() < 6) puts("Landlock ABI below 6: signal scoping not checked");
+    check_other_processes(root, SYSCALL_FILTER);
+    check_other_processes(root, BOTH);
     assert(unlink(escape) == 0);
     assert(unlink(member) == 0);
     assert(unlink(outside) == 0);

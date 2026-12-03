@@ -121,10 +121,12 @@ public:
 
     void setPalette(const BD_PG_PALETTE_ENTRY *entries) { std::copy_n(entries, palette_.size(), palette_.begin()); }
 
-    /* Decodes libbluray's run-length bitmap, whose rows each end with a zero-length run. */
+    /* Decodes libbluray's run-length bitmap, whose rows each end with a zero-length run.
+     * Without a width every run would end a row, and the loop would read as many runs
+     * as the disc's crop height names, whatever the object holds. */
     bool draw(int x, int y, int width, int height, const BD_PG_RLE_ELEM *runs)
     {
-        if (!ready() || !runs || !fitsPlane(width_, height_, x, y, width, height)) return false;
+        if (!ready() || !runs || width == 0 || !fitsPlane(width_, height_, x, y, width, height)) return false;
         bool shown = false;
         for (int row = 0, column = 0; row < height; ++runs) {
             if (runs->len == 0) {

@@ -1,5 +1,6 @@
 #include "../src/bluray_confinement.h"
 #include "../src/bluray_overlay.h"
+#include "filter_probes.h"
 
 #include <pthread.h>
 #include <sys/socket.h>
@@ -150,6 +151,19 @@ static void refusesRunsOutsideTheirRectangle()
     EXPECT(!closed.draw(0, 0, 3, 1, shortRow.data()));
 }
 
+static void refusesObjectsWithoutWidth()
+{
+    const auto palette = testPalette();
+    IndexedPlane plane;
+    plane.initialize(8, 4);
+    plane.setPalette(palette.data());
+    const std::vector<BD_PG_RLE_ELEM> rowEnds = {{0, 0}, {0, 0}, {0, 0}};
+    EXPECT(!plane.draw(0, 0, 0, 3, rowEnds.data()));
+    const std::vector<BD_PG_RLE_ELEM> pixel = {{1, 1}, {0, 0}};
+    EXPECT(plane.draw(5, 2, 1, 1, pixel.data()));
+    EXPECT(plane.buttons().size() == 1 && (plane.buttons()[0] == Area{5, 2, 5, 2}));
+}
+
 static void mergesStatesAndWipesButtons()
 {
     const auto palette = testPalette();
@@ -275,10 +289,18 @@ static void layersReadsScratchAndNarrowing()
     touch(root + "/sibling/secret");
     touch(root + "/runtime/libjvm.so");
     touch(root + "/runtime-file.jar");
+    const pid_t sibling = probe_start_sibling();
+    probe_state before{}, after{};
+    EXPECT(sibling > 0 && probe_read_state(sibling, &before));
     inChild([&] {
         const int source = open((root + "/disc").c_str(), O_PATH | O_CLOEXEC);
         const int scratch = open((root + "/scratch").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC);
+        const int file = open((root + "/scratch/preallocated").c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        const int watch = inotify_init1(IN_CLOEXEC);
+        EXPECT(file >= 0 && watch >= 0);
+        EXPECT(probe_sibling_calls(sibling, &before, 0) == 0 && probe_memory_and_watches(0) == 0);
         EXPECT(confineBluray(source, scratch, {root + "/runtime", root + "/runtime-file.jar", root + "/missing"}));
+        EXPECT(probe_confined(sibling, &before, watch, root.c_str(), file) == 0);
         EXPECT(readable(root + "/disc/index.bdmv"));
         EXPECT(readable(root + "/runtime/libjvm.so") && readable(root + "/runtime-file.jar"));
         EXPECT(!readable(root + "/sibling/secret") && errno == EACCES);
@@ -292,8 +314,11 @@ static void layersReadsScratchAndNarrowing()
         EXPECT(!readable(root + "/runtime/libjvm.so") && !readable(root + "/scratch/cache.jar"));
         EXPECT(!creatable(root + "/scratch/later"));
         EXPECT(parentSignalRefused());
+        EXPECT(probe_confined(sibling, &before, watch, root.c_str(), file) == 0);
         EXPECT(ownThreadSignalled());
     });
+    EXPECT(probe_read_state(sibling, &after) && probe_same_state(&before, &after));
+    probe_stop_sibling(sibling);
     /* The narrowing layer requests signal scoping itself, without the syscall filter. */
     inChild([&] {
         const int source = open((root + "/disc").c_str(), O_PATH | O_CLOEXEC);
@@ -303,7 +328,7 @@ static void layersReadsScratchAndNarrowing()
         EXPECT(ownThreadSignalled());
     });
     for (const char *name : {"/disc/index.bdmv", "/sibling/secret", "/runtime/libjvm.so", "/runtime-file.jar",
-                             "/scratch/cache.jar"}) {
+                             "/scratch/cache.jar", "/scratch/preallocated"}) {
         unlink((root + name).c_str());
     }
     for (const char *name : {"/disc", "/sibling", "/runtime", "/scratch/tmp", "/scratch", ""}) rmdir((root + name).c_str());
@@ -339,6 +364,7 @@ int main()
     drawsRunLengthRowsAndMarksVisibleButtons();
     ignoresInvisibleObjectsAsButtons();
     refusesRunsOutsideTheirRectangle();
+    refusesObjectsWithoutWidth();
     mergesStatesAndWipesButtons();
     limitsButtonsToTheProtocolTable();
     composesStraightAlphaArgb();

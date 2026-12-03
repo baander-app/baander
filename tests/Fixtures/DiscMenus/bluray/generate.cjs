@@ -1,5 +1,5 @@
-// Authors the synthetic HDMV, BD-J and HDMV pop-up Blu-ray fixtures, their UDF 2.50
-// images and a manifest into a new caller-owned directory.
+// Authors the synthetic HDMV, BD-J, BD-J probe and HDMV pop-up Blu-ray fixtures,
+// their UDF 2.50 images and a manifest into a new caller-owned directory.
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -372,6 +372,26 @@ function generateBdj(root, cookbook, apiJar) {
   fs.cpSync(path.join(bdmv, 'BDJO'), path.join(bdmv, 'BACKUP/BDJO'), { recursive: true });
 }
 
+// The probe disc is the BD-J disc with another JAR. Its BDJO names GunBunnyXlet,
+// so a generated entry class of that name extends ProbeXlet. The JAR carries the
+// probe's native library, which ProbeXlet writes into the scratch and loads.
+function generateBdjProbe(root, apiJar) {
+  const work = path.join(root, 'bdj-probe-work');
+  const classes = path.join(work, 'classes');
+  fs.mkdirSync(classes, { recursive: true });
+  const entry = path.join(work, 'GunBunnyXlet.java');
+  fs.writeFileSync(entry, 'package com.hdcookbook.gunbunny;\n\npublic class GunBunnyXlet extends ProbeXlet {\n}\n');
+  run('javac', ['--release', '8', '-cp', apiJar, '-d', classes, path.join(SOURCE, 'ProbeXlet.java'), entry]);
+  run('cc', ['-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror', '-o', path.join(classes, 'libbaanderprobe.so'),
+    path.join(SOURCE, 'probe_native.c')]);
+  const disc = path.join(root, 'bdj-probe');
+  fs.cpSync(path.join(root, 'bdj'), disc, { recursive: true });
+  const jar = path.join(disc, 'BDMV/JAR/00000.jar');
+  fs.rmSync(jar);
+  run('jar', ['cf', jar, '-C', classes, '.']);
+  fs.rmSync(work, { recursive: true });
+}
+
 function u32(value) {
   const buffer = Buffer.alloc(4);
   buffer.writeUInt32BE(value);
@@ -428,18 +448,21 @@ async function main() {
   const media = generateMedia(root);
   await generateHdmv(root, media, forge, args.tsmuxer);
   generateBdj(root, args.cookbook, args['bdj-jar']);
+  generateBdjProbe(root, args['bdj-jar']);
   await generatePopup(root, forge, args.tsmuxer);
-  for (const [folder, image, label] of [
+  const discs = [
     ['hdmv', 'hdmv.iso', 'BAANDER_HD_MENU'],
     ['bdj', 'bdj.iso', 'BAANDER_BDJ_INPUT'],
+    ['bdj-probe', 'bdj-probe.iso', 'BAANDER_BDJ_PROBE'],
     ['popup/ORIGINAL_POPUP', 'popup.iso', 'ORIGINAL_POPUP'],
-  ]) {
+  ];
+  for (const [folder, image, label] of discs) {
     writeUdf250(path.join(root, folder), path.join(root, image), { label });
   }
   const manifest = {
     local_inputs: Object.fromEntries(required.map((file) => [file, digest(file)])),
-    images: Object.fromEntries(['hdmv.iso', 'bdj.iso', 'popup.iso'].map((image) => [image, digest(path.join(root, image))])),
-    fixtures: ['hdmv', 'bdj', 'popup/ORIGINAL_POPUP'],
+    images: Object.fromEntries(discs.map(([, image]) => [image, digest(path.join(root, image))])),
+    fixtures: discs.map(([folder]) => folder),
   };
   fs.writeFileSync(path.join(root, 'fixture-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`Fixtures: ${root}`);
