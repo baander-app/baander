@@ -31,7 +31,7 @@ menu artwork, highlights and navigation in the browser preview before release.
 
 ### Disc playback checkpoint (2026-12-02, night)
 
-Master `acfa91a8d` carries the commits below on top of the
+Master `d3d549d2a` carries the commits below on top of the
 [evening checkpoint](#disc-playback-checkpoint-2026-12-02-evening). At 19:50 the
 owner asked to merge each verified piece into master, continue down the remaining
 work, and take the recommended option on decisions that do not go against the
@@ -65,6 +65,7 @@ separate work.
 | `8dee11a61`, `8e910fc0f`, `3a6b0f2a1` | CI repairs from the first full run: PHPStan scope, the signed delivery test's startup, the live Swoole master PID, the details page's Play waiting for the registration; every JavaScript project updated within its ranges. |
 | `2ac8d1f2b` | Blu-ray direct stream at the Source quality: the title's H.264 or HEVC video is stream-copied and its audio converted to AAC. |
 | `acfa91a8d` | Blu-ray titles are entered at disc entry points read from the EP map, so encode and copy seeks take milliseconds instead of minutes. |
+| `7a8fa3884`, `d3d549d2a` | A/V sync checked on the browser's timeline for B-frame copies and encodes; a copy whose audio starts after the video converts and pads it. |
 
 The lead ran these checks; each commit message gives the scope of its runs:
 
@@ -179,9 +180,14 @@ Remaining work:
    entry points at its next scan with a worker image built from `acfa91a8d` or
    later; multi-clock playlists keep the slow seek. A disc copy is checked against
    its scan-time identity only; re-reading the title table at play time needs
-   `baander-disc-probe` admitted by native execution. Copies of H.264 with B-frames
-   start video about 83 ms after audio, on files as well; whether a browser plays
-   that out of sync was not checked.
+   `baander-disc-probe` admitted by native execution. The 83 ms video delay seen on
+   B-frame copies is an artefact of FFmpeg's MP4 demuxer: Chromium, Firefox and
+   hls.js render the flash and beep of a sync fixture within a frame
+   (`7a8fa3884`). A copy whose audio started after the video played that audio
+   early in Chromium; `d3d549d2a` converts and pads such audio, so a late-starting
+   surround AAC source copied at Source plays in stereo. A copy from an MKV source
+   after a time seek starts one GOP early behind an edit list; the cause was not
+   investigated.
 9. **Confinement limits.** A hard link inside a backup to another file on the
    same filesystem stays readable, and `/proc/<pid>/cmdline` of other processes
    is readable inside the domain.
