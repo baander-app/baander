@@ -1794,16 +1794,15 @@ five units; all five are landed on master and pushed to both remotes.
   local driver's tmpfs options (16 MB cap); the volume keeps its name,
   sharing and ledger cleanup, and the `ipc-initialize` container still
   sets owner and mode. Media and log volumes stay disk-backed. The
-  daemon accepts the options (proven by a manual create), and the
-  instance's deployment orchestrator — a long-running host process —
-  creates the next boot's volume on them when it reloads this code; the
-  boots after this checkpoint's landing still ran its earlier load, so
-  the tmpfs-backed volume is verified by suites and daemon, not yet by
-  a live boot.
+  daemon accepts the options (proven by a manual create), and the store
+  went live the same night: the persistent instance's next boot created
+  the store on exactly these options and its release operator admitted
+  it, the heartbeat file's one-second writes landing on the tmpfs
+  mount.
 
 Live on the fully updated pair, measured per ten seconds of `/proc`
 tick deltas: the supervisors at 2 and 1 ticks where the old code burned
-28 and 25 (0.02 percent each), the native daemon at 1 tick where it
+28 and 25 (about 0.2 percent each), the native daemon at 1 tick where it
 burned 12, the media worker at 2 ticks where it burned 7 — the 250 ms
 cadence it was designed for — and the heartbeat file's mtime advancing
 once per second instead of every ten milliseconds. The pair's
@@ -1815,6 +1814,34 @@ idle. The preview instance's worker pair was stopped at the owner's
 request during the work and returns on this code when its worktree
 updates.
 
+The tmpfs store's first live activation went through three defects in
+the amendments around it, each named by the failed boot's operator log
+and fixed the same night. The first containment amendment had demanded
+the tmpfs options for every verification, retirement included, so
+every boot created before the switch — the preview pairs — could never
+retire; `8649eb938` splits the paths: admission demands exactly the
+tmpfs-backed store, retirement accepts the legacy plain store too. The
+release the failed refresh had retained could not confirm any boot at
+all: its pinned operator predates the role split and rejects driver
+options on every volume, while its own lifecycle creates the
+tmpfs-backed store, and an operator pinned by image ID cannot be
+re-tagged into correctness, so only a fresh release could leave it.
+That fresh release, built from `8649eb938`, then failed the same
+admission: the check compared the decoded driver options with strict
+identity, but the daemon serializes them through `{{json .Options}}` as
+a Go map with sorted keys, so the operator rejected its own lifecycle's
+correctly created store; `f669012f8` compares both sides in canonical
+sorted-key form, and the suite's fixtures now carry the daemon's
+serialization order — they had mirrored the constant's creation order,
+which is why the tests passed while the live volume was refused. The
+interrupted boots were reconciled by hand into the state the tooling's
+own completion writes — orphaned creation claims cancelled, boots
+retired, their containers and volumes removed — after which the update
+confirmed a new boot (boot `39f8a2af`, 2026-12-05 22:16 CET): the pair
+Up on the tmpfs-backed store, its heartbeat mtime advancing once per
+second, supervisors at 2 and 3 ticks per ten seconds in the boot's
+first minutes against the 2 and 1 settled above.
+
 Checks on the committed trees: WorkerPeerHandshakeTest,
 WorkerSupervisorRunnerTest and LeaseAuthorityTest together OK, 71 tests,
 288 assertions; the Transcode Worker unit directory OK, 46 tests, 220
@@ -1825,7 +1852,12 @@ on the changed paths. The CI image built from `060c9d665`
 NativeExecutionDaemonTest OK, 27 tests, 698 assertions — the
 select-blocked daemon's full submit, signal, timeout, overflow and
 fencing lifecycle — and MessengerAdmissionLifecycleTest OK, 5 tests,
-180 assertions. Not verified: the full `make ci` pipeline.
+180 assertions. The containment amendments' own checks:
+DockerWorkerContainmentTest OK, 90 tests, 201 assertions on the trees
+of `8649eb938` and `f669012f8`, PHPStan clean on the changed paths,
+and the daemon's serialized options for the failed boot's live volume
+compare admitted under the canonical form. Not verified: the full
+`make ci` pipeline.
 
 ## Security layer latency, measured 2026-12-03
 
