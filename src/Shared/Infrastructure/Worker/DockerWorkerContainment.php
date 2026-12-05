@@ -15,8 +15,14 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final readonly class DockerWorkerContainment
 {
     private const string INSPECT_FORMAT = <<<'FORMAT'
-{"id":{{json .Id}},"namespace":{{json (index .Config.Labels "app.baander.worker.namespace")}},"bootId":{{json (index .Config.Labels "app.baander.worker.boot-id")}},"role":{{json (index .Config.Labels "app.baander.worker.role")}},"privileged":{{json .HostConfig.Privileged}},"pidMode":{{json .HostConfig.PidMode}},"cgroupnsMode":{{json .HostConfig.CgroupnsMode}},"mounts":{{json .Mounts}},"binds":{{json (index .HostConfig "Binds")}},"tmpfs":{{json (index .HostConfig "Tmpfs")}},"devices":{{json (index .HostConfig "Devices")}},"deviceRequests":{{json (index .HostConfig "DeviceRequests")}},"groupAdd":{{json (index .HostConfig "GroupAdd")}},"capAdd":{{json (index .HostConfig "CapAdd")}},"capDrop":{{json .HostConfig.CapDrop}},"securityOpt":{{json .HostConfig.SecurityOpt}},"memory":{{json .HostConfig.Memory}},"memorySwap":{{json .HostConfig.MemorySwap}},"nanoCpus":{{json .HostConfig.NanoCpus}},"cpuQuota":{{json .HostConfig.CpuQuota}},"cpuShares":{{json .HostConfig.CpuShares}},"pidsLimit":{{json .HostConfig.PidsLimit}},"cpuSet":{{json .HostConfig.CpusetCpus}},"oomScoreAdj":{{json .HostConfig.OomScoreAdj}},"restart":{{json .HostConfig.RestartPolicy.Name}},"retryCount":{{json .HostConfig.RestartPolicy.MaximumRetryCount}}}
-FORMAT;
+    {"id":{{json .Id}},"namespace":{{json (index .Config.Labels "app.baander.worker.namespace")}},"bootId":{{json (index .Config.Labels "app.baander.worker.boot-id")}},"role":{{json (index .Config.Labels "app.baander.worker.role")}},"privileged":{{json .HostConfig.Privileged}},"pidMode":{{json .HostConfig.PidMode}},"cgroupnsMode":{{json .HostConfig.CgroupnsMode}},"mounts":{{json .Mounts}},"binds":{{json (index .HostConfig "Binds")}},"tmpfs":{{json (index .HostConfig "Tmpfs")}},"devices":{{json (index .HostConfig "Devices")}},"deviceRequests":{{json (index .HostConfig "DeviceRequests")}},"groupAdd":{{json (index .HostConfig "GroupAdd")}},"capAdd":{{json (index .HostConfig "CapAdd")}},"capDrop":{{json .HostConfig.CapDrop}},"securityOpt":{{json .HostConfig.SecurityOpt}},"memory":{{json .HostConfig.Memory}},"memorySwap":{{json .HostConfig.MemorySwap}},"nanoCpus":{{json .HostConfig.NanoCpus}},"cpuQuota":{{json .HostConfig.CpuQuota}},"cpuShares":{{json .HostConfig.CpuShares}},"pidsLimit":{{json .HostConfig.PidsLimit}},"cpuSet":{{json .HostConfig.CpusetCpus}},"oomScoreAdj":{{json .HostConfig.OomScoreAdj}},"restart":{{json .HostConfig.RestartPolicy.Name}},"retryCount":{{json .HostConfig.RestartPolicy.MaximumRetryCount}}}
+    FORMAT;
+
+    /**
+     * The per-boot IPC store admission: the deployment lifecycle creates the volume with exactly
+     * these local-driver options, a shared tmpfs capped at 16 MB, so the store never reaches the disk.
+     */
+    private const array IPC_VOLUME_OPTIONS = ['type' => 'tmpfs', 'device' => 'tmpfs', 'o' => 'size=16m'];
 
     /** @param Closure(list<string>): string $execute Successful commands return stdout; every command failure throws. */
     public function __construct(private Closure $execute, private ?DeploymentContainerRecipe $recipe = null)
@@ -201,9 +207,19 @@ FORMAT;
             }
             if (!is_array($volume) || ($volume['name'] ?? null) !== $declaration['volume']
                 || ($volume['driver'] ?? null) !== 'local' || ($volume['scope'] ?? null) !== 'local'
-                || !array_key_exists('options', $volume) || !in_array($volume['options'], [null, []], true)
-                || !is_string($volume['mountpoint'] ?? null) || !str_starts_with($volume['mountpoint'], '/')
+                || !array_key_exists('options', $volume) || !is_string($volume['mountpoint'] ?? null) || !str_starts_with($volume['mountpoint'], '/')
                 || ($actual['Source'] ?? null) !== $volume['mountpoint']) {
+                throw new RuntimeException('Media storage requires the admitted local volume without driver options.');
+            }
+            if ($declaration['role'] === 'ipc') {
+                // The deployment lifecycle creates the per-boot IPC store as exactly this shared tmpfs-backed
+                // volume (16 MB cap); a plain disk-backed one is not the admitted store.
+                if ($volume['options'] !== self::IPC_VOLUME_OPTIONS) {
+                    throw new RuntimeException('The worker IPC store requires its admitted tmpfs-backed local volume.');
+                }
+                continue;
+            }
+            if (!in_array($volume['options'], [null, []], true)) {
                 throw new RuntimeException('Media storage requires the admitted local volume without driver options.');
             }
         }

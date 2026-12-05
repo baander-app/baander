@@ -36,7 +36,9 @@ final class DockerWorkerContainmentTest extends TestCase
             $calls[] = $arguments;
             if ($arguments[0] === 'volume') {
                 $name = $arguments[4];
-                return json_encode(['name' => $name, 'driver' => 'local', 'options' => null, 'scope' => 'local', 'mountpoint' => '/volumes/' . $name], JSON_THROW_ON_ERROR);
+                // The lifecycle creates the IPC store tmpfs-backed; the retained log volume stays plain.
+                $options = $name === 'private-ipc' ? ['type' => 'tmpfs', 'device' => 'tmpfs', 'o' => 'size=16m'] : null;
+                return json_encode(['name' => $name, 'driver' => 'local', 'options' => $options, 'scope' => 'local', 'mountpoint' => '/volumes/' . $name], JSON_THROW_ON_ERROR);
             }
             return match ($arguments[1]) {
                 'inspect' => json_encode($inspection, JSON_THROW_ON_ERROR),
@@ -390,6 +392,47 @@ final class DockerWorkerContainmentTest extends TestCase
         });
         $containment->retire(self::ID, $this->lease(), DeploymentUnit::Control);
         self::assertSame(2, $calls);
+    }
+
+    public function testTheIpcStoreMustBeTheAdmittedTmpfsVolumeWhileMediaVolumesStayPlain(): void
+    {
+        $recipe = new DeploymentContainerRecipe(
+            namespace: 'worker.baander.app', bootId: self::BOOT, daemonId: 'daemon', imageId: 'sha256:' . str_repeat('a', 64),
+            command: ['/usr/local/bin/php', '/app/bin/console', 'app:worker'], network: 'private', unit: DeploymentUnit::Control,
+            ipcVolume: 'private-ipc', appHome: '/app', deploymentProfile: new DeploymentProfile(), logVolume: 'retained-logs',
+        );
+        $inspection = self::inspection();
+        $inspection['mounts'] = array_map(static fn(array $item): array => [
+            'Type' => 'volume', 'Name' => $item[0], 'Driver' => 'local', 'Source' => '/volumes/' . $item[0], 'Destination' => $item[1], 'RW' => true,
+        ], [['private-ipc', '/run/baander-worker'], ['retained-logs', '/var/log/baander']]);
+
+        $isolate = static function (?array $ipcOptions, ?array $logOptions) use ($inspection, $recipe): DockerWorkerContainment {
+            return new DockerWorkerContainment(static function (array $arguments) use ($inspection, $ipcOptions, $logOptions): string {
+                if ($arguments[0] === 'volume') {
+                    $name = $arguments[4];
+                    $options = $name === 'private-ipc' ? $ipcOptions : $logOptions;
+                    return json_encode(['name' => $name, 'driver' => 'local', 'options' => $options, 'scope' => 'local', 'mountpoint' => '/volumes/' . $name], JSON_THROW_ON_ERROR);
+                }
+                return json_encode($inspection, JSON_THROW_ON_ERROR);
+            }, $recipe);
+        };
+
+        $tmpfs = ['type' => 'tmpfs', 'device' => 'tmpfs', 'o' => 'size=16m'];
+        $isolate($tmpfs, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
+
+        try {
+            $isolate(null, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
+            self::fail('A disk-backed IPC store is not the admitted store.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('The worker IPC store requires its admitted tmpfs-backed local volume.', $error->getMessage());
+        }
+
+        try {
+            $isolate($tmpfs, ['type' => 'tmpfs'])->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
+            self::fail('A media or log volume with driver options is not admitted.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Media storage requires the admitted local volume without driver options.', $error->getMessage());
+        }
     }
 
     /** @return array<string,mixed> */
