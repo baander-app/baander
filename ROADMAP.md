@@ -1751,6 +1751,82 @@ assertions, including the nginx-binary proxy test. Not verified: the
 full `make ci` pipeline, and no real dockerd has been driven by the
 streamed collector beyond the persistent instance's own daemon.
 
+### Worker idle cost checkpoint (2026-12-05, night)
+
+The owner reported `app:worker` taking a few percent of CPU and I/O now
+and then, guessed the scheduler, and asked to offload it from the disk
+and trim its cycles. The measured idle profile, on the live persistent
+pair and the preview instance's seven-hour pair: each supervisor burned
+about 2.6 percent of a core waking every 10 ms, rewriting the peer
+heartbeat file on every tick into a disk-backed Docker volume — about
+20 KB/s of sustained SSD writes, 1.7 GB per day per pair; the native
+execution manager spun at one kilohertz for 1.2 percent; the media
+worker asked PostgreSQL about eighty times per second (the preview
+project's pooler idled at 6.14 percent CPU, its postgres at 2.24). The
+scheduler child, the owner's first guess, measured 0.2 percent with
+read-only claims at idle and stays. The
+[plan](docs/plans/2026-12-05-2100-fix-worker-idle-cost-plan.md) carried
+five units; all five are landed on master and pushed to both remotes.
+
+- **U0, `12a4eaa4d` — heartbeat change-or-cadence.** The heartbeat
+  writes when epoch, readiness or draining changes, or on a one-second
+  cadence — one sixth of the six-second staleness bound, so a peer-loss
+  verdict still needs a supervisor stall beyond five seconds. The
+  observer-stall probe test moved its cadence write past the interval,
+  and a new test pins the gate both ways.
+- **U1, `d201917ef` — native daemon blocks at idle.** The select wait
+  covers the listen socket, peer reads and peer writes, bounded by the
+  nearest peer deadline; the millisecond cadence remains only while
+  commands run, whose output streaming is the product path.
+- **U2, `bcbc2265b` — media worker asks on cadence.** The three pending
+  queries share a 250 ms gate that a freed slot resets to immediate
+  (child exit or menu park, observed as a drop in live slot occupancy);
+  the authority check runs at one second. The serial-generations test
+  caught the first any-free-slot flip design at 40 of 65 launches before
+  the occupancy drop fixed it.
+- **U3, `6c95a35f7` — supervisor tick at 50 ms.** The peer-read cache
+  the plan first carried was cancelled: it would have swallowed the
+  byte-level race the observer-stall probe pins, and after U0 the read
+  is four page-cache syscalls per tick. The plan records the
+  cancellation and the tick trim carries the unit.
+- **U4, `060c9d665` — the IPC store on tmpfs, the owner's decision.**
+  The deployment lifecycle creates the shared per-boot volume with the
+  local driver's tmpfs options (16 MB cap); the volume keeps its name,
+  sharing and ledger cleanup, and the `ipc-initialize` container still
+  sets owner and mode. Media and log volumes stay disk-backed. The
+  daemon accepts the options (proven by a manual create), and the
+  instance's deployment orchestrator — a long-running host process —
+  creates the next boot's volume on them when it reloads this code; the
+  boots after this checkpoint's landing still ran its earlier load, so
+  the tmpfs-backed volume is verified by suites and daemon, not yet by
+  a live boot.
+
+Live on the fully updated pair, measured per ten seconds of `/proc`
+tick deltas: the supervisors at 2 and 1 ticks where the old code burned
+28 and 25 (0.02 percent each), the native daemon at 1 tick where it
+burned 12, the media worker at 2 ticks where it burned 7 — the 250 ms
+cadence it was designed for — and the heartbeat file's mtime advancing
+once per second instead of every ten milliseconds. The pair's
+steady-state block writes measured over a settled minute: about 0.17
+KB/s on the execution unit and zero on the control unit, where the old
+code ground at about 20 KB/s; the pair's first minutes still write
+megabytes of Symfony kernel cache warmup, which belongs to boot, not
+idle. The preview instance's worker pair was stopped at the owner's
+request during the work and returns on this code when its worktree
+updates.
+
+Checks on the committed trees: WorkerPeerHandshakeTest,
+WorkerSupervisorRunnerTest and LeaseAuthorityTest together OK, 71 tests,
+288 assertions; the Transcode Worker unit directory OK, 46 tests, 220
+assertions; the whole baander-deployment package suite OK, 174 tests,
+1365 assertions; the tooling fixer and both PHPStan configurations clean
+on the changed paths. The CI image built from `060c9d665`
+(`baander-ci:worker-idle`) ran the two suites the host CLI cannot:
+NativeExecutionDaemonTest OK, 27 tests, 698 assertions — the
+select-blocked daemon's full submit, signal, timeout, overflow and
+fencing lifecycle — and MessengerAdmissionLifecycleTest OK, 5 tests,
+180 assertions. Not verified: the full `make ci` pipeline.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security
