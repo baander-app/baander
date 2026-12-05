@@ -28,8 +28,8 @@ final class Collector
     /** Daemon identity re-verified on this cadence; a failed check is never cached. */
     private float $daemonVerificationTtl = 60.0;
     private ?float $daemonVerifiedAt = null;
-    /** Sources are rewritten only when their payload changes; timestamps refresh on this cadence. */
-    private float $sourceTimestampTtl = 30.0;
+    /** Sources are rewritten when their payload changes; the heartbeat row alone refreshes its timestamps on this cadence. */
+    private float $sourceTimestampTtl;
     /** @var array<string,float> */
     private array $sourceWrites = [];
     private ?string $finalService = null;
@@ -42,12 +42,15 @@ final class Collector
     private bool $final = false;
     private float $finalDeadline = 0;
     private bool $fileFailure = false;
+    /** The time-based retention sweep needs no per-cycle cadence; the byte budget check below stays per cycle. */
+    private float $retentionSweepAt = 0.0;
     /** @var array<string,bool> */
     private array $connectedSources = [];
 
-    public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null)
+    public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0)
     {
         $this->archiveHasher = $archiveHasher ?? static fn (string $path): string => hash_file('sha256', $path);
+        $this->sourceTimestampTtl = max(0.0, $heartbeatSeconds);
         $this->docker = $config->get('dockerSocket') ? new DockerClient($config->get('dockerSocket')) : null;
         $this->eventsSince = time() - 60;
         foreach ($index->sourceItems() as $source) {
@@ -75,8 +78,11 @@ final class Collector
             }
             $this->files($root);
         }
-        $this->index->prune(gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400));
-        $this->index->pruneToSize($this->config->get('maxStorageBytes', 1073741824));
+        if (microtime(true) >= $this->retentionSweepAt) {
+            $this->retentionSweepAt = microtime(true) + 60;
+            $this->index->prune(gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400));
+        }
+        $this->index->pruneToSize($this->index->maxStorageBytes());
         if ($this->final && $this->fileFailure) {
             throw new \RuntimeException('Final file collection incomplete.');
         }
@@ -193,15 +199,10 @@ final class Collector
         if (!in_array($root, array_column($this->config->get('fileRoots', []), 'path'), true) || !str_starts_with($path, rtrim($root, '/').'/') || realpath($root) !== $root || realpath($path) !== $path || is_link($path) || !is_file($path)) {
             return false;
         }
-        $stream = @fopen($path, 'rb');
-        if (false === $stream) {
-            return false;
-        }
-        try {
-            return false !== fread($stream, 1);
-        } finally {
-            fclose($stream);
-        }
+        // A fresh access() check, not a cached one, stands in for opening the file every cycle.
+        clearstatcache(true, $path);
+
+        return is_readable($path);
     }
 
     private function containers(?string $finalContainer): void
@@ -295,9 +296,9 @@ final class Collector
                     }
                 }
             }
-            $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'status' => 'ready', 'eventCursor' => $this->eventsSince]);
+            $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'status' => 'ready', 'eventCursor' => $this->eventsSince], heartbeat: true);
         } catch (\Throwable $error) {
-            $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'available' => false, 'status' => 'gap', 'issues' => [$error->getMessage()]]);
+            $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'available' => false, 'status' => 'gap', 'issues' => [$error->getMessage()]], heartbeat: true);
             foreach ($this->sourceStates as $known) {
                 if (($known['kind'] ?? '') === 'container') {
                     $known['available'] = false;
@@ -595,7 +596,7 @@ final class Collector
     }
 
     /** @param array<string, mixed> $fields */
-    private function source(string $identity, array $fields, bool $preserveGap = true): void
+    private function source(string $identity, array $fields, bool $preserveGap = true, bool $heartbeat = false): void
     {
         $id = LogIndex::sourceId($identity);
         $successful = in_array($fields['status'] ?? 'following', ['following', 'archived', 'ready'], true);
@@ -609,8 +610,8 @@ final class Collector
             $source['lastCollectedAt'] = gmdate('c');
         }
         // The sole writer holds this state in memory; a cycle rewrites a row only when something
-        // other than the liveness timestamps or the advancing event cursor moved, so a steady
-        // index does no row churn.
+        // other than the liveness timestamps or the advancing event cursor moved. The heartbeat
+        // row alone refreshes its timestamps on the TTL cadence, proving a quiet collector alive.
         $changed = false;
         foreach ($source as $key => $value) {
             if (!in_array($key, ['lastAttemptAt', 'lastCollectedAt', 'eventCursor'], true) && (!array_key_exists($key, $previous) || $previous[$key] !== $value)) {
@@ -619,7 +620,7 @@ final class Collector
             }
         }
         $written = $this->sourceWrites[$id] ?? 0.0;
-        if ($changed || 0.0 === $written || microtime(true) - $written >= $this->sourceTimestampTtl) {
+        if ($changed || 0.0 === $written || ($heartbeat && microtime(true) - $written >= $this->sourceTimestampTtl)) {
             $this->index->upsertSource($source);
             $this->sourceWrites[$id] = microtime(true);
         }

@@ -400,6 +400,69 @@ final class LogAgentTest extends TestCase
         }
     }
 
+    public function testTheHeartbeatRowAloneRefreshesItsTimestamps(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $pid = pcntl_fork();
+        if (0 === $pid) {
+            while ($connection = @stream_socket_accept($listener, 10)) {
+                $request = fgets($connection);
+                while (false !== ($header = fgets($connection)) && "\r\n" !== $header) {
+                }
+                $path = (string) parse_url(explode(' ', $request)[1] ?? '', PHP_URL_PATH);
+                $body = match ($path) {
+                    '/v1.45/info' => json_encode(['ID' => 'expected-daemon']),
+                    '/v1.45/containers/json' => '[]',
+                    '/v1.45/events' => '',
+                    default => '{}',
+                };
+                fwrite($connection, "HTTP/1.0 200 OK\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body);
+                fclose($connection);
+            }
+            exit(0);
+        }
+        fclose($listener);
+        try {
+            file_put_contents($this->directory.'/logs/app.log', '['.gmdate('c')."] app.INFO: record\n");
+            $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview']]]]));
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($config, $index, heartbeatSeconds: 0.3);
+            $collector->tick();
+            $collector->tick();
+            $observer = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
+            $read = static function (string $id) use ($observer): ?string {
+                $statement = $observer->prepare('SELECT payload FROM sources WHERE id=:id');
+                $statement->bindValue(':id', $id, SQLITE3_TEXT);
+                $payload = $statement->execute()->fetchArray(SQLITE3_ASSOC)['payload'] ?? null;
+
+                return is_string($payload) ? (json_decode($payload, true)['lastAttemptAt'] ?? null) : null;
+            };
+            $daemonRow = LogIndex::sourceId('local:docker');
+            $fileRow = LogIndex::sourceId('local:file:'.$this->directory.'/logs/app.log');
+            $daemonBefore = $read($daemonRow);
+            $fileBefore = $read($fileRow);
+            self::assertNotNull($daemonBefore);
+            // lastAttemptAt has second granularity, so the heartbeat is observed by waiting for
+            // the row's string to move, not by sleeping a fixed span.
+            $deadline = microtime(true) + 5;
+            $advanced = false;
+            while (!$advanced && microtime(true) < $deadline) {
+                usleep(100000);
+                $collector->tick();
+                $advanced = $read($daemonRow) !== $daemonBefore;
+            }
+            self::assertTrue($advanced, 'The heartbeat row must refresh its attempt timestamp on the cadence.');
+            self::assertSame($fileBefore, $read($fileRow), 'An unchanged source row must not be rewritten to refresh timestamps.');
+            $observer->close();
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
     public function testRetirementFailureFileMakesCoverageIncomplete(): void
     {
         file_put_contents($this->directory.'/logs/collection-gaps.jsonl', json_encode(['timestamp' => gmdate('c'), 'level' => 'warning', 'message' => 'Final collection failed', 'coverage' => 'gap'])."\n");

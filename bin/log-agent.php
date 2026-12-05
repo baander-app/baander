@@ -69,8 +69,8 @@ try {
             }
             // One collection cycle per second matches the per-session collection budget; a pending
             // retirement checkpoint interrupts the idle wait so its deadline is not spent sleeping.
-            for ($waited = 0; $waited < 1000000 && !$exchange->pending(); $waited += 100000) {
-                usleep(100000);
+            for ($waited = 0; $waited < 1000000 && !$exchange->pending(); $waited += 250000) {
+                usleep(250000);
             }
         }
     }, false, 0, false);

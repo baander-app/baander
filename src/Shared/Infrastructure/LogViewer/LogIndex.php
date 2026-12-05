@@ -302,6 +302,12 @@ final class LogIndex
         return $bytes;
     }
 
+    /** The byte budget this index enforces on its own storage, whatever a caller passes to pruneToSize. */
+    public function maxStorageBytes(): int
+    {
+        return $this->maxStorageBytes;
+    }
+
     /** Reclaims storage in bounded transactions; blocked reclamation stops ingestion explicitly. */
     public function pruneToSize(int $bytes): int
     {
