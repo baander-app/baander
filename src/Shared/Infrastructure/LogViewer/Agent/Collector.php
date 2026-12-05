@@ -609,10 +609,11 @@ final class Collector
             $source['lastCollectedAt'] = gmdate('c');
         }
         // The sole writer holds this state in memory; a cycle rewrites a row only when something
-        // other than the liveness timestamps moved, so a steady index does no row churn.
+        // other than the liveness timestamps or the advancing event cursor moved, so a steady
+        // index does no row churn.
         $changed = false;
         foreach ($source as $key => $value) {
-            if (!in_array($key, ['lastAttemptAt', 'lastCollectedAt'], true) && (!array_key_exists($key, $previous) || $previous[$key] !== $value)) {
+            if (!in_array($key, ['lastAttemptAt', 'lastCollectedAt', 'eventCursor'], true) && (!array_key_exists($key, $previous) || $previous[$key] !== $value)) {
                 $changed = true;
                 break;
             }

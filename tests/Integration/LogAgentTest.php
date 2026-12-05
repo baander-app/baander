@@ -371,9 +371,6 @@ final class LogAgentTest extends TestCase
             $collector = new Collector($config, $index);
             $collector->tick();
             $collector->tick();
-            // Stay inside one second so the daemon event cursor cannot be the write that is asserted away.
-            usleep(((int) ((1.0 - fmod(microtime(true), 1.0)) * 1000000)) + 5000);
-            $collector->tick();
             file_put_contents($requestsFile, '');
             $observer = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
             $version = $observer->querySingle('PRAGMA data_version');
