@@ -152,7 +152,7 @@ immediate. The remembered set of directory mtimes is the gate; a changed tree
 rebuilds the inventory. A missing root follows the existing missing-root path
 on the next cycle.
 
-### U4 — Streamed Docker collection
+### U4 — Streamed Docker collection (resequenced behind U5)
 
 - Each admitted container holds one `/logs?follow=1&since=<cursor>` stream
   across cycles. A cycle drains what arrived within a short read window and
@@ -173,6 +173,47 @@ on the next cycle.
   completeness, generation change on start events) are re-proven against
   streams, not just bounded windows.
 
+### U5 — RAM-first retention with spill (the owner's SSD direction, 2026-12-05)
+
+The owner set the policy: be much friendlier to SSDs, which wear on
+writes; deployments with 8 GB or more reserve 500 MB of in-memory logging,
+smaller ones turn it off. Two facts make the tier safe. The agent sees the
+host's real memory (`/proc/meminfo` is not namespaced; this host reports
+65.7 GB inside the container). And the index is a derived cache, not the
+source of truth: dockerd's logging preset keeps 250 MB per container
+(`local`, 50 MB x 5), boot-dir files are durable, and a restart already
+re-collects from persisted cursors with uncertain/gap marking — so RAM
+loss on restart costs the same honesty the collector writes today.
+
+The owner chose the spill-only durability model (2026-12-05):
+
+- Records append into a hot in-memory index — rows, payloads and the
+  trigram full-text index in RAM, the class's existing `:memory:` mode —
+  and the SSD sees nothing for a record while it fits the tier.
+- When the hot tier approaches its budget, the retention sweep moves the
+  oldest hot records to the disk index in one bounded transaction and
+  flushes the hot checkpoints in the same pass; a restart re-reads up to
+  one sweep's worth of logs from the sources, well inside dockerd's
+  rotation window.
+- Source rows stay on disk, written as today: material changes, the
+  heartbeat row, event-sourced cursors. The hot tier mirrors them for the
+  per-record checkpoint updates, which stay in RAM until the spill.
+- Queries merge hot and cold the way the federated viewer merges nodes:
+  each tier pages with its own cursor position, merged by timestamp and
+  record id, with both positions carried in the cursor.
+- Sizing: `memoryRetentionBytes` in the agent configuration, absent
+  meaning the rule itself — host memory of 8 GB or more reserves 500 MB,
+  less than that leaves the feature off; an explicit value pins it.
+- The disk budget (`maxStorageBytes`) keeps governing the cold tier, so
+  U0's bounded compaction is the spill's landing zone.
+
+Acceptance for U5: the idle harness on a capped shape with the tier on
+shows record writes to the SSD at ~zero while the retained volume fits
+the tier, the spill moving batches once per sweep when it does not; a
+restart re-ingests from the flushed cursors with the existing uncertain
+marking; `LogIndexTest` gains cases for the spill, the merged cursor and
+the auto rule; the full `LogAgentTest` suite still passes.
+
 ---
 
 ## Acceptance
@@ -182,7 +223,11 @@ on the next cycle.
   additionally pins that a quiet cycle issues no log-tail request and no event
   window request — the daemon request counter shows only the periodic list.
 - The idle harness, rerun after each unit on the live-mirrored shape, shows:
-  after U1 idle disk writes below 1 KB/s; after U3 the file-side cycle cost
-  halved; after U4 fewer than one Docker request per second at idle.
+  after U1 idle disk writes below 1 KB/s outside the sweep; after U3 the
+  enumeration cost is gone from the file-side cycle, which measured 8.9 ms
+  down to 7.6 ms at 102 files — the remainder is per-file tail reading, the
+  product's latency guarantee, and the plan's original projection of a
+  halving was wrong; after U4 fewer than one Docker request per second at
+  idle; after U5 record writes at ~zero while retention fits the tier.
 - The full `LogAgentTest` suite, in the CI image, passes after the last unit.
 - `ROADMAP.md` records each unit with its verification checkpoint.
