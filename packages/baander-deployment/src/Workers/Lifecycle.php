@@ -154,10 +154,13 @@ CODE;
         foreach ($sharedVolumes as $name) {
             $docker->run(['volume', 'create', ...$configuration->labelArguments(), $name]);
         }
+        // The IPC store is per-boot ephemeral by design - heartbeats, samples, one socket, a
+        // ledger - so it lives on a tmpfs-backed volume: shared by both units, bounded at 16 MB,
+        // and never written to the host disk. Media and log volumes above hold real data and stay.
         new ResourceLedger($directory . '/ipc-resources.json', $docker, $this->environment)->create(
             ResourceKind::Volume,
             $ipc,
-            $configuration->labelArguments(),
+            [...$configuration->labelArguments(), '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=16m'],
         );
         $measurement = $this->operatorMeasurement($record, 'ipc-initialize', $configuration->workerImage);
         $initializeIpc = <<<'CODE'
