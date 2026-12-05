@@ -197,6 +197,39 @@ final class LogIndexTest extends TestCase
         self::assertCount(4, $index->query(new LogQuery())['items']);
         self::assertCount(0, $index->query(new LogQuery(channels: ['missing']))['items']);
     }
+    public function testAFileOverBudgetFromFreedPagesCompactsWithoutDeletingRetainedRecords(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-vacuum-');
+        try {
+            $index = new LogIndex($path, maxStorageBytes: 1073741824);
+            $index->upsertSource(['id' => 'a', 'status' => 'healthy']);
+            foreach ([1, 2, 3] as $sequence) {
+                // The bulk lives in the payload column, outside the full-text index, so time
+                // retention frees pages that compaction alone can return.
+                $record = (new LogNormalizer())->normalize('old record '.$sequence, ['timestamp' => '2026-11-01T10:00:0'.$sequence.'Z']);
+                $record['extra'] = ['blob' => str_repeat('x', 40000)];
+                $index->append('a', 'boot', $sequence, $record);
+            }
+            // Time retention removes the old records; the file keeps their pages as free space.
+            $index->prune('2026-12-01T00:00:00Z');
+            $index->append('a', 'boot', 4, (new LogNormalizer())->normalize('retained record'));
+            $bulky = $index->storageBytes();
+            // A budget above the live bytes but below the file's high-water must be met by
+            // compaction alone, without discarding the retained record.
+            $budget = (int) ceil($bulky * 3 / 4);
+            $capped = new LogIndex($path, maxStorageBytes: $budget);
+            self::assertSame(0, $capped->pruneToSize($budget));
+            self::assertCount(1, $capped->query(new LogQuery())['items']);
+            self::assertLessThanOrEqual($budget, $capped->storageBytes());
+        } finally {
+            unset($index, $capped);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testUnderBudgetPruningLeavesActiveReaderAndRetainedRecordsUntouched(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-under-budget-');

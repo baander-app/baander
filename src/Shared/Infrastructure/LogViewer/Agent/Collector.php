@@ -81,6 +81,7 @@ final class Collector
         if (microtime(true) >= $this->retentionSweepAt) {
             $this->retentionSweepAt = microtime(true) + 60;
             $this->index->prune(gmdate('c', time() - $this->config->get('retentionDays', 7) * 86400));
+            $this->index->compact();
         }
         $this->index->pruneToSize($this->index->maxStorageBytes());
         if ($this->final && $this->fileFailure) {

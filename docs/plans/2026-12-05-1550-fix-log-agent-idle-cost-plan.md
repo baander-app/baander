@@ -84,6 +84,33 @@ mtimes), and turns the liveness rewrite into one heartbeat row.
 
 ## Units
 
+### U0 — The cap treadmill (landed first; the owner's live observation promoted it)
+
+`docker stats` on the two preview instances showed roughly 900 GB written
+each. Measurement on the live instance: its collector wrote 95 MB/s while
+ingesting 2 records per second, against a 1 GiB index pinned exactly at
+its byte cap with no free pages. The cause is in `pruneToSize`: whenever
+the budget is exceeded, every cycle ran four delete batches, each wrapped
+in a full-text merge, an incremental vacuum and two truncating WAL
+checkpoints — and threw a suspension that the loop swallowed, forever. A
+local harness reproduces it (300 MB index at a 256 MB cap, one line per
+second): tick median 297 ms, 25 % of a core, 59 MB/s written, 80 MB/s
+read, never converging.
+
+The fix: the budget is met by compaction first — freed pages return
+before any retained record is deleted, so a file over budget from its own
+backlog shrinks without discarding history; deletion then removes what
+the overshoot needs (bounded to 256 rows per pass), full-text compaction
+runs inside a pass only when the overshoot is a large share of the budget
+(else the sweep's `compact()` owns it — a merge on a live-size index
+costs more than a cycle of deleted records), and a blocked reader still
+suspends ingestion through the truncating checkpoint's failure. The
+retention sweep runs `compact()` once a minute: truncate, deep merge,
+deep vacuum. The harness after the fix converges to the cap in about
+twenty cycles and then writes 0.1 to 0.4 MB per cycle with 2 to 6 ms
+ticks; a new `LogIndexTest` case pins that a file over budget from freed
+pages compacts without deleting retained records.
+
 ### U1 — Heartbeat, not timestamp sweep
 
 `source()` today rewrites every source row every 30 s because

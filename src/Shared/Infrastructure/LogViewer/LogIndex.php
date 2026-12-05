@@ -308,7 +308,7 @@ final class LogIndex
         return $this->maxStorageBytes;
     }
 
-    /** Reclaims storage in bounded transactions; blocked reclamation stops ingestion explicitly. */
+    /** Reclaims storage in bounded passes; blocked reclamation stops ingestion explicitly. */
     public function pruneToSize(int $bytes): int
     {
         if ($bytes < 0) {
@@ -318,13 +318,22 @@ final class LogIndex
             return 0;
         }
         $deleted = 0;
+        // Freed pages return to the file's end before any retained record is deleted, so a file
+        // over budget from its own backlog shrinks without discarding history.
         if ($this->path !== ':memory:') {
-            $this->reclaimStorage();
+            $this->reclaimPages();
         }
-        for ($batch = 0; $this->storageBytes() > $bytes && $batch < 4; ++$batch) {
+        // Full-text compaction is immediate only when the overshoot is a large share of the
+        // budget; a loose budget defers it to the retention sweep's compact(), because a merge
+        // pass on a live-size index costs more than a cycle's worth of deleted records.
+        $urgent = ($this->storageBytes() - $bytes) * 16 >= $bytes;
+        while ($this->storageBytes() > $bytes && $deleted < 256) {
+            // One pass removes what the overshoot needs, not a fixed panic batch.
+            $limit = min(256 - $deleted, max(1, (int) ceil(($this->storageBytes() - $bytes) / 4096)));
+            $count = 0;
             $this->db->exec('BEGIN IMMEDIATE');
             try {
-                $this->db->exec('DELETE FROM logs WHERE seq IN (SELECT seq FROM logs ORDER BY timestamp,seq LIMIT 64)');
+                $this->db->exec('DELETE FROM logs WHERE seq IN (SELECT seq FROM logs ORDER BY timestamp,seq LIMIT '.$limit.')');
                 $count = $this->db->changes();
                 if ($count > 0) {
                     $this->recordRetentionBoundary((new \DateTimeImmutable())->format(DATE_ATOM));
@@ -336,7 +345,9 @@ final class LogIndex
             }
             $deleted += $count;
             if ($this->path !== ':memory:') {
-                $this->reclaimStorage(true);
+                // Full-text pages return only through a merge, and the truncated WAL keeps its
+                // high-water from holding the byte budget hostage.
+                $this->reclaimPages($urgent ? 64 : 0);
             }
             if ($count === 0) {
                 break;
@@ -346,22 +357,35 @@ final class LogIndex
             $this->retentionRetryAfter = hrtime(true) + 1000000000;
             throw new LogStorageLimitException('Log storage limit reached; ingestion is suspended until index storage can be reclaimed.');
         }
+
         return $deleted;
     }
 
-    private function reclaimStorage(bool $merge = false): void
+    /** One retention sweep's deep reclamation: truncate the WAL, merge the full-text index, return freed pages. */
+    public function compact(): void
+    {
+        if ($this->path === ':memory:') {
+            return;
+        }
+        $this->reclaimPages(512, 1024);
+    }
+
+    /** A checkpoint, optional merge and vacuum that fail fast rather than wait behind a reader. */
+    private function reclaimPages(int $mergePages = 0, int $vacuumPages = 256): void
     {
         // An active reader must pause collection rather than hold every source behind a busy wait.
         $this->db->busyTimeout(0);
         try {
             $this->checkpointStorage();
-            if ($merge) {
+            if ($mergePages > 0) {
+                // Tombstones land in the small newest segments, so merging starts there and only
+                // turns to the large segments once a pass made progress.
+                $pages = $this->mergeInProgress ? $mergePages : -$mergePages;
                 $before = (int) $this->db->querySingle('SELECT total_changes()');
-                $pages = $this->mergeInProgress ? 64 : -64;
                 $this->execute("INSERT INTO logs_fts(logs_fts,rank) VALUES('merge',:pages)", ['pages' => $pages]);
                 $this->mergeInProgress = (int) $this->db->querySingle('SELECT total_changes()') - $before >= 2;
             }
-            $this->db->exec('PRAGMA incremental_vacuum(128)');
+            $this->db->exec('PRAGMA incremental_vacuum('.$vacuumPages.')');
             $this->checkpointStorage();
         } catch (\Throwable $exception) {
             $this->retentionRetryAfter = hrtime(true) + 1000000000;
@@ -384,10 +408,15 @@ final class LogIndex
     private function recordRetentionBoundary(string $fallback): void
     {
         $this->db->exec("UPDATE metadata SET value=value+1 WHERE name='retention_generation'");
-        foreach ($this->sources()['items'] as $source) {
+        foreach ($this->sourceItems() as $source) {
             $row = $this->execute('SELECT MIN(timestamp) AS oldest FROM logs WHERE source_id=:source', ['source' => $source['id']])->fetchArray(SQLITE3_ASSOC);
-            $source['retainedFrom'] = $row['oldest'] ?? $fallback;
-            $this->upsertSource($source);
+            // A source whose records are all gone keeps its last recorded boundary; only a real
+            // move rewrites the row, so a capped index does not churn every source each pass.
+            $retainedFrom = $row['oldest'] ?? ($source['retainedFrom'] ?? $fallback);
+            if (($source['retainedFrom'] ?? null) !== $retainedFrom) {
+                $source['retainedFrom'] = $retainedFrom;
+                $this->upsertSource($source);
+            }
         }
     }
 
