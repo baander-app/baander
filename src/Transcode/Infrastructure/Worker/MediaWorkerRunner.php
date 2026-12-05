@@ -55,6 +55,8 @@ final class MediaWorkerRunner
         private readonly string $jobScript = __DIR__ . '/../../../../bin/worker-media-job.php',
         private readonly string $phpBinary = PHP_BINARY,
         private readonly mixed $childOutput = null,
+        private readonly float $pendingCadenceSeconds = 0.25,
+        private readonly float $authorityCadenceSeconds = 1.0,
     ) {}
 
     /** @param Closure():void|null $ready */
@@ -89,15 +91,33 @@ final class MediaWorkerRunner
                 return;
             }
             $ready?->__invoke();
+            // The asks run on cadences; every event that frees a slot resets the pending gate.
+            $nextPendingQuery = 0.0;
+            $nextAuthorityCheck = 0.0;
             while (!$this->shouldStop($stopRequested)) {
+                $now = hrtime(true) / 1e9;
+                $busySlots = $this->busySlots();
                 $this->reap(true);
-                $this->authority->assertActive();
+                if ($now >= $nextAuthorityCheck) {
+                    $this->authority->assertActive();
+                    $nextAuthorityCheck = $now + $this->authorityCadenceSeconds;
+                }
                 $this->readSlotChannels();
                 $this->grantWaitingSlots();
                 $videoSlotFree = $this->freeSlot('video') !== null;
-                $videos = $videoSlotFree ? $this->video->pending(100) : [];
-                $menus = $videoSlotFree && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
-                $audios = $this->freeSlot('audio') !== null ? $this->audio->pending(100) : [];
+                $audioSlotFree = $this->freeSlot('audio') !== null;
+                // A slot freeing - a child exiting or a parked menu giving its slot back - is the
+                // event that admits work; the next query is immediate, not on the cadence.
+                if ($this->busySlots() < $busySlots) {
+                    $nextPendingQuery = 0.0;
+                }
+                $pendingDue = ($videoSlotFree || $audioSlotFree) && $now >= $nextPendingQuery;
+                if ($pendingDue) {
+                    $nextPendingQuery = $now + $this->pendingCadenceSeconds;
+                }
+                $videos = $pendingDue && $videoSlotFree ? $this->video->pending(100) : [];
+                $menus = $pendingDue && $videoSlotFree && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
+                $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
                 // Interleave the queues so shared slots admit every kind under backlog.
                 for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
                     if ($this->shouldStop($stopRequested)) {
@@ -271,6 +291,14 @@ final class MediaWorkerRunner
         $free = array_diff($this->deploymentProfile->mediaClientIds(self::slotKind($kind)), $held);
 
         return $free === [] ? null : reset($free);
+    }
+
+    /** Slots held by live children; a drop means a child exited or a menu parked its slot away. */
+    private function busySlots(): int
+    {
+        $held = array_filter(array_column($this->children, 'slot'), is_string(...));
+
+        return count($held);
     }
 
     /** The slot kind a job kind runs on: a disc menu session encodes video. */
