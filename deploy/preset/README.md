@@ -42,10 +42,15 @@ production application layer. These builds do not compile the frontend. Keep the
 checkout and compiled assets unchanged between them so all three contain the same
 application code.
 
-Copy the example for the nearest starting point and capability, such as
-`example-1gb-remux.json` or `example-64gb-transcode.json`, to a private file, adjust
-its `size` if needed and set the origin and
-listening address for your installation. The examples set no secret;
+Generate a private preset for the host's memory with
+`php scripts/deploy-preset.php generate --size 12 --capability transcode --output /srv/baander/preset.json`,
+which interpolates every setting between the bracketing steps, or copy the example for
+the nearest starting point and capability, such as `example-1gb-remux.json` or
+`example-64gb-transcode.json`, and adjust its `size` within the bounds. The fourteen
+shipped examples are the generate command's own output at their sizes, so a generated
+step preset and its example are the same file; `--name`, `--origin`, `--address` and
+`--port` set the identity and listener directly. Set the origin and listening address
+for your installation. The examples set no secret;
 [Secrets](#secrets) describes the ones the preset generates. The default listener is
 reachable only from the local host; [Gateway and client addresses](#gateway-and-client-addresses)
 covers HTTPS and reverse proxies. Keep the configuration file and state directory

@@ -69,9 +69,11 @@ within one backend's work memory, and sets `timezone = 'UTC'`.
 
 Bånder ships one example preset configuration per starting point and capability
 in [`deploy/preset/`](../../../deploy/preset/README.md). Start from the point nearest
-the host's memory and adjust within the bounds. The process and PostgreSQL values
-of a starting point are the same for both capabilities; only the media slots
-differ.
+the host's memory and adjust within the bounds, or generate a private preset for any
+whole-gigabyte size with the preset generator, which interpolates every setting
+between the bracketing steps and refuses values outside the bounds. The process and
+PostgreSQL values of a starting point are the same for both capabilities; only the
+media slots differ.
 
 | Starting point | Web workers / database slots / consumers | Shared buffers / work memory | `transcode` media | `remux` media | Example files |
 |----------------|------------------------------------------|------------------------------|-------------------|---------------|---------------|

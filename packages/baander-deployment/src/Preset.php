@@ -22,6 +22,7 @@ use Baander\Deployment\Presets\Configuration as PresetConfiguration;
 use Baander\Deployment\Presets\EdgeNetwork;
 use Baander\Deployment\Presets\EdgeSubnet;
 use Baander\Deployment\Presets\GeneratedSecrets;
+use Baander\Deployment\Presets\Generator;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Deployment\Workers\KillOrder;
 use Baander\Deployment\Profiles\ImageProfile;
@@ -55,18 +56,21 @@ final readonly class Preset
     public static function main(array $arguments, string $source, array $environment): int
     {
         $action = array_shift($arguments);
+        if ($action === 'generate') {
+            return self::generate($arguments);
+        }
         $options = [];
         while ($arguments !== []) {
             $key = array_shift($arguments);
             $value = array_shift($arguments);
             if (!in_array($key, ['--config', '--state'], true) || !is_string($value) || $value === '' || isset($options[$key])) {
-                throw new \InvalidArgumentException('Use deploy-preset.php render|start|stop|status --state ABSOLUTE_DIRECTORY [--config FILE].');
+                throw new \InvalidArgumentException('Use deploy-preset.php render|start|stop|status --state ABSOLUTE_DIRECTORY [--config FILE], or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
             }
             $options[$key] = $value;
         }
         if (!in_array($action, ['render', 'start', 'stop', 'status'], true) || !isset($options['--state'])
             || (in_array($action, ['render', 'start'], true) && !isset($options['--config']))) {
-            throw new \InvalidArgumentException('Use deploy-preset.php render|start|stop|status --state ABSOLUTE_DIRECTORY [--config FILE].');
+            throw new \InvalidArgumentException('Use deploy-preset.php render|start|stop|status --state ABSOLUTE_DIRECTORY [--config FILE], or generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
         }
         $store = new StateStore($options['--state']);
         $lock = $store->lock();
@@ -90,6 +94,45 @@ final readonly class Preset
             $executor->close();
             $lock->release();
         }
+    }
+
+    /** Generates a preset from the ladder for the host's memory size and prints it, or writes it to an absolute output path.
+     * @param list<string> $arguments
+     */
+    private static function generate(array $arguments): int
+    {
+        $options = [];
+        while ($arguments !== []) {
+            $key = array_shift($arguments);
+            $value = array_shift($arguments);
+            if (!in_array($key, ['--size', '--capability', '--name', '--origin', '--address', '--port', '--output'], true) || !is_string($value) || $value === '' || isset($options[$key])) {
+                throw new \InvalidArgumentException('Use deploy-preset.php generate --size GIGABYTES --capability remux|transcode [--name NAME] [--origin ORIGIN] [--address IP] [--port PORT] [--output FILE].');
+            }
+            $options[$key] = $value;
+        }
+        if (!isset($options['--size'], $options['--capability']) || preg_match('/^[1-9][0-9]*$/D', $options['--size']) !== 1) {
+            throw new \InvalidArgumentException('Generate requires --size as whole gigabytes and --capability as remux or transcode.');
+        }
+        $preset = Generator::preset(
+            (int) $options['--size'],
+            $options['--capability'],
+            $options['--name'] ?? null,
+            $options['--origin'] ?? Generator::DEFAULT_ORIGIN,
+            $options['--address'] ?? Generator::DEFAULT_ADDRESS,
+            (int) ($options['--port'] ?? Generator::DEFAULT_PORT),
+        );
+        $json = Generator::encode($preset);
+        if (!isset($options['--output'])) {
+            fwrite(STDOUT, $json);
+
+            return 0;
+        }
+        if (!str_starts_with($options['--output'], '/')) {
+            throw new \InvalidArgumentException('Generate requires an absolute --output path.');
+        }
+        AtomicFile::write($options['--output'], $json);
+
+        return 0;
     }
 
     /** @return array<string,mixed> */

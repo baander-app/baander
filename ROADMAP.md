@@ -1898,6 +1898,31 @@ paths reports no errors; the import gate is clean. The docs prose
 audits' deltas trace to the new table rows and qualification
 paragraph.
 
+### The preset generator (the owner's direction, 2026-12-05)
+
+The owner asked for a generator that takes arguments, and chose its
+shape: a `generate` subcommand on `scripts/deploy-preset.php`, a
+sizing model of the seven steps plus interpolation for any
+whole-gigabyte size between them, and the fourteen shipped examples
+pinned as its output. `Generator` in the deployment package holds the
+ladder as the one source of truth — every example file is its
+byte-for-byte output at its step, a test pins all fourteen, and any
+other size takes each setting's linear interpolation between the
+bracketing steps, rounded half away from zero, then passes the same
+validation a hand-written preset does. The command takes `--size`,
+`--capability`, `--name`, `--origin`, `--address`, `--port` and
+`--output` (an absolute path, written through the atomic file
+writer, which refuses a directory owned by another user); without
+`--output` it prints. Checks: PresetGeneratorTest OK, 7 tests, 42
+assertions — the fourteen-file pin, the 12 and 3 GB interpolation
+rows, a between-steps preset's pooler bounds, the command writing a
+step preset identical to its shipped example, and its two refusals;
+the preset, deployment and website suites together OK, 117 tests,
+1013 assertions; PHPStan clean under both configurations on the
+changed paths; the import gate and the tooling fixer clean; the
+README and starting-point docs moved to the generate flow with
+audited prose.
+
 ### U1 - the requirements page's idle-footprint section
 
 A new section between Memory and CPU states the deployment's idle cost
