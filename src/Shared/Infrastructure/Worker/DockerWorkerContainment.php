@@ -40,7 +40,7 @@ final readonly class DockerWorkerContainment
      */
     public function retire(string $containerId, DeploymentLease $lease, DeploymentUnit $unit): void
     {
-        $this->verifyIsolation($containerId, $lease->namespace, $lease->bootId, $unit);
+        $this->verifyIsolation($containerId, $lease->namespace, $lease->bootId, $unit, retirement: true);
         $this->checkpointLogs($containerId);
         $removed = ($this->execute)(['container', 'rm', '--force', $containerId]);
         if (trim($removed) !== $containerId) {
@@ -70,7 +70,7 @@ final readonly class DockerWorkerContainment
         if (trim($listed) !== $containerId) {
             throw new RuntimeException('Container listing did not confirm the exact immutable ID.');
         }
-        $this->verifyIsolation($containerId, $namespace, $bootId, $unit);
+        $this->verifyIsolation($containerId, $namespace, $bootId, $unit, retirement: true);
         $this->checkpointLogs($containerId);
         $removed = ($this->execute)(['container', 'rm', '--force', $containerId]);
         if (trim($removed) !== $containerId) {
@@ -117,7 +117,7 @@ final readonly class DockerWorkerContainment
     }
 
     /** Inspection verifies identity and isolation only; it supplies no retirement or start receipt. */
-    public function verifyIsolation(string $containerId, string $namespace, string $bootId, DeploymentUnit $unit): void
+    public function verifyIsolation(string $containerId, string $namespace, string $bootId, DeploymentUnit $unit, bool $retirement = false): void
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
         if (preg_match('/\A[0-9a-f]{64}\z/D', $containerId) !== 1) {
@@ -150,7 +150,7 @@ final readonly class DockerWorkerContainment
         if (!array_key_exists('mounts', $inspection)) {
             throw new RuntimeException('Container inspection does not identify its mounts.');
         }
-        $this->verifyMounts($inspection['mounts']);
+        $this->verifyMounts($inspection['mounts'], $retirement);
         foreach (['binds', 'tmpfs', 'capAdd'] as $field) {
             if (!array_key_exists($field, $inspection) || !in_array($inspection[$field], [null, []], true)) {
                 throw new RuntimeException('Container resources do not match containment requirements.');
@@ -163,7 +163,7 @@ final readonly class DockerWorkerContainment
         }
     }
 
-    private function verifyMounts(mixed $mounts): void
+    private function verifyMounts(mixed $mounts, bool $retirement = false): void
     {
         $expected = $this->recipe->mediaMounts ?? [];
         if ($this->recipe?->logVolume !== null) {
@@ -212,9 +212,10 @@ final readonly class DockerWorkerContainment
                 throw new RuntimeException('Media storage requires the admitted local volume without driver options.');
             }
             if ($declaration['role'] === 'ipc') {
-                // The deployment lifecycle creates the per-boot IPC store as exactly this shared tmpfs-backed
-                // volume (16 MB cap); a plain disk-backed one is not the admitted store.
-                if ($volume['options'] !== self::IPC_VOLUME_OPTIONS) {
+                // Admission requires the tmpfs-backed store the lifecycle creates (16 MB cap, never
+                // on the disk). Retirement also accepts the legacy plain local store: boots created
+                // before the tmpfs switch must stay retirable by the fixed operator.
+                if ($volume['options'] !== self::IPC_VOLUME_OPTIONS && !($retirement && in_array($volume['options'], [null, []], true))) {
                     throw new RuntimeException('The worker IPC store requires its admitted tmpfs-backed local volume.');
                 }
                 continue;

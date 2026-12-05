@@ -433,6 +433,10 @@ final class DockerWorkerContainmentTest extends TestCase
         } catch (\RuntimeException $error) {
             self::assertSame('Media storage requires the admitted local volume without driver options.', $error->getMessage());
         }
+
+        // A pre-tmpfs boot keeps its plain IPC store; retirement must still reconcile it.
+        $isolate(null, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control, retirement: true);
+        $isolate($tmpfs, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control, retirement: true);
     }
 
     /** @return array<string,mixed> */

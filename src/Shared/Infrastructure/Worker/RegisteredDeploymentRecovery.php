@@ -77,7 +77,7 @@ final readonly class RegisteredDeploymentRecovery
                 return ($this->dockerExecutor)($arguments);
             }, $recipe);
             if ($state->retirement === null) {
-                $containment->verifyIsolation($binding->containerId, $namespace, $expectedBootId, $state->unit);
+                $containment->verifyIsolation($binding->containerId, $namespace, $expectedBootId, $state->unit, retirement: true);
                 if (!$this->retirements->beginUnitRetirement($binding)) {
                     return false;
                 }
