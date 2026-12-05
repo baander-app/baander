@@ -21,6 +21,8 @@ final class Collector
     private array $archiveObservations = [];
     /** @var array<string,array{signature:string,members:list<string>}> */
     private array $archiveMemberCache = [];
+    /** @var array<string,array{listings:array<string,list<string>>,entries:list<array{path:string,archive:bool}>,complete:bool}> */
+    private array $fileInventories = [];
     /** Cached Docker inspect payloads; any lifecycle event for the id or the TTL invalidates them. */
     private float $inspectionTtl = 300.0;
     /** @var array<string,array{payload:array<string,mixed>,checkedAt:float}> */
@@ -437,27 +439,26 @@ final class Collector
             $optionalMissing = ($root['optional'] ?? false) && !file_exists($rootPath) && !is_link($rootPath);
             $this->fileFailure = !$optionalMissing || $this->fileFailure;
             $this->reconcileFiles($rootPath, []);
+            unset($this->fileInventories[$rootPath]);
             $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'available' => false, 'status' => $optionalMissing ? 'ready' : 'gap', 'issues' => $optionalMissing ? [] : ['Configured file root unavailable or not canonical.']], false);
             return;
         }
         if (isset($this->sourceStates[LogIndex::sourceId('root:'.$rootPath)])) {
             $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'available' => true, 'status' => 'ready', 'issues' => []], false);
         }
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($rootPath, \FilesystemIterator::SKIP_DOTS));
-        $count = 0;
+        // Discovery enumerates a root only when a directory's listing moved: creating, removing or
+        // renaming an entry changes its parent's listing, with no mtime granularity to wait out,
+        // and a quiet tree costs one cached directory read per level instead of a walk. Known
+        // files and archives are processed every cycle.
+        $inventory = $this->fileInventories[$rootPath] ?? null;
+        if (null === $inventory || $this->final || !$inventory['complete'] || $this->rootTreeChanged($rootPath, $inventory)) {
+            $inventory = $this->discoverFiles($root, $rootPath);
+            $this->fileInventories[$rootPath] = $inventory;
+        }
         $readablePaths = [];
         $archiveMembers = [];
-        $completeScan = true;
-        foreach ($iterator as $file) {
-            if (++$count > 10000) {
-                $completeScan = false;
-                $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'status' => 'gap', 'issues' => ['File inventory exceeds scan bound.']]);
-                break;
-            }
-            $path = $file->getPathname();
-            if ($file->isLink() || !$file->isFile() || !str_starts_with((string) realpath($path), $rootPath.'/')) {
-                continue;
-            }
+        foreach ($inventory['entries'] as $entry) {
+            $path = $entry['path'];
             $identity = $this->config->get('nodeId').':file:'.$path;
             $observation = null;
             try {
@@ -467,7 +468,7 @@ final class Collector
                 if (preg_match('/\.(bz2|xz|zst|tar|tgz|7z|rar)$/iD', $path)) {
                     throw new \RuntimeException('Unsupported log archive format.');
                 }
-                if (preg_match('/\.(gz|zip)$/iD', $path)) {
+                if ($entry['archive']) {
                     clearstatcache(true, $path);
                     $signature = fileinode($path).':'.filesize($path).':'.filemtime($path).':'.filectime($path);
                     $observation = $this->archiveObservations[$path] ?? null;
@@ -497,7 +498,7 @@ final class Collector
                         $archiveMembers[$path] = $observation['members'];
                     }
                 }
-                $originError = $storageLimited ? null : (preg_match('/\.(gz|zip)$/iD', $path) && is_readable($path) ? 'archive' : 'read');
+                $originError = $storageLimited ? null : ($entry['archive'] && is_readable($path) ? 'archive' : 'read');
                 foreach ($this->sourceStates as $knownId => $known) {
                     if (($known['originPath'] ?? null) === $path) {
                         $known['available'] = $storageLimited;
@@ -511,9 +512,73 @@ final class Collector
                 $this->source($identity, ['service' => $root['service'], 'kind' => 'file', 'originPath' => $path, 'originRoot' => $rootPath, 'originError' => $originError, 'available' => $storageLimited, 'status' => $storageLimited ? 'gap' : 'error', 'issues' => [$error->getMessage()]]);
             }
         }
-        if ($completeScan) {
+        if ($inventory['complete']) {
             $this->reconcileFiles($rootPath, $readablePaths, $archiveMembers);
         }
+    }
+
+    /**
+     * @param array<string,mixed> $root
+     * @return array{listings:array<string,list<string>>,entries:list<array{path:string,archive:bool}>,complete:bool}
+     */
+    private function discoverFiles(array $root, string $rootPath): array
+    {
+        $listings = [];
+        $entries = [];
+        $complete = true;
+        $count = 0;
+        $remember = static function (string $path, bool $isDir) use (&$listings): void {
+            $listings[dirname($path)][] = basename($path);
+            if ($isDir) {
+                $listings[$path] ??= [];
+            }
+        };
+        $listings[$rootPath] ??= [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($rootPath, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST) as $file) {
+            if (++$count > 10000) {
+                $complete = false;
+                $this->source('root:'.$rootPath, ['service' => $root['service'], 'kind' => 'file', 'status' => 'gap', 'issues' => ['File inventory exceeds scan bound.']]);
+                break;
+            }
+            $path = $file->getPathname();
+            if ($file->isDir()) {
+                // Every visited directory joins the listing set, so a file appearing in a
+                // previously empty directory is discovered through that directory's listing.
+                if (!$file->isLink()) {
+                    $remember($path, true);
+                }
+                continue;
+            }
+            if ($file->isLink() || !$file->isFile() || !str_starts_with((string) realpath($path), $rootPath.'/')) {
+                continue;
+            }
+            $remember($path, false);
+            $entries[] = ['path' => $path, 'archive' => 1 === preg_match('/\.(gz|zip)$/iD', $path)];
+        }
+        foreach ($listings as $dir => $names) {
+            sort($names);
+            $listings[$dir] = $names;
+        }
+
+        return ['listings' => $listings, 'entries' => $entries, 'complete' => $complete];
+    }
+
+    /** @param array{listings:array<string,list<string>>,entries:list<array{path:string,archive:bool}>,complete:bool} $inventory */
+    private function rootTreeChanged(string $rootPath, array $inventory): bool
+    {
+        foreach ($inventory['listings'] as $dir => $names) {
+            $current = is_dir($dir) ? scandir($dir) : false;
+            if (false === $current) {
+                return true;
+            }
+            $current = array_values(array_diff($current, ['.', '..']));
+            sort($current);
+            if ($current !== $names) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param array<string,bool> $readablePaths
