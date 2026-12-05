@@ -211,18 +211,30 @@ final readonly class DockerWorkerContainment
                 || ($actual['Source'] ?? null) !== $volume['mountpoint']) {
                 throw new RuntimeException('Media storage requires the admitted local volume without driver options.');
             }
+            // Docker serializes driver options as a Go map, so {{json .Options}} reports
+            // the keys sorted; the pair set is compared order-independently.
+            $options = self::canonicalOptions($volume['options']);
             if ($declaration['role'] === 'ipc') {
                 // Admission requires the tmpfs-backed store the lifecycle creates (16 MB cap, never
                 // on the disk). Retirement also accepts the legacy plain local store: boots created
                 // before the tmpfs switch must stay retirable by the fixed operator.
-                if ($volume['options'] !== self::IPC_VOLUME_OPTIONS && !($retirement && in_array($volume['options'], [null, []], true))) {
+                if ($options !== self::canonicalOptions(self::IPC_VOLUME_OPTIONS) && !($retirement && in_array($options, [null, []], true))) {
                     throw new RuntimeException('The worker IPC store requires its admitted tmpfs-backed local volume.');
                 }
                 continue;
             }
-            if (!in_array($volume['options'], [null, []], true)) {
+            if (!in_array($options, [null, []], true)) {
                 throw new RuntimeException('Media storage requires the admitted local volume without driver options.');
             }
         }
+    }
+
+    /** Driver-option key order carries no meaning; both sides compare in sorted-key form. */
+    private static function canonicalOptions(mixed $options): mixed
+    {
+        if (is_array($options)) {
+            ksort($options);
+        }
+        return $options;
     }
 }

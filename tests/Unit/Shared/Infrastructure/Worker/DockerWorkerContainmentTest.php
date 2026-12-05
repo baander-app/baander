@@ -37,7 +37,9 @@ final class DockerWorkerContainmentTest extends TestCase
             if ($arguments[0] === 'volume') {
                 $name = $arguments[4];
                 // The lifecycle creates the IPC store tmpfs-backed; the retained log volume stays plain.
-                $options = $name === 'private-ipc' ? ['type' => 'tmpfs', 'device' => 'tmpfs', 'o' => 'size=16m'] : null;
+                // {{json .Options}} serializes Go maps with sorted keys, so the daemon reports the
+                // tmpfs options in this order regardless of the creation argument order.
+                $options = $name === 'private-ipc' ? ['device' => 'tmpfs', 'o' => 'size=16m', 'type' => 'tmpfs'] : null;
                 return json_encode(['name' => $name, 'driver' => 'local', 'options' => $options, 'scope' => 'local', 'mountpoint' => '/volumes/' . $name], JSON_THROW_ON_ERROR);
             }
             return match ($arguments[1]) {
@@ -417,8 +419,12 @@ final class DockerWorkerContainmentTest extends TestCase
             }, $recipe);
         };
 
-        $tmpfs = ['type' => 'tmpfs', 'device' => 'tmpfs', 'o' => 'size=16m'];
-        $isolate($tmpfs, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
+        // The daemon reports options as a sorted-key Go map; the admitted set may be written
+        // in creation order. Both orders identify the same tmpfs-backed store.
+        $daemonOrder = ['device' => 'tmpfs', 'o' => 'size=16m', 'type' => 'tmpfs'];
+        $creationOrder = ['type' => 'tmpfs', 'device' => 'tmpfs', 'o' => 'size=16m'];
+        $isolate($daemonOrder, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
+        $isolate($creationOrder, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
 
         try {
             $isolate(null, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
@@ -428,7 +434,7 @@ final class DockerWorkerContainmentTest extends TestCase
         }
 
         try {
-            $isolate($tmpfs, ['type' => 'tmpfs'])->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
+            $isolate($daemonOrder, ['type' => 'tmpfs'])->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
             self::fail('A media or log volume with driver options is not admitted.');
         } catch (\RuntimeException $error) {
             self::assertSame('Media storage requires the admitted local volume without driver options.', $error->getMessage());
@@ -436,7 +442,7 @@ final class DockerWorkerContainmentTest extends TestCase
 
         // A pre-tmpfs boot keeps its plain IPC store; retirement must still reconcile it.
         $isolate(null, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control, retirement: true);
-        $isolate($tmpfs, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control, retirement: true);
+        $isolate($daemonOrder, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control, retirement: true);
     }
 
     /** @return array<string,mixed> */
