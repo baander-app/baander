@@ -1659,6 +1659,98 @@ verified: the full `make ci` pipeline. Collection against a real Docker
 daemon has now run: the persistent instance's agent, updated
 automatically, plus the fake socket daemons of the harness and tests.
 
+### SSD write rework checkpoint (2026-12-05, evening)
+
+The owner set the SSD policy — be much friendlier to SSDs, which wear on
+writes; deployments with 8 GB or more reserve 500 MB of in-memory
+logging, smaller ones leave it off — and, watching the fixed agent still
+flush at ~12 MB/s per ingestion window, asked to improve the compression
+or reduce the size written. The
+[plan](docs/plans/2026-12-05-1550-fix-log-agent-idle-cost-plan.md) breaks
+the rework into units; all six are landed on master and pushed to both
+remotes.
+
+- **U0, `5fff23aa8` — bounded compaction.** The byte-cap treadmill
+  ground at cap: measured 59 MB/s locally and 95 MB/s live, never
+  converging. `pruneToSize` now removes proportional bounded passes
+  (at most 256 rows, sized from the overshoot), frees pages before
+  deleting retained records, truncates the WAL through fast-failing
+  checkpoints, merges full-text segments smallest-first with sign
+  logic, and the retention sweep compacts once a minute. The seeded
+  300 MB index at a 256 MB cap converged: 0.1–0.4 MB and 2–6 ms per
+  cycle where it never converged before.
+- **U1/U2, `325ca3237` — heartbeat and trims.** One heartbeat row per
+  30 s instead of rewriting every source row each cycle; the spool poll
+  250 ms; the prune sweep gated to 60 s; origins checked with
+  `is_readable`.
+- **U3, `c0c9ead28` — listing-gated discovery.** Directory walks
+  remember listings and re-walk only when a listing changes; the
+  file-side cycle measured 8.9 ms to 7.6 ms at 102 files, the remainder
+  being per-file tail reading, which is the product's latency guarantee.
+- **U6, `0a342f5de` — row-only records.** The `payload` column
+  duplicated the whole record JSON — measured 1363 bytes average against
+  868 for every real column combined, 61 percent of stored record text.
+  Records are now the columns themselves, reconstructed at read; the
+  same seeded 303 MB holds 105,001 records where the payload schema
+  held 55,001 — 1.9x. A stale-schema index rebuilds fresh from the
+  sources.
+- **U5, `fa1013587` — RAM-first retention, the owner's direction.** A
+  `:memory:` tier inside `LogIndex` receives every record; the disk
+  store sees a record only through the retention sweep's spill — one
+  bounded transaction per sweep moving the oldest records with their
+  mirrored checkpoints. Sizing follows `/proc/meminfo` (visible in
+  containers, this host reports 65.7 GB): 8 GB or more reserves
+  500 MB, less turns the tier off, `memoryRetentionBytes` pins it. The
+  merged query walk carries one position in `(timestamp, id)`
+  coordinates, which a record keeps when it spills: a harness walk
+  over 20,000 records across 10 spills delivered every record exactly
+  once (40 pages, no duplicates, no losses) — after a probe caught the
+  first exhaustion rule losing 348 records to a truncated tail. The
+  owner chose the one-process shape the merged query forced: the
+  collector runs as a coroutine-scheduled timer in the HTTP worker
+  (`5929a5a0f` names the fork boundary the runtime box crosses), so
+  the read protocol answers from the shared index and collection reads
+  yield to requests. This host's `/proc/self/io` does not attribute
+  buffered writes to a process (a 10 MB fwrite control registered
+  zero), so the harness evidence is file sizes: the disk index stays
+  at its 0.2 MB schema floor while thousands of records sit in the
+  tier; a sweep over budget lands one ~35 MB batch per ~2000 records.
+- **U4, `7cc9db781` — streamed Docker collection.** Each admitted
+  container holds one followed `/logs` stream whose silent window costs
+  one short-timed read; the event window is one followed stream; the
+  container list runs once a minute. The steady-cycle test pins three
+  cycles at one request per endpoint, with records arriving through
+  held streams without new requests. Streaming exposed a gap the
+  bounded window hid — `DockerRecords` held each stream's newest line
+  for a possible exception continuation and only an EOF flushed it, so
+  a follower's last record would have waited forever; each drain window
+  now settles that line, exactly as the bounded EOF once did.
+
+Live operations at the owner's request: the two preview instances' log
+agents were stopped mid-grind (measured 70 and 112 MB/s of writes
+against their capped indexes); the persistent instance auto-updated to
+the fixed code and idled near 2 MB/s of genuine ingestion, and has
+since picked up every unit through its updater. Live on the evening's
+code: its index file is 245 KB against the 586 MB the old code had
+grown it to, with the agent holding about 278 MB in RAM for the tier —
+records reach the SSD only through a sweep's spill.
+
+Checks across these units, on the committed trees:
+`tests/Unit/Shared/Infrastructure/LogViewer/LogIndexTest.php`, 19 tests,
+101 assertions, OK; the LogViewer unit directories, 72 tests, 305
+assertions, OK; `tests/Integration/LogAgentTest.php`, 18 tests, 152
+assertions, 1 error — the nginx-binary proxy test, environmental on
+this host and present before the rework; the containerized PHPStan and
+`composer check:imports` gates on every changed path, no errors. The
+CI-image run closes it: an image built from `7cc9db781` with
+`php scripts/build-application.php --target ci --tag baander-ci:logagent-u4`
+(embedded checkout), then
+`BAANDER_TEST_IMAGE=baander-ci:logagent-u4 bash scripts/test-backend-container.sh tests/Integration/LogAgentTest.php`,
+ran the full suite in the container and passed — OK, 18 tests, 198
+assertions, including the nginx-binary proxy test. Not verified: the
+full `make ci` pipeline, and no real dockerd has been driven by the
+streamed collector beyond the persistent instance's own daemon.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security
