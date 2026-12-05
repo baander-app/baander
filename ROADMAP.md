@@ -2437,55 +2437,93 @@ the `prlimit64` reach of N2 is disagreement 3.
 - **Upstream.** Whether upstream holds fixes for the two CVEs outside the public
   repository, and whether its 1.5.2 release tarball bundles libudfread.
 
-### Open decisions for the owner
+### Decisions answered, 2026-12-03, and the fix plan's outcome
 
-Each question lists the options its reviewers named. None is answered here.
+The owner answered the six decision gates on 2026-12-03; the answers and the plan
+they released are recorded in
+`docs/plans/2026-12-03-0921-fix-disc-security-review-findings-plan.md`. The
+units landed in three commits: the earlier units in `8243dfee9` and `8edab7ea5`,
+the PHP session bounds in `5593a95db`, the runtime filter, manager and limits in
+`03b6318cc`, and the rebuilt library and its gates in `2ea76dc13`. The
+qualification below ran against the worker image built from the final commit,
+`sha256:bda7df29b6729e537b9ee65c4a98b5f3e3a6aa4eb46f31c0b0942eba27b672f2`.
 
-1. **BD-J and the security manager (N1).** Pass `-Djava.security.manager=allow` to the
-   JVM, which the native reviewer tried on one fixture drive? The same reviewer notes
-   that refusing BD-J discs behind a setting removes N1 entirely but narrows a
-   capability.
-2. **Which libbluray.** Option B now and option A later, which the libbluray reviewer
-   recommends; option A directly, which the reviewer says the pre-release policy may
-   favour at the price of the FFmpeg rebuild and the behaviour changes; option C
-   alone, which fixes no defect; or option E, waiting for Debian? With option A:
-   take `448f8960`, which widens which BD-J discs run? With option B: add the two
-   local checks for the open CVEs to the series?
-3. **`libaacs0` and `libbdplus0` (N7, option D).** Stop installing them, with
-   `--no-install-recommends` or a purge and an image gate, or keep them? Removing them
-   removes, in principle, AACS decryption through FFmpeg's `bluray:` input with an
-   operator-supplied key file. The libbluray reviewer found no documented use and
-   could not tell whether anyone relies on it.
-4. **Bounds on one BD-J runtime (N4).** Set an address-space or memory limit, a thread
-   ceiling and a lowered priority on the runtime process, and at what sizes? The
-   native reviewer calls them limits on one helper, not container ceilings, and says
-   they narrow what a BD-J disc may use. [AGENTS.md](AGENTS.md) bounds capacity by
-   transcode slots.
-5. **Parked menu runtimes (S4).** Cap parked disc menu children per worker in the
-   deployment profile, and end a parked session after a bounded time so that a menu
-   call reopens it? The cap would be a bound beside the slot counts.
-6. **Disk budgets (S2, S3).** A byte budget per session directory that fails the
-   session, measured on the two-second renew tick; a size-limited tmpfs for the
-   scratch root; or both? No reviewer names a size.
-7. **Caps on what a disc or its runtime may send (N5, S6, S7, S11).** Cells and bytes
-   per session (N5, no figure named); presentations per navigation ("a small
-   presentation count, such as 64", S6); entries walked per folder backup (S7, no
-   figure named); titles bound per backup ("a fixed number", longest first, S11).
-   Each cap fails or shortens the discs that exceed it. Which caps, and at what
-   values?
-8. **Descendant processes (N3).** Refuse `fork`, `vfork` and non-thread `clone` in the
-   filter, as the native reviewer proposes; kill the runtime's whole process group;
-   or replace the deny list with a seccomp allow list, which the libbluray reviewer
-   calls laborious under a JVM?
-9. **Source quality admission (S12).** Qualify the source quality by pixel count
-   instead of height? That changes the tier some wide sources are admitted under.
-10. **FFmpeg confinement.** Plan it as work of its own? The libbluray reviewer names a
-    launcher that applies Landlock before `exec` and notes that hardware encoders need
-    device `ioctl`s.
-11. **libudfread.** Build it from upstream's untagged master with the August 2026
-    hardening, patch 1.1.2, or leave it? Neither option A nor B covers it.
-12. **The `stat` oracle (N6).** Record it as a residual in the threat model, or give
-    the runtime a private mount namespace?
+1. **BD-J and the security manager (N1), answered as the manager property.**
+   The runtime passes `-Djava.security.manager=allow`, so libbluray's
+   `BDJSecurityManager` governs disc Java on Java 21 with a 256 MiB heap. The
+   BD-J probe drive against the final image reports
+   `security-manager: org.videolan.BDJSecurityManager`,
+   `max-memory: 259522560`, and every probe refused:
+   `shadow-exists`, `passwd-read`, `exec`, `fd5-write`, `system-load`,
+   `load-library-jsound` and `set-security-manager-null` each with its
+   refusal. No real BD-J title has run under the manager.
+2. **Which libbluray (L1, L4, L8, L9, L10), answered as the 1.3.4 rebuild
+   with the series and two local guards.** The images ship
+   `1:1.3.4-1+baander1`: Debian's 1.3.4 source with 31 upstream commits and
+   two local guards, one refusing an empty entry-point fine table in
+   `clpi_access_point`, one bounding the extent start point count by the clip
+   data. `docker/libbluray/check/run-check.sh` compiles the patched tree with
+   AddressSanitizer and UndefinedBehaviorSanitizer and walks five crafted
+   inputs; in this qualification they fail on the pristine 1.3.4 tree in the
+   functions the review named and pass on the patched tree. The worker, ci
+   and production targets build with the disc-library gate passing in-image,
+   the packaged inventories hold the rebuild beside `libaacs0` and
+   `libbdplus0`, and the production worker qualification runs the gate inside
+   the shipped image. The two local guards are compiled in every build; no
+   crafted input walks their code paths.
+3. **`libaacs0` and `libbdplus0` (N7), answered as keep and name.** Both stay
+   installed and are named in the FFmpeg runtime package list, and the gate
+   asserts both are installed.
+4. **Bounds on one Blu-ray runtime (N4), answered as 2 GiB data, 256 threads
+   and the native command niceness.** `RLIMIT_DATA` is set soft and hard
+   before confinement and the niceness is raised before the filter can refuse
+   it; the drive asserts `data size: 2147483648/2147483648` and `niceness: 10`
+   from `/proc`, the probe's thread key raises the count by 300, and the
+   session fails above the 256-thread ceiling read on the renewal tick. The
+   probe fixture's peak data size, 1014200 kB, sits 2.07 times below the
+   limit - a margin measured on one synthetic disc.
+5. **Disk budgets (S2, S3, N5's part), answered as the 4 GiB session-directory
+   budget.** The renewal tick measures the session directory with the
+   worker-owned walk, counting every entry as at least one block, and each
+   appended cell is checked against the last measurement, so a flood fails at
+   the append that crosses the bound. The executor's tests cover the budget,
+   the cell check and the thread ceiling end to end against the stand-in
+   runtime; the forged-message rule of N5 shows in the drive as
+   `forged messages: 0`.
+6. **Descendant processes (N3), answered as the filter refuses them.**
+   `fork` and `vfork` are denied, `clone` passes only with `CLONE_THREAD`,
+   `clone3` answers `ENOSYS`, and `prctl` refuses only `PR_SET_PDEATHSIG`.
+   The confinement test proves each refusal under both Landlock layers - with
+   a ready pipe holding the middle process until the child has armed its
+   death signal, a fix this qualification forced after a loaded build lost
+   the fork-ordering window in 171 to 231 of 4000 measured forks - and the
+   kernel's parent-death walk was probed on this host's kernel to drop the
+   planned zombie-first-thread check.
+
+**The qualification, 2026-12-05.** The worker image built from the final commit
+passed the four-fixture drive - HDMV, pop-up, BD-J and the probe, from folders
+and images - with the probe reporting the manager in force, its six refusals,
+the 300-thread key, `forged messages: 0`, the 2 GiB data limit and niceness 10
+from `/proc`, and the peaks under the limits. In a preview built from the same
+commit, with the fixtures as the only media mount, the probe disc's menu opened
+through the player; the thread key ended the session with the thread message at
+the first input, both session directories were gone after each failure and the
+worker's roles stayed up; the write key wrote 4380 KiB into the scratch's
+persistent root and stopped at the Xlet's own 64-file cap, so the scratch
+bound's failing path stays covered by the stand-in tests; a member whose six
+transcode sessions fill the share gets the menu open refused, as the share
+rule documents; and the BD-J menu opened under six active transcodes with its
+first overlay 1450 ms after the open.
+
+**Left open, not the plan's gates:** the parked-menu cap (S4); the caps on
+presentations per navigation (S6), entries walked per folder backup (S7) and
+titles bound per backup (S11); source quality admission by pixel count (S12);
+FFmpeg's own confinement, which the review kept outside scope; libudfread
+1.1.2, which the rebuild still links and whose loops the record reads; the
+`stat` oracle (N6), recorded as a residual in the threat model; and N10, which
+the native reviewer asked the libbluray reviewer to take and neither took.
+Not run by anyone: a real disc, a fuzzer, any AArch64 build, and a production
+deployment - the standing pre-release policy holds.
 
 ## Typed roles, permissions and scopes
 
