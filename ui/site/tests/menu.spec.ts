@@ -129,7 +129,7 @@ test.describe('desktop panels', () => {
     const footer = page.getByRole('navigation', { name: 'Footer navigation' });
     expect(await hrefs('footer nav[aria-label="Footer navigation"] .footer-group a')).toEqual(await hrefs('.site-header details.menu-panel a'));
     await expect(footer.locator('.footer-panel-title')).toHaveText(['Product', 'Resources']);
-    await expect(panel(page, 'Product').locator('.menu-group-title')).toHaveText(['For listening', 'For running it', 'For building on it']);
+    await expect(panel(page, 'Product').locator('.menu-group-title')).toHaveText(['For listening', 'For watching', 'For running it', 'For building on it']);
     await expect(page.locator('.footer-bottom').getByRole('link', { name: 'Source', exact: true }))
       .toHaveAttribute('href', 'https://github.com/baander-app/baander');
   });
