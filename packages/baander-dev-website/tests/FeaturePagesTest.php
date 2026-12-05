@@ -22,6 +22,8 @@ final class FeaturePagesTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/baander-feature-pages-' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/ui/site/scripts', 0700, true);
+        copy(__DIR__ . '/Fixtures/font-metrics.json', $this->root . '/ui/site/scripts/font-metrics.json');
         mkdir($this->root . '/ui/site/features', 0700, true);
         mkdir($this->root . '/ui/site/assets/screenshots', 0700, true);
     }

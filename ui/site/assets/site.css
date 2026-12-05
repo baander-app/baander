@@ -315,6 +315,10 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   letter-spacing: .04em;
 }
 .manual-article table { display: block; overflow: auto; max-width: 100%; border-collapse: collapse; font-size: 14px; }
+/* The build fixes these tables' columns from their measured content, so a paint that lands while
+   the document still streams cannot renegotiate them, and the late-arriving webfont cannot move
+   their boundaries. */
+.manual-article table.fixed-columns { table-layout: fixed; }
 .manual-article th, .manual-article td { padding: 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); min-width: 144px; }
 .manual-article th { color: var(--color-foreground); font-weight: 600; background: var(--color-card); }
 .manual-article blockquote { margin-left: 0; border-left: 2px solid var(--color-border); padding-left: 24px; color: var(--color-muted-foreground); }

@@ -10,12 +10,13 @@ const repository = fileURLToPath(new URL('../../../', import.meta.url));
 test('a maintained chapter edit updates its page and the real search index together', async ({ page, baseURL }) => {
   const fixture = mkdtempSync(join(tmpdir(), 'baander-site-edit-'));
   try {
-    for (const directory of ['docs-book/part-1-operator-guide', 'docs-book/part-2-developer-guide', 'ui/site/templates']) {
+    for (const directory of ['docs-book/part-1-operator-guide', 'docs-book/part-2-developer-guide', 'ui/site/templates', 'ui/site/scripts']) {
       mkdirSync(join(fixture, directory), { recursive: true });
     }
     writeFileSync(join(fixture, 'docs-book/README.md'), '# Manual\n');
     writeFileSync(join(fixture, 'docs-book/part-1-operator-guide/README.md'), '# Operator\n[Library](library.md)\n');
     writeFileSync(join(fixture, 'docs-book/part-2-developer-guide/README.md'), '# Developer\n');
+    writeFileSync(join(fixture, 'ui/site/scripts/font-metrics.json'), readFileSync(join(repository, 'ui/site/scripts/font-metrics.json'), 'utf8'));
     for (const template of ['home', 'page', '404']) {
       writeFileSync(join(fixture, `ui/site/templates/${template}.php`), '<!doctype html><html lang="en"><head><title><?= htmlspecialchars($page["title"]) ?></title></head><body><main data-pagefind-body><?= $page["html"] ?></main></body></html>');
     }

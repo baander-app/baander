@@ -6,6 +6,7 @@ namespace Baander\DevWebsite;
 
 use Baander\DevWebsite\Assets\Screenshots;
 use Baander\DevWebsite\Content\SiteMenu;
+use Baander\DevWebsite\Content\TableColumns;
 use Baander\DevWebsite\Markdown\CodeBlock;
 use Baander\DevWebsite\Markdown\CodeHighlighter;
 use Baander\DevWebsite\Markdown\HeadingSlugNormalizer;
@@ -51,6 +52,8 @@ final class WebsiteBuilder
 {
     private readonly Environment $environment;
     private readonly string $root;
+    /** The manual tables' fixed column widths, measured in the faces the site publishes. */
+    private readonly TableColumns $columns;
     /** @var array<string,array{source:string,url:string,title:string,guide:?string,html:string,headings:list<array{id:string,title:string,level:int}>}> */
     private array $pages = [];
     /** @var array<string,Document> */
@@ -99,6 +102,7 @@ final class WebsiteBuilder
     public function __construct(string $root, private readonly string $revisionUrl, private readonly ?SiteMenu $menu = null)
     {
         $this->root = realpath($root) ?: throw new RuntimeException('Repository root does not exist.');
+        $this->columns = TableColumns::load($this->root);
         if (!preg_match('~^https://github\.com/baander-app/baander/(?:tree|blob)/[a-zA-Z0-9._-]+$~', $revisionUrl)) {
             throw new RuntimeException('Source browser URL must identify a Baander repository revision.');
         }
@@ -141,7 +145,7 @@ final class WebsiteBuilder
             $renderer = new HtmlRenderer($this->environment);
             $chapters = $this->foldOutParents();
             foreach ($this->pages as $source => &$page) {
-                $page['html'] = (string) $renderer->renderDocument($this->documents[$source]);
+                $page['html'] = $this->columns->fix((string) $renderer->renderDocument($this->documents[$source]));
                 $meta = $this->manualMetadata($source, $page, $chapters, $history);
                 $this->write($staging . $page['url'] . 'index.html', $this->template('page', $page + ['meta' => $meta]));
             }
@@ -176,7 +180,7 @@ final class WebsiteBuilder
                 );
                 $data = $descriptor['data'];
                 foreach ($borrowed[$position] ?? [] as ['into' => $into, 'block' => $block]) {
-                    $data = self::withValue($data, [...$into, 'html'], $renderer->renderNodes([$block]));
+                    $data = self::withValue($data, [...$into, 'html'], $this->columns->fix($renderer->renderNodes([$block])));
                 }
                 $page = $this->referenceContent($renderer, $descriptor) + $descriptor + ['source' => '', 'guide' => null, 'html' => '', 'headings' => [], 'meta' => $meta];
                 $this->write($staging . $url . 'index.html', $this->template($descriptor['template'], $page, $data));

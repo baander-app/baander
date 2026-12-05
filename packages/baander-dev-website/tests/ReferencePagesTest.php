@@ -20,6 +20,8 @@ final class ReferencePagesTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/baander-reference-pages-' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/ui/site/scripts', 0700, true);
+        copy(__DIR__ . '/Fixtures/font-metrics.json', $this->root . '/ui/site/scripts/font-metrics.json');
         foreach (['ui/site/reference', 'ui/site/templates', 'deploy/preset', 'third_party/inventory', 'docs-book/part-1-operator-guide', 'docs-book/part-2-developer-guide'] as $directory) {
             mkdir($this->root . '/' . $directory, 0700, true);
         }

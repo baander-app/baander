@@ -18,6 +18,8 @@ final class WebsiteBuilderTest extends TestCase
         $this->root = sys_get_temp_dir() . '/baander-website-' . bin2hex(random_bytes(6));
         mkdir($this->root . '/docs-book/part-1-operator-guide/nested', 0700, true);
         mkdir($this->root . '/docs-book/part-2-developer-guide', 0700, true);
+        mkdir($this->root . '/ui/site/scripts', 0700, true);
+        copy(__DIR__ . '/Fixtures/font-metrics.json', $this->root . '/ui/site/scripts/font-metrics.json');
         mkdir($this->root . '/ui/site/templates', 0700, true);
         foreach (['page', 'home', '404'] as $template) {
             file_put_contents($this->root . '/ui/site/templates/' . $template . '.php', '<?php echo $page["html"];');
@@ -245,7 +247,7 @@ final class WebsiteBuilderTest extends TestCase
         $this->builder()->build();
         self::assertStringContainsString('Updated content', file_get_contents($artifact));
         self::assertStringContainsString('&lt;script&gt;', file_get_contents($artifact));
-        self::assertStringContainsString('<table>', file_get_contents($artifact));
+        self::assertStringContainsString('<table class="fixed-columns"><colgroup>', file_get_contents($artifact));
         self::assertFileDoesNotExist($this->root . '/var/website/assets/manual/part-1-operator-guide/cover.svg');
     }
 

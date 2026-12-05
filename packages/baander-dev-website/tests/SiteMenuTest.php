@@ -32,6 +32,8 @@ final class SiteMenuTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir() . '/baander-site-menu-' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/ui/site/scripts', 0700, true);
+        copy(__DIR__ . '/Fixtures/font-metrics.json', $this->root . '/ui/site/scripts/font-metrics.json');
         mkdir($this->root . '/ui/site/templates', 0700, true);
         mkdir($this->root . '/docs-book/part-1-operator-guide', 0700, true);
         mkdir($this->root . '/docs-book/part-2-developer-guide', 0700, true);
@@ -64,7 +66,7 @@ final class SiteMenuTest extends TestCase
         self::assertSame('Product', $product['title']);
         [$features, $more] = $product['columns'];
         self::assertSame(
-            [null, 'For listening', 'For running it', 'For building on it'],
+            [null, 'For listening', 'For watching', 'For running it', 'For building on it'],
             array_column($features['groups'], 'title'),
         );
         self::assertSame([['Features', '/features/']], self::titlesAndUrls($features['groups'][0]['entries']));
