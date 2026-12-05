@@ -61,7 +61,7 @@ final readonly class AgentProtocol
             }
         }
         $sources = isset($input['sources']) && '' !== $input['sources'] ? explode(',', $input['sources']) : [];
-        $known = array_column($this->index->sources()['items'], 'id');
+        $known = array_column($this->index->sourceItems(), 'id');
         if ([] !== array_diff($sources, $known)) {
             throw new \InvalidArgumentException('Unknown source.');
         }

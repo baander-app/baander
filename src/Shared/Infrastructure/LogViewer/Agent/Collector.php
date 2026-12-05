@@ -19,6 +19,19 @@ final class Collector
     private array $dockerProgress = [];
     /** @var array<string,array{signature:string,generation:string,members:list<string>,checkedAt:float}> */
     private array $archiveObservations = [];
+    /** @var array<string,array{signature:string,members:list<string>}> */
+    private array $archiveMemberCache = [];
+    /** Cached Docker inspect payloads; any lifecycle event for the id or the TTL invalidates them. */
+    private float $inspectionTtl = 300.0;
+    /** @var array<string,array{payload:array<string,mixed>,checkedAt:float}> */
+    private array $containerInspections = [];
+    /** Daemon identity re-verified on this cadence; a failed check is never cached. */
+    private float $daemonVerificationTtl = 60.0;
+    private ?float $daemonVerifiedAt = null;
+    /** Sources are rewritten only when their payload changes; timestamps refresh on this cadence. */
+    private float $sourceTimestampTtl = 30.0;
+    /** @var array<string,float> */
+    private array $sourceWrites = [];
     private ?string $finalService = null;
     private readonly \Closure $archiveHasher;
     /** @var array<string,array<string,mixed>> */
@@ -37,7 +50,7 @@ final class Collector
         $this->archiveHasher = $archiveHasher ?? static fn (string $path): string => hash_file('sha256', $path);
         $this->docker = $config->get('dockerSocket') ? new DockerClient($config->get('dockerSocket')) : null;
         $this->eventsSince = time() - 60;
-        foreach ($index->sources()['items'] as $source) {
+        foreach ($index->sourceItems() as $source) {
             if ($source['id'] === LogIndex::sourceId($config->get('nodeId').':docker')) {
                 $this->eventsSince = $source['eventCursor'] ?? $this->eventsSince;
             }
@@ -46,7 +59,7 @@ final class Collector
 
     public function tick(?string $finalContainer = null, ?float $deadline = null): void
     {
-        $this->sourceStates = array_column($this->index->sources()['items'], null, 'id');
+        $this->sourceStates = array_column($this->index->sourceItems(), null, 'id');
         $this->restoreSourceOrigins();
         $this->refreshFileAvailability();
         $this->final = null !== $finalContainer;
@@ -116,7 +129,7 @@ final class Collector
                             continue;
                         }
                         try {
-                            $membersByPath[$path] = (new ArchiveReader())->members($path);
+                            $membersByPath[$path] = $this->archiveMembers($path);
                         } catch (\Throwable) {
                             continue;
                         }
@@ -141,7 +154,7 @@ final class Collector
             $available = $this->readableOrigin($source['originPath'], $source['originRoot']);
             if ($available && 'archive' === ($source['kind'] ?? null)) {
                 try {
-                    $membersByPath[$source['originPath']] ??= (new ArchiveReader())->members($source['originPath']);
+                    $membersByPath[$source['originPath']] ??= $this->archiveMembers($source['originPath']);
                     $available = in_array($source['member'] ?? '', $membersByPath[$source['originPath']], true);
                 } catch (\Throwable) {
                     $available = false;
@@ -156,6 +169,23 @@ final class Collector
                 $this->sourceStates[$id] = $source;
             }
         }
+    }
+
+    /** Member names keyed by the archive's inode/size/mtime/ctime signature, so an unchanged archive is not re-parsed every cycle.
+     * @return list<string>
+     */
+    private function archiveMembers(string $path): array
+    {
+        clearstatcache(true, $path);
+        $signature = fileinode($path).':'.filesize($path).':'.filemtime($path).':'.filectime($path);
+        $cached = $this->archiveMemberCache[$path] ?? null;
+        if (null !== $cached && $cached['signature'] === $signature) {
+            return $cached['members'];
+        }
+        $members = (new ArchiveReader())->members($path);
+        $this->archiveMemberCache[$path] = ['signature' => $signature, 'members' => $members];
+
+        return $members;
     }
 
     private function readableOrigin(string $path, string $root): bool
@@ -179,9 +209,12 @@ final class Collector
         $node = $this->config->get('nodeId');
         $daemonSource = LogIndex::sourceId($node.':docker');
         try {
-            $info = $this->docker->json('/info');
-            if (($info['ID'] ?? '') !== $this->config->get('expectedDaemonId')) {
-                throw new \RuntimeException('Docker daemon identity mismatch.');
+            if (null === $this->daemonVerifiedAt || microtime(true) - $this->daemonVerifiedAt >= $this->daemonVerificationTtl) {
+                $info = $this->docker->json('/info');
+                if (($info['ID'] ?? '') !== $this->config->get('expectedDaemonId')) {
+                    throw new \RuntimeException('Docker daemon identity mismatch.');
+                }
+                $this->daemonVerifiedAt = microtime(true);
             }
             $containers = $this->docker->json('/containers/json?all=1');
             $until = time();
@@ -192,12 +225,15 @@ final class Collector
             foreach (explode("\n", trim($events)) as $line) {
                 $event = json_decode($line, true);
                 if (is_array($event) && isset($event['Actor']['ID'])) {
+                    // A restart changes the log generation, so any lifecycle event retires the cached inspect.
+                    unset($this->containerInspections[$event['Actor']['ID']]);
                     if ($this->config->admits(['Id' => $event['Actor']['ID'], 'Labels' => $event['Actor']['Attributes'] ?? []])) {
                         $ids[$event['Actor']['ID']] = true;
                         $admittedEvents[$event['Actor']['ID']] = $event['Actor']['Attributes'];
                     }
                 }
             }
+            $this->containerInspections = array_intersect_key($this->containerInspections, $ids);
             if (null !== $finalContainer) {
                 $ids = [$finalContainer => true];
             } else {
@@ -217,9 +253,34 @@ final class Collector
                 if (!preg_match('/^[a-f0-9]{12,64}$/D', $id)) {
                     continue;
                 }
-                $container = null;
+                $cached = $this->containerInspections[$id] ?? null;
+                $container = $cached['payload'] ?? null;
+                if (null === $container || $this->final || microtime(true) - $cached['checkedAt'] >= $this->inspectionTtl) {
+                    $container = null;
+                    try {
+                        $container = $this->docker->json('/containers/'.$id.'/json');
+                        $this->containerInspections[$id] = ['payload' => $container, 'checkedAt' => microtime(true)];
+                    } catch (\Throwable $error) {
+                        if ($id === $finalContainer) {
+                            throw $error;
+                        }
+                        if (isset($admittedEvents[$id])) {
+                            $eventGroup = $this->config->group(['Labels' => $admittedEvents[$id]]);
+                            $this->source($node.':container:'.$id, ['service' => $admittedEvents[$id][$eventGroup['serviceLabel'] ?? 'com.docker.compose.service'] ?? 'container', 'container' => $id, 'kind' => 'container', 'available' => false, 'status' => 'gap', 'issues' => ['Admitted container exited before logs could be collected.']]);
+                        }
+                        foreach ($this->sourceStates as $knownId => $known) {
+                            if (($known['container'] ?? null) === $id) {
+                                $known['available'] = false;
+                                $known['status'] = 'gap';
+                                $known['issues'] = ['Admitted container unavailable during discovery.'];
+                                $this->index->upsertSource($known);
+                                $this->sourceStates[$knownId] = $known;
+                            }
+                        }
+                        continue;
+                    }
+                }
                 try {
-                    $container = $this->docker->json('/containers/'.$id.'/json');
                     if ($this->config->admits($container)) {
                         $this->container($container);
                     } elseif ($id === $finalContainer) {
@@ -229,27 +290,15 @@ final class Collector
                     if ($id === $finalContainer) {
                         throw $error;
                     }
-                    if (null !== $container && $this->config->admits($container)) {
+                    if ($this->config->admits($container)) {
                         continue;
-                    }
-                    if (isset($admittedEvents[$id])) {
-                        $eventGroup = $this->config->group(['Labels' => $admittedEvents[$id]]);
-                        $this->source($node.':container:'.$id, ['service' => $admittedEvents[$id][$eventGroup['serviceLabel'] ?? 'com.docker.compose.service'] ?? 'container', 'container' => $id, 'kind' => 'container', 'available' => false, 'status' => 'gap', 'issues' => ['Admitted container exited before logs could be collected.']]);
-                    }
-                    foreach ($this->index->sources()['items'] as $known) {
-                        if (($known['container'] ?? null) === $id) {
-                            $known['available'] = false;
-                            $known['status'] = 'gap';
-                            $known['issues'] = ['Admitted container unavailable during discovery.'];
-                            $this->index->upsertSource($known);
-                        }
                     }
                 }
             }
             $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'status' => 'ready', 'eventCursor' => $this->eventsSince]);
         } catch (\Throwable $error) {
             $this->source($node.':docker', ['id' => $daemonSource, 'service' => 'docker', 'kind' => 'collector', 'available' => false, 'status' => 'gap', 'issues' => [$error->getMessage()]]);
-            foreach ($this->index->sources()['items'] as $known) {
+            foreach ($this->sourceStates as $known) {
                 if (($known['kind'] ?? '') === 'container') {
                     $known['available'] = false;
                     $known['status'] = 'gap';
@@ -293,7 +342,11 @@ final class Collector
             $this->dockerSessions[$sourceId] = new DockerLogSession($this->docker, $path, $container['Config']['Tty'] ?? false, $checkpoint['timestamp'] ?? null);
         }
         $progress = &$this->dockerProgress[$sourceId];
-        $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'status' => 'catching_up', 'issues' => $progress['issues']]);
+        // A first sighting or a continuing backlog announces itself before collection so a checkpoint can
+        // be saved mid-stream; a steady container's state is written once collection completes.
+        if ($continuedSession || !isset($this->sourceStates[$sourceId])) {
+            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'status' => 'catching_up', 'issues' => $progress['issues']]);
+        }
         try {
             $complete = $this->dockerSessions[$sourceId]->collect(function (array $item) use (&$progress, $group, $sourceId, $generation, $service): void {
                 $timestamp = $item['timestamp'];
@@ -555,7 +608,20 @@ final class Collector
         if ($successful) {
             $source['lastCollectedAt'] = gmdate('c');
         }
-        $this->index->upsertSource($source);
+        // The sole writer holds this state in memory; a cycle rewrites a row only when something
+        // other than the liveness timestamps moved, so a steady index does no row churn.
+        $changed = false;
+        foreach ($source as $key => $value) {
+            if (!in_array($key, ['lastAttemptAt', 'lastCollectedAt'], true) && (!array_key_exists($key, $previous) || $previous[$key] !== $value)) {
+                $changed = true;
+                break;
+            }
+        }
+        $written = $this->sourceWrites[$id] ?? 0.0;
+        if ($changed || 0.0 === $written || microtime(true) - $written >= $this->sourceTimestampTtl) {
+            $this->index->upsertSource($source);
+            $this->sourceWrites[$id] = microtime(true);
+        }
         $this->sourceStates[$id] = $source;
     }
 }

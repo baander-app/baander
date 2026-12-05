@@ -44,6 +44,11 @@ final readonly class CheckpointExchange
         return $result;
     }
 
+    public function pending(): bool
+    {
+        return [] !== glob($this->directory.'/*.request');
+    }
+
     public function process(Collector $collector): void
     {
         foreach (glob($this->directory.'/*.request') ?: [] as $path) {

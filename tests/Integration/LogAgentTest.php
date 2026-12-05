@@ -323,6 +323,86 @@ final class LogAgentTest extends TestCase
         self::assertStringContainsString('Final log collection incomplete.', $checkpoint->getErrorOutput());
     }
 
+    public function testSteadyCyclesSkipRedundantDaemonReadsAndIndexWrites(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('a', 64);
+        $requestsFile = $this->directory.'/daemon-requests';
+        $generationFile = $this->directory.'/daemon-generation';
+        file_put_contents($generationFile, 'boot-a');
+        $eventsFile = $this->directory.'/daemon-events';
+        file_put_contents($eventsFile, '');
+        $pid = pcntl_fork();
+        if (0 === $pid) {
+            while ($connection = @stream_socket_accept($listener, 20)) {
+                $request = fgets($connection);
+                while (false !== ($header = fgets($connection)) && "\r\n" !== $header) {
+                }
+                $uri = explode(' ', $request)[1];
+                $path = (string) parse_url($uri, PHP_URL_PATH);
+                file_put_contents($requestsFile, $path."\n", FILE_APPEND);
+                $body = match ($path) {
+                    '/v1.45/info' => json_encode(['ID' => 'expected-daemon']),
+                    '/v1.45/containers/json' => json_encode([['Id' => $id]]),
+                    '/v1.45/events' => (string) file_get_contents($eventsFile),
+                    '/v1.45/containers/'.$id.'/json' => json_encode(['Id' => $id, 'Name' => '/web', 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => (string) file_get_contents($generationFile)], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+                    '/v1.45/containers/'.$id.'/logs' => "\x01\0\0\0".pack('N', 0),
+                    default => 'unexpected',
+                };
+                $response = "HTTP/1.0 200 OK\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body;
+                $offset = 0;
+                while ($offset < strlen($response)) {
+                    $written = fwrite($connection, substr($response, $offset, 65536));
+                    if (false === $written || 0 === $written) {
+                        break;
+                    }
+                    $offset += $written;
+                }
+                fclose($connection);
+            }
+            exit(0);
+        }
+        fclose($listener);
+        try {
+            $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($config, $index);
+            $collector->tick();
+            $collector->tick();
+            // Stay inside one second so the daemon event cursor cannot be the write that is asserted away.
+            usleep(((int) ((1.0 - fmod(microtime(true), 1.0)) * 1000000)) + 5000);
+            $collector->tick();
+            file_put_contents($requestsFile, '');
+            $observer = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
+            $version = $observer->querySingle('PRAGMA data_version');
+            $collector->tick();
+            $collector->tick();
+            $collector->tick();
+            self::assertSame($version, $observer->querySingle('PRAGMA data_version'), 'A steady cycle must not rewrite index rows.');
+            $observer->close();
+            $requested = array_count_values(file($requestsFile, FILE_IGNORE_NEW_LINES) ?: []);
+            self::assertSame(0, $requested['/v1.45/info'] ?? 0, 'A steady cycle must not re-verify the daemon identity.');
+            self::assertSame(0, $requested['/v1.45/containers/'.$id.'/json'] ?? 0, 'A steady cycle must not re-inspect an unchanged container.');
+            self::assertSame(3, $requested['/v1.45/containers/json'] ?? 0);
+            self::assertSame(3, $requested['/v1.45/events'] ?? 0);
+            self::assertSame(3, $requested['/v1.45/containers/'.$id.'/logs'] ?? 0);
+
+            // A container start event retires the cached inspect, so the new generation is observed.
+            file_put_contents($eventsFile, json_encode(['Actor' => ['ID' => $id, 'Attributes' => []]])."\n");
+            file_put_contents($generationFile, 'boot-b');
+            $collector->tick();
+            $sources = array_column($index->sources()['items'], null, 'id');
+            self::assertSame('boot-b', $sources[LogIndex::sourceId('local:container:'.$id)]['generation']);
+            self::assertContains('/v1.45/containers/'.$id.'/json', file($requestsFile, FILE_IGNORE_NEW_LINES) ?: []);
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
     public function testRetirementFailureFileMakesCoverageIncomplete(): void
     {
         file_put_contents($this->directory.'/logs/collection-gaps.jsonl', json_encode(['timestamp' => gmdate('c'), 'level' => 'warning', 'message' => 'Final collection failed', 'coverage' => 'gap'])."\n");

@@ -57,17 +57,28 @@ final class LogIndex
     /** @return array<string, mixed> */
     public function sources(): array
     {
-        $items = [];
-        $result = $this->db->query('SELECT payload FROM sources ORDER BY id');
-        while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
-            $items[] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
-        }
+        $items = $this->sourceItems();
         $channels = [];
         $channelResult = $this->db->query("SELECT DISTINCT channel FROM logs WHERE channel IS NOT NULL AND channel <> '' ORDER BY channel");
         while ($row = $channelResult->fetchArray(SQLITE3_ASSOC)) {
             $channels[] = $row['channel'];
         }
         return ['items' => $items, 'nodes' => [], 'coverage' => $this->coverage($items), 'channels' => $channels];
+    }
+
+    /**
+     * Source rows without the whole-index channel scan or coverage rollup the collectors never read.
+     * @return list<array<string, mixed>>
+     */
+    public function sourceItems(): array
+    {
+        $items = [];
+        $result = $this->db->query('SELECT payload FROM sources ORDER BY id');
+        while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
+            $items[] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
+        }
+
+        return $items;
     }
 
     /**
@@ -225,7 +236,7 @@ final class LogIndex
                 $items[] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
             }
         }
-        $selectedSources = $this->sources()['items'];
+        $selectedSources = $this->sourceItems();
         if ($query->sources !== []) {
             $selectedSources = array_values(array_filter($selectedSources, static fn(array $source): bool => in_array($source['id'], $query->sources, true)));
         }
