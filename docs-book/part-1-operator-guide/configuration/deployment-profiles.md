@@ -75,17 +75,27 @@ differ.
 
 | Starting point | Web workers / database slots / consumers | Shared buffers / work memory | `transcode` media | `remux` media | Example files |
 |----------------|------------------------------------------|------------------------------|-------------------|---------------|---------------|
+| 64 GB | 12 / 16 / 4 | 1024 MiB / 64 MiB | 16 video, 24 audio | 8 copy | `example-64gb-transcode.json`, `example-64gb-remux.json` |
+| 32 GB | 8 / 12 / 4 | 512 MiB / 32 MiB | 12 video, 16 audio | 8 copy | `example-32gb-transcode.json`, `example-32gb-remux.json` |
 | 16 GB | 4 / 10 / 4 | 256 MiB / 16 MiB | 8 video, 12 audio | 8 copy | `example-16gb-transcode.json`, `example-16gb-remux.json` |
 | 8 GB | 2 / 6 / 2 | 192 MiB / 8 MiB | 3 video, 6 audio | 4 copy | `example-8gb-transcode.json`, `example-8gb-remux.json` |
 | 4 GB | 2 / 4 / 1 | 128 MiB / 4 MiB | 1 video, 2 audio | 2 copy | `example-4gb-transcode.json`, `example-4gb-remux.json` |
+| 2 GB | 1 / 3 / 1 | 64 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-2gb-transcode.json`, `example-2gb-remux.json` |
+| 1 GB | 1 / 2 / 1 | 32 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-1gb-transcode.json`, `example-1gb-remux.json` |
 
-None of these starting points is qualified yet. The 8 and 16 GB points are
-unqualified guidance. The 4 GB `remux` point is meant to carry a claim: one
+None of these starting points is qualified yet. The 2, 8 and 32 GB points
+are unqualified guidance. The 4 GB `remux` point is meant to carry a claim: one
 stream while a library scan and metadata updates run, on an x86 host with 4 GiB of
 memory and swap off. Its qualification run is still pending, and that run may
 reduce its values. A second simultaneous stream at 4 GB is not
 refused, but it is outside that claim. The 4 GB `transcode` point is accepted and
-unqualified. ARM hosts and the Raspberry Pi remain unqualified.
+unqualified. The 1 GB `remux` point is meant to carry the floor claim: one
+original-file playback plus one stream copy on 1 GiB with swap off, qualified on
+x86 first and on the Raspberry Pi when its build arrives; that run is pending
+too. The 1 and 2 GB `transcode` points are audio-only: zero video slots disable
+video conversion, and two audio slots run renditions. The 64 GB point stays
+unqualified guidance until a larger qualification host exists. ARM hosts and
+the Raspberry Pi remain unqualified.
 [System Requirements](../getting-started/system-requirements.md) records what has been measured.
 
 ### Startup profile

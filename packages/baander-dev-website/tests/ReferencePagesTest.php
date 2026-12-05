@@ -126,7 +126,7 @@ final class ReferencePagesTest extends TestCase
         self::assertSame('https://github.com/baander-app/baander/blob/abc123/third_party/inventory/application-review.md', $link?->getAttribute('href'));
     }
 
-    public function testDeployPageComparesTheSixPresetsBySize(): void
+    public function testDeployPageComparesTheFourteenPresetsBySize(): void
     {
         $this->deploy();
         [$deploy] = ReferencePages::load($this->root);
@@ -136,7 +136,7 @@ final class ReferencePagesTest extends TestCase
         $region = self::query($page, '//div[@role="region"][@tabindex="0"]')->item(0);
         self::assertSame('Size settings of the example presets', $region?->getAttribute('aria-label'));
         self::assertSame(
-            ['Setting', '4 GB remux', '8 GB remux', '16 GB remux', '4 GB transcode', '8 GB transcode', '16 GB transcode'],
+            ['Setting', '1 GB remux', '2 GB remux', '4 GB remux', '8 GB remux', '16 GB remux', '32 GB remux', '64 GB remux', '1 GB transcode', '2 GB transcode', '4 GB transcode', '8 GB transcode', '16 GB transcode', '32 GB transcode', '64 GB transcode'],
             array_map(static fn(\DOMElement $cell): string => trim($cell->textContent), iterator_to_array(self::query($page, '//table//thead//th'))),
         );
         $rows = [];
@@ -147,10 +147,10 @@ final class ReferencePagesTest extends TestCase
             );
         }
         self::assertSame(['webWorkers', 'databaseSlots', 'ordinaryConsumers', 'sharedBuffersMiB', 'workMemMiB', 'copySlots', 'videoSlots', 'audioSlots'], array_keys($rows));
-        self::assertSame(['2', '3', '4', '2', '3', '4'], $rows['webWorkers']);
-        self::assertSame(['2', '4', '8', '—not used', '—not used', '—not used'], $rows['copySlots']);
-        self::assertSame(['—not used', '—not used', '—not used', '4', '6', '8'], $rows['videoSlots']);
-        self::assertSame('not used', self::query($page, '//table/tbody/tr[6]/td[4]/span[@class="visually-hidden"]')->item(0)?->textContent);
+        self::assertSame(['1', '2', '2', '3', '4', '6', '7', '1', '2', '2', '3', '4', '6', '7'], $rows['webWorkers']);
+        self::assertSame(['1', '1', '2', '4', '8', '8', '8', '—not used', '—not used', '—not used', '—not used', '—not used', '—not used', '—not used'], $rows['copySlots']);
+        self::assertSame(['—not used', '—not used', '—not used', '—not used', '—not used', '—not used', '—not used', '0', '0', '4', '6', '8', '10', '12'], $rows['videoSlots']);
+        self::assertSame('not used', self::query($page, '//table/tbody/tr[6]/td[8]/span[@class="visually-hidden"]')->item(0)?->textContent);
     }
 
     public function testSitemapListsReferencePagesDatedByTheirSources(): void
@@ -181,9 +181,9 @@ final class ReferencePagesTest extends TestCase
             static fn(self $test) => $test->data('concepts', [...self::conceptsData(), 'url' => '/terms/']),
             self::CONCEPTS . ': url: unknown key',
         ];
-        yield 'seventh preset file' => [
-            static fn(self $test) => $test->preset('32', 'remux', ['copySlots' => 9]),
-            self::PRESETS . 'example-32gb-remux.json: not one of the six example presets',
+        yield 'fifteenth preset file' => [
+            static fn(self $test) => $test->preset('3', 'remux', ['copySlots' => 9]),
+            self::PRESETS . 'example-3gb-remux.json: not one of the fourteen example presets',
         ];
         yield 'missing preset file' => [
             static fn(self $test) => $test->remove(self::PRESETS . 'example-16gb-transcode.json'),
@@ -252,7 +252,7 @@ final class ReferencePagesTest extends TestCase
      */
     public function preset(string $gigabytes, string $name, array $slots, ?string $capability = null): void
     {
-        $step = ['4' => 2, '8' => 3, '16' => 4][$gigabytes] ?? 5;
+        $step = ['1' => 1, '2' => 2, '4' => 2, '8' => 3, '16' => 4, '32' => 6, '64' => 7][$gigabytes] ?? 5;
         $preset = [
             'version' => 2,
             'name' => 'baander-' . $gigabytes . 'gb-' . $name,
@@ -284,7 +284,7 @@ final class ReferencePagesTest extends TestCase
     {
         file_put_contents($this->root . '/deploy/preset/README.md', "# Deployment preset\nRuns the stack.\n## Prepare\nSee [presets](../../docs-book/part-1-operator-guide/README.md#presets).");
         $this->data('deploy', ['source' => 'deploy/preset/README.md', 'title' => 'Deploy preset', 'description' => 'How to start Bånder from a preset.', 'opening' => 'A preset.']);
-        foreach (['4' => [2, 4, 6], '8' => [4, 6, 9], '16' => [8, 8, 12]] as $gigabytes => [$copy, $video, $audio]) {
+        foreach (['1' => [1, 0, 2], '2' => [1, 0, 2], '4' => [2, 4, 6], '8' => [4, 6, 9], '16' => [8, 8, 12], '32' => [8, 10, 14], '64' => [8, 12, 16]] as $gigabytes => [$copy, $video, $audio]) {
             $this->preset((string) $gigabytes, 'remux', ['copySlots' => $copy]);
             $this->preset((string) $gigabytes, 'transcode', ['videoSlots' => $video, 'audioSlots' => $audio]);
         }

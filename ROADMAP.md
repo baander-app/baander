@@ -1864,7 +1864,39 @@ compare admitted under the canonical form. Not verified: the full
 The [preset ladder plan](docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md)
 carries six units toward example presets at every doubling step from 1
 to 64 GB and fresh, dated requirements numbers. This entry records the
-campaign's progress; the remaining units are unstarted.
+campaign's progress; U1 and U2 have landed and U3 through U6 are
+unstarted. The owner set this host's test ceiling at 48 GB of its
+62.7 GiB and chose to defer the top-end claim: the 64 GB step's
+qualification — its household memory leg and the control-pool drill
+above the default slots — waits for a larger host, and the campaign
+qualifies the 1, 4 and 16 GB anchors on this host and the 1 GiB x86
+VM.
+
+### U2 - the seven-step example ladder
+
+Eight new example presets join the six: the 1 and 2 GB pairs, the
+32 GB pair and the 64 GB pair, with per-size Redis memory — 32 MiB at
+the two smallest sizes as the owner chose, 256 at 32 GB and 384 at
+64 GB. The owner set the two gaps the plan text left open: the
+2 GB `transcode` example is audio-only like the 1 GB (zero video
+slots — a video encode's ~650 MiB peak does not fit 2 GiB beside the
+services), and its Redis memory is 32 MiB. The 4, 8 and 16 GB files
+keep their values untouched, and the 64 GB `transcode` slots (16
+video, 24 audio) sit well inside the pooler-derived maximums, which
+leave 275 pooled client connections for media jobs at that size. The
+starting-point table in `deployment-profiles.md` lists all seven steps
+with the qualification wording updated to match: the 1 GB `remux`
+floor claim pending on x86 first, the 1 and 2 GB `transcode` points
+audio-only, the 64 GB point guidance until a larger host exists. The
+site's comparison table carries fourteen columns from the same size
+constants, and the page's pin test moved its negative case to a 3 GB
+file that is not a ladder step. Checks: PresetDeploymentTest OK, 96
+tests, 936 assertions — every example renders its capability, profile
+and pooler sizes; WorkerLifecycleTest OK, 21 tests, 140 assertions;
+ReferencePagesTest OK, 14 tests, 35 assertions; PHPStan on the changed
+paths reports no errors; the import gate is clean. The docs prose
+audits' deltas trace to the new table rows and qualification
+paragraph.
 
 ### U1 - the requirements page's idle-footprint section
 

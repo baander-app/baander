@@ -812,7 +812,7 @@ final class PresetDeploymentTest extends TestCase
     public function testEachShippedExampleValidatesAndRendersItsCapability(): void
     {
         $examples = glob(dirname(__DIR__, 3) . '/deploy/preset/example-*.json') ?: [];
-        self::assertCount(6, $examples);
+        self::assertCount(14, $examples);
         $layout = ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']);
         foreach ($examples as $path) {
             $document = JsonDocument::read($path);

@@ -43,7 +43,7 @@ checkout and compiled assets unchanged between them so all three contain the sam
 application code.
 
 Copy the example for the nearest starting point and capability, such as
-`example-4gb-remux.json` or `example-16gb-transcode.json`, to a private file, adjust
+`example-1gb-remux.json` or `example-64gb-transcode.json`, to a private file, adjust
 its `size` if needed and set the origin and
 listening address for your installation. The examples set no secret;
 [Secrets](#secrets) describes the ones the preset generates. The default listener is

@@ -1,0 +1,40 @@
+{
+    "version": 2,
+    "name": "baander-1gb-remux",
+    "capability": "remux",
+    "size": {
+        "webWorkers": 1,
+        "databaseSlots": 2,
+        "ordinaryConsumers": 1,
+        "sharedBuffersMiB": 32,
+        "workMemMiB": 2,
+        "copySlots": 1
+    },
+    "origin": "http://baander.app:8080",
+    "listen": {
+        "address": "127.0.0.1",
+        "port": 8080,
+        "frontProxies": []
+    },
+    "network": {
+        "subnet": "10.231.0.0/28",
+        "ipv6": true,
+        "subnet6": "fd00:baa:231::/64"
+    },
+    "images": {
+        "application": "martinjuul/baander-app:latest",
+        "worker": "baander-worker:local",
+        "operator": "baander-operator:local",
+        "postgres": "baander-database:latest",
+        "gateway": "nginx:stable-alpine",
+        "redis": "redis:7-alpine"
+    },
+    "environment": {
+        "DB_USERNAME": "baander",
+        "DB_DATABASE": "baander",
+        "MAILER_DSN": "null://null"
+    },
+    "resources": {
+        "redisMaxmemoryMiB": 32
+    }
+}

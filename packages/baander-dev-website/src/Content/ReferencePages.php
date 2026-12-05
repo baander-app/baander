@@ -12,7 +12,7 @@ use Baander\DevWebsite\WebsiteBuilder;
  * `ui/site/reference/<slug>.php` holds one page at `/<slug>/`: the repository path of its source,
  * its title, its search description and the website opening shown below the source's title.
  *
- * The page built from the deployment preset guide also compares the six example presets in
+ * The page built from the deployment preset guide also compares the fourteen example presets in
  * `deploy/preset/` by their size settings. Their memory size comes from the file name only, so a
  * preset file the comparison does not expect, a size setting it does not know or lacks, and a
  * capability the file name contradicts each fail the build.
@@ -32,7 +32,7 @@ final class ReferencePages
         'opening' => FeatureField::Html,
     ];
     /** The example presets' memory sizes in gigabytes, in the comparison's order. */
-    private const array SIZES = [4, 8, 16];
+    private const array SIZES = [1, 2, 4, 8, 16, 32, 64];
     /** The size settings every preset sets, then the slots each capability adds, in the comparison's row order. */
     private const array SHARED_SETTINGS = ['webWorkers', 'databaseSlots', 'ordinaryConsumers', 'sharedBuffersMiB', 'workMemMiB'];
     private const array SLOTS = ['remux' => ['copySlots'], 'transcode' => ['videoSlots', 'audioSlots']];
@@ -89,7 +89,7 @@ final class ReferencePages
     }
 
     /**
-     * The size settings of the six example presets: remux then transcode, each from the smallest
+     * The size settings of the fourteen example presets: remux then transcode, each from the smallest
      * memory size up, with null where a preset does not use a setting.
      *
      * @return array{0: array{columns: list<string>, rows: list<array{setting: string, values: list<?int>}>}, 1: list<string>}
@@ -103,7 +103,7 @@ final class ReferencePages
             }
         }
         $errors = array_map(
-            static fn(string $path): string => self::PRESETS . '/' . basename($path) . ': not one of the six example presets, ' . self::presetNames($expected),
+            static fn(string $path): string => self::PRESETS . '/' . basename($path) . ': not one of the fourteen example presets, ' . self::presetNames($expected),
             array_filter(
                 glob($root . '/' . self::PRESETS . '/*.json') ?: [],
                 static fn(string $path): bool => !isset($expected[self::PRESETS . '/' . basename($path)]),
