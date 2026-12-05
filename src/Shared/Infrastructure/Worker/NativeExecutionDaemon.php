@@ -104,7 +104,38 @@ final class NativeExecutionDaemon
                     }
                 }
                 unset($connection);
-                usleep(1_000);
+                // Command output streams at the millisecond cadence; an idle daemon blocks on its
+                // sockets instead, waking on a peer, a readable or writable connection, or the
+                // nearest peer deadline. A delivered stop signal interrupts the select.
+                $busy = false;
+                foreach ($this->attempts as $attempt) {
+                    if ($attempt->state === 'running') {
+                        $busy = true;
+                        break;
+                    }
+                }
+                if ($busy) {
+                    usleep(1_000);
+                    continue;
+                }
+                $read = [$server];
+                $write = [];
+                foreach ($peers as $connection) {
+                    if ($connection['output'] === null) {
+                        $read[] = $connection['socket'];
+                    } elseif ($connection['written'] < strlen($connection['output'])) {
+                        $write[] = $connection['socket'];
+                    }
+                }
+                $timeout = 0.5;
+                foreach ($peers as $connection) {
+                    $remaining = $connection['deadline'] - self::now();
+                    if ($remaining < $timeout) {
+                        $timeout = max(0.0, $remaining);
+                    }
+                }
+                $ignored = null;
+                @stream_select($read, $write, $ignored, (int) $timeout, (int) (($timeout - (int) $timeout) * 1e6));
             }
         } finally {
             fclose($server);
