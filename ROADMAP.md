@@ -1859,6 +1859,46 @@ and the daemon's serialized options for the failed boot's live volume
 compare admitted under the canonical form. Not verified: the full
 `make ci` pipeline.
 
+## Preset ladder measurements, 2026-12-05
+
+The [preset ladder plan](docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md)
+carries six units toward example presets at every doubling step from 1
+to 64 GB and fresh, dated requirements numbers. This entry records the
+campaign's progress; the remaining units are unstarted.
+
+### U1 - the requirements page's idle-footprint section
+
+A new section between Memory and CPU states the deployment's idle cost
+with its host, image and date: on the reference host (16 cores,
+62.7 GiB), release built from `78557d4c1`, 5 December 2026, the
+worker pair's nine processes idle under one percent of a single core —
+each supervisor about two 10-millisecond ticks per ten seconds, the
+native daemon select-blocked at none, the media manager at its 250 ms
+database cadence — with the heartbeat writing once per second to the
+16 MB tmpfs-backed IPC store, control-unit disk writes zero over a
+quiet minute and the execution unit at about 0.17 KB/s, its disk-backed
+log volume's share. The log agent's paragraph states the 500 MB
+in-memory reservation rule with this host's measured 257 MB held and
+0.4 MB index floor, and cites the same day's 1.2 percent idle CPU from
+the log agent entry; the Memory estimate now carries the 500 MB line
+for 8 GiB+ hosts. The security paragraph cites the 2026-12-03 entry's
+4.3 ms median request with its 2.6 ms of security work.
+
+One plan number did not survive verification: the plan's U1 carried
+"the log agent's idle writes at about 0.17 KB/s with the tier off" —
+that figure is the worker pair's execution-unit log-volume rate,
+re-measured the same night at exactly 0.17 KB/s; the section
+attributes it to the worker pair and states the tier-off mechanism
+instead of the number. The log agent's tier-off idle write rate
+remains unmeasured; measuring it needs a tier-off host, which this
+host is not. The measurements ran after the instance's automatic
+updater had confirmed a fresh boot on the amended containment code,
+so they describe the tmpfs-era pair. Checks: no test pins the
+requirements page (verified by search); the page's prose audit
+against its HEAD baseline reports four deltas, each traced to the new
+section — its heading and structure, one mechanism word, and the new
+dated numbers.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security

@@ -172,7 +172,8 @@ the default 8 + 12 with every slot encoding, the media processes alone peak near
 6.5 GiB (8 × (557 + 92) MiB for HEVC video jobs, plus 12 × (56 + 66) MiB for audio
 renditions). The 557 MiB HEVC peak was measured with four pool threads; the
 six-thread peak was not measured. Web, PostgreSQL, Redis and the worker units
-come on top of that; the
+come on top of that, and on hosts with 8 GiB or more so does the log agent's
+500 MB in-memory log reservation (see [idle footprint](#idle-footprint)); the
 [earlier household measurements](#measurements-before-the-pooler) show their
 consumption under a two-player workload. Lower the slots if the host cannot hold
 that sum with room left for the page cache.
@@ -274,6 +275,38 @@ open work.
 - **Slot counts above the defaults.** Media authority checks use the pooler's
   control pool, which grows with the media slots. Counts above 8 video and 12
   audio rely on that pool's one-second wait and are unproven.
+
+## Idle footprint
+
+The cost of a deployment with nothing to do, measured on the reference host
+(16 cores, 62.7 GiB of RAM) on 5 December 2026, release image built from master
+`78557d4c1`, at the default 8 + 12 slots of the 16 GB `transcode` profile with
+no job running.
+
+The worker pair is nine processes. Each supervisor idles at about two
+10-millisecond ticks per ten seconds — 0.2 percent of a core — and the
+scheduler, media manager, autoscaler and consumers take one tick or none; the
+native daemon blocks in its select and takes none. The media manager asks
+PostgreSQL on a 250 ms cadence with the authority check at one second, and the
+pair's total idle CPU stays under one percent of a single core. The heartbeat
+writes once per second to the pair's IPC store, a shared tmpfs-backed volume
+capped at 16 MB that the deployment lifecycle creates per boot, so the store
+costs no SSD writes: over a quiet minute the control unit wrote zero bytes to
+the disk and the execution unit about 0.17 KB/s, its disk-backed log volume's
+share.
+
+The log agent keeps recent records in memory on hosts with 8 GiB or more — a
+500 MB reservation, of which this instance held about 257 MB during the
+measurement — and records reach the SSD only through the retention sweep's
+spill, which kept the on-disk index at its 0.4 MB schema floor here. On the
+same day's code the agent idled at about 1.2 percent of a core. Smaller hosts
+leave the memory tier off, and their records write to the index as they
+arrive, at the pace of ingestion.
+
+An authenticated API request carries about 2.6 ms of security work in its 4.3
+ms median — the access token check, DPoP, the revocation lookup and the rate
+limiters — measured on 3 December 2026 on a disposable seeded environment;
+the [roadmap entry](../../../ROADMAP.md) states its conditions.
 
 ## CPU
 
