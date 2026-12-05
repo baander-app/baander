@@ -1,0 +1,10 @@
+libbluray (1:1.3.4-1+baander1) trixie; urgency=medium
+
+  * Local rebuild for the Baander images: apply the upstream fixes missing
+    from 1.3.4 (the interactive-graphics joiner write, the playlist mark,
+    clip entry-point and crop-rectangle checks, and the rest of the
+    series in debian/patches) and two local guards for the entry-point
+    lookups.
+
+ -- Baander <build@baander.app>  Thu, 03 Dec 2026 19:00:00 +0100
+

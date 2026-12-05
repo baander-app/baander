@@ -1,0 +1,54 @@
+From 3626f53c14626e8fbe699f6d7b3dc5707cb776eb Mon Sep 17 00:00:00 2001
+From: Petri Hintukainen <phintuka@gmail.com>
+Date: Tue, 20 Jan 2026 00:13:53 +0200
+Subject: [PATCH] Fix possible integer overflow
+
+when adding to uint32_t
+---
+ src/libbluray/bdnav/clpi_parse.c    | 2 +-
+ src/libbluray/bdnav/extdata_parse.c | 2 +-
+ src/libbluray/bdnav/mpls_parse.c    | 2 +-
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/src/libbluray/bdnav/clpi_parse.c b/src/libbluray/bdnav/clpi_parse.c
+index 1e3b369e..514afad4 100644
+--- a/src/libbluray/bdnav/clpi_parse.c
++++ b/src/libbluray/bdnav/clpi_parse.c
+@@ -342,7 +342,7 @@ _parse_ep_map_stream(BITSTREAM *bits, CLPI_EP_MAP_ENTRY *ee)
+         coarse[ii].spn_ep         = bs_read(bits, 32);
+     }
+ 
+-    if (bs_seek_byte(bits, ee->ep_map_stream_start_addr+fine_start) < 0) {
++    if (bs_seek_byte(bits, (int64_t)ee->ep_map_stream_start_addr+fine_start) < 0) {
+         return 0;
+     }
+ 
+diff --git a/src/libbluray/bdnav/extdata_parse.c b/src/libbluray/bdnav/extdata_parse.c
+index 1ffbb1ec..78ea6f81 100644
+--- a/src/libbluray/bdnav/extdata_parse.c
++++ b/src/libbluray/bdnav/extdata_parse.c
+@@ -59,7 +59,7 @@ int bdmv_parse_extension_data(BITSTREAM *bits,
+ 
+         if (ext_start + start_address + ext_len > bits->end) return 0;
+ 
+-        if (bs_seek_byte(bits, start_address + ext_start) >= 0) {
++        if (bs_seek_byte(bits, (int64_t)start_address + ext_start) >= 0) {
+             (handler)(bits, id1, id2, handle);
+         }
+ 
+diff --git a/src/libbluray/bdnav/mpls_parse.c b/src/libbluray/bdnav/mpls_parse.c
+index 2a964bf6..13226f9d 100644
+--- a/src/libbluray/bdnav/mpls_parse.c
++++ b/src/libbluray/bdnav/mpls_parse.c
+@@ -897,7 +897,7 @@ _parse_pip_metadata_block(BITSTREAM *bits, uint32_t start_address, MPLS_PIP_META
+     data_address = bs_read(bits, 32);
+ 
+     pos = bs_pos(bits) / 8;
+-    if (bs_seek_byte(bits, start_address + data_address) < 0) {
++    if (bs_seek_byte(bits, (int64_t)start_address + data_address) < 0) {
+         return 0;
+     }
+     result = _parse_pip_data(bits, data);
+-- 
+2.56.1
+

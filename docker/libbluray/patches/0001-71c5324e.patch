@@ -1,0 +1,24 @@
+From 71c5324e78dc7a159cad67ea7967300db54ec21c Mon Sep 17 00:00:00 2001
+From: Petri Hintukainen <phintuka@gmail.com>
+Date: Wed, 24 Dec 2025 21:00:47 +0200
+Subject: [PATCH] mpls_parse: Fix leak (DV streams in STN)
+
+---
+ src/libbluray/bdnav/mpls_parse.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/libbluray/bdnav/mpls_parse.c b/src/libbluray/bdnav/mpls_parse.c
+index 8630f651..2a964bf6 100644
+--- a/src/libbluray/bdnav/mpls_parse.c
++++ b/src/libbluray/bdnav/mpls_parse.c
+@@ -432,6 +432,7 @@ _clean_stn(MPLS_STN *stn)
+     X_FREE(stn->ig);
+     X_FREE(stn->secondary_audio);
+     X_FREE(stn->secondary_video);
++    X_FREE(stn->dv);
+ }
+ 
+ static int
+-- 
+2.56.1
+

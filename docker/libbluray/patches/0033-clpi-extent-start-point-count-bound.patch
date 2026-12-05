@@ -1,0 +1,36 @@
+From 802149f28d678054a818217ff7e074561f103410 Mon Sep 17 00:00:00 2001
+From: Baander <build@baander.app>
+Date: Thu, 3 Dec 2026 19:31:09 +0100
+Subject: [PATCH 2/2] _parse_extent_start_points(): bound the point count by
+ the clip data
+
+The extent start point count came from the file as a raw 32-bit value
+and was used unchecked as an allocation size and loop bound. A small
+crafted clip information file could ask for a multigigabyte allocation
+and a read loop that long outlives its input. The count is now accepted
+only as far as the remaining bytes of the stream can carry it.
+---
+ src/libbluray/bdnav/clpi_parse.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/libbluray/bdnav/clpi_parse.c b/src/libbluray/bdnav/clpi_parse.c
+index 29d0dbfd..a4ade82c 100644
+--- a/src/libbluray/bdnav/clpi_parse.c
++++ b/src/libbluray/bdnav/clpi_parse.c
+@@ -665,6 +665,13 @@ _parse_extent_start_points(BITSTREAM *bits, CLPI_EXTENT_START *es)
+     bs_skip(bits, 32); // length
+     es->num_point = bs_read(bits, 32);
+ 
++    /* The count is not validated elsewhere: bound the allocation and the
++     * read loop by the data the stream actually holds. */
++    if (es->num_point > bs_avail(bits) / 32) {
++        BD_DEBUG(DBG_HDMV | DBG_CRIT, "clpi_parse: extent start point count %u exceeds the clip data\n", es->num_point);
++        es->num_point = 0;
++    }
++
+     es->point = calloc(es->num_point, sizeof(uint32_t));
+     if (es->num_point && !es->point) {
+         es->num_point = 0;
+-- 
+2.56.1
+

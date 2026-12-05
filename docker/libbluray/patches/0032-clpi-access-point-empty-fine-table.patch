@@ -1,0 +1,34 @@
+From acb9d5159ecb97c08cfb55899cbfd6290d31e72c Mon Sep 17 00:00:00 2001
+From: Baander <build@baander.app>
+Date: Thu, 3 Dec 2026 19:31:09 +0100
+Subject: [PATCH 1/2] clpi_access_point(): refuse an empty entry-point fine
+ table
+
+The stream-count check passed a clip information file whose single
+entry-point stream held no fine entries, and the lookup then read
+entry->fine[] from an empty table. Return the clip start as the
+stream-count check does.
+---
+ src/libbluray/bdnav/clpi_parse.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/libbluray/bdnav/clpi_parse.c b/src/libbluray/bdnav/clpi_parse.c
+index 99d6dcb3..29d0dbfd 100644
+--- a/src/libbluray/bdnav/clpi_parse.c
++++ b/src/libbluray/bdnav/clpi_parse.c
+@@ -577,6 +577,11 @@ clpi_access_point(const CLPI_CL *cl, uint32_t pkt, int next, int angle_change, u
+     // Assumes that there is only one pid of interest
+     entry = &cpi->entry[0];
+ 
++    if (entry->num_ep_fine < 1) {
++        *time = 0;
++        return 0;
++    }
++
+     for (ii = 0; ii < entry->num_ep_coarse; ii++) {
+         ref = entry->coarse[ii].ref_ep_fine_id;
+         spn = (entry->coarse[ii].spn_ep & ~0x1FFFF) + entry->fine[ref].spn_ep;
+-- 
+2.56.1
+
+

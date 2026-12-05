@@ -19,8 +19,8 @@ notices belonging to bundled or installed dependencies.
   their upstream licenses. Preserve their license files and notices in distributed
   artifacts, including source/binary bundles and container images.
 - The disc metadata helper links to Debian's libdvdread (GPL-2.0-or-later) and
-  libbluray (LGPL-2.1-or-later). The runtime packages retain their copyright
-  files at `/usr/share/doc/libdvdread8t64/copyright` and
+  the locally rebuilt libbluray (LGPL-2.1-or-later). The runtime packages retain
+  their copyright files at `/usr/share/doc/libdvdread8t64/copyright` and
   `/usr/share/doc/libbluray2/copyright`. Distribution review covers the linked
   helper and its corresponding source. [Disc metadata build](packages/baander-disc-runtime/Makefile) ·
   [Runtime image](Dockerfile)
@@ -30,9 +30,9 @@ notices belonging to bundled or installed dependencies.
   `/usr/share/doc/libdvdread8t64/copyright` and `/usr/share/doc/zlib1g/copyright`
   in the worker image. Distribution review covers the linked runtime and its
   corresponding source. [Menu runtime build](packages/baander-disc-runtime/Makefile)
-- The Blu-ray menu runtime in the same binary links to Debian's libbluray
-  (LGPL-2.1-or-later). For BD-J menus the worker image carries the two Java
-  archives of Debian's `libbluray-bdj` (LGPL-2.1-or-later) under
+- The Blu-ray menu runtime in the same binary links to the locally rebuilt
+  libbluray (LGPL-2.1-or-later). For BD-J menus the worker image carries the two
+  Java archives of Debian's `libbluray-bdj` (LGPL-2.1-or-later) under
   `/usr/share/java`. The build copies them from a build stage, because the
   package depends on a Debian JRE. Their classes run in a Java 21 runtime at
   `/opt/baander/java`, which the build links with `jlink` from the modules of
@@ -47,6 +47,15 @@ notices belonging to bundled or installed dependencies.
   `libasound2t64` and `libgif7`, which keep their Debian copyright files under
   `/usr/share/doc`. [Runtime image](Dockerfile) ·
   [Runtime gate](scripts/java-runtime-gate.sh)
+- The images ship libbluray 1.3.4 (LGPL-2.1-or-later) as a local rebuild of
+  Debian's own source package, version `1:1.3.4-1+baander1`, because the
+  stock package lacks the upstream fixes the rebuild carries. The 31-patch
+  upstream series lives in [docker/libbluray/patches/](docker/libbluray/patches/),
+  and the [disc library gate](scripts/disc-library-gate.sh) checks the
+  installed version when the images build. The rebuild keeps Debian's file
+  layout, so its copyright file stays at `/usr/share/doc/libbluray2/copyright`.
+  Distribution review covers the rebuilt library, its patch series and its
+  corresponding source. [Rebuild stage](Dockerfile)
 - The web movie player bundles HLS.js 1.7.3. Its upstream attribution is retained
   in [hls.js-LICENSE.txt](public/licenses/hls.js-LICENSE.txt), alongside the complete
   [Apache-2.0 license](public/licenses/Apache-2.0.txt), in the public assets.

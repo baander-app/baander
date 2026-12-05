@@ -5,6 +5,8 @@ libfontconfig1
 libfreetype6
 libfftw3-double3
 libxml2
+libaacs0
+libbdplus0
 libbluray2
 libdvdnav4
 libdvdread8t64

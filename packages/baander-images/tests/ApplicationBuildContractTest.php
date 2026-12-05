@@ -73,6 +73,35 @@ final class ApplicationBuildContractTest extends TestCase
         self::assertStringContainsString('java-runtime-gate image ', $stages['worker']['body']);
     }
 
+    public function testDeployedImagesShipTheRebuiltLibblurayAndCheckItWithTheDiscLibraryGate(): void
+    {
+        $stages = self::stages(dirname(__DIR__, 3) . '/Dockerfile');
+
+        // The rebuild upgrades the libbluray2 the runtime package list already
+        // installed: dpkg sorts its version above the stock package, so the
+        // list's install must come first and the rebuild's after it.
+        $base = $stages['base']['body'];
+        self::assertStringContainsString('COPY --from=builder-libbluray', $base, 'base takes the rebuilt libbluray packages from the builder');
+        self::assertSame(1, preg_match('/apt-get install[^&]*libbluray2_\*\.deb/', $base, $rebuiltInstall, PREG_OFFSET_CAPTURE), 'base installs exactly one copied libbluray2 package');
+        $runtimePackages = strpos($base, 'ffmpeg-runtime-packages.txt |');
+        self::assertNotFalse($runtimePackages, 'base installs the FFmpeg runtime packages from the list');
+        self::assertGreaterThan($runtimePackages, $rebuiltInstall[0][1], 'base installs the rebuilt libbluray2 after the FFmpeg runtime packages');
+
+        self::assertSame(1, preg_match('/apt-get install[^&]*libbluray-dev_\*\.deb/', $stages['builder-disc-probe']['body']), 'builder-disc-probe compiles against the rebuilt libbluray-dev');
+
+        $runtime = $stages['runtime']['body'];
+        self::assertStringContainsString('COPY scripts/disc-library-gate.sh /usr/local/bin/disc-library-gate', $runtime);
+        self::assertStringContainsString('disc-library-gate image', $runtime);
+
+        // The list states what the image ships: the library every disc
+        // consumer links, and the two decryption packages libbluray resolves
+        // by name for a protected disc.
+        $packages = file(dirname(__DIR__, 3) . '/docker/ffmpeg/runtime-packages.txt', FILE_IGNORE_NEW_LINES) ?: [];
+        self::assertContains('libbluray2', $packages);
+        self::assertContains('libaacs0', $packages);
+        self::assertContains('libbdplus0', $packages);
+    }
+
     /** @return array<string, array{parent: string, body: string}> */
     private static function stages(string $dockerfile): array
     {

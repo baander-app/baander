@@ -117,6 +117,17 @@ final class Production
                 '-r',
                 self::FILE_PROBE,
             ]);
+            // The build's disc library gate runs in the runtime stage; the
+            // worker target adds layers after it, and only a gate run in the
+            // final image catches one that reinstalls Debian's package.
+            $resources->runContainer($resources->id . '-disc-library', [
+                '--network',
+                'none',
+                '--entrypoint',
+                '/usr/local/bin/disc-library-gate',
+                $identity,
+                'image',
+            ]);
             // Outbound HTTPS goes through PHP's curl extension, which takes its groups from the
             // image's OpenSSL and its configuration: no application code sets a group list.
             self::validateOutboundKeyExchange($resources->runContainer($resources->id . '-outbound-tls', [

@@ -23,6 +23,100 @@ FROM ${FFMPEG_IMAGE} AS ffmpeg-dist
 
 FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a36988cf374899cd057eb3812d AS node-dist
 
+# -----------------------------------------------------------------------------
+# Stage 1a: builder-libbluray
+# Debian's libbluray source package, rebuilt with the upstream fixes the
+# shipped 1.3.4 lacks and two local entry-point guards, as a patch series in
+# debian/patches (docker/libbluray/series names them). The stage starts from
+# the image base starts from, not from base: base installs what this stage
+# builds, and a stage cannot copy from a stage built on itself. The source
+# version is pinned and the fetch fails when Debian moves past it, because a
+# newer Debian version reopens which library the images should ship instead
+# of silently answering it.
+# -----------------------------------------------------------------------------
+FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62e89d1b069429426055 AS builder-libbluray
+
+COPY docker/libbluray/series docker/libbluray/changelog-entry /opt/baander/libbluray/
+COPY docker/libbluray/patches/ /opt/baander/libbluray/patches/
+COPY docker/libbluray/check/ /opt/baander/libbluray-check/
+COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
+
+# The pinned image's apt configuration lists no source packages. Only trixie
+# main carries this library's source, so deb-src there is all the stage needs
+# to fetch the pinned version; apt checks the fetched files against the signed
+# Sources index, so the pin is the version and the archive's signatures carry
+# the integrity.
+RUN printf '%s\n' \
+        'Types: deb-src' \
+        'URIs: http://deb.debian.org/debian' \
+        'Suites: trixie' \
+        'Components: main' \
+        'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+        > /etc/apt/sources.list.d/debian-src.sources && \
+    set -xe && \
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 \
+        build-essential dpkg-dev debhelper pkg-config default-jdk \
+        libfreetype-dev libfontconfig-dev libudfread-dev libxml2-dev \
+        git bzip2 xz-utils
+
+WORKDIR /src
+RUN set -xe && \
+    DEBIAN_FRONTEND=noninteractive apt-get source -qq --only-source libbluray=1:1.3.4-1
+
+# The series is proven against this source before the build applies it: each
+# patch is checked with git apply against a copy of the tree that holds the
+# earlier patches, so drift in Debian's source or in the series fails the
+# build naming the patch that no longer applies. The build then applies the
+# same series from debian/patches through dpkg-source, whose quilt state the
+# package format keeps consistent. The changelog entry names the local
+# version, and the build fails unless it sorts above Debian's, so a stale
+# suffix cannot quietly take Debian's package's place.
+RUN set -xe && \
+    cd /src/libbluray-1.3.4 && \
+    test "$(dpkg-parsechangelog -S version)" = 1:1.3.4-1 && \
+    cat /opt/baander/libbluray/series >> debian/patches/series && \
+    cp /opt/baander/libbluray/patches/*.patch debian/patches/ && \
+    for patch in /opt/baander/libbluray/patches/*.patch; do \
+        grep -qxF "$(basename "$patch")" /opt/baander/libbluray/series || { echo "patches/ holds a patch the series does not name: $(basename "$patch")" >&2; exit 1; } ; \
+    done && \
+    for patch in $(grep -v '^#' /opt/baander/libbluray/series); do \
+        test -f "debian/patches/$patch" || { echo "the series names a patch patches/ does not hold: $patch" >&2; exit 1; } ; \
+    done && \
+    cp -a /src/libbluray-1.3.4 /tmp/libbluray-series-check && \
+    cd /tmp/libbluray-series-check && \
+    for patch in $(grep -v '^#' /opt/baander/libbluray/series); do \
+        git apply --check "debian/patches/$patch" || { echo "patch no longer applies: $patch" >&2; exit 1; } ; \
+        git apply "debian/patches/$patch" ; \
+    done && \
+    rm -rf /tmp/libbluray-series-check && \
+    cd /src/libbluray-1.3.4 && \
+    cat /opt/baander/libbluray/changelog-entry debian/changelog > debian/changelog.new && \
+    mv debian/changelog.new debian/changelog && \
+    dpkg --compare-versions "$(dpkg-parsechangelog -S version)" gt 1:1.3.4-1 && \
+    dpkg-buildpackage -us -uc -B && \
+    mkdir -p /opt/baander/libbluray-packages && \
+    mv /src/libbluray2_*.deb /src/libbluray-dev_*.deb /src/libbluray-bin_*.deb /opt/baander/libbluray-packages/ && \
+    php /usr/local/bin/retain-build-evidence.php collect \
+        --output /tmp/build-evidence-libbluray --id libbluray --name libbluray \
+        --version "$(dpkg-parsechangelog -S version)" \
+        --source-dir /src/libbluray-1.3.4 \
+        --source-url 'https://deb.debian.org/debian/pool/main/libb/libbluray/libbluray_1.3.4-1.dsc' \
+        --source-archive /src/libbluray_1.3.4.orig.tar.bz2 \
+        --artifact '/usr/lib/*/libbluray.so.*' \
+        --metadata debian_tar_sha256="$(sha256sum /src/libbluray_1.3.4-1.debian.tar.xz | cut -d' ' -f1)" \
+        --metadata source_package=libbluray_1.3.4-1.dsc
+
+# The fixes are proven on hostile inputs before the stage is done: the check
+# compiles the patched source with AddressSanitizer and UndefinedBehaviorSanitizer
+# and walks crafted disc structures through it, failing on any sanitizer report.
+# dpkg-buildpackage unapplies the series when it finishes, so --before-build
+# applies it again for the check to run against.
+RUN set -xe && \
+    cd /src/libbluray-1.3.4 && \
+    dpkg-source --before-build . && \
+    bash /opt/baander/libbluray-check/run-check.sh /src/libbluray-1.3.4
+
 FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62e89d1b069429426055 AS base
 
 ARG TARGETPLATFORM
@@ -113,14 +207,31 @@ RUN set -xe && \
     grep -v '^#' /opt/baander/ffmpeg-runtime-packages.txt | DEBIAN_FRONTEND=noninteractive xargs apt-get install -yqq -o=Dpkg::Use-Pty=0 && \
     rm -rf /var/lib/apt/lists/*
 
+# The Blu-ray library is the project's rebuild of Debian's 1.3.4 source
+# (builder-libbluray above): the stock version lacks the upstream fixes to
+# its navigation parsers, entry-point lookups and graphics decoders that a
+# crafted disc backup reaches through every disc consumer. The rebuild's
+# version sorts above Debian's binary version, so installing it here is an
+# upgrade of the package the list above installed, and it keeps the soname
+# and file layout that list, the runtime gate and the linked Java archives
+# rely on.
+COPY --from=builder-libbluray /opt/baander/libbluray-packages/libbluray2_*.deb /tmp/libbluray-package/
+RUN set -xe && \
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 /tmp/libbluray-package/libbluray2_*.deb && \
+    rm -rf /var/lib/apt/lists/* /tmp/libbluray-package
+
 # Build the disc metadata reader and the DVD and Blu-ray menu runtime against
 # the same libraries as the worker.
 FROM base AS builder-disc-probe
+# The development package is the rebuild's, so the checks below compile and run
+# against the patched library, not Debian's.
+COPY --from=builder-libbluray /opt/baander/libbluray-packages/libbluray-dev_*.deb /tmp/libbluray-package/
 RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
-    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends \
-        g++ libbluray-dev libdvdnav-dev libdvdread-dev pkg-config zlib1g-dev && \
-    rm -rf /var/lib/apt/lists/*
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
+        g++ libdvdnav-dev libdvdread-dev pkg-config zlib1g-dev /tmp/libbluray-package/libbluray-dev_*.deb && \
+    rm -rf /var/lib/apt/lists/* /tmp/libbluray-package
 COPY packages/baander-disc-runtime /usr/src/baander-disc-runtime
 RUN make -C /usr/src/baander-disc-runtime OUTPUT=/opt/baander/bin/baander-disc-probe check
 
@@ -410,13 +521,15 @@ COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
 COPY --from=builder-php /tmp/build-evidence-php /tmp/build-evidence-php
 COPY --from=builder-swoole /tmp/build-evidence-swoole /tmp/build-evidence-swoole
 COPY --from=builder-tsduck /tmp/build-evidence-tsduck /tmp/build-evidence-tsduck
+COPY --from=builder-libbluray /tmp/build-evidence-libbluray /tmp/build-evidence-libbluray
 RUN php /usr/local/bin/retain-build-evidence.php phar \
         --output /tmp/build-evidence-tools --id composer --name Composer \
         --archive /usr/bin/composer --artifact /usr/bin/composer && \
     php /usr/local/bin/retain-build-evidence.php finalize \
         --output /usr/share/baander-build-evidence \
         --input /tmp/build-evidence-php --input /tmp/build-evidence-swoole \
-        --input /tmp/build-evidence-tsduck --input /tmp/build-evidence-tools
+        --input /tmp/build-evidence-tsduck --input /tmp/build-evidence-tools \
+        --input /tmp/build-evidence-libbluray
 
 # -----------------------------------------------------------------------------
 # Stage 4: runtime
@@ -496,18 +609,27 @@ RUN set -xe && \
         && rm -rf /var/lib/apt/lists/* && \
     apt-get clean
 
+# The disc binaries land ahead of the gates: the disc library gate resolves
+# their libbluray.so.2 together with FFmpeg's.
+COPY --from=builder-disc-probe /opt/baander/bin/baander-disc-probe /opt/baander/bin/baander-disc-menu /usr/bin/
+
 # The project FFmpeg must list every accelerator and hardware encoder the
 # application can select, and the DVD and Blu-ray title inputs, and resolve all
 # of its shared objects here, where the runtime libraries are installed.
+# The disc library gate holds the same line for the rebuilt library: the
+# installed package is the rebuilt version, every disc consumer resolves
+# libbluray.so.2 to it, and the decryption libraries the images state they
+# ship are installed.
 COPY scripts/ffmpeg-capability-gate.sh /usr/local/bin/ffmpeg-capability-gate
+COPY scripts/disc-library-gate.sh /usr/local/bin/disc-library-gate
 COPY docker/ffmpeg/expected-capabilities.txt /opt/baander/ffmpeg-expected-capabilities.txt
 COPY docker/ffmpeg/disc/expected-capabilities.txt /opt/baander/ffmpeg-disc-capabilities.txt
-RUN chmod +x /usr/local/bin/ffmpeg-capability-gate && \
+RUN chmod +x /usr/local/bin/ffmpeg-capability-gate /usr/local/bin/disc-library-gate && \
     ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-expected-capabilities.txt && \
-    ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-disc-capabilities.txt
+    ffmpeg-capability-gate /usr/bin/ffmpeg /opt/baander/ffmpeg-disc-capabilities.txt && \
+    disc-library-gate image
 
 # Copy compiled PHP extensions (entire directory tree)
-COPY --from=builder-disc-probe /opt/baander/bin/baander-disc-probe /opt/baander/bin/baander-disc-menu /usr/bin/
 COPY --from=builder /usr/local/lib/php/ /usr/local/lib/php/
 
 # Copy extension .ini configuration files

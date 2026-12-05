@@ -1,0 +1,25 @@
+From 4d5c25e78991900fe014ca84366a9e5ad716f682 Mon Sep 17 00:00:00 2001
+From: Petri Hintukainen <phintuka@gmail.com>
+Date: Mon, 19 Jan 2026 23:01:52 +0200
+Subject: [PATCH] hdmv_vm: avoid integer overflow in GOTO
+
+---
+ src/libbluray/hdmv/hdmv_vm.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/libbluray/hdmv/hdmv_vm.c b/src/libbluray/hdmv/hdmv_vm.c
+index 46f079de..7d6aa344 100644
+--- a/src/libbluray/hdmv/hdmv_vm.c
++++ b/src/libbluray/hdmv/hdmv_vm.c
+@@ -1083,7 +1083,7 @@ static int _hdmv_step(HDMV_VM *p)
+                     }
+                     switch (insn->branch_opt) {
+                         case INSN_NOP:                      break;
+-                        case INSN_GOTO:  p->pc   = dst - 1; break;
++                        case INSN_GOTO:  p->pc   = dst; inc_pc = 0; break;
+                         case INSN_BREAK: p->pc   = 1 << 17; break;
+                         default:
+                             BD_DEBUG(DBG_HDMV|DBG_CRIT, "unknown BRANCH/GOTO option %d in opcode 0x%08x\n",
+-- 
+2.56.1
+
