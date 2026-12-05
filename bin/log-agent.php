@@ -53,6 +53,8 @@ try {
     // are coroutine-scheduled, so a cycle yields to requests, and the read protocol answers from
     // the in-memory tier directly instead of crossing a process boundary.
     $server->set(['worker_num' => 1, 'enable_coroutine' => true, 'http_parse_post' => false, 'package_max_length' => 32768, 'log_file' => '/dev/stderr', 'hook_flags' => SWOOLE_HOOK_TCP | SWOOLE_HOOK_UDP | SWOOLE_HOOK_UNIX | SWOOLE_HOOK_UDG | SWOOLE_HOOK_SSL | SWOOLE_HOOK_FILE | SWOOLE_HOOK_SLEEP]);
+    // Closures capture by value, but workerStart fires only after the fork: the shared box is where
+    // the worker publishes the index and protocol it builds, and requests before that moment get a 503.
     $runtime = new stdClass;
     $server->on('workerStart', static function () use ($config, $runtime): void {
         $index = new LogIndex($config->get('databasePath'), false, $config->get('maxStorageBytes', 1073741824), $config->memoryRetentionBytes());
