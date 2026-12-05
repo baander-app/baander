@@ -126,10 +126,30 @@ PHP;
         $execution->publish(4, true, false, 10.6);
         $clock = 10.7;
         self::assertTrue($control->ready(4, 10.0));
-        // A heartbeat ahead of the later reading is still rejected.
-        $execution->publish(4, true, false, 11.0);
+        // A heartbeat ahead of the later reading is still rejected; the same state republishes
+        // only after the heartbeat interval, so this one is a cadence write.
+        $execution->publish(4, true, false, 11.6);
         $this->expectException(\RuntimeException::class);
         $control->ready(4, 10.0);
+    }
+
+    public function testHeartbeatCadenceGatesSameStateWhileChangesLandImmediately(): void
+    {
+        $execution = $this->peer('execution');
+        $path = $this->directory . '/' . str_repeat('a', 32) . '/execution.json';
+        $execution->publish(4, true, false, 10);
+        $first = file_get_contents($path);
+        // Same state inside the heartbeat interval: the file keeps the first write's timestamp.
+        $execution->publish(4, true, false, 10.5);
+        self::assertSame($first, file_get_contents($path));
+        // A state change lands within the interval, not on the cadence.
+        $execution->publish(4, true, true, 10.6);
+        $changed = json_decode(file_get_contents($path), true);
+        self::assertSame(10.6, $changed['time']);
+        self::assertTrue($changed['draining']);
+        // The cadence write refreshes liveness without a state change.
+        $execution->publish(4, true, true, 11.6);
+        self::assertSame(11.6, json_decode(file_get_contents($path), true)['time']);
     }
 
     public function testStaleObservationWithoutAClockRejectsAFresherHeartbeat(): void

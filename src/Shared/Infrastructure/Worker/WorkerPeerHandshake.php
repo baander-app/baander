@@ -12,15 +12,24 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final class WorkerPeerHandshake
 {
     /**
-     * A peer heartbeat this old means the peer stopped. Every supervisor tick publishes one, so
-     * only a stall delays it; the bound matches the stall the lease windows survive.
+     * A peer heartbeat this old means the peer stopped. A heartbeat lands on the cadence or on
+     * any payload change, so the loss verdict still requires a stall of the bound less one
+     * interval; the bound matches the stall the lease windows survive.
      */
     public const float STALE_AFTER_SECONDS = LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS;
+    /** One sixth of the staleness bound: six fresh chances per window at one write per second. */
+    public const float HEARTBEAT_INTERVAL_SECONDS = self::STALE_AFTER_SECONDS / 6;
     /** Both units read the host's monotonic clock; this covers only the gap between two reads. */
     public const float FUTURE_TOLERANCE_SECONDS = 0.25;
 
     private readonly string $directory;
     private bool $established = false;
+    /**
+     * The last state actually written, without its timestamp; null before the first heartbeat.
+     * @var array<string, mixed>|null
+     */
+    private ?array $writtenState = null;
+    private float $writtenAt = 0.0;
 
     /**
      * @param (\Closure(): float)|null $clock the host's monotonic clock, read again after a heartbeat is read
@@ -52,15 +61,21 @@ final class WorkerPeerHandshake
 
     public function publish(int $epoch, bool $ready, bool $draining, float $now): void
     {
+        $state = ['namespace' => $this->namespace, 'bootId' => $this->bootId, 'unit' => $this->unit,
+            'deploymentProfile' => $this->deploymentProfile->toJson(), 'epoch' => $epoch, 'ready' => $ready, 'draining' => $draining];
+        // The state's epoch, readiness and draining flags must reach the peer within one tick;
+        // the timestamp is liveness and refreshes only on the heartbeat cadence.
+        if ($state === $this->writtenState && $now - $this->writtenAt < self::HEARTBEAT_INTERVAL_SECONDS) {
+            return;
+        }
         $path = $this->directory . '/' . $this->unit . '.json';
         $temporary = tempnam($this->directory, '.heartbeat-');
         if ($temporary === false) {
             throw new \RuntimeException('Cannot allocate worker heartbeat.');
         }
         try {
-            $payload = json_encode(['namespace' => $this->namespace, 'bootId' => $this->bootId, 'unit' => $this->unit,
-                'deploymentProfile' => $this->deploymentProfile->toJson(), 'epoch' => $epoch, 'ready' => $ready, 'draining' => $draining, 'time' => $now], JSON_THROW_ON_ERROR);
-            if (file_put_contents($temporary, $payload) !== strlen($payload) || !chmod($temporary, 0600) || !rename($temporary, $path)) {
+            $written = json_encode([...$state, 'time' => $now], JSON_THROW_ON_ERROR);
+            if (file_put_contents($temporary, $written) !== strlen($written) || !chmod($temporary, 0600) || !rename($temporary, $path)) {
                 throw new \RuntimeException('Cannot publish worker heartbeat.');
             }
         } finally {
@@ -68,6 +83,8 @@ final class WorkerPeerHandshake
                 unlink($temporary);
             }
         }
+        $this->writtenState = $state;
+        $this->writtenAt = $now;
     }
 
     /** Missing initial peer is permitted only inside the startup deadline. */
