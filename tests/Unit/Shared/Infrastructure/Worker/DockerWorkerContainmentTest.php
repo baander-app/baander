@@ -429,14 +429,14 @@ final class DockerWorkerContainmentTest extends TestCase
         try {
             $isolate(null, null)->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
             self::fail('A disk-backed IPC store is not the admitted store.');
-        } catch (\RuntimeException $error) {
+        } catch (RuntimeException $error) {
             self::assertSame('The worker IPC store requires its admitted tmpfs-backed local volume.', $error->getMessage());
         }
 
         try {
             $isolate($daemonOrder, ['type' => 'tmpfs'])->verifyIsolation(self::ID, 'worker.baander.app', self::BOOT, DeploymentUnit::Control);
             self::fail('A media or log volume with driver options is not admitted.');
-        } catch (\RuntimeException $error) {
+        } catch (RuntimeException $error) {
             self::assertSame('Media storage requires the admitted local volume without driver options.', $error->getMessage());
         }
 
