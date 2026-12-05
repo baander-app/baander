@@ -1616,21 +1616,48 @@ pins the steady cycle: no identity re-verification, no re-inspect, no
 index writes across three cycles, and a container start event retiring
 the cached inspect so a new generation is observed.
 
-Checks run in this session, on the committed tree:
+Master `384f74cf6` closes the one rewrite the first pass left: the docker
+collector source carries the events resume cursor in its payload, and
+the cursor advances every cycle, so that row was still rewritten once per
+second (observed on the updated persistent instance, two reads seconds
+apart showing its `lastAttemptAt` advance). The cursor now refreshes on
+the 30 s cadence; a restarted agent resumes the events window from a
+cursor up to 30 s stale and re-scans it idempotently, and the integration
+test asserts no index writes even across a second boundary.
+
+Live numbers, this host, 2026-12-05: the persistent instance auto-updated
+to `1506a5836`, so its agent runs the new code (1.18 % CPU on a mostly
+idle instance; the row-rewrite observation above led to `384f74cf6`).
+Read-only diagnostics on its index: 95,573 retained rows, 185 sources,
+84,887 rows with a non-NULL channel — so the old code's per-tick read cost
+8.6 ms there (7.6 ms full `DISTINCT channel` scan, measured in the
+container, plus 1.0 ms payload read), about 3.5 % of a core spent four
+times a second on a result the collector discarded. Two preview
+instances from other worktrees still ran the old code at 17.62 % and
+67.20 % CPU with 362 GB and 514 GB of block writes over roughly two
+hours; most of that volume is real log ingestion, not the per-tick waste
+this change removes. They pick up the fix when their worktrees update.
+
+Checks run in this session, on the committed trees:
 `vendor/bin/phpunit tests/Integration/LogAgentTest.php`, 17 tests, 16
 pass, 1 error that is the nginx-binary proxy test, which errors the same
 way on unmodified master because this host has no nginx;
 `vendor/bin/phpunit` over `tests/Unit/Shared/Infrastructure/LogViewer`
 and `tests/Unit/Shared/Application/LogViewer`, 64 tests, 273 assertions,
 OK (one earlier run of the same suite failed once at
-`CoroutineSqlExecutorTest`'s subprocess probe and passed on rerun);
+`CoroutineSqlExecutorTest`'s subprocess probe and passed on rerun); the
+containerized `make phpstan` gate on `293bffca7`'s changed paths, no
+errors (the Docker daemon is reachable through its default context,
+`unix:///var/run/docker.sock`; the active `rancher-desktop` context's
+socket is stale); `LogAgentTest` in the CI image, 17 tests, 189
+assertions, OK, including the nginx proxy test — once for `293bffca7`
+(image built from it with `--target ci`, checkout embedded) and once for
+`384f74cf6` (this tree archived into the same image); local
 `php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` on the
-changed src paths, `bin/log-agent.php` and the changed test, no errors;
-`composer check:imports`, 0 fixable files. Not verified: the containerized
-`make ci` and `make phpstan` gates (the Docker daemon is down on this
-host, so the CI image has not seen the change), and collection against a
-real Docker daemon — the behavior evidence is the fake socket daemons of
-the harness and tests.
+changed paths, no errors; `composer check:imports`, 0 fixable files. Not
+verified: the full `make ci` pipeline. Collection against a real Docker
+daemon has now run: the persistent instance's agent, updated
+automatically, plus the fake socket daemons of the harness and tests.
 
 ## Security layer latency, measured 2026-12-03
 
