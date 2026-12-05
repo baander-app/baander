@@ -1576,6 +1576,62 @@ Open after this checkpoint:
     end-to-end test with rqlite; and `compose.test.yaml` defaults to the floating
     `redis/redis-stack-server:edge`.
 
+## Log agent cycle cost, measured 2026-12-05
+
+The owner asked to cut the CPU and I/O of `bin/log-agent.php`, whose
+collector loop woke four times a second. Profiling with a scratch harness
+(fake Docker daemon on a unix socket, three file roots with two boots
+each, 8 containers with 6 admitted, 100k seeded index rows) attributed
+the cost: the collector's per-tick `LogIndex::sources()` read ran a
+`SELECT DISTINCT channel` scan over every retained log row, measured
+9.5 ms per call at 100k rows and growing linearly with retention, and its
+channel and coverage results were discarded; the Docker path re-verified
+the daemon identity and re-inspected every container each cycle (17
+requests per tick); and every `source()` call re-stamped `lastAttemptAt`,
+rewriting every source row every cycle.
+
+Master `293bffca7` changes the cycle: `tick()` reads source rows through
+a new `LogIndex::sourceItems()` (0.16 ms at the same 100k rows) that
+skips the channel scan and coverage rollup, `AgentProtocol`'s `/entries`
+validation and `querySnapshot` use it too, the daemon identity is
+re-verified once a minute (a failed check is never cached), container
+inspects are cached until a lifecycle event for the id, a 300 s TTL or a
+final collection retires them, source rows are rewritten only when
+something other than the liveness timestamps moves (those refresh at most
+every 30 s), unchanged archives keep their member list by
+inode/size/mtime/ctime signature, and the loop sleeps one second per
+cycle, sliced into 100 ms waits that a pending retirement checkpoint
+interrupts (`CheckpointExchange::pending`) so the bounded final-collection
+deadline is not spent sleeping. A steady cycle now issues only the
+container list, the event window and one log read per container, and
+writes no index rows. The owner chose the one-second interval.
+
+Measured with the harness above, on this checkout before and after: tick
+median 15.8 ms before and 3.2 ms after at 100k rows; the Docker-only
+tick 2.8 ms before and 1.0 ms after; steady ticks wrote 0 index bytes
+over 30 cycles after, where before every source row was rewritten each
+cycle. The harness was not kept; these numbers are the copy. A new
+integration test (`testSteadyCyclesSkipRedundantDaemonReadsAndIndexWrites`)
+pins the steady cycle: no identity re-verification, no re-inspect, no
+index writes across three cycles, and a container start event retiring
+the cached inspect so a new generation is observed.
+
+Checks run in this session, on the committed tree:
+`vendor/bin/phpunit tests/Integration/LogAgentTest.php`, 17 tests, 16
+pass, 1 error that is the nginx-binary proxy test, which errors the same
+way on unmodified master because this host has no nginx;
+`vendor/bin/phpunit` over `tests/Unit/Shared/Infrastructure/LogViewer`
+and `tests/Unit/Shared/Application/LogViewer`, 64 tests, 273 assertions,
+OK (one earlier run of the same suite failed once at
+`CoroutineSqlExecutorTest`'s subprocess probe and passed on rerun);
+`php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress` on the
+changed src paths, `bin/log-agent.php` and the changed test, no errors;
+`composer check:imports`, 0 fixable files. Not verified: the containerized
+`make ci` and `make phpstan` gates (the Docker daemon is down on this
+host, so the CI image has not seen the change), and collection against a
+real Docker daemon — the behavior evidence is the fake socket daemons of
+the harness and tests.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security
