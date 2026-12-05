@@ -254,6 +254,119 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testInMemoryTierHoldsRecordsAndCheckpointsUntilTheSpill(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-tier-');
+        $index = null;
+        $restarted = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 524288000);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $index->append('a', 'boot', 1, (new LogNormalizer())->normalize('tier record one', ['timestamp' => '2026-12-05T10:00:01Z']), ['offset' => 10]);
+            $index->append('a', 'boot', 2, (new LogNormalizer())->normalize('tier record two', ['timestamp' => '2026-12-05T10:00:02Z']), ['offset' => 20]);
+            self::assertSame(['offset' => 20], $index->checkpoint('a'), 'The mirrored checkpoint leads between spills.');
+            self::assertCount(2, $index->query(new LogQuery())['items']);
+            self::assertGreaterThan(0, $index->hotStorageBytes());
+            $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+            self::assertSame(0, (int) $reader->querySingle('SELECT COUNT(*) FROM logs'), 'Records stay off the disk store while the tier fits.');
+            $reader->close();
+            // A restart empties the tier: the durable store carries neither the records nor their
+            // checkpoints, so collection resumes from the last spilled position and re-reads.
+            unset($index);
+            $restarted = new LogIndex($path, false, 1073741824, 524288000);
+            self::assertNull($restarted->checkpoint('a'));
+            self::assertCount(0, $restarted->query(new LogQuery())['items']);
+        } finally {
+            unset($index, $restarted);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testTheRetentionSweepSpillsOldestRecordsWithTheirCheckpoints(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-spill-');
+        $index = null;
+        $restarted = null;
+        try {
+            // A budget below the schema's own pages forces the sweep's spill on every compact.
+            $index = new LogIndex($path, false, 1073741824, 8192);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            foreach ([1 => 'one', 2 => 'two', 3 => 'three'] as $sequence => $word) {
+                $index->append('a', 'boot', $sequence, (new LogNormalizer())->normalize('spill record '.$word, ['timestamp' => '2026-12-05T10:00:0'.$sequence.'Z']), ['offset' => $sequence * 10]);
+            }
+            $index->compact();
+            $reader = new \SQLite3($path, SQLITE3_OPEN_READONLY);
+            self::assertSame(3, (int) $reader->querySingle('SELECT COUNT(*) FROM logs'));
+            self::assertSame(1, (int) $reader->querySingle('SELECT MIN(hot_seq) FROM logs'), 'Spilled records carry the in-memory sequence they held.');
+            $reader->close();
+            self::assertCount(3, $index->query(new LogQuery())['items'], 'The merged walk sees the spilled records.');
+            unset($index);
+            $restarted = new LogIndex($path);
+            self::assertSame(['offset' => 30], $restarted->checkpoint('a'), 'The spill flushes the mirrored checkpoints with the batch.');
+            self::assertCount(3, $restarted->query(new LogQuery())['items']);
+        } finally {
+            unset($index, $restarted);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testAMergedWalkKeepsUndeliveredRecordsVisibleAcrossASpill(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-walk-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 8192);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $ids = [];
+            foreach ([1, 2, 3, 4] as $sequence) {
+                $ids[$sequence] = $index->append('a', 'boot', $sequence, (new LogNormalizer())->normalize('pinned record '.$sequence, ['timestamp' => '2026-12-05T10:00:0'.$sequence.'Z']), ['offset' => $sequence * 10]);
+            }
+            $page = $index->query(new LogQuery(limit: 2));
+            self::assertSame([$ids[4], $ids[3]], array_column($page['items'], 'id'));
+            $late = $index->append('a', 'boot', 5, (new LogNormalizer())->normalize('post snapshot arrival', ['timestamp' => '2026-12-05T10:05:00Z']));
+            $index->compact();
+            $next = $index->query(new LogQuery(limit: 2, cursor: $page['nextCursor']));
+            self::assertSame([$ids[2], $ids[1]], array_column($next['items'], 'id'), 'Records spilled mid-walk stay visible through the merged position.');
+            self::assertNull($next['nextCursor']);
+            $fresh = $index->query(new LogQuery());
+            self::assertCount(5, $fresh['items']);
+            self::assertContains($late, array_column($fresh['items'], 'id'), 'A fresh walk sees the post-snapshot arrival.');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
+    public function testAReplayedRecordAlreadyRetainedOnDiskDoesNotDuplicate(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-replay-');
+        $index = null;
+        try {
+            $index = new LogIndex($path, false, 1073741824, 8192);
+            $index->upsertSource(['id' => 'a', 'status' => 'following']);
+            $record = (new LogNormalizer())->normalize('replayed record', ['timestamp' => '2026-12-05T10:00:01Z']);
+            $id = $index->append('a', 'boot', 1, $record, ['offset' => 10]);
+            $index->compact();
+            self::assertSame($id, $index->append('a', 'boot', 1, $record, ['offset' => 10]), 'A replay keeps its identity.');
+            self::assertCount(1, $index->query(new LogQuery())['items'], 'The tier holds no second copy of a retained record.');
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testUnderBudgetPruningLeavesActiveReaderAndRetainedRecordsUntouched(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-under-budget-');

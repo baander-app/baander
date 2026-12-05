@@ -10,33 +10,46 @@ use App\Shared\Application\LogViewer\LogQuery;
 final class LogIndex
 {
     private \SQLite3 $db;
+    /** In-memory record tier; records reach the disk store through the retention sweep's spill, plus the durable source rows. */
+    private ?\SQLite3 $hot = null;
     private bool $mergeInProgress = false;
     private int $retentionRetryAfter = 0;
     private int $deletionsSinceCompact = 0;
 
-    public function __construct(private readonly string $path, bool $readOnly = false, private readonly int $maxStorageBytes = 1073741824)
+    public function __construct(private readonly string $path, bool $readOnly = false, private readonly int $maxStorageBytes = 1073741824, private readonly int $memoryRetentionBytes = 0)
     {
         $this->db = new \SQLite3($path, $readOnly ? SQLITE3_OPEN_READONLY : SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE);
         $this->db->enableExceptions(true);
         $this->db->busyTimeout(3000);
         if (!$readOnly) {
-            // An index from before the row-only schema carries the record JSON as a duplicated
-            // payload column; it is a derived cache, so it is rebuilt fresh from the sources.
+            // An index from an older schema (row-only records, the tier's spill marker) is a derived
+            // cache, so it is rebuilt fresh from the sources.
             $this->replaceStaleIndex();
             $this->db->exec('PRAGMA auto_vacuum=INCREMENTAL');
             $this->db->exec('PRAGMA journal_mode=WAL');
             $this->db->exec('PRAGMA synchronous=NORMAL');
-            $this->db->exec("CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, payload TEXT NOT NULL, checkpoint TEXT);
+            $this->createSchema($this->db);
+            if ($this->memoryRetentionBytes > 0 && $this->path !== ':memory:') {
+                $this->hot = new \SQLite3(':memory:', SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE);
+                $this->hot->enableExceptions(true);
+                $this->hot->busyTimeout(3000);
+                $this->createSchema($this->hot);
+            }
+        }
+    }
+
+    private function createSchema(\SQLite3 $db): void
+    {
+        $db->exec("CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, payload TEXT NOT NULL, checkpoint TEXT);
                 CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
                 INSERT OR IGNORE INTO metadata VALUES ('retention_generation', 0);
-                CREATE TABLE IF NOT EXISTS logs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, source_id TEXT NOT NULL, generation TEXT NOT NULL, source_sequence INTEGER NOT NULL, timestamp TEXT NOT NULL, level TEXT NOT NULL, channel TEXT, message TEXT NOT NULL, context TEXT NOT NULL, extra TEXT NOT NULL, raw TEXT NOT NULL, correlation_id TEXT, node TEXT, service TEXT, stream TEXT, truncated INTEGER NOT NULL, format TEXT NOT NULL DEFAULT 'raw', UNIQUE(source_id,generation,source_sequence));
+                CREATE TABLE IF NOT EXISTS logs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, source_id TEXT NOT NULL, generation TEXT NOT NULL, source_sequence INTEGER NOT NULL, timestamp TEXT NOT NULL, level TEXT NOT NULL, channel TEXT, message TEXT NOT NULL, context TEXT NOT NULL, extra TEXT NOT NULL, raw TEXT NOT NULL, correlation_id TEXT, node TEXT, service TEXT, stream TEXT, truncated INTEGER NOT NULL, format TEXT NOT NULL DEFAULT 'raw', hot_seq INTEGER NOT NULL DEFAULT 0, UNIQUE(source_id,generation,source_sequence));
                 CREATE INDEX IF NOT EXISTS logs_time ON logs(timestamp,seq);
                 CREATE INDEX IF NOT EXISTS logs_source_time ON logs(source_id,timestamp,seq);
                 CREATE INDEX IF NOT EXISTS logs_channel ON logs(channel);
                 CREATE VIRTUAL TABLE IF NOT EXISTS logs_fts USING fts5(message,raw,content=logs,content_rowid=seq,tokenize='trigram case_sensitive 1');
                 CREATE TRIGGER IF NOT EXISTS logs_insert AFTER INSERT ON logs BEGIN INSERT INTO logs_fts(rowid,message,raw) VALUES(new.seq,new.message,new.raw); END;
                 CREATE TRIGGER IF NOT EXISTS logs_delete AFTER DELETE ON logs BEGIN INSERT INTO logs_fts(logs_fts,rowid,message,raw) VALUES('delete',old.seq,old.message,old.raw); END;");
-        }
     }
 
     private function replaceStaleIndex(): void
@@ -46,7 +59,7 @@ final class LogIndex
         while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
             $columns[] = $row['name'];
         }
-        if ([] === $columns || in_array('format', $columns, true)) {
+        if ([] === $columns || (in_array('format', $columns, true) && in_array('hot_seq', $columns, true))) {
             return;
         }
         $this->db->close();
@@ -76,7 +89,12 @@ final class LogIndex
             $source += json_decode($previous['payload'], true, 512, JSON_THROW_ON_ERROR);
         }
         $source += ['name' => $source['id'], 'node' => null, 'service' => null, 'kind' => 'file', 'format' => 'raw', 'size' => 0, 'status' => 'catching-up', 'lastCollectedAt' => null, 'retainedFrom' => null, 'issues' => []];
-        $this->execute('INSERT INTO sources(id,payload) VALUES (:id,:payload) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload', ['id' => $source['id'], 'payload' => json_encode($source, JSON_THROW_ON_ERROR)]);
+        $payload = json_encode($source, JSON_THROW_ON_ERROR);
+        $this->execute('INSERT INTO sources(id,payload) VALUES (:id,:payload) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload', ['id' => $source['id'], 'payload' => $payload]);
+        // Source rows stay durable on the disk store; the mirror carries their checkpoints in memory until the spill.
+        if ($this->hot !== null) {
+            $this->execute('INSERT INTO sources(id,payload) VALUES (:id,:payload) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload', ['id' => $source['id'], 'payload' => $payload], $this->hot);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -84,11 +102,14 @@ final class LogIndex
     {
         $items = $this->sourceItems();
         $channels = [];
-        $channelResult = $this->db->query("SELECT DISTINCT channel FROM logs WHERE channel IS NOT NULL AND channel <> '' ORDER BY channel");
-        while ($row = $channelResult->fetchArray(SQLITE3_ASSOC)) {
-            $channels[] = $row['channel'];
+        foreach ($this->hot === null ? [$this->db] : [$this->db, $this->hot] as $store) {
+            $channelResult = $store->query("SELECT DISTINCT channel FROM logs WHERE channel IS NOT NULL AND channel <> ''");
+            while ($row = $channelResult->fetchArray(SQLITE3_ASSOC)) {
+                $channels[(string) $row['channel']] = true;
+            }
         }
-        return ['items' => $items, 'nodes' => [], 'coverage' => $this->coverage($items), 'channels' => $channels];
+        ksort($channels);
+        return ['items' => $items, 'nodes' => [], 'coverage' => $this->coverage($items), 'channels' => array_keys($channels)];
     }
 
     /**
@@ -112,6 +133,9 @@ final class LogIndex
      */
     public function append(string $sourceId, string $generation, int $sequence, array $record, ?array $checkpoint = null): string
     {
+        if ($this->hot !== null) {
+            return $this->appendHot($sourceId, $generation, $sequence, $record, $checkpoint);
+        }
         if ($this->path !== ':memory:' && $this->storageBytes() > $this->maxStorageBytes) {
             if (hrtime(true) < $this->retentionRetryAfter) {
                 throw new LogStorageLimitException('Log storage limit reached; ingestion is suspended while bounded reclamation is pending.');
@@ -121,19 +145,10 @@ final class LogIndex
         $id = hash('sha256', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
         $record['id'] = $id;
         $record['sourceId'] = $sourceId;
+        $parameters = $this->recordParameters($id, $sourceId, $generation, $sequence, $record);
         $this->db->exec('BEGIN IMMEDIATE');
         try {
-            $parameters = ['id' => $id, 'source_id' => $sourceId, 'generation' => $generation, 'source_sequence' => $sequence];
-            foreach (['timestamp', 'level', 'channel', 'message', 'raw', 'node', 'service', 'stream', 'truncated'] as $field) {
-                $parameters[$field] = $record[$field] ?? ($field === 'truncated' ? false : null);
-            }
-            $parameters['correlation_id'] = $record['correlationId'] ?? null;
-            $parameters['context'] = json_encode($record['context'] ?? [], JSON_THROW_ON_ERROR);
-            $parameters['extra'] = json_encode($record['extra'] ?? [], JSON_THROW_ON_ERROR);
-            $parameters['format'] = $record['format'] ?? 'raw';
-            $columns = implode(',', array_keys($parameters));
-            $values = ':' . implode(',:', array_keys($parameters));
-            $this->execute("INSERT OR IGNORE INTO logs ($columns) VALUES ($values)", $parameters);
+            $this->insertRecord($this->db, $parameters);
             if ($checkpoint !== null) {
                 $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR)]);
             }
@@ -148,11 +163,67 @@ final class LogIndex
         return $id;
     }
 
+    /**
+     * @param array<string, mixed> $record
+     * @param array<string, mixed>|null $checkpoint
+     */
+    private function appendHot(string $sourceId, string $generation, int $sequence, array $record, ?array $checkpoint): string
+    {
+        $id = hash('sha256', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
+        $record['id'] = $id;
+        $record['sourceId'] = $sourceId;
+        $parameters = $this->recordParameters($id, $sourceId, $generation, $sequence, $record);
+        $this->hot->exec('BEGIN IMMEDIATE');
+        try {
+            // A replayed record may already be retained on the disk store; the tier holds no second
+            // copy, but the checkpoint still advances past it.
+            if (false === $this->execute('SELECT id FROM logs WHERE id=:id', ['id' => $id], $this->db)->fetchArray(SQLITE3_ASSOC)) {
+                $this->insertRecord($this->hot, $parameters);
+            }
+            if ($checkpoint !== null) {
+                $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR)], $this->hot);
+            }
+            $this->hot->exec('COMMIT');
+        } catch (\Throwable $exception) {
+            $this->hot->exec('ROLLBACK');
+            throw $exception;
+        }
+
+        return $id;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    private function recordParameters(string $id, string $sourceId, string $generation, int $sequence, array $record): array
+    {
+        $parameters = ['id' => $id, 'source_id' => $sourceId, 'generation' => $generation, 'source_sequence' => $sequence];
+        foreach (['timestamp', 'level', 'channel', 'message', 'raw', 'node', 'service', 'stream', 'truncated'] as $field) {
+            $parameters[$field] = $record[$field] ?? ($field === 'truncated' ? false : null);
+        }
+        $parameters['correlation_id'] = $record['correlationId'] ?? null;
+        $parameters['context'] = json_encode($record['context'] ?? [], JSON_THROW_ON_ERROR);
+        $parameters['extra'] = json_encode($record['extra'] ?? [], JSON_THROW_ON_ERROR);
+        $parameters['format'] = $record['format'] ?? 'raw';
+
+        return $parameters;
+    }
+
+    /** @param array<string, mixed> $parameters */
+    private function insertRecord(\SQLite3 $db, array $parameters): void
+    {
+        $columns = implode(',', array_keys($parameters));
+        $values = ':' . implode(',:', array_keys($parameters));
+        $this->execute("INSERT OR IGNORE INTO logs ($columns) VALUES ($values)", $parameters, $db);
+    }
+
     /** @param array<string, mixed> $checkpoint */
     public function saveCheckpoint(string $sourceId, array $checkpoint): void
     {
-        $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR)]);
-        if ($this->db->changes() !== 1) {
+        $db = $this->hot ?? $this->db;
+        $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $sourceId, 'checkpoint' => json_encode($checkpoint, JSON_THROW_ON_ERROR)], $db);
+        if ($db->changes() !== 1) {
             throw new InvalidInputException('Cannot save a checkpoint for an unknown log source.');
         }
     }
@@ -160,19 +231,40 @@ final class LogIndex
     /** @return array<string, mixed>|null */
     public function checkpoint(string $sourceId): ?array
     {
-        $row = $this->execute('SELECT checkpoint FROM sources WHERE id=:id', ['id' => $sourceId])->fetchArray(SQLITE3_ASSOC);
+        // The mirror's checkpoint leads the durable one between spills; after a restart the tier
+        // starts empty and the disk store's last flushed position resumes collection.
+        if ($this->hot !== null && null !== ($checkpoint = $this->tierCheckpoint($this->hot, $sourceId))) {
+            return $checkpoint;
+        }
+
+        return $this->tierCheckpoint($this->db, $sourceId);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function tierCheckpoint(\SQLite3 $db, string $sourceId): ?array
+    {
+        $row = $this->execute('SELECT checkpoint FROM sources WHERE id=:id', ['id' => $sourceId], $db)->fetchArray(SQLITE3_ASSOC);
+
         return $row && $row['checkpoint'] !== null ? json_decode($row['checkpoint'], true, 512, JSON_THROW_ON_ERROR) : null;
     }
 
     /** @return array<string, mixed> */
     public function detail(string $id): array
     {
-        $row = $this->execute('SELECT id,source_id,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE id=:id', ['id' => $id])->fetchArray(SQLITE3_ASSOC);
-        if (!$row) {
-            throw new InvalidInputException('Log record is unavailable or retention expired.');
+        foreach ($this->hot === null ? [$this->db] : [$this->hot, $this->db] as $db) {
+            if (null !== ($record = $this->fetchRecord($db, $id))) {
+                return $record;
+            }
         }
+        throw new InvalidInputException('Log record is unavailable or retention expired.');
+    }
 
-        return $this->recordFromRow($row);
+    /** @return array<string, mixed>|null */
+    private function fetchRecord(\SQLite3 $db, string $id): ?array
+    {
+        $row = $this->execute('SELECT id,source_id,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE id=:id', ['id' => $id], $db)->fetchArray(SQLITE3_ASSOC);
+
+        return $row ? $this->recordFromRow($row) : null;
     }
 
     /** @param array<string, mixed> $row
@@ -186,16 +278,20 @@ final class LogIndex
     /** @return array<string, mixed> */
     public function query(LogQuery $query): array
     {
-        $this->db->exec('BEGIN');
-        try {
-            return $this->querySnapshot($query);
-        } finally {
-            $this->db->exec('COMMIT');
+        if ($this->hot === null) {
+            $this->db->exec('BEGIN');
+            try {
+                return $this->singleTierSnapshot($query);
+            } finally {
+                $this->db->exec('COMMIT');
+            }
         }
+
+        return $this->tieredSnapshot($query);
     }
 
     /** @return array<string, mixed> */
-    private function querySnapshot(LogQuery $query): array
+    private function singleTierSnapshot(LogQuery $query): array
     {
         $generation = (int) $this->db->querySingle("SELECT value FROM metadata WHERE name='retention_generation'");
         $snapshot = ['highWater' => (int) $this->db->querySingle('SELECT COALESCE(MAX(seq),0) FROM logs'), 'retentionGeneration' => $generation, 'filter' => $query->fingerprint()];
@@ -211,8 +307,128 @@ final class LogIndex
             }
             $snapshot = $cursor['snapshot'];
         }
-        $where = ['seq <= :high'];
-        $params = ['high' => $snapshot['highWater']];
+        $page = $this->scanTier($this->db, $query, $snapshot['highWater'], 'seq', 'seq', $cursor === null ? null : ['timestamp' => $cursor['timestamp'], 'seq' => $cursor['seq']]);
+        $coverage = $this->coverageFor($query, $page['budget']);
+        return ['items' => array_column($page['entries'], 'record'), 'nextCursor' => $page['more'] && $page['lastScanned'] !== null ? base64_encode(json_encode(['snapshot' => $snapshot, 'timestamp' => $page['lastScanned']['timestamp'], 'seq' => $page['lastScanned']['seq']], JSON_THROW_ON_ERROR)) : null, 'snapshot' => $snapshot, 'coverage' => $coverage];
+    }
+
+    /** @return array<string, mixed> */
+    private function tieredSnapshot(LogQuery $query): array
+    {
+        $hotHigh = (int) $this->hot->querySingle('SELECT COALESCE(MAX(seq),0) FROM logs');
+        // A spilled record keeps the in-memory sequence it held; the disk walk's boundary is the
+        // later of what has already spilled and what the snapshot's hot window covers, so records
+        // spilling mid-walk stay visible and post-snapshot arrivals never appear.
+        $coldHigh = max($hotHigh, (int) $this->db->querySingle('SELECT COALESCE(MAX(hot_seq),0) FROM logs'));
+        $snapshot = ['filter' => $query->fingerprint(), 'hot' => ['generation' => (int) $this->hot->querySingle("SELECT value FROM metadata WHERE name='retention_generation'"), 'high' => $hotHigh], 'cold' => ['generation' => (int) $this->db->querySingle("SELECT value FROM metadata WHERE name='retention_generation'"), 'high' => $coldHigh]];
+        $position = null;
+        $hotDone = false;
+        if ($query->cursor !== null) {
+            try {
+                $cursor = json_decode(base64_decode($query->cursor, true) ?: '', true, 16, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw new InvalidInputException('Invalid log cursor.');
+            }
+            $head = $cursor['snapshot'] ?? null;
+            $carried = $cursor['position'] ?? 'missing';
+            if (!is_array($cursor) || !is_array($head) || ($head['filter'] ?? null) !== $query->fingerprint() || ($head['hot']['generation'] ?? null) !== $snapshot['hot']['generation'] || ($head['cold']['generation'] ?? null) !== $snapshot['cold']['generation'] || !is_int($head['hot']['high'] ?? null) || !is_int($head['cold']['high'] ?? null) || !is_bool($cursor['hotDone'] ?? null)) {
+                throw new InvalidInputException('Log cursor filters changed or retention expired.');
+            }
+            if (is_array($carried) && is_string($carried['timestamp'] ?? null) && is_string($carried['id'] ?? null)) {
+                $position = ['timestamp' => $carried['timestamp'], 'id' => $carried['id']];
+            } elseif (null !== $carried) {
+                throw new InvalidInputException('Invalid log cursor.');
+            }
+            $hotDone = $cursor['hotDone'];
+            $snapshot = $head;
+        }
+        $pages = [];
+        $budget = false;
+        $more = false;
+        if (!$hotDone) {
+            $this->hot->exec('BEGIN');
+            try {
+                $pages['hot'] = $this->scanTier($this->hot, $query, $snapshot['hot']['high'], 'seq', 'id', $position);
+            } finally {
+                $this->hot->exec('COMMIT');
+            }
+        }
+        // The disk store is never marked exhausted: a spill can land records inside the walk's
+        // remaining window at any time, and the merged position is what keeps them findable.
+        $this->db->exec('BEGIN');
+        try {
+            $pages['cold'] = $this->scanTier($this->db, $query, $snapshot['cold']['high'], 'hot_seq', 'id', $position);
+        } finally {
+            $this->db->exec('COMMIT');
+        }
+        foreach ($pages as $page) {
+            $budget = $budget || $page['budget'];
+            $more = $more || $page['more'];
+        }
+        // Both pages arrive ordered by timestamp and id, so one sort interleaves them; the id set
+        // only guards the transient copy a spill leaves between its two transactions.
+        $candidates = [];
+        foreach ($pages as $tier => $page) {
+            foreach ($page['entries'] as $entry) {
+                $entry['tier'] = $tier;
+                $candidates[] = $entry;
+            }
+        }
+        $direction = $query->order === 'asc' ? 1 : -1;
+        usort($candidates, static function (array $left, array $right) use ($direction): int {
+            return $direction * ([$left['timestamp'], $left['id']] <=> [$right['timestamp'], $right['id']]);
+        });
+        $items = [];
+        $seen = [];
+        $frontier = null;
+        $consumed = ['hot' => 0, 'cold' => 0];
+        foreach ($candidates as $entry) {
+            if (count($items) >= $query->limit) {
+                $more = true;
+                break;
+            }
+            ++$consumed[$entry['tier']];
+            if (isset($seen[$entry['id']])) {
+                continue;
+            }
+            $seen[$entry['id']] = true;
+            $items[] = $entry['record'];
+            $frontier = ['timestamp' => $entry['timestamp'], 'id' => $entry['id']];
+        }
+        if ($frontier === null) {
+            // A page that spent its scan budget without one delivery advances past the rows it
+            // examined: they cannot match, and re-scanning them would never move the walk.
+            foreach ($pages as $page) {
+                if ($page['lastScanned'] !== null) {
+                    $frontier = ['timestamp' => $page['lastScanned']['timestamp'], 'id' => $page['lastScanned']['id']];
+                    break;
+                }
+            }
+        }
+        $nextCursor = null;
+        if ($more) {
+            if (($pages['hot'] ?? null) !== null && !$pages['hot']['more'] && $consumed['hot'] === count($pages['hot']['entries'])) {
+                // Nothing can enter the in-memory tier's window after the snapshot, and its scan
+                // ended with every entry consumed: later pages skip it instead of re-probing an
+                // exhausted range. A truncated tail stays resumable through the merged position.
+                $hotDone = true;
+            }
+            $nextCursor = base64_encode(json_encode(['snapshot' => $snapshot, 'position' => $frontier, 'hotDone' => $hotDone], JSON_THROW_ON_ERROR));
+        }
+        return ['items' => $items, 'nextCursor' => $nextCursor, 'snapshot' => $snapshot, 'coverage' => $this->coverageFor($query, $budget)];
+    }
+
+    /**
+     * One tier's page walk under the snapshot's membership pin. The single-tier path orders and
+     * resumes by arrival sequence; the tiered walk orders and resumes by record id, which a record
+     * keeps when it spills, so one merged position serves both tiers.
+     * @param array{timestamp:string,seq:int}|array{timestamp:string,id:string}|null $position
+     * @return array{entries:list<array{record:array<string,mixed>,timestamp:string,seq:int,id:string}>,lastScanned:array{timestamp:string,seq:int,id:string}|null,more:bool,budget:bool}
+     */
+    private function scanTier(\SQLite3 $db, LogQuery $query, int $high, string $pin, string $order, ?array $position): array
+    {
+        $where = [$pin . ' <= :high'];
+        $params = ['high' => $high];
         foreach (['sources' => 'source_id', 'levels' => 'level', 'channels' => 'channel'] as $property => $column) {
             if ($query->$property !== []) {
                 $placeholders = [];
@@ -224,11 +440,9 @@ final class LogIndex
                 $where[] = $column . ' IN (' . implode(',', $placeholders) . ')';
             }
         }
-        foreach (['correlationId' => 'correlation_id'] as $property => $column) {
-            if ($query->$property !== null) {
-                $where[] = $column . '=:' . $property;
-                $params[$property] = $query->$property;
-            }
+        if ($query->correlationId !== null) {
+            $where[] = 'correlation_id=:correlationId';
+            $params['correlationId'] = $query->correlationId;
         }
         foreach (['since' => '>=', 'until' => '<='] as $property => $operator) {
             if ($query->$property !== null) {
@@ -241,16 +455,22 @@ final class LogIndex
             $where[] = 'seq IN (SELECT rowid FROM logs_fts WHERE logs_fts MATCH :literal)';
             $params['literal'] = '"' . str_replace('"', '""', $query->search) . '"';
         }
-        if ($cursor !== null) {
+        if ($position !== null) {
             $operator = $query->order === 'asc' ? '>' : '<';
-            $where[] = "(timestamp,seq) $operator (:time,:seq)";
-            $params['time'] = $cursor['timestamp'];
-            $params['seq'] = $cursor['seq'];
+            if ('id' === $order) {
+                $where[] = "(timestamp,id) $operator (:time,:mid)";
+                $params['time'] = $position['timestamp'];
+                $params['mid'] = $position['id'];
+            } else {
+                $where[] = "(timestamp,seq) $operator (:time,:seq)";
+                $params['time'] = $position['timestamp'];
+                $params['seq'] = $position['seq'];
+            }
         }
         $direction = $query->order === 'asc' ? 'ASC' : 'DESC';
-        $result = $this->execute('SELECT seq,timestamp,id,source_id,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE ' . implode(' AND ', $where) . " ORDER BY timestamp $direction,seq $direction LIMIT 10001", $params);
-        $items = [];
-        $last = null;
+        $result = $this->execute('SELECT seq,timestamp,id,source_id,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE ' . implode(' AND ', $where) . " ORDER BY timestamp $direction,$order $direction LIMIT 10001", $params, $db);
+        $entries = [];
+        $lastScanned = null;
         $scanned = 0;
         $more = false;
         $budget = false;
@@ -261,16 +481,23 @@ final class LogIndex
                 break;
             }
             $matches = $query->search === '' || str_contains($row['message'], $query->search) || str_contains($row['raw'], $query->search);
-            if ($matches && count($items) >= $query->limit) {
+            if ($matches && count($entries) >= $query->limit) {
                 $more = true;
                 break;
             }
             ++$scanned;
-            $last = $row;
+            $lastScanned = ['timestamp' => $row['timestamp'], 'seq' => $row['seq'], 'id' => $row['id']];
             if ($matches) {
-                $items[] = $this->recordFromRow($row);
+                $entries[] = ['record' => $this->recordFromRow($row), 'timestamp' => $row['timestamp'], 'seq' => $row['seq'], 'id' => $row['id']];
             }
         }
+
+        return ['entries' => $entries, 'lastScanned' => $lastScanned, 'more' => $more, 'budget' => $budget];
+    }
+
+    /** @return array{complete:bool,issues:list<string>} */
+    private function coverageFor(LogQuery $query, bool $budget): array
+    {
         $selectedSources = $this->sourceItems();
         if ($query->sources !== []) {
             $selectedSources = array_values(array_filter($selectedSources, static fn(array $source): bool => in_array($source['id'], $query->sources, true)));
@@ -290,29 +517,42 @@ final class LogIndex
             $coverage['complete'] = false;
             $coverage['issues'][] = 'Literal search scan budget reached; continue to search the remaining snapshot.';
         }
-        return ['items' => $items, 'nextCursor' => $more && $last !== null ? base64_encode(json_encode(['snapshot' => $snapshot, 'timestamp' => $last['timestamp'], 'seq' => $last['seq']], JSON_THROW_ON_ERROR)) : null, 'snapshot' => $snapshot, 'coverage' => $coverage];
+
+        return $coverage;
     }
 
     public function prune(string $before): int
     {
         $before = (new \DateTimeImmutable($before))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u\Z');
+        $deleted = $this->pruneTier($this->db, $before);
+        if ($this->hot !== null) {
+            $deleted += $this->pruneTier($this->hot, $before);
+        }
+
+        return $deleted;
+    }
+
+    private function pruneTier(\SQLite3 $db, string $before): int
+    {
         $deleted = 0;
         for ($batch = 0; $batch < 4096; ++$batch) {
-            $this->db->exec('BEGIN IMMEDIATE');
+            $db->exec('BEGIN IMMEDIATE');
             try {
-                $this->execute('DELETE FROM logs WHERE seq IN (SELECT seq FROM logs WHERE timestamp < :before ORDER BY timestamp,seq LIMIT 256)', ['before' => $before]);
-                $count = $this->db->changes();
+                $this->execute('DELETE FROM logs WHERE seq IN (SELECT seq FROM logs WHERE timestamp < :before ORDER BY timestamp,seq LIMIT 256)', ['before' => $before], $db);
+                $count = $db->changes();
                 if ($count > 0) {
-                    $this->deletionsSinceCompact += $count;
-                    $this->recordRetentionBoundary($before);
+                    if ($db === $this->db) {
+                        $this->deletionsSinceCompact += $count;
+                    }
+                    $this->recordRetentionBoundary($db, $before);
                 }
-                $this->db->exec('COMMIT');
+                $db->exec('COMMIT');
             } catch (\Throwable $exception) {
-                $this->db->exec('ROLLBACK');
+                $db->exec('ROLLBACK');
                 throw $exception;
             }
             $deleted += $count;
-            if ($this->path !== ':memory:' && $this->storageBytes() > $this->maxStorageBytes) {
+            if ($db === $this->db && $this->path !== ':memory:' && $this->storageBytes() > $this->maxStorageBytes) {
                 $this->pruneToSize($this->maxStorageBytes);
             }
             if ($count < 256) {
@@ -373,7 +613,7 @@ final class LogIndex
                 $count = $this->db->changes();
                 if ($count > 0) {
                     $this->deletionsSinceCompact += $count;
-                    $this->recordRetentionBoundary((new \DateTimeImmutable())->format(DATE_ATOM));
+                    $this->recordRetentionBoundary($this->db, (new \DateTimeImmutable())->format(DATE_ATOM));
                 }
                 $this->db->exec('COMMIT');
             } catch (\Throwable $exception) {
@@ -398,17 +638,92 @@ final class LogIndex
         return $deleted;
     }
 
-    /** One retention sweep's deep reclamation: truncate the WAL, merge the full-text index, return freed pages. */
+    /** One retention sweep's deep reclamation: spill the in-memory tier, truncate the WAL, merge the full-text index, return freed pages. */
     public function compact(): void
     {
         if ($this->path === ':memory:') {
             return;
+        }
+        if ($this->hot !== null) {
+            $this->spillHot();
+            $this->syncRetentionBoundaries();
         }
         // Without deletions there are no tombstones to reclaim: SQLite's automerge already
         // consolidates insert-driven segments, so an unconditional merge only rewrites pages.
         $mergePages = $this->deletionsSinceCompact > 0 ? 512 : 0;
         $this->deletionsSinceCompact = 0;
         $this->reclaimPages($mergePages, 1024);
+    }
+
+    private function spillHot(): void
+    {
+        $bytes = $this->hotStorageBytes();
+        if ($bytes <= $this->memoryRetentionBytes) {
+            return;
+        }
+        // Spill to three quarters of the budget so the next sweep carries one quarter of ingestion.
+        $target = intdiv($this->memoryRetentionBytes, 4) * 3;
+        $count = (int) $this->hot->querySingle('SELECT COUNT(*) FROM logs');
+        $average = (int) ceil($bytes / max(1, $count));
+        $limit = min(65536, max(1, (int) ceil(($bytes - $target) / max(1, $average))));
+        $result = $this->execute('SELECT seq,id,source_id,generation,source_sequence,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs ORDER BY timestamp,seq LIMIT ' . $limit, [], $this->hot);
+        $rows = [];
+        while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
+            $rows[] = $row;
+        }
+        if ($rows === []) {
+            return;
+        }
+        $this->db->exec('BEGIN IMMEDIATE');
+        try {
+            // The in-memory sequence rides along as the tier marker, so a walk pinned before the
+            // spill still sees these records on the disk store.
+            foreach ($rows as $row) {
+                $parameters = $row;
+                $parameters['hot_seq'] = $parameters['seq'];
+                unset($parameters['seq']);
+                $this->insertRecord($this->db, $parameters);
+            }
+            $checkpoints = $this->hot->query('SELECT id,checkpoint FROM sources WHERE checkpoint IS NOT NULL');
+            while ($checkpoint = $checkpoints->fetchArray(SQLITE3_ASSOC)) {
+                $this->execute('UPDATE sources SET checkpoint=:checkpoint WHERE id=:id', ['id' => $checkpoint['id'], 'checkpoint' => $checkpoint['checkpoint']], $this->db);
+            }
+            $this->db->exec('COMMIT');
+        } catch (\Throwable $exception) {
+            $this->db->exec('ROLLBACK');
+            throw $exception;
+        }
+        // Records and checkpoints are durable before the copies vanish; a crash between the two
+        // leaves a duplicate the unique id ignores and the next spill's delete removes.
+        $this->hot->exec('DELETE FROM logs WHERE id IN (SELECT id FROM logs ORDER BY timestamp,seq LIMIT ' . count($rows) . ')');
+    }
+
+    private function syncRetentionBoundaries(): void
+    {
+        foreach ($this->sourceItems() as $source) {
+            $oldest = null;
+            foreach ([$this->db, $this->hot] as $db) {
+                $row = $this->execute('SELECT MIN(timestamp) AS oldest FROM logs WHERE source_id=:source', ['source' => $source['id']], $db)->fetchArray(SQLITE3_ASSOC);
+                if (isset($row['oldest']) && ($oldest === null || $row['oldest'] < $oldest)) {
+                    $oldest = $row['oldest'];
+                }
+            }
+            // Coverage reads the durable rows, so the boundary a tier's prune moved must arrive there.
+            if ($oldest !== null && $oldest !== ($source['retainedFrom'] ?? null)) {
+                $source['retainedFrom'] = $oldest;
+                $this->upsertSource($source);
+            }
+        }
+    }
+
+    /** The in-memory tier's real footprint: its database pages hold the rows, indexes and full-text segments. */
+    public function hotStorageBytes(): int
+    {
+        if ($this->hot === null) {
+            return 0;
+        }
+
+        return (int) $this->hot->querySingle('PRAGMA page_count') * (int) $this->hot->querySingle('PRAGMA page_size');
     }
 
     /** A checkpoint, optional merge and vacuum that fail fast rather than wait behind a reader. */
@@ -446,17 +761,22 @@ final class LogIndex
         }
     }
 
-    private function recordRetentionBoundary(string $fallback): void
+    private function recordRetentionBoundary(\SQLite3 $db, string $fallback): void
     {
-        $this->db->exec("UPDATE metadata SET value=value+1 WHERE name='retention_generation'");
-        foreach ($this->sourceItems() as $source) {
-            $row = $this->execute('SELECT MIN(timestamp) AS oldest FROM logs WHERE source_id=:source', ['source' => $source['id']])->fetchArray(SQLITE3_ASSOC);
+        $db->exec("UPDATE metadata SET value=value+1 WHERE name='retention_generation'");
+        $sources = [];
+        $result = $db->query('SELECT payload FROM sources ORDER BY id');
+        while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
+            $sources[] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
+        }
+        foreach ($sources as $source) {
+            $row = $this->execute('SELECT MIN(timestamp) AS oldest FROM logs WHERE source_id=:source', ['source' => $source['id']], $db)->fetchArray(SQLITE3_ASSOC);
             // A source whose records are all gone keeps its last recorded boundary; only a real
             // move rewrites the row, so a capped index does not churn every source each pass.
             $retainedFrom = $row['oldest'] ?? ($source['retainedFrom'] ?? $fallback);
             if (($source['retainedFrom'] ?? null) !== $retainedFrom) {
                 $source['retainedFrom'] = $retainedFrom;
-                $this->upsertSource($source);
+                $this->execute('INSERT INTO sources(id,payload) VALUES (:id,:payload) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload', ['id' => $source['id'], 'payload' => json_encode($source, JSON_THROW_ON_ERROR)], $db);
             }
         }
     }
@@ -480,9 +800,9 @@ final class LogIndex
     }
 
     /** @param array<string, mixed> $parameters */
-    private function execute(string $sql, array $parameters): \SQLite3Result
+    private function execute(string $sql, array $parameters, ?\SQLite3 $db = null): \SQLite3Result
     {
-        $statement = $this->db->prepare($sql);
+        $statement = ($db ?? $this->db)->prepare($sql);
         foreach ($parameters as $name => $value) {
             $type = $value === null ? SQLITE3_NULL : (is_int($value) || is_bool($value) ? SQLITE3_INTEGER : SQLITE3_TEXT);
             $statement->bindValue(':' . $name, $value, $type);

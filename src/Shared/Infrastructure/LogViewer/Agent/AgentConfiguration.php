@@ -20,6 +20,9 @@ final readonly class AgentConfiguration
         if (($values['retentionDays'] ?? 7) < 1 || ($values['maxStorageBytes'] ?? 1073741824) < 1048576) {
             throw new \InvalidArgumentException('Invalid retention bounds.');
         }
+        if (isset($values['memoryRetentionBytes']) && (!is_int($values['memoryRetentionBytes']) || $values['memoryRetentionBytes'] < 0)) {
+            throw new \InvalidArgumentException('Invalid in-memory retention budget.');
+        }
     }
 
     public static function load(string $path): self
@@ -76,5 +79,25 @@ final readonly class AgentConfiguration
         }
 
         return $token;
+    }
+
+    /**
+     * The in-memory retention budget: an explicit value pins it, absent means the rule itself.
+     * Hosts with 8 GiB or more reserve 500 MB of in-memory logging; smaller ones leave the tier off.
+     */
+    public function memoryRetentionBytes(string $meminfo = '/proc/meminfo'): int
+    {
+        $explicit = $this->get('memoryRetentionBytes');
+        if ($explicit !== null) {
+            return $explicit;
+        }
+        // /proc/meminfo is not namespaced: the container sees the host's memory, which is what the
+        // budget must follow. An unreadable file turns the tier off rather than guessing.
+        $content = @file_get_contents($meminfo);
+        if (!is_string($content) || preg_match('/^MemTotal:\s+(\d+) kB/m', $content, $match) !== 1) {
+            return 0;
+        }
+
+        return ((int) $match[1]) * 1024 >= 8589934592 ? 524288000 : 0;
     }
 }

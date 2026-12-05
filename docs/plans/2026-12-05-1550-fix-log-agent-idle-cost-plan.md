@@ -214,6 +214,26 @@ restart re-ingests from the flushed cursors with the existing uncertain
 marking; `LogIndexTest` gains cases for the spill, the merged cursor and
 the auto rule; the full `LogAgentTest` suite still passes.
 
+Landed 2026-12-05, with one decision the design forced: RAM is
+per-process, and the query server and collector were separate processes
+sharing only the disk file, so merged queries required either one process
+or a private socket protocol. The owner chose one process — the collector
+runs as a 250 ms timer in the HTTP worker, its stream and file reads
+coroutine-scheduled (`hook_flags` names the families), and the read
+protocol answers from the shared index instead of a per-request read-only
+connection. The measured shape: while the tier fits, the disk index stays
+at its 0.2 MB schema floor with thousands of records resident in memory;
+a sweep over budget lands one bounded transaction — about 2000 records
+grew the disk store by roughly 35 MB including the trigram index, once
+per sweep, with every mirrored checkpoint flushed in the same commit. The
+host's `/proc/self/io` does not attribute buffered writes to a process
+(a 10 MB fwrite control registered zero), so the harness evidence is
+file sizes, not write counters. A paged walk over 20,000 records across
+10 spills delivered every record exactly once: 40 pages, no duplicates,
+no losses — the walk resumes by `(timestamp, id)`, coordinates a record
+keeps when it spills, and the disk tier is never marked exhausted
+because a spill can land records inside a live walk's remaining window.
+
 ### U6 — Row-only records: drop the duplicated payload column (the owner's "reduce the size it writes", 2026-12-05)
 
 The owner watched the fixed agent's ingestion windows still flush at

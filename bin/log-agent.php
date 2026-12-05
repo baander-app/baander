@@ -13,7 +13,7 @@ use Swoole\Coroutine;
 use Swoole\Http\Request;
 use Swoole\Http\Response;
 use Swoole\Http\Server;
-use Swoole\Process;
+use Swoole\Timer;
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
@@ -49,33 +49,46 @@ try {
     $index = new LogIndex($config->get('databasePath'), false, $config->get('maxStorageBytes', 1073741824));
     unset($index);
     $server = new Server($config->get('listenHost', '0.0.0.0'), $config->get('listenPort', 9509));
-    $server->set(['worker_num' => 1, 'enable_coroutine' => true, 'http_parse_post' => false, 'package_max_length' => 32768, 'log_file' => '/dev/stderr']);
-    $process = new Process(static function () use ($config): void {
-        $running = true;
-        Process::signal(SIGTERM, static function () use (&$running): void {
-            $running = false;
-        });
-        Process::signal(SIGINT, static function () use (&$running): void {
-            $running = false;
-        });
-        $collector = new Collector($config, new LogIndex($config->get('databasePath'), false, $config->get('maxStorageBytes', 1073741824)));
+    // The collector runs as a timer in the same worker as query serving: its stream and file reads
+    // are coroutine-scheduled, so a cycle yields to requests, and the read protocol answers from
+    // the in-memory tier directly instead of crossing a process boundary.
+    $server->set(['worker_num' => 1, 'enable_coroutine' => true, 'http_parse_post' => false, 'package_max_length' => 32768, 'log_file' => '/dev/stderr', 'hook_flags' => SWOOLE_HOOK_TCP | SWOOLE_HOOK_UDP | SWOOLE_HOOK_UNIX | SWOOLE_HOOK_UDG | SWOOLE_HOOK_SSL | SWOOLE_HOOK_FILE | SWOOLE_HOOK_SLEEP]);
+    $runtime = new stdClass;
+    $server->on('workerStart', static function () use ($config, $runtime): void {
+        $index = new LogIndex($config->get('databasePath'), false, $config->get('maxStorageBytes', 1073741824), $config->memoryRetentionBytes());
+        $runtime->protocol = new AgentProtocol($config, $index);
+        $collector = new Collector($config, $index);
         $exchange = new CheckpointExchange($config->get('databasePath'));
-        while ($running) {
+        $cycle = ['next' => 0.0, 'spool' => 0.0, 'busy' => microtime(true)];
+        // One collection cycle per second matches the per-session collection budget; a pending
+        // retirement checkpoint interrupts the idle wait so its deadline is not spent sleeping.
+        // A slow cycle defers the next instead of overlapping it, and the reactor clears the
+        // timer when the worker stops.
+        Timer::tick(250, static function () use ($collector, $exchange, &$cycle): void {
+            if (microtime(true) < $cycle['busy']) {
+                return;
+            }
+            // The floor is a timestamp, not a flag: a callback killed mid-cycle cannot wedge the
+            // loop, because the hold expires on its own.
+            $cycle['busy'] = microtime(true) + 30;
             try {
-                $exchange->process($collector);
-                $collector->tick();
+                $now = microtime(true);
+                if ($exchange->pending() || $now >= $cycle['spool']) {
+                    $cycle['spool'] = $now + 60;
+                    $exchange->process($collector);
+                }
+                if ($now >= $cycle['next']) {
+                    $cycle['next'] = $now + 1;
+                    $collector->tick();
+                }
             } catch (Throwable) {
                 fwrite(STDERR, "Log collector cycle failed.\n");
+            } finally {
+                $cycle['busy'] = 0.0;
             }
-            // One collection cycle per second matches the per-session collection budget; a pending
-            // retirement checkpoint interrupts the idle wait so its deadline is not spent sleeping.
-            for ($waited = 0; $waited < 1000000 && !$exchange->pending(); $waited += 250000) {
-                usleep(250000);
-            }
-        }
-    }, false, 0, false);
-    $server->addProcess($process);
-    $server->on('request', static function (Request $request, Response $response) use ($config): void {
+        });
+    });
+    $server->on('request', static function (Request $request, Response $response) use ($config, $runtime): void {
         $response->header('Content-Type', 'application/json');
         $response->header('Cache-Control', 'no-store');
         $path = $request->server['request_uri'] ?? '';
@@ -111,8 +124,12 @@ try {
             }
             return;
         }
-        $protocol = new AgentProtocol($config, new LogIndex($config->get('databasePath'), true));
-        [$status, $body] = $protocol->handle($request->server['request_method'] ?? '', $path, $request->get ?? [], $authorization);
+        if (!isset($runtime->protocol)) {
+            $response->status(503);
+            $response->end('{"error":"Agent index unavailable or snapshot expired."}');
+            return;
+        }
+        [$status, $body] = $runtime->protocol->handle($request->server['request_method'] ?? '', $path, $request->get ?? [], $authorization);
         $response->status($status);
         $response->end(json_encode($body, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
     });

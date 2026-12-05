@@ -90,6 +90,30 @@ final class AgentTest extends TestCase
         }
     }
 
+    public function testTheMemoryRetentionRuleFollowsHostMemoryAndAnExplicitPin(): void
+    {
+        $values = static fn(array $extra = []): AgentConfiguration => new AgentConfiguration(['nodeId' => 'local', 'databasePath' => '/tmp/logs.sqlite', 'tokenFile' => '/tmp/query-token', 'checkpointTokenFile' => '/tmp/checkpoint-token'] + $extra);
+        $small = tempnam(sys_get_temp_dir(), 'baander-meminfo-');
+        $large = tempnam(sys_get_temp_dir(), 'baander-meminfo-');
+        try {
+            file_put_contents($small, "MemTotal:        4000000 kB\nMemFree:          100000 kB\n");
+            file_put_contents($large, "MemTotal:       65100000 kB\nMemFree:        1000000 kB\n");
+            self::assertSame(0, $values()->memoryRetentionBytes($small), 'Below 8 GiB of host memory the tier is off.');
+            self::assertSame(524288000, $values()->memoryRetentionBytes($large), 'Hosts with 8 GiB or more reserve 500 MB.');
+            self::assertSame(0, $values()->memoryRetentionBytes('/proc/does-not-exist'), 'An unreadable meminfo turns the tier off.');
+            self::assertSame(1048576, $values(['memoryRetentionBytes' => 1048576])->memoryRetentionBytes($small), 'An explicit value pins the budget.');
+        } finally {
+            unlink($small);
+            unlink($large);
+        }
+    }
+
+    public function testInvalidMemoryRetentionBudgetIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new AgentConfiguration(['nodeId' => 'local', 'databasePath' => '/tmp/logs.sqlite', 'tokenFile' => '/tmp/query-token', 'checkpointTokenFile' => '/tmp/checkpoint-token', 'memoryRetentionBytes' => -1]);
+    }
+
     public function testInvalidFrameStreamIsRejected(): void
     {
         $this->expectException(\RuntimeException::class);
