@@ -230,6 +230,30 @@ final class LogIndexTest extends TestCase
             }
         }
     }
+    public function testAStaleSchemaIndexIsRebuiltFresh(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'baander-log-stale-');
+        try {
+            $stale = new \SQLite3($path);
+            $stale->exec("CREATE TABLE logs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, source_id TEXT NOT NULL, generation TEXT NOT NULL, source_sequence INTEGER NOT NULL, timestamp TEXT NOT NULL, level TEXT NOT NULL, channel TEXT, message TEXT NOT NULL, context TEXT NOT NULL, extra TEXT NOT NULL, raw TEXT NOT NULL, correlation_id TEXT, node TEXT, service TEXT, stream TEXT, truncated INTEGER NOT NULL, payload TEXT NOT NULL)");
+            $stale->exec("INSERT INTO logs(id,source_id,generation,source_sequence,timestamp,level,message,context,extra,raw,truncated,payload) VALUES ('x','s','g',1,'2026-12-05T10:00:00Z','info','old','{}','{}','old record',0,'{}')");
+            $stale->close();
+            $index = new LogIndex($path);
+            self::assertCount(0, $index->query(new LogQuery())['items'], 'A stale-schema index must be rebuilt from scratch.');
+            $index->append('s', 'g', 2, (new LogNormalizer())->normalize('fresh record'));
+            $items = $index->query(new LogQuery())['items'];
+            self::assertCount(1, $items);
+            self::assertSame('fresh record', $items[0]['message']);
+            self::assertSame('raw', $items[0]['format']);
+        } finally {
+            unset($index);
+            foreach ([$path, $path.'-wal', $path.'-shm'] as $file) {
+                if (is_file($file)) {
+                    unlink($file);
+                }
+            }
+        }
+    }
     public function testUnderBudgetPruningLeavesActiveReaderAndRetainedRecordsUntouched(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'baander-log-under-budget-');

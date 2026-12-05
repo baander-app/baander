@@ -9,9 +9,10 @@ use App\Shared\Application\LogViewer\LogQuery;
 
 final class LogIndex
 {
-    private readonly \SQLite3 $db;
+    private \SQLite3 $db;
     private bool $mergeInProgress = false;
     private int $retentionRetryAfter = 0;
+    private int $deletionsSinceCompact = 0;
 
     public function __construct(private readonly string $path, bool $readOnly = false, private readonly int $maxStorageBytes = 1073741824)
     {
@@ -19,13 +20,16 @@ final class LogIndex
         $this->db->enableExceptions(true);
         $this->db->busyTimeout(3000);
         if (!$readOnly) {
+            // An index from before the row-only schema carries the record JSON as a duplicated
+            // payload column; it is a derived cache, so it is rebuilt fresh from the sources.
+            $this->replaceStaleIndex();
             $this->db->exec('PRAGMA auto_vacuum=INCREMENTAL');
             $this->db->exec('PRAGMA journal_mode=WAL');
             $this->db->exec('PRAGMA synchronous=NORMAL');
             $this->db->exec("CREATE TABLE IF NOT EXISTS sources (id TEXT PRIMARY KEY, payload TEXT NOT NULL, checkpoint TEXT);
                 CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
                 INSERT OR IGNORE INTO metadata VALUES ('retention_generation', 0);
-                CREATE TABLE IF NOT EXISTS logs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, source_id TEXT NOT NULL, generation TEXT NOT NULL, source_sequence INTEGER NOT NULL, timestamp TEXT NOT NULL, level TEXT NOT NULL, channel TEXT, message TEXT NOT NULL, context TEXT NOT NULL, extra TEXT NOT NULL, raw TEXT NOT NULL, correlation_id TEXT, node TEXT, service TEXT, stream TEXT, truncated INTEGER NOT NULL, payload TEXT NOT NULL, UNIQUE(source_id,generation,source_sequence));
+                CREATE TABLE IF NOT EXISTS logs (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, source_id TEXT NOT NULL, generation TEXT NOT NULL, source_sequence INTEGER NOT NULL, timestamp TEXT NOT NULL, level TEXT NOT NULL, channel TEXT, message TEXT NOT NULL, context TEXT NOT NULL, extra TEXT NOT NULL, raw TEXT NOT NULL, correlation_id TEXT, node TEXT, service TEXT, stream TEXT, truncated INTEGER NOT NULL, format TEXT NOT NULL DEFAULT 'raw', UNIQUE(source_id,generation,source_sequence));
                 CREATE INDEX IF NOT EXISTS logs_time ON logs(timestamp,seq);
                 CREATE INDEX IF NOT EXISTS logs_source_time ON logs(source_id,timestamp,seq);
                 CREATE INDEX IF NOT EXISTS logs_channel ON logs(channel);
@@ -33,6 +37,27 @@ final class LogIndex
                 CREATE TRIGGER IF NOT EXISTS logs_insert AFTER INSERT ON logs BEGIN INSERT INTO logs_fts(rowid,message,raw) VALUES(new.seq,new.message,new.raw); END;
                 CREATE TRIGGER IF NOT EXISTS logs_delete AFTER DELETE ON logs BEGIN INSERT INTO logs_fts(logs_fts,rowid,message,raw) VALUES('delete',old.seq,old.message,old.raw); END;");
         }
+    }
+
+    private function replaceStaleIndex(): void
+    {
+        $columns = [];
+        $result = $this->db->query("SELECT name FROM pragma_table_info('logs')");
+        while ($row = $result->fetchArray(SQLITE3_ASSOC)) {
+            $columns[] = $row['name'];
+        }
+        if ([] === $columns || in_array('format', $columns, true)) {
+            return;
+        }
+        $this->db->close();
+        foreach ([$this->path, $this->path.'-wal', $this->path.'-shm'] as $file) {
+            if (is_file($file) && !@unlink($file)) {
+                throw new \RuntimeException('Cannot replace a stale log index: '.$file);
+            }
+        }
+        $this->db = new \SQLite3($this->path, SQLITE3_OPEN_READWRITE | SQLITE3_OPEN_CREATE);
+        $this->db->enableExceptions(true);
+        $this->db->busyTimeout(3000);
     }
 
     public static function sourceId(string $identity): string
@@ -98,13 +123,14 @@ final class LogIndex
         $record['sourceId'] = $sourceId;
         $this->db->exec('BEGIN IMMEDIATE');
         try {
-            $parameters = ['id' => $id, 'source_id' => $sourceId, 'generation' => $generation, 'source_sequence' => $sequence, 'payload' => json_encode($record, JSON_THROW_ON_ERROR)];
+            $parameters = ['id' => $id, 'source_id' => $sourceId, 'generation' => $generation, 'source_sequence' => $sequence];
             foreach (['timestamp', 'level', 'channel', 'message', 'raw', 'node', 'service', 'stream', 'truncated'] as $field) {
                 $parameters[$field] = $record[$field] ?? ($field === 'truncated' ? false : null);
             }
             $parameters['correlation_id'] = $record['correlationId'] ?? null;
             $parameters['context'] = json_encode($record['context'] ?? [], JSON_THROW_ON_ERROR);
             $parameters['extra'] = json_encode($record['extra'] ?? [], JSON_THROW_ON_ERROR);
+            $parameters['format'] = $record['format'] ?? 'raw';
             $columns = implode(',', array_keys($parameters));
             $values = ':' . implode(',:', array_keys($parameters));
             $this->execute("INSERT OR IGNORE INTO logs ($columns) VALUES ($values)", $parameters);
@@ -141,11 +167,20 @@ final class LogIndex
     /** @return array<string, mixed> */
     public function detail(string $id): array
     {
-        $row = $this->execute('SELECT payload FROM logs WHERE id=:id', ['id' => $id])->fetchArray(SQLITE3_ASSOC);
+        $row = $this->execute('SELECT id,source_id,timestamp,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE id=:id', ['id' => $id])->fetchArray(SQLITE3_ASSOC);
         if (!$row) {
             throw new InvalidInputException('Log record is unavailable or retention expired.');
         }
-        return json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
+
+        return $this->recordFromRow($row);
+    }
+
+    /** @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function recordFromRow(array $row): array
+    {
+        return ['id' => $row['id'], 'sourceId' => $row['source_id'], 'timestamp' => $row['timestamp'], 'level' => $row['level'], 'channel' => $row['channel'], 'message' => $row['message'], 'context' => json_decode($row['context'], true, 512, JSON_THROW_ON_ERROR), 'extra' => json_decode($row['extra'], true, 512, JSON_THROW_ON_ERROR), 'raw' => $row['raw'], 'correlationId' => $row['correlation_id'], 'node' => $row['node'], 'service' => $row['service'], 'stream' => $row['stream'], 'truncated' => (bool) $row['truncated'], 'format' => $row['format']];
     }
 
     /** @return array<string, mixed> */
@@ -213,7 +248,7 @@ final class LogIndex
             $params['seq'] = $cursor['seq'];
         }
         $direction = $query->order === 'asc' ? 'ASC' : 'DESC';
-        $result = $this->execute('SELECT seq,timestamp,payload,message,raw FROM logs WHERE ' . implode(' AND ', $where) . " ORDER BY timestamp $direction,seq $direction LIMIT 10001", $params);
+        $result = $this->execute('SELECT seq,timestamp,id,source_id,level,channel,message,context,extra,raw,correlation_id,node,service,stream,truncated,format FROM logs WHERE ' . implode(' AND ', $where) . " ORDER BY timestamp $direction,seq $direction LIMIT 10001", $params);
         $items = [];
         $last = null;
         $scanned = 0;
@@ -233,7 +268,7 @@ final class LogIndex
             ++$scanned;
             $last = $row;
             if ($matches) {
-                $items[] = json_decode($row['payload'], true, 512, JSON_THROW_ON_ERROR);
+                $items[] = $this->recordFromRow($row);
             }
         }
         $selectedSources = $this->sourceItems();
@@ -268,6 +303,7 @@ final class LogIndex
                 $this->execute('DELETE FROM logs WHERE seq IN (SELECT seq FROM logs WHERE timestamp < :before ORDER BY timestamp,seq LIMIT 256)', ['before' => $before]);
                 $count = $this->db->changes();
                 if ($count > 0) {
+                    $this->deletionsSinceCompact += $count;
                     $this->recordRetentionBoundary($before);
                 }
                 $this->db->exec('COMMIT');
@@ -290,7 +326,7 @@ final class LogIndex
     public function storageBytes(): int
     {
         if ($this->path === ':memory:') {
-            return (int) $this->db->querySingle('SELECT COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM logs');
+            return (int) $this->db->querySingle('SELECT COALESCE(SUM(length(CAST(message AS BLOB)) + length(CAST(raw AS BLOB)) + length(CAST(context AS BLOB)) + length(CAST(extra AS BLOB)) + length(CAST(id AS BLOB))),0) FROM logs');
         }
         $bytes = 0;
         foreach ([$this->path, $this->path . '-wal', $this->path . '-shm'] as $file) {
@@ -336,6 +372,7 @@ final class LogIndex
                 $this->db->exec('DELETE FROM logs WHERE seq IN (SELECT seq FROM logs ORDER BY timestamp,seq LIMIT '.$limit.')');
                 $count = $this->db->changes();
                 if ($count > 0) {
+                    $this->deletionsSinceCompact += $count;
                     $this->recordRetentionBoundary((new \DateTimeImmutable())->format(DATE_ATOM));
                 }
                 $this->db->exec('COMMIT');
@@ -367,7 +404,11 @@ final class LogIndex
         if ($this->path === ':memory:') {
             return;
         }
-        $this->reclaimPages(512, 1024);
+        // Without deletions there are no tombstones to reclaim: SQLite's automerge already
+        // consolidates insert-driven segments, so an unconditional merge only rewrites pages.
+        $mergePages = $this->deletionsSinceCompact > 0 ? 512 : 0;
+        $this->deletionsSinceCompact = 0;
+        $this->reclaimPages($mergePages, 1024);
     }
 
     /** A checkpoint, optional merge and vacuum that fail fast rather than wait behind a reader. */

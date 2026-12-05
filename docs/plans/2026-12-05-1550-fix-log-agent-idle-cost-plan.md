@@ -214,6 +214,40 @@ restart re-ingests from the flushed cursors with the existing uncertain
 marking; `LogIndexTest` gains cases for the spill, the merged cursor and
 the auto rule; the full `LogAgentTest` suite still passes.
 
+### U6 — Row-only records: drop the duplicated payload column (the owner's "reduce the size it writes", 2026-12-05)
+
+The owner watched the fixed agent's ingestion windows still flush at
+12 MB/s and asked to improve the compression or reduce the size written.
+Measurement of the newest 200 live records attributed the bulk: the
+`payload` column duplicated the whole record JSON — 1363 bytes average
+against 868 bytes for every real column combined (raw 494, message 144,
+context 159, extra 71), 61 percent of stored record text. Dropping the
+duplicate and reconstructing the record from its columns at read time is
+lossless and beats any compression: nothing is encoded that must be
+decoded per query, and the trigram full-text index shrinks with its
+content tables.
+
+- The `logs` table drops `payload` and gains `format` (at most a few
+  bytes; previously buried in the duplicate). Writes store the fifteen
+  normalizer fields as columns only.
+- `recordFromRow()` reconstructs the record for `detail()` and
+  `querySnapshot()`; the SQL sandbox keeps building its own scratch
+  table from record arrays, untouched.
+- A stale-schema index (no `format` column) is a derived cache, so the
+  constructor unlinks it and the sources re-ingest into a fresh one —
+  no migration fallback, per the pre-release policy.
+- The retention sweep's full-text merge now runs only after deletions:
+  without tombstones SQLite's automerge already consolidates
+  insert-driven segments, and the unconditional merge was rewriting
+  pages every sweep as part of the flush burst.
+
+Measured density: the same 303 MB seeded index holds 105,001 records
+where the payload schema held 55,001 — 1.9x. Acceptance: `LogIndexTest`
+pins the reconstruction through the existing detail and query cases plus
+a stale-schema rebuild case; the unit suites and PHPStan pass on the
+row-only tree, and the full integration suite keeps its CI-image
+checkpoint.
+
 ---
 
 ## Acceptance
@@ -228,6 +262,9 @@ the auto rule; the full `LogAgentTest` suite still passes.
   down to 7.6 ms at 102 files — the remainder is per-file tail reading, the
   product's latency guarantee, and the plan's original projection of a
   halving was wrong; after U4 fewer than one Docker request per second at
-  idle; after U5 record writes at ~zero while retention fits the tier.
+  idle; after U5 record writes at ~zero while retention fits the tier;
+  after U6 each ingested record costs the SSD roughly half the bytes
+  (1.9x measured density on the seeded shape, the duplicate's live share
+  was 61 percent).
 - The full `LogAgentTest` suite, in the CI image, passes after the last unit.
 - `ROADMAP.md` records each unit with its verification checkpoint.
