@@ -173,6 +173,28 @@ on the next cycle.
   completeness, generation change on start events) are re-proven against
   streams, not just bounded windows.
 
+Landed 2026-12-05. Each admitted container holds one followed
+`/logs?follow=1&since=<cursor>` stream whose silent window costs one
+short-timed read (a 50 ms read timeout turns an expired window into an
+empty chunk that keeps the connection open); the event window became one
+followed `/events` stream whose cursor advances per event; the container
+list runs once a minute as the authoritative reconciliation, with the
+event stream maintaining the id set between lists. The steady-cycle test
+pins the count: three cycles issue one list, one event stream, one log
+stream and one inspect — and a record appended behind the stream arrives
+without a new request. A followed stream's drain uncovered a real gap the
+bounded window had hidden: DockerRecords held every stream's newest line
+back for a possible exception continuation, and only an EOF flushed it,
+so a follower's last record would wait forever — the drain now settles
+that line at each window's end, exactly as the bounded EOF once did, and
+a continuation in a later drain stands alone as the old cycle boundary
+already made it. The fixture daemon answers /logs without follow as a
+bounded body and closes it when the stop file exists, so the backlog
+budget and final-collection pins still run against bounded answers; the
+boundary verification moved to the drain that settles after an
+uncertain reconnect, since a continuing stream never re-delivers the
+checkpoint window on its own.
+
 ### U5 — RAM-first retention with spill (the owner's SSD direction, 2026-12-05)
 
 The owner set the policy: be much friendlier to SSDs, which wear on
@@ -282,7 +304,9 @@ checkpoint.
   down to 7.6 ms at 102 files — the remainder is per-file tail reading, the
   product's latency guarantee, and the plan's original projection of a
   halving was wrong; after U4 fewer than one Docker request per second at
-  idle; after U5 record writes at ~zero while retention fits the tier;
+  idle — measured as one request per endpoint across three cycles in the
+  steady-cycle test, with the followed streams held open; after U5 record
+  writes at ~zero while retention fits the tier;
   after U6 each ingested record costs the SSD roughly half the bytes
   (1.9x measured density on the seeded shape, the duplicate's live share
   was 61 percent).

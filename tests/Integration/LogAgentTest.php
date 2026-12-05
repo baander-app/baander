@@ -94,39 +94,13 @@ final class LogAgentTest extends TestCase
         file_put_contents($inventoryFile, 'present');
         $payloadFile = $this->directory.'/docker-payload';
         file_put_contents($payloadFile, "\x01\0\0\0".pack('N', strlen($payload)).$payload);
-        $pid = pcntl_fork();
-        if (0 === $pid) {
-            while ($connection = @stream_socket_accept($listener, 10)) {
-                $request = fgets($connection);
-                while (false !== ($header = fgets($connection)) && "\r\n" !== $header) {
-                }
-                $uri = explode(' ', $request)[1];
-                $path = parse_url($uri, PHP_URL_PATH);
-                parse_str(parse_url($uri, PHP_URL_QUERY) ?? '', $parameters);
-                $statusLine = str_ends_with($path, '/logs') && isset($parameters['since']) && !preg_match('/^\d+(?:\.\d{1,9})?$/D', $parameters['since']) ? 'HTTP/1.0 400 Bad Request' : 'HTTP/1.0 200 OK';
-                $body = match ($path) {
-                    '/v1.45/info' => json_encode(['ID' => 'expected-daemon']),
-                    '/v1.45/containers/json' => 'present' === file_get_contents($inventoryFile) ? json_encode([['Id' => $id], ['Id' => $excluded]]) : '[]',
-                    '/v1.45/events' => '',
-                    '/v1.45/containers/'.$id.'/json' => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
-                    '/v1.45/containers/'.$excluded.'/json' => json_encode(['Id' => $excluded, 'Config' => ['Labels' => ['com.docker.compose.project' => 'other', 'com.docker.compose.service' => 'web']]]),
-                    '/v1.45/containers/'.$id.'/logs' => file_get_contents($payloadFile),
-                    default => 'unexpected',
-                };
-                $response = $statusLine."\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body;
-                $offset = 0;
-                while ($offset < strlen($response)) {
-                    $written = fwrite($connection, substr($response, $offset, 65536));
-                    if (false === $written || 0 === $written) {
-                        break;
-                    }
-                    $offset += $written;
-                }
-                fclose($connection);
-            }
-            exit(0);
-        }
-        fclose($listener);
+        file_put_contents($this->directory.'/docker-events', '');
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn(): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn(): string => 'present' === file_get_contents($inventoryFile) ? json_encode([['Id' => $id], ['Id' => $excluded]]) : '[]',
+            '/v1.45/containers/'.$id.'/json' => static fn(): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+            '/v1.45/containers/'.$excluded.'/json' => static fn(): string => json_encode(['Id' => $excluded, 'Config' => ['Labels' => ['com.docker.compose.project' => 'other', 'com.docker.compose.service' => 'web']]]),
+        ], $payloadFile, $this->directory.'/docker-events', $this->directory.'/docker-requests', $this->directory.'/docker-stop');
         try {
             $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
             $index = new LogIndex($this->directory.'/logs.sqlite');
@@ -134,12 +108,13 @@ final class LogAgentTest extends TestCase
             $collector->tick();
             self::assertCount(2, $index->query(new LogQuery())['items']);
             $collector->tick();
-            self::assertCount(2, $index->query(new LogQuery())['items']);
+            self::assertCount(2, $index->query(new LogQuery())['items'], 'A silent followed stream adds nothing.');
             self::assertTrue($index->query(new LogQuery())['coverage']['complete']);
-            $payload .= $timestamp." distinct same timestamp\n";
-            file_put_contents($payloadFile, "\x01\0\0\0".pack('N', strlen($payload)).$payload);
+            $appended = $timestamp." distinct same timestamp\n";
+            file_put_contents($payloadFile, "\x01\0\0\0".pack('N', strlen($appended)).$appended, FILE_APPEND);
+            usleep(150000);
             $collector->tick();
-            self::assertCount(3, $index->query(new LogQuery())['items']);
+            self::assertCount(3, $index->query(new LogQuery())['items'], 'A record appended behind the stream arrives through it.');
             $collector->tick();
             self::assertCount(3, $index->query(new LogQuery())['items']);
             self::assertTrue($index->query(new LogQuery())['coverage']['complete']);
@@ -153,13 +128,17 @@ final class LogAgentTest extends TestCase
             self::assertCount(2, $index->sources()['items']);
             $rotatedPayload = $timestamp." distinct same timestamp\n";
             file_put_contents($payloadFile, "\x01\0\0\0".pack('N', strlen($rotatedPayload)).$rotatedPayload);
-            $collector->tick();
-            self::assertCount(6, $index->query(new LogQuery())['items']);
+            new Collector($config, $index)->tick();
+            $records = $index->query(new LogQuery())['items'];
+            // A reconnect after rotation cannot prove continuity, so the retained boundary line is
+            // re-collected as an explicitly marked replay, and the rotation itself is flagged.
+            self::assertCount(7, $records);
+            self::assertTrue($records[0]['extra']['collectionReplay']['uncertain']);
             $issuesAfterRotation = array_merge(...array_column($index->sources()['items'], 'issues'));
             self::assertStringContainsString('boundary is missing', implode(' ', $issuesAfterRotation));
             $wrongDaemon = new AgentConfiguration(array_replace($config->values, ['expectedDaemonId' => 'other-daemon']));
             new Collector($wrongDaemon, $index)->tick();
-            self::assertCount(6, $index->query(new LogQuery())['items']);
+            self::assertCount(7, $index->query(new LogQuery())['items']);
             $issuesAfterMismatch = array_merge(...array_column($index->sources()['items'], 'issues'));
             self::assertStringContainsString('identity mismatch', implode(' ', $issuesAfterMismatch));
 
@@ -187,9 +166,12 @@ final class LogAgentTest extends TestCase
             self::assertSame(140, $index->checkpoint($sourceId)['sequence']);
             $expectedBacklog = array_map(static fn (int $number): string => 'backlog-'.$number, range(0, 139));
             self::assertSame($expectedBacklog, $received);
+            // A stopped container ends its followed stream after the tail, which is what the final
+            // collection drains to completeness.
+            file_put_contents($this->directory.'/docker-stop', '');
             new Collector($config, $index)->tick($id, microtime(true) + 10);
             $containerSource = LogIndex::sourceId('local:container:'.$id);
-            self::assertSame(146, $index->checkpoint($containerSource)['sequence']);
+            self::assertSame(147, $index->checkpoint($containerSource)['sequence']);
             $sources = array_column($index->sources()['items'], null, 'id');
             self::assertTrue($sources[$containerSource]['finalCheckpoint']);
 
@@ -247,12 +229,14 @@ final class LogAgentTest extends TestCase
             self::assertTrue($currentSources[$containerSource]['available']);
             self::assertSame('gap', $currentSources[$containerSource]['status']);
             file_put_contents($inventoryFile, 'removed');
-            $gateway->tick();
+            // The authoritative list reconciles on a collection cycle's own cadence, so a
+            // restarted collector observes the removal on its first list.
+            new Collector($gatewayConfiguration, $gatewayIndex)->tick();
             $currentSources = array_column($gatewayIndex->sources()['items'], null, 'id');
             self::assertFalse($currentSources[$containerSource]['available']);
             self::assertNotEmpty($gatewayIndex->query(new LogQuery(search: 'own preview marker'))['items']);
             file_put_contents($inventoryFile, 'present');
-            $gateway->tick();
+            new Collector($gatewayConfiguration, $gatewayIndex)->tick();
             $currentSources = array_column($gatewayIndex->sources()['items'], null, 'id');
             self::assertTrue($currentSources[$containerSource]['available']);
             $limitedIndex = new LogIndex($this->directory.'/limited.sqlite', maxStorageBytes: 1);
@@ -330,69 +314,57 @@ final class LogAgentTest extends TestCase
         self::assertIsResource($listener);
         $id = str_repeat('a', 64);
         $requestsFile = $this->directory.'/daemon-requests';
+        file_put_contents($requestsFile, '');
         $generationFile = $this->directory.'/daemon-generation';
         file_put_contents($generationFile, 'boot-a');
         $eventsFile = $this->directory.'/daemon-events';
         file_put_contents($eventsFile, '');
-        $pid = pcntl_fork();
-        if (0 === $pid) {
-            while ($connection = @stream_socket_accept($listener, 20)) {
-                $request = fgets($connection);
-                while (false !== ($header = fgets($connection)) && "\r\n" !== $header) {
-                }
-                $uri = explode(' ', $request)[1];
-                $path = (string) parse_url($uri, PHP_URL_PATH);
-                file_put_contents($requestsFile, $path."\n", FILE_APPEND);
-                $body = match ($path) {
-                    '/v1.45/info' => json_encode(['ID' => 'expected-daemon']),
-                    '/v1.45/containers/json' => json_encode([['Id' => $id]]),
-                    '/v1.45/events' => (string) file_get_contents($eventsFile),
-                    '/v1.45/containers/'.$id.'/json' => json_encode(['Id' => $id, 'Name' => '/web', 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => (string) file_get_contents($generationFile)], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
-                    '/v1.45/containers/'.$id.'/logs' => "\x01\0\0\0".pack('N', 0),
-                    default => 'unexpected',
-                };
-                $response = "HTTP/1.0 200 OK\r\nContent-Length: ".strlen($body)."\r\n\r\n".$body;
-                $offset = 0;
-                while ($offset < strlen($response)) {
-                    $written = fwrite($connection, substr($response, $offset, 65536));
-                    if (false === $written || 0 === $written) {
-                        break;
-                    }
-                    $offset += $written;
-                }
-                fclose($connection);
-            }
-            exit(0);
-        }
-        fclose($listener);
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, "\x01\0\0\0".pack('N', 0));
+        $timestamp = gmdate('Y-m-d\TH:i:s').'.000000000Z';
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn(): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn(): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn(): string => json_encode(['Id' => $id, 'Name' => '/web', 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => (string) file_get_contents($generationFile)], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $eventsFile, $requestsFile, $this->directory.'/daemon-stop');
         try {
             $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
             $index = new LogIndex($this->directory.'/logs.sqlite');
             $collector = new Collector($config, $index);
             $collector->tick();
-            $collector->tick();
-            file_put_contents($requestsFile, '');
             $observer = new \SQLite3($this->directory.'/logs.sqlite', SQLITE3_OPEN_READONLY);
             $version = $observer->querySingle('PRAGMA data_version');
-            $collector->tick();
             $collector->tick();
             $collector->tick();
             self::assertSame($version, $observer->querySingle('PRAGMA data_version'), 'A steady cycle must not rewrite index rows.');
             $observer->close();
             $requested = array_count_values(file($requestsFile, FILE_IGNORE_NEW_LINES) ?: []);
-            self::assertSame(0, $requested['/v1.45/info'] ?? 0, 'A steady cycle must not re-verify the daemon identity.');
-            self::assertSame(0, $requested['/v1.45/containers/'.$id.'/json'] ?? 0, 'A steady cycle must not re-inspect an unchanged container.');
-            self::assertSame(3, $requested['/v1.45/containers/json'] ?? 0);
-            self::assertSame(3, $requested['/v1.45/events'] ?? 0);
-            self::assertSame(3, $requested['/v1.45/containers/'.$id.'/logs'] ?? 0);
+            self::assertSame(1, $requested['/v1.45/info'] ?? 0, 'A steady cycle must not re-verify the daemon identity.');
+            self::assertSame(1, $requested['/v1.45/containers/json'] ?? 0, 'The authoritative list runs once, not once per cycle.');
+            self::assertSame(1, $requested['/v1.45/containers/'.$id.'/json'] ?? 0, 'A steady cycle must not re-inspect an unchanged container.');
+            self::assertSame(1, $requested['/v1.45/events'] ?? 0, 'One followed event stream covers every cycle.');
+            self::assertSame(1, $requested['/v1.45/containers/'.$id.'/logs'] ?? 0, 'One followed log stream covers every cycle.');
 
-            // A container start event retires the cached inspect, so the new generation is observed.
-            file_put_contents($eventsFile, json_encode(['Actor' => ['ID' => $id, 'Attributes' => []]])."\n");
+            // A record appended behind the stream arrives without a new request.
+            $payload = $timestamp." streamed record\n";
+            file_put_contents($logsFile, "\x01\0\0\0".pack('N', strlen($payload)).$payload, FILE_APPEND);
+            usleep(150000);
+            $collector->tick();
+            $records = $index->query(new LogQuery())['items'];
+            self::assertCount(1, $records);
+            self::assertSame('streamed record', trim($records[0]['raw']));
+
+            // An event behind the stream retires the cached inspect, so the new generation is observed.
+            file_put_contents($eventsFile, json_encode(['time' => time(), 'Actor' => ['ID' => $id, 'Attributes' => []]])."\n");
+            usleep(150000);
             file_put_contents($generationFile, 'boot-b');
             $collector->tick();
             $sources = array_column($index->sources()['items'], null, 'id');
             self::assertSame('boot-b', $sources[LogIndex::sourceId('local:container:'.$id)]['generation']);
-            self::assertContains('/v1.45/containers/'.$id.'/json', file($requestsFile, FILE_IGNORE_NEW_LINES) ?: []);
+            $requested = array_count_values(file($requestsFile, FILE_IGNORE_NEW_LINES) ?: []);
+            self::assertSame(2, $requested['/v1.45/containers/'.$id.'/json'] ?? 0, 'A lifecycle event re-inspects the container.');
+            self::assertSame(2, $requested['/v1.45/containers/'.$id.'/logs'] ?? 0, 'A generation change reconnects the log stream.');
+            self::assertSame(1, $requested['/v1.45/events'] ?? 0, 'The event stream itself keeps running.');
         } finally {
             \Swoole\Process::kill($pid, SIGTERM);
             pcntl_waitpid($pid, $status);

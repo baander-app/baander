@@ -30,6 +30,14 @@ final class Collector
     /** Daemon identity re-verified on this cadence; a failed check is never cached. */
     private float $daemonVerificationTtl = 60.0;
     private ?float $daemonVerifiedAt = null;
+    /** @var array<string,bool> the id set the event stream maintains between authoritative lists */
+    private array $containerIds = [];
+    private float $listRefreshAt = 0.0;
+    /** One followed event stream across cycles; null while a broken connection awaits reopening. */
+    private ?\Generator $eventsChunks = null;
+    private string $eventsBuffer = '';
+    /** True while the stream sits at a chunk this run already consumed; the next drain resumes past it. */
+    private bool $eventsRead = false;
     /** Sources are rewritten when their payload changes; the heartbeat row alone refreshes its timestamps on this cadence. */
     private float $sourceTimestampTtl;
     /** @var array<string,float> */
@@ -208,6 +216,64 @@ final class Collector
         return is_readable($path);
     }
 
+    /**
+     * Drains the followed event stream into the id set and the inspect cache. Re-delivered events
+     * after a broken connection are harmless: inspect invalidation and id admission are idempotent.
+     * @return array<string,array<string,mixed>> admitted event attributes by container id, this cycle
+     */
+    private function drainEvents(): array
+    {
+        $admitted = [];
+        if (null === $this->eventsChunks) {
+            $this->eventsBuffer = '';
+            $this->eventsChunks = $this->docker->chunks('/events?'.http_build_query(['since' => $this->eventsSince, 'filters' => json_encode(['type' => ['container']])]), 0.05);
+            $this->eventsChunks->rewind();
+            $this->eventsRead = false;
+        }
+        $advanced = $this->eventsRead;
+        $bytes = 0;
+        while ($this->eventsChunks->valid()) {
+            if ($advanced) {
+                $this->eventsChunks->next();
+                if (!$this->eventsChunks->valid()) {
+                    break;
+                }
+            }
+            $advanced = true;
+            $this->eventsRead = true;
+            $chunk = $this->eventsChunks->current();
+            if ('' === $chunk) {
+                break;
+            }
+            $bytes += strlen($chunk);
+            $this->eventsBuffer .= $chunk;
+            while (false !== ($newline = strpos($this->eventsBuffer, "\n"))) {
+                $line = substr($this->eventsBuffer, 0, $newline);
+                $this->eventsBuffer = substr($this->eventsBuffer, $newline + 1);
+                $event = json_decode($line, true);
+                if (!is_array($event) || !isset($event['Actor']['ID'])) {
+                    continue;
+                }
+                // A restart changes the log generation, so any lifecycle event retires the cached inspect.
+                unset($this->containerInspections[$event['Actor']['ID']]);
+                $this->eventsSince = max($this->eventsSince, (int) ($event['time'] ?? 0));
+                if ($this->config->admits(['Id' => $event['Actor']['ID'], 'Labels' => $event['Actor']['Attributes'] ?? []])) {
+                    $this->containerIds[$event['Actor']['ID']] = true;
+                    $admitted[$event['Actor']['ID']] = $event['Actor']['Attributes'];
+                }
+            }
+            if ($bytes >= 2097152) {
+                break;
+            }
+        }
+        if (!$this->eventsChunks->valid()) {
+            // The daemon closed the stream; the next cycle re-opens it from the last event time.
+            $this->eventsChunks = null;
+        }
+
+        return $admitted;
+    }
+
     private function containers(?string $finalContainer): void
     {
         $node = $this->config->get('nodeId');
@@ -220,39 +286,34 @@ final class Collector
                 }
                 $this->daemonVerifiedAt = microtime(true);
             }
-            $containers = $this->docker->json('/containers/json?all=1');
-            $until = time();
-            $events = $this->docker->read('/events?'.http_build_query(['since' => $this->eventsSince, 'until' => $until, 'filters' => json_encode(['type' => ['container']])]), 2097152);
-            $this->eventsSince = $until;
-            $ids = array_fill_keys(array_column($containers, 'Id'), true);
-            $admittedEvents = [];
-            foreach (explode("\n", trim($events)) as $line) {
-                $event = json_decode($line, true);
-                if (is_array($event) && isset($event['Actor']['ID'])) {
-                    // A restart changes the log generation, so any lifecycle event retires the cached inspect.
-                    unset($this->containerInspections[$event['Actor']['ID']]);
-                    if ($this->config->admits(['Id' => $event['Actor']['ID'], 'Labels' => $event['Actor']['Attributes'] ?? []])) {
-                        $ids[$event['Actor']['ID']] = true;
-                        $admittedEvents[$event['Actor']['ID']] = $event['Actor']['Attributes'];
-                    }
-                }
-            }
-            $this->containerInspections = array_intersect_key($this->containerInspections, $ids);
+            // The final collection owns one container and needs no reconciliation: it skips the
+            // list and the event stream entirely and goes straight to the drain.
             if (null !== $finalContainer) {
                 $ids = [$finalContainer => true];
+                $admittedEvents = [];
             } else {
-                foreach ($this->sourceStates as $known) {
-                    if (isset($known['container']) && !isset($ids[$known['container']])) {
-                        $known['available'] = false;
-                        if (!($known['finalCheckpoint'] ?? false)) {
-                            $known['status'] = 'gap';
-                            $known['issues'] = ['Container disappeared before a final collection could be verified.'];
+                if (microtime(true) >= $this->listRefreshAt) {
+                    // The list is the authoritative reconciliation once a minute; between lists the
+                    // event stream maintains the id set.
+                    $this->listRefreshAt = microtime(true) + 60;
+                    $containers = $this->docker->json('/containers/json?all=1');
+                    $this->containerIds = array_fill_keys(array_column($containers, 'Id'), true);
+                    foreach ($this->sourceStates as $knownId => $known) {
+                        if (isset($known['container']) && !isset($this->containerIds[$known['container']])) {
+                            $known['available'] = false;
+                            if (!($known['finalCheckpoint'] ?? false)) {
+                                $known['status'] = 'gap';
+                                $known['issues'] = ['Container disappeared before a final collection could be verified.'];
+                            }
+                            $this->index->upsertSource($known);
+                            $this->sourceStates[$knownId] = $known;
                         }
-                        $this->index->upsertSource($known);
-                        $this->sourceStates[$known['id']] = $known;
                     }
                 }
+                $admittedEvents = $this->drainEvents();
+                $ids = $this->containerIds;
             }
+            $this->containerInspections = array_intersect_key($this->containerInspections, $ids);
             foreach (array_keys($ids) as $id) {
                 if (!preg_match('/^[a-f0-9]{12,64}$/D', $id)) {
                     continue;
@@ -342,13 +403,14 @@ final class Collector
                 $issues[] = 'Logging driver has no verified replay coverage: '.$driver;
             }
             $this->dockerProgress[$sourceId] = ['finalSnapshot' => $this->final, 'generation' => $generation, 'checkpoint' => $checkpoint, 'sequence' => $checkpoint['sequence'] ?? 0, 'uncertain' => $uncertain, 'issues' => $issues, 'limitations' => [], 'seen' => [], 'observedBoundary' => [], 'lastTimestamp' => $checkpoint['timestamp'] ?? null, 'boundary' => $uncertain ? [] : ($checkpoint['boundary'] ?? []), 'retainedFrom' => $this->sourceStates[$sourceId]['retainedFrom'] ?? null];
-            $path = '/containers/'.$id.'/logs?'.http_build_query(['stdout' => 1, 'stderr' => 1, 'timestamps' => 1, 'since' => isset($checkpoint['timestamp']) ? DockerClient::timestampCursor($checkpoint['timestamp']) : 0]);
-            $this->dockerSessions[$sourceId] = new DockerLogSession($this->docker, $path, $container['Config']['Tty'] ?? false, $checkpoint['timestamp'] ?? null);
+            $path = '/containers/'.$id.'/logs?'.http_build_query(['stdout' => 1, 'stderr' => 1, 'timestamps' => 1, 'follow' => 1, 'since' => isset($checkpoint['timestamp']) ? DockerClient::timestampCursor($checkpoint['timestamp']) : 0]);
+            $this->dockerSessions[$sourceId] = new DockerLogSession($this->docker, $path, $container['Config']['Tty'] ?? false, $checkpoint['timestamp'] ?? null, 0.05);
         }
         $progress = &$this->dockerProgress[$sourceId];
         // A first sighting or a continuing backlog announces itself before collection so a checkpoint can
-        // be saved mid-stream; a steady container's state is written once collection completes.
-        if ($continuedSession || !isset($this->sourceStates[$sourceId])) {
+        // be saved mid-stream; a live-followed stream skips the announcement, or its row would flip
+        // between catching_up and following every cycle.
+        if (!isset($this->sourceStates[$sourceId]) || ($continuedSession && !$this->dockerSessions[$sourceId]->settled())) {
             $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'status' => 'catching_up', 'issues' => $progress['issues']]);
         }
         try {
@@ -396,18 +458,27 @@ final class Collector
             if (null !== $safeTimestamp) {
                 $this->index->saveCheckpoint($sourceId, $this->dockerCheckpoint($progress, $safeTimestamp));
             }
-            if ($complete) {
+            // An uncertain session re-delivers the checkpoint's boundary window, so a drain that
+            // settles has seen everything it can: a boundary record still missing means rotation.
+            $settled = $this->dockerSessions[$sourceId]->settled();
+            if ($complete || ($settled && $progress['uncertain'])) {
                 foreach ($progress['checkpoint']['boundary'] ?? [] as $fingerprint => $count) {
                     if (($progress['observedBoundary'][$fingerprint] ?? 0) < $count) {
                         $progress['issues'][] = 'Docker replay boundary is missing; retained history may have rotated.';
                         break;
                     }
                 }
-                $this->connectedSources[$sourceId] = true;
-                unset($this->dockerSessions[$sourceId]);
+                // A followed stream ends only when the daemon closed it: the container stopped or
+                // the connection broke, so the next cycle reconnects through the uncertain path.
+                if ($complete) {
+                    unset($this->dockerSessions[$sourceId]);
+                }
             }
             $issues = array_values(array_unique($progress['issues']));
-            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'retainedFrom' => $progress['retainedFrom'], 'finalCheckpoint' => $this->final && $complete && $progress['finalSnapshot'], 'status' => [] !== $issues ? 'gap' : ($complete ? 'following' : 'catching_up'), 'issues' => $issues, 'limitations' => array_values(array_unique($progress['limitations']))]);
+            // A followed stream never reaches an EOF while the container runs, so a drain that ended
+            // on an expired window is the live-followed state, not a backlog in progress.
+            $following = $complete || $settled;
+            $this->source($identity, ['service' => $service, 'kind' => 'container', 'container' => $id, 'generation' => $generation, 'retainedFrom' => $progress['retainedFrom'], 'finalCheckpoint' => $this->final && $complete && $progress['finalSnapshot'], 'status' => [] !== $issues ? 'gap' : ($following ? 'following' : 'catching_up'), 'issues' => $issues, 'limitations' => array_values(array_unique($progress['limitations']))]);
             if ($this->final && microtime(true) < $this->finalDeadline && (!$complete || !$progress['finalSnapshot'])) {
                 $this->container($container);
                 return;

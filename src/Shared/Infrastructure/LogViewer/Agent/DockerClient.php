@@ -38,8 +38,13 @@ final readonly class DockerClient
         return $body;
     }
 
-    /** @return \Generator<int,string> */
-    public function chunks(string $path): \Generator
+    /**
+     * A positive read timeout switches the response into a followed stream: a window that expires
+     * yields an empty chunk and keeps the connection open instead of failing, so a silent stream
+     * costs one short read per drain rather than a new request.
+     * @return \Generator<int,string>
+     */
+    public function chunks(string $path, float $readTimeout = 0.0): \Generator
     {
         $stream = @stream_socket_client('unix://'.$this->socket, $errno, $error, $this->timeout);
         if (false === $stream) {
@@ -62,9 +67,18 @@ final readonly class DockerClient
                     throw new \RuntimeException('Unexpected transfer encoding from Docker.');
                 }
             }
+            if ($readTimeout > 0.0) {
+                // Only the body follows: the headers answered under the request timeout, and a
+                // short window from here keeps a silent follower from holding a cycle hostage.
+                stream_set_timeout($stream, (int) $readTimeout, (int) round(fmod($readTimeout, 1.0) * 1000000));
+            }
             while (!feof($stream)) {
                 $chunk = fread($stream, 65536);
                 if (false === $chunk || stream_get_meta_data($stream)['timed_out']) {
+                    if ($readTimeout > 0.0) {
+                        yield '';
+                        continue;
+                    }
                     throw new \RuntimeException('Docker collection exceeded read deadline; coverage is incomplete.');
                 }
                 if ('' !== $chunk) {

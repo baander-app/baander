@@ -88,6 +88,20 @@ final class DockerRecords
         return [] === $timestamps ? null : min($timestamps);
     }
 
+    /**
+     * Emits the line held back for a possible continuation, so a followed stream's newest record is
+     * not delayed until another line arrives. Partial lines and their buffers survive; a continuation
+     * in a later drain stands alone, exactly as the bounded window's EOF once split it.
+     * @return list<array{stream:string,timestamp:string,raw:string}>
+     */
+    public function settle(): array
+    {
+        $records = array_values($this->pending);
+        $this->pending = [];
+
+        return $records;
+    }
+
     /** @return list<array{stream:string,timestamp:string,raw:string}> */
     private function consume(string $stream, string $line): array
     {
