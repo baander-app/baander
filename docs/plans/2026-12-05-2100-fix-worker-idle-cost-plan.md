@@ -22,8 +22,9 @@ execution: code
 - **Means:** Five units. Heartbeat publishing becomes change-or-cadence
   (U0); the native daemon waits on `stream_select` at idle (U1); the media
   worker gates its database trio and authority check (U2); the supervisor
-  loop itself drops to 50 ms with gated peer re-reads (U3); the deployment
-  lifecycle creates the IPC volume tmpfs-backed (U4).
+  loop drops to a 50 ms tick (U3, its planned peer-read gate cancelled as
+  unnecessary after U0's measurement); the deployment lifecycle creates
+  the IPC volume tmpfs-backed (U4).
 - **Product authority:** The owner reviewed the measured idle profile and
   its two contract-touching decisions on 2026-12-05: the tmpfs-backed IPC
   volume was approved, and the preview instance's worker pair was stopped
@@ -106,12 +107,12 @@ files are per-boot ephemeral by design and never need the disk.
    enqueue path already spans a request, so the owner-facing latency does
    not change measurably.
 4. **Supervisor tick trim, U3.** The supervisor loop moves from 10 ms to
-   50 ms; the peer `ready` check gates its file read to one every 100 ms
-   while still validating the cached content against the current clock on
-   every call, so staleness, draining and deadline verdicts stay live and
-   only the stat-and-read syscalls are gated. Child-death detection and
-   lease issue latency move by at most 50 ms against 30 s policies and
-   six-second renew-ahead margins.
+   50 ms; nothing the tick owns has a deadline inside a quarter-second.
+   The peer `ready` check keeps reading every tick: after U0 removed the
+   publish-side churn the read is four page-cache syscalls per tick, and
+   the read-gate the plan first carried would have weakened the
+   observer-stall freshness probe, so it is cancelled as unnecessary and
+   the tick trim carries the unit.
 5. **RAM-backed IPC store, U4, the owner's decision.** The deployment
    lifecycle creates the shared IPC volume with the local driver's tmpfs
    options (`--opt type=tmpfs --opt device=tmpfs --opt o=size=16m`). The
@@ -202,12 +203,17 @@ claim, launch and slot protocols are untouched.
 ### U3 - Supervisor tick trim
 
 `WorkerSupervisorRunner`'s loop sleeps 50 ms per iteration instead of
-10 ms. `WorkerPeerHandshake::ready` caches the parsed peer content and its
-read time for 100 ms and re-validates the cached content — identity,
-staleness, draining, the startup deadline — against the caller's current
-clock on every call; a change in the expected epoch forces a re-read. The
-admission gate, failure sweep and drain checks run at the new tick rate
-unchanged.
+10 ms; nothing the tick owns has a deadline inside a quarter-second
+(restart policies are 30 s, lease renew-ahead margins are seconds, the
+drain deadline is 35 s). The peer `ready` check keeps reading every tick:
+after U0 removed the publish-side churn, the read is four page-cache
+syscalls per tick, and a measured replay of the cached-read design showed
+the one behavior it would weaken - the observer-stall freshness probe,
+which republishes within the read window to pin that a stale observation
+rejects a fresher heartbeat - is exactly the byte-level race the cache
+would swallow. The read gate is cancelled as unnecessary; the tick trim
+carries the unit. The admission gate, failure sweep and drain checks run
+at the new tick rate unchanged.
 
 ### U4 - The IPC store moves to RAM (owner's decision)
 

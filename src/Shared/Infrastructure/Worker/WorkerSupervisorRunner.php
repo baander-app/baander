@@ -209,7 +209,10 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                         throw new \RuntimeException('Cannot exit the deployment boundary after its drain deadline.');
                     }
                 }
-                usleep(10_000);
+                // The tick admits, reaps and renews; nothing it owns has a deadline inside a
+                // quarter-second - restart policies are 30 s, lease renew-ahead margins are
+                // multiples of seconds - so a 50 ms cadence keeps every bound with room.
+                usleep(50_000);
             }
         } finally {
             pcntl_signal(SIGTERM, $previousTerm);
