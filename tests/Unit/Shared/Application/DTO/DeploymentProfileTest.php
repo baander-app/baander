@@ -43,6 +43,24 @@ final class DeploymentProfileTest extends TestCase
             self::assertSame(320, $profile->phpProcessMemoryMiB());
             self::assertSame(128, $profile->nativeManagerHeapMiB());
         }
+        foreach ([128, 512] as $heap) {
+            $profile = new DeploymentProfile(videoEncoderSlots: 3, audioEncoderSlots: 1, phpHeapMiB: $heap);
+            self::assertSame($heap, $profile->phpHeapMiB());
+            self::assertSame($heap + 64, $profile->phpProcessMemoryMiB());
+            self::assertEquals($profile, DeploymentProfile::fromJson($profile->toJson()));
+        }
+        // A profile serialized before the heap joined keeps the default and still parses.
+        $before = json_decode((new DeploymentProfile())->toJson(), true);
+        unset($before['phpHeapMiB']);
+        self::assertSame(256, DeploymentProfile::fromJson((string) json_encode($before, JSON_THROW_ON_ERROR))->phpHeapMiB());
+        foreach ([127, 513] as $outside) {
+            try {
+                new DeploymentProfile(phpHeapMiB: $outside);
+                self::fail('A PHP heap outside its bounds was accepted.');
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('The PHP heap requires between 128 and 512 MiB.', $error->getMessage());
+            }
+        }
     }
 
     public function testRemuxNativeLimitsFollowItsSharedCopyPool(): void

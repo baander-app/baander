@@ -1923,6 +1923,32 @@ changed paths; the import gate and the tooling fixer clean; the
 README and starting-point docs moved to the generate flow with
 audited prose.
 
+### U3 - the PHP heap becomes a size-derived knob
+
+The profile gains `phpHeapMiB`, bounded 128 to 512 MiB, and an unset
+profile keeps the 256 MiB default — a profile serialized before the
+field joined still parses and does not move. The preset renderer
+derives the heap from the size's shared buffers: 128 MiB at or below
+64 MiB (the 1 and 2 GB steps), 512 MiB at 512 MiB and above (the 32
+and 64 GB steps), the default between; the in-image profile program
+receives it, and the runtime block, web's memory limit and every
+worker-side PHP role's `--memory-limit` follow the one profile field.
+The dev stack's default settings pin it at 256 so development
+instances do not move. The docs state the derivation and bounds beside
+the PostgreSQL settings. Checks: DeploymentProfileTest OK, 52 tests,
+122 assertions — the default, both bound rejections, the pre-field
+form parsing, and the process-memory sum; the deployment package's
+four suites OK, 138 tests, 1224 assertions, the shipped-example render
+asserting each step's derived heap and the profileSettings pin gaining
+the field; DevelopmentWorkersTest OK, 66 tests, 226 assertions after
+its fixture profile gained the field — the canned image profile
+predating it was the run's only failure; the worker runtime and
+supervisor suites OK, 47 tests, 206 assertions; the unit manifest
+suites OK, 145 tests, 204 assertions; PHPStan clean under both
+configurations; the import gate and tooling fixer clean. The
+functional console suite cannot boot this host's kernel — an untouched
+functional test fails the same way — so it runs in the CI image.
+
 ### U1 - the requirements page's idle-footprint section
 
 A new section between Memory and CPU states the deployment's idle cost

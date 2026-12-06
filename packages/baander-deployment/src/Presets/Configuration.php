@@ -257,9 +257,11 @@ final readonly class Configuration
 
     /**
      * The deployment profile settings the images build their profile from; unset transcode slots
-     * take the image's defaults.
+     * take the image's defaults. The PHP heap follows the host's memory tier through the shared
+     * buffers the size sets: 128 MiB where shared buffers stay at or below 64 MiB, 512 MiB where
+     * they reach 512 MiB, and the 256 MiB default between.
      *
-     * @return array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,hardware:array{accelerator:string,device:?string}|null}
+     * @return array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,phpHeapMiB:int,hardware:array{accelerator:string,device:?string}|null}
      */
     public function profileSettings(): array
     {
@@ -271,6 +273,11 @@ final readonly class Configuration
             'sharedCopySlots' => $this->size['copySlots'] ?? 0,
             'videoEncoderSlots' => $this->size['videoSlots'] ?? null,
             'audioEncoderSlots' => $this->size['audioSlots'] ?? null,
+            'phpHeapMiB' => match (true) {
+                $this->size['sharedBuffersMiB'] <= 64 => 128,
+                $this->size['sharedBuffersMiB'] >= 512 => 512,
+                default => 256,
+            },
             'hardware' => $this->hardware(),
         ];
     }

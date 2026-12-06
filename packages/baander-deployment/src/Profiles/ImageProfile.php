@@ -21,6 +21,7 @@ final readonly class ImageProfile
         DeploymentField::SharedCopySlots->value => 0,
         DeploymentField::VideoEncoderSlots->value => null,
         DeploymentField::AudioEncoderSlots->value => null,
+        DeploymentField::PhpHeapMiB->value => 256,
         DeploymentField::Hardware->value => null,
     ];
 
@@ -38,6 +39,7 @@ try {
         $settings['videoEncoderSlots'],
         $settings['audioEncoderSlots'],
         $hardware,
+        $settings['phpHeapMiB'],
     );
 } catch (\InvalidArgumentException|\JsonException|\TypeError $error) {
     fwrite(STDERR, $error->getMessage() . "\n");

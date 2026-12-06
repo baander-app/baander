@@ -15,6 +15,7 @@ enum DeploymentField: string
     case SharedCopySlots = 'sharedCopySlots';
     case VideoEncoderSlots = 'videoEncoderSlots';
     case AudioEncoderSlots = 'audioEncoderSlots';
+    case PhpHeapMiB = 'phpHeapMiB';
     case Hardware = 'hardware';
 
     public function path(?ConfigPath $parent = null): ConfigPath

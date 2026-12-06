@@ -34,6 +34,9 @@ final readonly class DeploymentProfile
     /** The resident ordinary consumer ceiling that worker autoscaling admits. */
     public const int MAXIMUM_ORDINARY_CONSUMERS = 4;
     public const int MAXIMUM_COPY_SLOTS = 8;
+    public const int MINIMUM_PHP_HEAP_MIB = 128;
+    public const int MAXIMUM_PHP_HEAP_MIB = 512;
+    private const int DEFAULT_PHP_HEAP_MIB = 256;
 
     public string $capability;
     public int $webWorkers;
@@ -43,6 +46,8 @@ final readonly class DeploymentProfile
     public int $videoEncoderSlots;
     public int $audioEncoderSlots;
     public ?HardwareEncoder $hardware;
+    /** Each PHP process's memory limit; an unset profile keeps the default. */
+    public int $phpHeapMiB;
 
     /**
      * Capability decides what media work runs; the remaining settings size the deployment. The
@@ -50,7 +55,8 @@ final readonly class DeploymentProfile
      * video and audio slot counts up to the pooler-derived maximums, where zero disables a kind and
      * an unset count takes the default, which for video depends on whether a hardware encoder is
      * configured. A remux deployment runs a shared pool of copy slots and accepts neither encoding
-     * slots nor a hardware encoder.
+     * slots nor a hardware encoder. The PHP heap bounds every PHP process's memory limit; an unset
+     * heap keeps the 256 MiB default, so a profile without it does not move.
      */
     public function __construct(
         string $capability = 'transcode',
@@ -61,6 +67,7 @@ final readonly class DeploymentProfile
         ?int $videoEncoderSlots = null,
         ?int $audioEncoderSlots = null,
         ?HardwareEncoder $hardware = null,
+        ?int $phpHeapMiB = null,
     ) {
         if (!in_array($capability, self::CAPABILITIES, true)) {
             throw new \InvalidArgumentException('Deployment capability must be transcode or remux.');
@@ -68,6 +75,10 @@ final readonly class DeploymentProfile
         self::assertWithin($webWorkers, self::MAXIMUM_WEB_WORKERS, 'web workers');
         self::assertWithin($doctrinePoolSlots, self::MAXIMUM_DOCTRINE_POOL_SLOTS, 'database connection slots per web worker');
         self::assertWithin($ordinaryConsumerLimit, self::MAXIMUM_ORDINARY_CONSUMERS, 'ordinary consumers');
+        if ($phpHeapMiB !== null && ($phpHeapMiB < self::MINIMUM_PHP_HEAP_MIB || $phpHeapMiB > self::MAXIMUM_PHP_HEAP_MIB)) {
+            throw new \InvalidArgumentException(sprintf('The PHP heap requires between %d and %d MiB.', self::MINIMUM_PHP_HEAP_MIB, self::MAXIMUM_PHP_HEAP_MIB));
+        }
+        $this->phpHeapMiB = $phpHeapMiB ?? self::DEFAULT_PHP_HEAP_MIB;
         [$this->capability, $this->webWorkers, $this->doctrinePoolSlots, $this->ordinaryConsumerLimit, $this->sharedCopySlots, $this->hardware]
             = [$capability, $webWorkers, $doctrinePoolSlots, $ordinaryConsumerLimit, $sharedCopySlots, $hardware];
         if ($capability === 'remux') {
@@ -119,6 +130,8 @@ final readonly class DeploymentProfile
             throw new \InvalidArgumentException('Deployment profile requires a JSON object.');
         }
         $fields = get_object_vars($value);
+        // The heap joined later than the other fields; a profile serialized without it keeps the default.
+        $fields['phpHeapMiB'] ??= self::DEFAULT_PHP_HEAP_MIB;
         $expected = get_object_vars(new self());
         if (array_diff_key($fields, $expected) !== [] || array_diff_key($expected, $fields) !== []) {
             throw new \InvalidArgumentException('Deployment profile has unknown or missing settings.');
@@ -138,6 +151,7 @@ final readonly class DeploymentProfile
             $fields['videoEncoderSlots'],
             $fields['audioEncoderSlots'],
             $fields['hardware'],
+            $fields['phpHeapMiB'],
         );
         if ($fields != get_object_vars($profile)) {
             throw new \InvalidArgumentException('Deployment profile settings disagree with its capability.');
@@ -183,7 +197,7 @@ final readonly class DeploymentProfile
 
     public function phpHeapMiB(): int
     {
-        return 256;
+        return $this->phpHeapMiB;
     }
 
     public function phpProcessMemoryMiB(): int

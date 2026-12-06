@@ -65,6 +65,14 @@ derives the remaining database settings from the size:
 The rendered PostgreSQL file keeps parallel query off, so a query's memory stays
 within one backend's work memory, and sets `timezone = 'UTC'`.
 
+The PHP heap follows the host's memory as well: every web worker and
+worker-side PHP role runs with a memory limit the preset derives from the
+size's shared buffers — 128 MiB where shared buffers stay at or below
+64 MiB, the two smallest starting points; 512 MiB where they reach
+512 MiB, the two largest; and the 256 MiB default between. The startup
+profile carries the limit as `phpHeapMiB`, bounded between 128 and
+512 MiB, and a profile without the field keeps the 256 MiB default.
+
 ### Size starting points
 
 Bånder ships one example preset configuration per starting point and capability
