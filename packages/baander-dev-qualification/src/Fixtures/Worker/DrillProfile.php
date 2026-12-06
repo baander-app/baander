@@ -15,7 +15,7 @@ final readonly class DrillProfile
 {
     public const string ENVIRONMENT = 'BAANDER_TEST_DEPLOYMENT_PROFILE';
     public const string DEFAULT_PATH = 'tests/Fixtures/Worker/deployment-profile.json';
-    private const array FIELDS = ['capability', 'webWorkers', 'doctrinePoolSlots', 'ordinaryConsumerLimit', 'sharedCopySlots', 'videoEncoderSlots', 'audioEncoderSlots', 'hardware'];
+    private const array FIELDS = ['capability', 'webWorkers', 'doctrinePoolSlots', 'ordinaryConsumerLimit', 'sharedCopySlots', 'videoEncoderSlots', 'audioEncoderSlots', 'phpHeapMiB', 'hardware'];
 
     /** @param array<string,mixed> $value */
     private function __construct(

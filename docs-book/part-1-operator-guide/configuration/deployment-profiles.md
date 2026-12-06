@@ -115,7 +115,7 @@ environment variable, `BAANDER_DEPLOYMENT_PROFILE`, which holds the profile as
 JSON:
 
 ```json
-{"capability":"transcode","webWorkers":4,"doctrinePoolSlots":10,"ordinaryConsumerLimit":4,"sharedCopySlots":0,"videoEncoderSlots":8,"audioEncoderSlots":12,"hardware":null}
+{"capability":"transcode","webWorkers":4,"doctrinePoolSlots":10,"ordinaryConsumerLimit":4,"sharedCopySlots":0,"videoEncoderSlots":8,"audioEncoderSlots":12,"phpHeapMiB":256,"hardware":null}
 ```
 
 An unset or empty variable means this default: `transcode` at the 16 GB starting

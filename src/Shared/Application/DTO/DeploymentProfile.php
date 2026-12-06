@@ -45,9 +45,9 @@ final readonly class DeploymentProfile
     public int $sharedCopySlots;
     public int $videoEncoderSlots;
     public int $audioEncoderSlots;
-    public ?HardwareEncoder $hardware;
     /** Each PHP process's memory limit; an unset profile keeps the default. */
     public int $phpHeapMiB;
+    public ?HardwareEncoder $hardware;
 
     /**
      * Capability decides what media work runs; the remaining settings size the deployment. The
