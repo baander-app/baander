@@ -142,9 +142,15 @@ final readonly class OperatorProvisioning
         if ($this->qualification->configuration->container) {
             $this->buildController($controllerBase);
         }
-        foreach (['sourceVolume', 'storageVolume', 'stateVolume', 'secretsVolume', 'ipcVolume'] as $key) {
+        foreach (['sourceVolume', 'storageVolume', 'stateVolume', 'secretsVolume'] as $key) {
             $this->qualification->resources->createVolume($s->{$key}, ['--label', 'app.baander.test.project=' . $s->runId]);
         }
+        // The pair's containment admits an IPC store only in the tmpfs-backed shape the deployment
+        // lifecycle creates, so the drill's store carries the same driver options.
+        $this->qualification->resources->createVolume($s->ipcVolume, [
+            '--label', 'app.baander.test.project=' . $s->runId,
+            '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=16m',
+        ]);
         $sourceMounts = $this->developmentSource();
         $this->qualification->state->mediaMounts = [
             '--mount',
