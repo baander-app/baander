@@ -3715,6 +3715,53 @@ reporting.
 The pane fix lacks a layout-capable browser test; jsdom cannot cover it. Its dated
 checkpoint ran neither web build nor Firefox/Safari.
 
+## Website release, 2026-12-07
+
+The owner asked for a new release of the public website. Nothing was pending on
+a branch, so the release ships `master` as it stood and lands one commit on the
+way: the removal of the reli-prof profiling sidecar (`4ad22dd15`), which the
+owner called dead. The published site moves from `d4c58aa15` (29 November) to
+`4ad22dd15`, so its manuals now carry the December requirements page — the idle
+footprint section, the seven-step preset table, the heap derivation and the
+December encoder cost tables — beside the disc-menu, access-token and log-agent
+documentation that landed since. The removal deletes the `bin/reli` wrapper and
+its MCP bridge, the Makefile's `prof-up` to `prof-flamegraph` targets, the
+Compose file's optional profiler service (host PID namespace, `SYS_PTRACE`,
+unconfined AppArmor), the agent skill, `dev-docs/profiling.md` and the `.reli`
+capture entries; `composer remove` took `reliforp/reli-prof` out of the dev
+dependencies, and the five packages its manifest had pinned keep their locked
+versions until a later full update moves them.
+
+Preflight stopped on two uncommitted paths from another session (`M
+.gitignore`, an untracked `.php-cs-fixer.dist.php`); the owner chose to proceed,
+and the release left both untouched. The gate range is `2ea76dc13..4ad22dd15`:
+the published range reaches back to `d4c58aa15`, but its only whitespace
+violations are the email-format patches `2ea76dc13` added under
+`docker/libbluray/`, which no gate in this release edits. Gates: `git diff
+--check` clean over that range; `php -l` over 44 files; PHPStan under the
+application configuration over the 22 changed application files and under the
+tooling configuration over the 20 changed tooling files, both with no errors.
+The gate script's single file list also named `config/reference.php`, which
+neither configuration analyses and whose 41 type-alias findings predate the
+range (the range changed one documentation line there), so the two
+configurations ran over their own scopes instead. `composer check:imports` was
+clean; the backend container suite ran the 14 changed test files, 390 tests in
+three lanes, exit 0; and for the site, 41 render tests, the typecheck, the
+build of 311 manual pages and 401 Chromium checks passed. Not run: the gates
+over `d4c58aa15..2ea76dc13`, which landed with their own checks, and `make ci`.
+
+Vercel published `4ad22dd15` to production on 2026-12-07 as deployment
+`4Cw2uxCqjGPXA1p4GxkByj5Pz9FZ`. The live checks answered 200 on the homepage,
+features, manuals, developer guide, `/bac/`, `/concepts/`, `/typography/`,
+`/design-system/`, `sitemap.xml` and `robots.txt`, and 404 on a missing page;
+the manual source links name `4ad22dd15` and the social card answers 200 as
+`image/png`. [Live site](https://baander.app) ·
+[Vercel deployment](https://vercel.com/martin-juuls-projects/baander/4Cw2uxCqjGPXA1p4GxkByj5Pz9FZ)
+
+CI runs started on both remotes for `4ad22dd15` and were not awaited. The
+GitHub push again reported 216 Dependabot alerts on the default branch (2
+critical, 150 high); a dependency update is its own work item.
+
 ## Completed work and evidence
 
 The [November 28 roadmap](https://github.com/baander-app/baander/blob/455808baa77b566085aebcd40b00c511413be954/ROADMAP.md)
