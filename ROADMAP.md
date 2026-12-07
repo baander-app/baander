@@ -3759,8 +3759,10 @@ the manual source links name `4ad22dd15` and the social card answers 200 as
 [Vercel deployment](https://vercel.com/martin-juuls-projects/baander/4Cw2uxCqjGPXA1p4GxkByj5Pz9FZ)
 
 CI runs started on both remotes for `4ad22dd15` and were not awaited. The
-GitHub push again reported 216 Dependabot alerts on the default branch (2
-critical, 150 high); a dependency update is its own work item.
+GitHub pushes reported 216 Dependabot alerts on the default branch (2
+critical, 150 high) at the release push and 239 (2 critical, 170 high, 55
+moderate, 12 low) at the record's push two minutes later; a dependency update
+is its own work item.
 
 ## Completed work and evidence
 
