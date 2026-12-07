@@ -149,48 +149,4 @@ ci: ## Run static and backend checks in disposable CI containers
 	@$(STATIC_CHECK) $(STATIC_IMAGE) -- php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon --memory-limit=1G --no-progress
 	@$(MAKE) phpunit
 
-# ── Profiling (reli-prof) ────────────────────────────────────────────────────
-
-prof-up: ## Start the reli-profiler sidecar container
-ifeq ($(INSIDE_DOCKER_CONTAINER), 0)
-	@bin/reli up
-else
-	$(ERROR_ONLY_FOR_HOST)
-endif
-
-prof-down: ## Stop the reli-profiler sidecar container
-ifeq ($(INSIDE_DOCKER_CONTAINER), 0)
-	@bin/reli down
-else
-	$(ERROR_ONLY_FOR_HOST)
-endif
-
-prof-top: ## Show live profiler top view (ctrl+c to stop)
-ifeq ($(INSIDE_DOCKER_CONTAINER), 0)
-	@bin/reli top $(PROF_ARGS)
-else
-	$(ERROR_ONLY_FOR_HOST)
-endif
-
-prof-trace: ## Capture a trace. Usage: make prof-trace PID=1234
-ifeq ($(INSIDE_DOCKER_CONTAINER), 0)
-	@bin/reli trace -p $(PID) $(PROF_ARGS)
-else
-	$(ERROR_ONLY_FOR_HOST)
-endif
-
-prof-memory: ## Take a memory snapshot. Usage: make prof-memory PID=1234
-ifeq ($(INSIDE_DOCKER_CONTAINER), 0)
-	@bin/reli memory -p $(PID) $(PROF_ARGS)
-else
-	$(ERROR_ONLY_FOR_HOST)
-endif
-
-prof-flamegraph: ## Generate a flamegraph. Usage: make prof-flamegraph PID=1234
-ifeq ($(INSIDE_DOCKER_CONTAINER), 0)
-	@bin/reli flamegraph -p $(PID) $(PROF_ARGS)
-else
-	$(ERROR_ONLY_FOR_HOST)
-endif
-
 .PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test phpunit phpstan ci

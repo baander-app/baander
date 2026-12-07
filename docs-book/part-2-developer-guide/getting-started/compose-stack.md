@@ -9,8 +9,8 @@ deployment preset instead; see [Installation](../../part-1-operator-guide/gettin
 For everyday development, the managed preview and persistent instance described in
 [Development Environment](development-environment.md) build and start their own
 Compose model; they do not read this file. Tools that attach to a service of this
-file by name, such as a PhpStorm remote interpreter or the `profiling` profile's
-profiler, use it directly. The procedure below starts the whole file by hand. It
+file by name, such as a PhpStorm remote interpreter, use it directly. The
+procedure below starts the whole file by hand. It
 was the operator guide's source installation until that guide moved to the
 preset.
 

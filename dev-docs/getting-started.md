@@ -39,7 +39,6 @@ The app is served at `https://baander.test` (Nginx → Swoole).
 | PHP/Swoole | `baander-app` | — | `app` on `baander-backtier` |
 | PostgreSQL 18 | `baander-postgres` | 5432 | `postgres` on `baander-backtier` |
 | Redis | `baander-redis` | 6379 | `redis` on `baander-backtier` |
-| Reli Profiler | `baander-profiler` | — | see [profiling.md](profiling.md) |
 
 ### PostgreSQL
 
@@ -99,4 +98,3 @@ For functional test conventions (TestCase base class, test authentication via `X
 
 - **Xdebug**: see [xdebug.md](xdebug.md)
 - **PhpStorm setup**: see [phpstorm.md](phpstorm.md)
-- **Profiling**: see [profiling.md](profiling.md)

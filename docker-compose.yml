@@ -217,25 +217,6 @@ services:
         ports:
             - "127.0.0.1:6379:6379"
 
-    profiler:
-        image: reliforp/reli-prof
-        container_name: baander-profiler
-        entrypoint: [ "sleep", "infinity" ]
-        pid: host
-        security_opt:
-            - apparmor:unconfined
-        cap_add:
-            - SYS_PTRACE
-        stdin_open: true
-        tty: true
-        volumes:
-            - ./:${APP_HOME:?Use the generated build --compose-env file}:cached
-        working_dir: ${APP_HOME:?Use the generated build --compose-env file}
-        networks:
-            - baander-backtier
-        profiles:
-            - profiling
-
 volumes:
     baander_logs:
     baander_log_index:

@@ -86,10 +86,6 @@ phpstan.neon
 /**/.yarn/install-state.gz
 ###< Yarn 4 ###
 
-###> Profiling ###
-.reli/
-###< Profiling ###
-
 public/assets/
 public/dsp/
 /public/.vite/

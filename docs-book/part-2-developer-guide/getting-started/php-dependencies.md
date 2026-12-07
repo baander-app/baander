@@ -165,13 +165,14 @@ holds no packages.
 | [swoole/ide-helper](https://repo.packagist.org/p2/swoole/ide-helper.json) | 6.2.4 | 6.2.5 | The root manifest requires exactly 6.2.4, the selected Swoole version |
 
 [reli-prof 0.12.0's manifest](https://github.com/reliforp/reli-prof/blob/22ef419d0670cd257fdf7970efafbe0fa09464ae/composer.json)
-owns the exact requirements behind the first five rows; 0.12.0 was also its
-[latest stable release](https://repo.packagist.org/p2/reliforp/reli-prof.json).
-The root constraints permit the newer stable packages. Recheck the profiler's
-requirements when upgrading it; raising root minimums cannot resolve these
-conflicts. Deptrac 4.7.2 was also its latest stable release, so no Deptrac update
-admits the newer PhpStorm stubs. The `swoole/ide-helper` stubs stay at the selected
-Swoole version; see [Local fixes and native pins](#local-fixes-and-native-pins).
+owned the exact requirements behind the first five rows, and the table records
+the lock as it stood on 2026-11-24. The profiler left the dev dependencies on
+2026-12-07, and the lock keeps the five packages at their versions until a
+later full `composer update` moves them; the root constraints already permit
+the newer stable releases. Deptrac 4.7.2 was also its latest stable release,
+so no Deptrac update
+admits the newer PhpStorm stubs. The `swoole/ide-helper` stubs stay at the
+selected Swoole version; see [Local fixes and native pins](#local-fixes-and-native-pins).
 This dated currency assessment does not establish that every rebuilt
 image or application qualification gate has passed. Current acceptance evidence
 belongs in [ROADMAP.md](../../../ROADMAP.md).

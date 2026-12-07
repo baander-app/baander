@@ -7,7 +7,7 @@
 !.github/actions/
 .claude
 .git
-# Agent indexes, sessions, profiling captures and editor state are host-only.
+# Agent indexes, sessions and editor state are host-only.
 .agents
 !.agents/
 .agents/*
@@ -18,7 +18,6 @@
 !.agents/skills/prose-fix/scripts/
 .codex
 .rpiv
-.reli
 **/.claude
 **/.idea
 .phpunit.cache
