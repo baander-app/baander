@@ -103,36 +103,35 @@ content: `libx264` at 1.08×, `libx265` at 1.30×, `h264_vaapi` at 9.4× and
 
 ### Measured software cost per job
 
-These costs were measured on 3 November 2026 with FFmpeg 5.1 in the Debian 12
-worker image, before the images moved to Debian 13 and FFmpeg 7.1. The images
-have since moved to the project's own FFmpeg 8.1 build; neither these costs nor
-the hardware costs below have been measured on it. The host was an AMD Ryzen 7
-5800X3D (8 cores, 16 threads) with other heavy work paused. The
-execution unit was confined to eight logical CPUs for the measurement, so the
-eight-at-once figures describe eight encodes sharing eight CPUs. Each video job
-encoded a synthetic 1080p30 H.264/AAC source.
+These costs were measured on 7 December 2026 with the project's own FFmpeg 8.1
+build in the worker image. The host was an AMD Ryzen 7 5800X3D (8 cores, 16
+threads) with other heavy work paused; no unit or container carries a CPU,
+memory or thread limit, so the eight-at-once figures describe eight encodes
+sharing the host's sixteen logical CPUs. Each video job encoded a synthetic
+1080p30 H.264/AAC source.
 
 | Job | CPU-seconds per output second, alone | With 8 at once | Speed alone | Speed with 8 at once | Peak memory |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| H.264 encode (`libx264`) | 1.49 | 1.72 | 1.71× | 0.55–0.58× | 531 MiB |
-| HEVC encode (`libx265`, two pool threads) | 3.04 | 3.3–3.56 | 0.70× | 0.28–0.30× | 535 MiB |
-| Video stream copy | under 0.001 | — | — | — | 72 MiB |
-| Opus rendition | 0.008 | — | — | — | about 55 MiB |
-| AAC rendition | 0.019 | — | — | — | about 55 MiB |
-| MP3 rendition | 0.015 | — | — | — | about 55 MiB |
+| H.264 encode (`libx264`) | 1.43 | 2.28–2.35 | 1.81× | 0.79–0.83× | 512 MiB |
+| HEVC encode (`libx265`, six pool threads) | 3.13 | 4.64–4.77 | 1.70× | 0.38–0.40× | 635 MiB |
+| Video stream copy | 0.004 | — | 2.0× | — | 56 MiB |
+| Opus rendition | 0.009 | — | 134× | — | 30 MiB |
+| AAC rendition | 0.021 | — | 52× | — | 49 MiB |
+| MP3 rendition | 0.044 | — | 23.5× | — | 53 MiB |
 
 Speed is output seconds per wall-clock second; below 1×, an encode cannot keep
-up with playback. The HEVC row used two pool threads, which stays below real time.
-Four pool threads reached 1.29–1.31× real time on this synthetic source but only
-0.76–0.87× on film content, and peaked at 557 MiB. Production therefore gives
-`libx265` six pool threads, which reached 1.07–1.21× real time at 4.7–5.5
-CPU-seconds per output second when run alone on 60-second excerpts of 1080p30 Big
-Buck Bunny.
+up with playback. The HEVC row is the production setting, six pool threads with
+two frame threads: alone it runs ahead of real time, but three concurrent HEVC
+encodes drop to 0.94–0.97×, and eight encodes of either codec average about
+fifteen of the host's sixteen logical CPUs. A stream copy's 2.0× speed is the
+commanded input pace, not a CPU limit: the copy reads its source at twice real
+time. Four copies at once cost 0.002–0.003 CPU-seconds each. Film content and
+other frame rates change every figure here.
 
-An encode that keeps pace with playback occupies about 1.5 to 1.7 CPUs for H.264
-on the synthetic source and about 5 for HEVC on film content. Each media job also
-runs a PHP child in the control unit, which peaked at 92 MiB for a video job and
-66 MiB for an audio job.
+An encode that keeps pace with playback occupies about 1.4 CPUs for H.264 and
+about 3.1 for HEVC on this synthetic source. Each media job also runs a PHP
+child in the control unit, which peaked at 118 MiB for a video job and 83 MiB
+for an audio job.
 
 The CPU figures apply to software encoding only. A codec handled by a hardware
 encoder, such as a GPU, QuickSync or another video engine, costs almost no CPU.
@@ -141,27 +140,31 @@ A deployment encodes in software unless its profile names a hardware encoder; se
 
 ### Measured hardware cost per job
 
-These costs were measured on 4 November 2026 on the same host, with FFmpeg 7.1.5
-in the Debian 13 worker image and an AMD Radeon RX 9070 XT (16 GiB) through VAAPI
-and Mesa radeonsi. Each stream decoded, scaled and encoded a 1080p30 H.264/AAC
-source on the GPU. The speed column gives the slowest stream at each concurrency.
+These costs were measured on 7 December 2026 on the same host, with the
+project's own FFmpeg 8.1 build in the worker image and an AMD Radeon RX 9070 XT
+(16 GiB) through VAAPI and Mesa radeonsi. Each stream decoded, scaled and
+encoded a 1080p30 H.264/AAC source on the GPU. The speed column gives the
+slowest stream at each concurrency.
 
 | Encoder | Streams | Slowest stream speed | CPU-seconds per output second | Peak memory per stream |
 | --- | ---: | ---: | ---: | ---: |
-| `h264_vaapi` | 1 | 8.98× | 0.031 | 164 MiB |
-| `h264_vaapi` | 8 | 1.12× | 0.033 | 170 MiB |
-| `h264_vaapi` | 10 | 0.91× | 0.033 | 169 MiB |
-| `hevc_vaapi` | 1 | 13.3× | 0.029 | 185 MiB |
-| `hevc_vaapi` | 12 | 1.12× | 0.031 | 195 MiB |
-| `hevc_vaapi` | 14 | 1.08× | 0.055 | 196 MiB |
-| `hevc_vaapi` | 16 | 0.96× | 0.053 | 200 MiB |
+| `h264_vaapi` | 1 | 9.52× | 0.028 | 142 MiB |
+| `h264_vaapi` | 8 | 1.18× | 0.028 | 139 MiB |
+| `h264_vaapi` | 10 | 0.94× | 0.029 | 140 MiB |
+| `hevc_vaapi` | 1 | 14.0× | 0.027 | 162 MiB |
+| `hevc_vaapi` | 12 | 1.20× | 0.030 | 161 MiB |
+| `hevc_vaapi` | 16 | 1.00× | 0.043 | 165 MiB |
+| `hevc_vaapi` | 24 | 0.65× | 0.046 | 164 MiB |
 
-The GPU's video engine, not the CPU, sets the limit: it was fully busy at every
-step. Video memory grew by about 1.1 GiB per stream and levelled off near 12.7 GiB
-of the card's 16 GiB above twelve streams.
+The GPU's video engine, not the CPU, sets the limit: the video engine read
+fully busy at every step while the shaders averaged 1–31%, and the streams
+together produced 9.5–9.9× real time for H.264 and 14–16× for HEVC. Video
+memory grew by just over 1 GiB per stream and levelled off near 12.8 GiB of the
+card's 16 GiB above twelve streams.
 
 With a hardware encoder, unset video slots default to 12, which follows the HEVC
-rows; a deployment that forces H.264 should set 8. Other GPUs sustain different
+rows and keeps a 20% margin; sixteen HEVC streams run exactly at real time with
+none. A deployment that forces H.264 should set 8. Other GPUs sustain different
 stream counts.
 
 ## Memory
@@ -169,9 +172,8 @@ stream counts.
 Containers have no memory limits, so the host's memory is shared by every service
 and every running job. Estimate the media share from the per-job peaks above: at
 the default 8 + 12 with every slot encoding, the media processes alone peak near
-6.5 GiB (8 × (557 + 92) MiB for HEVC video jobs, plus 12 × (56 + 66) MiB for audio
-renditions). The 557 MiB HEVC peak was measured with four pool threads; the
-six-thread peak was not measured. Web, PostgreSQL, Redis and the worker units
+7.5 GiB (8 × (635 + 118) MiB for HEVC video jobs, plus 12 × (53 + 83) MiB for
+audio renditions). Web, PostgreSQL, Redis and the worker units
 come on top of that, and on hosts with 8 GiB or more so does the log agent's
 500 MB in-memory log reservation (see [idle footprint](#idle-footprint)); the
 [earlier household measurements](#measurements-before-the-pooler) show their

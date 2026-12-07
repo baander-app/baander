@@ -36,68 +36,62 @@ output and ends before the worker's 72-second buffer-ahead throttle stops an
 encode. `media-cost.json` holds per-phase figures, a summary and the host's load
 average at each phase boundary.
 
-The recorded run on 2026-11-03 used an AMD Ryzen 7 5800X3D (8 cores, 16 threads,
-`performance` governor, boost on, 3.44 GHz scaling maximum, 62.7 GiB) and
-FFmpeg 5.1 in the Debian 12 worker image, before the move to Debian 13 and
-FFmpeg 7.1. Other heavy host work was paused, and the one-minute load average was
-1.4 before each run. The run predates the removal of unit limits: the execution
-unit was confined to eight logical CPUs and 9216 MiB, on CPUs 1–8, which are seven
-cores plus the SMT sibling of the control unit's CPU 0. One H.264 run and one HEVC
-run each measured every phase; the table gives the range across both runs:
+The recorded runs on 2026-12-07 used an AMD Ryzen 7 5800X3D (8 cores, 16 threads,
+`performance` governor, boost on, 3.44 GHz scaling maximum, 62.7 GiB) and the
+project's own FFmpeg 8.1 build in the worker image, with no unit or container
+limits. Other heavy host work was paused, and the one-minute load average was
+2.1–2.6 before each run. One H.264 run and one HEVC run each measured every
+phase with the production thread settings; the table gives the range across both
+runs:
 
 | Job (1080p30 source) | Peak RSS | Threads | CPU-s per output s: alone / 3 slots / 8 replayed | Speed: alone / 3 slots / 8 replayed |
 |---|---|---|---|---|
-| H.264 encode (`libx264`) | 531 MiB | 8 | 1.49 / 1.65 / 1.72–1.74 | 1.71x / 1.32–1.33x / 0.55–0.58x |
-| HEVC encode (`libx265`) | 535 MiB | 9 | 3.04 / 3.29–3.31 / 3.33–3.56 | 0.70x / 0.62–0.63x / 0.28–0.30x |
-| Video stream copy | 72 MiB | 1 | under 0.001 | over 1000x |
-| Opus 128k rendition | 53 MiB | 1 | 0.008 / 0.009 | 119x / 103–114x |
-| AAC 192k rendition | 56 MiB | 1 | 0.019 / 0.020 | 52x / 47–50x |
-| MP3 192k rendition | 52 MiB | 1 | 0.014–0.015 / 0.015–0.016 | 69–70x / 56–66x |
+| H.264 encode (`libx264`) | 512 MiB | 15 | 1.43 / 1.84 / 2.28–2.35 | 1.81x / 1.43–1.44x / 0.79–0.83x |
+| HEVC encode (`libx265`, `pools=6:frame-threads=2`) | 635 MiB | 20 | 3.13 / 4.55–4.58 / 4.64–4.77 | 1.70x / 0.94–0.97x / 0.38–0.40x |
+| Video stream copy | 56 MiB | 3 | 0.004 / 0.002–0.003 | 2.0x / 2.0x |
+| Opus 128k rendition | 30 MiB | 6 | 0.009–0.010 / 0.012–0.014 | 134x / 80–111x |
+| AAC 192k rendition | 49 MiB | 6 | 0.021 / 0.026–0.034 | 52x / 31–43x |
+| MP3 192k rendition | 53 MiB | 6 | 0.044 / 0.045–0.056 | 23.5x / 18–23x |
 
-In this run SegmentEncoder capped the encoder's own threads at two; the FFmpeg
-process as a whole used more CPU. An H.264 job used 2.56 CPUs alone. Its two x264
-threads used 0.9 CPU each, one thread 0.43, and decoding, audio and muxing threads
-0.08–0.13 each. An HEVC job used 2.13 CPUs: its two x265 pool threads used 0.99
-CPU each and every other thread 0.05 or less. Under that cap, HEVC at 1080p
-stayed below real time.
+The copy's second column is four copies at once, not three slots, and its 2.0x
+speed is the commanded pace, not a CPU limit: the copy command reads its input
+at twice real time through `-readrate 2.0` with a 48-second initial burst. Both
+encoders keep their production thread settings — `-threads:v 2` for `libx264`,
+`pools=6:frame-threads=2` for `libx265` — and the FFmpeg process as a whole
+peaked at 15 threads for H.264 and 20 for HEVC, including decode, filter, audio
+and muxing threads. In an H.264 job's steady window the two encoder threads
+used about 0.9 CPU each, the decode thread 0.45, and every other thread 0.15 or
+less. At eight encodes the execution unit averaged 15.1 of 16 CPUs with H.264
+and 15.3 with HEVC.
 
-A libx265 thread sweep ran alone on the same CPUs, outside the drill, with the
-recorded command and `-threads:v` set to the pool size. It gave 0.72x real time
-with `pools=2:frame-threads=2`, 1.02x with `pools=3`, 1.06x with
-`pools=3:frame-threads=3`, 1.29–1.31x with `pools=4` and frame threads 2–4
-(3.93–3.95 CPUs), and 1.72x with `pools=6:frame-threads=3` (5.38 CPUs). Every
-setting cost 2.96–3.13 CPU-s per output second; four pool threads is the
-smallest setting above 1.2x. The one-minute load average was 2.8–4.8 during
-the sweep.
+The six-pool-thread production setting came from a November sweep on the
+previous image (FFmpeg 7.1, Debian 13), measured on 60-second excerpts of real
+film content, scaled to 1080p at 6 Mb/s with two frame threads and the
+production GOP of 180 frames: with four pool threads every excerpt missed real time at
+0.76–0.87x, while six pool threads with two frame threads ran at 1.07–1.21x for
+4.7–5.5 CPU-s per output second. SegmentEncoder has kept that setting; the
+December runs above measure it directly on the synthetic source, where it
+reaches 1.70x alone but 0.94–0.97x with three slots busy.
 
-That source was synthetic. On 4 November 2026 the same sweep ran on real film
-content, on an otherwise idle host, in the Debian 13 worker image with FFmpeg 7.1.
-It encoded 60-second excerpts at 60, 300 and 480 seconds into the 1080p30 Big Buck
-Bunny file, scaled to 1080p at 6 Mb/s with two frame threads and the production
-GOP of 180 frames. With four pool threads, every excerpt missed real time, at
-0.76–0.87x. Six pool threads ran at 1.07–1.21x for 4.7–5.5 CPU-s per output
-second, and eight at 1.18–1.34x for 5.1–6.0 CPU-s per output second. SegmentEncoder
-now gives `libx265` six pool threads, the smallest setting ahead of real time on
-every excerpt, with two frame threads; libx264 keeps its two encoder threads.
+Each media job child in the control unit peaked at 118 MiB with two threads for
+video and 83 MiB with one thread for audio. No separate helper process appeared.
+The 1080p admission limits held in both runs: a fourth video stayed pending
+with no native launch until its startup request returned 503, then ended as
+`refused`; a fourth copy request returned 503 with `Retry-After: 2`; and the
+queued renditions ran one at a time and all completed during the concurrent
+phase. The QoL StreamGovernor reported `learning` with no samples and no active
+streams in every phase, so it admitted everything.
 
-Each media job child in the control unit peaked at 92 MiB with two threads for
-video and 66 MiB with one thread for audio. No separate helper process appeared.
-The 1080p admission limits also held: a fourth video stayed pending with no
-native launch until its startup request returned 503, then ended as `refused`.
-A fourth copy request returned 503 with `Retry-After: 2`. Four queued renditions
-ran one at a time, and all four completed within the 60-second start wait. The
-QoL StreamGovernor reported `learning` with no samples and no active streams in
-every phase, so it admitted everything.
-
-Service cgroups, as mean / p95 CPUs and anonymous memory (page cache in brackets):
+Service cgroups, as mean / p95 CPUs and mean anonymous memory (peak
+file-backed MiB in brackets):
 
 | Service | Idle | Three 1080p encodes and one rendition |
 |---|---|---|
-| Web | 0.003 / 0.004, 323 MiB (38 MiB) | 0.023–0.025 / 0.039–0.041, 450 MiB (39 MiB) |
-| PostgreSQL | 0.081 / 0.13–0.14, 1.19 GiB (248 MiB) | 0.20 / 0.34–0.37, 2.06–2.39 GiB (251 MiB) |
-| Redis | 0.003 / 0.003, 11 MiB | 0.004 / 0.005, 11 MiB |
-| Control unit | 0.036 / 0.036–0.089, 336 MiB (16 MiB) | 0.19–0.24 / 0.47–0.56, 483–489 MiB (51 MiB) |
-| Execution unit | 0.12 / 0.19, 355 MiB (16 MiB) | 6.89–7.15 / 7.44–7.68, 1.62–1.72 GiB (274–344 MiB) |
+| Web | 0.009 / 0.009, 218 MiB (207 MiB) | 0.029–0.034 / 0.047–0.05, 307–316 MiB (210 MiB) |
+| PostgreSQL | 0.045 / 0.134, 366 MiB (239–260 MiB) | 0.131–0.16 / 0.37–0.39, 725–764 MiB (227–251 MiB) |
+| Redis | 0.002 / 0.003, 11 MiB | 0.004 / 0.005–0.006, 11 MiB |
+| Control unit | 0.017 / 0.2, 222–223 MiB (258 MiB) | 0.162–0.182 / 0.537–0.556, 310–327 MiB (418–420 MiB) |
+| Execution unit | 0.054–0.055 / 0.2, 221–222 MiB (277–278 MiB) | 6.18 / 9.43, 1.1 GiB (842 MiB) with H.264; 11.6 / 14.6, 1.6 GiB (711 MiB) with HEVC |
 
 These are measurements of one host and one synthetic source, not derived limits.
 Real film content, other frame rates and other CPUs change the figures.
@@ -135,31 +129,36 @@ in which every encode had passed three seconds of output and none had stopped
 advancing. A step is real time when its slowest stream runs faster than 1.0x, and
 the receipt records each encoder's largest real-time step.
 
-The recorded run on 2026-11-04 used an AMD Radeon RX 9070 XT (16 GiB) through VAAPI
-with Mesa radeonsi and FFmpeg 7.1.5 on Debian 13, on the Ryzen 7 5800X3D host above
-with other work running (one-minute load average 1.5–6.2). The run added steps 10
-and 14 to the default steps:
+The recorded run on 2026-12-07 used an AMD Radeon RX 9070 XT (16 GiB) through
+VAAPI with Mesa radeonsi and the project's own FFmpeg 8.1 build in the worker
+image, on the Ryzen 7 5800X3D host above with other heavy work paused. The
+one-minute load average ranged 1.3–8.4 across the steps, which is the drill's
+own decode, scale and audio work. The run added steps 10 and 14 to the default
+steps:
 
 | Encoder | Streams | Slowest / aggregate speed | CPU-s per output s | Peak RSS | Device VRAM used |
 |---|---|---|---|---|---|
-| `h264_vaapi` | 1 | 8.98x / 8.98x | 0.031 | 164 MiB | 2.2 GiB |
-| `h264_vaapi` | 4 | 2.25x / 9.05x | 0.033 | 164 MiB | 5.4 GiB |
-| `h264_vaapi` | 8 | 1.12x / 8.98x | 0.033 | 170 MiB | 9.6 GiB |
-| `h264_vaapi` | 10 | 0.91x / 9.14x | 0.033 | 169 MiB | 11.7 GiB |
-| `h264_vaapi` | 16 | 0.57x / 9.27x | 0.063 | 163 MiB | 12.7 GiB |
-| `hevc_vaapi` | 1 | 13.3x / 13.3x | 0.029 | 185 MiB | 1.1 GiB |
-| `hevc_vaapi` | 8 | 1.67x / 13.4x | 0.030 | 192 MiB | 8.5 GiB |
-| `hevc_vaapi` | 12 | 1.12x / 13.5x | 0.031 | 195 MiB | 12.7 GiB |
-| `hevc_vaapi` | 14 | 1.08x / 15.2x | 0.055 | 196 MiB | 12.7 GiB |
-| `hevc_vaapi` | 16 | 0.96x / 15.4x | 0.053 | 200 MiB | 12.7 GiB |
+| `h264_vaapi` | 1 | 9.52x / 9.52x | 0.028 | 142 MiB | 2.0 GiB |
+| `h264_vaapi` | 4 | 2.40x / 9.62x | 0.028 | 135 MiB | 5.0 GiB |
+| `h264_vaapi` | 8 | 1.18x / 9.67x | 0.028 | 139 MiB | 9.1 GiB |
+| `h264_vaapi` | 10 | 0.94x / 9.62x | 0.029 | 140 MiB | 11.2 GiB |
+| `h264_vaapi` | 16 | 0.59x / 9.85x | 0.049 | 139 MiB | 12.7 GiB |
+| `h264_vaapi` | 24 | 0.39x / 9.70x | 0.060 | 140 MiB | 12.7 GiB |
+| `hevc_vaapi` | 1 | 14.03x / 14.03x | 0.027 | 162 MiB | 1.4 GiB |
+| `hevc_vaapi` | 8 | 1.80x / 14.39x | 0.030 | 162 MiB | 8.5 GiB |
+| `hevc_vaapi` | 12 | 1.20x / 14.43x | 0.030 | 161 MiB | 12.6 GiB |
+| `hevc_vaapi` | 14 | 1.15x / 16.15x | 0.043 | 162 MiB | 12.8 GiB |
+| `hevc_vaapi` | 16 | 1.00x / 16.19x | 0.043 | 165 MiB | 12.8 GiB |
+| `hevc_vaapi` | 24 | 0.65x / 15.66x | 0.046 | 164 MiB | 12.8 GiB |
 
-`vcn_busy_percent` read 100 at every step, `gpu_busy_percent` stayed low, and the
-encodes' summed engine time equalled the wall time: the video engine bounds the
-aggregate rate, about 9x real time for H.264 and 13–15x for HEVC. Device VRAM grew
-by about 1.1 GiB per stream and levelled off near 12.7 GiB above twelve streams
-without errors. Every encode exited cleanly or ran until the step's deadline. H.264
-is real time up to 8 streams and HEVC up to 14. The hardware video default of 12
-follows HEVC, the encoder media control selects by default. It sits at the step
-that kept a 12% margin; 14 streams left only 8%. These figures are for one GPU, one
-synthetic source and one run.
+`vcn_busy_percent` read 100 at every step, `gpu_busy_percent` averaged 1–31,
+and the encodes' summed engine time equalled the wall time (engine share 1.0):
+the video engine bounds the aggregate rate, 9.5–9.9x real time for H.264 and
+14–16x for HEVC. Device VRAM grew by just over 1 GiB per stream and levelled
+off near 12.8 GiB above twelve streams without errors. Every encode exited
+cleanly or ran until its step's deadline. H.264 is real time up to 8 streams
+and HEVC up to 16, where the slowest stream runs exactly at the line; 14 keeps
+a 15% margin. The hardware video default of 12 follows HEVC, the encoder media
+control selects by default, and keeps a 20% margin. These figures are for one
+GPU, one synthetic source and one run.
 

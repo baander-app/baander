@@ -1864,8 +1864,7 @@ compare admitted under the canonical form. Not verified: the full
 The [preset ladder plan](docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md)
 carries six units toward example presets at every doubling step from 1
 to 64 GB and fresh, dated requirements numbers. This entry records the
-campaign's progress; U1 and U2 have landed and U3 through U6 are
-unstarted. The owner set this host's test ceiling at 48 GB of its
+campaign's progress; U1 through U4 have landed and U5 and U6 are open. The owner set this host's test ceiling at 48 GB of its
 62.7 GiB and chose to defer the top-end claim: the 64 GB step's
 qualification — its household memory leg and the control-pool drill
 above the default slots — waits for a larger host, and the campaign
@@ -1981,6 +1980,53 @@ requirements page (verified by search); the page's prose audit
 against its HEAD baseline reports four deltas, each traced to the new
 section — its heading and structure, one mechanism word, and the new
 dated numbers.
+
+### U4 - December encoder costs on the own FFmpeg 8.1 image
+
+The requirements page's two cost tables, their supporting notes and the
+Memory estimate, and the developer page's recorded runs, now state the
+7 December 2026 measurements: the same reference host (Ryzen 7 5800X3D,
+16 threads, other heavy work paused), the project's own FFmpeg 8.1 worker
+image, no unit or container limits. Three drills ran strictly in
+sequence with fresh evidence directories and produced full receipts.
+
+Software, per job: `libx264` costs 1.43 CPU-s per output second alone
+(1.81×, 512 MiB peak) and 2.28–2.35 with eight at once (0.79–0.83×);
+`libx265` in its production shape, six pool threads with two frame
+threads, costs 3.13 alone (1.70×, 635 MiB — the six-thread peak the
+November table had to extrapolate) and 4.64–4.77 with eight (0.38–0.40×),
+and three concurrent HEVC encodes already run at 0.94–0.97×. Eight
+encodes of either codec average about fifteen of the host's sixteen
+logical CPUs. The copy's 2.0× speed is the commanded input pace
+(`-readrate 2.0`), not a CPU bound; the PHP job child peaked at 118 MiB
+for video and 83 MiB for audio, moving the Memory estimate to about
+7.5 GiB at the default 8 + 12. The developer page keeps the November
+film-content sweep as a dated origin note for the six-pool-thread
+setting.
+
+Hardware, RX 9070 XT through VAAPI, concurrency steps 1 to 24: the video
+engine read fully busy at every step and bounds the aggregate at
+9.5–9.9× real time for H.264 and 14–16× for HEVC; device VRAM grows
+just over 1 GiB per stream and levels near 12.8 GiB above twelve. H.264
+stays real time through 8 streams (1.18×) and misses at 10 (0.94×), as
+in November. HEVC's boundary moved: 14 now runs at 1.15× and sixteen at
+exactly 1.00×, so the drill's largest real-time concurrency is 16, and
+the hardware video default of 12 keeps a 20 percent margin.
+
+The campaign needed one fixture fix, committed as `a698d3bf0`: the
+qualification drill created its own pair's IPC volume plain, which the
+tmpfs-era containment refuses, so the drill's provisioning now creates
+the store with the same tmpfs driver options the deployment lifecycle
+uses. Checks: both software drills and the hardware drill completed with
+exit 0 and full receipts — per-phase, per-process CPU, speed, RSS,
+threads and service cgroups for the software pair, eighteen step records
+for the hardware sweep; the whole baander-dev-qualification suite OK,
+583 tests, 9197 assertions, on the drill-fix tree before the campaign;
+the docs prose audits against HEAD baselines report every delta traced
+to a receipt value or a removed November record, and `git diff --check`
+is clean. The drill-fix commit and this one stayed local through the
+campaign so the instance's automatic rebuild could not contaminate the
+measurements; both push with this entry.
 
 ## Security layer latency, measured 2026-12-03
 
