@@ -592,10 +592,7 @@ CODE;
             $receipt['maintenanceCommandExit'] = $this->runtime->wait($maintenance, false)->exitCode;
             if ($receipt['maintenanceCommandExit'] === 0) {
                 $receipt['maintenanceCommandResults'] = self::parseMaintenanceLog($directory . '/maintenance.stdout');
-                $dispatch = $receipt['maintenanceCommandResults'][3];
-                if (($dispatch['jobsDispatched'] ?? null) !== 3 || !is_string($dispatch['jobId'] ?? null) || $dispatch['jobId'] === '') {
-                    throw new \RuntimeException('Normal metadata synchronization did not dispatch the three fixture libraries.');
-                }
+                self::metadataSyncJob($receipt['maintenanceCommandResults'], count($state['provision']['libraries']));
             }
             if ($receipt['maintenanceCommandExit'] !== 0) {
                 throw new \RuntimeException('Normal maintenance commands did not exit successfully.');
@@ -1459,6 +1456,21 @@ CODE;
             'sampledSimultaneousCopyProcessesLowerBound' => $peak, 'maintenanceStartedEpoch' => $from,
             'maintenanceCommandFinishedEpoch' => $commandFinished, 'maintenanceFinishedEpoch' => $metadataCompletedEpoch,
             'lastPendingMetadataEpoch' => $lastPending];
+    }
+
+    /**
+     * The job the metadata sync queued after the library scans. `app:metadata:sync` without a
+     * source queues one job per library plus one for the artist sync and one for the person sync.
+     *
+     * @param list<array<string,mixed>> $results The maintenance documents: one per library scan, then the sync.
+     */
+    public static function metadataSyncJob(array $results, int $libraries): string
+    {
+        $dispatch = $results[$libraries] ?? [];
+        if (($dispatch['jobsDispatched'] ?? null) !== $libraries + 2 || !is_string($dispatch['jobId'] ?? null) || $dispatch['jobId'] === '') {
+            throw new \RuntimeException('Normal metadata synchronization did not dispatch one job per fixture library plus the artist and person syncs.');
+        }
+        return $dispatch['jobId'];
     }
 
     /** @return list<array<string,mixed>> */

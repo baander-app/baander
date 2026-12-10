@@ -716,6 +716,22 @@ final class QualificationTest extends TestCase
         }
     }
 
+    public function testTheMetadataSyncQueuesOneJobPerLibraryPlusTheArtistAndPersonSyncs(): void
+    {
+        $scans = array_fill(0, 3, ['scanStatus' => 'completed']);
+        self::assertSame('metadata-job', Qualification::metadataSyncJob([...$scans, ['jobsDispatched' => 5, 'jobId' => 'metadata-job']], 3));
+        foreach ([3, 4, 6] as $dispatched) {
+            try {
+                Qualification::metadataSyncJob([...$scans, ['jobsDispatched' => $dispatched, 'jobId' => 'metadata-job']], 3);
+                self::fail('Accepted ' . $dispatched . ' metadata jobs for three libraries.');
+            } catch (\RuntimeException $refusal) {
+                self::assertSame('Normal metadata synchronization did not dispatch one job per fixture library plus the artist and person syncs.', $refusal->getMessage());
+            }
+        }
+        $this->expectException(\RuntimeException::class);
+        Qualification::metadataSyncJob([...$scans, ['jobsDispatched' => 5, 'jobId' => '']], 3);
+    }
+
     public function testFailedOrRetryingWorkCannotBecomeSuccessfulMaintenance(): void
     {
         $snapshot = $this->snapshot();
