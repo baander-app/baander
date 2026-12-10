@@ -2129,8 +2129,11 @@ Each commit message lists its own checks. Run today in the CI image
 The worker-command drill (`scripts/test-worker-command-container.sh`) passed
 on `134de63d6` (18:46-18:53, exit 0): topology rejection, supervisor claim,
 projection, transport handoff, pre-XACK crash recovery, replay and lifecycle.
-The `retire` mode lives in `scripts/test-worker-retirement-container.sh`,
-which has not run yet.
+Its lifecycle step runs the new `retire` scenario beside `scheduler`, `term`
+and `expiry`; there both units exit 0 with `retirement_requested`. The
+container retirement drill (`scripts/test-worker-retirement-container.sh`)
+also passed on `134de63d6` (19:00, exit 0): wrong-owner and restart-policy
+rejection, and retirement of a running deployment with restart prevention.
 
 `e605f883b` (every worker child carries `BAANDER_WORKER_ROLES`) reached
 master after `WorkerRolesTest` and `WorkerSupervisorRunnerTest` passed on the
@@ -2203,6 +2206,25 @@ Open:
   record the Docker CLI as `/opt/rancher-desktop/resources/resources/linux/bin/docker`,
   which this host no longer has: `stop --cleanup` exits 127 before reaching
   Docker, so those runs' volumes stay in the guests.
+
+## Registry relay images on Debian 13, 2026-12-10
+
+`ec1c3399b` moves the registry relay's API and voter images to the pinned
+`debian:trixie-slim` base the backup image has used since 2026-12-02, and drops
+the ten bookworm-only entries from the relay's Debian resolution file. The
+registry relay is separate from every installation, so the deployment presets
+and qualification guests do not include it.
+
+The agent that made the change reported these passing, on its own worktree at
+`90dbac6fb` before the rebase: `scripts/test-registry-container.sh`,
+`scripts/test-registry-backup.sh`, the registry tooling suite on the host
+(82 tests, 1 skipped for the missing clang-tidy-19) and the pin and notice
+check (371 components). The committer checked that no bookworm base digest
+remains in the tree.
+
+Open: the native registry jobs (release, sanitize, thread, fuzz, nightly), the
+full clang-tidy static check and the tooling suite in the CI image have not run
+on the trixie base.
 
 ## Security layer latency, measured 2026-12-03
 
