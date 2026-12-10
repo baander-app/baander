@@ -2126,8 +2126,16 @@ Each commit message lists its own checks. Run today in the CI image
   OK (14 tests, 219 assertions).
 - `WorkerLeaseAgentTest` on `a14bfb1c8`: OK (17 tests, 109 assertions).
 
-Not yet run: the worker-command drill (`scripts/test-worker-command-container.sh`),
-including its new `retire` scenario.
+The worker-command drill (`scripts/test-worker-command-container.sh`) passed
+on `134de63d6` (18:46-18:53, exit 0): topology rejection, supervisor claim,
+projection, transport handoff, pre-XACK crash recovery, replay and lifecycle.
+The `retire` mode lives in `scripts/test-worker-retirement-container.sh`,
+which has not run yet.
+
+`e605f883b` (every worker child carries `BAANDER_WORKER_ROLES`) reached
+master after `WorkerRolesTest` and `WorkerSupervisorRunnerTest` passed on the
+host (24 tests, 202 assertions), with PHPStan and the import check clean on
+its six files.
 
 ### U8 step 1: the worker pair after U1-U3b
 
@@ -2191,6 +2199,10 @@ Open:
   the configuration's volume list and the configuration volumes.
 - `WebWorkflowTest::testFailedContainerStartCleansOnlyOwnedResourcesAndRetainsFailureStatus`
   fails when `DOCKER_HOST` is set in the environment and passes without it.
+- The 8 December run states (`*-run3-state` at 4 and 16 GB, `1gb-run-state`)
+  record the Docker CLI as `/opt/rancher-desktop/resources/resources/linux/bin/docker`,
+  which this host no longer has: `stop --cleanup` exits 127 before reaching
+  Docker, so those runs' volumes stay in the guests.
 
 ## Security layer latency, measured 2026-12-03
 
@@ -3631,6 +3643,13 @@ budgets; container limits or brief local smoke cannot satisfy them.
 - The default-branch nightly is locally verified, but hosted activation and a
   scheduled run remain unverified. Follow the
   [nightly procedure](relay/README.md#nightly-qualification-and-retained-diagnostics).
+- Installations use Baander's official registry relay by default (owner,
+  2026-12-10). The registry relay is never part of an installation or its
+  deployment profiles; Baander hosts the official one, and only super admins
+  host their own. No default registry address exists in the application or
+  client code yet, and the operator guide does not state the default; update
+  the [deployment topology](docs-book/part-1-operator-guide/getting-started/deployment-topology.md#the-optional-registry)
+  once the default exists.
 
 ## Application release acceptance
 
