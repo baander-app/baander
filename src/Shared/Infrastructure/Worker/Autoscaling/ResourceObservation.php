@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Worker\Autoscaling;
 
+use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 #[Exclude]
@@ -30,6 +31,27 @@ final readonly class ResourceObservation implements \JsonSerializable
     {
         return $this->state === 'known' && $this->cpuUtilization !== null
             && $this->memoryRatio !== null && $this->pidsRatio !== null;
+    }
+
+    public function isFresh(WorkerAutoscalingProfile $profile, float $now): bool
+    {
+        return AutoscalingSample::isFresh($this->sampledAt, $now, $profile);
+    }
+
+    public function demandsStop(WorkerAutoscalingProfile $profile, float $now): bool
+    {
+        return $this->isFresh($profile, $now)
+            && (self::reaches($this->memoryRatio, $profile->memoryStopPercent) || self::reaches($this->pidsRatio, $profile->pidsStopPercent));
+    }
+
+    public function measuresStopPressure(): bool
+    {
+        return AutoscalingSample::isMeasured($this->memoryRatio) && AutoscalingSample::isMeasured($this->pidsRatio);
+    }
+
+    private static function reaches(?float $ratio, int $stopPercent): bool
+    {
+        return AutoscalingSample::isMeasured($ratio) && $ratio >= $stopPercent / 100;
     }
 
     /** @param array<string, mixed> $fields */

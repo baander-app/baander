@@ -13,21 +13,27 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
  * sleeps until the nearest due time, and serves one stop disposition for all of them. A loop's
  * step must stay short, because every other loop waits for it.
  *
- * The process recycles itself: at its soft heap threshold or its lifetime it closes admission
- * on the loops that launch children, keeps stepping until every child has exited and been
- * reaped, and returns. While it waits, the hard `memory_limit` above the threshold still bounds
- * the heap: reaching it is a fatal error, and the supervisor sees a failed role.
+ * The process recycles itself, returning at the first point between steps at which no loop
+ * holds a child, because a process that reserves descendants must leave none behind. At its
+ * soft heap threshold it first closes admission on the loops that launch children, so the
+ * wait ends once the running children exit. At its lifetime it keeps admitting: age does not
+ * grow the heap, and closed admission would hold queued work behind the longest running child.
+ * A lifetime recycle that reaches the heap threshold while it waits closes admission then.
+ * While the process waits, the hard `memory_limit` above the threshold still bounds the heap:
+ * reaching it is a fatal error, and the supervisor sees a failed role.
  */
 #[Exclude]
 final class CooperativeLoopHost
 {
     /**
-     * Share of the PHP heap limit at which the planned recycle begins: 96 of 128 MiB on a compact
+     * Share of the PHP heap limit at which the heap recycle begins: 96 of 128 MiB on a compact
      * host, several times the booted kernel holding all three loops. The quarter above it is the
      * room the loops keep running in while a media job admitted earlier finishes.
      */
     public const int SOFT_HEAP_PERCENT = 75;
     public const float LIFETIME_SECONDS = 86400.0;
+    public const string HEAP = 'heap';
+    public const string LIFETIME = 'lifetime';
 
     private Closure $clock;
     private Closure $wait;
@@ -35,7 +41,8 @@ final class CooperativeLoopHost
 
     /**
      * @param array<string, CooperativeLoop> $loops stepped in this order when several are due together
-     * @param Closure(string):void|null $onRecycle called once, with `heap` or `lifetime`, when the planned recycle begins
+     * @param Closure(string):void|null $onRecycle called with the rule that starts the recycle, `heap` or `lifetime`, and
+     *        once more with `heap` when a lifetime recycle reaches the heap threshold and closes admission
      * @param Closure():float|null $clock monotonic seconds on the scale the loops' due times use
      * @param Closure(float):void|null $wait
      * @param Closure():int|null $heapBytes
@@ -78,8 +85,8 @@ final class CooperativeLoopHost
 
     /**
      * Returns after a stop request, once the current step has finished and every child has been
-     * drained, or after a planned recycle, once every child has exited on its own. A step that
-     * throws drains the children and rethrows, so the process exits non-zero.
+     * drained, or after a planned recycle, once no child runs. A step that throws drains the
+     * children and rethrows, so the process exits non-zero.
      *
      * @param Closure():bool $stopRequested
      * @param Closure():void|null $ready called once before the first pass
@@ -111,19 +118,10 @@ final class CooperativeLoopHost
             return;
         }
         $ready?->__invoke();
-        $recycling = false;
+        $recycle = null;
         while (!$this->shouldStop($stopRequested)) {
-            if (!$recycling) {
-                $reason = $this->recycleReason($startedAt);
-                if ($reason !== null) {
-                    $recycling = true;
-                    foreach ($this->owners() as $owner) {
-                        $owner->closeAdmission();
-                    }
-                    $this->onRecycle?->__invoke($reason);
-                }
-            }
-            if ($recycling && !$this->holdsDescendants()) {
+            $recycle = $this->recycle($recycle, $startedAt);
+            if ($recycle !== null && !$this->holdsDescendants()) {
                 return;
             }
             foreach ($this->loops as $name => $loop) {
@@ -152,13 +150,28 @@ final class CooperativeLoopHost
         return $next;
     }
 
-    private function recycleReason(float $startedAt): ?string
+    /**
+     * @param self::HEAP|self::LIFETIME|null $current
+     *
+     * @return self::HEAP|self::LIFETIME|null
+     */
+    private function recycle(?string $current, float $startedAt): ?string
     {
-        return match (true) {
-            ($this->heapBytes)() >= $this->softHeapBytes => 'heap',
-            ($this->clock)() - $startedAt >= $this->lifetimeSeconds => 'lifetime',
-            default => null,
-        };
+        if ($current !== self::HEAP && ($this->heapBytes)() >= $this->softHeapBytes) {
+            foreach ($this->owners() as $owner) {
+                $owner->closeAdmission();
+            }
+            $this->onRecycle?->__invoke(self::HEAP);
+
+            return self::HEAP;
+        }
+        if ($current === null && ($this->clock)() - $startedAt >= $this->lifetimeSeconds) {
+            $this->onRecycle?->__invoke(self::LIFETIME);
+
+            return self::LIFETIME;
+        }
+
+        return $current;
     }
 
     private function holdsDescendants(): bool

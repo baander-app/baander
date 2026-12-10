@@ -102,7 +102,7 @@ final class AdmissionLedger
             $slot['sequence'] = $sequence;
             $slot['seenAt'] = $now;
             if ($this->profile->isFixed() && !$state['fatal']) {
-                [$state['target'], $state['reason'], $state['evidence']] = $this->fixedTarget($this->resources->read($now), $now);
+                [$state['target'], $state['reason'], $state['evidence']] = $this->fixedTarget($this->resources->read($now), $state['target'], $now);
             }
             $held = count(array_filter($state['slots'], static fn (array $value): bool => $value['requestId'] !== null));
             // A fixed profile has no controller whose decisions could go stale.
@@ -120,26 +120,23 @@ final class AdmissionLedger
     }
 
     /**
-     * The autoscaler's severe-pressure brake at a count it does not control. A sample within the
-     * sample age whose memory or PID ratio reaches its stop threshold admits nothing. A sample past
-     * that age, or one without both ratios, admits one consumer, as the autoscaler does while its
-     * measurements are unavailable. Otherwise every consumer is admitted.
+     * The autoscaler's severe-pressure brake at a count it does not control. A fresh sample whose
+     * memory or PID ratio reaches its stop threshold admits nothing. A stale sample, or one without
+     * both ratios, caps the target at one consumer and keeps a braked target at none, as the
+     * autoscaler's `min(1, target)` does while its measurements are unavailable: only a fresh
+     * sample below both thresholds releases the brake. That sample admits every consumer.
      *
      * @return array{int, string, array<string, float|string|null>}
      */
-    private function fixedTarget(ResourceObservation $resources, float $now): array
+    private function fixedTarget(ResourceObservation $resources, int $target, float $now): array
     {
-        $age = $now - $resources->sampledAt;
-        $fresh = $age <= $this->profile->maxSampleAgeMs / 1000;
         $evidence = ['resourceState' => $resources->state, 'memoryRatio' => $resources->memoryRatio,
-            'pidsRatio' => $resources->pidsRatio, 'resourceSampleAgeSeconds' => max(0.0, $age)];
-        $severe = ($resources->memoryRatio !== null && $resources->memoryRatio >= $this->profile->memoryStopPercent / 100)
-            || ($resources->pidsRatio !== null && $resources->pidsRatio >= $this->profile->pidsStopPercent / 100);
-        if ($fresh && $severe) {
+            'pidsRatio' => $resources->pidsRatio, 'resourceSampleAgeSeconds' => max(0.0, $now - $resources->sampledAt)];
+        if ($resources->demandsStop($this->profile, $now)) {
             return [0, 'severe_resource_pressure', $evidence];
         }
-        if (!$fresh || $resources->memoryRatio === null || $resources->pidsRatio === null) {
-            return [1, 'measurements_unavailable', $evidence];
+        if (!$resources->isFresh($this->profile, $now) || !$resources->measuresStopPressure()) {
+            return [min(1, $target), 'measurements_unavailable', $evidence];
         }
 
         return [$this->profile->maximumConcurrency, 'fixed', $evidence];

@@ -210,7 +210,7 @@ final class AdmissionLedgerTest extends TestCase
         self::assertSame([2, 'fixed'], [$ledger->snapshot(11)['target'], $ledger->snapshot(11)['reason']]);
     }
 
-    public function testAFixedProfileAdmitsOneConsumerWithoutAUsableSample(): void
+    public function testAFixedProfileCapsAnUnbrakedTargetAtOneConsumerWithoutAUsableSample(): void
     {
         $profile = new WorkerAutoscalingProfile(2, 2);
         $ledger = $this->isolatedLedger($profile);
@@ -221,7 +221,7 @@ final class AdmissionLedgerTest extends TestCase
         self::assertSame([1, 'measurements_unavailable'], [$ledger->snapshot(10)['target'], $ledger->snapshot(10)['reason']]);
         $ledger->complete($this->identity(), $this->request(), 10);
 
-        // A severe sample past the sample age no longer describes the unit.
+        // A severe sample first read past the sample age no longer describes the unit, so it brakes nothing.
         $this->resources(10, memory: 0.99, pids: 0.99);
         $stale = 10 + $profile->maxSampleAgeMs / 1000 + 0.001;
         $this->heartbeat($stale, $this->isolated);
@@ -230,12 +230,107 @@ final class AdmissionLedgerTest extends TestCase
         self::assertSame([1, 'measurements_unavailable'], [$ledger->snapshot($stale)['target'], $ledger->snapshot($stale)['reason']]);
         $ledger->complete($this->identity(), $this->request(2), $stale);
 
-        // So is a fresh sample from an unreadable cgroup.
+        // Nor does a fresh sample from an unreadable cgroup.
         $this->resources($stale, state: 'unavailable');
         self::assertTrue($ledger->acquire($this->identity(), 3, $this->request(4), $stale));
         self::assertFalse($ledger->acquire($this->identity(1), 3, $this->request(5), $stale));
         $evidence = $ledger->snapshot($stale)['evidence'];
         self::assertSame(['unavailable', null, null], [$evidence['resourceState'], $evidence['memoryRatio'], $evidence['pidsRatio']]);
+    }
+
+    public function testAFixedProfileKeepsItsBrakeUntilAFreshSampleBelowBothThresholds(): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        $this->resources(10, memory: 0.99, pids: 0.1);
+        self::assertFalse($ledger->acquire($this->identity(), 1, $this->request(), 10));
+        self::assertSame([0, 'severe_resource_pressure'], [$ledger->snapshot(10)['target'], $ledger->snapshot(10)['reason']]);
+
+        // The same sample past the sample age, an unreadable cgroup and a sample without its PID ratio all keep the brake.
+        $stale = 10 + $profile->maxSampleAgeMs / 1000 + 0.001;
+        $this->heartbeat($stale, $this->isolated);
+        self::assertFalse($ledger->acquire($this->identity(), 2, $this->request(), $stale));
+        self::assertSame([0, 'measurements_unavailable'], [$ledger->snapshot($stale)['target'], $ledger->snapshot($stale)['reason']]);
+        $this->resources($stale, state: 'unavailable');
+        self::assertFalse($ledger->acquire($this->identity(), 3, $this->request(), $stale));
+        $this->resources($stale, memory: 0.1);
+        self::assertFalse($ledger->acquire($this->identity(), 4, $this->request(), $stale));
+        self::assertSame([0, 'measurements_unavailable'], [$ledger->snapshot($stale)['target'], $ledger->snapshot($stale)['reason']]);
+
+        // A fresh sample below both thresholds releases every consumer.
+        $this->resources($stale, memory: 0.1, pids: 0.1);
+        self::assertTrue($ledger->acquire($this->identity(), 5, $this->request(), $stale));
+        self::assertTrue($ledger->acquire($this->identity(1), 1, $this->request(1), $stale));
+        self::assertSame([2, 'fixed'], [$ledger->snapshot($stale)['target'], $ledger->snapshot($stale)['reason']]);
+    }
+
+    public function testAFixedProfileReadsASampleExactlyItsSampleAgeOldAsFresh(): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        $edge = 10 + $profile->maxSampleAgeMs / 1000;
+        $this->heartbeat($edge, $this->isolated);
+        $this->resources(10, memory: 0.99, pids: 0.1);
+        self::assertFalse($ledger->acquire($this->identity(), 1, $this->request(), $edge));
+        $state = $ledger->snapshot($edge);
+        self::assertSame([0, 'severe_resource_pressure'], [$state['target'], $state['reason']]);
+        // The ledger file stores a whole-second age as a JSON integer.
+        self::assertEqualsWithDelta($profile->maxSampleAgeMs / 1000, $state['evidence']['resourceSampleAgeSeconds'], 1e-9);
+
+        $this->resources(10, memory: 0.5, pids: 0.1);
+        self::assertTrue($ledger->acquire($this->identity(), 2, $this->request(), $edge));
+        self::assertTrue($ledger->acquire($this->identity(1), 1, $this->request(1), $edge));
+        self::assertSame([2, 'fixed'], [$ledger->snapshot($edge)['target'], $ledger->snapshot($edge)['reason']]);
+    }
+
+    public function testAFixedProfileReadsASampleDatedAheadOfItsClockOnlyWithinTheReadAllowance(): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        // A caller takes its time before the admission lock wait; a sample published since may be dated after it.
+        $this->resources(10.3, memory: 0.99, pids: 0.1);
+        self::assertTrue($ledger->acquire($this->identity(), 1, $this->request(), 10));
+        $state = $ledger->snapshot(10);
+        self::assertSame([1, 'measurements_unavailable', 'unavailable'], [$state['target'], $state['reason'], $state['evidence']['resourceState']]);
+        $ledger->complete($this->identity(), $this->request(), 10);
+
+        $this->resources(10.25, memory: 0.99, pids: 0.1);
+        self::assertFalse($ledger->acquire($this->identity(), 2, $this->request(1), 10));
+        $state = $ledger->snapshot(10);
+        self::assertSame([0, 'severe_resource_pressure'], [$state['target'], $state['reason']]);
+        self::assertEqualsWithDelta(0.0, $state['evidence']['resourceSampleAgeSeconds'], 1e-9);
+    }
+
+    /** @return iterable<string, array{DeploymentLease|null}> the lease a foreign sample was published under, or null for a corrupt file */
+    public static function unreadableResourceFiles(): iterable
+    {
+        yield 'corrupt' => [null];
+        yield 'another deployment' => [new DeploymentLease('other.baander.app', str_repeat('a', 32), 4)];
+        yield 'an earlier lease epoch' => [new DeploymentLease('worker.baander.app', str_repeat('a', 32), 3)];
+    }
+
+    #[DataProvider('unreadableResourceFiles')]
+    public function testAFixedProfileReadsAnUnreadableResourceFileAsUnavailable(?DeploymentLease $foreign): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        if ($foreign === null) {
+            $path = $this->isolated . '/' . $this->boot . '/resource.json';
+            file_put_contents($path, '{"namespace":');
+            chmod($path, 0600);
+        } else {
+            // A severe sample, which would admit nothing if it were read.
+            new ResourceChannel((string) $this->isolated, $foreign)->publish(new ResourceObservation('unknown', 10, memoryRatio: 0.99, pidsRatio: 0.99));
+        }
+
+        self::assertTrue($ledger->acquire($this->identity(), 1, $this->request(), 10));
+        self::assertFalse($ledger->acquire($this->identity(1), 1, $this->request(1), 10));
+        $state = $ledger->snapshot(10);
+        self::assertSame([1, 'measurements_unavailable', 'unavailable'], [$state['target'], $state['reason'], $state['evidence']['resourceState']]);
     }
 
     public function testAScalingProfileLeavesTheBrakeToItsAutoscaler(): void

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Shared;
 
+use App\Auth\Domain\Event\UserRegistered;
 use App\Notification\Application\DTO\SendPushCommand;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Notification\Infrastructure\Messaging\NotificationDeliveryIntentResolver;
 use App\Shared\Domain\Event\Outbox\OutboxEventDispatcherInterface;
 use App\Shared\Domain\Event\Outbox\OutboxRepository;
 use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
+use App\Shared\Domain\Model\Email;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Event\NotificationDeliveryRepository;
 use App\Shared\Infrastructure\Event\OutboxRelayPass;
@@ -29,15 +32,25 @@ use Symfony\Component\Messenger\MessageBusInterface;
 trait OutboxRelayPassFixture
 {
     /**
-     * The pass finds no domain events, and one notification delivery intent per batch while
-     * `$waiting` says one is waiting, which it relays.
+     * The pass finds one notification delivery intent per batch while `$waiting` says one is
+     * waiting, and one domain event per batch while `$eventWaiting` does; it relays each.
      *
      * @param Closure():bool $waiting
      * @param Closure(string, array<array-key, mixed>):void|null $query sees every statement the pass sends
+     * @param Closure():bool|null $eventWaiting no domain event is ever waiting when null
      */
-    private function outboxRelayPass(Closure $waiting, ?Closure $query = null, ?LoggerInterface $logger = null): OutboxRelayPass
+    private function outboxRelayPass(Closure $waiting, ?Closure $query = null, ?LoggerInterface $logger = null, ?Closure $eventWaiting = null): OutboxRelayPass
     {
         $codec = MessageCodecFactory::create();
+        $event = new UserRegistered(Uuid::v4(), PublicId::fromString(str_repeat('a', 21)), Email::fromString('user@baander.app'), 'User');
+        $eventRow = [
+            'id' => 3,
+            'event_class' => UserRegistered::class,
+            'event_name' => $event->eventName(),
+            'payload' => json_encode($event->toPayload(), JSON_THROW_ON_ERROR),
+            'attempts' => 0,
+            'lease_token' => 'lease',
+        ];
         $row = [
             'id' => 7,
             'channel' => 'push',
@@ -47,11 +60,15 @@ trait OutboxRelayPassFixture
             'lease_token' => 'lease',
         ];
         $connection = $this->createStub(Connection::class);
-        $connection->method('executeQuery')->willReturnCallback(function (string $sql, array $parameters) use ($waiting, $query, $row): Result {
+        $connection->method('executeQuery')->willReturnCallback(function (string $sql, array $parameters) use ($waiting, $query, $row, $eventWaiting, $eventRow): Result {
             $query?->__invoke($sql, $parameters);
             $result = $this->createStub(Result::class);
-            $delivery = str_contains($sql, 'domain_event_outbox_delivery');
-            $result->method('fetchAllAssociative')->willReturn($delivery && $waiting() ? [$row] : []);
+            $rows = match (true) {
+                str_contains($sql, 'domain_event_outbox_delivery') => $waiting() ? [$row] : [],
+                str_contains($sql, 'domain_event_outbox AS outbox') => $eventWaiting?->__invoke() === true ? [$eventRow] : [],
+                default => [],
+            };
+            $result->method('fetchAllAssociative')->willReturn($rows);
 
             return $result;
         });

@@ -20,6 +20,7 @@ use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Shared\Infrastructure\Worker\WorkerDefinition;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
+use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use App\Shared\Infrastructure\Worker\WorkerRoles;
 use App\Shared\Infrastructure\Worker\WorkerSupervisorRunner;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
@@ -445,6 +446,44 @@ PHP;
                     new WorkerAutoscalingProfile($minimum, $maximum));
                 $expected = $scales ? [...$roles, 'autoscaler'] : $roles;
                 self::assertSame($expected, array_column($definitions->invoke($runner, $configuration), 'id'), $layout . ' ' . $minimum . '-' . $maximum);
+            }
+        }
+    }
+
+    /**
+     * Readiness checks the processes a unit runs against its layout; a definition that drifts
+     * from it would only show as a unit that never becomes ready.
+     */
+    public function testEveryUnitsDefinitionsRunTheRolesItsReadinessLayoutExpects(): void
+    {
+        $project = dirname(__DIR__, 5);
+        $runner = $this->failureRunner();
+        $definitions = new \ReflectionMethod($runner, 'definitions');
+        foreach (['split', 'compact'] as $layout) {
+            $deploymentProfile = new DeploymentProfile(workerLayout: $layout);
+            foreach ([[1, 1], [2, 2], [1, 2], [2, 4]] as [$minimum, $maximum]) {
+                $autoscaling = new WorkerAutoscalingProfile($minimum, $maximum);
+                foreach (['control', 'execution'] as $unit) {
+                    $case = sprintf('%s %s unit, %d-%d consumers', $layout, $unit, $minimum, $maximum);
+                    $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), $unit, 0, '/tmp/locks', '/run/baander-worker',
+                        $deploymentProfile, $autoscaling);
+                    $launched = [];
+                    foreach ($definitions->invoke($runner, $configuration) as $definition) {
+                        self::assertInstanceOf(WorkerDefinition::class, $definition);
+                        $launched[$definition->id] = $definition->roles;
+                        self::assertEqualsCanonicalizing($definition->roles, WorkerReadinessObservation::programRoles($definition->argv, $project),
+                            $case . ': ' . $definition->id . ' runs the roles its program claims.');
+                    }
+                    if ($unit === 'execution') {
+                        // The supervisor starts the native execution manager itself, outside the restartable definitions.
+                        $launched[WorkerRoles::NATIVE] = [WorkerRoles::NATIVE];
+                    }
+                    $expected = WorkerReadinessObservation::layout($unit, $autoscaling, $deploymentProfile);
+                    self::assertEqualsCanonicalizing(array_keys($expected), array_keys($launched), $case);
+                    foreach ($expected as $id => $roles) {
+                        self::assertEqualsCanonicalizing($roles, $launched[$id], $case . ': ' . $id);
+                    }
+                }
             }
         }
     }

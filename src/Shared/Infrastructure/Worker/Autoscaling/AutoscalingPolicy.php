@@ -42,9 +42,7 @@ final class AutoscalingPolicy
         if (!$authorityValid) {
             return $this->degrade(0, 'authority_unavailable', $evidence, $now);
         }
-        if ($clockValid && $this->fresh($resources->sampledAt, $now)
-            && (($this->measurement($resources->memoryRatio) && $resources->memoryRatio >= $this->profile->memoryStopPercent / 100)
-                || ($this->measurement($resources->pidsRatio) && $resources->pidsRatio >= $this->profile->pidsStopPercent / 100))) {
+        if ($clockValid && $resources->demandsStop($this->profile, $now)) {
             return $this->degrade(0, 'severe_resource_pressure', $evidence, $now);
         }
         if (!$clockValid || !$this->validEvidence($queue, $resources, $pool, $now)) {
@@ -110,8 +108,9 @@ final class AutoscalingPolicy
 
     private function validEvidence(QueueObservation $queue, ResourceObservation $resources, PoolObservation $pool, float $now): bool
     {
-        if (!$this->fresh($queue->sampledAt, $now) || !$this->fresh($resources->sampledAt, $now)
-            || !$this->fresh($pool->sampledAt, $now) || !$queue->isKnown() || !$resources->isKnown()) {
+        $fresh = fn (float $sampledAt): bool => AutoscalingSample::isFresh($sampledAt, $now, $this->profile);
+        if (!$fresh($queue->sampledAt) || !$fresh($resources->sampledAt) || !$fresh($pool->sampledAt)
+            || !$queue->isKnown() || !$resources->isKnown()) {
             return false;
         }
         foreach ([$queue->sampledAt, $resources->sampledAt, $pool->sampledAt] as $index => $sampleTime) {
@@ -125,12 +124,12 @@ final class AutoscalingPolicy
             }
         }
         foreach ([$resources->cpuUtilization, $resources->cpuThrottledRatio, $resources->memoryRatio, $resources->pidsRatio] as $ratio) {
-            if (!$this->measurement($ratio)) {
+            if (!AutoscalingSample::isMeasured($ratio)) {
                 return false;
             }
         }
         foreach ([$queue->oldestUnreadAgeSeconds, $queue->oldestDueAgeSeconds, $pool->completedOccupancySeconds, $pool->maxInFlightSeconds] as $value) {
-            if ($value !== null && !$this->measurement($value)) {
+            if ($value !== null && !AutoscalingSample::isMeasured($value)) {
                 return false;
             }
         }
@@ -142,17 +141,6 @@ final class AutoscalingPolicy
             && $pool->occupied >= 0 && $pool->occupied <= $pool->knownSlotCount
             && $pool->busy >= 0 && $pool->busy <= $pool->occupied
             && $pool->parked >= 0 && $pool->parked + $pool->occupied <= $pool->knownSlotCount;
-    }
-
-    private function fresh(float $sampledAt, float $now): bool
-    {
-        return is_finite($sampledAt) && $sampledAt >= 0 && $sampledAt <= $now + 0.25
-            && $now - $sampledAt <= $this->profile->maxSampleAgeMs / 1000;
-    }
-
-    private function measurement(?float $value): bool
-    {
-        return $value !== null && is_finite($value) && $value >= 0 && $value <= 3600000000;
     }
 
     /** @param array<string, int|float|string|null> $evidence */
@@ -192,8 +180,9 @@ final class AutoscalingPolicy
     /** @return array<string, int|float|string|null> */
     private function evidence(QueueObservation $queue, ResourceObservation $resources, PoolObservation $pool, float $now): array
     {
-        $age = static fn (float $at): ?float => is_finite($at) && is_finite($now) && $at >= 0 && $at <= $now + 0.25 ? max(0.0, $now - $at) : null;
-        $finite = fn (?float $value): ?float => $this->measurement($value) ? $value : null;
+        $age = static fn (float $at): ?float => is_finite($at) && is_finite($now) && $at >= 0
+            && $at <= $now + AutoscalingSample::FUTURE_ALLOWANCE_SECONDS ? max(0.0, $now - $at) : null;
+        $finite = static fn (?float $value): ?float => AutoscalingSample::isMeasured($value) ? $value : null;
         $count = static fn (?int $value): ?int => $value !== null && $value >= 0 ? $value : null;
         $state = static fn (string $value): string => in_array($value, ['known', 'unknown', 'unavailable'], true) ? $value : 'unknown';
         $completedDuration = $finite($pool->completedOccupancySeconds);

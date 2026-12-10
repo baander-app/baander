@@ -30,6 +30,25 @@ final class OutboxRelayLoopTest extends TestCase
         self::assertSame([1, 1], $limits, 'One domain event and one delivery intent per pass.');
     }
 
+    public function testAFullDomainEventBatchAloneMakesTheOutboxRelayStepDueAgainAtOnce(): void
+    {
+        $now = 10.0;
+        $relayedEvents = 0;
+        $pass = $this->outboxRelayPass(
+            static fn (): bool => false,
+            static function (string $sql) use (&$relayedEvents): void {
+                $relayedEvents += str_contains($sql, 'UPDATE domain_event_outbox SET relayed_at') ? 1 : 0;
+            },
+            eventWaiting: static fn (): bool => true,
+        );
+        $loop = new OutboxRelayLoop($pass, static function () use (&$now): float {
+            return $now;
+        });
+
+        self::assertSame(10.0, $loop->step(static fn (): bool => false));
+        self::assertSame(1, $relayedEvents, 'The pass relayed the waiting domain event; no delivery intent was waiting.');
+    }
+
     public function testAnIdleOutboxRelayStepIsDueASecondLater(): void
     {
         $now = 10.0;

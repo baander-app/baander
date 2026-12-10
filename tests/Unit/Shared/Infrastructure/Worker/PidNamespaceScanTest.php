@@ -45,6 +45,18 @@ final class PidNamespaceScanTest extends TestCase
         self::assertSame([], $scan->untracked([10, 11]));
     }
 
+    public function testADeadProcessIsNotCountedEvenWhereNothingAccountsForIt(): void
+    {
+        $scan = $this->scan([
+            1 => [0, 'S', ['php', '/var/www/html/bin/worker-supervisor.php']],
+            42 => [1, 'X', ['php', '/var/www/html/bin/worker-media-job.php']],
+            43 => [42, 'X', []],
+            44 => [1, 'S', ['php', '/var/www/html/bin/worker-media-job.php']],
+        ]);
+
+        self::assertSame([44], $scan->untracked([]));
+    }
+
     public function testAChildOfPidOneThatHasNotYetCalledExecIsTheSupervisorsOwn(): void
     {
         // proc_open can return before the child's exec, so a lease helper may still show the supervisor's command line.
@@ -138,19 +150,37 @@ final class PidNamespaceScanTest extends TestCase
         PidNamespaceScan::fromProc(self::HELPER, sys_get_temp_dir() . '/baander-proc-missing-' . bin2hex(random_bytes(8)))->untracked([]);
     }
 
-    public function testTheProcReaderSeesThisProcessWithItsArguments(): void
+    public function testTheProcReaderFollowsParentsAndStatesThroughTheKernelsProcessTable(): void
     {
-        $table = (new \ReflectionMethod(PidNamespaceScan::class, 'read'))->invoke(null, '/proc');
-        $self = getmypid();
-        self::assertIsArray($table);
-        self::assertIsInt($self);
-        $process = $table[$self] ?? null;
-        self::assertIsArray($process);
-        self::assertSame('R', $process['state']);
-        $arguments = $_SERVER['argv'] ?? [];
-        self::assertIsArray($arguments);
-        self::assertIsArray($process['argv']);
-        self::assertSame($arguments, array_slice($process['argv'], -count($arguments)));
+        // A shell waits for its own child; another child, blocked on its input until that closes,
+        // stays a zombie until proc_close reaps it.
+        $shell = proc_open(['sh', '-c', 'sleep 30 & echo $!; wait'], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w']], $shellPipes);
+        $exited = proc_open(['cat'], [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'w']], $exitedPipes);
+        self::assertIsResource($shell);
+        self::assertIsResource($exited);
+        $sleepPid = (int) fgets($shellPipes[1]);
+        try {
+            self::assertGreaterThan(1, $sleepPid);
+            $shellPid = proc_get_status($shell)['pid'];
+            $zombiePid = proc_get_status($exited)['pid'];
+            fclose($exitedPipes[0]);
+            $this->awaitZombie($zombiePid);
+            $scan = PidNamespaceScan::fromProc(self::HELPER, '/proc');
+
+            // Tracking the shell accounts for its child through the parent PID the reader parsed.
+            self::assertNotContains($sleepPid, $scan->untracked([$shellPid]));
+            // Untracked, the child shares the shell's standing, which depends on how the test was started.
+            $untracked = $scan->untracked([]);
+            self::assertSame(in_array($shellPid, $untracked, true), in_array($sleepPid, $untracked, true));
+            self::assertNotContains($zombiePid, $untracked);
+        } finally {
+            if ($sleepPid > 1) {
+                self::terminate($sleepPid);
+            }
+            fclose($shellPipes[1]);
+            proc_close($shell);
+            proc_close($exited);
+        }
     }
 
     /** @param array<int, array{int, string, list<string>}> $processes Parent PID, state and argument vector by PID. */
@@ -159,6 +189,32 @@ final class PidNamespaceScanTest extends TestCase
         $table = array_map(static fn (array $process): array => ['ppid' => $process[0], 'state' => $process[1], 'argv' => $process[2]], $processes);
 
         return new PidNamespaceScan(static fn (): array => $table, self::HELPER);
+    }
+
+    private static function terminate(int $pid): void
+    {
+        if (function_exists('posix_kill')) {
+            posix_kill($pid, SIGTERM);
+
+            return;
+        }
+        $process = proc_open(['kill', '-' . SIGTERM, (string) $pid], [], $pipes);
+        if (is_resource($process)) {
+            proc_close($process);
+        }
+    }
+
+    private function awaitZombie(int $pid): void
+    {
+        $deadline = hrtime(true) + 5_000_000_000;
+        while (hrtime(true) < $deadline) {
+            $stat = (string) @file_get_contents('/proc/' . $pid . '/stat');
+            if (str_contains(substr($stat, (int) strrpos($stat, ')')), ') Z ')) {
+                return;
+            }
+            usleep(1000);
+        }
+        self::fail('The exited child did not become a zombie within five seconds.');
     }
 
     private function process(int $pid, string $stat, string $commandLine): void
