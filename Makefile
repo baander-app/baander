@@ -37,6 +37,9 @@ preview-up: ## Start this worktree's preview and refresh its worker snapshot
 preview-down: ## Stop this worktree's preview, retaining its data
 	@$(DEV_ENVIRONMENT) down
 
+preview-remove: ## Remove this worktree's preview and its data
+	@$(DEV_ENVIRONMENT) remove
+
 preview-status: ## Show this worktree's preview and worker snapshot
 	@$(DEV_ENVIRONMENT) status $(OPTIONS)
 
@@ -149,4 +152,4 @@ ci: ## Run static and backend checks in disposable CI containers
 	@$(STATIC_CHECK) $(STATIC_IMAGE) -- php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon --memory-limit=1G --no-progress
 	@$(MAKE) phpunit
 
-.PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test phpunit phpstan ci
+.PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test phpunit phpstan ci

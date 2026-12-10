@@ -218,4 +218,14 @@ final class DevelopmentCliBoundaryTest extends TestCase
         self::assertTrue(array_any($commands, static fn(array $arguments): bool => in_array('down', $arguments, true)));
         self::assertFalse(array_any($commands, static fn(array $arguments): bool => in_array('pull', $arguments, true) || in_array('build', $arguments, true)));
     }
+
+    public function testRemoveRefusesAnInstanceWhoseSavedProjectIsNotItsOwnBeforeAnyDockerCall(): void
+    {
+        $this->savedInstance();
+        $result = $this->runCli('remove');
+        self::assertNotSame(0, $result->exitCode);
+        self::assertStringContainsString('Saved Compose project does not belong to this instance; nothing was removed.', $result->stderr . $result->stdout);
+        self::assertSame(self::ID, $this->store->load(self::ID)['id']);
+        self::assertFileDoesNotExist($this->root . '/docker-calls.jsonl');
+    }
 }

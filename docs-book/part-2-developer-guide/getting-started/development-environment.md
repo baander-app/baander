@@ -87,6 +87,7 @@ Run these commands from the repository root:
 | `make dev-status` | Inspect persistent revisions, readiness, updater state and failures |
 | `make preview-up` | Start this worktree's preview and refresh its worker snapshot |
 | `make preview-down` | Stop this worktree's preview, retaining data |
+| `make preview-remove` | Stop this worktree's preview and delete its volumes and saved state; refuses the persistent instance |
 
 On first startup, the controller creates private configuration, initializes an empty
 database, creates the access token key and the OAuth clients, and seeds development
@@ -94,7 +95,9 @@ accounts. Subsequent starts reuse that identity and data. In the default `hmac` 
 every start also gives the instance's secrets volume an access token secret when it has
 none, so an instance created when access tokens were RSA-signed switches to HMAC at its
 next start; its users' access tokens end then, and their sessions continue by
-refreshing. Lifecycle commands do not reset databases.
+refreshing. Lifecycle commands do not reset databases; only `make preview-remove`
+deletes a preview's data. It removes the Docker volumes named after the preview's
+Compose project and leaves host media directories and other instances' volumes alone.
 Development credentials are `admin@baander.test` / `admin` and
 `user@baander.test` / `user`; keep these instances local.
 

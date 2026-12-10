@@ -31,7 +31,7 @@ use Baander\Process\Execution\ProcessSpec;
 
 final class Cli
 {
-    private const array COMMANDS = ['host-setup', 'up', 'status', 'down', 'update', 'recover', 'logs', 'restart', 'exec', 'url'];
+    private const array COMMANDS = ['host-setup', 'up', 'status', 'down', 'remove', 'update', 'recover', 'logs', 'restart', 'exec', 'url'];
 
     /** @param list<string> $arguments
      * @return array<string,mixed>
@@ -333,7 +333,7 @@ final class Cli
                 'id' => $identity,
                 'kind' => $identity === 'persistent' ? 'persistent' : 'preview',
                 'hostname' => $identity === 'persistent' ? 'baander.test' : $identity . '.baander.test',
-                'project' => 'baander-' . $identity . '-' . $store->scope(),
+                'project' => $store->project($identity),
                 'repository' => $repository,
                 'worktree' => $root,
                 'phase' => 'configured',
@@ -397,6 +397,7 @@ final class Cli
             "Host: --install-trust --inspect --share-path PATH\n",
             "Up: --instance persistent --media SOURCE[=TARGET] --docker-context NAME --environment-file PATH --adopt PATH\n",
             "Instance commands: --instance ID; status: --json; update: --automatic --retry\n",
+            "remove: deletes a preview with its data and refuses the persistent instance\n",
             "Logs/restart/exec: --service NAME; logs: --follow; exec: --user USER --command-env NAME | --shell-command-env NAME | -- ARGV\n";
             return 0;
         }
@@ -457,7 +458,7 @@ final class Cli
             [$root, $repository] = self::repositoryContext($runner, getcwd());
             $configuration = null;
             $local = [];
-            if (!in_array($command, ['status', 'down', 'recover', 'url'], true)) {
+            if (!in_array($command, ['status', 'down', 'remove', 'recover', 'url'], true)) {
                 $local = LocalConfiguration::load($runner, $root, $environment);
                 $configuration = self::configuration($options, $environment, $local);
                 $runner = self::executor($configuration->budgets->seconds('backend'), $environment);
@@ -492,11 +493,17 @@ final class Cli
                 return 0;
             }
             if ($command === 'down') {
-                $runner = self::executor($instance['release']['effective']['budgets']['cleanup'] ?? $instance['prepared_release']['effective']['budgets']['cleanup'] ?? 120.0, $environment, ignoreCancellation: true);
+                $runner = self::executor(Updater::cleanupBudget($instance), $environment, ignoreCancellation: true);
                 if ($instance['kind'] === 'persistent') {
                     new Supervisor($store, $runner)->disable();
                 }
                 new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->down($instance['id']);
+                return 0;
+            }
+            if ($command === 'remove') {
+                $runner = self::executor(Updater::cleanupBudget($instance), $environment, ignoreCancellation: true);
+                new Updater($store, $runner, environment: $environment, drainSeconds: $bootstrapBudget)->remove($instance['id']);
+                echo 'Removed: https://', $instance['hostname'], " and its data\n";
                 return 0;
             }
             if ($command === 'update') {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\DevEnvironment\Runtime;
 
 use Baander\Configuration\ApplicationLayout;
+use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
 use Baander\Containers\Resources\DisposableContainer;
 use Baander\Core\EnvironmentVariable;
@@ -814,11 +815,76 @@ class ComposeRuntime
     }
 
     /** @param array<string,mixed> $instance */
-    public function down(array $instance): void
+    public function down(array $instance, bool $volumes = false): void
     {
         $docker = $this->connections->client($instance['docker']);
         $docker->validateIdentity();
-        $docker->compose($instance['project'], $instance['compose_file'], ['down', '--remove-orphans']);
+        $docker->compose($instance['project'], $instance['compose_file'], ['down', ...($volumes ? ['--volumes'] : []), '--remove-orphans']);
+    }
+
+    /**
+     * Removes every Docker volume whose name carries the instance's project prefix, which is
+     * how the Compose model names its volumes and how the worker lifecycle names a boot's IPC
+     * store, including the copies an adoption transferred. Media bind mounts are no volumes,
+     * and another instance's volumes and the original volumes an adoption copied from carry
+     * other names, so they stay.
+     *
+     * @param array<string,mixed> $instance
+     */
+    public function removeVolumes(array $instance): void
+    {
+        $project = $instance['project'] ?? null;
+        if ($project !== $this->store->project($instance['id'])) {
+            throw new WorkflowError('Saved Compose project does not belong to this instance; no volume was removed.');
+        }
+        $prefix = $project . '-';
+        $docker = $this->connections->client($instance['docker']);
+        $docker->validateIdentity();
+        foreach (self::volumes($docker, $prefix) as $name) {
+            $docker->run(['volume', 'rm', '--', $name]);
+        }
+        $remaining = self::volumes($docker, $prefix);
+        if ($remaining !== []) {
+            throw new WorkflowError('Volumes of this instance remain after their removal: ' . implode(', ', $remaining));
+        }
+    }
+
+    /**
+     * Deletes the instance's private network, which the Compose model declares external.
+     * A network under that name whose owner label names another instance stays and stops
+     * the removal.
+     *
+     * @param array<string,mixed> $instance
+     */
+    public function removeNetwork(array $instance): void
+    {
+        $name = self::networkName($instance);
+        $docker = $this->connections->client($instance['docker']);
+        $docker->validateIdentity();
+        $result = $docker->run(['network', 'inspect', '--', $name], check: false);
+        if ($result->exitCode !== 0) {
+            if ($result->exitCode === 1 && trim($result->stderr) === 'Error response from daemon: network ' . $name . ' not found') {
+                return;
+            }
+            throw new WorkflowError('Cannot inspect the private network of this instance: ' . trim($result->stderr));
+        }
+        $owner = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR)[0]['Labels']['app.baander.development.owner'] ?? null;
+        if ($owner !== $instance['id']) {
+            throw new WorkflowError('Network ' . $name . ' is not owned by this instance; it was kept.');
+        }
+        $docker->run(['network', 'rm', '--', $name]);
+    }
+
+    /** @return list<string> */
+    private static function volumes(Client $docker, string $prefix): array
+    {
+        return ($docker->run(['volume', 'ls', '--quiet'])->stdout
+            |> trim(...)
+            |> (static fn(string $listing): array => $listing === '' ? [] : explode("\n", $listing))
+            |> (static fn(array $names): array => array_values(array_filter(
+                $names,
+                static fn(string $name): bool => str_starts_with($name, $prefix),
+            ))));
     }
 
     /** @param array<string,mixed> $instance

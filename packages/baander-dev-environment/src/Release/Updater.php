@@ -500,20 +500,72 @@ class Updater
         $this->store->setEnabled($identity, false);
         $lock = $this->store->lock($identity);
         try {
-            $instance = $this->store->load($identity);
-            if ($instance === null || empty($instance['compose_file'])) {
-                return;
-            }
-            ReleaseContract::validateGeneratedInputs($instance);
-            $this->workers->assertRetirable($instance);
-            $blocked = in_array($instance['phase'] ?? null, self::INTERRUPTED_PHASES, true);
-            $this->freeze($instance, route: is_file($this->store->root . '/gateway/state.json'));
-            $this->runtime->down($instance);
-            $this->gateway->remove($instance);
-            $this->save($instance, ['phase' => $blocked ? 'blocked' : 'stopped', 'readiness' => null]);
+            $this->bringDown($this->store->load($identity));
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Brings a preview down, deletes its volumes and forgets its saved state. The persistent
+     * instance is refused before anything changes: it retains its data for the next start.
+     */
+    public function remove(string $identity): void
+    {
+        $this->assertRemovable($identity, $this->store->load($identity) ?? throw new WorkflowError('Configure this development instance first.'));
+        new RetainedState($this->store, $this->runner, $this->environment, $this->drainSeconds)->convert($identity, activation: false);
+        $this->store->setEnabled($identity, false);
+        $lock = $this->store->lock($identity);
+        try {
+            $instance = $this->store->load($identity) ?? throw new WorkflowError('Development instance state disappeared; retain recovery artifacts.');
+            $this->assertRemovable($identity, $instance);
+            $this->bringDown($instance);
+            $this->store->recoverReceipts($identity, $this->connections->environment(), self::cleanupBudget($instance));
+            if (!empty($instance['compose_file'])) {
+                $this->runtime->down($instance, volumes: true);
+            }
+            $this->runtime->removeVolumes($instance);
+            $this->runtime->removeNetwork($instance);
+            $this->store->remove($identity);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @param array<string,mixed> $instance */
+    private function assertRemovable(string $identity, array $instance): void
+    {
+        if ($identity === 'persistent' || ($instance['kind'] ?? null) !== 'preview') {
+            throw new WorkflowError('Only a preview can be removed with its data; stop the persistent instance with down instead.');
+        }
+        if (($instance['project'] ?? null) !== $this->store->project($identity)) {
+            throw new WorkflowError('Saved Compose project does not belong to this instance; nothing was removed.');
+        }
+    }
+
+    /** The cleanup budget of the active release, else of the prepared one.
+     * @param array<string,mixed> $instance
+     */
+    public static function cleanupBudget(array $instance): float
+    {
+        return $instance['release']['effective']['budgets']['cleanup'] ?? $instance['prepared_release']['effective']['budgets']['cleanup'] ?? 120.0;
+    }
+
+    /** Stops the generated runtime and drops its gateway route; evidence of an interrupted activation stays blocked.
+     * @param array<string,mixed>|null $instance
+     */
+    private function bringDown(?array $instance): void
+    {
+        if ($instance === null || empty($instance['compose_file'])) {
+            return;
+        }
+        ReleaseContract::validateGeneratedInputs($instance);
+        $this->workers->assertRetirable($instance);
+        $blocked = in_array($instance['phase'] ?? null, self::INTERRUPTED_PHASES, true);
+        $this->freeze($instance, route: is_file($this->store->root . '/gateway/state.json'));
+        $this->runtime->down($instance);
+        $this->gateway->remove($instance);
+        $this->save($instance, ['phase' => $blocked ? 'blocked' : 'stopped', 'readiness' => null]);
     }
 
     public function recover(string $identity): void
