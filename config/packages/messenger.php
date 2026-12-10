@@ -195,8 +195,9 @@ return static function (ContainerConfigurator $container): void {
             'default' => true,
         ];
     }
+    $transports = require dirname(__DIR__) . '/messenger_transports.php';
     $retry = ['max_retries' => 3, 'delay' => 1000, 'multiplier' => 2, 'max_delay' => 60000];
-    $policies = ['async' => $retry, 'scheduler' => $retry];
+    $policies = array_fill_keys($transports['receivers'], $retry);
     $parameters->set('app.messenger.workloads', $workloads);
     $parameters->set('app.messenger.transport_policies', $policies);
     $routing = [];
@@ -206,16 +207,7 @@ return static function (ContainerConfigurator $container): void {
         }
     }
 
-    $redisOptions = [
-        'group' => 'baander',
-        'consumer' => '%env(MESSENGER_CONSUMER_NAME)%',
-        'delete_after_ack' => true,
-        // MAXLEN trims unread and pending deliveries. Retain accepted work until ack.
-        'stream_max_entries' => 0,
-        'redeliver_timeout' => 3600,
-        'claim_interval' => 60000,
-    ];
-    $parameters->set('app.messenger.async_observation_options', ['stream' => 'messages'] + $redisOptions);
+    $redisOptions = ['consumer' => '%env(MESSENGER_CONSUMER_NAME)%'] + $transports['redis'];
     $container->extension('framework', ['messenger' => [
         'serializer' => ['default_serializer' => JsonTransportSerializer::class],
         'transports' => [

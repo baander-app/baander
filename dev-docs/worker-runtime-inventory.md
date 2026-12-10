@@ -3,7 +3,7 @@
 ## Current ownership on 2026-10-18
 
 `app:serve` owns request handling, file delivery, client connections and web health
-checks. `app:worker` runs as PID 1 in each of two independently bounded units.
+checks. `bin/worker-supervisor.php` runs as PID 1 in each of two independently bounded units.
 Control supervises the outbox relay, scheduler and media coordination; execution
 runs separate `async` and `scheduler` consumers and the native execution daemon.
 Web starts no task workers, CPU pool, encoder, scheduler or relay. The historical
@@ -412,7 +412,7 @@ versioned Messenger codec and need an explicit compatibility contract when IPC m
 ## Historical deployment and migration traps
 
 [start-web.sh](../docker/general/start-web.sh) starts only `app:serve`, replacing
-the mixed Supervisor startup. The `worker` image target starts `app:worker`
+the mixed Supervisor startup. The `worker` image target starts `bin/worker-supervisor.php`
 directly as PID 1 and requires explicit identity and memory reservations.
 Compose currently starts only the web role; background delivery requires a
 separate admitted worker. Do not add an automatically restarting Compose worker:

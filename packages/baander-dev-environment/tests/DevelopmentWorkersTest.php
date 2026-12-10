@@ -594,7 +594,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             str_repeat('a', 32),
             'daemon',
             'sha256:' . str_repeat('b', 64),
-            ['/usr/local/bin/php', '/var/www/html/bin/console', 'app:worker'],
+            ['/usr/local/bin/php', '/var/www/html/bin/worker-supervisor.php'],
             'historical-network',
             128 * 1024 ** 2,
             1000000000,

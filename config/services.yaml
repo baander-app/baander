@@ -404,15 +404,6 @@ services:
         arguments:
             $consumerName: '%env(MESSENGER_CONSUMER_NAME)%'
 
-    App\Shared\Infrastructure\Worker\Autoscaling\RedisQueueSampler:
-        arguments:
-            $dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
-            $options: '%app.messenger.async_observation_options%'
-
-    worker.autoscaling_runner:
-        alias: App\Shared\Infrastructure\Worker\Autoscaling\AutoscalingRunner
-        public: true
-
     App\Shared\Infrastructure\Messenger\OrdinaryAdmissionTransport:
         decorates: messenger.transport.async
         factory: ['App\Shared\Infrastructure\Messenger\OrdinaryAdmissionTransport', 'forEnvironment']
@@ -1930,15 +1921,6 @@ services:
         alias: App\QoL\Infrastructure\QoLAdminService
 
     App\QoL\Infrastructure\QoLAdminService: ~
-
-    App\Shared\Infrastructure\Worker\WorkerSupervisorRunner:
-        arguments:
-            $projectDirectory: '%kernel.project_dir%'
-            $databaseUrl: '%env(DATABASE_URL)%'
-            $controlDatabaseUrl: '%env(DATABASE_CONTROL_URL)%'
-
-    App\Shared\Application\Port\WorkerSupervisorRunnerInterface:
-        alias: App\Shared\Infrastructure\Worker\WorkerSupervisorRunner
 
     App\Catalog\Application\Port\VideoPortInterface:
         alias: App\Catalog\Infrastructure\VideoService

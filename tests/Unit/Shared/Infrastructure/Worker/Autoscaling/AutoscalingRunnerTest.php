@@ -15,6 +15,7 @@ use App\Shared\Infrastructure\Worker\Autoscaling\ResourceChannel;
 use App\Shared\Infrastructure\Worker\Autoscaling\ResourceObservation;
 use App\Shared\Infrastructure\Worker\Autoscaling\ScalingDecision;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
+use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use PHPUnit\Framework\TestCase;
@@ -128,6 +129,65 @@ final class AutoscalingRunnerTest extends TestCase
             self::fail('Missing state must stop the controller.');
         } catch (\RuntimeException) {
             self::assertFileDoesNotExist($path);
+        }
+    }
+
+    public function testKernelFreeEntryPointSamplesTheQueueAndAdmitsOnlyTheFirstAutoscaler(): void
+    {
+        $project = dirname(__DIR__, 6);
+        $environment = ['PATH' => getenv('PATH') ?: '/usr/bin:/bin', 'BAANDER_WORKER_UNIT' => 'control', 'BAANDER_WORKER_ID' => 'autoscaler',
+            'BAANDER_WORKER_NAMESPACE' => 'worker.baander.app', 'BAANDER_WORKER_BOOT_ID' => $this->boot, 'BAANDER_WORKER_GENERATION' => '1',
+            'BAANDER_WORKER_LEASE_EPOCH' => '4', 'BAANDER_WORKER_AUTOSCALING_PROFILE' => $this->profile->toJson(),
+            'BAANDER_WORKER_IPC_DIRECTORY' => $this->directory, 'MESSENGER_TRANSPORT_DSN' => 'redis://127.0.0.1:1/messages'];
+        foreach (['second generation' => ['BAANDER_WORKER_GENERATION' => '2'], 'another role' => ['BAANDER_WORKER_ID' => 'scheduler']] as $case => $change) {
+            [$code, , $errors] = $this->autoscaler($project, array_replace($environment, $change), static fn (): bool => false);
+            self::assertSame(1, $code, $case);
+            self::assertStringContainsString('Autoscaler worker failed', $errors, $case);
+        }
+        $started = hrtime(true) / 1e9;
+        $sampled = function () use ($started): bool {
+            $state = $this->ledger->snapshot(max($started, hrtime(true) / 1e9));
+            return ($state['evidence']['queueState'] ?? null) === 'unavailable';
+        };
+        [$code, $output, $errors] = $this->autoscaler($project, $environment, $sampled);
+        self::assertSame(0, $code, $errors);
+        self::assertSame('', $output . $errors);
+    }
+
+    /**
+     * Runs bin/worker-autoscaler.php until it exits, or until the condition holds and it is asked to stop.
+     *
+     * @param array<string, string> $environment
+     * @param \Closure(): bool $condition
+     * @return array{?int, string, string}
+     */
+    private function autoscaler(string $project, array $environment, \Closure $condition): array
+    {
+        $stdout = tmpfile();
+        $stderr = tmpfile();
+        self::assertIsResource($stdout);
+        self::assertIsResource($stderr);
+        $child = null;
+        try {
+            $child = WorkerChildProcess::start([PHP_BINARY, $project . '/bin/worker-autoscaler.php'], $project, $stdout, $stderr, $environment);
+            $deadline = hrtime(true) / 1e9 + 10;
+            $stopping = false;
+            while ($child->poll(hrtime(true) / 1e9)) {
+                if (!$stopping && $condition()) {
+                    $child->requestStop(hrtime(true) / 1e9, 5);
+                    $stopping = true;
+                }
+                if (hrtime(true) / 1e9 >= $deadline) {
+                    $child->requestStop(hrtime(true) / 1e9, 0);
+                    self::fail('The autoscaler did not reach the expected state within ten seconds.');
+                }
+                usleep(5000);
+            }
+            return [$child->exitCode(), (string) file_get_contents(stream_get_meta_data($stdout)['uri']), (string) file_get_contents(stream_get_meta_data($stderr)['uri'])];
+        } finally {
+            unset($child);
+            fclose($stdout);
+            fclose($stderr);
         }
     }
 

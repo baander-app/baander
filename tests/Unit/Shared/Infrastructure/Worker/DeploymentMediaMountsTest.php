@@ -159,7 +159,7 @@ final class DeploymentMediaMountsTest extends TestCase
     {
         $cache = ['Type' => 'volume', 'Name' => 'preset-kernel-cache', 'Driver' => 'local', 'Source' => '/var/lib/docker/volumes/preset-kernel-cache/_data',
             'Destination' => '/var/www/html/var/cache', 'RW' => true];
-        $recipe = new DeploymentContainerRecipe('worker.baander.app', str_repeat('a', 32), 'daemon', 'sha256:' . str_repeat('b', 64), ['/usr/local/bin/php', '/var/www/html/bin/console', 'app:worker'],
+        $recipe = new DeploymentContainerRecipe('worker.baander.app', str_repeat('a', 32), 'daemon', 'sha256:' . str_repeat('b', 64), ['/usr/local/bin/php', '/var/www/html/bin/worker-supervisor.php'],
             'none', DeploymentUnit::Control, 'worker-ipc', '/var/www/html', new DeploymentProfile(), mediaMounts: self::mounts(), kernelCacheVolume: 'preset-kernel-cache');
         $docker = static fn (array $mounts): \Closure => static fn (array $arguments): string => json_encode(
             $arguments[0] === 'container' ? ['mounts' => $mounts] + self::inspection() : self::volume($arguments[4]),
@@ -258,6 +258,6 @@ final class DeploymentMediaMountsTest extends TestCase
     /** @param list<array<string,mixed>> $mounts */
     public static function recipe(array $mounts, string $sourceMountPolicy = 'production'): DeploymentContainerRecipe
     {
-        return new DeploymentContainerRecipe('worker.baander.app', str_repeat('a', 32), 'daemon', 'sha256:' . str_repeat('b', 64), ['/usr/local/bin/php', '/var/www/html/bin/console', 'app:worker'], 'none', DeploymentUnit::Control, 'worker-ipc', '/var/www/html', new DeploymentProfile(), mediaMounts: $mounts, sourceMountPolicy: $sourceMountPolicy);
+        return new DeploymentContainerRecipe('worker.baander.app', str_repeat('a', 32), 'daemon', 'sha256:' . str_repeat('b', 64), ['/usr/local/bin/php', '/var/www/html/bin/worker-supervisor.php'], 'none', DeploymentUnit::Control, 'worker-ipc', '/var/www/html', new DeploymentProfile(), mediaMounts: $mounts, sourceMountPolicy: $sourceMountPolicy);
     }
 }

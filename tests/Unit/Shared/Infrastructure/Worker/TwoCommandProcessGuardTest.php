@@ -90,7 +90,7 @@ final class TwoCommandProcessGuardTest extends TestCase
         yield 'deployment supervisor' => [['/usr/local/bin/php', '/app/bin/worker-deployment.php'], true];
         yield 'relay with Symfony global options' => [['/usr/local/bin/php8.5', '/app/bin/console', '--env', 'prod', 'app:outbox:consume'], true];
         yield 'scheduler' => [['/usr/local/bin/php', '-d', 'memory_limit=256M', '/app/bin/worker-scheduler.php'], true];
-        yield 'worker supervisor' => [['/usr/local/bin/php', '/app/bin/console', 'app:worker'], true];
+        yield 'worker supervisor' => [['/usr/local/bin/php', '-d', 'memory_limit=256M', '/app/bin/worker-supervisor.php', '--unit=control'], true];
         yield 'ordinary web command' => [['/usr/local/bin/php', '/app/bin/console', 'app:serve'], false];
         yield 'harmless command operands' => [['/usr/local/bin/php', '/app/bin/console', 'debug:container', 'messenger:consume', 'app:outbox:consume'], false];
         yield 'harmless configuration option' => [['/usr/local/bin/php', '-d', 'error_log=/tmp/worker-media.log', '/app/bin/console', 'app:serve'], false];

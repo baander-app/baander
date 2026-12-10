@@ -235,7 +235,6 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:server:spans](app-server-spans.md) | List the web server's recent request spans, or empty the span buffer |
 | [app:server:stats](app-server-stats.md) | Show memory, process and coroutine figures of every web server worker |
 | [app:server:workers](app-server-workers.md) | Show the web server's HTTP and user worker statistics |
-| [app:worker](app-worker.md) | Run one unit of the paired worker deployment |
 
 ## System & Diagnostics
 

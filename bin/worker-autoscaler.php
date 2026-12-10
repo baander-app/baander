@@ -3,18 +3,17 @@
 
 declare(strict_types=1);
 
-use App\Kernel;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\Autoscaling\AutoscalingRunner;
+use App\Shared\Infrastructure\Worker\Autoscaling\RedisQueueSampler;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use Baander\Core\EnvironmentVariable;
 
-// Private admitted child: inherited configuration only, never reload Dotenv files.
+// Private admitted child without the kernel: inherited configuration only, never reload Dotenv files.
 ini_set('display_errors', '0');
 ini_set('log_errors', '0');
 
-$kernel = null;
 $exitCode = 0;
 try {
     require dirname(__DIR__) . '/vendor/autoload.php';
@@ -44,20 +43,13 @@ try {
     }
     new WorkerLaunchIdentity($namespace, $bootId, 'autoscaler', (int) $generation);
     new DeploymentLease($namespace, $bootId, (int) $epoch);
-    $environment = getenv(EnvironmentVariable::APP_ENV);
-    $debug = getenv(EnvironmentVariable::APP_DEBUG);
-    if (!is_string($environment) || preg_match('/\A[A-Za-z0-9_-]{1,64}\z/D', $environment) !== 1
-        || !in_array($debug, ['0', '1'], true)
-    ) {
-        throw new RuntimeException('Autoscaler requires inherited kernel configuration.');
+    $dsn = getenv(EnvironmentVariable::MESSENGER_TRANSPORT_DSN);
+    if (!is_string($dsn) || $dsn === '') {
+        throw new RuntimeException('Autoscaler requires the inherited transport.');
     }
-    $kernel = new Kernel($environment, $debug === '1');
-    $kernel->boot();
-    $runner = $kernel->getContainer()->get('worker.autoscaling_runner');
-    if (!$runner instanceof AutoscalingRunner) {
-        throw new RuntimeException('Autoscaler runner is not configured.');
-    }
-    $runner->runUntilSignalled();
+    // The queue it samples is the async stream, read with the options the messenger configuration uses.
+    $transports = require dirname(__DIR__) . '/config/messenger_transports.php';
+    new AutoscalingRunner(new RedisQueueSampler($dsn, ['stream' => 'messages'] + $transports['redis']))->runUntilSignalled();
 } catch (Throwable $error) {
     fwrite(STDERR, "Autoscaler worker failed; supervisor reconciliation is required.\n");
     // Only the class and location: messages can carry credentials.
@@ -68,12 +60,5 @@ try {
         'sourceLine' => $error->getLine(),
     ], JSON_INVALID_UTF8_SUBSTITUTE) . "\n");
     $exitCode = 1;
-} finally {
-    try {
-        $kernel?->shutdown();
-    } catch (Throwable) {
-        fwrite(STDERR, "Autoscaler worker shutdown failed.\n");
-        $exitCode = 1;
-    }
 }
 exit($exitCode);

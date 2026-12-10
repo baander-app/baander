@@ -3,7 +3,7 @@
 Relay committed domain events, then committed notification delivery intents.
 Library directory events publish ingestion messages to Redis `async`; other
 events reach the durable notification and admin-alert listeners. Control's
-[app:worker](app-worker.md) supervisor owns this relay. Use its logs and
+[worker supervisor](../workers/worker-supervisor.md) owns this relay. Use its logs and
 [Background work](../workers/background-work.md#observe-background-work) to investigate a
 backlog before considering a separate manual pass.
 

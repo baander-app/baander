@@ -312,7 +312,7 @@ image default unless their launch command supplies an override, and the
 `app:health:check` HEALTHCHECK reads it too. To change the image default,
 override the file or add a later one in `conf.d`; explicit launch limits still take
 precedence. The managed preset starts web with the selected profile's PHP heap
-limit, and the worker supervisor (`app:worker`) sets its children's limits with
+limit, and the [worker supervisor](../workers/worker-supervisor.md) sets its children's limits with
 `-d`. Every capability and size uses a 256 MiB PHP heap while reserving
 additional native and management memory. The web server's
 [memory check](../operations/health-and-metrics.md#what-is-checked) measures each HTTP worker against its

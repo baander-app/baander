@@ -23,7 +23,7 @@ final class DockerWorkerContainmentTest extends TestCase
     {
         $recipe = new DeploymentContainerRecipe(
             namespace: 'worker.baander.app', bootId: self::BOOT, daemonId: 'daemon', imageId: 'sha256:' . str_repeat('a', 64),
-            command: ['/usr/local/bin/php', '/app/bin/console', 'app:worker'], network: 'private', unit: DeploymentUnit::Control,
+            command: ['/usr/local/bin/php', '/app/bin/worker-supervisor.php'], network: 'private', unit: DeploymentUnit::Control,
             ipcVolume: 'private-ipc', appHome: '/app', deploymentProfile: new DeploymentProfile(), logVolume: 'retained-logs',
         );
         $inspection = self::inspection();
@@ -400,7 +400,7 @@ final class DockerWorkerContainmentTest extends TestCase
     {
         $recipe = new DeploymentContainerRecipe(
             namespace: 'worker.baander.app', bootId: self::BOOT, daemonId: 'daemon', imageId: 'sha256:' . str_repeat('a', 64),
-            command: ['/usr/local/bin/php', '/app/bin/console', 'app:worker'], network: 'private', unit: DeploymentUnit::Control,
+            command: ['/usr/local/bin/php', '/app/bin/worker-supervisor.php'], network: 'private', unit: DeploymentUnit::Control,
             ipcVolume: 'private-ipc', appHome: '/app', deploymentProfile: new DeploymentProfile(), logVolume: 'retained-logs',
         );
         $inspection = self::inspection();

@@ -7,26 +7,34 @@ namespace App\Shared\Infrastructure\Worker;
 use App\Shared\Application\DTO\WorkerRuntimeConfiguration;
 use App\Shared\Application\Port\WorkerSupervisorRunnerInterface;
 use App\Shared\Infrastructure\Doctrine\DatabaseTimeZoneGuard;
-use App\Shared\Infrastructure\Messaging\AsyncWorkloadCatalog;
 use App\Shared\Infrastructure\Messaging\WorkerTransportConfiguration;
 use App\Shared\Infrastructure\Worker\Autoscaling\AdmissionLedger;
 use App\Shared\Infrastructure\Worker\Autoscaling\CgroupResourceSampler;
 use App\Shared\Infrastructure\Worker\Autoscaling\ResourceChannel;
 use Baander\Core\EnvironmentVariable;
+use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Resident-role PID-1 runtime; child replacement requires external deployment recovery. */
+/**
+ * Resident-role PID-1 runtime. A role that exits cleanly with no descendants restarts under its
+ * restart policy; any other exit drains the unit, whose replacement requires external deployment recovery.
+ */
+#[Exclude]
 final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInterface
 {
-    public function __construct(private string $projectDirectory, private string $databaseUrl, private string $controlDatabaseUrl, private AsyncWorkloadCatalog $workloads)
+    /** The plain transport file the messenger configuration also reads, relative to the project. */
+    private const string TRANSPORTS_FILE = '/config/messenger_transports.php';
+
+    public function __construct(private string $projectDirectory, private string $databaseUrl, private string $controlDatabaseUrl)
     {
         if (!str_starts_with($projectDirectory, '/') || realpath($projectDirectory) !== $projectDirectory
             || !is_file($projectDirectory . '/bin/console') || !is_file($projectDirectory . '/bin/worker-lease-agent.php')
             || !is_file($projectDirectory . '/bin/worker-autoscaler.php')
             || !is_file($projectDirectory . '/bin/worker-native.php') || !is_file($projectDirectory . '/bin/worker-scheduler.php') || !is_file($projectDirectory . '/bin/worker-media.php') || !is_file($projectDirectory . '/bin/worker-media-job.php')
+            || !is_file($projectDirectory . self::TRANSPORTS_FILE)
             || $databaseUrl === '' || str_contains($databaseUrl, "\0")
             || $controlDatabaseUrl === '' || str_contains($controlDatabaseUrl, "\0")
         ) {
-            throw new \InvalidArgumentException('Worker runner requires a trusted canonical project with console/lease/scheduler/media entrypoints and database and control database URLs.');
+            throw new \InvalidArgumentException('Worker runner requires a trusted canonical project with console/lease/scheduler/media entrypoints, its transport configuration and database and control database URLs.');
         }
     }
 
@@ -76,6 +84,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $nextResourceSample = 0.0;
             $launchAttempts = 0;
             $definitions = $this->definitions($configuration);
+            $roles = array_column($definitions, null, 'id');
             $authority = $configuration->unit === 'control'
                 ? LeaseAuthority::control($configuration->namespace, $configuration->bootId)
                 : LeaseAuthority::observer($configuration->namespace, $configuration->bootId);
@@ -168,18 +177,9 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     }
                 }
                 if ($drainStarted === null) {
-                    $failed = $runtime->failureCode() !== null;
-                    $failedWorkers = [];
-                    foreach ($runtime->snapshot() as $id => $worker) {
-                        if (in_array($worker['state'], ['awaiting_containment', 'backoff', 'exhausted'], true)
-                            || $worker['exitCode'] !== null || $worker['terminationSignal'] !== null || $worker['errorCode'] !== null
-                        ) {
-                            $failed = true;
-                            $failedWorkers[] = ['id' => $id, 'state' => $worker['state'], 'exitCode' => $worker['exitCode'],
-                                'terminationSignal' => $worker['terminationSignal'], 'errorCode' => $worker['errorCode']];
-                        }
-                    }
-                    if ($failed) {
+                    $this->confirmCleanExits($runtime, $roles);
+                    $failedWorkers = $this->failedWorkers($runtime);
+                    if ($runtime->failureCode() !== null || $failedWorkers !== []) {
                         $exitCode = 1;
                         $cause ??= ['reason' => 'role_failed', 'failure' => $runtime->failureCode(), 'workers' => $failedWorkers];
                         $drainStarted = hrtime(true) / 1e9;
@@ -222,6 +222,41 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         }
     }
 
+    /**
+     * A role that exited with status 0 and reserves no descendant processes leaves nothing to
+     * contain. Confirming that lets its restart policy relaunch it, as when the relay reaches its
+     * time limit; once the policy is exhausted the role reports `exhausted` instead.
+     *
+     * @param array<string, WorkerDefinition> $definitions
+     */
+    private function confirmCleanExits(LeasedWorkerRuntime $runtime, array $definitions): void
+    {
+        foreach ($runtime->snapshot() as $id => $worker) {
+            if ($worker['pid'] === null && $worker['containmentPending'] === true && is_array($worker['identity'])
+                && $worker['exitCode'] === 0 && $worker['terminationSignal'] === null && $worker['errorCode'] === null
+                && ($definitions[$id] ?? null)?->descendantProcessReservation === 0
+            ) {
+                $runtime->acknowledgeContainment(new WorkerLaunchIdentity(...$worker['identity']));
+            }
+        }
+    }
+
+    /** @return list<array{id: string, state: mixed, exitCode: mixed, terminationSignal: mixed, errorCode: mixed}> The roles whose state drains the unit. */
+    private function failedWorkers(LeasedWorkerRuntime $runtime): array
+    {
+        $failedWorkers = [];
+        foreach ($runtime->snapshot() as $id => $worker) {
+            // A clean exit waiting out its restart delay is a recycle, not a failure.
+            if (in_array($worker['state'], ['awaiting_containment', 'exhausted'], true)
+                || ($worker['exitCode'] ?? 0) !== 0 || $worker['terminationSignal'] !== null || $worker['errorCode'] !== null
+            ) {
+                $failedWorkers[] = ['id' => $id, 'state' => $worker['state'], 'exitCode' => $worker['exitCode'],
+                    'terminationSignal' => $worker['terminationSignal'], 'errorCode' => $worker['errorCode']];
+            }
+        }
+        return $failedWorkers;
+    }
+
     /** Best-effort bounded diagnostics after direct reaping; never a readiness or containment receipt. */
     /** @param array<string, mixed>|null $cause The first reason the unit drained, when it was not asked to stop. */
     private function stoppedSummary(int $launchAttempts, int $exitCode, ?array $cause): void
@@ -241,7 +276,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
     /** @return list<WorkerDefinition> */
     private function definitions(WorkerRuntimeConfiguration $configuration): array
     {
-        if ($this->workloads->receivers() !== ['async', 'scheduler']) {
+        if ($this->receivers() !== ['async', 'scheduler']) {
             throw new \RuntimeException('Worker units require the async and scheduler receiver catalog.');
         }
         $heap = $configuration->deploymentProfile->phpHeapMiB() . 'M';
@@ -266,6 +301,13 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             new WorkerDefinition('media', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/worker-media.php'], $this->projectDirectory, 30.0, descendantProcessReservation: $configuration->deploymentProfile->mediaChildSlots()),
             new WorkerDefinition('autoscaler', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/worker-autoscaler.php'], $this->projectDirectory, 30.0),
         ];
+    }
+
+    /** @return mixed The receivers the messenger configuration defines. */
+    private function receivers(): mixed
+    {
+        $transports = require $this->projectDirectory . self::TRANSPORTS_FILE;
+        return is_array($transports) ? $transports['receivers'] ?? null : null;
     }
 
     /**

@@ -82,7 +82,7 @@ reconciliation without process activity, and registered startup/recovery.
 
 ## Worker command lifecycle
 
-The worker-command runner boots the actual `app:worker` as PID 1 against disposable
+The worker-command runner boots the actual worker supervisor, `bin/worker-supervisor.php`, as PID 1 against disposable
 production-mode PostgreSQL and Redis after fresh and repeat migrations. It also
 supplies Redis consumer overrides through path and query forms and a conflicting
 scheduler path, and requires their rejection before locks, lease authority or child

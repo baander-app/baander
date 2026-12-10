@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Worker\Autoscaling;
 
+use Symfony\Component\DependencyInjection\Attribute\Exclude;
 use Symfony\Component\Messenger\Bridge\Redis\Transport\Connection;
 
 /** Read-only metadata from the effective Messenger endpoint, never its count scan. */
+#[Exclude]
 final class RedisQueueSampler
 {
     private const float TIMEOUT_SECONDS = 0.2;

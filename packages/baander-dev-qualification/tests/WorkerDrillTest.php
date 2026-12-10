@@ -187,7 +187,7 @@ final class WorkerDrillTest extends TestCase
         foreach ([
             ['User' => 'root'],
             ['Entrypoint' => ['app:serve']],
-            ['Entrypoint' => ['/usr/local/bin/php', '/qualified/application/bin/console', 'app:worker', '--no-interaction']],
+            ['Entrypoint' => ['/usr/local/bin/php', '/qualified/application/bin/worker-supervisor.php']],
             ['WorkingDir' => '/obsolete/application'],
             ['Env' => ['APP_ENV=prod', 'APP_DEBUG=0']],
             ['Env' => ['APP_HOME=/obsolete/application', 'APP_ENV=prod', 'APP_DEBUG=0']],

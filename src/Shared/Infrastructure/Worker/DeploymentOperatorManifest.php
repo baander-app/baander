@@ -137,7 +137,7 @@ final readonly class DeploymentOperatorManifest
             throw new InvalidArgumentException('Worker manifest and web deployment profiles must agree.');
         }
         $recipe = new DeploymentContainerRecipe($this->namespace, $this->bootId, $this->daemonId, $this->imageId,
-            ['/usr/local/bin/php', '-d', 'memory_limit=' . $this->deploymentProfile->phpHeapMiB() . 'M', $this->appHome . '/bin/console', 'app:worker', '--no-interaction',
+            ['/usr/local/bin/php', '-d', 'memory_limit=' . $this->deploymentProfile->phpHeapMiB() . 'M', $this->appHome . '/bin/worker-supervisor.php',
                 '--deployment=' . $this->namespace, '--boot-id=' . $this->bootId, '--unit=' . $unit->value,
                 '--scheduled-console-mib=' . ($unit === DeploymentUnit::Control ? 0 : intdiv($this->scheduledConsoleBytes, self::MIB)),
                 '--autoscaling-profile=' . $this->autoscaling->toJson(),

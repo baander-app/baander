@@ -70,7 +70,7 @@ final class DeploymentOperatorManifestTest extends TestCase
         }, self::mounts());
         $manifest = DeploymentOperatorManifest::fromJson($this->json(['mediaMounts' => $mounts]), '/opt/baander');
         $recipe = $manifest->recipe(DeploymentUnit::Control, new DeploymentRuntimeEnvironment());
-        self::assertContains('/opt/baander/bin/console', $recipe->command);
+        self::assertContains('/opt/baander/bin/worker-supervisor.php', $recipe->command);
         self::assertSame('/opt/baander', $recipe->appHome);
     }
 
@@ -98,7 +98,7 @@ final class DeploymentOperatorManifestTest extends TestCase
         $environment = new DeploymentRuntimeEnvironment(['APP_ENV' => 'prod']);
         $recipe = $manifest->recipe(DeploymentUnit::Control, $environment);
         self::assertSame([
-            '/usr/local/bin/php', '-d', 'memory_limit=256M', '/var/www/html/bin/console', 'app:worker', '--no-interaction',
+            '/usr/local/bin/php', '-d', 'memory_limit=256M', '/var/www/html/bin/worker-supervisor.php',
             '--deployment=operator.baander.app', '--boot-id=' . str_repeat('a', 32), '--unit=control',
             '--scheduled-console-mib=0',
             '--autoscaling-profile=' . $manifest->autoscaling->toJson(),

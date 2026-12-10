@@ -51,7 +51,7 @@ final class KillOrderSample
         $program = basename($arguments[0] ?? '');
         $runs = static fn(string $script): bool => array_any($arguments, static fn(string $argument): bool => str_ends_with($argument, $script));
         return match (true) {
-            $pid === 1 && in_array('app:worker', $arguments, true) => 'supervisor',
+            $pid === 1 && $runs('bin/worker-supervisor.php') => 'supervisor',
             in_array($program, ['ffmpeg', 'ffprobe'], true),
             str_starts_with($program, 'php') && basename($arguments[1] ?? '') === 'ffmpeg' => 'native-command',
             $runs('/bin/worker-native.php') => 'native',

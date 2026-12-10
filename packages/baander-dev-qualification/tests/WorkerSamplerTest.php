@@ -347,8 +347,8 @@ final class WorkerSamplerTest extends TestCase
             file_put_contents($proc . '/' . $pid . '/oom_score_adj', $score . "\n");
         };
         try {
-            $process(1, ['/usr/local/bin/php', '/opt/baander/bin/console', 'app:worker', '--unit=execution'], 0, 300);
-            $process(2, ['/usr/local/bin/php', '/opt/baander/bin/console', 'app:worker'], 0, 300);
+            $process(1, ['/usr/local/bin/php', '-d', 'memory_limit=256M', '/opt/baander/bin/worker-supervisor.php', '--unit=execution'], 0, 300);
+            $process(2, ['/usr/local/bin/php', '/opt/baander/bin/worker-supervisor.php'], 0, 300);
             $process(3, [], 0, 0);
             $process(20, ['/usr/local/bin/php', '-d', 'memory_limit=64M', '/opt/baander/bin/worker-native.php'], 0, 300);
             $process(30, ['/usr/local/bin/php', '/opt/baander/src/Transcode/Infrastructure/Worker/../../../../bin/worker-media-job.php', 'video'], 0, 600);

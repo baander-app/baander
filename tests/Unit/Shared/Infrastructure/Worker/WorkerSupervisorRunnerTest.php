@@ -25,6 +25,12 @@ final class WorkerSupervisorRunnerTest extends TestCase
     /** @var array<string, mixed> */
     private array $previousServer;
 
+    /** @var list<resource> */
+    private array $outputs = [];
+
+    /** @var array<int, WorkerDefinition> */
+    private array $relayDefinitions = [];
+
     protected function setUp(): void
     {
         $this->previousServer = $_SERVER;
@@ -35,21 +41,26 @@ final class WorkerSupervisorRunnerTest extends TestCase
     protected function tearDown(): void
     {
         $_SERVER = $this->previousServer;
+        array_map(fclose(...), $this->outputs);
     }
 
-    private static function catalog(): AsyncWorkloadCatalog
+    public function testReceiversTheRunnerChecksAreTheReceiversTheMessengerConfigurationDefines(): void
     {
+        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
+        $receivers = (new \ReflectionMethod($runner, 'receivers'))->invoke($runner);
         $container = MessengerConfiguration::container();
-        return new AsyncWorkloadCatalog(
-            $container->getParameter('app.messenger.workloads'), $container->getParameter('app.messenger.transport_policies'),
-        );
+        $catalog = new AsyncWorkloadCatalog($container->getParameter('app.messenger.workloads'), $container->getParameter('app.messenger.transport_policies'));
+        self::assertSame(['async', 'scheduler'], $receivers);
+        self::assertSame($catalog->receivers(), $receivers);
+        $transports = array_keys(MessengerConfiguration::messenger()['transports']);
+        self::assertSame($receivers, array_diff($transports, ['failed']) |> array_values(...));
     }
 
     #[DataProvider('profileCeilings')]
     public function testSupervisorAdmitsEveryRoleUpToTheProfileDerivedCeiling(string $unit, DeploymentProfile $profile, int $concurrency, int $consoleMiB, int $ceiling): void
     {
         $project = dirname(__DIR__, 5);
-        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $autoscaling = new WorkerAutoscalingProfile(maximumConcurrency: $concurrency);
         $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), $unit,
             $consoleMiB * 1024 * 1024, '/tmp/baander-worker-locks', '/run/baander-worker', $profile, $autoscaling);
@@ -86,7 +97,7 @@ final class WorkerSupervisorRunnerTest extends TestCase
     public function testRemuxMediaReservesItsTwoChildSlots(): void
     {
         $project = dirname(__DIR__, 5);
-        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control',
             0, '/tmp/baander-worker-locks', '/run/baander-worker', deploymentProfile: new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2));
         $definitions = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration);
@@ -100,7 +111,7 @@ final class WorkerSupervisorRunnerTest extends TestCase
         try {
             $_SERVER['REDIS_URL'] = 'redis://redis.baander.app';
             $_SERVER['MESSENGER_TRANSPORT_DSN'] = 'redis://default:private-password@redis.baander.app/messages/baander/fixed';
-            $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+            $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
             try {
                 (new \ReflectionMethod($runner, 'environment'))->invoke($runner);
                 self::fail('Resolved transport identity override was accepted.');
@@ -132,7 +143,7 @@ final class WorkerSupervisorRunnerTest extends TestCase
             $_SERVER['SYMFONY_DOTENV_VARS'] = 'MESSENGER_CONSUMER_NAME,BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES';
             $_ENV['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES'] = '999999999';
             $_SERVER['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES'] = '999999999';
-            $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+            $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
             $environment = (new \ReflectionMethod($runner, 'environment'))->invoke($runner);
             $expected = 'worker-namespace-boot-consumer-1';
             $environment['MESSENGER_CONSUMER_NAME'] = $expected;
@@ -167,7 +178,7 @@ PHP;
     public function testConsoleReservationIsGrantedOnlyToScheduledConsumerAndDisabledByDefault(): void
     {
         $project = dirname(__DIR__, 5);
-        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $environment = ['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => '999999999'];
         $method = new \ReflectionMethod($runner, 'roleEnvironment');
         foreach ([0, 320 * 1024 * 1024] as $reservation) {
@@ -183,7 +194,7 @@ PHP;
     public function testResolvedBooleanDebugOverridesInheritedTextWithCanonicalValue(): void
     {
         $project = dirname(__DIR__, 5);
-        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $previous = $_SERVER;
         try {
             foreach ([false => '0', true => '1'] as $debug => $expected) {
@@ -289,7 +300,7 @@ PHP;
     public function testSchedulerLaunchEnvironmentUsesCurrentCommittedEpochAndGeneration(): void
     {
         $project = dirname(__DIR__, 5);
-        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, '/tmp/baander-worker-locks', '/run/baander-worker', new DeploymentProfile());
         $definition = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration)[1];
         $identity = new WorkerLaunchIdentity($configuration->namespace, $configuration->bootId, 'scheduler', 7);
@@ -321,7 +332,7 @@ PHP;
 
     public function testConsumerIdentityIsDistinctAcrossDeploymentsBootsAndGenerations(): void
     {
-        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $names = [];
         foreach ([['one.baander.app', 'a', 1], ['two.baander.app', 'a', 1], ['one.baander.app', 'b', 1], ['one.baander.app', 'a', 2]] as [$namespace, $boot, $generation]) {
             $configuration = new WorkerRuntimeConfiguration($namespace, str_repeat($boot, 32), 'execution', 0, '/tmp/baander-worker-locks', '/run/baander-worker', new DeploymentProfile());
@@ -342,7 +353,7 @@ PHP;
 
     public function testRolesAndReceiversAreSeparatedAcrossUnits(): void
     {
-        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $definitions = new \ReflectionMethod($runner, 'definitions');
         $control = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, '/tmp/locks', '/run/baander-worker', new DeploymentProfile());
         self::assertSame(['relay', 'scheduler', 'media', 'autoscaler'], array_column($definitions->invoke($runner, $control), 'id'));
@@ -364,7 +375,7 @@ PHP;
 
     public function testEveryResidentSlotIsAnOrdinaryConsumer(): void
     {
-        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', self::catalog());
+        $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $profile = new WorkerAutoscalingProfile(maximumConcurrency: 4);
         $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution',
             320 * 1024 * 1024, '/tmp/locks', '/run/baander-worker', new DeploymentProfile(), $profile);
@@ -376,6 +387,137 @@ PHP;
         }
     }
 
+    public function testRelayExitingCleanlyAtItsTimeLimitRestartsAndKeepsTheUnitUp(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->relayRuntime('exit(0);', $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now);
+        self::assertSame([], $this->failures($runner, $runtime));
+        self::assertSame('backoff', $runtime->snapshot()['relay']['state']);
+        $now = $runtime->snapshot()['relay']['restartAt'];
+        $runtime->tick();
+        self::assertSame(2, $launches);
+        self::assertSame(2, $runtime->snapshot()['relay']['identity']['generation'] ?? null);
+        self::assertSame([], $this->failures($runner, $runtime));
+        self::assertNull($runtime->failureCode());
+    }
+
+    public function testRelayCrashStillDrainsTheUnit(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->relayRuntime('exit(3);', $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now);
+        self::assertSame([['id' => 'relay', 'state' => 'awaiting_containment', 'exitCode' => 3, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime));
+        $runtime->tick();
+        self::assertSame(1, $launches);
+    }
+
+    public function testCleanExitsBeyondTheRestartBudgetDrainTheUnit(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->relayRuntime('exit(0);', $now, $launches);
+        $runtime->tick();
+        // The default policy allows five restarts in sixty seconds; the sixth clean exit exhausts it.
+        for ($restart = 1; $restart <= 5; ++$restart) {
+            $this->awaitExit($runtime, $now);
+            self::assertSame([], $this->failures($runner, $runtime), 'Clean exit ' . $restart . ' is within the budget.');
+            $now = $runtime->snapshot()['relay']['restartAt'];
+            $runtime->tick();
+            self::assertSame($restart + 1, $launches);
+        }
+        self::assertLessThan(10.0 + 60.0, $now);
+        $this->awaitExit($runtime, $now);
+        self::assertSame([['id' => 'relay', 'state' => 'exhausted', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime));
+    }
+
+    public function testCleanExitOfARoleWithDescendantsStillDrainsTheUnit(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->relayRuntime('exit(0);', $now, $launches, descendants: 1);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now);
+        self::assertSame([['id' => 'relay', 'state' => 'awaiting_containment', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime));
+    }
+
+    private function failureRunner(): WorkerSupervisorRunner
+    {
+        return new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
+    }
+
+    /**
+     * The supervisor loop's failure pass for one tick.
+     *
+     * @return mixed The roles whose state drains the unit.
+     */
+    private function failures(WorkerSupervisorRunner $runner, LeasedWorkerRuntime $runtime): mixed
+    {
+        $definitions = ['relay' => $this->relayDefinitions[spl_object_id($runtime)]];
+        (new \ReflectionMethod($runner, 'confirmCleanExits'))->invoke($runner, $runtime, $definitions);
+        return (new \ReflectionMethod($runner, 'failedWorkers'))->invoke($runner, $runtime);
+    }
+
+    /** A control runtime holding authority with only a relay whose child runs $code. */
+    private function relayRuntime(string $code, float &$now, int &$launches, int $descendants = 0): LeasedWorkerRuntime
+    {
+        $relay = new WorkerDefinition('relay', [PHP_BINARY, '-r', $code], dirname(__DIR__, 5), descendantProcessReservation: $descendants);
+        $authority = new LeaseAuthority('worker.baander.app', str_repeat('a', 32), 600, 10, 1);
+        $request = $authority->request($now);
+        self::assertNotNull($request);
+        self::assertTrue($authority->accept($request['sequence'], new DeploymentLease('worker.baander.app', str_repeat('a', 32), 42), $now));
+        $output = $this->childOutput();
+        $runtime = new LeasedWorkerRuntime(
+            [$relay],
+            2 + $descendants,
+            $authority,
+            static function (WorkerDefinition $definition) use (&$launches, $output): WorkerChildProcess {
+                ++$launches;
+                return WorkerChildProcess::start($definition->argv, $definition->directory, $output, $output);
+            },
+            static fn (): LeaseAgentProcess => throw new \LogicException('No lease renewal is due.'),
+            static function () use (&$now): float {
+                return $now;
+            },
+        );
+        $this->relayDefinitions[spl_object_id($runtime)] = $relay;
+        return $runtime;
+    }
+
+    /** Ticks until the relay's current child has been reaped. */
+    private function awaitExit(LeasedWorkerRuntime $runtime, float &$now): void
+    {
+        $deadline = microtime(true) + 5;
+        do {
+            usleep(2000);
+            $now += 0.001;
+            $runtime->tick();
+            if (microtime(true) >= $deadline) {
+                self::fail('The relay child did not exit within five seconds.');
+            }
+        } while ($runtime->snapshot()['relay']['pid'] !== null);
+    }
+
+    /** @return resource */
+    private function childOutput(): mixed
+    {
+        $output = tmpfile();
+        self::assertIsResource($output);
+        $this->outputs[] = $output;
+        return $output;
+    }
+
     public function testNonPidOneInvocationIsRejectedBeforeCreatingLockOrLaunching(): void
     {
         $directory = sys_get_temp_dir() . '/baander-runner-rejected-' . bin2hex(random_bytes(8));
@@ -383,9 +525,7 @@ PHP;
         $code = <<<'PHP'
 require $argv[1] . '/vendor/autoload.php';
 $configuration = new \App\Shared\Application\DTO\WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, $argv[2], '/run/baander-worker', new \App\Shared\Application\DTO\DeploymentProfile());
-$metadata = \App\Tests\Fixtures\Messaging\MessengerConfiguration::container();
-$catalog = new \App\Shared\Infrastructure\Messaging\AsyncWorkloadCatalog($metadata->getParameter('app.messenger.workloads'), $metadata->getParameter('app.messenger.transport_policies'));
-$runner = new \App\Shared\Infrastructure\Worker\WorkerSupervisorRunner($argv[1], 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control', $catalog);
+$runner = new \App\Shared\Infrastructure\Worker\WorkerSupervisorRunner($argv[1], 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
 try {
     $runner->run($configuration);
     fwrite(STDERR, 'Uncontained invocation was not rejected.');

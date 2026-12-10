@@ -24,8 +24,8 @@ execution; the production source policy also refuses bind mounts. The Docker dae
 must run rootful: creation refuses a rootless daemon, which cannot start the control
 unit at its negative out-of-memory score.
 
-Inside the admitted pair, each container runs [`app:worker`](../commands/app-worker.md)
-as PID 1 under one deployment namespace and boot identity:
+Inside the admitted pair, each container runs the [worker supervisor](worker-supervisor.md),
+`bin/worker-supervisor.php`, as PID 1 under one deployment namespace and boot identity:
 
 - **Control** renews the database deployment lease and supervises the outbox relay,
   scheduler poller, autoscaler and media coordinator.
@@ -293,7 +293,7 @@ three in `runtimeEnvironment`, with the values web uses; see the
 Worker credentials admit only canonical Redis URL forms that preserve the
 `messages` and `scheduler_occurrences` streams, the `baander` group and the
 generated consumer identity. Invalid forms fail before container creation;
-`app:worker` checks again before child launch. Errors identify the setting without
+The worker supervisor checks again before child launch. Errors identify the setting without
 printing its credential-bearing value. See [Messenger configuration](../configuration/environment-variables.md#messenger)
 for accepted paths and query options. These checks do not establish connectivity
 or Redis durability.

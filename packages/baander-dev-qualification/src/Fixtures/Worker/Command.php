@@ -306,9 +306,9 @@ final class Command
                 '-ec',
                 <<<'SH'
                     mkdir -m 700 /tmp/baander-worker-locks
-                    exec php -d memory_limit=256M bin/console app:worker --deployment="$1" --boot-id="$2" \
+                    exec php -d memory_limit=256M bin/worker-supervisor.php --deployment="$1" --boot-id="$2" \
                         --unit="$3" --scheduled-console-mib="$4" \
-                        --autoscaling-profile="$5" --deployment-profile="$6" --lock-dir=/tmp/baander-worker-locks --ipc-dir=/run/baander-worker --no-interaction
+                        --autoscaling-profile="$5" --deployment-profile="$6" --lock-dir=/tmp/baander-worker-locks --ipc-dir=/run/baander-worker
                     SH,
                 'worker-unit',
                 $namespace,
@@ -523,8 +523,7 @@ final class Command
                 $this->image,
                 '-d',
                 'memory_limit=256M',
-                'bin/console',
-                'app:worker',
+                'bin/worker-supervisor.php',
                 '--deployment=' . $namespace,
                 '--boot-id=' . str_repeat(
                     'f',
@@ -536,7 +535,6 @@ final class Command
                 '--deployment-profile=' . $this->deploymentProfile,
                 '--ipc-dir=/run/baander-worker',
                 '--lock-dir=/tmp/baander-invalid-lock',
-                '--no-interaction',
             ]);
             Runtime::require(
                 $this->docker(['wait', $container], true, 15)->stdout
@@ -789,6 +787,6 @@ final class Command
             $this->exited($container, $scenario === 'term' ? 0 : 1, 6, $scenario === 'expiry' ? 60 : 45);
             $this->journal('reserved', [$namespace, $nextBoot]);
         }
-        echo "Paired app:worker claim, projection, transport handoff, pre-XACK consumer crash recovery, replay, and lifecycle acceptance passed.\n";
+        echo "Paired worker supervisor claim, projection, transport handoff, pre-XACK consumer crash recovery, replay, and lifecycle acceptance passed.\n";
     }
 }

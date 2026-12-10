@@ -9,8 +9,10 @@ use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use Baander\Core\EnvironmentVariable;
+use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /** Dedicated control child; external observation never blocks supervisor renewal. */
+#[Exclude]
 final readonly class AutoscalingRunner
 {
     public function __construct(private RedisQueueSampler $queue)

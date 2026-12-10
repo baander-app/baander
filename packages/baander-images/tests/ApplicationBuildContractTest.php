@@ -269,7 +269,7 @@ PHP);
         try {
             foreach ([
                 'web' => ['/srv/baander/bin/console', 'app:serve', '--no-interaction', '--qualification'],
-                'worker' => ['/srv/baander/bin/console', 'app:worker', '--no-interaction', '--qualification'],
+                'worker' => ['/srv/baander/bin/worker-supervisor.php', '--qualification'],
                 'operator' => ['/srv/baander/bin/worker-deployment.php', '--qualification'],
             ] as $role => $expected) {
                 $script = dirname(__DIR__, 3) . '/docker/general/start-' . $role . '.sh';
