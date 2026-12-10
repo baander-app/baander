@@ -297,6 +297,7 @@ PHP;
                     $environment = ['APP_ENV' => 'prod', 'APP_DEBUG' => '0', 'DATABASE_URL' => 'private-database-password',
                         'BAANDER_WORKER_NAMESPACE' => 'worker.baander.app', 'BAANDER_WORKER_BOOT_ID' => str_repeat('a', 32),
                         'BAANDER_WORKER_ID' => $scenario === 'wrong role' ? 'consumer' : 'scheduler',
+                        'BAANDER_WORKER_ROLES' => $scenario === 'wrong role' ? 'consumer' : 'scheduler',
                         'BAANDER_WORKER_GENERATION' => '7', 'BAANDER_WORKER_LEASE_EPOCH' => '42',
                         'BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => '0', 'BAANDER_TEST_FAIL' => $scenario === 'runner failure' ? '1' : '0'];
                     $child = WorkerChildProcess::start([PHP_BINARY, $directory . '/bin/worker-scheduler.php'], $directory, $stdout, $stderr, $environment);

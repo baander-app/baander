@@ -40,7 +40,7 @@ $isBackgroundExecutor = static function (array $arguments): bool {
     if (preg_match('/\Acpu-pool-worker-[0-9]+\z/D', $binary) === 1) {
         return true;
     }
-    $scripts = ['worker-supervisor.php', 'worker-media.php', 'worker-media-job.php', 'worker-scheduler.php', 'worker-deployment.php', 'worker-lease-agent.php', 'worker-native.php'];
+    $scripts = ['worker-supervisor.php', 'worker-media.php', 'worker-media-job.php', 'worker-scheduler.php', 'worker-deployment.php', 'worker-lease-agent.php', 'worker-native.php', 'worker-control-loops.php'];
     if (in_array($binary, $scripts, true)) {
         return true;
     }

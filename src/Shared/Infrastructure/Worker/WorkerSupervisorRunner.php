@@ -32,6 +32,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             || !is_file($projectDirectory . '/bin/console') || !is_file($projectDirectory . '/bin/worker-lease-agent.php')
             || !is_file($projectDirectory . '/bin/worker-autoscaler.php')
             || !is_file($projectDirectory . '/bin/worker-native.php') || !is_file($projectDirectory . '/bin/worker-scheduler.php') || !is_file($projectDirectory . '/bin/worker-media.php') || !is_file($projectDirectory . '/bin/worker-media-job.php')
+            || !is_file($projectDirectory . '/bin/worker-control-loops.php')
             || !is_file($projectDirectory . self::TRANSPORTS_FILE)
             || $databaseUrl === '' || str_contains($databaseUrl, "\0")
             || $controlDatabaseUrl === '' || str_contains($controlDatabaseUrl, "\0")
