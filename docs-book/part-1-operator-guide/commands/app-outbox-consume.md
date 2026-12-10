@@ -3,7 +3,10 @@
 Relay committed domain events, then committed notification delivery intents.
 Library directory events publish ingestion messages to Redis `async`; other
 events reach the durable notification and admin-alert listeners. Control's
-[worker supervisor](../workers/worker-supervisor.md) owns this relay. Use its logs and
+[worker supervisor](../workers/worker-supervisor.md) owns this relay: in the `split`
+[worker layout](../configuration/deployment-profiles.md#worker-layout) it runs this
+command, and in `compact` the `control-loops` process runs the same relay pass on
+one event and one delivery intent at a time. Use its logs and
 [Background work](../workers/background-work.md#observe-background-work) to investigate a
 backlog before considering a separate manual pass.
 
@@ -29,7 +32,7 @@ make exec cmd="php bin/console app:outbox:consume --once"
 
 ## Details
 
-Without `--once`, the command repeats a pass every second until the time limit passes, it receives `SIGTERM` or `SIGINT`, or its memory use reaches 256 MiB. A signal lets the current pass finish before the command exits.
+Without `--once`, the command repeats a pass every second until the time limit passes, it receives `SIGTERM` or `SIGINT`, or its memory use reaches the deployment profile's PHP heap, `phpHeapMiB`: 128 to 512 MiB, by size. A signal lets the current pass finish before the command exits.
 
 Live domain events are captured in the outbox. A library directory event becomes
 a `FilesDiscovered` message for ingestion; a lost relay acknowledgment can repeat

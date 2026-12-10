@@ -41,17 +41,20 @@ runs without the Symfony kernel.
 checks its options against the container's deployment, boot and unit identity and
 against the deployment profile, and
 [WorkerSupervisorRunner](../../../src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php)
-builds the unit's children as `WorkerDefinition` objects:
+builds the unit's children as `WorkerDefinition` objects. Which children a unit
+runs depends on the deployment profile's worker layout and on whether the consumer
+count is fixed:
 
-| Unit | Worker ID | Process | Symfony kernel |
-|------|-----------|---------|----------------|
-| Control | `relay` | `bin/console app:outbox:consume --time-limit=86400` | Yes |
-| Control | `scheduler` | `bin/worker-scheduler.php` | Yes |
-| Control | `media` | `bin/worker-media.php`, which starts one `bin/worker-media-job.php` child per admitted media job | Yes; each job child boots its own |
-| Control | `autoscaler` | `bin/worker-autoscaler.php` | No |
-| Execution | `consumer-0` to `consumer-(n-1)` | `bin/console messenger:consume async` | Yes |
-| Execution | `scheduled-consumer` | `bin/console messenger:consume scheduler` | Yes |
-| Execution | `native` | `bin/worker-native.php`, the native execution daemon | No |
+| Unit | Worker ID | Layout | Process | Symfony kernel |
+|------|-----------|--------|---------|----------------|
+| Control | `relay` | `split` | `bin/console app:outbox:consume --time-limit=86400` | Yes |
+| Control | `scheduler` | `split` | `bin/worker-scheduler.php` | Yes |
+| Control | `media` | `split` | `bin/worker-media.php`, which starts one `bin/worker-media-job.php` child per admitted media job | Yes; each job child boots its own |
+| Control | `control-loops` | `compact` | `bin/worker-control-loops.php`, which hosts the relay, scheduler and media loops and starts the media job children | Yes; each job child boots its own |
+| Control | `autoscaler` | Both, unless the consumer count is fixed | `bin/worker-autoscaler.php` | No |
+| Execution | `consumer-0` to `consumer-(n-1)` | Both | `bin/console messenger:consume async`; in `compact`, `consumer-0` runs `messenger:consume scheduler async` | Yes |
+| Execution | `scheduled-consumer` | `split` | `bin/console messenger:consume scheduler` | Yes |
+| Execution | `native` | Both | `bin/worker-native.php`, the native execution daemon | No |
 
 Here n is the autoscaling profile's `maximumConcurrency`
 (`WorkerAutoscalingProfile::consumerIds()`). The supervisor starts each
@@ -73,24 +76,46 @@ launch.
 
 `BAANDER_WORKER_ROLES` lists the roles a process runs: one to four names,
 comma-separated. A definition runs the role its worker ID names unless it is given
-roles; the ordinary consumers carry `consumer` and the native daemon `native`.
+roles; the ordinary consumers carry `consumer`, the native daemon `native`,
+`control-loops` carries `relay`, `scheduler` and `media`, and the `compact`
+`consumer-0` carries `consumer` and `scheduled-consumer`.
 [WorkerRoles](../../../src/Shared/Infrastructure/Worker/WorkerRoles.php) returns an
-empty list for a missing or malformed value, so a role check fails closed. At
-present the entry points identify themselves by `BAANDER_WORKER_ID`, and no
-process reads its role list.
+empty list for a missing or malformed value, so a role check fails closed. The
+entry points check their role list rather than their worker ID:
+`bin/worker-scheduler.php` and the scheduler's lease authority
+([DoctrineSchedulerWorkerAuthority](../../../src/Scheduler/Infrastructure/Doctrine/DoctrineSchedulerWorkerAuthority.php))
+require `scheduler`, the media environment
+([MediaWorkerEnvironment](../../../src/Transcode/Infrastructure/Worker/MediaWorkerEnvironment.php))
+requires `media`, `bin/worker-control-loops.php` requires exactly `relay`,
+`scheduler` and `media`, and the scheduled console executor requires
+`scheduled-consumer`.
 
 The deployment profile's `workerLayout` is `split` or `compact`
-([DeploymentProfile](../../../src/Shared/Application/DTO/DeploymentProfile.php)).
-The table describes `split`, in which each control role and each queue's consumer
-has a process of its own. In `compact`, one control process hosts the relay, the
-scheduler and the media manager, and the first ordinary consumer also consumes the
-`scheduler` queue. `WorkerRuntimeConfiguration::childProcessCeilingFor()` sizes
-each unit's child ceiling for the layout, and `WorkerSupervisorRunner::definitions()`
-starts the layout's children: in `compact`, `control-loops`
-(`bin/worker-control-loops.php`) and a `consumer-0` that runs
-`messenger:consume scheduler async`, with no `scheduled-consumer`.
+([DeploymentProfile](../../../src/Shared/Application/DTO/DeploymentProfile.php)),
+and `WorkerSupervisorRunner::definitions()` builds the children for it. In
+`split`, each control role and each queue's consumer has a process of its own. In
+`compact`, `control-loops` hosts the relay, the scheduler and the media manager,
+and `consumer-0` consumes `scheduler` before `async`. Messenger's worker polls its
+receivers in the order given and starts again from the first after each message,
+so a due scheduled message waits only behind the message in hand. Further
+consumers of a `compact` profile consume `async` alone. A profile whose
+`minimumConcurrency` equals its `maximumConcurrency`
+(`WorkerAutoscalingProfile::isFixed()`) has no `autoscaler` definition in either
+layout. `WorkerRuntimeConfiguration::childProcessCeilingFor()` sizes each unit's
+child ceiling for the layout and the fixed count.
 [Size](../../part-1-operator-guide/configuration/deployment-profiles.md#size) names
 the starting points that select `compact`.
+
+The supervisor's readiness observation
+([WorkerReadinessObservation](../../../src/Shared/Infrastructure/Worker/WorkerReadinessObservation.php)),
+described under [Readiness record](#readiness-record), checks the same role sets.
+A process is a worker when its argument vector names a worker program; media job
+children inherit `BAANDER_WORKER_ROLES`, so the variable alone never makes one. The
+roles a worker declares must equal the roles its program runs (`programRoles()`),
+and the unit's workers must match the worker IDs and role sets of `layout()`
+exactly (`verifyLayout()`): a missing role, a role claimed twice other than
+`consumer`, or an autoscaler at a fixed count fails the observation. The
+worker-command drill check uses the same functions.
 
 ### PHP configuration and heap
 
@@ -149,9 +174,37 @@ descendants. The relay recycles this way at its 24-hour time limit; the autoscal
 refuses every launch after its first, so its relaunch fails. Any other exit drains
 the unit with cause `role_failed`.
 
+`control-loops` reserves the media job children and is the one exception.
+[CooperativeLoopHost](../../../src/Shared/Infrastructure/Worker/CooperativeLoopHost.php)
+steps the media, scheduler and outbox relay loops, in that order when several are
+due together, and sleeps until the nearest due time. The media loop is due every
+50 ms to reap its children, so the hosted relay
+([OutboxRelayLoop](../../../src/Shared/Infrastructure/Event/OutboxRelayLoop.php))
+relays at most one event and one delivery intent per step and is due again at once
+while a backlog remains; the `split` relay keeps batches of 50. At 75 % of the PHP
+heap (`CooperativeLoopHost::SOFT_HEAP_PERCENT`) or after 24 hours the host starts a
+recycle: it returns, and the process exits 0, at the first point between steps
+where no loop holds a child. A heap recycle first closes media admission, so the
+wait ends once the running media children have exited and been reaped. A lifetime
+recycle keeps admitting, since age does not grow the heap and closed admission
+would hold queued work behind the longest-running child; if the heap reaches the
+threshold while it waits, admission closes then. After that exit the supervisor
+scans its PID
+namespace ([PidNamespaceScan](../../../src/Shared/Infrastructure/Worker/PidNamespaceScan.php)):
+a live process outside the tracked children's trees, other than PID 1, the lease
+helper, a fork that has not called exec yet and a process entered from outside
+the namespace, drains the unit with `role_failed`, and so does a process table it
+cannot read. Otherwise the restart policy applies. A stop drains the media
+children; a step that throws drains them and the process exits 1. A clean exit of
+any other role that reserves descendants still drains the unit.
+
 A unit that has not attempted a child launch within 30 seconds of starting drains
 with cause `no_launch`. Once a drain begins, the supervisor waits up to 35 seconds for its
-children to be reaped and then replaces itself with a process that exits 1.
+children and the native daemon to be reaped. It then exits 0 after a stop request,
+and 1 after a failure, unless one lease observe through the lease helper answers
+`retiring`: the failure was the deployment's retirement, and the supervisor exits
+0 with cause `retirement_requested`. If the deadline passes first, it replaces
+itself with a process that exits 1.
 [Child restarts](../../part-1-operator-guide/workers/worker-supervisor.md#child-restarts)
 and [Stop, replace or recover workers](../../part-1-operator-guide/workers/background-work.md#stop-replace-or-recover-workers)
 give the operator's view of these rules, including lease timing and retirement.
@@ -230,7 +283,30 @@ samples with
 [CgroupResourceSampler](../../../src/Shared/Infrastructure/Worker/Autoscaling/CgroupResourceSampler.php)
 and publishes them through
 [ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php).
-The scheduled consumer and the media slots have their own admission.
+The `scheduler` queue and the media slots have their own admission. Only the
+`async` transport is decorated, also in the `compact` `consumer-0`, so a receive
+from `scheduler` takes no permit.
+
+At a fixed consumer count no autoscaler runs. `AdmissionLedger::initialize()`
+writes the target at the fixed count with reason `fixed`, and `tryAcquire()` skips
+its controller-freshness test for that profile only; the fatal flag, the
+future-clock check and the peer heartbeat check, which compares boot and lease
+epoch, stay. The ledger keeps the autoscaler's severe-pressure brake itself: under
+its admission lock, each acquire reads the execution unit's latest resource sample
+and sets the target to 0 with `severe_resource_pressure` when the sample is no
+older than `maxSampleAgeMs` and memory or PIDs reach `memoryStopPercent` or
+`pidsStopPercent`, to `min(1, target)` with `measurements_unavailable` when the
+sample is older or lacks a ratio, so a braked target stays at 0, and to the fixed
+count with `fixed` otherwise. Memory is
+`memory.current` over `memory.max`, or over `MemTotal` when the cgroup has no
+limit; PIDs are `pids.current` over `pids.max`, or over the kernel's task bound.
+The evidence (resource state, both ratios and the sample's age) lands in the
+ledger.
+[AutoscalingStatus](../../../src/Shared/Infrastructure/Worker/Autoscaling/AutoscalingStatus.php)
+reports it, and with no controller to go stale its state stays `known` while
+authority holds and no fault is recorded. Every managed preset writes the default
+profile, minimum and maximum 1, so preset deployments run one consumer and take
+this path at every size.
 [Admission and native work](../../part-1-operator-guide/workers/background-work.md#admission-and-native-work)
 states the policy for operators.
 
@@ -389,12 +465,14 @@ Each job child boots a fresh kernel in control. Probes, FFmpeg and media helpers
 run in execution: the child submits them to the native daemon over the Unix socket
 `native.sock` in the boot's directory on the IPC volume, and every request carries
 the deployment, boot, lease epoch, client slot and generation. Scheduled console
-commands also run in execution, but as direct children of the `scheduled-consumer`
-process
+commands also run in execution, but as direct children of the process that carries
+the `scheduled-consumer` role, `scheduled-consumer` in `split` and `consumer-0` in
+`compact`
 ([BoundedScheduledConsoleExecutor](../../../src/Scheduler/Infrastructure/Process/BoundedScheduledConsoleExecutor.php)),
-not through the native daemon.
+not through the native daemon. The child runs with the profile's PHP heap.
 
-The hardware probe runs only in the media coordinator: `bin/worker-media.php` calls
+The hardware probe runs only in the media coordinator: `bin/worker-media.php`, or
+`bin/worker-control-loops.php` in `compact`, calls
 `HardwareCapabilitiesProber::probeForWorker()` and publishes the encoder profile
 through
 [WorkerEncoderCapabilitiesSnapshotStore](../../../src/Transcode/Infrastructure/FFmpeg/WorkerEncoderCapabilitiesSnapshotStore.php).
@@ -413,8 +491,8 @@ storage:
 | Deployment lease | PostgreSQL, through `DATABASE_CONTROL_URL` | Control's lease helper | Execution's lease helper |
 | Peer heartbeat | IPC volume, per boot ([WorkerPeerHandshake](../../../src/Shared/Infrastructure/Worker/WorkerPeerHandshake.php)) | Each supervisor | The other supervisor |
 | Readiness record | IPC volume, per boot ([WorkerReadinessRecord](../../../src/Shared/Infrastructure/Worker/WorkerReadinessRecord.php)) | Each supervisor | The host's `readiness` action and lifecycle, through `docker container cp` |
-| Admission ledger | IPC volume, per boot ([AdmissionLedger](../../../src/Shared/Infrastructure/Worker/Autoscaling/AdmissionLedger.php)) | Control creates it; the autoscaler sets the target; consumers take and return permits | Autoscaler and consumers |
-| Resource samples | IPC volume, per boot ([ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php)) | Execution supervisor | Autoscaler |
+| Admission ledger | IPC volume, per boot ([AdmissionLedger](../../../src/Shared/Infrastructure/Worker/Autoscaling/AdmissionLedger.php)) | Control creates it; the autoscaler sets the target, or each acquire at a fixed count; consumers take and return permits | Autoscaler and consumers |
+| Resource samples | IPC volume, per boot ([ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php)) | Execution supervisor | Autoscaler; the admission ledger at a fixed count |
 | Native requests | IPC volume, `native.sock` per boot | Media coordinator and job children, execution supervisor | Native daemon |
 | Messages | Redis streams `messages` and `scheduler_occurrences` | Producers in web and workers, the relay, the scheduler | Consumers in execution |
 | Video and audio execution authority | PostgreSQL ([TranscodeRuntimeState](../../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php), [AudioRenditionRuntime](../../../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)) | Web admits; media job children claim, renew and observe | Media coordinator, web delivery |

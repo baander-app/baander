@@ -75,12 +75,14 @@ checks again before launching children; diagnostics identify the setting without
 printing its credential-bearing value. These checks preserve the configured
 streams, group and generated identity. They do not test endpoint connectivity.
 
-The validated workload catalog in `config/packages/messenger.php` supplies twenty-three
+The validated workload catalog in `config/packages/messenger.php` supplies twenty-seven
 default production routes and two explicit-only workloads: lyrics fetch and
 webhook delivery. Container compilation checks routes, handlers, codecs, JSON
 serialization and bounded retry policies; producer dispatch checks the selected
-senders. Execution runs ordinary consumers for `async` and a separate consumer for
-`scheduler`. See [Background work](../workers/background-work.md) for how queues, the outbox
+senders. Execution runs ordinary consumers for `async`. In the `split`
+[worker layout](deployment-profiles.md#worker-layout) a separate consumer takes
+`scheduler`; in `compact`, `consumer-0` takes `scheduler` before `async`. See
+[Background work](../workers/background-work.md) for how queues, the outbox
 and scheduled work reach those consumers. The resource classes `io`, `cpu` and
 `coordination` describe work; they do not change worker reservations. The `test`
 environment configures both receivers as `in-memory://` in that file; changing a

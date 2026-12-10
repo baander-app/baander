@@ -41,7 +41,7 @@ refused before anything starts, with the setting and its bound named.
 |---------|-------------------|---------------|--------|
 | Web workers | `webWorkers` | `webWorkers` | 1–16 |
 | Database connection slots per web worker | `databaseSlots` | `doctrinePoolSlots` | 1–16 |
-| Resident ordinary consumers | `ordinaryConsumers` | `ordinaryConsumerLimit` | 1–4 |
+| Ordinary consumer limit | `ordinaryConsumers` | `ordinaryConsumerLimit` | 1–4 |
 | Copy slots, `remux` only | `copySlots` | `sharedCopySlots` | 1–8 |
 | Video slots, `transcode` only | `videoSlots` | `videoEncoderSlots` | 0 to the [pooler maximum](#media-slots); 8 by default, 12 with a hardware encoder |
 | Audio slots, `transcode` only | `audioSlots` | `audioEncoderSlots` | 0 to the [pooler maximum](#media-slots); 12 by default |
@@ -73,8 +73,8 @@ size's shared buffers — 128 MiB where shared buffers stay at or below
 profile carries the limit as `phpHeapMiB`, bounded between 128 and
 512 MiB, and a profile without the field keeps the 256 MiB default.
 
-The same 64 MiB threshold selects the worker process layout. The 1 and 2 GB
-starting points set `workerLayout` to `compact`, which runs fewer worker
+The same 64 MiB threshold selects the [worker layout](#worker-layout). The 1 and
+2 GB starting points set `workerLayout` to `compact`, which runs fewer worker
 processes; the larger starting points set `split`. A profile without the field
 keeps `split`.
 
@@ -88,7 +88,7 @@ between the bracketing steps and refuses values outside the bounds. The process 
 PostgreSQL values of a starting point are the same for both capabilities; only the
 media slots differ.
 
-| Starting point | Web workers / database slots / consumers | Shared buffers / work memory | `transcode` media | `remux` media | Example files |
+| Starting point | Web workers / database slots / consumer limit | Shared buffers / work memory | `transcode` media | `remux` media | Example files |
 |----------------|------------------------------------------|------------------------------|-------------------|---------------|---------------|
 | 64 GB | 12 / 16 / 4 | 1024 MiB / 64 MiB | 16 video, 24 audio | 8 copy | `example-64gb-transcode.json`, `example-64gb-remux.json` |
 | 32 GB | 8 / 12 / 4 | 512 MiB / 32 MiB | 12 video, 16 audio | 8 copy | `example-32gb-transcode.json`, `example-32gb-remux.json` |
@@ -98,20 +98,70 @@ media slots differ.
 | 2 GB | 1 / 3 / 1 | 64 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-2gb-transcode.json`, `example-2gb-remux.json` |
 | 1 GB | 1 / 2 / 1 | 32 MiB / 2 MiB | 0 video, 2 audio | 1 copy | `example-1gb-transcode.json`, `example-1gb-remux.json` |
 
+The consumer limit only caps the ordinary consumers: every starting point runs
+one, as [Worker layout](#worker-layout) explains.
+
 None of these starting points is qualified yet. The 2, 8 and 32 GB points
 are unqualified guidance. The 4 GB `remux` point is meant to carry a claim: one
 stream while a library scan and metadata updates run, on an x86 host with 4 GiB of
-memory and swap off. Its qualification run is still pending, and that run may
-reduce its values. A second simultaneous stream at 4 GB is not
-refused, but it is outside that claim. The 4 GB `transcode` point is accepted and
-unqualified. The 1 GB `remux` point is meant to carry the floor claim: one
-original-file playback plus one stream copy on 1 GiB with swap off, qualified on
-x86 first and on the Raspberry Pi when its build arrives; that run is pending
-too. The 1 and 2 GB `transcode` points are audio-only: zero video slots disable
-video conversion, and two audio slots run renditions. The 64 GB point stays
+memory and swap off. Its cold start and two-player scenarios passed once on
+11 December 2026. Its qualification still needs three repetitions and the
+recovery, replacement and insufficient-memory runs, and those runs may reduce its
+values. A second simultaneous stream at 4 GB is not refused, but it is outside
+that claim. The 4 GB `transcode` point is accepted and unqualified. The 1 GB
+`remux` point is meant to carry the floor claim: one original-file playback plus
+one stream copy on 1 GiB with swap off, qualified on x86 first and on the
+Raspberry Pi when its build arrives. It is not qualified yet: on 11 December 2026,
+in a 1 GiB x86 guest with swap off, available memory fell to 6 MiB while the
+worker pair was starting, and `start` did not finish. Its qualification needs a
+passing run with one player, then three repetitions and the recovery, replacement
+and insufficient-memory runs, as at 4 GB. The 1 and 2 GB `transcode` points are
+audio-only: zero video slots disable video conversion, and two audio slots run
+renditions. The 64 GB point stays
 unqualified guidance until a larger qualification host exists. ARM hosts and
 the Raspberry Pi remain unqualified.
 [System Requirements](../getting-started/system-requirements.md) records what has been measured.
+
+### Worker layout
+
+The worker layout decides how many processes carry the roles of the
+[worker deployment pair](../workers/background-work.md#the-worker-deployment-pair).
+Both layouts run the same roles. A command-line PHP process keeps its own OPcache
+copy of the code it runs, so `compact`, which runs the roles in fewer processes,
+holds less fixed memory.
+
+| Unit | `split` | `compact` |
+|------|---------|-----------|
+| Control | The supervisor; the outbox relay, the scheduler and the media coordinator, one process each; the autoscaler, unless the consumer count is fixed | The supervisor; one `control-loops` process that runs the outbox relay, the scheduler and the media coordinator; the autoscaler, unless the consumer count is fixed |
+| Execution | The supervisor; the ordinary consumers `consumer-0` and up on `async`; a separate `scheduler` consumer; the native daemon | The supervisor; `consumer-0` on `scheduler` and `async`; any further ordinary consumers on `async` alone; the native daemon |
+
+The consumer count is fixed when the worker manifest's `autoscaling` profile sets
+`minimumConcurrency` equal to `maximumConcurrency`. Control then starts no
+autoscaler in either layout, and admission holds the consumers at that count
+unless the execution unit's resource sample shows severe memory or PID pressure or
+goes stale; see
+[Admission and native work](../workers/background-work.md#admission-and-native-work).
+Every managed preset writes minimum and maximum 1, so a preset deployment runs one
+ordinary consumer and no autoscaler at every size, and the size's
+`ordinaryConsumers` only caps the count.
+
+`control-loops` steps each loop when its pass comes due, in the order media,
+scheduler, outbox relay when several are due together, and sleeps until the
+nearest due time. The media coordinator's pass comes due every 50 ms to reap
+finished media job children. To keep that cadence, the outbox relay hands on at
+most one event and one delivery intent per pass in `control-loops` and comes due
+again at once while a backlog remains. The process recycles itself when its heap
+reaches 75 % of the PHP heap, 96 of 128 MiB at the 1 and 2 GB starting points, or
+after 24 hours: it exits with status 0 at the first moment no media job child
+runs, and the supervisor restarts it. A heap recycle stops admitting media jobs so
+that the running ones can finish; a 24-hour recycle keeps admitting them unless the
+heap reaches that mark while it waits. See
+[Child restarts](../workers/worker-supervisor.md#child-restarts).
+
+`consumer-0` polls `scheduler` before `async`, so a due scheduled occurrence goes
+ahead of queued ordinary work. It can still wait behind the message the consumer
+is handling, such as a long library scan. In the `split` layout the separate
+`scheduler` consumer does not wait behind ordinary work.
 
 ### Startup profile
 
@@ -156,6 +206,17 @@ pull images. A later `start` retires the saved workers and stops the saved servi
 before installing the selected configuration. `stop` retains named data volumes.
 Preserve the private state directory to recover an interrupted operation. See
 [Installation](../getting-started/installation.md) for image preparation and account setup.
+
+Each `start` compiles the application's Symfony container once, after PostgreSQL,
+Redis and the pooler are up and before migrations, web or the worker pair run. A
+one-off helper on the application image empties the deployment's kernel cache
+volume, `<name>-kernel-cache`, compiles into it with the deployment's runtime
+configuration, and records the application build it compiled. Web, the migration
+and secrets steps and both worker units mount that volume as their `var/cache`
+and boot from the one compile instead of each compiling its own; a restarted web
+container boots from it as well. A process whose image carries another application
+build refuses to boot from the volume and names both builds; run `start` again to
+compile for the current images. A failed compile stops `start` before migrations.
 
 The preset turns OpenTelemetry export off for web and workers. To export traces,
 set `OTEL_ENABLED` and `OTEL_EXPORTER_OTLP_ENDPOINT` in the configuration's
@@ -316,12 +377,16 @@ The production image sets `memory_limit` to `512M` in
 `/usr/local/etc/php/conf.d/zz-baander-production-memory.ini`. Processes use that
 image default unless their launch command supplies an override. To change the image
 default, override the file or add a later one in `conf.d`; explicit launch limits
-still take precedence. The log agent does not read `conf.d`: it starts from a role
-ini that the image build writes from `php.ini` and `conf.d`, so a file added later
-does not change its limit. The managed preset starts web with the selected profile's
-PHP heap limit, and the [worker supervisor](../workers/worker-supervisor.md) sets its children's limits with
-`-d`. Every capability and size uses a 256 MiB PHP heap while reserving
-additional native and management memory. The web server's
+still take precedence. Five kinds of process do not read `conf.d`: the log agent
+and the worker processes that run without the kernel, which are the supervisor,
+the native daemon, the autoscaler and the lease helper. Each starts from a role ini
+that the image build writes from `php.ini` and `conf.d`, so a file added there
+later does not reach them; the log agent also takes its memory limit from its role
+ini. The managed preset starts web with the selected profile's PHP heap limit, and
+the [worker supervisor](../workers/worker-supervisor.md) sets its children's limits with
+`-d`. Every capability uses the PHP heap its size sets, 128, 256 or 512 MiB as
+[Size](#size) describes, while reserving additional native and management memory.
+The web server's
 [memory check](../operations/health-and-metrics.md#what-is-checked) measures each HTTP worker against its
 effective limit. Changing PHP's heap limit alone does not change the worker's
 admission reservation.

@@ -19,8 +19,15 @@ The web container has no access to that volume or to Docker's socket.
 
 | Unit | Responsibilities |
 |------|------------------|
-| Control | Renews the database deployment lease; supervises the outbox relay, scheduler poller, autoscaler and media coordinator. |
-| Execution | Runs ordinary `async` consumers, one separate `scheduler` consumer and the native execution daemon. Runs probes, encoders, media CPU helpers and scheduled console children. |
+| Control | Renews the database deployment lease; supervises the outbox relay, scheduler poller and media coordinator, and the autoscaler when the consumer count can change. |
+| Execution | Runs ordinary `async` consumers, the `scheduler` consumer and the native execution daemon. Runs probes, encoders, media CPU helpers and scheduled console children. |
+
+The profile's [worker layout](../configuration/deployment-profiles.md#worker-layout)
+decides how many processes carry these roles. In `split`, each control role and
+the `scheduler` consumer run as processes of their own. In `compact`, the layout of
+the 1 and 2 GB starting points, one `control-loops` process runs the outbox relay,
+scheduler poller and media coordinator, and `consumer-0` consumes `scheduler` as
+well as `async`.
 
 The lease gives one admitted boot authority to work in its namespace. Both units
 must exchange matching boot and lease-epoch evidence before admitting business
@@ -38,9 +45,9 @@ The [startup profile](../configuration/deployment-profiles.md#deployment-capabil
 units and web to the same capability and size. `transcode` permits encoding, with
 the video and audio [media slots](../configuration/deployment-profiles.md#media-slots) it was started
 with; `remux` runs its configured shared copy slots, with no audio or video
-encoding. Every capability retains the scheduler, outbox relay and media
-coordination. Change capability or size by replacing the admitted deployment, not
-by changing a running worker's environment.
+encoding. Every capability and worker layout retains the scheduler, outbox relay
+and media coordination. Change capability or size by replacing the admitted
+deployment, not by changing a running worker's environment.
 
 ## From request to result
 
@@ -88,7 +95,10 @@ relay as a general recovery step.
 Schedules describe when a registered job should run. Control's scheduler records
 durable occurrences in PostgreSQL and relays those occurrences to the separate
 Redis `scheduler` transport. Execution's scheduler consumer handles them under the
-worker deployment's authority. Recovery passes can materialize pending schedule
+worker deployment's authority. In the `compact` layout that consumer is
+`consumer-0`, which polls `scheduler` before `async`: a due occurrence goes ahead
+of queued ordinary work, but it can wait behind the message `consumer-0` is
+handling, such as a long scan. Recovery passes can materialize pending schedule
 intents; publication to Redis still does not establish execution success.
 
 The scheduler records its own last result. Read that result as well as the queue
@@ -97,12 +107,15 @@ For example, the seeded recommendations schedule runs daily but generates nothin
 while `recommendations.auto_generate` is off. See
 [Scheduled recommendations](../configuration/server-settings.md#scheduled-recommendations).
 
-A scheduled console command runs in execution as a child of the `scheduler`
-consumer, which starts it itself rather than through the native daemon. The manifest's
-`scheduledConsoleMiB` enables it with a value of at least 320; `0` disables
-scheduled console execution. If completion becomes uncertain, the scheduler records the
-failure and pauses the active schedule to avoid dispatching duplicate work.
-Establish deployment containment and inspect the job before resuming it. See
+A scheduled console command runs in execution as a child of the consumer that
+takes the `scheduler` queue, `consumer-0` in the `compact` layout. That consumer
+starts the command itself rather than through the native daemon, with the
+profile's PHP heap as its memory limit. The manifest's `scheduledConsoleMiB`
+enables it with a value of at least the profile's PHP heap plus 64 MiB, 320 at the
+default 256 MiB heap; `0` disables scheduled console execution. If completion
+becomes uncertain, the scheduler records the failure and pauses the active
+schedule to avoid dispatching duplicate work. Establish deployment containment and
+inspect the job before resuming it. See
 [Scheduler commands](../commands/README.md#scheduler) for schedule administration.
 
 ## Admission and native work
@@ -114,22 +127,47 @@ not a measurement of what any library will need. Its measured concurrency exampl
 has workload and host limits documented in the
 [worker deployment reference](worker-deployment.md).
 
-Execution starts all configured ordinary consumer slots at boot. The autoscaler
-changes the **ordinary admission target**: how many slots may acquire permission
-to receive work. Lowering the target parks free slots before their next receive.
-It does not remove the processes, reclaim their memory or interrupt a handler.
+Execution starts all configured ordinary consumer slots at boot. The autoscaler,
+where one runs, changes the **ordinary admission target**: how many slots may
+acquire permission to receive work. Lowering the target parks free slots before
+their next receive. It does not remove the processes, reclaim their memory or
+interrupt a handler.
 An **occupied permit** remains held through handling, acknowledgment, retry
 publication and keepalive. A reduction waits for occupied permits to drain before
 admitting more work.
 
 Missing or stale queue/resource measurements prohibit growth and reduce ordinary
-admission to at most one. Without container limits, the autoscaler measures the
-execution unit against the host: its CPU use over all host CPUs, its memory over
-the host's memory and its processes over the kernel's task limit. Severe memory or
-PID pressure closes ordinary admission;
-fresh samples are needed for recovery. Missing consumer evidence stays unknown;
-it does not count as an idle consumer or an empty queue. Check the decision reason
-and evidence age before treating low concurrency as a fault.
+admission to at most one. Without container limits, the execution supervisor's
+resource sample measures its unit against the host: its CPU use over all host
+CPUs, its memory over the host's memory and its processes over the kernel's task
+limit. Severe memory or PID pressure closes ordinary admission; fresh samples are
+needed for recovery. Missing consumer evidence stays unknown; it does not count as
+an idle consumer or an empty queue. Check the decision reason and evidence age
+before treating low concurrency as a fault.
+
+A fixed consumer count has no autoscaler. When the manifest's autoscaling profile
+sets `minimumConcurrency` equal to `maximumConcurrency`, control starts none, and
+admission sets the target itself. Each consumer's request for a permit reads the
+execution unit's latest resource sample, measured as above, and sets the target:
+
+| Sample | Target | Reason |
+|--------|--------|--------|
+| No older than `maxSampleAgeMs`, with memory or PIDs at `memoryStopPercent` or `pidsStopPercent` | 0 | `severe_resource_pressure` |
+| Older than `maxSampleAgeMs`, or without a memory or PID ratio | 1, or 0 if the target is already 0 | `measurements_unavailable` |
+| Any other | The fixed count | `fixed` |
+
+Severe pressure therefore closes ordinary admission at a fixed count as well, and
+the first request that sees a fresh sample below both thresholds reopens it. Queue
+measurements play no part. A delivery fault still closes admission, and the peer
+and lease checks still apply. With no controller to go stale, the autoscaling
+status stays `known` while authority holds and no delivery fault is recorded. Its
+target, reason and evidence (the resource state, both ratios and the sample's age)
+are those of the latest permit request.
+
+Every managed preset runs this way. It writes the default autoscaling profile,
+minimum and maximum 1, so a preset deployment runs one ordinary consumer and no
+autoscaler at every size; the size's ordinary consumer setting only caps the
+count.
 
 Media execution has its own ownership. Under `transcode`, control's media
 coordinator admits at most as many video jobs and audio renditions as the

@@ -90,8 +90,8 @@ instead of staying in a pool. See
 The web application and both worker units use Redis directly. It carries the
 `async` and `scheduler` message streams, the cache pools, PHP sessions,
 rate-limit state and the DPoP nonces and proof identifiers used for replay
-protection. The worker's consumers also write their heartbeat here, which is how the web
-container's health check learns that a consumer is alive. While Redis is
+protection. The worker's consumers also write their heartbeat here, which is how web's
+health check (`/health` and `app:health:check`) learns that a consumer is alive. While Redis is
 unreachable, requests that need rate-limit or DPoP state answer `503` with a
 retry delay instead of guessing. See [Redis](../configuration/environment-variables.md#redis) in
 Configuration.
@@ -101,9 +101,14 @@ Configuration.
 Background work runs in the **worker deployment pair**: two containers admitted
 together under one deployment namespace and boot identity. The control unit
 renews the deployment lease in PostgreSQL and supervises the outbox relay, the
-scheduler poller, the autoscaler and the media coordinator. The execution unit
-runs the ordinary `async` consumers, one separate `scheduler` consumer and the
-native execution daemon that owns encoders and other native processes. A private
+scheduler poller and the media coordinator, and the autoscaler when the consumer
+count can change. The execution unit runs the ordinary `async` consumers, the
+`scheduler` consumer and the native execution daemon that owns encoders and other
+native processes. At the 1 and 2 GB starting points the
+[compact worker layout](../configuration/deployment-profiles.md#worker-layout)
+runs the relay, scheduler poller and media coordinator in one process and
+consumes `scheduler` in the first ordinary consumer. A preset deployment runs one
+ordinary consumer at every size, so its control unit runs no autoscaler. A private
 IPC volume joins the two; the web container has no access to that volume or to
 Docker's socket.
 

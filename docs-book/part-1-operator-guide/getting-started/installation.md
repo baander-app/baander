@@ -233,7 +233,8 @@ together with the database.
 
 `start` creates each missing named volume, writes Redis's access control list,
 starts PostgreSQL and Redis, creates the application's database role without
-superuser rights, gives that role and the pooler one SCRAM verifier, runs pending
+superuser rights, gives that role and the pooler one SCRAM verifier, compiles the
+Symfony container once into the deployment's kernel cache volume, runs pending
 schema migrations over a direct connection to PostgreSQL, creates the access token
 secret when the secrets volume holds none, verifies the effective database settings,
 starts the log agent with its read-only Docker proxy, web and the gateway, and

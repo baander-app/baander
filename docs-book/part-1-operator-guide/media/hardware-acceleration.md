@@ -49,6 +49,8 @@ Without a hardware encoder, the worker qualifies the software encoder that `VIDE
 
 No other encoder replaces a software encoder that fails. Media control stops, and the `worker_media_failure` log line carries `"reason": "software_encoder_unavailable"` with the encoder and its reason. An encoder that refuses an option of the stream encode therefore stops the worker at start instead of failing every stream encode later. SVT-AV1 4.0.1, for example, refuses a peak rate outside capped CRF mode, which `libsvtav1` stream encodes passed before they took the average rate alone; with that option, the reason reads `Svt[error]: Max Bitrate only supported with CRF mode`.
 
+In the `compact` [worker layout](../configuration/deployment-profiles.md#worker-layout), media control runs inside the `control-loops` process, and the same fields arrive in a `worker_control_loops_failure` line instead of `worker_media_failure`.
+
 With the worker image's FFmpeg 8.1 and Mesa 25.0.7 radeonsi driver, `hevc_vaapi` fails this qualification on an RX 9070 (gfx1201). The parameter sets the encoder hands the muxer for the MP4 sample entry differ from those in its slices. Under an `hvc1` sample entry the MP4 muxer drops the copies in the slices, so a decoder reads the wrong ones: the clip decodes with errors at about 5 dB PSNR. Media control then uses `h264_vaapi`, unless `VIDEO_ENCODER` names `hevc_vaapi`, in which case the worker deployment does not become ready.
 
 Set `VIDEO_ENCODER` in the managed preset's `environment` object, or in the

@@ -28,11 +28,17 @@ Inside the admitted pair, each container runs the [worker supervisor](worker-sup
 `bin/worker-supervisor.php`, as PID 1 under one deployment namespace and boot identity:
 
 - **Control** renews the database deployment lease and supervises the outbox relay,
-  scheduler poller, autoscaler and media coordinator.
-- **Execution** observes the lease and runs the ordinary `async` consumers, one
-  separate `scheduler` consumer and the native execution daemon that launches
-  probes, FFmpeg encoders and media CPU helpers. The `scheduler` consumer starts
+  scheduler poller and media coordinator, and the autoscaler when the consumer
+  count can change.
+- **Execution** observes the lease and runs the ordinary `async` consumers, the
+  `scheduler` consumer and the native execution daemon that launches probes,
+  FFmpeg encoders and media CPU helpers. The `scheduler` consumer starts
   scheduled console children itself.
+
+The profile's [worker layout](../configuration/deployment-profiles.md#worker-layout)
+decides how many processes carry these roles: `split` runs each in its own
+process, and `compact` runs the relay, scheduler poller and media coordinator in
+one `control-loops` process and consumes `scheduler` in `consumer-0`.
 
 `create` creates both units without container limits, and `start` starts them.
 `create`, `start`, `readiness` and recovery verify that Docker reports no limit on
@@ -117,14 +123,15 @@ Replace the daemon/image examples with `docker info --format '{{.ID}}'` and the
 local image's `docker image inspect --format '{{.Id}}'` values on the same endpoint.
 Generate a fresh 32-character lowercase hexadecimal boot ID for each deployment
 attempt. Scheduled console execution is disabled at `0` and enabled by a value of
-at least 320; the example enables it. The manifest declares no memory, CPU, PID or
+at least the profile's PHP heap plus 64 MiB, 320 at the default 256 MiB heap; the
+example enables it. The manifest declares no memory, CPU, PID or
 CPU-set values.
 
 ### Deployment profile and media slots
 
 The `deploymentProfile` object is required. Its complete settings must form a
 valid profile and match the worker's runtime environment. The example is the
-default profile: `transcode` at the 16 GB starting point, with four resident
+default profile: `transcode` at the 16 GB starting point, with a limit of four
 ordinary consumers and the default 8 video and 12 audio slots. A `remux` profile
 carries `sharedCopySlots` from 1 to 8, zero video and audio slots and no hardware
 encoder; it does not permit encoding.
@@ -179,8 +186,17 @@ Execution starts all `consumer-0` through `consumer-(max - 1)` ordinary consumer
 at boot. A lower admission target parks free consumers before transport receive;
 it does not stop them or reclaim their RSS or connections. Occupied permits remain
 held through handling and completion. After a shrink, new receives wait until
-occupied permits fall below the new target. The scheduler consumer and media slots
-are admitted separately.
+occupied permits fall below the new target. The `scheduler` queue and media slots
+are admitted separately, also when `consumer-0` consumes `scheduler` in the
+`compact` layout.
+
+When `minimumConcurrency` equals `maximumConcurrency`, the consumer count is
+fixed: control starts no autoscaler, and admission holds the target at that count
+unless the execution unit's resource sample reaches `memoryStopPercent` or
+`pidsStopPercent` or goes stale; see
+[Admission and native work](background-work.md#admission-and-native-work). The
+managed preset does not use this example. It writes the default profile, minimum
+and maximum 1, so its deployments run one ordinary consumer and no autoscaler.
 
 ### Hardware encoder and device group
 
@@ -321,21 +337,34 @@ credentials for reconciliation.
 `readiness: "not_checked"`. The separate read-only `readiness` action verifies the
 exact active manifest, lease and admitted running containers. It then reads each
 unit's readiness record with `docker container cp`, which starts no process in the
-unit. Each supervisor writes that record on the IPC volume after observing its own
-unit: the expected direct-child roles, each child's PID and launch identity checked
-against the supervisor's launch records, Redis connectivity and, in execution, the
-consumer registrations. The action accepts a record only for the active boot, lease
-epoch, layout and profiles, and only while it is less than 6 seconds old. A record
-that reads not ready is read again for up to 6 seconds; a missing or invalid record
-fails the action at once. Success is a point-in-time observation, not proof of
-completed work or future availability.
+unit. The action accepts a record only for the active boot, lease epoch, layout
+and profiles, and only while it is less than 6 seconds old. A record that reads not
+ready is read again for up to 6 seconds; a missing or invalid record fails the
+action at once. Success is a point-in-time observation, not proof of completed work
+or future availability.
 See [Observe background work](background-work.md#observe-background-work) for
 the distinction between deployment, heartbeat, queue and delivery evidence.
 
+Each supervisor writes its unit's record on the IPC volume after observing the
+unit: the expected direct-child roles, each child's PID and launch identity checked
+against the supervisor's launch records, Redis connectivity and, in execution, the
+consumer registrations. The expected roles follow the profile's
+[worker layout](../configuration/deployment-profiles.md#worker-layout) and whether
+the consumer count is fixed. The roles a worker process was launched with must
+equal the roles its program runs, and the unit's worker processes must be exactly
+the workers the layout names, each with the roles the layout assigns it: in
+`compact`, `control-loops` carries the relay, scheduler and media roles, and
+`consumer-0` the ordinary and scheduled consumer roles. An autoscaler at a fixed
+consumer count, or none where the count can change, makes the record read not
+ready.
+
 Autoscaling status reports desired, occupied, busy, idle, parked, missing, uncertain
 and disconnected slots, together with controller/resource freshness, sample ages,
-pressure and the decision reason. Unavailable evidence remains unknown; it is not
-an empty queue or an idle slot. See
+pressure and the decision reason. At a fixed consumer count there is no controller
+to go stale: while authority holds and no delivery fault is recorded, the status
+stays `known` with the reason `fixed`, `severe_resource_pressure` or
+`measurements_unavailable`. Unavailable evidence
+remains unknown; it is not an empty queue or an idle slot. See
 [Admission and native work](background-work.md#admission-and-native-work) for
 the admission and drain policy.
 

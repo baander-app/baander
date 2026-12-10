@@ -1046,7 +1046,7 @@ deployment replacement. Not to be confused with the FFmpeg capability gate.
 ### Deployment size
 
 The bounded settings that fit a deployment to its host: web workers, database
-connection slots per web worker, resident ordinary consumers, media slots and
+connection slots per web worker, an ordinary consumer limit, media slots and
 PostgreSQL memory. Values outside a bound are refused before anything starts. The
 pooler pools and PostgreSQL's connection and maintenance settings are derived from
 the size rather than set separately. Changing the size requires deployment
@@ -1054,11 +1054,53 @@ replacement.
 
 ### Size starting point
 
-A documented deployment size for a 4, 8 or 16 GB host, shipped as one example
-configuration per capability, from which an operator adjusts. Only the 4 GB remux
-starting point is meant to carry a qualification claim, for one stream alongside
-library maintenance, and its qualification run is still pending; the 8 and 16 GB
-starting points are unqualified guidance.
+A documented deployment size for a 1, 2, 4, 8, 16, 32 or 64 GB host, shipped as
+one example configuration per capability, from which an operator adjusts. None is
+qualified yet. The 4 GB remux starting point is meant to carry a claim for one
+stream alongside library maintenance; its scenarios passed once on 11 December
+2026, and its qualification still needs three repetitions and the recovery,
+replacement and insufficient-memory runs. The 1 GB remux starting point is meant
+to carry the floor claim, one original-file playback plus one stream copy with
+swap off. It is not yet qualified: on 11 December 2026, in a 1,024 MiB x86 guest
+on images built from `3568ccd37`, it did not finish starting, because the worker
+pair and the processes beside it did not fit in that memory together. Its
+qualification also needs a passing run, three repetitions and the recovery,
+replacement and insufficient-memory runs. The other starting points are
+unqualified guidance.
+
+### Worker layout
+
+The process layout of the worker deployment pair, a startup-profile field the
+managed preset derives from the size: `compact` at the 1 and 2 GB starting points,
+whose PostgreSQL shared buffers stay at or below 64 MiB, and `split` above them
+and for a profile without the field. In `split`, control runs the outbox relay,
+the scheduler and the media coordinator as separate processes, and execution runs
+a separate `scheduler` consumer beside the ordinary consumers. In `compact`,
+control runs those three roles in one `control-loops` process, and execution's
+`consumer-0` consumes both `scheduler` and `async`, so due scheduled work can wait
+behind the message that consumer is handling. In either layout a fixed consumer
+count, equal minimum and maximum concurrency, runs no autoscaler; every managed
+preset runs one ordinary consumer. Changing the layout requires deployment
+replacement.
+
+### Control-loops process
+
+The `compact` worker layout's control process, `control-loops`, which runs the
+outbox relay, the scheduler and the media coordinator as cooperative loops in one
+PHP process: it steps each loop when its pass comes due and sleeps until the
+nearest due time. It owns the media job children, so it recycles only once they
+are gone: at 75 % of the PHP heap it stops admitting media jobs, waits until every
+child has exited, and exits 0; after 24 hours it keeps admitting and exits 0 at the
+first point between passes where no child runs. The supervisor restarts it only
+after finding no process it left behind in the unit's PID namespace.
+
+### Kernel cache
+
+The deployment volume holding the Symfony container that a managed preset's
+`start` compiles once, before migrations, web and the worker pair run. Web, the
+migration step and both worker units boot from it instead of compiling their own.
+It records the application build it was compiled for, and a process from another
+build refuses to boot from it.
 
 ### Media job slot
 
@@ -1105,6 +1147,8 @@ scores.
 ### Ordinary admission target
 
 The desired number of concurrent ordinary asynchronous receives and owned deliveries within a worker deployment pair's admitted resident-consumer maximum. Lowering the target leaves existing occupied permits held until their work completes.
+
+The autoscaler sets the target where the consumer count can change. At a fixed count no autoscaler runs, and admission sets it from the execution unit's resource sample: 0 under severe memory or PID pressure, and the fixed count when a fresh sample shows neither. While the sample is stale or incomplete, the target is at most 1, and a target at 0 stays there.
 
 ### Occupied permit
 

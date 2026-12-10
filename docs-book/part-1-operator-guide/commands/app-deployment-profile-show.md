@@ -25,7 +25,7 @@ make exec cmd="php bin/console app:deployment:profile:show --hardware-accelerato
 | `--capability=NAME` | Media work the deployment runs: `transcode` or `remux` |
 | `--web-workers=N` | Web worker processes, 1 to 16 |
 | `--database-slots=N` | Database connection slots per web worker, 1 to 16 |
-| `--ordinary-consumers=N` | Resident ordinary background consumers, 1 to 4 |
+| `--ordinary-consumers=N` | Ordinary consumer limit: the most ordinary background consumers a worker manifest may start, 1 to 4 |
 | `--copy-slots=N` | Concurrent stream copy jobs of a `remux` deployment, 1 to 8 |
 | `--video-slots=N` | Concurrent video jobs of a `transcode` deployment; `0` disables video conversion and stream copy |
 | `--audio-slots=N` | Concurrent audio jobs of a `transcode` deployment; `0` disables audio conversion and stream copy |
@@ -65,7 +65,7 @@ maximums, and these derived limits:
 | Native results | Results the daemon retains, running or awaiting release: twice the commands plus two |
 | Native clients | Clients the daemon admits: the supervisor, media control and one per slot |
 | Native daemon peers | Open connections the daemon accepts before further peers wait: the clients plus four |
-| Control supervisor children | Processes the control unit's supervisor may own: the relay, scheduler, autoscaler, media manager, one media child per slot and the lease helper; the `compact` layout counts one process for the relay, scheduler and media manager |
+| Control supervisor children | Processes the control unit's supervisor may own: the relay, scheduler, media manager, one media child per slot and the lease helper, and the autoscaler when the profile allows more than one ordinary consumer; the `compact` layout counts one process for the relay, scheduler and media manager |
 | Execution supervisor children | Processes the execution unit's supervisor may own at the profile's largest ordinary concurrency, with scheduled console execution enabled; the `compact` layout counts no separate scheduled consumer |
 
 With `--json`, stdout holds one object: `profile` (the settings as

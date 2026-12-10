@@ -42,12 +42,19 @@ explanation instead; see [Transcoding](../media/transcoding.md). Under `transcod
 slots disable that kind of conversion and stream copy.
 
 Start the size from the [starting point](../configuration/deployment-profiles.md#size-starting-points)
-nearest the host's memory: 4, 8 or 16 GB. None of them is qualified yet. The 4 GB
+nearest the host's memory, from 1 to 64 GB. None of them is qualified yet. The 4 GB
 `remux` starting point is meant to carry a claim: one stream while a library scan
 and metadata updates run, on an x86 host with 4 GiB of memory and swap off. Its
-qualification run is pending. A second simultaneous stream at 4 GB is not refused,
-but it is outside that claim. The 8 and 16 GB starting points are unqualified
-guidance.
+cold start and both two-player scenarios passed once on 11 December 2026, as
+[Household memory with the pooler](#household-memory-with-the-pooler) records; the
+claim still needs three repetitions and the recovery, replacement and
+insufficient-memory runs. A second simultaneous stream at 4 GB is not refused,
+but it is outside that claim. The 1 GB `remux` starting point is meant to carry
+the floor claim: one original-file playback plus one stream copy on 1 GiB with
+swap off. It is not qualified yet: its latest run, on 11 December 2026, did not
+finish `start`, because the worker pair and the processes beside it did not fit in
+1 GiB together; [One-gigabyte hosts](#one-gigabyte-hosts) gives the figures. The
+other starting points are unqualified guidance.
 
 ## Choose media slots
 
@@ -199,7 +206,7 @@ far more memory.
 | Gateway | 0 | Managed preset |
 | PostgreSQL | −500 | Managed preset |
 | Connection pooler | −500 | Managed preset |
-| Control unit (supervisor, lease agent, scheduler, relay, autoscaler, media manager) | −500 | Worker creation |
+| Control unit (supervisor, lease agent, the scheduler, relay and media manager or the compact layout's `control-loops`, and the autoscaler where one runs) | −500 | Worker creation |
 
 A process may raise its own score without privilege, which is how FFmpeg commands
 and media children reach 600. Lowering a score needs a rootful daemon, so the
@@ -226,56 +233,122 @@ image's entrypoint when you override the PostgreSQL command.
 
 ### Household memory with the pooler
 
-These peaks come from the household qualification scenario on 8 December 2026,
-release image built from master `e217e6edf`. Each deployment ran alone in a
-libvirt/KVM guest on the reference host: Debian 12, 4 vCPUs, no memory balloon,
-no swap, Docker Engine 29.10.1. Both ran `remux`, one at the 4 GB starting point
-in a 4 GiB guest and one at the 16 GB process values (4 web workers, 10 database
-slots, 4 ordinary consumers, 8 copy slots) in a 16 GiB guest.
+These peaks come from the household qualification scenario on 11 December 2026,
+images built from master `cddbfdea4`. Each deployment ran alone in a libvirt/KVM
+guest on the reference host: Debian 13 with kernel 6.12, 4 vCPUs, no memory
+balloon, no swap, Docker Engine 29.10.1. Both ran `remux`, one at the 4 GB
+starting point in a 4 GiB guest and one at the 16 GB process values (4 web
+workers, 10 database slots, a limit of 4 ordinary consumers, 8 copy slots) in a
+16 GiB guest. Like every managed preset, each deployment ran one ordinary consumer
+and no autoscaler, in the `split` worker layout.
 
 After a cold import, each deployment served two simultaneous players for 30
 minutes while a library scan and metadata synchronisation ran, once playing
-original files and once freshly copied media. Both players advanced without a
-stall in every scenario, the scan and synchronisation finished in about 34
-minutes, and no container was killed for lack of memory. The browser ran on the
-reference host. The harness's observer container ran inside the guest under a
-128 MiB limit; it is left out of the component rows and the deployment total,
-but the host's memory in use includes it.
+original files and once freshly copied media. At both sizes the run reports of
+the cold start and both playback scenarios read `passed` with no failure, and no
+container was killed for lack of memory. The browser ran on the reference host. The
+harness's observer container ran inside the guest under a 128 MiB limit; it is
+left out of the component rows, but the simultaneous total and the host's memory
+in use include it.
 
 | Component | 4 GB `remux`, 4 GiB guest (MiB) | 16 GB process values, 16 GiB guest (MiB) |
 | --- | ---: | ---: |
-| Web server | 1,310 | 1,449 |
-| PostgreSQL | 470 | 601 |
-| Redis | 36 | 33 |
-| Gateway | 11 | 9 |
-| Worker control unit | 684 | 674 |
-| Worker execution unit | 775 | 647 |
-| **Simultaneous deployment total** | **2,904** | **3,207** |
-| Host memory in use, peak | 2,638 of 3,915 | 3,151 of 15,993 |
-| Host memory available, lowest | 1,277 | 12,842 |
+| Web server | 1,365 | 1,202 |
+| PostgreSQL | 501 | 566 |
+| Redis | 28 | 27 |
+| Gateway | 8 | 8 |
+| Worker control unit | 377 | 379 |
+| Worker execution unit | 391 | 396 |
+| **Simultaneous total, observer included** | **2,314** | **2,418** |
+| Host memory in use, peak | 1,969 of 3,921 | 3,061 of 15,999 |
+| Host memory available, lowest | 1,952 | 12,938 |
 
-A component's figure is the kernel's peak for its container over the
-deployment's whole run. The deployment total is the largest sum of the
-components' memory at one sampling instant. Both include reclaimable page cache
-from media files and database pages, which is why the total exceeds the host's
-own count of memory in use. The 4 GB deployment kept more than 1.2 GiB
-available throughout.
+A component's figure is the kernel's `memory.peak` for its container over the
+cold start and both playback scenarios. The simultaneous total is the largest sum
+of the containers' `memory.current` at one sample. Both include reclaimable page
+cache from media files and database pages, which is why the total exceeds the
+host's own count of memory in use. The worker units peaked in the freshly copied
+media scenario; by the end of the cold start their `memory.peak` stood at 223 MiB
+for control at both sizes, and at 304 MiB (4 GB) and 297 MiB (16 GB) for
+execution. Memory pressure (`some`, avg10) peaked during the cold start, at 0.78
+at 4 GB and 0.79 at 16 GB, and stayed at 0 under playback. The 4 GB deployment
+kept more than 1.9 GiB available throughout.
 
-These figures are measurements, not a qualification claim. The run reports do
-not pass their evidence checks yet: the guests' Linux 6.1 kernel has no
-`memory.swap.peak` counter, which the reports require for every container and
-helper, and the worker units ended with status 1 when the deployment stopped.
-[The roadmap](../../../ROADMAP.md) records both and the open qualification work.
+These figures are measurements, not a qualification claim. Each run report
+passed its evidence checks, but a claim needs three fresh repetitions and the
+recovery, replacement and insufficient-memory runs.
+[The roadmap](../../../ROADMAP.md) records these runs, earlier ones on older
+images and the open qualification work.
+
+### One-gigabyte hosts
+
+On a 1 GiB host the fixed memory of the worker pair and of the processes beside it
+decides whether a deployment starts at all. Each of the pair's PHP processes keeps
+its own OPcache copy of the code it runs, so the cost grows with the number of
+processes and with how much code each one loads. These mechanisms keep it down:
+
+- **One compile per start.** `start` compiles the Symfony container once into the
+  deployment's kernel cache, and web and both worker units boot from that compile
+  instead of each compiling its own; see
+  [Managed preset](../configuration/deployment-profiles.md#managed-preset).
+- **Supervisors without the kernel.** Each unit's supervisor, and the autoscaler
+  where one runs, starts without booting the Symfony kernel.
+- **No autoscaler at a fixed consumer count.** Every managed preset runs one
+  ordinary consumer, so control starts no autoscaler, and admission applies the
+  memory and PID brake itself; see
+  [Admission and native work](../workers/background-work.md#admission-and-native-work).
+- **The compact layout.** At the 1 and 2 GB starting points, one control process
+  runs the outbox relay, the scheduler and the media coordinator, and one
+  execution consumer takes both queues; see
+  [Worker layout](../configuration/deployment-profiles.md#worker-layout).
+- **Readiness without PHP in the units.** Each supervisor records its own unit's
+  readiness on the IPC volume, and `start` reads both records with
+  `docker container cp` instead of starting a PHP process in each unit; see
+  [Operating the workers](../workers/worker-deployment.md#operating-the-workers).
+- **Role inis.** The supervisors, the native daemon, the lease helper, the
+  autoscaler and the log agent start from a PHP configuration that loads only the
+  extensions each needs; the log agent's also turns OPcache off.
+- **Heap trim after bootstrap.** Each resident worker process collects garbage
+  cycles and returns the allocator's cached pages to the system once, between its
+  bootstrap and its loop.
+- **Web's health check over HTTP.** Docker's health check asks the running web
+  server for `/ready` instead of starting a PHP console process every 30 seconds;
+  see [Health Checks](../operations/health-and-metrics.md#health-checks).
+- **Migrations outside the pool.** The migrations connect to PostgreSQL directly,
+  so their server process, and the catalog caches that building the schema filled,
+  end with them instead of staying in web's pool; see
+  [Connection pooler](../configuration/deployment-profiles.md#connection-pooler).
+
+The first two were not enough on their own. On 10 December 2026 a 1 GB `remux`
+deployment on images built from `eb140b230`, which have both, still failed
+`start` in a 1,024 MiB guest with Debian 12, kernel 6.1 and no swap: worker
+readiness was not confirmed, and in one sample the guest's available memory fell
+to 1 MiB.
+
+The 1 GB starting point is not qualified yet. On 11 December 2026 a 1 GB `remux`
+deployment on images built from `3568ccd37`, which have every mechanism above,
+again failed `start` in a 1,024 MiB guest with no swap. While the worker pair's
+containers started, the guest's available memory fell from about 285 MiB to
+56–97 MiB; the pair's five processes held about 190 MiB PSS. The qualification
+harness then started a console process in the web container to create its users,
+and available memory fell to 6 MiB. The execution unit's supervisor lost its
+peer's heartbeat, and both worker units exited with status 1; nothing was killed
+for lack of memory. The pair itself now fits. What runs beside it — web,
+PostgreSQL, the log agent, Docker's own daemons and, in this run, the harness's
+console process — does not fit in 1 GiB with it.
 
 ### Not yet established
 
-- **1 GB hosts.** A 1 GB `remux` deployment does not start in a 1 GiB x86 guest:
-  the host ran out of available memory during startup, before the workers
-  confirmed readiness. Work to shrink the worker pair is under way.
+- **The 1 GB claim.** The 1 GB `remux` starting point does not yet start in its
+  1 GiB x86 guest: the worker pair fits, but not together with the processes beside
+  it, as [One-gigabyte hosts](#one-gigabyte-hosts) describes. The qualification
+  claim also waits for a passing run with one player, three repetitions and the
+  recovery, replacement and insufficient-memory runs; the Raspberry Pi waits for
+  its ARM64 build.
 - **The 4 GB claim.** The 4 GB `remux` starting point fits its 4 GiB guest under
-  the two-player workload above. The qualification claim waits for passing
-  evidence, three repetitions, and the recovery, replacement and
-  insufficient-memory runs. A second simultaneous stream at 4 GB and the 4 GB
+  the two-player workload above, and each scenario's run report passed. The
+  qualification claim waits for three repetitions and the recovery, replacement
+  and insufficient-memory runs. A second simultaneous stream at 4 GB and the 4 GB
   `transcode` starting point remain unmeasured.
 - **2 and 8 GB hosts.** Their starting points are unmeasured guidance.
 - **16 GB `transcode`.** Only the 16 GB process values under `remux` were
@@ -298,13 +371,13 @@ The cost of a deployment with nothing to do, measured on the reference host
 `78557d4c1`, at the default 8 + 12 slots of the 16 GB `transcode` profile with
 no job running.
 
-The worker pair is nine processes. Each supervisor idles at about two
-10-millisecond ticks per ten seconds — 0.2 percent of a core — and the
-scheduler, media manager, autoscaler and consumers take one tick or none; the
-native daemon blocks in its select and takes none. The media manager asks
-PostgreSQL on a 250 ms cadence with the authority check at one second, and the
-pair's total idle CPU stays under one percent of a single core. The heartbeat
-writes once per second to the pair's IPC store, a shared tmpfs-backed volume
+The worker pair ran nine processes, the `split` layout with an autoscaler. Each
+supervisor idled at about two 10-millisecond ticks per ten seconds — 0.2 percent
+of a core — and the scheduler, media manager, autoscaler and consumers took one
+tick or none; the native daemon blocked in its select and took none. The media
+manager asks PostgreSQL on a 250 ms cadence with the authority check at one
+second, and the pair's total idle CPU stayed under one percent of a single core.
+The heartbeat writes once per second to the pair's IPC store, a shared tmpfs-backed volume
 capped at 16 MB that the deployment lifecycle creates per boot, so the store
 costs no SSD writes: over a quiet minute the control unit wrote zero bytes to
 the disk and the execution unit about 0.17 KB/s, its disk-backed log volume's
@@ -322,6 +395,41 @@ An authenticated API request carries about 2.6 ms of security work in its 4.3
 ms median — the access token check, DPoP, the revocation lookup and the rate
 limiters — measured on 3 December 2026 on a disposable seeded environment;
 the [roadmap entry](../../../ROADMAP.md) states its conditions.
+
+### Worker pair memory at rest
+
+A process's proportional set size (PSS) counts its private memory and an equal
+share of each page it shares with other processes, so the figures of several
+processes add up without counting a shared page twice. The
+[worker layout](../configuration/deployment-profiles.md#worker-layout) sets how
+many processes the pair runs.
+
+On 10 December 2026, a 4 GB deployment in the 4 GB libvirt qualification guest
+(Debian 12, kernel 6.1, no swap) ran images built from `eb140b230`. That build has
+the start-up compile and the supervisors without the kernel, but none of the later
+mechanisms that [One-gigabyte hosts](#one-gigabyte-hosts) lists. Without the
+compact layout and the fixed-count rule, the pair ran the `split` layout with an
+autoscaler. Sampled idle after `start` and again 120 seconds later, with the same
+result:
+
+| Unit | Process | PSS (MiB) |
+| --- | --- | ---: |
+| Control | Supervisor | 39 |
+| Control | Outbox relay | 62 |
+| Control | Scheduler | 50 |
+| Control | Media coordinator | 54 |
+| Control | Autoscaler | 37 |
+| Control | **Total** | **245** |
+| Execution | Supervisor | 38 |
+| Execution | Native daemon | 37 |
+| Execution | `async` consumer | 105 |
+| Execution | `scheduler` consumer | 91 |
+| Execution | **Total** | **272** |
+
+The `compact` layout of the 1 and 2 GB starting points, with its fixed consumer
+count, has no sample at rest yet: the 1 GB deployment that runs it has not
+finished `start`, as [One-gigabyte hosts](#one-gigabyte-hosts) describes, and no
+2 GB deployment has been measured.
 
 ## CPU
 

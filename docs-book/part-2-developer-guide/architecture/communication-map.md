@@ -164,10 +164,14 @@ says what losing each store would mean.
 
 Background work runs in two containers admitted together under one deployment
 namespace and boot identity. The control unit renews the deployment lease and
-supervises the outbox relay, the scheduler poller, the autoscaler and the media
-coordinator; the execution unit runs the ordinary `async` consumers, one
-separate `scheduler` consumer and the native execution daemon that runs probes
-and encoders. A private IPC volume joins them: each unit publishes a heartbeat
+supervises the outbox relay, the scheduler poller and the media coordinator, and
+the autoscaler when the consumer count can change; the execution unit runs the
+ordinary `async` consumers, the `scheduler` consumer and the native execution
+daemon that runs probes and encoders. In the `split`
+[worker layout](../../part-1-operator-guide/configuration/deployment-profiles.md#worker-layout)
+each of these roles has a process of its own. In `compact`, one `control-loops`
+process runs the relay, the poller and the coordinator, and `consumer-0`
+consumes `scheduler` before `async`. A private IPC volume joins them: each unit publishes a heartbeat
 there and admits work only while its peer's heartbeat is current and at the
 same lease epoch. The scheduler records occurrences in PostgreSQL before it
 relays them to the `scheduler` stream, so a recovery pass can publish an
@@ -231,7 +235,7 @@ consumer identity, worker deployment pair) is defined in [CONCEPTS.md](../../../
 |------|----------------|------------------|---------------|-------------------|
 | Inline command | The caller needs the result in the same request or process, and the work is short enough to hold the request. | Not in the workloads map, or in it with `default` off and dispatched without a transport stamp. | The calling process: the HTTP worker, the console command or the worker that dispatched it. | The caller; the exception reaches the request or command. |
 | Domain event through the outbox | A committed write must have a side effect, possibly in another context, that survives the producing process. | Captured in the PostgreSQL outbox in the producing transaction and relayed by the control unit to durable listeners, which hand further messages to `async`; party and transcode listeners also run live in the producing process. | The control unit's relay for the listeners; the execution unit for the messages they queue. | The outbox record's dead-letter state; a queued message then follows the routed row. |
-| Scheduled occurrence | Work recurs on a schedule or is triggered as a registered job. | The control unit records the occurrence in PostgreSQL and relays it to the `scheduler` stream as `ExecuteScheduledOccurrenceCommand`, which the map routes by default. | The execution unit's separate `scheduler` consumer. | `failed_messages`; the schedule also records its own last result. |
+| Scheduled occurrence | Work recurs on a schedule or is triggered as a registered job. | The control unit records the occurrence in PostgreSQL and relays it to the `scheduler` stream as `ExecuteScheduledOccurrenceCommand`, which the map routes by default. | The execution unit's consumer of the `scheduler` stream: a separate consumer in the `split` worker layout, `consumer-0` in `compact`. | `failed_messages`; the schedule also records its own last result. |
 | Routed async command | Work is long, calls a provider, or must not hold the request: scans, enrichment, image derivatives, email, push. | In the workloads map with `default` on, or with `default` off and dispatched with a `TransportNamesStamp` naming `async`. | The execution unit's ordinary `async` consumers. | `failed_messages`. |
 
 ## Flows
