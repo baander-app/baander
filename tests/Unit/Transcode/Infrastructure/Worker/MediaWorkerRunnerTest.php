@@ -459,6 +459,70 @@ PHP);
         }
     }
 
+    /** A host's planned recycle closes admission and waits for the running job instead of stopping it. */
+    public function testClosedAdmissionLaunchesNothingNewAndKeepsReapingTheRunningChild(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-closed-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        $script = $directory . '/child.php';
+        file_put_contents($script, <<<'PHP'
+            <?php
+            file_put_contents(__DIR__ . '/launches', $argv[2] . "\n", FILE_APPEND | LOCK_EX);
+            while (!is_file(__DIR__ . '/release')) {
+                usleep(10000);
+            }
+            PHP);
+        $input = new AudioRenditionInput('track', 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived');
+        $queries = 0;
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturnCallback(static function (int $limit) use (&$queries, $input): array {
+            if ($limit === 1) {
+                return [];
+            }
+            ++$queries;
+            $other = new AudioRenditionInput('track-' . $queries, 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived');
+
+            return [new AudioRenditionRuntimeSnapshot(($queries === 1 ? $input : $other)->key(), $queries === 1 ? $input : $other, 'pending', 0, null, null, null)];
+        });
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([]);
+        $runner = new MediaWorkerRunner(
+            $video,
+            $audio,
+            $this->noDiscMenus(),
+            $this->createStub(MediaWorkerAuthorityInterface::class),
+            new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 1),
+            $script,
+        );
+        $running = static fn (): bool => false;
+        $deadline = microtime(true) + 5;
+        try {
+            $runner->prepare();
+            while (!is_file($directory . '/launches') && microtime(true) < $deadline) {
+                $before = hrtime(true) / 1e9;
+                self::assertEqualsWithDelta($before + MediaWorkerRunner::REAP_INTERVAL_SECONDS, $runner->step($running), 0.05);
+                usleep(10000);
+            }
+            self::assertTrue($runner->holdsDescendants());
+            $runner->closeAdmission();
+            $queriesWhenClosed = $queries;
+            file_put_contents($directory . '/release', 'release');
+            while ($runner->holdsDescendants() && microtime(true) < $deadline) {
+                $runner->step($running);
+                usleep(10000);
+            }
+            self::assertFalse($runner->holdsDescendants(), 'The released child is reaped after admission closed.');
+            for ($pass = 0; $pass < 5; ++$pass) {
+                $runner->step($running);
+            }
+            self::assertSame($queriesWhenClosed, $queries, 'Closed admission asks for no pending work.');
+            self::assertSame([$input->key()], file($directory . '/launches', FILE_IGNORE_NEW_LINES));
+        } finally {
+            $runner->drain();
+            new Filesystem()->remove($directory);
+        }
+    }
+
     private function noDiscMenus(): DiscMenuSessionStoreInterface
     {
         return $this->createStub(DiscMenuSessionStoreInterface::class);

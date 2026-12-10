@@ -106,6 +106,7 @@ final class DiscMenuWorkerJobTest extends TestCase
             'BAANDER_WORKER_NAMESPACE' => self::NAMESPACE,
             'BAANDER_WORKER_BOOT_ID' => self::BOOT,
             'BAANDER_WORKER_ID' => 'media',
+            'BAANDER_WORKER_ROLES' => 'media',
             'BAANDER_WORKER_GENERATION' => '1',
             'BAANDER_WORKER_LEASE_EPOCH' => '1',
             'BAANDER_NATIVE_SOCKET' => $this->native->socketPath(),

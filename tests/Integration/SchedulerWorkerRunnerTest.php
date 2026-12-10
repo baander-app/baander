@@ -61,7 +61,7 @@ final class SchedulerWorkerRunnerTest extends TestCase
         $this->environment = [...getenv(), 'DATABASE_URL' => $url, 'DATABASE_CONTROL_URL' => $url, 'PGOPTIONS' => '-c search_path=' . $this->schema . ',public',
             'PGAPPNAME' => $this->schema, 'BAANDER_TEST_SCHEDULER_STREAM' => $stream,
             'BAANDER_WORKER_NAMESPACE' => $lease->namespace, 'BAANDER_WORKER_BOOT_ID' => $lease->bootId,
-            'BAANDER_WORKER_LEASE_EPOCH' => (string) $lease->epoch, 'BAANDER_WORKER_ID' => 'scheduler'];
+            'BAANDER_WORKER_LEASE_EPOCH' => (string) $lease->epoch, 'BAANDER_WORKER_ID' => 'scheduler', 'BAANDER_WORKER_ROLES' => 'scheduler'];
         $this->stdout = tmpfile();
         $this->stderr = tmpfile();
         self::assertIsResource($this->stdout);

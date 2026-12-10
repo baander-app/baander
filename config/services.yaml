@@ -1717,6 +1717,11 @@ services:
         alias: App\Scheduler\Infrastructure\Process\SchedulerWorkerRunner
         public: true
 
+    # The outbox relay's step in the compact control unit's control-loops process.
+    worker.outbox_relay_loop:
+        alias: App\Shared\Infrastructure\Event\OutboxRelayLoop
+        public: true
+
     worker.media.encoder_profile:
         class: App\Transcode\Domain\ValueObject\EncoderProfile
         synthetic: true

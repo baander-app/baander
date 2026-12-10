@@ -47,7 +47,7 @@ final class SchedulerWorkerAuthorityTest extends TestCase
         $this->lease = new DeploymentLease('baander.app:scheduler-authority-test', str_repeat('a', 32), 1);
         $this->first->executeStatement("INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (:namespace, :boot, 'authority.baander.app', :manifest)", ['namespace' => $this->lease->namespace, 'boot' => $this->lease->bootId, 'manifest' => str_repeat('f', 64)]);
         $this->first->executeStatement("INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (:namespace, :boot, :epoch, 'active', clock_timestamp() + interval '1 hour')", ['namespace' => $this->lease->namespace, 'boot' => $this->lease->bootId, 'epoch' => $this->lease->epoch]);
-        foreach (['BAANDER_WORKER_ID', 'BAANDER_WORKER_NAMESPACE', 'BAANDER_WORKER_BOOT_ID', 'BAANDER_WORKER_LEASE_EPOCH', 'PGOPTIONS'] as $name) {
+        foreach (['BAANDER_WORKER_ID', 'BAANDER_WORKER_ROLES', 'BAANDER_WORKER_NAMESPACE', 'BAANDER_WORKER_BOOT_ID', 'BAANDER_WORKER_LEASE_EPOCH', 'PGOPTIONS'] as $name) {
             $this->environment[$name] = getenv($name);
         }
     }
@@ -209,10 +209,10 @@ final class SchedulerWorkerAuthorityTest extends TestCase
     }
 
     #[DataProvider('wrongRoles')]
-    public function testFactoryRejectsMissingOrDifferentWorkerRoleBeforeDatabaseAccess(string|false $role): void
+    public function testFactoryRejectsMissingOrDifferentWorkerRoleBeforeDatabaseAccess(string|false $roles): void
     {
         $this->setWorkerContext();
-        putenv($role === false ? 'BAANDER_WORKER_ID' : 'BAANDER_WORKER_ID=' . $role);
+        putenv($roles === false ? 'BAANDER_WORKER_ROLES' : 'BAANDER_WORKER_ROLES=' . $roles);
         $adapter = DoctrineSchedulerWorkerAuthority::fromDsn('postgresql://baander:test-only@127.0.0.1:1/scheduler_test');
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Scheduler worker requires active deployment authority.');
@@ -222,10 +222,25 @@ final class SchedulerWorkerAuthorityTest extends TestCase
     /** @return iterable<string, array{string|false}> */
     public static function wrongRoles(): iterable
     {
-        yield 'missing role' => [false];
+        yield 'missing roles' => [false];
         yield 'messenger role' => ['messenger-default'];
         yield 'case-sensitive role' => ['Scheduler'];
-        yield 'empty role' => [''];
+        yield 'empty roles' => [''];
+        yield 'other hosted roles' => ['relay,media'];
+        yield 'malformed role list' => ['scheduler,scheduler'];
+    }
+
+    public function testFactoryChecksTheLeaseOfAProcessHostingTheSchedulerLoopAmongOtherRoles(): void
+    {
+        $this->setWorkerContext();
+        putenv('BAANDER_WORKER_ID=control-loops');
+        putenv('BAANDER_WORKER_ROLES=relay,scheduler,media');
+        putenv('PGOPTIONS=-c search_path=' . $this->schema);
+        $adapter = DoctrineSchedulerWorkerAuthority::fromDsn($this->databaseUrl);
+        $adapter->assertActive();
+        $this->second->executeStatement("UPDATE worker_deployment_leases SET state = 'available'");
+        $this->expectException(\RuntimeException::class);
+        $adapter->assertActive();
     }
 
     #[DataProvider('missingContext')]
@@ -282,6 +297,7 @@ final class SchedulerWorkerAuthorityTest extends TestCase
     private function setWorkerContext(): void
     {
         putenv('BAANDER_WORKER_ID=scheduler');
+        putenv('BAANDER_WORKER_ROLES=scheduler');
         putenv('BAANDER_WORKER_NAMESPACE=' . $this->lease->namespace);
         putenv('BAANDER_WORKER_BOOT_ID=' . $this->lease->bootId);
         putenv('BAANDER_WORKER_LEASE_EPOCH=' . $this->lease->epoch);

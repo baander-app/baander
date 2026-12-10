@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Transcode\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Infrastructure\Worker\DescendantOwningLoop;
+use App\Shared\Infrastructure\Worker\StopSignals;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
@@ -18,9 +20,14 @@ use Closure;
  * its slot channel and asks again before the menu resumes. A waiting child is granted the next
  * free slot under a new generation before any new job is admitted. Remux deployments encode no
  * video, so they run no disc menus.
+ *
+ * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
+ * whether the runner's own loop or a cooperative host steps it.
  */
-final class MediaWorkerRunner
+final class MediaWorkerRunner implements DescendantOwningLoop
 {
+    public const float REAP_INTERVAL_SECONDS = 0.05;
+
     /** The disc menu child's end of its slot channel, which the environment variable names. */
     public const int SLOT_CHANNEL_DESCRIPTOR = 4;
     public const string SLOT_CHANNEL_ENVIRONMENT = 'BAANDER_MEDIA_SLOT_CHANNEL';
@@ -40,6 +47,11 @@ final class MediaWorkerRunner
 
     /** @var array<string, int> */
     private array $slotGenerations = [];
+
+    /** The pending queries and the authority check run on cadences; every event that frees a slot resets the pending gate. */
+    private float $nextPendingQuery = 0.0;
+    private float $nextAuthorityCheck = 0.0;
+    private bool $admitting = true;
 
     /**
      * @param resource|null $childOutput where each child's standard output and standard error go: by
@@ -62,82 +74,99 @@ final class MediaWorkerRunner
     /** @param Closure():void|null $ready */
     public function runUntilSignalled(?Closure $ready = null): void
     {
-        $stopping = false;
-        $previousAsync = pcntl_async_signals(true);
-        $term = pcntl_signal_get_handler(SIGTERM);
-        $interrupt = pcntl_signal_get_handler(SIGINT);
-        $stop = static function () use (&$stopping): void { $stopping = true; };
-        pcntl_signal(SIGTERM, $stop);
-        pcntl_signal(SIGINT, $stop);
-        try {
-            $this->run(static function () use (&$stopping): bool { return $stopping; }, $ready);
-        } finally {
-            pcntl_signal(SIGTERM, $term);
-            pcntl_signal(SIGINT, $interrupt);
-            pcntl_async_signals($previousAsync);
-        }
+        StopSignals::observe(function (Closure $stopRequested) use ($ready): void {
+            $this->run($stopRequested, $ready);
+        });
     }
 
     /** @param Closure():bool $stopRequested @param Closure():void|null $ready */
     public function run(Closure $stopRequested, ?Closure $ready = null): void
     {
         try {
-            $this->authority->assertActive();
-            // Every connection to runtime state must work before readiness is possible.
-            $this->video->pending(1);
-            $this->audio->pending(1);
-            $this->discMenus->pending(1);
+            $this->prepare();
             if ($this->shouldStop($stopRequested)) {
                 return;
             }
             $ready?->__invoke();
-            // The asks run on cadences; every event that frees a slot resets the pending gate.
-            $nextPendingQuery = 0.0;
-            $nextAuthorityCheck = 0.0;
             while (!$this->shouldStop($stopRequested)) {
-                $now = hrtime(true) / 1e9;
-                $busySlots = $this->busySlots();
-                $this->reap(true);
-                if ($now >= $nextAuthorityCheck) {
-                    $this->authority->assertActive();
-                    $nextAuthorityCheck = $now + $this->authorityCadenceSeconds;
-                }
-                $this->readSlotChannels();
-                $this->grantWaitingSlots();
-                $videoSlotFree = $this->freeSlot('video') !== null;
-                $audioSlotFree = $this->freeSlot('audio') !== null;
-                // A slot freeing - a child exiting or a parked menu giving its slot back - is the
-                // event that admits work; the next query is immediate, not on the cadence.
-                if ($this->busySlots() < $busySlots) {
-                    $nextPendingQuery = 0.0;
-                }
-                $pendingDue = ($videoSlotFree || $audioSlotFree) && $now >= $nextPendingQuery;
-                if ($pendingDue) {
-                    $nextPendingQuery = $now + $this->pendingCadenceSeconds;
-                }
-                $videos = $pendingDue && $videoSlotFree ? $this->video->pending(100) : [];
-                $menus = $pendingDue && $videoSlotFree && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
-                $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
-                // Interleave the queues so shared slots admit every kind under backlog.
-                for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
-                    if ($this->shouldStop($stopRequested)) {
-                        return;
-                    }
-                    if (isset($videos[$index])) {
-                        $this->launch('video', $videos[$index]->jobId->toString(), $stopRequested);
-                    }
-                    if (isset($menus[$index])) {
-                        $this->launch('disc-menu', $menus[$index]->toString(), $stopRequested);
-                    }
-                    if (isset($audios[$index])) {
-                        $this->launch('audio', $audios[$index]->key, $stopRequested);
-                    }
-                }
-                usleep(50000);
+                $this->step($stopRequested);
+                usleep((int) (self::REAP_INTERVAL_SECONDS * 1e6));
             }
         } finally {
             // Admission is already closed: no replacement may launch after this point.
             $this->drain();
+        }
+    }
+
+    /** Checks authority and every connection to runtime state; readiness is possible only after this. */
+    public function prepare(): void
+    {
+        $this->authority->assertActive();
+        $this->video->pending(1);
+        $this->audio->pending(1);
+        $this->discMenus->pending(1);
+    }
+
+    /** @param Closure():bool $stopRequested */
+    public function step(Closure $stopRequested): float
+    {
+        $now = hrtime(true) / 1e9;
+        $busySlots = $this->busySlots();
+        $this->reap(true);
+        if ($now >= $this->nextAuthorityCheck) {
+            $this->authority->assertActive();
+            $this->nextAuthorityCheck = $now + $this->authorityCadenceSeconds;
+        }
+        $this->readSlotChannels();
+        $this->grantWaitingSlots();
+        if ($this->admitting) {
+            $this->admit($now, $busySlots, $stopRequested);
+        }
+
+        return $now + self::REAP_INTERVAL_SECONDS;
+    }
+
+    public function closeAdmission(): void
+    {
+        $this->admitting = false;
+    }
+
+    public function holdsDescendants(): bool
+    {
+        return $this->children !== [];
+    }
+
+    /** @param Closure():bool $stopRequested */
+    private function admit(float $now, int $busySlots, Closure $stopRequested): void
+    {
+        $videoSlotFree = $this->freeSlot('video') !== null;
+        $audioSlotFree = $this->freeSlot('audio') !== null;
+        // A slot freeing - a child exiting or a parked menu giving its slot back - is the
+        // event that admits work; the next query is immediate, not on the cadence.
+        if ($this->busySlots() < $busySlots) {
+            $this->nextPendingQuery = 0.0;
+        }
+        $pendingDue = ($videoSlotFree || $audioSlotFree) && $now >= $this->nextPendingQuery;
+        if ($pendingDue) {
+            $this->nextPendingQuery = $now + $this->pendingCadenceSeconds;
+        }
+        $videos = $pendingDue && $videoSlotFree ? $this->video->pending(100) : [];
+        $menus = $pendingDue && $videoSlotFree && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
+        $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
+        // Interleave the queues so shared slots admit every kind under backlog.
+        for ($index = 0; $index < max(count($videos), count($menus), count($audios)); ++$index) {
+            if ($this->shouldStop($stopRequested)) {
+                return;
+            }
+            if (isset($videos[$index])) {
+                $this->launch('video', $videos[$index]->jobId->toString(), $stopRequested);
+            }
+            if (isset($menus[$index])) {
+                $this->launch('disc-menu', $menus[$index]->toString(), $stopRequested);
+            }
+            if (isset($audios[$index])) {
+                $this->launch('audio', $audios[$index]->key, $stopRequested);
+            }
         }
     }
 
@@ -336,7 +365,7 @@ final class MediaWorkerRunner
         }
     }
 
-    private function drain(): void
+    public function drain(): void
     {
         foreach ($this->children as $child) {
             proc_terminate($child['process'], SIGTERM);

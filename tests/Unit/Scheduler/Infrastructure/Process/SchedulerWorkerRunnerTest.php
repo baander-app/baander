@@ -22,53 +22,13 @@ use Psr\Log\NullLogger;
 
 final class SchedulerWorkerRunnerTest extends TestCase
 {
-    public function testSignalPollTimeoutIgnoresAnUnrelatedPreviousPcntlError(): void
-    {
-        $status = 0;
-        self::assertSame(-1, pcntl_waitpid(getmypid(), $status, WNOHANG));
-        self::assertSame(PCNTL_ECHILD, pcntl_get_last_error());
-        $callerHandler = static fn (): bool => false;
-        set_error_handler($callerHandler);
-        try {
-            $schedules = $this->createMock(SchedulerRecoveryScheduleStoreInterface::class);
-            $schedules->expects(self::once())->method('claimPendingJobs')->willReturnCallback(static function (): array {
-                $mask = [];
-                self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGTERM], $mask));
-                self::assertContains(SIGTERM, $mask);
-                self::assertTrue(posix_kill(getmypid(), SIGTERM));
-                return [];
-            });
-            $dispatches = $this->createMock(SchedulerOccurrenceDispatchStoreInterface::class);
-            $dispatches->expects(self::never())->method('claimPending');
-            $authority = $this->createMock(SchedulerWorkerAuthorityInterface::class);
-            $authority->expects(self::once())->method('assertActive');
-            $this->runner($schedules, $dispatches, $authority)->runUntilSignalled();
-            $restoredHandler = set_error_handler(static fn (): bool => false);
-            restore_error_handler();
-            self::assertSame($callerHandler, $restoredHandler);
-        } finally {
-            restore_error_handler();
-        }
-    }
-
     #[DataProvider('stopSignals')]
-    public function testSignalDuringRecoveryStopsBeforeRelayAndRestoresOriginalMask(int $signal): void
+    public function testSignalDuringRecoveryStopsBeforeRelayAndRestoresTheCallersDisposition(int $signal): void
     {
-        self::assertTrue(function_exists('pcntl_sigprocmask'));
-        self::assertTrue(function_exists('pcntl_sigtimedwait'));
-        self::assertTrue(function_exists('posix_kill'));
-        $originalMask = [];
-        self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $originalMask));
-        try {
-            $entryMask = [];
-            self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $entryMask));
+        $this->withCallerDisposition(function () use ($signal): void {
             $schedules = $this->createMock(SchedulerRecoveryScheduleStoreInterface::class);
             $schedules->expects(self::once())->method('claimPendingJobs')->willReturnCallback(static function () use ($signal): array {
-                $currentMask = [];
-                self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $currentMask));
-                self::assertContains(SIGTERM, $currentMask, 'Verify blocking before signalling this test process.');
-                self::assertContains(SIGINT, $currentMask, 'Verify blocking before signalling this test process.');
-                self::assertContains(SIGUSR1, $currentMask);
+                self::assertTrue(pcntl_async_signals(), 'The runner owns the stop signals asynchronously while it runs.');
                 self::assertTrue(posix_kill(getmypid(), $signal));
                 return [];
             });
@@ -77,12 +37,7 @@ final class SchedulerWorkerRunnerTest extends TestCase
             $authority = $this->createMock(SchedulerWorkerAuthorityInterface::class);
             $authority->expects(self::once())->method('assertActive');
             $this->runner($schedules, $dispatches, $authority)->runUntilSignalled();
-            $restoredMask = [];
-            self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $restoredMask));
-            self::assertSame($entryMask, $restoredMask);
-        } finally {
-            self::assertTrue(pcntl_sigprocmask(SIG_SETMASK, $originalMask));
-        }
+        });
     }
 
     /** @return iterable<string, array{int}> */
@@ -92,39 +47,23 @@ final class SchedulerWorkerRunnerTest extends TestCase
         yield 'INT' => [SIGINT];
     }
 
-    public function testSignalMaskRestoredWhenAuthorityFails(): void
+    public function testCallersDispositionReturnsWhenAuthorityFails(): void
     {
-        self::assertTrue(function_exists('pcntl_sigprocmask'));
-        $originalMask = [];
-        self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $originalMask));
-        try {
-            $entryMask = [];
-            self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $entryMask));
+        $this->withCallerDisposition(function (): void {
             $schedules = $this->createMock(SchedulerRecoveryScheduleStoreInterface::class);
             $schedules->expects(self::never())->method('claimPendingJobs');
             $dispatches = $this->createMock(SchedulerOccurrenceDispatchStoreInterface::class);
             $dispatches->expects(self::never())->method('claimPending');
             $authority = $this->createMock(SchedulerWorkerAuthorityInterface::class);
             $error = new \RuntimeException('Fixture authority lost.');
-            $authority->expects(self::once())->method('assertActive')->willReturnCallback(static function () use ($error): void {
-                $currentMask = [];
-                self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $currentMask));
-                self::assertContains(SIGTERM, $currentMask);
-                self::assertContains(SIGINT, $currentMask);
-                throw $error;
-            });
+            $authority->expects(self::once())->method('assertActive')->willThrowException($error);
             try {
                 $this->runner($schedules, $dispatches, $authority)->runUntilSignalled();
                 self::fail('Authority failure must propagate from the signal entrypoint.');
             } catch (\RuntimeException $actual) {
                 self::assertSame($error, $actual);
             }
-            $restoredMask = [];
-            self::assertTrue(pcntl_sigprocmask(SIG_BLOCK, [SIGUSR1], $restoredMask));
-            self::assertSame($entryMask, $restoredMask);
-        } finally {
-            self::assertTrue(pcntl_sigprocmask(SIG_SETMASK, $originalMask));
-        }
+        });
     }
 
     public function testInitialPassesCheckFreshAuthorityAndUseBoundedDefaults(): void
@@ -148,6 +87,34 @@ final class SchedulerWorkerRunnerTest extends TestCase
         });
         $this->runner($schedules, $dispatches, $authority)->run(static function () use (&$stop): bool { return $stop; });
         self::assertSame(['authority', 'recovery', 'authority', 'relay'], $events);
+    }
+
+    public function testAStepRunsOnlyDuePhasesWithoutWaitingAndReturnsTheNextDueTime(): void
+    {
+        $now = 0.0;
+        $events = [];
+        $schedules = $this->createMock(SchedulerRecoveryScheduleStoreInterface::class);
+        $schedules->expects(self::exactly(2))->method('claimPendingJobs')->willReturnCallback(static function () use (&$now, &$events): array {
+            $events[] = ['recovery', $now];
+            $now += 0.25;
+            return [];
+        });
+        $dispatches = $this->createMock(SchedulerOccurrenceDispatchStoreInterface::class);
+        $dispatches->expects(self::exactly(2))->method('claimPending')->willReturnCallback(static function () use (&$now, &$events): array {
+            $events[] = ['relay', $now];
+            return [];
+        });
+        $authority = $this->createMock(SchedulerWorkerAuthorityInterface::class);
+        $authority->expects(self::exactly(4))->method('assertActive');
+        $runner = $this->runner($schedules, $dispatches, $authority, clock: static function () use (&$now): float { return $now; });
+        $running = static fn (): bool => false;
+
+        self::assertSame(1.25, $runner->step($running), 'Each phase is next due one second after it completed.');
+        $now = 1.0;
+        self::assertSame(1.25, $runner->step($running), 'A step before either phase is due does no work.');
+        $now = 1.25;
+        self::assertSame(2.5, $runner->step($running));
+        self::assertSame([['recovery', 0.0], ['relay', 0.25], ['recovery', 1.25], ['relay', 1.5]], $events);
     }
 
     public function testStopBeforeWorkAvoidsAuthorityAndAllPhases(): void
@@ -319,6 +286,31 @@ final class SchedulerWorkerRunnerTest extends TestCase
         $clock = static function () use (&$reads): float { return ++$reads === 1 ? 1.0 : 0.5; };
         $this->expectException(\InvalidArgumentException::class);
         $this->runner($schedules, $dispatches, $authority, clock: $clock)->run(static fn (): bool => false);
+    }
+
+    /**
+     * Runs the body with the caller ignoring the stop signals synchronously, then checks that the
+     * runner gave that disposition back.
+     *
+     * @param Closure():void $body
+     */
+    private function withCallerDisposition(Closure $body): void
+    {
+        $handlers = [SIGTERM => pcntl_signal_get_handler(SIGTERM), SIGINT => pcntl_signal_get_handler(SIGINT)];
+        $async = pcntl_async_signals(false);
+        self::assertTrue(pcntl_signal(SIGTERM, SIG_IGN));
+        self::assertTrue(pcntl_signal(SIGINT, SIG_IGN));
+        try {
+            $body();
+            self::assertSame(SIG_IGN, pcntl_signal_get_handler(SIGTERM));
+            self::assertSame(SIG_IGN, pcntl_signal_get_handler(SIGINT));
+            self::assertFalse(pcntl_async_signals());
+        } finally {
+            foreach ($handlers as $signal => $handler) {
+                pcntl_signal($signal, $handler);
+            }
+            pcntl_async_signals($async);
+        }
     }
 
     /**

@@ -68,6 +68,7 @@ PHP);
             'BAANDER_WORKER_NAMESPACE' => 'test.baander.app',
             'BAANDER_WORKER_BOOT_ID' => str_repeat('a', 32),
             'BAANDER_WORKER_ID' => 'media',
+            'BAANDER_WORKER_ROLES' => 'media',
             'BAANDER_WORKER_GENERATION' => '1',
             'BAANDER_WORKER_LEASE_EPOCH' => '1',
             'DATABASE_URL' => 'postgresql://credential:private-secret@baander.app/database',
@@ -108,6 +109,63 @@ PHP);
         self::assertStringNotContainsString('credential', $diagnostic);
     }
 
+    /** @param array<string, string|null> $change */
+    #[DataProvider('controlLoopsRefusals')]
+    public function testControlLoopsRefuseWithoutTheirAdmissionOrConfigurationAndLeakNoCredentials(array $change, string $refusal): void
+    {
+        $environment = array_filter([
+            'BAANDER_WORKER_NAMESPACE' => 'test.baander.app',
+            'BAANDER_WORKER_BOOT_ID' => str_repeat('a', 32),
+            'BAANDER_WORKER_ID' => 'control-loops',
+            'BAANDER_WORKER_ROLES' => 'relay,scheduler,media',
+            'BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => '0',
+            'BAANDER_WORKER_GENERATION' => '1',
+            'BAANDER_WORKER_LEASE_EPOCH' => '1',
+            'DATABASE_URL' => 'postgresql://credential:private-secret@baander.app/database',
+            'DATABASE_CONTROL_URL' => 'postgresql://credential_control:private-secret@baander.app/database_control',
+            // The repository Dotenv files must not fill the missing inherited APP_ENV.
+            'APP_DEBUG' => '0',
+            ...$change,
+        ], is_string(...));
+        $script = dirname(__DIR__, 5) . '/bin/worker-control-loops.php';
+        $process = proc_open([PHP_BINARY, $script], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, env_vars: $environment);
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+
+        self::assertSame(1, proc_close($process));
+        self::assertSame('', $output);
+        self::assertIsString($error);
+        self::assertStringStartsWith("Control loops failed; deployment reconciliation is required.\n", $error);
+        self::assertStringNotContainsString('private-secret', $error);
+        self::assertStringNotContainsString('credential', $error);
+        $report = json_decode(substr($error, strpos($error, '{') ?: 0), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($report);
+        self::assertSame(['event', 'exceptionClass', 'sourceFile', 'sourceLine'], array_keys($report));
+        self::assertSame('worker_control_loops_failure', $report['event']);
+        self::assertSame(\RuntimeException::class, $report['exceptionClass']);
+        self::assertSame('worker-control-loops.php', $report['sourceFile']);
+        $lines = file($script) ?: [];
+        $refusalLine = array_key_first(array_filter($lines, static fn (string $line): bool => str_contains($line, $refusal)));
+        self::assertIsInt($refusalLine);
+        self::assertSame($refusalLine + 1, $report['sourceLine']);
+    }
+
+    /** @return iterable<string, array{array<string, string|null>, string}> */
+    public static function controlLoopsRefusals(): iterable
+    {
+        $admission = 'Control loops require private supervisor admission.';
+        yield 'the split media worker' => [['BAANDER_WORKER_ID' => 'media', 'BAANDER_WORKER_ROLES' => 'media'], $admission];
+        yield 'without the outbox relay role' => [['BAANDER_WORKER_ROLES' => 'scheduler,media'], $admission];
+        yield 'with an extra role' => [['BAANDER_WORKER_ROLES' => 'relay,scheduler,media,autoscaler'], $admission];
+        yield 'without roles' => [['BAANDER_WORKER_ROLES' => null], $admission];
+        yield 'with a scheduled console reservation' => [['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => '1048576'], $admission];
+        yield 'without the scheduled console reservation' => [['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => null], $admission];
+        yield 'without inherited kernel configuration' => [[], 'Control loops require inherited kernel configuration.'];
+    }
+
     #[DataProvider('launchFenceClients')]
     public function testLaunchFenceAdmitsOnlyTheProfilesSlotClients(string $kind, string $clientId, bool $admitted): void
     {
@@ -117,6 +175,7 @@ PHP);
             'BAANDER_WORKER_NAMESPACE' => 'test.baander.app',
             'BAANDER_WORKER_BOOT_ID' => str_repeat('a', 32),
             'BAANDER_WORKER_ID' => 'media',
+            'BAANDER_WORKER_ROLES' => 'media',
             'BAANDER_WORKER_GENERATION' => '1',
             'BAANDER_WORKER_LEASE_EPOCH' => '1',
             'BAANDER_NATIVE_SOCKET' => sys_get_temp_dir() . '/baander-absent-' . bin2hex(random_bytes(8)) . '.sock',

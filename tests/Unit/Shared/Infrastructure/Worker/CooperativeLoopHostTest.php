@@ -1,0 +1,524 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Shared\Infrastructure\Worker;
+
+use App\Scheduler\Application\DTO\SchedulerOccurrenceDispatchClaim;
+use App\Scheduler\Application\Port\SchedulerOccurrenceDispatchStoreInterface;
+use App\Scheduler\Application\Port\SchedulerOccurrenceMaterializerInterface;
+use App\Scheduler\Application\Port\SchedulerOccurrencePublisherInterface;
+use App\Scheduler\Application\Port\SchedulerRecoveryScheduleStoreInterface;
+use App\Scheduler\Application\Port\SchedulerWorkerAuthorityInterface;
+use App\Scheduler\Application\Service\SchedulerOccurrenceRelay;
+use App\Scheduler\Application\Service\SchedulerRecoveryPoller;
+use App\Scheduler\Infrastructure\Process\SchedulerWorkerRunner;
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Event\OutboxRelayLoop;
+use App\Shared\Infrastructure\Worker\CooperativeLoop;
+use App\Shared\Infrastructure\Worker\CooperativeLoopHost;
+use App\Shared\Infrastructure\Worker\DescendantOwningLoop;
+use App\Tests\Fixtures\Shared\OutboxRelayPassFixture;
+use App\Transcode\Application\DTO\AudioRenditionInput;
+use App\Transcode\Application\DTO\AudioRenditionRuntimeSnapshot;
+use App\Transcode\Application\Port\AudioRenditionFormat;
+use App\Transcode\Application\Port\AudioRenditionRuntimePort;
+use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
+use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
+use App\Transcode\Infrastructure\Worker\MediaWorkerRunner;
+use Closure;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Filesystem\Filesystem;
+
+/**
+ * The control-loops host over the real outbox relay, scheduler and media loops, with stubbed
+ * storage and real media child processes. Durations are wall-clock seconds unless a test drives
+ * a virtual clock.
+ */
+final class CooperativeLoopHostTest extends TestCase
+{
+    use OutboxRelayPassFixture;
+
+    /**
+     * Slack over the 50 ms reaping cadence for process scheduling on a shared test host: a
+     * child's last write and its exit, the parent's wake-up, and timer granularity.
+     */
+    private const float SCHEDULING_SLACK_SECONDS = 0.025;
+
+    private string $directory;
+
+    /** @var list<float> when media asked for pending jobs after its readiness check */
+    private array $pendingAt = [];
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir() . '/baander-loop-host-' . bin2hex(random_bytes(8));
+        mkdir($this->directory);
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->directory);
+    }
+
+    public function testTheHostReapsAFinishedMediaChildWithinItsCadenceWhileTheOutboxRelayAndSchedulerHaveWork(): void
+    {
+        $children = 6;
+        $timings = $this->runBusyHost($children);
+
+        // A freed slot makes media's next pending query immediate, so the query that follows a
+        // child's exit runs in the step that reaped it.
+        $latencies = [];
+        foreach ($this->exitTimes() as $index => $exitedAt) {
+            if (isset($this->pendingAt[$index + 1])) {
+                $latencies[] = $this->pendingAt[$index + 1] - $exitedAt;
+            }
+        }
+        self::assertGreaterThanOrEqual($children, count($latencies));
+        $bound = MediaWorkerRunner::REAP_INTERVAL_SECONDS + self::SCHEDULING_SLACK_SECONDS;
+        self::assertLessThanOrEqual($bound, max($latencies), 'Reap latencies in seconds: ' . json_encode($latencies));
+        $gaps = self::gaps(array_column($timings['media'], 0));
+        self::assertLessThanOrEqual($bound, max($gaps), 'Media steps keep their cadence while the other loops are busy.');
+        self::assertGreaterThan(count($timings['media']), count($timings['outbox-relay']), 'The outbox relay had a backlog throughout.');
+        self::assertGreaterThanOrEqual(2, count($timings['scheduler']));
+    }
+
+    public function testEveryLoopsStepReturnsWithinTheMediaCadenceOnTheFixtures(): void
+    {
+        $timings = $this->runBusyHost(3);
+
+        foreach ($timings as $name => $steps) {
+            $durations = array_map(static fn (array $step): float => $step[1] - $step[0], $steps);
+            self::assertNotEmpty($durations);
+            self::assertLessThan(MediaWorkerRunner::REAP_INTERVAL_SECONDS, max($durations), sprintf(
+                'The longest %s step took %.1f ms over %d steps.',
+                $name,
+                max($durations) * 1000,
+                count($durations),
+            ));
+        }
+    }
+
+    public function testTheHostStepsTheSchedulerAtItsOneSecondCadenceWhileTheOutboxRelayHasABacklog(): void
+    {
+        $now = 0.0;
+        $clock = static function () use (&$now): float {
+            return $now;
+        };
+        // Each statement of an outbox relay pass takes 4 ms: four per pass, 16 ms a pass.
+        $relay = new OutboxRelayLoop($this->outboxRelayPass(static fn (): bool => true, static function () use (&$now): void {
+            $now += 0.004;
+        }), $clock);
+        $recoveries = [];
+        $schedules = $this->createStub(SchedulerRecoveryScheduleStoreInterface::class);
+        $schedules->method('claimPendingJobs')->willReturnCallback(static function () use (&$now, &$recoveries): array {
+            $recoveries[] = $now;
+            $now += 0.002;
+            return [];
+        });
+        $scheduler = $this->scheduler($schedules, $this->createStub(SchedulerOccurrenceDispatchStoreInterface::class), clock: $clock);
+        $media = new class ($clock) implements CooperativeLoop {
+            /** @var list<float> */
+            public array $steps = [];
+
+            public function __construct(private readonly Closure $clock)
+            {
+            }
+
+            public function step(Closure $stopRequested): float
+            {
+                $this->steps[] = ($this->clock)();
+
+                return ($this->clock)() + MediaWorkerRunner::REAP_INTERVAL_SECONDS;
+            }
+        };
+        $host = new CooperativeLoopHost(
+            ['media' => $media, 'scheduler' => $scheduler, 'outbox-relay' => $relay],
+            PHP_INT_MAX,
+            clock: $clock,
+            wait: static function (float $seconds) use (&$now): void {
+                $now += $seconds;
+            },
+            heapBytes: static fn (): int => 0,
+        );
+
+        $host->run(static function () use (&$now): bool {
+            return $now >= 3.5;
+        });
+
+        self::assertCount(4, $recoveries);
+        foreach (self::gaps($recoveries) as $gap) {
+            // One second after the previous pass completed, plus at most one outbox relay pass in progress.
+            self::assertGreaterThanOrEqual(1.002 - 1e-9, $gap);
+            self::assertLessThanOrEqual(1.002 + 0.016 + 1e-9, $gap);
+        }
+        self::assertLessThanOrEqual(MediaWorkerRunner::REAP_INTERVAL_SECONDS + 0.016 + 0.002 + 1e-9, max(self::gaps($media->steps)));
+    }
+
+    public function testAStopSignalDuringAnOutboxRelayPassEndsTheHostAfterThatPassAndDrainsMedia(): void
+    {
+        $media = $this->media("sleep(30);\n");
+        $signalled = false;
+        $afterSignal = [];
+        $deliveryFetchesAfterSignal = 0;
+        $relay = new OutboxRelayLoop($this->outboxRelayPass(
+            fn (): bool => is_file($this->directory . '/launches'),
+            function (string $sql) use (&$signalled, &$afterSignal, &$deliveryFetchesAfterSignal): void {
+                $deliveryFetch = str_contains($sql, 'domain_event_outbox_delivery AS delivery');
+                if ($signalled) {
+                    $afterSignal[] = $sql;
+                    $deliveryFetchesAfterSignal += $deliveryFetch ? 1 : 0;
+                } elseif ($deliveryFetch && is_file($this->directory . '/launches')) {
+                    $signalled = true;
+                    self::signalSelf(SIGTERM);
+                }
+            },
+        ));
+        $startedAt = hrtime(true) / 1e9;
+
+        new CooperativeLoopHost(['media' => $media, 'outbox-relay' => $relay], PHP_INT_MAX)->runUntilSignalled();
+
+        self::assertTrue($signalled);
+        self::assertLessThan(35.0, hrtime(true) / 1e9 - $startedAt, 'The process ends within the supervisor drain deadline.');
+        self::assertSame(0, $deliveryFetchesAfterSignal, 'No outbox relay pass starts after the stop signal.');
+        self::assertNotEmpty(array_filter($afterSignal, static fn (string $sql): bool => str_contains($sql, 'SET relayed_at')), 'The pass in progress finished.');
+        self::assertFalse($media->holdsDescendants(), 'Stopping drains the running media child.');
+        self::assertDirectoryDoesNotExist('/proc/' . $this->childPid());
+    }
+
+    public function testAHeapRecycleClosesMediaAdmissionWaitsForTheRunningJobAndReturns(): void
+    {
+        $media = $this->media(<<<'PHP'
+            while (!is_file(__DIR__ . '/release')) {
+                usleep(10000);
+            }
+            file_put_contents(__DIR__ . '/finished', 'finished');
+            PHP);
+        $launched = fn (): bool => is_file($this->directory . '/launches');
+        $recycle = new class {
+            /** @var list<string> */
+            public array $reasons = [];
+            public ?float $since = null;
+            public int $outboxPassesWhileWaiting = 0;
+            public ?int $pendingQueries = null;
+        };
+        $relay = $this->observed(
+            new OutboxRelayLoop($this->outboxRelayPass(static fn (): bool => true)),
+            function () use ($recycle): void {
+                if ($recycle->since === null) {
+                    return;
+                }
+                ++$recycle->outboxPassesWhileWaiting;
+                if (hrtime(true) / 1e9 - $recycle->since >= 0.3) {
+                    touch($this->directory . '/release');
+                }
+            },
+        );
+        $host = new CooperativeLoopHost(
+            ['media' => $media, 'outbox-relay' => $relay],
+            1024,
+            onRecycle: static function (string $reason) use ($recycle): void {
+                $recycle->reasons[] = $reason;
+                $recycle->since = hrtime(true) / 1e9;
+            },
+            heapBytes: static fn (): int => $launched() ? 1024 : 0,
+        );
+        $deadline = hrtime(true) / 1e9 + 10;
+
+        $host->run(function () use ($deadline, $recycle): bool {
+            if ($recycle->since !== null) {
+                $recycle->pendingQueries ??= count($this->pendingAt);
+            }
+            return hrtime(true) / 1e9 >= $deadline;
+        });
+
+        self::assertSame(['heap'], $recycle->reasons);
+        self::assertLessThan($deadline, hrtime(true) / 1e9, 'The host returned on its own, not at the test deadline.');
+        self::assertFileExists($this->directory . '/finished', 'The running job finished instead of being stopped.');
+        self::assertCount(1, file($this->directory . '/launches') ?: [], 'No media job is admitted after the recycle began.');
+        self::assertSame($recycle->pendingQueries, count($this->pendingAt), 'Media asks for no pending job after the recycle began.');
+        self::assertGreaterThan(0, $recycle->outboxPassesWhileWaiting, 'The other loops keep stepping while media drains.');
+        self::assertFalse($media->holdsDescendants());
+        self::assertDirectoryDoesNotExist('/proc/' . $this->childPid(), 'The child was reaped before the host returned.');
+    }
+
+    public function testTheLifetimeRecycleReturnsAtOnceWhenNoLoopHoldsAChild(): void
+    {
+        $recycles = [];
+        $loop = new class implements CooperativeLoop {
+            public int $steps = 0;
+
+            public function step(Closure $stopRequested): float
+            {
+                ++$this->steps;
+
+                return 0.0;
+            }
+        };
+        $host = new CooperativeLoopHost(
+            ['outbox-relay' => $loop],
+            PHP_INT_MAX,
+            onRecycle: static function (string $reason) use (&$recycles): void {
+                $recycles[] = $reason;
+            },
+            // Each step advances the clock by an hour.
+            clock: static fn (): float => $loop->steps * 3600.0,
+            heapBytes: static fn (): int => 0,
+        );
+
+        $host->run(static fn (): bool => false);
+
+        self::assertSame(['lifetime'], $recycles);
+        self::assertSame(24, $loop->steps);
+    }
+
+    public function testAFailingStepDrainsTheMediaChildrenAndRethrows(): void
+    {
+        $media = $this->media("sleep(30);\n");
+        $error = new \RuntimeException('Scheduler authority lost.');
+        $authority = $this->createStub(SchedulerWorkerAuthorityInterface::class);
+        $authority->method('assertActive')->willReturnCallback(function () use ($error): void {
+            if (is_file($this->directory . '/launches')) {
+                throw $error;
+            }
+        });
+        $scheduler = $this->scheduler(
+            $this->createStub(SchedulerRecoveryScheduleStoreInterface::class),
+            $this->createStub(SchedulerOccurrenceDispatchStoreInterface::class),
+            $authority,
+            clock: static fn (): float => hrtime(true) / 1e9,
+        );
+
+        try {
+            new CooperativeLoopHost(['media' => $media, 'scheduler' => $scheduler], PHP_INT_MAX)->run(static fn (): bool => false);
+            self::fail('A failing step must end the host.');
+        } catch (\RuntimeException $actual) {
+            self::assertSame($error, $actual);
+        }
+        self::assertFalse($media->holdsDescendants());
+        self::assertDirectoryDoesNotExist('/proc/' . $this->childPid());
+    }
+
+    public function testASoftHeapThresholdIsThreeQuartersOfThePhpHeap(): void
+    {
+        self::assertSame(96 * 1024 * 1024, CooperativeLoopHost::softHeapBytes(128));
+        self::assertSame(384 * 1024 * 1024, CooperativeLoopHost::softHeapBytes(512));
+    }
+
+    /**
+     * Runs media, the scheduler and the outbox relay together, each with work waiting, until
+     * media has run the given number of short children one after another.
+     *
+     * @return array<string, list<array{float, float}>> each loop's steps as start and end times
+     */
+    private function runBusyHost(int $children): array
+    {
+        // Each child works for 30 to 80 ms, records when it finished and exits.
+        $media = $this->media(<<<'PHP'
+            usleep(random_int(30000, 80000));
+            file_put_contents(__DIR__ . '/exits', hrtime(true) . "\n", FILE_APPEND | LOCK_EX);
+            PHP);
+        $job = Uuid::v7();
+        $schedules = $this->createStub(SchedulerRecoveryScheduleStoreInterface::class);
+        $schedules->method('claimPendingJobs')->willReturn([$job]);
+        $dispatches = $this->createStub(SchedulerOccurrenceDispatchStoreInterface::class);
+        $dispatches->method('claimPending')->willReturn([new SchedulerOccurrenceDispatchClaim(Uuid::v7(), $job)]);
+        $dispatches->method('markPublished')->willReturn(true);
+        $timings = ['media' => [], 'scheduler' => [], 'outbox-relay' => []];
+        $loops = [
+            'media' => $this->timed($media, $timings['media']),
+            'scheduler' => $this->timed($this->scheduler($schedules, $dispatches, clock: static fn (): float => hrtime(true) / 1e9), $timings['scheduler']),
+            'outbox-relay' => $this->timed(new OutboxRelayLoop($this->outboxRelayPass(static fn (): bool => true)), $timings['outbox-relay']),
+        ];
+        $deadline = hrtime(true) / 1e9 + 20;
+        // The scheduler steps at its one-second cadence; run long enough for a second pass.
+        $startedAt = hrtime(true) / 1e9;
+
+        new CooperativeLoopHost($loops, PHP_INT_MAX)->run(function () use ($children, $deadline, $startedAt): bool {
+            $now = hrtime(true) / 1e9;
+            $done = count($this->exitTimes()) >= $children && count($this->pendingAt) > $children && $now - $startedAt >= 1.1;
+
+            return $done || $now >= $deadline;
+        });
+
+        self::assertLessThan($deadline, hrtime(true) / 1e9, 'The media children did not all finish in time.');
+
+        return $timings;
+    }
+
+    /**
+     * Media over one audio slot, with a new audio job pending whenever it asks; each child runs
+     * the given PHP body after recording its launch and its process ID. Children run PHP without
+     * its configuration and extensions, so their start-up and shutdown stay out of the timings.
+     */
+    private function media(string $childBody): MediaWorkerRunner
+    {
+        $script = $this->directory . '/child.php';
+        file_put_contents($script, "<?php\nfile_put_contents(__DIR__ . '/launches', getmypid() . \"\\n\", FILE_APPEND | LOCK_EX);\n" . $childBody);
+        $php = $this->directory . '/php';
+        file_put_contents($php, "#!/bin/sh\nexec " . escapeshellarg(PHP_BINARY) . " -n \"\$@\"\n");
+        chmod($php, 0700);
+        $queries = 0;
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturnCallback(function (int $limit) use (&$queries): array {
+            if ($limit === 1) {
+                return [];
+            }
+            $this->pendingAt[] = hrtime(true) / 1e9;
+            $input = new AudioRenditionInput('track-' . ++$queries, 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived');
+
+            return [new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 0, null, null, null)];
+        });
+        $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
+        $video->method('pending')->willReturn([]);
+        $media = new MediaWorkerRunner(
+            $video,
+            $audio,
+            $this->createStub(DiscMenuSessionStoreInterface::class),
+            $this->createStub(MediaWorkerAuthorityInterface::class),
+            new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 1),
+            $script,
+            $php,
+        );
+        $media->prepare();
+
+        return $media;
+    }
+
+    /** @param Closure():float|null $clock */
+    private function scheduler(
+        SchedulerRecoveryScheduleStoreInterface $schedules,
+        SchedulerOccurrenceDispatchStoreInterface $dispatches,
+        ?SchedulerWorkerAuthorityInterface $authority = null,
+        ?Closure $clock = null,
+    ): SchedulerWorkerRunner {
+        $materializer = $this->createStub(SchedulerOccurrenceMaterializerInterface::class);
+        $materializer->method('materialize')->willReturn(1);
+
+        return new SchedulerWorkerRunner(
+            new SchedulerRecoveryPoller($schedules, $materializer),
+            new SchedulerOccurrenceRelay($dispatches, $this->createStub(SchedulerOccurrencePublisherInterface::class)),
+            $authority ?? $this->createStub(SchedulerWorkerAuthorityInterface::class),
+            new NullLogger(),
+            $clock,
+            static function (): void {
+                self::fail('A hosted scheduler never waits; the host sleeps for it.');
+            },
+        );
+    }
+
+    /**
+     * The loop, recording each step's start and end.
+     *
+     * @param list<array{float, float}> $steps
+     */
+    private function timed(CooperativeLoop $loop, array &$steps): CooperativeLoop
+    {
+        $record = static function (Closure $step) use (&$steps): float {
+            $startedAt = hrtime(true) / 1e9;
+            $next = $step();
+            $steps[] = [$startedAt, hrtime(true) / 1e9];
+
+            return $next;
+        };
+
+        return $loop instanceof DescendantOwningLoop
+            ? new class ($loop, $record) implements DescendantOwningLoop {
+                public function __construct(private readonly DescendantOwningLoop $loop, private readonly Closure $record)
+                {
+                }
+
+                public function step(Closure $stopRequested): float
+                {
+                    return ($this->record)(fn (): float => $this->loop->step($stopRequested));
+                }
+
+                public function closeAdmission(): void
+                {
+                    $this->loop->closeAdmission();
+                }
+
+                public function holdsDescendants(): bool
+                {
+                    return $this->loop->holdsDescendants();
+                }
+
+                public function drain(): void
+                {
+                    $this->loop->drain();
+                }
+            }
+            : $this->observed($loop, static function (): void {}, $record);
+    }
+
+    /**
+     * @param Closure():void $afterStep
+     * @param Closure(Closure():float):float|null $around
+     */
+    private function observed(CooperativeLoop $loop, Closure $afterStep, ?Closure $around = null): CooperativeLoop
+    {
+        return new class ($loop, $afterStep, $around) implements CooperativeLoop {
+            public function __construct(private readonly CooperativeLoop $loop, private readonly Closure $afterStep, private readonly ?Closure $around)
+            {
+            }
+
+            public function step(Closure $stopRequested): float
+            {
+                $step = fn (): float => $this->loop->step($stopRequested);
+                $next = $this->around === null ? $step() : ($this->around)($step);
+                ($this->afterStep)();
+
+                return $next;
+            }
+        };
+    }
+
+    /** @return list<float> each child's last moment, in launch order */
+    private function exitTimes(): array
+    {
+        $path = $this->directory . '/exits';
+        $lines = is_file($path) ? file($path, FILE_IGNORE_NEW_LINES) : false;
+
+        return array_map(static fn (string $line): float => (int) $line / 1e9, $lines ?: []);
+    }
+
+    private function childPid(): string
+    {
+        $launches = file($this->directory . '/launches', FILE_IGNORE_NEW_LINES);
+        self::assertNotFalse($launches);
+        self::assertCount(1, $launches);
+
+        return $launches[0];
+    }
+
+    /**
+     * @param list<float> $times
+     *
+     * @return list<float>
+     */
+    private static function gaps(array $times): array
+    {
+        $gaps = [];
+        for ($index = 1; $index < count($times); ++$index) {
+            $gaps[] = $times[$index] - $times[$index - 1];
+        }
+
+        return $gaps;
+    }
+
+    /** Sends a signal to this process; the host image has posix, a bare PHP CLI may not. */
+    private static function signalSelf(int $signal): void
+    {
+        if (function_exists('posix_kill')) {
+            self::assertTrue(posix_kill(getmypid(), $signal));
+
+            return;
+        }
+        $process = proc_open(['kill', '-' . $signal, (string) getmypid()], [], $pipes);
+        self::assertIsResource($process);
+        self::assertSame(0, proc_close($process));
+    }
+}

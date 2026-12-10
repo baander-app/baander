@@ -7,6 +7,7 @@ namespace App\Scheduler\Infrastructure\Doctrine;
 use App\Scheduler\Application\Port\SchedulerWorkerAuthorityInterface;
 use App\Shared\Infrastructure\Doctrine\DedicatedConnectionFactory;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
+use App\Shared\Infrastructure\Worker\WorkerRoles;
 use Baander\Core\EnvironmentVariable;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -32,7 +33,8 @@ final class DoctrineSchedulerWorkerAuthority implements SchedulerWorkerAuthority
             throw new \InvalidArgumentException('Scheduler authority requires an explicit database URL.');
         }
         $authority = null;
-        if (getenv(EnvironmentVariable::BAANDER_WORKER_ID) === 'scheduler') {
+        // The scheduler's own process, or a process that hosts the scheduler loop among others.
+        if (WorkerRoles::includes(WorkerRoles::SCHEDULER)) {
             $namespace = getenv(EnvironmentVariable::BAANDER_WORKER_NAMESPACE);
             $bootId = getenv(EnvironmentVariable::BAANDER_WORKER_BOOT_ID);
             $epoch = getenv(EnvironmentVariable::BAANDER_WORKER_LEASE_EPOCH);

@@ -8,6 +8,7 @@ use App\Scheduler\Infrastructure\Process\SchedulerWorkerRunner;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
+use App\Shared\Infrastructure\Worker\WorkerRoles;
 use Baander\Core\EnvironmentVariable;
 
 // Private admitted child: inherited configuration only, never reload Dotenv files.
@@ -19,13 +20,14 @@ $exitCode = 0;
 try {
     require dirname(__DIR__) . '/vendor/autoload.php';
     DeploymentProfile::fromEnvironment();
-    if (PHP_SAPI !== 'cli' || count($_SERVER['argv'] ?? []) !== 1 || getenv(EnvironmentVariable::BAANDER_WORKER_ID) !== 'scheduler'
+    if (PHP_SAPI !== 'cli' || count($_SERVER['argv'] ?? []) !== 1 || !WorkerRoles::includes(WorkerRoles::SCHEDULER)
         || getenv(EnvironmentVariable::BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES) !== '0'
     ) {
         throw new RuntimeException('Scheduler requires private supervisor admission.');
     }
     $namespace = getenv(EnvironmentVariable::BAANDER_WORKER_NAMESPACE);
     $bootId = getenv(EnvironmentVariable::BAANDER_WORKER_BOOT_ID);
+    $workerId = getenv(EnvironmentVariable::BAANDER_WORKER_ID);
     $generation = getenv(EnvironmentVariable::BAANDER_WORKER_GENERATION);
     $epoch = getenv(EnvironmentVariable::BAANDER_WORKER_LEASE_EPOCH);
     foreach ([$generation, $epoch] as $value) {
@@ -36,10 +38,10 @@ try {
             throw new RuntimeException('Scheduler requires bounded supervisor identity.');
         }
     }
-    if (!is_string($namespace) || !is_string($bootId)) {
+    if (!is_string($namespace) || !is_string($bootId) || !is_string($workerId)) {
         throw new RuntimeException('Scheduler requires supervisor identity.');
     }
-    new WorkerLaunchIdentity($namespace, $bootId, 'scheduler', (int) $generation);
+    new WorkerLaunchIdentity($namespace, $bootId, $workerId, (int) $generation);
     new DeploymentLease($namespace, $bootId, (int) $epoch);
     $environment = getenv(EnvironmentVariable::APP_ENV);
     $debug = getenv(EnvironmentVariable::APP_DEBUG);

@@ -10,6 +10,7 @@ use App\Shared\Domain\Event\Outbox\OutboxEventDispatcherInterface;
 use App\Shared\Domain\Event\Outbox\OutboxRepository;
 use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
 use App\Shared\Infrastructure\Event\NotificationDeliveryRepository;
+use App\Shared\Infrastructure\Event\OutboxRelayPass;
 use App\Shared\Infrastructure\Event\RelayNotificationDeliveriesHandler;
 use App\Shared\Infrastructure\Event\RelayOutboxWorkerCommand;
 use App\Shared\Infrastructure\Messaging\JsonMessageCodec;
@@ -48,7 +49,7 @@ final class RelayOutboxWorkerCommandTest extends TestCase
         $manager = $this->createMock(ObjectManager::class);
         $registry = $this->createStub(ManagerRegistry::class);
         $registry->method('getManager')->willReturn($manager);
-        $command = new RelayOutboxWorkerCommand($events, $deliveries, $registry, new NullLogger(),
+        $command = new RelayOutboxWorkerCommand(new OutboxRelayPass($events, $deliveries, $registry, new NullLogger()),
             $capability === 'remux' ? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2) : new DeploymentProfile());
         $batches = 0;
         $manager->expects($this->exactly($expectedBatches))->method('clear')->willReturnCallback(static function () use (&$batches, $command): void {
