@@ -87,6 +87,16 @@ final class DoctrineDeploymentLease
         return $epoch === false ? null : new DeploymentLease($namespace, $bootId, (int) $epoch);
     }
 
+    /** Whether the operator has asked to retire this boot; a denial for such a boot is no fault. */
+    public function retirementRequested(string $namespace, string $bootId): bool
+    {
+        DeploymentLease::validateIdentity($namespace, $bootId);
+        return $this->operation(fn (): mixed => $this->connection->fetchOne(
+            'SELECT 1 FROM worker_deployment_boots WHERE namespace = :namespace AND boot_id = :boot AND retirement_requested_at IS NOT NULL',
+            ['namespace' => $namespace, 'boot' => $bootId],
+        )) !== false;
+    }
+
     public function renew(DeploymentLease $lease, int $ttlSeconds): bool
     {
         $this->validateTtl($ttlSeconds);

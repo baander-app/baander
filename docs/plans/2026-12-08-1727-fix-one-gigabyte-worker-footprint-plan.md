@@ -236,6 +236,27 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 
 **Verification:** The characterization test records which behaviour held before the change; the roadmap entry states it.
 
+### U3b. A retirement drain exits 0
+
+**Goal:** A worker unit drained by a deployment retirement exits 0, so status 1 always means a real failure and the qualification's normal-exit evidence holds at stop. Found in the 8 December guest legs: both units exited 1 at every stop. The owner chose this contract change on 2026-12-10 over teaching the harness to accept 1.
+
+**Dependencies:** U2, U3
+
+**Files:**
+- `src/Shared/Infrastructure/Worker/DoctrineDeploymentLease.php`, `bin/worker-lease-agent.php`, `src/Shared/Infrastructure/Worker/LeaseAgentProcess.php`, `src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php`
+- Drill: `packages/baander-dev-qualification/src/Fixtures/Worker/Command.php`, `tests/Fixtures/Worker/worker-command-check.php`
+- Docs: `docs-book/part-1-operator-guide/workers/background-work.md`, `docs-book/part-1-operator-guide/workers/worker-supervisor.md`
+- Tests: `tests/Integration/WorkerLeaseAgentTest.php`, `tests/Unit/Shared/Infrastructure/Worker/LeasedWorkerRuntimeTest.php`, the lease-agent process tests
+
+**Approach:** A retirement reaches a unit through four triggers, each of which latches status 1 before the operator's SIGTERM arrives: the media coordinator's and scheduler's authority checks fail (`retirement_requested_at` is set), execution's lease observe is denied, control's renewal is denied, and the first draining unit stops its peer through the handshake. The lease agent answers `retiring` instead of `denied` for a boot whose retirement was requested; the runtime treats `retiring` as a denial, so authority still ends at once. When a drain began on a failure, the supervisor sends one lease observe at the end of the drain, through the lease-agent helper as at admission; a `retiring` answer turns the exit into 0 with cause `retirement_requested` naming the first trigger. A timeout, an error, any other answer and the 35-second deadline keep status 1.
+
+**Test scenarios:**
+- The lease agent answers `retiring` to observe and renew after a retirement request, and still `denied` to a wrong owner, an expired owner and a duplicate acquisition; a `retiring` frame that carries a lease is an invalid response.
+- A `retiring` renewal drains at once and never grants.
+- Drill `retire`: both units exit 0 with cause `retirement_requested`; the `term`, `expiry` and `scheduler` drills keep their exit codes.
+
+**Verification:** The integration and drill runs in the CI image; the next guest qualification stop passes its normal-exit evidence.
+
 ### U4. The worker layout setting
 
 **Goal:** A profile field selects `split` or `compact` by size (R4; KTD3).

@@ -145,6 +145,8 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $exitCode = 0;
             /** @var array<string, mixed>|null $cause */
             $cause = null;
+            $retirementProbe = null;
+            $retirementProbed = false;
             while (true) {
                 if ($drainStarted === null && hrtime(true) / 1e9 >= $startedAt + 30.0 && $launchAttempts === 0) {
                     $stopRequested = true;
@@ -198,8 +200,24 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     }
                     $nativeReaped = $native === null || !$native->poll(hrtime(true) / 1e9);
                     if ($runtime->areDirectChildrenReaped() && $nativeReaped) {
-                        $this->stoppedSummary($launchAttempts, $exitCode, $cause ?? ($stopRequested ? ['reason' => 'stop_requested'] : null));
-                        return $exitCode;
+                        // A retirement request fails the lease, the children's authority and the peer
+                        // before the operator's stop signal arrives; one observe tells it from a fault.
+                        // Started only now, so the helper takes the lease agent's reserved process slot.
+                        if ($exitCode === 1 && !$retirementProbed) {
+                            $retirementProbed = true;
+                            $retirementProbe = $this->retirementProbe($configuration, $environment);
+                        }
+                        if ($retirementProbe?->poll(hrtime(true) / 1e9) === false) {
+                            if (($retirementProbe->takeResult()['category'] ?? null) === LeaseAgentProcess::RETIRING) {
+                                $exitCode = 0;
+                                $cause = ['reason' => 'retirement_requested', 'trigger' => $cause];
+                            }
+                            $retirementProbe = null;
+                        }
+                        if ($retirementProbe === null) {
+                            $this->stoppedSummary($launchAttempts, $exitCode, $cause ?? ($stopRequested ? ['reason' => 'stop_requested'] : null));
+                            return $exitCode;
+                        }
                     }
                     if (hrtime(true) / 1e9 >= $drainStarted + 35.0) {
                         // Replacing this PHP process avoids potentially blocking proc_close
@@ -218,6 +236,23 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             pcntl_signal(SIGINT, $previousInt);
             pcntl_async_signals($previousAsync);
             $lock->release();
+        }
+    }
+
+    /** @param array<string, string> $environment */
+    private function retirementProbe(WorkerRuntimeConfiguration $configuration, array $environment): ?LeaseAgentProcess
+    {
+        try {
+            return LeaseAgentProcess::start(
+                ['action' => 'observe', 'sequence' => 1, 'namespace' => $configuration->namespace, 'bootId' => $configuration->bootId, 'epoch' => null, 'ttlSeconds' => 1],
+                $this->projectDirectory,
+                hrtime(true) / 1e9,
+                LeaseAgentProcess::TIMEOUT_SECONDS,
+                $environment,
+            );
+        } catch (\Throwable) {
+            // Without an answer the failure status stands.
+            return null;
         }
     }
 

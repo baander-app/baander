@@ -67,8 +67,8 @@ final class WorkerLeaseAgentTest extends TestCase
         self::assertSame(1, $result['lease']['epoch']);
         self::assertSame($before, $this->connection->fetchAssociative('SELECT * FROM worker_deployment_leases'));
         $this->connection->executeStatement('UPDATE worker_deployment_boots SET retirement_requested_at = clock_timestamp()');
-        self::assertSame('denied', $this->finish($this->start($observe))['category']);
-        self::assertSame('denied', $this->finish($this->start($this->request('renew', 3, 1)))['category']);
+        self::assertSame('retiring', $this->finish($this->start($observe))['category']);
+        self::assertSame('retiring', $this->finish($this->start($this->request('renew', 3, 1)))['category']);
         self::assertSame($before, $this->connection->fetchAssociative('SELECT * FROM worker_deployment_leases'));
     }
 
@@ -246,6 +246,7 @@ PHP;
         yield 'extra frame' => ['echo "{}\\n{}";', 'invalid_response'];
         yield 'mismatched sequence' => ['echo json_encode(["action"=>"acquire","sequence"=>2,"success"=>true,"category"=>"acquired","lease"=>["namespace"=>"baander.app:workers","bootId"=>str_repeat("a",32),"epoch"=>1]]);', 'invalid_response'];
         yield 'mismatched identity' => ['echo json_encode(["action"=>"acquire","sequence"=>1,"success"=>true,"category"=>"acquired","lease"=>["namespace"=>"foreign","bootId"=>str_repeat("a",32),"epoch"=>1]]);', 'invalid_response'];
+        yield 'retiring with a lease' => ['echo json_encode(["action"=>"acquire","sequence"=>1,"success"=>false,"category"=>"retiring","lease"=>["namespace"=>"baander.app:workers","bootId"=>str_repeat("a",32),"epoch"=>1]]);', 'invalid_response'];
         yield 'oversized stdout' => ['echo str_repeat("x",9000);', 'output_limit'];
         yield 'oversized stderr' => ['fwrite(STDERR,str_repeat("private-fixture-error",500));', 'output_limit'];
     }

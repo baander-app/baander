@@ -395,7 +395,7 @@ final class Command
         );
     }
 
-    public static function validateStopped(string $logs, int $exit, int $launches): void
+    public static function validateStopped(string $logs, int $exit, int $launches, ?string $reason = null): void
     {
         $frames = self::frames($logs, 'worker_supervisor_stopped');
         Runtime::require(count($frames) === 1, 'Expected exactly one worker stop summary');
@@ -403,7 +403,8 @@ final class Command
         Runtime::require(
             count($frame) === 4 && ($frame['launchAttempts'] ?? null) === $launches
             && ($frame['exitCode'] ?? null) === $exit
-            && array_key_exists('cause', $frame) && ($frame['cause'] === null || is_array($frame['cause'])),
+            && array_key_exists('cause', $frame) && ($frame['cause'] === null || is_array($frame['cause']))
+            && ($reason === null || ($frame['cause']['reason'] ?? null) === $reason),
             'Unexpected worker stop summary',
         );
     }
@@ -434,18 +435,18 @@ final class Command
         }
     }
 
-    private function exited(string $container, int $expected, int $launches = 6, float $seconds = 45): void
+    private function exited(string $container, int $expected, int $launches = 6, float $seconds = 45, int $execution = 1, ?string $reason = null): void
     {
         Runtime::require(in_array($launches, [0, 6], true), 'Unexpected paired launch count');
         foreach (['control', 'execution'] as $unit) {
             $name = $container . ($unit === 'execution' ? '-execution' : '');
-            $code = $unit === 'control' ? $expected : 1;
+            $code = $unit === 'control' ? $expected : $execution;
             Runtime::require(
                 $this->docker(['wait', $name], true, $seconds)->stdout
                     |> trim(...) === (string) $code,
                 'Unexpected worker exit for ' . $unit,
             );
-            self::validateStopped($this->logs($name), $code, $launches === 0 ? 0 : ($unit === 'control' ? 4 : 2));
+            self::validateStopped($this->logs($name), $code, $launches === 0 ? 0 : ($unit === 'control' ? 4 : 2), $reason);
             Runtime::require(
                 $this->docker(['inspect', '--format', '{{.State.Pid}}', $name])->stdout
                     |> trim(...) === '0',
@@ -773,7 +774,7 @@ final class Command
         $this->launch($id . '-denied', self::NAMESPACE, $boot, true);
         $this->exited($id . '-denied', 1, 0);
         $this->journal('reserved', [self::NAMESPACE, $boot]);
-        foreach (['scheduler', 'term', 'expiry'] as $scenario) {
+        foreach (['scheduler', 'term', 'expiry', 'retire'] as $scenario) {
             $nextBoot = random_bytes(16) |> bin2hex(...);
             $namespace = 'baander.app:command' . ($scenario === 'scheduler' ? 'schedulercrash' : $scenario);
             $container = $id . '-' . ($scenario === 'scheduler' ? 'scheduler-crash' : $scenario);
@@ -783,8 +784,13 @@ final class Command
                 'scheduler' => $this->check($container, 'kill-scheduler', [$namespace, $nextBoot]),
                 'term' => $this->docker(['kill', '--signal=TERM', $container]),
                 'expiry' => $this->journal('expire', [$namespace, $nextBoot]),
+                'retire' => $this->journal('retire', [$namespace, $nextBoot]),
             };
-            $this->exited($container, $scenario === 'term' ? 0 : 1, 6, $scenario === 'expiry' ? 60 : 45);
+            match ($scenario) {
+                // A retirement drain is no fault: both units exit 0 however their drain began.
+                'retire' => $this->exited($container, 0, execution: 0, reason: 'retirement_requested'),
+                default => $this->exited($container, $scenario === 'term' ? 0 : 1, 6, $scenario === 'expiry' ? 60 : 45),
+            };
             $this->journal('reserved', [$namespace, $nextBoot]);
         }
         echo "Paired worker supervisor claim, projection, transport handoff, pre-XACK consumer crash recovery, replay, and lifecycle acceptance passed.\n";

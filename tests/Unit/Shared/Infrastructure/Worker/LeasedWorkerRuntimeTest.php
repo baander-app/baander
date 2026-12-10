@@ -54,9 +54,9 @@ if ($first) {
 if ($r['action'] === 'renew') {
     file_put_contents(__DIR__.'/renew.answered', 'answered');
 }
-$ok = $mode !== 'deny' && !($mode === 'deny-renewal' && $r['action'] === 'renew');
+$ok = $mode !== 'deny' && !(in_array($mode, ['deny-renewal', 'retire-renewal'], true) && $r['action'] === 'renew');
 echo json_encode(['action'=>$r['action'], 'sequence'=>$r['sequence'], 'success'=>$ok,
-    'category'=>$ok ? ($r['action']==='acquire' ? 'acquired' : 'renewed') : 'denied',
+    'category'=>$ok ? ($r['action']==='acquire' ? 'acquired' : 'renewed') : ($mode === 'retire-renewal' ? 'retiring' : 'denied'),
     'lease'=>$ok ? ['namespace'=>$r['namespace'], 'bootId'=>$r['bootId'], 'epoch'=>$r['epoch'] ?? 1] : null], JSON_THROW_ON_ERROR);
 PHP);
     }
@@ -159,6 +159,18 @@ PHP);
     public function testDeniedRenewalStillDrainsAtOnce(): void
     {
         $runtime = $this->createRuntime('deny-renewal');
+        $this->await($this->hasLaunchedWorker(...));
+        $this->now = 3.0;
+        $this->await(static fn (): bool => $runtime->failureCode() !== null);
+        self::assertSame('lease_reply_rejected', $runtime->failureCode());
+        self::assertFalse($runtime->isReady([]));
+        $this->await($runtime->areDirectChildrenReaped(...));
+        self::assertSame(1, $this->launches);
+    }
+
+    public function testRetiringRenewalDrainsAtOnceLikeADenial(): void
+    {
+        $runtime = $this->createRuntime('retire-renewal');
         $this->await($this->hasLaunchedWorker(...));
         $this->now = 3.0;
         $this->await(static fn (): bool => $runtime->failureCode() !== null);

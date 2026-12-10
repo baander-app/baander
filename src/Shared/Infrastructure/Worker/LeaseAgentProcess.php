@@ -14,6 +14,8 @@ final class LeaseAgentProcess
     public const float TIMEOUT_SECONDS = 2.0;
     /** Outcomes the helper could not confirm, unlike a denial the database returned. */
     public const array UNCONFIRMED_CATEGORIES = ['timeout', 'process_failed', 'database_error'];
+    /** A denial for a boot whose retirement the operator requested. */
+    public const string RETIRING = 'retiring';
     private const MAX_OUTPUT_BYTES = 8192;
     /** @var resource */
     private mixed $stdout;
@@ -170,7 +172,7 @@ final class LeaseAgentProcess
                 return $this->failureResult('invalid_response');
             }
             if (!$reply['success']) {
-                return in_array($reply['category'], ['denied', 'invalid_request', 'database_error'], true) && $reply['lease'] === null
+                return in_array($reply['category'], ['denied', self::RETIRING, 'invalid_request', 'database_error'], true) && $reply['lease'] === null
                     ? $this->failureResult($reply['category']) : $this->failureResult('invalid_response');
             }
             $lease = $reply['lease'];

@@ -221,11 +221,15 @@ ends. A denial ends authority at once, as does the end of that window. A peer
 heartbeat counts as lost after 6 seconds.
 
 Retirement still drains both units within a few seconds. The retirement request
-denies the next lease check and fails the authority checks of the media coordinator
-and the scheduler. The drained units exit with status 1, and their
-`worker_supervisor_stopped` cause names the denied lease reply
-(`lease_reply_rejected`), the draining peer or a child that lost its authority. After
-a retirement request, none of these causes is a fault.
+fails the next lease check, which the lease helper answers with `retiring`, and it
+fails the authority checks of the media coordinator and the scheduler. The first
+unit to drain also stops its peer. Each of these causes would otherwise mean exit
+status 1, so a unit whose drain began on a failure asks the lease helper once more
+after its children are reaped. If the boot is retiring, the unit exits with
+status 0. Its `worker_supervisor_stopped` cause is then `retirement_requested`, and
+the `trigger` field names the first cause: the rejected lease reply
+(`lease_reply_rejected`), the draining peer or a child that lost its authority. If
+the helper fails, times out or gives any other answer, the unit keeps status 1.
 
 Controller actions reserve ownership before submitting Docker work. Preserve
 these recovery conditions when a command times out, is interrupted or returns an

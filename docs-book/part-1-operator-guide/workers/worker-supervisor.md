@@ -146,6 +146,6 @@ host controller before replacing it; see the lifecycle procedure linked above.
 
 | Code | Meaning |
 |------|---------|
-| 0 | The deployment drained after a stop signal |
+| 0 | The deployment drained after a stop signal, or after the operator requested its retirement |
 | 1 | A child or the lease failed, the drain timed out, or the supervisor could not start or load its environment files; error output omits diagnostics that could contain secrets |
 | 2 | An option is missing, repeated, unknown or invalid, it differs from the container's deployment, boot or unit identity or from the environment's deployment profile, or worker transport configuration is invalid |

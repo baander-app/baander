@@ -53,8 +53,20 @@ try {
             : new DeploymentLease($request['namespace'], $request['bootId'], $request['epoch']);
         $success = $lease !== null && ($request['action'] === 'acquire' || $repository->renew($lease, $request['ttlSeconds']));
     }
+    $retiring = static function () use ($repository, $request): bool {
+        try {
+            return $repository->retirementRequested($request['namespace'], $request['bootId']);
+        } catch (Throwable) {
+            // The denial is confirmed; only its reason is unknown.
+            return false;
+        }
+    };
     $result['success'] = $success;
-    $result['category'] = $success ? match ($request['action']) { 'acquire' => 'acquired', 'observe' => 'observed', default => 'renewed' } : 'denied';
+    $result['category'] = match (true) {
+        $success => match ($request['action']) { 'acquire' => 'acquired', 'observe' => 'observed', default => 'renewed' },
+        $retiring() => LeaseAgentProcess::RETIRING,
+        default => 'denied',
+    };
     $result['lease'] = $success ? ['namespace' => $lease->namespace, 'bootId' => $lease->bootId, 'epoch' => $lease->epoch] : null;
 } catch (Throwable) {
     // Includes possibly committed-but-unacknowledged operations: never grant admission.

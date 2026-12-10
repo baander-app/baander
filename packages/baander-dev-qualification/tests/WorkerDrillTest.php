@@ -155,6 +155,17 @@ final class WorkerDrillTest extends TestCase
         $valid = '{"exitCode":1,"event":"worker_supervisor_stopped","launchAttempts":4,"cause":{"reason":"stop_requested"}}';
         Command::validateStopped($valid, 1, 4);
         Command::validateStopped('{"cause":null,"exitCode":1,"event":"worker_supervisor_stopped","launchAttempts":4}', 1, 4);
+        Command::validateStopped($valid, 1, 4, 'stop_requested');
+        $retired = '{"exitCode":0,"event":"worker_supervisor_stopped","launchAttempts":4,"cause":{"reason":"retirement_requested","trigger":{"reason":"role_failed"}}}';
+        Command::validateStopped($retired, 0, 4, 'retirement_requested');
+        foreach ([[$valid, 1, 'retirement_requested'], ['{"cause":null,"exitCode":1,"event":"worker_supervisor_stopped","launchAttempts":4}', 1, 'stop_requested']] as [$logs, $exit, $reason]) {
+            try {
+                Command::validateStopped($logs, $exit, 4, $reason);
+                self::fail('Accepted a worker stop summary with another cause');
+            } catch (RuntimeException $error) {
+                self::assertStringContainsString('stop summary', $error->getMessage());
+            }
+        }
         foreach ([
             '{"exitCode":1,"event":"worker_supervisor_stopped","launchAttempts":4}',
             str_replace('{"reason":"stop_requested"}', '"stop_requested"', $valid),

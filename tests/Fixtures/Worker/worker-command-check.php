@@ -17,6 +17,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Worker\DeploymentContainer;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
+use App\Shared\Infrastructure\Worker\DoctrineDeploymentRetirement;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use App\Tests\Fixtures\Messaging\MessageCodecFactory;
 use Doctrine\DBAL\DriverManager;
@@ -95,6 +96,7 @@ $allowedModes = [
     'kill-scheduler',
     'reserved',
     'expire',
+    'retire',
     'seed-outbox',
     'verify-outbox',
     'replay-outbox',
@@ -653,6 +655,13 @@ if ($mode === 'expire') {
         throw new RuntimeException('Could not expire the exact disposable deployment reservation.');
     }
     echo "Expired the exact original reservation; ownership remains active.\n";
+    exit(0);
+}
+if ($mode === 'retire') {
+    if (!new DoctrineDeploymentRetirement($db)->requestRetirement($namespace, $bootId)) {
+        throw new RuntimeException('Could not request retirement of the exact disposable deployment boot.');
+    }
+    echo "Requested retirement of the exact boot; the operator's stop signal is never sent.\n";
     exit(0);
 }
 if ($mode === 'lease-ready') {
