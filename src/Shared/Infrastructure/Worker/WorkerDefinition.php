@@ -12,11 +12,14 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 final readonly class WorkerDefinition
 {
     public RestartPolicy $restartPolicy;
+    /** @var list<string> */
+    public array $roles;
 
     /**
      * @param list<string> $argv Fresh-exec argument vector; never interpreted by a shell.
      * @param array<string, string>|null $environment Complete child environment, or null to inherit.
      * @param int $descendantProcessReservation Additional process slots reserved for this role's descendants.
+     * @param list<string>|null $roles Roles the child runs (WorkerRoles); null means the one role its ID names.
      */
     public function __construct(
         public string $id,
@@ -26,6 +29,7 @@ final readonly class WorkerDefinition
         public ?array $environment = null,
         ?RestartPolicy $restartPolicy = null,
         public int $descendantProcessReservation = 0,
+        ?array $roles = null,
     ) {
         if (preg_match('/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/D', $id) !== 1) {
             throw new InvalidArgumentException('Worker ID must start with a letter and contain at most 64 letters, digits, dots, underscores or hyphens.');
@@ -53,5 +57,7 @@ final readonly class WorkerDefinition
             }
         }
         $this->restartPolicy = $restartPolicy ?? new RestartPolicy();
+        $this->roles = $roles ?? [$id];
+        WorkerRoles::encode($this->roles);
     }
 }

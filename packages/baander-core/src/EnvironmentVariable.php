@@ -58,6 +58,7 @@ final class EnvironmentVariable
     public const string BAANDER_WORKER_NAMESPACE = 'BAANDER_WORKER_NAMESPACE';
     public const string BAANDER_WORKER_BOOT_ID = 'BAANDER_WORKER_BOOT_ID';
     public const string BAANDER_WORKER_ID = 'BAANDER_WORKER_ID';
+    public const string BAANDER_WORKER_ROLES = 'BAANDER_WORKER_ROLES';
     public const string BAANDER_WORKER_UNIT = 'BAANDER_WORKER_UNIT';
     public const string BAANDER_WORKER_GENERATION = 'BAANDER_WORKER_GENERATION';
     public const string BAANDER_WORKER_LEASE_EPOCH = 'BAANDER_WORKER_LEASE_EPOCH';

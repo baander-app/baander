@@ -126,6 +126,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                             $nativeEnvironment = $environment;
                             $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_LEASE_EPOCH] = (string) $epoch;
                             $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_ID] = 'native';
+                            $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_ROLES] = WorkerRoles::NATIVE;
                             $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_GENERATION] = '1';
                             $native = WorkerChildProcess::start([PHP_BINARY, '-d', 'memory_limit=' . $configuration->deploymentProfile->nativeManagerHeapMiB() . 'M', $this->projectDirectory . '/bin/worker-native.php'], $this->projectDirectory, STDOUT, STDERR, $nativeEnvironment);
                         }
@@ -319,7 +320,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             foreach ($configuration->autoscaling->consumerIds() as $id) {
                 $roles[] = new WorkerDefinition($id, [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/console',
                     'messenger:consume', 'async', '--memory-limit=' . $heap, '--keepalive=30', '--no-interaction'],
-                    $this->projectDirectory, 30.0, descendantProcessReservation: $helpers);
+                    $this->projectDirectory, 30.0, descendantProcessReservation: $helpers, roles: [WorkerRoles::CONSUMER]);
             }
             $roles[] = new WorkerDefinition('scheduled-consumer', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/console',
                     'messenger:consume', 'scheduler', '--memory-limit=' . $heap, '--keepalive=30', '--no-interaction'],
@@ -358,6 +359,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         $environment[EnvironmentVariable::BAANDER_WORKER_NAMESPACE] = $identity->deploymentId;
         $environment[EnvironmentVariable::BAANDER_WORKER_BOOT_ID] = $identity->supervisorBootId;
         $environment[EnvironmentVariable::BAANDER_WORKER_ID] = $identity->workerId;
+        $environment[EnvironmentVariable::BAANDER_WORKER_ROLES] = WorkerRoles::encode($definition->roles);
         $environment[EnvironmentVariable::BAANDER_WORKER_GENERATION] = (string) $identity->generation;
         $environment[EnvironmentVariable::BAANDER_WORKER_LEASE_EPOCH] = (string) $lease->epoch;
         $environment[EnvironmentVariable::MESSENGER_CONSUMER_NAME] = 'worker-' . substr(hash('sha256', $identity->deploymentId), 0, 16) . '-' . $identity->supervisorBootId . '-' . $identity->workerId . '-' . $identity->generation;

@@ -320,6 +320,7 @@ PHP;
         self::assertSame($configuration->namespace, $environment['BAANDER_WORKER_NAMESPACE']);
         self::assertSame($configuration->bootId, $environment['BAANDER_WORKER_BOOT_ID']);
         self::assertSame('scheduler', $environment['BAANDER_WORKER_ID']);
+        self::assertSame('scheduler', $environment['BAANDER_WORKER_ROLES']);
         self::assertSame('7', $environment['BAANDER_WORKER_GENERATION']);
         self::assertSame('42', $environment['BAANDER_WORKER_LEASE_EPOCH']);
         self::assertSame('0', $environment['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES']);
@@ -347,6 +348,7 @@ PHP;
             self::assertSame($namespace, $environment['BAANDER_WORKER_NAMESPACE']);
             self::assertSame($configuration->bootId, $environment['BAANDER_WORKER_BOOT_ID']);
             self::assertSame((string) $generation, $environment['BAANDER_WORKER_GENERATION']);
+            self::assertSame('consumer', $environment['BAANDER_WORKER_ROLES']);
         }
         self::assertCount(4, array_unique($names));
     }
@@ -360,10 +362,12 @@ PHP;
         $controlRoles = $definitions->invoke($runner, $control);
         self::assertSame([PHP_BINARY, '-d', 'memory_limit=256M', dirname(__DIR__, 5) . '/bin/worker-scheduler.php'], $controlRoles[1]->argv);
         self::assertSame([0, 0, 20, 0], array_column($controlRoles, 'descendantProcessReservation'));
+        self::assertSame([['relay'], ['scheduler'], ['media'], ['autoscaler']], array_column($controlRoles, 'roles'));
         $execution = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', 320 * 1024 * 1024, '/tmp/locks', '/run/baander-worker', new DeploymentProfile());
         $roles = $definitions->invoke($runner, $execution);
         self::assertSame([1, 2], array_column($roles, 'descendantProcessReservation'));
         self::assertSame(['consumer-0', 'scheduled-consumer'], array_column($roles, 'id'));
+        self::assertSame([['consumer'], ['scheduled-consumer']], array_column($roles, 'roles'));
         self::assertContains('async', $roles[0]->argv);
         self::assertNotContains('scheduler', $roles[0]->argv);
         self::assertContains('scheduler', $roles[1]->argv);
