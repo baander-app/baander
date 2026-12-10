@@ -3786,3 +3786,44 @@ incoming fragment links resolve.
 
 The same revision records the Symfony 8.1.12 update and ownership drill, the
 VAPID fix and the README introduction.
+
+## Preview removal and dangling preview volumes, 2026-12-08
+
+The development tool gains `remove` (`php scripts/dev-environment.php remove
+--instance ID`, `make preview-remove`), landed as `40ed412f9`. It deletes a
+preview and its data: it refuses the persistent instance and any instance whose
+saved Compose project is not its own, brings the preview down through the
+existing down path, settles resource-ledger receipts through
+`ResourceLedger::recover` before any volume goes, runs `compose down
+--volumes`, removes the volumes named with the instance's own project prefix and
+its owner-labelled private network, and then deletes the state directory. A code
+review of six lenses (correctness, adversarial, reliability, testing,
+maintainability, project standards) found that removal left the private network
+behind; the commit fixes and tests that, and the review ruled out project prefix
+collisions between instances. Checks on the committed tree: the
+`packages/baander-dev-environment/tests/` suite ran 379 tests with 1,913
+assertions, 6 skipped and no failures (PHPUnit exits 1 on its two configuration
+deprecations under `failOnPhpunitDeprecation`); PHPStan under the tooling
+configuration over the eight changed PHP files, `composer check:imports`, the
+tooling fixer and `git diff --check` were clean.
+
+The owner approved removing the dangling preview volumes and chose to remove all
+15 registered previews, including the four of other sessions' live worktrees
+(`3372fbb7d2620e45`, `5541ab44edee3f5d`, `c8deaf6f0597a487`,
+`ea3c8c3a2ac95574`). Each `remove` exited 0 and deleted its state directory; 14
+of them held 15 or 16 volumes each and `588a093fbbc61f64` held none. Docker
+went from 252 volumes to 35: the persistent instance's 14, unchanged before and
+after, plus the 18 `baander-tests-*` volumes and `baander_postgres_data`,
+`baander_phpstorm_helpers_PS-261.24374.185` and `bin2`, which were not approved
+for removal and remain. No `baander-preview-*` network remains, and the state
+root now registers only the persistent instance.
+
+The persistent instance was found at `phase = quiescing` with no running
+revision after a host reboot. `make dev-up` marked it blocked, and
+`make dev-recover INSTANCE=persistent` then failed deleting the retired worker
+boot's `baander-worker-controller` tag: that tag was the only name of operator
+image `8b9512e7189f`, which the instance's `log-agent` container still ran, so
+Docker refused (`must be forced`). A second tag,
+`baander-operator:persistent-f0b866fd6`, let the deletion untag instead; the
+next recovery reached `phase = ready` at `f0b866fd6` with the updater enabled.
+The retirement path should not depend on that extra tag; that defect is open.
