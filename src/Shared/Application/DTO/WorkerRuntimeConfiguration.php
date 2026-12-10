@@ -15,8 +15,8 @@ final readonly class WorkerRuntimeConfiguration
 
     /**
      * Processes the supervisor may own at once: its fixed roles, the media manager with one
-     * media child per slot, consumers with their local helpers, any scheduled console child,
-     * and the lease helper.
+     * media child per slot, any autoscaler, consumers with their local helpers, any scheduled
+     * console child, and the lease helper.
      */
     public int $childProcessCeiling;
 
@@ -40,25 +40,27 @@ final readonly class WorkerRuntimeConfiguration
         ) {
             throw new \InvalidArgumentException('Worker requires a bounded identity, absolute private directories and an ordinary concurrency within the profile. Scheduled console requires one PHP process reservation in execution.');
         }
-        $this->childProcessCeiling = self::childProcessCeilingFor($unit, $deploymentProfile, $autoscaling->maximumConcurrency, $scheduledConsoleReservationBytes > 0);
+        $this->childProcessCeiling = self::childProcessCeilingFor($unit, $deploymentProfile, $autoscaling, $scheduledConsoleReservationBytes > 0);
     }
 
     /**
      * Processes a unit's supervisor may own at once, including the lease helper. The control
-     * unit's ceiling follows the media slots and the layout; the execution unit's follows its
-     * ordinary concurrency, the layout and whether scheduled console execution is enabled.
+     * unit's ceiling follows the media slots, the layout and whether the consumer count can
+     * change; the execution unit's follows its ordinary concurrency, the layout and whether
+     * scheduled console execution is enabled.
      */
-    public static function childProcessCeilingFor(string $unit, DeploymentProfile $deploymentProfile, int $maximumConcurrency, bool $scheduledConsole): int
+    public static function childProcessCeilingFor(string $unit, DeploymentProfile $deploymentProfile, WorkerAutoscalingProfile $autoscaling, bool $scheduledConsole): int
     {
         $compact = $deploymentProfile->isCompact();
 
         return 1 + ($unit === 'control'
             // Relay, scheduler and the media manager (one control-loops process in compact), the
-            // autoscaler, then the media children.
-            ? ($compact ? 1 : 3) + 1 + $deploymentProfile->mediaChildSlots()
+            // autoscaler unless the consumer count is fixed, then the media children.
+            ? ($compact ? 1 : 3) + ($autoscaling->isFixed() ? 0 : 1) + $deploymentProfile->mediaChildSlots()
             // Ordinary consumers and, in split, the scheduled consumer, each with its helpers,
-            // then the scheduled console child.
-            : ($maximumConcurrency + ($compact ? 0 : 1)) * (1 + self::CONSUMER_DESCENDANTS) + ($scheduledConsole ? 1 : 0));
+            // then the scheduled console child. In compact the first consumer also takes the
+            // scheduler queue, so the console child is its one extra descendant.
+            : ($autoscaling->maximumConcurrency + ($compact ? 0 : 1)) * (1 + self::CONSUMER_DESCENDANTS) + ($scheduledConsole ? 1 : 0));
     }
 
     private function validPath(string $path): bool

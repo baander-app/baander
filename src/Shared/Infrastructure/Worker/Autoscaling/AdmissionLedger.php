@@ -39,9 +39,11 @@ final class AdmissionLedger
                 $slots[$id] = ['generation' => 1, 'sequence' => 0, 'requestId' => null, 'state' => 'missing',
                     'seenAt' => null, 'heldSince' => null, 'receivedAt' => null, 'handledAt' => null, 'fault' => null];
             }
+            // No autoscaler publishes decisions for a fixed profile, so its target starts at the count.
+            $fixed = $this->profile->isFixed();
             $this->write(['namespace' => $this->lease->namespace, 'bootId' => $this->lease->bootId,
-                'epoch' => $this->lease->epoch, 'profileHash' => $this->profileHash, 'target' => 0, 'revision' => 0,
-                'reason' => 'initializing', 'evidence' => [], 'controllerAt' => $now, 'fatal' => false,
+                'epoch' => $this->lease->epoch, 'profileHash' => $this->profileHash, 'target' => $fixed ? $this->profile->maximumConcurrency : 0, 'revision' => 0,
+                'reason' => $fixed ? 'fixed' : 'initializing', 'evidence' => [], 'controllerAt' => $now, 'fatal' => false,
                 'completed' => 0, 'occupancyDurationEwmaMs' => null, 'handlerDurationEwmaMs' => null, 'slots' => $slots]);
         });
     }
@@ -94,7 +96,9 @@ final class AdmissionLedger
             $slot['sequence'] = $sequence;
             $slot['seenAt'] = $now;
             $held = count(array_filter($state['slots'], static fn (array $value): bool => $value['requestId'] !== null));
-            if ($state['fatal'] || $state['controllerAt'] > $now + 0.25 || $now - $state['controllerAt'] >= $this->profile->maxSampleAgeMs / 1000
+            // A fixed profile has no controller whose decisions could go stale.
+            $controllerStale = !$this->profile->isFixed() && $now - $state['controllerAt'] >= $this->profile->maxSampleAgeMs / 1000;
+            if ($state['fatal'] || $state['controllerAt'] > $now + 0.25 || $controllerStale
                 || $held >= $state['target'] || $held >= $this->profile->maximumConcurrency || !$this->peersReady($now)) {
                 $slot['state'] = 'parked';
                 return false;

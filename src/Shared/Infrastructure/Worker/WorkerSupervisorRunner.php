@@ -16,11 +16,14 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * Resident-role PID-1 runtime. A role that exits cleanly with no descendants restarts under its
- * restart policy; any other exit drains the unit, whose replacement requires external deployment recovery.
+ * restart policy, and so does control-loops once no process it left remains; any other exit
+ * drains the unit, whose replacement requires external deployment recovery.
  */
 #[Exclude]
 final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInterface
 {
+    /** Worker ID of the compact layout's control process, which hosts the relay, scheduler and media loops. */
+    public const string CONTROL_LOOPS = 'control-loops';
     private const string TRANSPORTS_FILE = '/config/messenger_transports.php';
 
     public function __construct(private string $projectDirectory, private string $databaseUrl, private string $controlDatabaseUrl)
@@ -84,6 +87,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $launchAttempts = 0;
             $definitions = $this->definitions($configuration);
             $roles = array_column($definitions, null, 'id');
+            $namespaceScan = PidNamespaceScan::fromProc($this->projectDirectory . '/bin/worker-lease-agent.php');
             $authority = $configuration->unit === 'control'
                 ? LeaseAuthority::control($configuration->namespace, $configuration->bootId)
                 : LeaseAuthority::observer($configuration->namespace, $configuration->bootId);
@@ -179,11 +183,12 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     }
                 }
                 if ($drainStarted === null) {
-                    $this->confirmCleanExits($runtime, $roles);
+                    $leftovers = $this->confirmCleanExits($runtime, $roles, $namespaceScan);
                     $failedWorkers = $this->failedWorkers($runtime);
                     if ($runtime->failureCode() !== null || $failedWorkers !== []) {
                         $exitCode = 1;
-                        $cause ??= ['reason' => 'role_failed', 'failure' => $runtime->failureCode(), 'workers' => $failedWorkers];
+                        $cause ??= ['reason' => 'role_failed', 'failure' => $runtime->failureCode(), 'workers' => $failedWorkers]
+                            + ($leftovers === [] ? [] : ['leftover' => array_slice($leftovers, 0, 16)]);
                         $drainStarted = hrtime(true) / 1e9;
                         try {
                             $runtime->requestDrain();
@@ -259,20 +264,42 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
 
     /**
      * A role that exited with status 0 and reserves no descendant processes leaves nothing to
-     * contain.
+     * contain. control-loops reserves the media children and exits cleanly only after reaping
+     * them, so its clean exit counts as contained when the PID namespace holds no live process
+     * outside the tracked children. A clean exit of any other role that reserves descendants
+     * stays unconfirmed and drains the unit.
      *
      * @param array<string, WorkerDefinition> $definitions
+     * @return list<int> Processes a control-loops exit left outside the tracked children.
      */
-    private function confirmCleanExits(LeasedWorkerRuntime $runtime, array $definitions): void
+    private function confirmCleanExits(LeasedWorkerRuntime $runtime, array $definitions, PidNamespaceScan $namespaceScan): array
     {
-        foreach ($runtime->snapshot() as $id => $worker) {
-            if ($worker['pid'] === null && $worker['containmentPending'] === true && is_array($worker['identity'])
-                && $worker['exitCode'] === 0 && $worker['terminationSignal'] === null && $worker['errorCode'] === null
-                && ($definitions[$id] ?? null)?->descendantProcessReservation === 0
+        $snapshot = $runtime->snapshot();
+        $leftovers = [];
+        foreach ($snapshot as $id => $worker) {
+            if ($worker['pid'] !== null || $worker['containmentPending'] !== true || !is_array($worker['identity'])
+                || $worker['exitCode'] !== 0 || $worker['terminationSignal'] !== null || $worker['errorCode'] !== null
             ) {
-                $runtime->acknowledgeContainment(new WorkerLaunchIdentity(...$worker['identity']));
+                continue;
             }
+            if ($id === self::CONTROL_LOOPS) {
+                $tracked = array_column($snapshot, 'pid') |> array_filter(...) |> array_values(...);
+                try {
+                    $leftovers = $namespaceScan->untracked($tracked);
+                } catch (\Throwable) {
+                    // An unreadable namespace confirms nothing.
+                    continue;
+                }
+                if ($leftovers !== []) {
+                    continue;
+                }
+            } elseif (($definitions[$id] ?? null)?->descendantProcessReservation !== 0) {
+                continue;
+            }
+            $runtime->acknowledgeContainment(new WorkerLaunchIdentity(...$worker['identity']));
         }
+
+        return $leftovers;
     }
 
     /** @return list<array{id: string, state: mixed, exitCode: mixed, terminationSignal: mixed, errorCode: mixed}> */
@@ -314,27 +341,72 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             throw new \RuntimeException('Worker units require the async and scheduler receiver catalog.');
         }
         $heap = $configuration->deploymentProfile->phpHeapMiB() . 'M';
+
+        return $configuration->unit === 'execution'
+            ? $this->executionDefinitions($configuration, $heap)
+            : $this->controlDefinitions($configuration, $heap);
+    }
+
+    /**
+     * The split layout consumes each queue in its own process. In compact the first consumer
+     * takes the scheduler queue before async: Messenger's worker polls its receivers in the order
+     * given and starts again from the first after each message, so due scheduled work waits only
+     * behind the message in hand.
+     *
+     * @return list<WorkerDefinition>
+     */
+    private function executionDefinitions(WorkerRuntimeConfiguration $configuration, string $heap): array
+    {
+        $compact = $configuration->deploymentProfile->isCompact();
         $helpers = WorkerRuntimeConfiguration::CONSUMER_DESCENDANTS;
-        if ($configuration->unit === 'execution') {
-            $roles = [];
-            foreach ($configuration->autoscaling->consumerIds() as $id) {
-                $roles[] = new WorkerDefinition($id, [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/console',
-                    'messenger:consume', 'async', '--memory-limit=' . $heap, '--keepalive=30', '--no-interaction'],
-                    $this->projectDirectory, 30.0, descendantProcessReservation: $helpers, roles: [WorkerRoles::CONSUMER]);
-            }
-            $roles[] = new WorkerDefinition('scheduled-consumer', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/console',
-                    'messenger:consume', 'scheduler', '--memory-limit=' . $heap, '--keepalive=30', '--no-interaction'],
-                    $this->projectDirectory, 30.0, descendantProcessReservation: $helpers + ($configuration->scheduledConsoleReservationBytes > 0 ? 1 : 0));
-            return $roles;
+        // The process that takes the scheduler queue also owns the scheduled console child.
+        $schedulerHelpers = $helpers + ($configuration->scheduledConsoleReservationBytes > 0 ? 1 : 0);
+        $consume = fn (string ...$receivers): array => [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/console',
+            'messenger:consume', ...$receivers, '--memory-limit=' . $heap, '--keepalive=30', '--no-interaction'];
+        $definitions = [];
+        foreach ($configuration->autoscaling->consumerIds() as $slot => $id) {
+            $definitions[] = $compact && $slot === 0
+                ? new WorkerDefinition($id, $consume('scheduler', 'async'), $this->projectDirectory, 30.0,
+                    descendantProcessReservation: $schedulerHelpers, roles: [WorkerRoles::CONSUMER, WorkerRoles::SCHEDULED_CONSUMER])
+                : new WorkerDefinition($id, $consume('async'), $this->projectDirectory, 30.0,
+                    descendantProcessReservation: $helpers, roles: [WorkerRoles::CONSUMER]);
         }
-        return [
-            new WorkerDefinition('relay', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/console',
-                'app:outbox:consume', '--time-limit=86400', '--no-interaction'], $this->projectDirectory, 30.0),
-            new WorkerDefinition('scheduler', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/worker-scheduler.php'], $this->projectDirectory, 30.0),
-            // Media children run every command through the native daemon, so each slot adds one process.
-            new WorkerDefinition('media', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/worker-media.php'], $this->projectDirectory, 30.0, descendantProcessReservation: $configuration->deploymentProfile->mediaChildSlots()),
-            new WorkerDefinition('autoscaler', [PHP_BINARY, '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/worker-autoscaler.php'], $this->projectDirectory, 30.0),
-        ];
+        if (!$compact) {
+            $definitions[] = new WorkerDefinition('scheduled-consumer', $consume('scheduler'), $this->projectDirectory, 30.0,
+                descendantProcessReservation: $schedulerHelpers, roles: [WorkerRoles::SCHEDULED_CONSUMER]);
+        }
+
+        return $definitions;
+    }
+
+    /**
+     * The split layout runs the relay, scheduler and media manager as separate processes; compact
+     * hosts them in control-loops. A fixed consumer count leaves the autoscaler nothing to scale.
+     *
+     * @return list<WorkerDefinition>
+     */
+    private function controlDefinitions(WorkerRuntimeConfiguration $configuration, string $heap): array
+    {
+        $php = [PHP_BINARY, '-d', 'memory_limit=' . $heap];
+        // Media children run every command through the native daemon, so each slot adds one process.
+        $mediaChildren = $configuration->deploymentProfile->mediaChildSlots();
+        $definitions = $configuration->deploymentProfile->isCompact()
+            ? [
+                new WorkerDefinition(self::CONTROL_LOOPS, [...$php, $this->projectDirectory . '/bin/worker-control-loops.php'], $this->projectDirectory, 30.0,
+                    descendantProcessReservation: $mediaChildren, roles: [WorkerRoles::RELAY, WorkerRoles::SCHEDULER, WorkerRoles::MEDIA]),
+            ]
+            : [
+                new WorkerDefinition('relay', [...$php, $this->projectDirectory . '/bin/console', 'app:outbox:consume', '--time-limit=86400', '--no-interaction'],
+                    $this->projectDirectory, 30.0),
+                new WorkerDefinition('scheduler', [...$php, $this->projectDirectory . '/bin/worker-scheduler.php'], $this->projectDirectory, 30.0),
+                new WorkerDefinition('media', [...$php, $this->projectDirectory . '/bin/worker-media.php'], $this->projectDirectory, 30.0,
+                    descendantProcessReservation: $mediaChildren),
+            ];
+        if (!$configuration->autoscaling->isFixed()) {
+            $definitions[] = new WorkerDefinition('autoscaler', [...$php, $this->projectDirectory . '/bin/worker-autoscaler.php'], $this->projectDirectory, 30.0);
+        }
+
+        return $definitions;
     }
 
     private function receivers(): mixed
@@ -384,7 +456,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         // child. Parent Dotenv provenance would incorrectly permit overriding
         // explicit launch identity when the child's kernel loads its own files.
         unset($environment['SYMFONY_DOTENV_VARS']);
-        // Only the admitted consumer may receive a nested console reservation.
+        // Only the admitted scheduled-consumer role may receive a nested console reservation.
         $environment[EnvironmentVariable::BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES] = '0';
         WorkerTransportConfiguration::validate($environment, required: true);
         return $environment;
@@ -396,7 +468,8 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
      */
     private function roleEnvironment(array $environment, WorkerDefinition $definition, WorkerRuntimeConfiguration $configuration): array
     {
-        $environment[EnvironmentVariable::BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES] = (string) ($definition->id === 'scheduled-consumer' ? $configuration->scheduledConsoleReservationBytes : 0);
+        $scheduled = in_array(WorkerRoles::SCHEDULED_CONSUMER, $definition->roles, true);
+        $environment[EnvironmentVariable::BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES] = (string) ($scheduled ? $configuration->scheduledConsoleReservationBytes : 0);
         return $environment;
     }
 }

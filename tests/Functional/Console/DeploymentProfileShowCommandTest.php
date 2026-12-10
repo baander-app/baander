@@ -62,6 +62,9 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
 
         self::assertSame(Command::SUCCESS, $command->execute([]));
         self::assertMatchesRegularExpression('/Worker layout\s+compact/', $command->getDisplay());
+        // control-loops with one copy child, and one consumer for both queues with its helper and the console child.
+        self::assertMatchesRegularExpression('/Control supervisor children\s+3\b/', $command->getDisplay());
+        self::assertMatchesRegularExpression('/Execution supervisor children\s+4\b/', $command->getDisplay());
         self::assertSame(Command::SUCCESS, $command->execute(['--web-workers' => '2', '--json' => true]));
         $profile = DeploymentProfile::fromJson(json_encode(json_decode($command->getDisplay(), true, flags: JSON_THROW_ON_ERROR)['profile'], JSON_THROW_ON_ERROR));
         self::assertEquals(new DeploymentProfile('remux', 2, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact'), $profile);
@@ -80,6 +83,8 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
             $document['limits']['maximumVideoSlots'], $document['limits']['maximumAudioSlots'],
             $document['limits']['nativeCommandLimit'], $document['limits']['nativeResultLimit'], $document['limits']['nativeClientLimit'],
         ]);
+        // One ordinary consumer cannot scale, so the control unit runs no autoscaler.
+        self::assertSame(['control' => 1 + 3 + 2, 'execution' => 1 + (1 + 1) * 2 + 1], $document['limits']['supervisorChildCeiling']);
     }
 
     public function testSlotsBeyondTheirBoundAreRejectedAsInvalidInputNamingTheBound(): void

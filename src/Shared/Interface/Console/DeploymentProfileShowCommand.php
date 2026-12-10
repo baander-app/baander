@@ -6,6 +6,7 @@ namespace App\Shared\Interface\Console;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\HardwareEncoder;
+use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Application\DTO\WorkerRuntimeConfiguration;
 use App\Shared\Application\Exception\InvalidInputException;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -133,8 +134,9 @@ final class DeploymentProfileShowCommand extends Command
     }
 
     /**
-     * The execution supervisor's ceiling is shown at the profile's largest ordinary
-     * concurrency with scheduled console execution enabled, the most a manifest can admit.
+     * The supervisor ceilings are shown for the most a manifest can admit: consumers scaling up
+     * to the profile's largest ordinary concurrency, which runs an autoscaler when that is more
+     * than one, and scheduled console execution enabled.
      *
      * @return array{videoSlots:int, audioSlots:int, sharedCopySlots:int, maximumVideoSlots:?int, maximumAudioSlots:?int,
      *     nativeCommandLimit:int, nativeResultLimit:int, nativeClientLimit:int, nativePeerLimit:int,
@@ -143,6 +145,7 @@ final class DeploymentProfileShowCommand extends Command
     private static function limits(DeploymentProfile $profile): array
     {
         $bounds = $profile->mediaSlotBounds();
+        $autoscaling = new WorkerAutoscalingProfile(maximumConcurrency: $profile->ordinaryConsumerLimit);
 
         return [
             'videoSlots' => $profile->videoEncoderSlots,
@@ -155,8 +158,8 @@ final class DeploymentProfileShowCommand extends Command
             'nativeClientLimit' => $profile->nativeClientLimit(),
             'nativePeerLimit' => $profile->nativePeerLimit(),
             'supervisorChildCeiling' => [
-                'control' => WorkerRuntimeConfiguration::childProcessCeilingFor('control', $profile, $profile->ordinaryConsumerLimit, false),
-                'execution' => WorkerRuntimeConfiguration::childProcessCeilingFor('execution', $profile, $profile->ordinaryConsumerLimit, true),
+                'control' => WorkerRuntimeConfiguration::childProcessCeilingFor('control', $profile, $autoscaling, false),
+                'execution' => WorkerRuntimeConfiguration::childProcessCeilingFor('execution', $profile, $autoscaling, true),
             ],
         ];
     }

@@ -18,6 +18,8 @@ final class AdmissionLedgerTest extends TestCase
     private string $directory;
     private string $boot;
     private AdmissionLedger $ledger;
+    /** IPC directory of a ledger a test builds for a profile of its own. */
+    private ?string $isolated = null;
 
     protected function setUp(): void
     {
@@ -31,6 +33,13 @@ final class AdmissionLedgerTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->isolated !== null) {
+            foreach (glob($this->isolated . '/' . $this->boot . '/*') ?: [] as $path) {
+                unlink($path);
+            }
+            rmdir($this->isolated . '/' . $this->boot);
+            rmdir($this->isolated);
+        }
         foreach (glob($this->directory . '/' . $this->boot . '/*') ?: [] as $path) {
             unlink($path);
         }
@@ -154,6 +163,48 @@ final class AdmissionLedgerTest extends TestCase
         $this->heartbeat(13);
         self::assertFalse($this->ledger->acquire($this->identity(), 1, $this->request(), 13));
         self::assertSame('parked', $this->ledger->snapshot(13)['slots']['consumer-0']['state']);
+    }
+
+    public function testAFixedProfileStartsAtItsCountAndAdmitsWithNoDecisionPastTheSampleAge(): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        $state = $ledger->snapshot(10);
+        self::assertSame(2, $state['target']);
+        self::assertSame('fixed', $state['reason']);
+        $later = 10 + $profile->maxSampleAgeMs / 1000 + 60;
+        $this->heartbeat($later, $this->isolated);
+        self::assertTrue($ledger->acquire($this->identity(), 1, $this->request(), $later));
+        self::assertTrue($ledger->acquire($this->identity(1), 1, $this->request(1), $later));
+    }
+
+    public function testAFixedProfileStillParksOnAFaultAndOnStalePeers(): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        $stale = 10 + WorkerPeerHandshake::STALE_AFTER_SECONDS;
+        self::assertFalse($ledger->acquire($this->identity(), 1, $this->request(), $stale));
+        $this->heartbeat($stale, $this->isolated);
+        self::assertTrue($ledger->acquire($this->identity(), 2, $this->request(), $stale));
+        $ledger->fault($this->identity(), $this->request(), 'ack-failed', $stale);
+        self::assertFalse($ledger->acquire($this->identity(1), 1, $this->request(1), $stale));
+        self::assertSame(0, $ledger->snapshot($stale)['target']);
+    }
+
+    public function testAScalingProfileWhoseLastDecisionIsOlderThanTheSampleAgeStillParks(): void
+    {
+        $profile = new WorkerAutoscalingProfile(1, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        self::assertSame(0, $ledger->snapshot(10)['target']);
+        self::assertSame('initializing', $ledger->snapshot(10)['reason']);
+        $ledger->publishDecision(2, 'demand', [], 10);
+        $stale = 10 + $profile->maxSampleAgeMs / 1000;
+        $this->heartbeat($stale, $this->isolated);
+        self::assertFalse($ledger->acquire($this->identity(), 1, $this->request(), $stale));
+        self::assertSame('parked', $ledger->snapshot($stale)['slots']['consumer-0']['state']);
     }
 
     public function testConcurrentPublicationWithinPeerReadSkewDoesNotRevokeAdmission(): void
@@ -281,6 +332,14 @@ final class AdmissionLedgerTest extends TestCase
         }
     }
 
+    /** A ledger for the profile in an IPC directory of its own: setUp's ledger state names another profile. */
+    private function isolatedLedger(WorkerAutoscalingProfile $profile): AdmissionLedger
+    {
+        $this->isolated = $this->directory . '/isolated';
+        $this->heartbeat(10, $this->isolated);
+        return new AdmissionLedger($this->isolated, new DeploymentLease('worker.baander.app', $this->boot, 4), $profile, new DeploymentProfile());
+    }
+
     private function identity(int $slot = 0): WorkerLaunchIdentity
     {
         return new WorkerLaunchIdentity('worker.baander.app', $this->boot, 'consumer-' . $slot, 1);
@@ -291,10 +350,10 @@ final class AdmissionLedgerTest extends TestCase
         return str_pad(dechex($number), 32, '0', STR_PAD_LEFT);
     }
 
-    private function heartbeat(float $now): void
+    private function heartbeat(float $now, ?string $directory = null): void
     {
         foreach (['control', 'execution'] as $unit) {
-            (new WorkerPeerHandshake($this->directory, 'worker.baander.app', $this->boot, $unit, 0, new DeploymentProfile()))->publish(4, true, false, $now);
+            (new WorkerPeerHandshake($directory ?? $this->directory, 'worker.baander.app', $this->boot, $unit, 0, new DeploymentProfile()))->publish(4, true, false, $now);
         }
     }
 }

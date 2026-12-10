@@ -6,6 +6,8 @@ namespace App\Scheduler\Infrastructure\Process;
 
 use App\Scheduler\Application\Exception\ScheduledConsoleCompletionUnknown;
 use App\Scheduler\Application\Port\ScheduledConsoleExecutorInterface;
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Infrastructure\Worker\WorkerRoles;
 use Baander\Core\EnvironmentVariable;
 use Swoole\Coroutine;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -27,7 +29,7 @@ final class BoundedScheduledConsoleExecutor implements ScheduledConsoleExecutorI
             throw new \InvalidArgumentException('Scheduled console requires an absolute project directory with readable bin/console.');
         }
         if (!is_finite($timeoutSeconds) || $timeoutSeconds <= 0 || $timeoutSeconds >= 3600
-            || $outputLimitBytes < 1 || $outputLimitBytes > 1048576 || $memoryLimitMiB < 16 || $memoryLimitMiB > 256
+            || $outputLimitBytes < 1 || $outputLimitBytes > 1048576 || $memoryLimitMiB < 16 || $memoryLimitMiB > DeploymentProfile::MAXIMUM_PHP_HEAP_MIB
             || !is_finite($terminationGraceSeconds) || $terminationGraceSeconds < 0 || $terminationGraceSeconds > 5) {
             throw new \InvalidArgumentException('Scheduled console process settings exceed bounded limits.');
         }
@@ -37,7 +39,12 @@ final class BoundedScheduledConsoleExecutor implements ScheduledConsoleExecutorI
         }
     }
 
-    /** Supervisor declaration only: actual memory/process containment remains the deployment's responsibility. */
+    /**
+     * Supervisor declaration only: actual memory/process containment remains the deployment's
+     * responsibility. The grant belongs to the execution process that runs the scheduled-consumer
+     * role, alone or beside the ordinary consumer role. The child takes the deployment profile's
+     * PHP heap, which the supervisor's one-PHP-process reservation covers.
+     */
     public static function fromWorkerEnvironment(string $projectDirectory): self
     {
         $raw = getenv(EnvironmentVariable::BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES);
@@ -45,10 +52,10 @@ final class BoundedScheduledConsoleExecutor implements ScheduledConsoleExecutorI
             return new self($projectDirectory);
         }
         $bytes = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1024 * 1024 * 1024 * 1024]]);
-        if (preg_match('/\A[1-9][0-9]*\z/D', $raw) !== 1 || $bytes === false || getenv(EnvironmentVariable::BAANDER_WORKER_ID) !== 'scheduled-consumer' || getenv(EnvironmentVariable::BAANDER_WORKER_UNIT) !== 'execution') {
+        if (preg_match('/\A[1-9][0-9]*\z/D', $raw) !== 1 || $bytes === false || !WorkerRoles::includes(WorkerRoles::SCHEDULED_CONSUMER) || getenv(EnvironmentVariable::BAANDER_WORKER_UNIT) !== 'execution') {
             throw new \InvalidArgumentException('Scheduled console requires an explicit execution scheduled-consumer subprocess reservation.');
         }
-        return new self($projectDirectory, reservationBytes: $bytes);
+        return new self($projectDirectory, memoryLimitMiB: DeploymentProfile::fromEnvironment()->phpHeapMiB(), reservationBytes: $bytes);
     }
 
     /** @param array<int|string, mixed> $parameters */

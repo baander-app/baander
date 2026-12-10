@@ -9,6 +9,7 @@ use App\Scheduler\Application\Exception\ScheduledConsoleCompletionUnknown;
 use App\Scheduler\Application\Port\ScheduledConsoleExecutorInterface;
 use App\Scheduler\Infrastructure\Process\BoundedScheduledConsoleExecutor;
 use App\Scheduler\Infrastructure\Messenger\StopWorkerOnUnknownScheduledConsole;
+use App\Shared\Application\DTO\DeploymentProfile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Event\WorkerMessageFailedEvent;
@@ -157,7 +158,7 @@ final class ScheduledConsoleExecutorTest extends TestCase
         self::assertFileDoesNotExist($pidFile);
     }
 
-    /** @return iterable<string, array{0: ?string, 1: ?string, 2: bool, 3?: string}> */
+    /** @return iterable<string, array{0: ?string, 1: ?string, 2: bool, 3?: string, 4?: ?string}> */
     public static function environmentBudgets(): iterable
     {
         yield 'absent' => [null, 'scheduled-consumer', false];
@@ -173,20 +174,32 @@ final class ScheduledConsoleExecutorTest extends TestCase
         yield 'ordinary async consumer' => [(string) (320 * 1024 * 1024), 'consumer', false];
         yield 'wrong role' => [(string) (320 * 1024 * 1024), 'relay', false];
         yield 'no role' => [(string) (320 * 1024 * 1024), null, false];
+        yield 'repeated role' => [(string) (320 * 1024 * 1024), 'scheduled-consumer,scheduled-consumer', false];
         yield 'wrong unit' => [(string) (320 * 1024 * 1024), 'scheduled-consumer', false, 'control'];
         yield 'explicit minimum' => [(string) (320 * 1024 * 1024), 'scheduled-consumer', true];
+        yield 'compact consumer for both queues' => [(string) (320 * 1024 * 1024), 'consumer,scheduled-consumer', true];
+        // The child takes the profile's heap, so one PHP process of the smallest presets suffices.
+        $smallest = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact')->toJson();
+        yield 'smallest heap' => [(string) (192 * 1024 * 1024), 'consumer,scheduled-consumer', true, 'execution', $smallest];
+        yield 'below the smallest heap' => [(string) (192 * 1024 * 1024 - 1), 'consumer,scheduled-consumer', false, 'execution', $smallest];
     }
 
     #[DataProvider('environmentBudgets')]
-    public function testEnvironmentGrantIsBoundedRoleSpecificAndNotInheritedByChild(?string $budget, ?string $role, bool $allowed, string $unit = 'execution'): void
+    public function testEnvironmentGrantIsBoundedRoleSpecificAndNotInheritedByChild(?string $budget, ?string $roles, bool $allowed, string $unit = 'execution', ?string $profile = null): void
     {
-        $variables = ['BAANDER_WORKER_UNIT' => $unit, 'BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => $budget, 'BAANDER_WORKER_ID' => $role,
+        // The grant follows the roles the process runs, never its worker ID alone.
+        $variables = ['BAANDER_WORKER_UNIT' => $unit, 'BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => $budget, 'BAANDER_WORKER_ROLES' => $roles,
+            'BAANDER_WORKER_ID' => 'scheduled-consumer', 'BAANDER_DEPLOYMENT_PROFILE' => $profile,
             'SYMFONY_DOTENV_VARS' => 'BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES'];
         $previous = [];
         foreach ($variables as $key => $value) {
             $previous[$key] = getenv($key);
             putenv($value === null ? $key : $key . '=' . $value);
         }
+        // The deployment profile is read from the superglobals before the process environment.
+        $previousServer = $_SERVER;
+        $previousEnv = $_ENV;
+        unset($_SERVER['BAANDER_DEPLOYMENT_PROFILE'], $_ENV['BAANDER_DEPLOYMENT_PROFILE']);
         $pidFile = $this->project . '/admitted.pid';
         try {
             try {
@@ -205,6 +218,8 @@ final class ScheduledConsoleExecutorTest extends TestCase
             foreach ($previous as $key => $value) {
                 putenv($value === false ? $key : $key . '=' . $value);
             }
+            $_SERVER = $previousServer;
+            $_ENV = $previousEnv;
         }
     }
 

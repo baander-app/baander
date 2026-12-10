@@ -78,6 +78,12 @@ final readonly class WorkerAutoscalingProfile
         return json_encode(get_object_vars($this), JSON_THROW_ON_ERROR);
     }
 
+    /** Whether the consumer count cannot change: no autoscaler runs and admission targets every consumer. */
+    public function isFixed(): bool
+    {
+        return $this->minimumConcurrency === $this->maximumConcurrency;
+    }
+
     /** @return list<string> */
     public function consumerIds(): array
     {

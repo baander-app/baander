@@ -7,18 +7,33 @@ namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Application\DTO\WorkerRuntimeConfiguration;
+use App\Scheduler\Infrastructure\Process\BoundedScheduledConsoleExecutor;
 use App\Shared\Infrastructure\Messaging\AsyncWorkloadCatalog;
+use App\Shared\Infrastructure\Worker\Autoscaling\AdmissionLedger;
+use App\Shared\Infrastructure\Worker\Autoscaling\WorkerAdmissionContext;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Shared\Infrastructure\Worker\LeaseAuthority;
 use App\Shared\Infrastructure\Worker\LeasedWorkerRuntime;
+use App\Shared\Infrastructure\Worker\PidNamespaceScan;
 use App\Shared\Infrastructure\Worker\WorkerChildProcess;
 use App\Shared\Infrastructure\Worker\WorkerDefinition;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
+use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
+use App\Shared\Infrastructure\Worker\WorkerRoles;
 use App\Shared\Infrastructure\Worker\WorkerSupervisorRunner;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Event\WorkerRunningEvent;
+use Symfony\Component\Messenger\MessageBus;
+use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
+use Symfony\Component\Messenger\Middleware\StackInterface;
+use Symfony\Component\Messenger\Stamp\ReceivedStamp;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Symfony\Component\Messenger\Worker;
 
 final class WorkerSupervisorRunnerTest extends TestCase
 {
@@ -28,8 +43,8 @@ final class WorkerSupervisorRunnerTest extends TestCase
     /** @var list<resource> */
     private array $outputs = [];
 
-    /** @var array<int, WorkerDefinition> */
-    private array $relayDefinitions = [];
+    /** @var array<int, array<string, WorkerDefinition>> Each test runtime's definitions by worker ID. */
+    private array $runtimeDefinitions = [];
 
     protected function setUp(): void
     {
@@ -61,6 +76,7 @@ final class WorkerSupervisorRunnerTest extends TestCase
     {
         $project = dirname(__DIR__, 5);
         $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
+        // One to the given concurrency: an autoscaler runs whenever that is more than one.
         $autoscaling = new WorkerAutoscalingProfile(maximumConcurrency: $concurrency);
         $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), $unit,
             $consoleMiB * 1024 * 1024, '/tmp/baander-worker-locks', '/run/baander-worker', $profile, $autoscaling);
@@ -88,10 +104,21 @@ final class WorkerSupervisorRunnerTest extends TestCase
     /** @return iterable<string,array{string,DeploymentProfile,int,int,int}> */
     public static function profileCeilings(): iterable
     {
-        yield 'transcode control at eight and twelve' => ['control', new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12), 1, 0, 4 + 20 + 1];
-        yield 'transcode execution with four consumers and a console' => ['execution', new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12), 4, 320, 5 * 2 + 1 + 1];
-        yield 'remux control' => ['control', new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2), 1, 0, 4 + 2 + 1];
-        yield 'remux execution' => ['execution', new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2), 1, 0, 2 * 2 + 1];
+        $transcode = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12);
+        $remux = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
+        $compactTranscode = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12, workerLayout: 'compact');
+        $compactRemux = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact');
+        yield 'transcode control at one consumer' => ['control', $transcode, 1, 0, 3 + 20 + 1];
+        yield 'transcode control scaling to four consumers' => ['control', $transcode, 4, 0, 4 + 20 + 1];
+        yield 'transcode execution with four consumers and a console' => ['execution', $transcode, 4, 320, 5 * 2 + 1 + 1];
+        yield 'remux control' => ['control', $remux, 1, 0, 3 + 2 + 1];
+        yield 'remux execution' => ['execution', $remux, 1, 0, 2 * 2 + 1];
+        yield 'compact transcode control at one consumer' => ['control', $compactTranscode, 1, 0, 1 + 20 + 1];
+        yield 'compact transcode control scaling to four consumers' => ['control', $compactTranscode, 4, 0, 2 + 20 + 1];
+        yield 'compact transcode execution with four consumers and a console' => ['execution', $compactTranscode, 4, 320, 4 * 2 + 1 + 1];
+        yield 'compact remux control' => ['control', $compactRemux, 1, 0, 1 + 1 + 1];
+        yield 'compact remux execution with a console' => ['execution', $compactRemux, 1, 192, 1 * 2 + 1 + 1];
+        yield 'compact remux execution' => ['execution', $compactRemux, 1, 0, 1 * 2 + 1];
     }
 
     public function testRemuxMediaReservesItsTwoChildSlots(): void
@@ -175,18 +202,32 @@ PHP;
         }
     }
 
-    public function testConsoleReservationIsGrantedOnlyToScheduledConsumerAndDisabledByDefault(): void
+    public function testConsoleReservationIsGrantedOnlyToTheScheduledConsumerRoleAndDisabledByDefault(): void
     {
         $project = dirname(__DIR__, 5);
         $runner = new WorkerSupervisorRunner($project, 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $environment = ['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES' => '999999999'];
         $method = new \ReflectionMethod($runner, 'roleEnvironment');
+        $scheduled = [
+            'scheduled-consumer' => true,
+            'consumer-0' => true,
+            'consumer-1' => false,
+            'relay' => false,
+            'scheduler' => false,
+            'media' => false,
+            'control-loops' => false,
+        ];
+        $roles = [
+            'consumer-0' => [WorkerRoles::CONSUMER, WorkerRoles::SCHEDULED_CONSUMER],
+            'consumer-1' => [WorkerRoles::CONSUMER],
+            'control-loops' => [WorkerRoles::RELAY, WorkerRoles::SCHEDULER, WorkerRoles::MEDIA],
+        ];
         foreach ([0, 320 * 1024 * 1024] as $reservation) {
             $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', $reservation, '/tmp/baander-worker-locks', '/run/baander-worker', new DeploymentProfile());
-            foreach (['consumer', 'scheduled-consumer', 'relay', 'scheduler', 'media'] as $role) {
-                $definition = new WorkerDefinition($role, [PHP_BINARY, '-r', 'exit(0);'], $project);
-                $granted = $method->invoke($runner, $environment, $definition, $configuration);
-                self::assertSame((string) ($role === 'scheduled-consumer' ? $reservation : 0), $granted['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES']);
+            foreach ($scheduled as $id => $granted) {
+                $definition = new WorkerDefinition($id, [PHP_BINARY, '-r', 'exit(0);'], $project, roles: $roles[$id] ?? null);
+                $roleEnvironment = $method->invoke($runner, $environment, $definition, $configuration);
+                self::assertSame((string) ($granted ? $reservation : 0), $roleEnvironment['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES'], $id);
             }
         }
     }
@@ -357,7 +398,8 @@ PHP;
     {
         $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
         $definitions = new \ReflectionMethod($runner, 'definitions');
-        $control = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, '/tmp/locks', '/run/baander-worker', new DeploymentProfile());
+        $control = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, '/tmp/locks', '/run/baander-worker', new DeploymentProfile(),
+            new WorkerAutoscalingProfile(maximumConcurrency: 2));
         self::assertSame(['relay', 'scheduler', 'media', 'autoscaler'], array_column($definitions->invoke($runner, $control), 'id'));
         $controlRoles = $definitions->invoke($runner, $control);
         self::assertSame([PHP_BINARY, '-d', 'memory_limit=256M', dirname(__DIR__, 5) . '/bin/worker-scheduler.php'], $controlRoles[1]->argv);
@@ -389,6 +431,262 @@ PHP;
             self::assertSame(1, $role->descendantProcessReservation);
             self::assertContains('async', $role->argv);
         }
+    }
+
+    public function testAFixedConsumerCountRunsNoAutoscalerAndAScalingOneRunsIt(): void
+    {
+        $runner = $this->failureRunner();
+        $definitions = new \ReflectionMethod($runner, 'definitions');
+        foreach (['split' => ['relay', 'scheduler', 'media'], 'compact' => [WorkerSupervisorRunner::CONTROL_LOOPS]] as $layout => $roles) {
+            $profile = new DeploymentProfile(workerLayout: $layout);
+            foreach ([[1, 1, false], [2, 2, false], [1, 2, true], [2, 4, true]] as [$minimum, $maximum, $scales]) {
+                $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, '/tmp/locks', '/run/baander-worker', $profile,
+                    new WorkerAutoscalingProfile($minimum, $maximum));
+                $expected = $scales ? [...$roles, 'autoscaler'] : $roles;
+                self::assertSame($expected, array_column($definitions->invoke($runner, $configuration), 'id'), $layout . ' ' . $minimum . '-' . $maximum);
+            }
+        }
+    }
+
+    public function testCompactControlRunsTheRelaySchedulerAndMediaInControlLoops(): void
+    {
+        $project = dirname(__DIR__, 5);
+        $runner = $this->failureRunner();
+        $profile = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact');
+        $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'control', 0, '/tmp/locks', '/run/baander-worker', $profile);
+        $definitions = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration);
+        self::assertCount(1, $definitions);
+        $controlLoops = $definitions[0];
+        self::assertSame(WorkerSupervisorRunner::CONTROL_LOOPS, $controlLoops->id);
+        self::assertSame([PHP_BINARY, '-d', 'memory_limit=128M', $project . '/bin/worker-control-loops.php'], $controlLoops->argv);
+        self::assertSame([WorkerRoles::RELAY, WorkerRoles::SCHEDULER, WorkerRoles::MEDIA], $controlLoops->roles);
+        self::assertSame($profile->mediaChildSlots(), $controlLoops->descendantProcessReservation);
+    }
+
+    public function testCompactExecutionRunsOneConsumerForBothQueuesWithBothReservations(): void
+    {
+        $runner = $this->failureRunner();
+        $definitions = new \ReflectionMethod($runner, 'definitions');
+        $console = 320 * 1024 * 1024;
+        $split = $definitions->invoke($runner, new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', $console, '/tmp/locks', '/run/baander-worker',
+            new DeploymentProfile()));
+        $compactConfiguration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', $console, '/tmp/locks', '/run/baander-worker',
+            new DeploymentProfile(workerLayout: 'compact'));
+        $compact = $definitions->invoke($runner, $compactConfiguration);
+        self::assertSame(['consumer-0'], array_column($compact, 'id'));
+        $consumer = $compact[0];
+        self::assertSame(['scheduler', 'async'], $this->receivers($consumer));
+        self::assertSame([WorkerRoles::CONSUMER, WorkerRoles::SCHEDULED_CONSUMER], $consumer->roles);
+        // One process handles one message at a time, so it needs the larger of the two reservations.
+        $larger = array_column($split, 'descendantProcessReservation') |> max(...);
+        self::assertSame($larger, $consumer->descendantProcessReservation);
+        $granted = (new \ReflectionMethod($runner, 'roleEnvironment'))->invoke($runner, [], $consumer, $compactConfiguration);
+        self::assertSame((string) $console, $granted['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES']);
+    }
+
+    public function testCompactExecutionKeepsFurtherConsumersOnTheAsyncQueueAlone(): void
+    {
+        $runner = $this->failureRunner();
+        $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', 320 * 1024 * 1024, '/tmp/locks', '/run/baander-worker',
+            new DeploymentProfile(workerLayout: 'compact'), new WorkerAutoscalingProfile(maximumConcurrency: 3));
+        $definitions = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration);
+        self::assertSame(['consumer-0', 'consumer-1', 'consumer-2'], array_column($definitions, 'id'));
+        self::assertSame([['scheduler', 'async'], ['async'], ['async']], array_map($this->receivers(...), $definitions));
+        self::assertSame([[WorkerRoles::CONSUMER, WorkerRoles::SCHEDULED_CONSUMER], [WorkerRoles::CONSUMER], [WorkerRoles::CONSUMER]], array_column($definitions, 'roles'));
+        self::assertSame([2, 1, 1], array_column($definitions, 'descendantProcessReservation'));
+        $environment = new \ReflectionMethod($runner, 'roleEnvironment');
+        self::assertSame('0', $environment->invoke($runner, [], $definitions[1], $configuration)['BAANDER_SCHEDULED_CONSOLE_RESERVATION_BYTES']);
+    }
+
+    public function testCompactConsumerHandlesDueScheduledWorkBeforeOlderAsyncWork(): void
+    {
+        $runner = $this->failureRunner();
+        $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', 0, '/tmp/locks', '/run/baander-worker',
+            new DeploymentProfile(workerLayout: 'compact'));
+        $consumer = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration)[0];
+        $transports = ['async' => new InMemoryTransport(), 'scheduler' => new InMemoryTransport()];
+        $transports['async']->send(new Envelope((object) ['queued' => 1]));
+        $transports['async']->send(new Envelope((object) ['queued' => 2]));
+        $transports['scheduler']->send(new Envelope((object) ['due' => 1]));
+        // messenger:consume builds its receivers in the order its arguments name them.
+        $receivers = [];
+        foreach ($this->receivers($consumer) as $name) {
+            $receivers[$name] = $transports[$name];
+        }
+        /** @var \ArrayObject<int, string> $handled */
+        $handled = new \ArrayObject();
+        $bus = new MessageBus([new readonly class ($handled) implements MiddlewareInterface {
+            /** @param \ArrayObject<int, string> $handled */
+            public function __construct(private \ArrayObject $handled)
+            {
+            }
+
+            public function handle(Envelope $envelope, StackInterface $stack): Envelope
+            {
+                $this->handled->append($envelope->last(ReceivedStamp::class)?->getTransportName() ?? 'unreceived');
+                return $envelope;
+            }
+        }]);
+        $events = new EventDispatcher();
+        $events->addListener(WorkerRunningEvent::class, static function (WorkerRunningEvent $event): void {
+            if ($event->isWorkerIdle()) {
+                $event->getWorker()->stop();
+            }
+        });
+        new Worker($receivers, $bus, $events)->run(['sleep' => 0]);
+        self::assertSame(['scheduler', 'async', 'async'], $handled->getArrayCopy());
+    }
+
+    public function testCompactConsumerRunsScheduledConsoleAndIsAdmittedAtItsFixedCountWithoutAnAutoscaler(): void
+    {
+        $runner = $this->failureRunner();
+        $ipc = sys_get_temp_dir() . '/baander-compact-consumer-' . bin2hex(random_bytes(8));
+        $project = $ipc . '/project';
+        mkdir($project . '/bin', 0700, true);
+        copy(dirname(__DIR__, 4) . '/Fixtures/Scheduler/console.php', $project . '/bin/console');
+        $profile = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact');
+        $autoscaling = new WorkerAutoscalingProfile();
+        $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', 192 * 1024 * 1024, '/tmp/locks', $ipc, $profile, $autoscaling);
+        $consumer = (new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration)[0];
+        $authority = new LeaseAuthority($configuration->namespace, $configuration->bootId, 30, 10, 1);
+        $request = $authority->request(10.0);
+        self::assertNotNull($request);
+        $lease = new DeploymentLease($configuration->namespace, $configuration->bootId, 42);
+        self::assertTrue($authority->accept($request['sequence'], $lease, 11.0));
+        // The variables the supervisor sets for every child before it adds the launch identity.
+        $unitEnvironment = [
+            'BAANDER_WORKER_UNIT' => 'execution',
+            'BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson(),
+            'BAANDER_WORKER_AUTOSCALING_PROFILE' => $autoscaling->toJson(),
+            'BAANDER_WORKER_IPC_DIRECTORY' => $ipc,
+        ];
+        $identity = new WorkerLaunchIdentity($configuration->namespace, $configuration->bootId, 'consumer-0', 1);
+        $environment = (new \ReflectionMethod($runner, 'childEnvironment'))->invoke($runner, $unitEnvironment, $consumer, $configuration, $identity, $authority, 12.0);
+        $previous = [];
+        foreach ($environment as $name => $value) {
+            $previous[$name] = getenv($name);
+            putenv($name . '=' . $value);
+        }
+        // The deployment profile is read from the superglobals first; tearDown restores them.
+        $_SERVER['BAANDER_DEPLOYMENT_PROFILE'] = $environment['BAANDER_DEPLOYMENT_PROFILE'];
+        try {
+            // The control unit's supervisor creates the ledger; with no autoscaler nobody publishes a decision.
+            $now = 100.0;
+            foreach (['control', 'execution'] as $unit) {
+                new WorkerPeerHandshake($ipc, $configuration->namespace, $configuration->bootId, $unit, 0, $profile)->publish(42, true, false, $now);
+            }
+            new AdmissionLedger($ipc, $lease, $autoscaling, $profile)->initialize(10.0);
+            $admission = WorkerAdmissionContext::fromEnvironment();
+            self::assertNotNull($admission);
+            self::assertSame('consumer-0', $admission->identity->workerId);
+            self::assertGreaterThan($autoscaling->maxSampleAgeMs / 1000, $now - 10.0);
+            $request = str_repeat('1', 32);
+            self::assertTrue($admission->ledger->acquire($admission->identity, 1, $request, $now));
+
+            $output = BoundedScheduledConsoleExecutor::fromWorkerEnvironment($project)->execute('app:fixture-budget', []);
+            self::assertSame(['budget' => '0', 'dotenv' => false], json_decode($output, true, 32, JSON_THROW_ON_ERROR));
+        } finally {
+            foreach ($previous as $name => $value) {
+                putenv($value === false ? $name : $name . '=' . $value);
+            }
+            $boot = $ipc . '/' . $configuration->bootId;
+            foreach (array_diff(scandir($boot) ?: [], ['.', '..']) as $name) {
+                unlink($boot . '/' . $name);
+            }
+            unlink($project . '/bin/console');
+            foreach ([$boot, $project . '/bin', $project, $ipc] as $directory) {
+                rmdir($directory);
+            }
+        }
+    }
+
+    public function testControlLoopsCleanExitWithNothingLeftRestartsWhileTheAutoscalerKeepsItsFirstGeneration(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->controlLoopsRuntime('exit(0);', $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now, WorkerSupervisorRunner::CONTROL_LOOPS);
+        $autoscaler = $runtime->snapshot()['autoscaler']['pid'];
+        self::assertIsInt($autoscaler);
+        $project = dirname(__DIR__, 5);
+        // A lease helper in flight, one not yet past its exec, one that exited and awaits its reap,
+        // and a readiness probe entered through docker exec with a child of its own are not the
+        // exit's leftovers.
+        $scan = $this->namespace([
+            1 => [0, 'S', [PHP_BINARY, $project . '/bin/worker-supervisor.php']],
+            $autoscaler => [1, 'S', [PHP_BINARY, '-d', 'memory_limit=128M', $project . '/bin/worker-autoscaler.php']],
+            4100001 => [1, 'R', [PHP_BINARY, '-d', 'memory_limit=64M', $project . '/bin/worker-lease-agent.php', 'e30=']],
+            4100005 => [1, 'R', [PHP_BINARY, $project . '/bin/worker-supervisor.php']],
+            4100002 => [1, 'Z', []],
+            4100003 => [0, 'S', ['/bin/sh', '-c', 'php /var/www/html/bin/worker-readiness.php']],
+            4100004 => [4100003, 'R', [PHP_BINARY, '/var/www/html/bin/worker-readiness.php']],
+        ]);
+        self::assertSame([], $this->confirmCleanExits($runner, $runtime, $scan));
+        self::assertSame([], $this->failures($runner, $runtime, $scan));
+        self::assertSame('backoff', $runtime->snapshot()[WorkerSupervisorRunner::CONTROL_LOOPS]['state']);
+        $now = $runtime->snapshot()[WorkerSupervisorRunner::CONTROL_LOOPS]['restartAt'];
+        $runtime->tick();
+        self::assertSame(2, $runtime->snapshot()[WorkerSupervisorRunner::CONTROL_LOOPS]['identity']['generation'] ?? null);
+        self::assertSame(1, $runtime->snapshot()['autoscaler']['identity']['generation'] ?? null);
+        self::assertSame($autoscaler, $runtime->snapshot()['autoscaler']['pid']);
+        self::assertNull($runtime->failureCode());
+    }
+
+    public function testControlLoopsExitThatLeavesAMediaChildBehindDrainsTheUnit(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->controlLoopsRuntime('exit(0);', $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now, WorkerSupervisorRunner::CONTROL_LOOPS);
+        $autoscaler = $runtime->snapshot()['autoscaler']['pid'];
+        self::assertIsInt($autoscaler);
+        $project = dirname(__DIR__, 5);
+        $scan = $this->namespace([
+            1 => [0, 'S', [PHP_BINARY, $project . '/bin/worker-supervisor.php']],
+            $autoscaler => [1, 'S', [PHP_BINARY, $project . '/bin/worker-autoscaler.php']],
+            4100001 => [1, 'S', [PHP_BINARY, $project . '/bin/worker-media-job.php']],
+        ]);
+        self::assertSame([4100001], $this->confirmCleanExits($runner, $runtime, $scan));
+        self::assertSame([['id' => WorkerSupervisorRunner::CONTROL_LOOPS, 'state' => 'awaiting_containment', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime, $scan));
+        $now += 60.0;
+        $runtime->tick();
+        self::assertSame(1, $runtime->snapshot()[WorkerSupervisorRunner::CONTROL_LOOPS]['identity']['generation'] ?? null);
+    }
+
+    public function testControlLoopsExitIsUnconfirmedWhenTheNamespaceCannotBeRead(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->controlLoopsRuntime('exit(0);', $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now, WorkerSupervisorRunner::CONTROL_LOOPS);
+        $scan = new PidNamespaceScan(static fn (): array => throw new \RuntimeException('Cannot list the processes of the worker namespace.'), dirname(__DIR__, 5) . '/bin/worker-lease-agent.php');
+        self::assertSame([['id' => WorkerSupervisorRunner::CONTROL_LOOPS, 'state' => 'awaiting_containment', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime, $scan));
+    }
+
+    public function testControlLoopsFailureDrainsTheUnitWithoutAScan(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->controlLoopsRuntime('exit(255);', $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now, WorkerSupervisorRunner::CONTROL_LOOPS);
+        $scanned = false;
+        $scan = new PidNamespaceScan(static function () use (&$scanned): array {
+            $scanned = true;
+            return [];
+        }, dirname(__DIR__, 5) . '/bin/worker-lease-agent.php');
+        self::assertSame([['id' => WorkerSupervisorRunner::CONTROL_LOOPS, 'state' => 'awaiting_containment', 'exitCode' => 255, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime, $scan));
+        self::assertFalse($scanned);
     }
 
     public function testRelayExitingCleanlyAtItsTimeLimitRestartsAndKeepsTheUnitUp(): void
@@ -452,7 +750,20 @@ PHP;
         $runtime = $this->relayRuntime('exit(0);', $now, $launches, descendants: 1);
         $runtime->tick();
         $this->awaitExit($runtime, $now);
+        // Only control-loops is confirmed by the namespace scan, even when it finds nothing left.
         self::assertSame([['id' => 'relay', 'state' => 'awaiting_containment', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
+            $this->failures($runner, $runtime));
+    }
+
+    public function testCleanExitOfTheSplitMediaManagerStillDrainsTheUnit(): void
+    {
+        $runner = $this->failureRunner();
+        $now = 10.0;
+        $launches = 0;
+        $runtime = $this->runtime([new WorkerDefinition('media', [PHP_BINARY, '-r', 'exit(0);'], dirname(__DIR__, 5), descendantProcessReservation: 2)], $now, $launches);
+        $runtime->tick();
+        $this->awaitExit($runtime, $now, 'media');
+        self::assertSame([['id' => 'media', 'state' => 'awaiting_containment', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
             $this->failures($runner, $runtime));
     }
 
@@ -462,29 +773,85 @@ PHP;
     }
 
     /**
-     * The supervisor loop's failure pass for one tick.
+     * The supervisor loop's failure pass for one tick. Without a namespace scan the namespace
+     * holds the supervisor alone.
      *
      * @return mixed The roles whose state drains the unit.
      */
-    private function failures(WorkerSupervisorRunner $runner, LeasedWorkerRuntime $runtime): mixed
+    private function failures(WorkerSupervisorRunner $runner, LeasedWorkerRuntime $runtime, ?PidNamespaceScan $scan = null): mixed
     {
-        $definitions = ['relay' => $this->relayDefinitions[spl_object_id($runtime)]];
-        (new \ReflectionMethod($runner, 'confirmCleanExits'))->invoke($runner, $runtime, $definitions);
+        $this->confirmCleanExits($runner, $runtime, $scan);
         return (new \ReflectionMethod($runner, 'failedWorkers'))->invoke($runner, $runtime);
+    }
+
+    /** @return mixed The processes a control-loops exit left outside the tracked children. */
+    private function confirmCleanExits(WorkerSupervisorRunner $runner, LeasedWorkerRuntime $runtime, ?PidNamespaceScan $scan = null): mixed
+    {
+        $scan ??= $this->namespace([1 => [0, 'S', [PHP_BINARY, dirname(__DIR__, 5) . '/bin/worker-supervisor.php']]]);
+        return (new \ReflectionMethod($runner, 'confirmCleanExits'))->invoke($runner, $runtime, $this->runtimeDefinitions[spl_object_id($runtime)], $scan);
+    }
+
+    /**
+     * A namespace scan over a fixed process table.
+     *
+     * @param array<int, array{int, string, list<string>}> $processes Parent PID, state and argument vector by PID.
+     */
+    private function namespace(array $processes): PidNamespaceScan
+    {
+        $table = array_map(static fn (array $process): array => ['ppid' => $process[0], 'state' => $process[1], 'argv' => $process[2]], $processes);
+        return new PidNamespaceScan(static fn (): array => $table, dirname(__DIR__, 5) . '/bin/worker-lease-agent.php');
+    }
+
+    /** A compact control runtime: control-loops reserving two media children runs $code beside a resident autoscaler. */
+    private function controlLoopsRuntime(string $code, float &$now, int &$launches): LeasedWorkerRuntime
+    {
+        $project = dirname(__DIR__, 5);
+        return $this->runtime([
+            new WorkerDefinition(WorkerSupervisorRunner::CONTROL_LOOPS, [PHP_BINARY, '-r', $code], $project, descendantProcessReservation: 2,
+                roles: [WorkerRoles::RELAY, WorkerRoles::SCHEDULER, WorkerRoles::MEDIA]),
+            new WorkerDefinition('autoscaler', [PHP_BINARY, '-r', 'sleep(30);'], $project),
+        ], $now, $launches);
+    }
+
+    /**
+     * The queues a consumer definition names, in the order it names them.
+     *
+     * @return list<string>
+     */
+    private function receivers(WorkerDefinition $consumer): array
+    {
+        $receivers = [];
+        foreach (array_slice($consumer->argv, (int) array_search('messenger:consume', $consumer->argv, true) + 1) as $argument) {
+            if (str_starts_with($argument, '--')) {
+                break;
+            }
+            $receivers[] = $argument;
+        }
+        return $receivers;
     }
 
     /** A control runtime holding authority with only a relay whose child runs $code. */
     private function relayRuntime(string $code, float &$now, int &$launches, int $descendants = 0): LeasedWorkerRuntime
     {
-        $relay = new WorkerDefinition('relay', [PHP_BINARY, '-r', $code], dirname(__DIR__, 5), descendantProcessReservation: $descendants);
+        return $this->runtime([new WorkerDefinition('relay', [PHP_BINARY, '-r', $code], dirname(__DIR__, 5), descendantProcessReservation: $descendants)], $now, $launches);
+    }
+
+    /**
+     * A control runtime holding authority whose ceiling fits the definitions and their descendants exactly.
+     *
+     * @param list<WorkerDefinition> $definitions
+     */
+    private function runtime(array $definitions, float &$now, int &$launches): LeasedWorkerRuntime
+    {
         $authority = new LeaseAuthority('worker.baander.app', str_repeat('a', 32), 600, 10, 1);
         $request = $authority->request($now);
         self::assertNotNull($request);
         self::assertTrue($authority->accept($request['sequence'], new DeploymentLease('worker.baander.app', str_repeat('a', 32), 42), $now));
         $output = $this->childOutput();
+        $processes = array_map(static fn (WorkerDefinition $definition): int => 1 + $definition->descendantProcessReservation, $definitions);
         $runtime = new LeasedWorkerRuntime(
-            [$relay],
-            2 + $descendants,
+            $definitions,
+            1 + array_sum($processes),
             $authority,
             static function (WorkerDefinition $definition) use (&$launches, $output): WorkerChildProcess {
                 ++$launches;
@@ -495,12 +862,12 @@ PHP;
                 return $now;
             },
         );
-        $this->relayDefinitions[spl_object_id($runtime)] = $relay;
+        $this->runtimeDefinitions[spl_object_id($runtime)] = array_column($definitions, null, 'id');
         return $runtime;
     }
 
-    /** Ticks until the relay's current child has been reaped. */
-    private function awaitExit(LeasedWorkerRuntime $runtime, float &$now): void
+    /** Ticks until the worker's current child has been reaped. */
+    private function awaitExit(LeasedWorkerRuntime $runtime, float &$now, string $id = 'relay'): void
     {
         $deadline = microtime(true) + 5;
         do {
@@ -508,9 +875,9 @@ PHP;
             $now += 0.001;
             $runtime->tick();
             if (microtime(true) >= $deadline) {
-                self::fail('The relay child did not exit within five seconds.');
+                self::fail('The ' . $id . ' child did not exit within five seconds.');
             }
-        } while ($runtime->snapshot()['relay']['pid'] !== null);
+        } while ($runtime->snapshot()[$id]['pid'] !== null);
     }
 
     /** @return resource */

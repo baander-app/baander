@@ -25,14 +25,30 @@ final class WorkerRuntimeConfigurationTest extends TestCase
 
     public function testChildCeilingFollowsTheProfileSlots(): void
     {
-        // Relay, scheduler, autoscaler, the media manager, one media child per slot, and the lease helper.
-        self::assertSame(4 + 20 + 1, $this->configuration('control', profile: new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12))->childProcessCeiling);
-        self::assertSame(4 + 4 + 1, $this->configuration('control')->childProcessCeiling);
-        self::assertSame(4 + 2 + 1, $this->configuration('control', profile: new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2))->childProcessCeiling);
+        // Relay, scheduler, the media manager, one media child per slot, and the lease helper; one consumer runs no autoscaler.
+        self::assertSame(3 + 20 + 1, $this->configuration('control', profile: new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12))->childProcessCeiling);
+        self::assertSame(3 + 4 + 1, $this->configuration('control')->childProcessCeiling);
+        self::assertSame(3 + 2 + 1, $this->configuration('control', profile: new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2))->childProcessCeiling);
         // Each consumer with one local helper, the scheduled console child, and the lease helper.
         self::assertSame(2 * 2 + 1, $this->configuration('execution')->childProcessCeiling);
         self::assertSame(2 * 2 + 1 + 1, $this->configuration('execution', 320)->childProcessCeiling);
         self::assertSame(5 * 2 + 1 + 1, $this->configuration('execution', 320, autoscaling: new WorkerAutoscalingProfile(maximumConcurrency: 4))->childProcessCeiling);
+    }
+
+    public function testTheAutoscalerCountsOnlyWhereTheConsumerCountCanChange(): void
+    {
+        foreach (['split', 'compact'] as $layout) {
+            $profile = new DeploymentProfile(videoEncoderSlots: 3, audioEncoderSlots: 1, workerLayout: $layout);
+            $fixed = $this->configuration('control', profile: $profile, autoscaling: new WorkerAutoscalingProfile(2, 2))->childProcessCeiling;
+            $scaling = $this->configuration('control', profile: $profile, autoscaling: new WorkerAutoscalingProfile(1, 2))->childProcessCeiling;
+            self::assertSame(1, $scaling - $fixed, $layout);
+            self::assertSame($fixed, $this->configuration('control', profile: $profile)->childProcessCeiling, $layout);
+        }
+        self::assertSame(
+            $this->configuration('execution', 320, autoscaling: new WorkerAutoscalingProfile(2, 2))->childProcessCeiling,
+            $this->configuration('execution', 320, autoscaling: new WorkerAutoscalingProfile(1, 2))->childProcessCeiling,
+            'The execution ceiling follows the largest consumer count alone.',
+        );
     }
 
     public function testCompactLayoutLowersBothCeilings(): void
@@ -40,7 +56,7 @@ final class WorkerRuntimeConfigurationTest extends TestCase
         $split = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $compact = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2, workerLayout: 'compact');
         // One control-loops process replaces the relay, scheduler and media manager.
-        self::assertSame(2 + 2 + 1, $this->configuration('control', profile: $compact)->childProcessCeiling);
+        self::assertSame(1 + 2 + 1, $this->configuration('control', profile: $compact)->childProcessCeiling);
         self::assertSame(-2, $this->configuration('control', profile: $compact)->childProcessCeiling - $this->configuration('control', profile: $split)->childProcessCeiling);
         // The scheduled consumer and its helper go; the console child still counts once.
         foreach ([0, 320] as $console) {
