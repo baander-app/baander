@@ -52,6 +52,11 @@ are:
 | `browser` | `BAANDER_BROWSER_IMAGE` |
 | `operatorHelper` | `BAANDER_TEST_DOCKER_CLI_IMAGE` |
 | `ffmpeg` | `BAANDER_FFMPEG_IMAGE` |
+| `presetGateway` | none |
+| `presetRedis` | none |
+
+The `presetGateway` and `presetRedis` roles name the gateway and Redis tags the preset
+generator writes into a new preset, beside the `application` and `postgres` references.
 
 The `ffmpeg` role names the static FFmpeg image; the default pins it by digest. Application
 builds pass it to the Dockerfile as the `FFMPEG_IMAGE` build argument, and the

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Baander\Deployment\Presets;
 
+use Baander\Configuration\ToolingConfiguration;
+
 /**
  * A deployment preset generated from the host's memory size.
  *
@@ -30,14 +32,6 @@ final class Generator
     public const string DEFAULT_ORIGIN = 'http://baander.app:8080';
     public const string DEFAULT_ADDRESS = '127.0.0.1';
     public const int DEFAULT_PORT = 8080;
-    private const array IMAGES = [
-        'application' => 'martinjuul/baander-app:latest',
-        'worker' => 'baander-worker:local',
-        'operator' => 'baander-operator:local',
-        'postgres' => 'baander-database:latest',
-        'gateway' => 'nginx:stable-alpine',
-        'redis' => 'redis:7-alpine',
-    ];
 
     /**
      * @return array<string,mixed> a complete preset configuration for the size and capability
@@ -62,7 +56,7 @@ final class Generator
             'origin' => $origin,
             'listen' => ['address' => $address, 'port' => $port, 'frontProxies' => []],
             'network' => ['subnet' => '10.231.0.0/28', 'ipv6' => true, 'subnet6' => 'fd00:baa:231::/64'],
-            'images' => self::IMAGES,
+            'images' => self::images(),
             'environment' => ['DB_USERNAME' => 'baander', 'DB_DATABASE' => 'baander', 'MAILER_DSN' => 'null://null'],
             'resources' => ['redisMaxmemoryMiB' => $row['redisMaxmemoryMiB']],
         ];
@@ -70,6 +64,20 @@ final class Generator
         Configuration::fromArray($preset);
 
         return $preset;
+    }
+
+    /** @return array<string,string> */
+    private static function images(): array
+    {
+        $catalog = ToolingConfiguration::resolve()->images;
+        return [
+            'application' => $catalog->role('application')->reference,
+            'worker' => 'baander-worker:local',
+            'operator' => 'baander-operator:local',
+            'postgres' => $catalog->role('postgres')->reference,
+            'gateway' => $catalog->role('presetGateway')->reference,
+            'redis' => $catalog->role('presetRedis')->reference,
+        ];
     }
 
     /** @return string the preset as the repository's example files are serialized */

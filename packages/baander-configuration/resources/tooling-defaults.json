@@ -60,6 +60,18 @@
             "capabilities": [
                 "ffmpeg"
             ]
+        },
+        "presetGateway": {
+            "reference": "nginx:stable-alpine",
+            "capabilities": [
+                "http"
+            ]
+        },
+        "presetRedis": {
+            "reference": "redis:7-alpine",
+            "capabilities": [
+                "redis"
+            ]
         }
     },
     "docker": {
