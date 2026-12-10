@@ -41,7 +41,7 @@ The operator runner requires the [host tooling baseline](backend-runners.md) and
 default host mode also requires the operator PHP runtime with `posix` and
 `pdo_pgsql` (`BAANDER_TEST_PHP_BINARY` selects its executable) and a local Unix
 target selected through the
-[shared Docker configuration](../../../dev-docs/workflow-packages.md#configuration-and-image-roles).
+[shared Docker configuration](../getting-started/workflow-tooling.md#configuration-and-image-roles).
 The host controller reaches a loopback-published database port; the worker reaches
 the same database through its private network. Its outer 240-second timeout bounds
 native database waits; DBAL `connect_timeout` is not a hard connection deadline.

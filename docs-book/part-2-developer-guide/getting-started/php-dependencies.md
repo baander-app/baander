@@ -44,7 +44,7 @@ minimum-stability".
 
 ## Repeatable checks
 
-Install the [standalone loader](../../../dev-docs/workflow-packages.md)
+Install the [standalone loader](workflow-tooling.md)
 and put PHP 8.5 or newer with Swoole and exactly Composer 2.11.1 on `PATH`.
 Run these commands from the repository root:
 
@@ -128,8 +128,8 @@ when both package lists are empty.
 The checker disables Composer plugins and scripts, isolates Composer settings and
 cache, and does not install, update, relock or apply patches. No mode proves
 clean patch application, installed extension versions or native runtime behavior.
-See the [tooling command reference](../../../dev-docs/workflow-packages.md#php-dependency-maintenance)
-for budgets, environment handling and required interfaces.
+[Checker environment and budgets](#checker-environment-and-budgets) lists what
+each mode needs and how long it may run.
 
 CI runs local mode on every push to `master` and every pull request. The
 [Dependency advisories workflow](../contributing/continuous-integration.md#dependency-advisories)
@@ -144,6 +144,49 @@ Sodium, so Composer reported JWT 4.0.4 against locked 5.6.1. Independent release
 metadata confirmed 5.6.1 was current, and platform checks passed in the application
 image. Read platform diagnostics alongside the independent comparison; a lower
 host-selected candidate is not evidence that the application needs a downgrade.
+
+### Checker environment and budgets
+
+The checker refuses any Composer other than 2.11.1, because its validation and
+JSON parsers target that version's interface. Host PHP must load Swoole: the
+checker's process engine uses Swoole's signal and timer APIs. Local mode needs
+neither curl nor Docker. Online mode needs HTTPS-capable curl, access to the named
+upstream sources, and the configured Docker CLI and target with a Buildx plugin
+that supports `buildx imagetools inspect --format '{{json .Image}}'`; it reads
+the Composer image's registry configuration for every platform and compares its
+PHP version with the policy minimum, without building, pulling or running the
+image. Image-drift mode needs the same Docker target but not Composer.
+
+Local mode checks each discovered manifest's classification against the
+[dependency policy](../../../packages/baander-dev-dependencies/resources/php-dependencies.json).
+Validation keeps Composer's `--strict` schema and lock checks; `--no-check-all`
+turns off its warnings about overly strict or loose requirements. The exact native
+and stub pins and the classified local development constraints are intentional,
+and the stable-release and constraint checks assess their currency separately.
+The fork check compares every current source file with the reviewed presence and
+SHA-256 inventory, so a generated tree needs an explicit policy exclusion and a new
+source manifest needs an owner and a classification.
+
+Online mode fetches each package from Packagist once and keeps every project and
+lock section that names it as evidence. A direct requirement also keeps its
+declared constraint's eligibility; a transitive lock entry has no direct
+constraint to assess. An empty owned lock is reported as such, because Composer
+can skip its audit and return an empty outdated list.
+
+Every Composer call runs with an explicit project directory, plugins and scripts
+disabled, no cache and a private temporary Composer home. The checker removes
+ambient manifest, vendor, home and cache overrides. It passes through the path,
+home, temporary-directory, locale, TLS certificate and HTTP(S) proxy settings,
+and `COMPOSER_AUTH`. Its upstream curl calls ignore curl configuration files and
+use bounded HTTPS requests.
+
+The `dependencies` workflow budget defaults to 600 seconds, and each external
+operation also runs under the `process` budget, which defaults to 120 seconds.
+Override both under `tooling.budgets`, following the
+[configuration precedence](workflow-tooling.md#configuration-and-image-roles).
+The Composer script examples pass `--timeout=720` so the script runner's default
+300-second timeout does not stop the checker first. When one requested source
+fails, the JSON and human output still carry the findings already collected.
 
 ## Remaining stable-release blockers
 

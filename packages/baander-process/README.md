@@ -6,4 +6,4 @@ Process execution and command-line runtime primitives for workflows. Available t
 
 Direct Baander package dependencies: `baander/filesystem`. See [composer.json](composer.json) for all requirements.
 
-Package-owned tests live in `tests/` and run through the shared root tooling runner. See the [workflow reference](../../dev-docs/workflow-packages.md#checks) for commands and the separate registry subject gate.
+Package-owned tests live in `tests/` and run through the shared root tooling runner. See the [workflow reference](../../docs-book/part-2-developer-guide/getting-started/workflow-tooling.md#checks) for commands and the separate registry subject gate.

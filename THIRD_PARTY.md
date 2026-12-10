@@ -67,7 +67,7 @@ notices belonging to bundled or installed dependencies.
   Mono under the SIL Open Font License 1.1. Their copyright notices and the license
   text are in [Noto-OFL.txt](public/licenses/Noto-OFL.txt).
 
-The [application inventory procedure](dev-docs/application-packaged-inventory.md)
+The [application inventory procedure](docs-book/part-2-developer-guide/contributing/packaged-inventory.md)
 collects installed Debian and Composer packages, native build evidence, copied
 repository material, and file hashes from the actual `production` and `worker`
 images. The [application review record](third_party/inventory/application-review.md)

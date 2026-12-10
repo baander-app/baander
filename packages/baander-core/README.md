@@ -38,4 +38,4 @@ the configuration value. The path does not read environment variables or supply
 defaults: the owning context defines names, policies and defaults.
 
 Package tests live in `tests/` and run with the shared root tooling runner. See the
-[workflow reference](../../dev-docs/workflow-packages.md#checks) for commands.
+[workflow reference](../../docs-book/part-2-developer-guide/getting-started/workflow-tooling.md#checks) for commands.

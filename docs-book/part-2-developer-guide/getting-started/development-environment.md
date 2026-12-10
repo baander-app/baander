@@ -186,7 +186,7 @@ separate disposable backend coordinator and frontend suites.
 
 The optional `tooling` object in `dev.local.json` selects role image references,
 Docker transport and finite workflow budgets alongside `libraries`. See the
-[tooling package reference](../../../dev-docs/workflow-packages.md#configuration-and-image-roles)
+[tooling package reference](workflow-tooling.md#configuration-and-image-roles)
 for supported keys, environment names and browser compatibility metadata.
 Invocation settings take precedence over captured environment settings, local
 settings and tracked defaults. For example:

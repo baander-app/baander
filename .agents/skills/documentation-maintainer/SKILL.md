@@ -27,7 +27,9 @@ repository name. Rules are in
 than rewriting application code to make the docs easier to generate.
 
 Default existing destinations are `src/<Context>/README.md`,
-`dev-docs/context-map.md`, `dev-docs/architecture.md`, `dev-docs/phpstorm.md`, and
+`docs-book/part-2-developer-guide/architecture/context-map.md`,
+`docs-book/part-2-developer-guide/architecture/overview.md`,
+`docs-book/part-2-developer-guide/getting-started/phpstorm.md`, and
 `docs-book/part-1-operator-guide/commands/`. The documentation book also has
 context guides; update the affected authoritative guide when requested and
 avoid creating a second conflicting description. Full synchronization means

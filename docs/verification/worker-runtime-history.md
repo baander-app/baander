@@ -1,4 +1,14 @@
-# Worker runtime inventory
+# Worker Runtime History
+
+This file is the retained historical record of the worker runtime redesign: the
+ownership summary, source inventories, route tables, migration traps and
+verification evidence recorded while background work moved out of the web server
+into the control and execution worker pair. Each section describes its own stage
+and date; its counts, routes, recipe versions and resource figures are those of
+that stage. The first section is the ownership summary of 2026-10-18, which the
+later records call the current ownership section and the current routing section.
+[Worker Runtime](../../docs-book/part-2-developer-guide/architecture/worker-runtime.md)
+in the developer manual supersedes it and describes present behaviour.
 
 ## Current ownership on 2026-10-18
 
@@ -10,7 +20,7 @@ Web starts no task workers, CPU pool, encoder, scheduler or relay. The historica
 records below describe earlier implementations; this section supersedes their
 routing, ownership, deployment and completion descriptions.
 
-[WorkerSupervisorRunner](../src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php)
+[WorkerSupervisorRunner](../../src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php)
 defines the unit roles. Each consumer has a deployment/boot/launch-qualified
 identity. Ordinary admission scales within the fixed pair: every configured
 ordinary consumer remains resident and reserved, including while parked. The
@@ -23,7 +33,7 @@ a running web server.
 
 ### Routing and synchronous admission
 
-[messenger.php](../config/packages/messenger.php) declares the validated
+[messenger.php](../../config/packages/messenger.php) declares the validated
 asynchronous workload catalog: twenty production workloads, eighteen with default
 routes and two admitted only through an explicit transport selection:
 `FetchLyricsCommand` and `SendWebhookCommand`. Seventeen default routes use Redis
@@ -57,10 +67,10 @@ Resource classes describe the work. They do not reserve memory, CPU or execution
 slots; worker admission retains those policies. The catalog supplies the consumer
 receiver order, `async` then `scheduler`, and the bounded retry policies.
 
-[AsyncWorkloadCompilerPass](../src/Shared/Infrastructure/Messaging/AsyncWorkloadCompilerPass.php)
+[AsyncWorkloadCompilerPass](../../src/Shared/Infrastructure/Messaging/AsyncWorkloadCompilerPass.php)
 checks the compiled default routes, eligible handlers on the default bus, payload
 codec registrations used by the
-[JSON codec](../src/Shared/Infrastructure/Messaging/JsonMessageCodec.php),
+[JSON codec](../../src/Shared/Infrastructure/Messaging/JsonMessageCodec.php),
 JSON transport serializer and retry policies. A mismatch
 fails container compilation. The producer-side sender locator then checks actual
 sender aliases before sending, including explicit transport stamps. Received
@@ -72,7 +82,7 @@ unless explicitly sent to `async`.
 Worker credential admission and supervisor startup validate the Redis DSNs before
 container creation or child launch respectively. They preserve the `messages` and
 `scheduler_occurrences` streams, `baander` group and generated launch identity;
-see [configuration](../docs-book/part-1-operator-guide/configuration.md#messenger)
+see [configuration](../../docs-book/part-1-operator-guide/configuration/environment-variables.md#messenger)
 for accepted URL forms. These checks do not discover network endpoints or measure
 capacity.
 
@@ -87,15 +97,15 @@ webhook command after payload decoding and intent resolution.
 
 ### Media lifetime and shared state
 
-[MediaWorkerRunner](../src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php)
+[MediaWorkerRunner](../../src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php)
 admits three video jobs and one audio rendition at once. Each job has a fresh
 kernel in control. Native probes, encoders, CPU helpers and scheduled console
 children run through the execution daemon over a private Unix socket. Fresh
 execution processes do not inherit control database or Redis connections. Web
 performs no lazy hardware probe or inline encode fallback.
 
-[TranscodeRuntimeState](../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php)
-and [AudioRenditionRuntime](../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)
+[TranscodeRuntimeState](../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php)
+and [AudioRenditionRuntime](../../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)
 store separate video and audio authorities. Database-clock leases, exact-owner
 claims, ordered desired revisions and execution generations fence publication.
 Session creation and video intent commit or roll back together. Synchronous
@@ -134,7 +144,7 @@ owners as null and fencing old active/complete output for re-encoding.
 
 ### Admitted deployment recipe
 
-The host-only [deployment controller](../bin/worker-deployment.php) admits immutable
+The host-only [deployment controller](../../bin/worker-deployment.php) admits immutable
 version 4 recipes for a fixed control/execution pair. Named local Docker volumes
 provide read-only sources and writable derived storage at identical web/worker
 paths. Set `MEDIA_STORAGE_PATH` inside a source volume, for example
@@ -159,9 +169,9 @@ pressure. All ordinary consumers remain fully reserved when parked. Three video
 jobs and one audio rendition retain independent admission limits; threads count
 toward each unit's PID ceiling. These are admission reservations, not measured
 universal capacity defaults. See the
-[operator recipe](../docs-book/part-1-operator-guide/commands/README.md#worker-deployment)
+[operator recipe](../../docs-book/part-1-operator-guide/commands/README.md#worker-deployment)
 for profile fields and the
-[qualification guide](../docs-book/part-2-developer-guide/testing.md#ordinary-worker-autoscaling-qualification)
+[qualification guide](../../docs-book/part-2-developer-guide/testing/README.md)
 for measured profiles and host budgets.
 
 Control alone acquires and renews the lease. Execution observes committed
@@ -178,7 +188,7 @@ Compose starts web and dependencies; the separately admitted worker has no
 automatic restart. Child failure, lost authority or a termination signal drains
 the worker deployment. Its 35-second deadline requires a longer external stop
 grace period. Host status reports committed observations with readiness
-`not_checked`. See the [operator recipe](../docs-book/part-1-operator-guide/commands/README.md#worker-deployment)
+`not_checked`. See the [operator recipe](../../docs-book/part-1-operator-guide/commands/README.md#worker-deployment)
 for exact fields, credentials, startup and recovery.
 
 ### Native file backend
@@ -195,7 +205,7 @@ That checkpoint does not qualify the paired deployment.
 
 ### Verification boundary
 
-The [testing guide](../docs-book/part-2-developer-guide/testing.md#running-tests)
+The [testing guide](../../docs-book/part-2-developer-guide/testing/README.md)
 describes the runtime runners and their artifact records. The following full-run
 and browser results predate the paired deployment change. The full
 backend run completed with one obsolete index-test expectation; its corrected
@@ -215,9 +225,9 @@ native HLS without a media library or feature override.
 The two-command deployment checkpoint above retains its recorded scope.
 The reserved control/execution boundary is implemented. The dedicated drill has
 passed monitored CPU, memory and PID phases on the declared fixture profile.
-The [testing guide](../docs-book/part-2-developer-guide/testing.md#running-tests)
+The [testing guide](../../docs-book/part-2-developer-guide/testing/README.md)
 records the maximum-one exhaustion profile and its limits. Ordinary
-[autoscaling qualification](../docs-book/part-2-developer-guide/testing.md#ordinary-worker-autoscaling-qualification)
+[autoscaling qualification](../../docs-book/part-2-developer-guide/testing/README.md)
 covers the fixed pair at resident maxima one, two and four. Broader measured
 capacity and failure/load coverage remain separate. Route validation is described
 in the current routing section above.
@@ -252,23 +262,23 @@ to `swoole_task`, two to Redis `async`, and one to Redis `scheduler`. The table 
 registration separately from the proposed family. `Any` means no `fromTransport`
 restriction; it does not mean the handler is asynchronously routed everywhere.
 All thirteen have explicit version-1 entries in
-[JsonMessageCodec](../src/Shared/Infrastructure/Messaging/JsonMessageCodec.php).
+[JsonMessageCodec](../../src/Shared/Infrastructure/Messaging/JsonMessageCodec.php).
 
 | Message (source path) | Current route | Handler and restriction | Wire type | Proposed owner / work class |
 | --- | --- | --- | --- | --- |
-| `Library/Application/Command/ScanLibraryCommand.php` | `swoole_task` | [ScanLibraryHandler](../src/Library/Application/CommandHandler/ScanLibraryHandler.php), Any | `library.scan` | Scaled `catalog`; filesystem scan, hash/probe work and directory batches |
-| `Library/Application/Message/FilesDiscovered.php` | `async` | [FilesDiscoveredHandler](../src/Catalog/Application/CommandHandler/FilesDiscoveredHandler.php), Any | `library.files_discovered` | Scaled `catalog`; ingestion/probing/persistence, cross-context Catalog handler |
-| `Metadata/Application/Command/ExtractAlbumCoverCommand.php` | `async` | [ExtractAlbumCoverHandler](../src/Metadata/Application/CommandHandler/ExtractAlbumCoverHandler.php), `async` | `metadata.extract_album_cover` | Scaled `media`; file/image conversion with CPU and memory reservation |
-| `Metadata/Application/Message/SyncSongMessage.php` | `swoole_task` | [SyncSongHandler](../src/Metadata/Application/MessageHandler/SyncSongHandler.php), `swoole_task` and `async` | `metadata.sync_song` | Scaled `metadata`; provider I/O |
+| `Library/Application/Command/ScanLibraryCommand.php` | `swoole_task` | [ScanLibraryHandler](../../src/Library/Application/CommandHandler/ScanLibraryHandler.php), Any | `library.scan` | Scaled `catalog`; filesystem scan, hash/probe work and directory batches |
+| `Library/Application/Message/FilesDiscovered.php` | `async` | [FilesDiscoveredHandler](../../src/Catalog/Application/CommandHandler/FilesDiscoveredHandler.php), Any | `library.files_discovered` | Scaled `catalog`; ingestion/probing/persistence, cross-context Catalog handler |
+| `Metadata/Application/Command/ExtractAlbumCoverCommand.php` | `async` | [ExtractAlbumCoverHandler](../../src/Metadata/Application/CommandHandler/ExtractAlbumCoverHandler.php), `async` | `metadata.extract_album_cover` | Scaled `media`; file/image conversion with CPU and memory reservation |
+| `Metadata/Application/Message/SyncSongMessage.php` | `swoole_task` | [SyncSongHandler](../../src/Metadata/Application/MessageHandler/SyncSongHandler.php), `swoole_task` and `async` | `metadata.sync_song` | Scaled `metadata`; provider I/O |
 | `Metadata/Application/Message/SyncAlbumMessage.php` | `swoole_task` | `SyncAlbumHandler`, `swoole_task` and `async` | `metadata.sync_album` | Scaled `metadata`; provider I/O |
-| `Metadata/Application/Message/SyncLibraryMessage.php` | `swoole_task` | [SyncLibraryHandler](../src/Metadata/Application/MessageHandler/SyncLibraryHandler.php), `swoole_task` and `async` | `metadata.sync_library` | Scaled `metadata`; bounded fan-out coordination |
-| `Notification/Application/DTO/SendEmailCommand.php` | `swoole_task` | [SendEmailHandler](../src/Notification/Application/Handler/SendEmailHandler.php), `swoole_task` and `async` | `notification.send_email` | Scaled `notifications`; provider I/O and delivery limits |
-| `Notification/Application/DTO/SendPushCommand.php` | `swoole_task` | [SendPushHandler](../src/Notification/Application/Handler/SendPushHandler.php), `swoole_task` and `async` | `notification.send_push` | Scaled `notifications`; subscription fan-out/provider I/O |
-| `Media/Application/Command/PruneMissingImagesCommand.php` | `swoole_task` | [PruneMissingImagesHandler](../src/Media/Application/CommandHandler/PruneMissingImagesHandler.php), Any | `media.prune_missing_images` | Scaled `catalog`; filesystem/persistence maintenance |
-| `Radio/Application/Command/SyncCountryStationsCommand.php` | `swoole_task` | [SyncCountryStationsHandler](../src/Radio/Application/CommandHandler/SyncCountryStationsHandler.php), `swoole_task` and `async` | `radio.sync_country_stations` | Scaled `metadata`; remote provider I/O |
-| `Scheduler/Application/Command/ExecuteScheduledOccurrenceCommand.php` | `scheduler` | [ExecuteScheduledOccurrenceHandler](../src/Scheduler/Application/CommandHandler/ExecuteScheduledOccurrenceHandler.php), Any; requires deployment authority | `scheduler.execute_occurrence` | Fixed scheduler records and publishes immutable occurrences |
-| `Shared/Domain/Event/Outbox/RelayOutboxCommand.php` | `swoole_task` | [RelayOutboxHandler](../src/Shared/Domain/Event/Outbox/RelayOutboxHandler.php), Any | `outbox.relay` | Fixed outbox service; direct bounded relay calls, not recursive relay queue |
-| `Transcode/Application/Command/UpdateTranscodePositionCommand.php` | `swoole_task` | [UpdateTranscodePositionHandler](../src/Transcode/Application/CommandHandler/UpdateTranscodePositionHandler.php), Any | `transcode.update_position` | Scaled `control` with reserved capacity; persist position and signal session owner |
+| `Metadata/Application/Message/SyncLibraryMessage.php` | `swoole_task` | [SyncLibraryHandler](../../src/Metadata/Application/MessageHandler/SyncLibraryHandler.php), `swoole_task` and `async` | `metadata.sync_library` | Scaled `metadata`; bounded fan-out coordination |
+| `Notification/Application/DTO/SendEmailCommand.php` | `swoole_task` | [SendEmailHandler](../../src/Notification/Application/Handler/SendEmailHandler.php), `swoole_task` and `async` | `notification.send_email` | Scaled `notifications`; provider I/O and delivery limits |
+| `Notification/Application/DTO/SendPushCommand.php` | `swoole_task` | [SendPushHandler](../../src/Notification/Application/Handler/SendPushHandler.php), `swoole_task` and `async` | `notification.send_push` | Scaled `notifications`; subscription fan-out/provider I/O |
+| `Media/Application/Command/PruneMissingImagesCommand.php` | `swoole_task` | [PruneMissingImagesHandler](../../src/Media/Application/CommandHandler/PruneMissingImagesHandler.php), Any | `media.prune_missing_images` | Scaled `catalog`; filesystem/persistence maintenance |
+| `Radio/Application/Command/SyncCountryStationsCommand.php` | `swoole_task` | [SyncCountryStationsHandler](../../src/Radio/Application/CommandHandler/SyncCountryStationsHandler.php), `swoole_task` and `async` | `radio.sync_country_stations` | Scaled `metadata`; remote provider I/O |
+| `Scheduler/Application/Command/ExecuteScheduledOccurrenceCommand.php` | `scheduler` | [ExecuteScheduledOccurrenceHandler](../../src/Scheduler/Application/CommandHandler/ExecuteScheduledOccurrenceHandler.php), Any; requires deployment authority | `scheduler.execute_occurrence` | Fixed scheduler records and publishes immutable occurrences |
+| `Shared/Domain/Event/Outbox/RelayOutboxCommand.php` | `swoole_task` | [RelayOutboxHandler](../../src/Shared/Domain/Event/Outbox/RelayOutboxHandler.php), Any | `outbox.relay` | Fixed outbox service; direct bounded relay calls, not recursive relay queue |
+| `Transcode/Application/Command/UpdateTranscodePositionCommand.php` | `swoole_task` | [UpdateTranscodePositionHandler](../../src/Transcode/Application/CommandHandler/UpdateTranscodePositionHandler.php), Any | `transcode.update_position` | Scaled `control` with reserved capacity; persist position and signal session owner |
 
 Message paths in the first column are relative to `src/`. Queue family names are
 design candidates, not existing transport aliases. Every new transport requires a
@@ -290,7 +300,7 @@ The Redis transport now carries a locked Composer patch for recoverable delayed
 promotion. It selects a due member, inserts it into the stream, and only then
 removes the exact delayed member. Failed insertion preserves the retry; interrupted
 removal or concurrent pollers may duplicate it. Each poll promotes at most 100
-messages. See [patch notes](../patches/README.md). Poison delayed members and memory
+messages. See [patch notes](../../patches/README.md). Poison delayed members and memory
 pressure can still block polling, so quarantine, admission/backpressure and Redis
 crash persistence remain release gates.
 
@@ -300,22 +310,22 @@ crash persistence remain release gates.
 | --- | --- | --- |
 | ScanLibraryHandler | Dispatches `FilesDiscovered` per directory; emits `LibraryScanCompleted` after scan dispatch | Scan completion is not downstream ingestion completion; preserve bounded payloads and recover accepted batches |
 | FilesDiscoveredHandler | Processes music/movie files and propagates aggregated file failures; dispatches `ExtractAlbumCoverCommand` for coverless albums after successful final song/genre flushes | Dispatch failure reaches Messenger; retry revisits an existing album and deduplicated songs before retrying cover dispatch |
-| [MetadataSyncOrchestrator](../src/Metadata/Application/MetadataSyncOrchestrator.php) | Dispatches library/album/song routes, the routed `SyncArtistsMessage`, and the unrouted `SyncGenresMessage` | Genre work executes synchronously through an unrestricted handler; do not silently turn it into an unsupported wire message |
-| [QueueArtistSyncsHandler](../src/Catalog/Application/MessageHandler/QueueArtistSyncsHandler.php) | Dispatches one delayed `SyncArtistMessage` per artist with a MusicBrainz ID and missing details, two seconds apart on a pace shared with every producer, checking cancellation before each artist | Fan-out is bounded by the shared pace, not by the outer job; a cancelled run's queued fills end without a MusicBrainz request |
-| [SyncArtistHandler](../src/Catalog/Application/MessageHandler/SyncArtistHandler.php) | After a MusicBrainz outage, dispatches its own message again, delayed 5, 15 or 60 minutes and at the shared pace, at most three times in a row | A retried fill keeps its run and queued mark; every other outcome ends the message without an exception |
+| [MetadataSyncOrchestrator](../../src/Metadata/Application/MetadataSyncOrchestrator.php) | Dispatches library/album/song routes, the routed `SyncArtistsMessage`, and the unrouted `SyncGenresMessage` | Genre work executes synchronously through an unrestricted handler; do not silently turn it into an unsupported wire message |
+| [QueueArtistSyncsHandler](../../src/Catalog/Application/MessageHandler/QueueArtistSyncsHandler.php) | Dispatches one delayed `SyncArtistMessage` per artist with a MusicBrainz ID and missing details, two seconds apart on a pace shared with every producer, checking cancellation before each artist | Fan-out is bounded by the shared pace, not by the outer job; a cancelled run's queued fills end without a MusicBrainz request |
+| [SyncArtistHandler](../../src/Catalog/Application/MessageHandler/SyncArtistHandler.php) | After a MusicBrainz outage, dispatches its own message again, delayed 5, 15 or 60 minutes and at the shared pace, at most three times in a row | A retried fill keeps its run and queued mark; every other outcome ends the message without an exception |
 
-| SyncLibraryHandler / [SyncGenresHandler](../src/Metadata/Application/MessageHandler/SyncGenresHandler.php) | Dispatch album and optionally song messages during iteration | Capacity must account for fan-out, not only outer coordination duration |
-| [NotificationBridgeSubscriber](../src/Shared/Infrastructure/Event/NotificationBridgeSubscriber.php) | Private outbox replay dispatches synchronous `CreateNotificationCommand`; channel commands go to [NotificationDeliveryBus](../src/Shared/Infrastructure/Event/NotificationDeliveryBus.php) | Preserve transactional projection and delivery-intent insertion; do not replace the injected bus with immediate external sends |
-| [RelayNotificationDeliveriesHandler](../src/Shared/Infrastructure/Event/RelayNotificationDeliveriesHandler.php) | Decodes committed email/push/webhook intents and forces `TransportNamesStamp(['async'])` | Route migration must update this explicit override. Webhook is asynchronous through this path despite having no YAML route |
-| UpdateTranscodePositionHandler | Emits `PlaybackPositionChanged`; [PlaybackPositionChangedListener](../src/Transcode/Infrastructure/Swoole/PlaybackPositionChangedListener.php) signals SeekSignalBroker | Delivery to a different process cannot reach the existing process-local encoding channel |
+| SyncLibraryHandler / [SyncGenresHandler](../../src/Metadata/Application/MessageHandler/SyncGenresHandler.php) | Dispatch album and optionally song messages during iteration | Capacity must account for fan-out, not only outer coordination duration |
+| [NotificationBridgeSubscriber](https://github.com/baander-app/baander/blob/07c1070025e128f024b320b959eca1517aaab169/src/Shared/Infrastructure/Event/NotificationBridgeSubscriber.php) | Private outbox replay dispatches synchronous `CreateNotificationCommand`; channel commands go to [NotificationDeliveryBus](../../src/Shared/Infrastructure/Event/NotificationDeliveryBus.php) | Preserve transactional projection and delivery-intent insertion; do not replace the injected bus with immediate external sends |
+| [RelayNotificationDeliveriesHandler](../../src/Shared/Infrastructure/Event/RelayNotificationDeliveriesHandler.php) | Decodes committed email/push/webhook intents and forces `TransportNamesStamp(['async'])` | Route migration must update this explicit override. Webhook is asynchronous through this path despite having no YAML route |
+| UpdateTranscodePositionHandler | Emits `PlaybackPositionChanged`; [PlaybackPositionChangedListener](../../src/Transcode/Infrastructure/Swoole/PlaybackPositionChangedListener.php) signals SeekSignalBroker | Delivery to a different process cannot reach the existing process-local encoding channel |
 
-[OutboxEventDispatcher](../src/Shared/Infrastructure/Event/OutboxEventDispatcher.php)
+[OutboxEventDispatcher](../../src/Shared/Infrastructure/Event/OutboxEventDispatcher.php)
 uses a private notification replay dispatcher and transactional receipt
 `notifications.v1`; it does not replay every ordinary runtime event listener.
-[OutboxSubscriberPass](../src/Shared/Domain/Event/Outbox/OutboxSubscriberPass.php)
-and [services.yaml](../config/services.yaml) define that wiring. Existing outbox
+[OutboxSubscriberPass](../../src/Shared/Domain/Event/Outbox/OutboxSubscriberPass.php)
+and [services.yaml](../../config/services.yaml) define that wiring. Existing outbox
 leases, renewals, retries, dead letters and replay receipts must survive extraction.
-[RelayOutboxWorkerCommand](../src/Shared/Infrastructure/Event/RelayOutboxWorkerCommand.php)
+[RelayOutboxWorkerCommand](../../src/Shared/Infrastructure/Event/RelayOutboxWorkerCommand.php)
 already runs both event relay and delivery-intent relay directly, clears the ORM
 between iterations, handles TERM/INT, and has bounded time/memory exit conditions.
 
@@ -342,17 +352,17 @@ minute and become eligible the following minute. Existing cursors retain bounded
 catch-up. Ordinary job result saves do not reset the cursor. The recorder does not
 backfill historical work before initial observation.
 
-[SchedulerRegistry](../src/Scheduler/Domain/Service/SchedulerRegistry.php) collects
+[SchedulerRegistry](../../src/Scheduler/Domain/Service/SchedulerRegistry.php) collects
 tagged implementations of the two schedulable interfaces. Current allowlisted
 payloads are:
 
 | Registered payload | Current execution / codec | Proposed resource placement |
 | --- | --- | --- |
-| [PruneMissingImagesCommand](../src/Media/Application/Command/PruneMissingImagesCommand.php) | Routed Swoole task; codec present | `catalog` |
-| [BatchExtractCoversCommand](../src/Catalog/Application/Command/BatchExtractCoversCommand.php) | No route or codec; [handler](../src/Catalog/Application/CommandHandler/BatchExtractCoversHandler.php) requires `swoole_task` and fans out extraction commands | `catalog` coordination then reserved `media` extraction; currently executes synchronously |
-| [BulkFetchLyricsCommand](../src/Lyrics/Application/Command/BulkFetchLyricsCommand.php) | No route or codec; unrestricted [handler](../src/Lyrics/Application/CommandHandler/BulkFetchLyricsHandler.php) loops songs and synchronously dispatches unrouted `FetchLyricsCommand`, with a default 500-ms delay | `metadata` provider budget; bounded fan-out if made asynchronous |
-| [CleanupOrphanedJobsCommand](../src/Transcode/Application/Command/CleanupOrphanedJobsCommand.php) | No route or codec; unrestricted [handler](../src/Transcode/Application/CommandHandler/CleanupOrphanedJobsHandler.php) calls cleanup synchronously | Bounded maintenance capacity; classify measured cleanup cost before family assignment |
-| [SweepTranscodeCacheCommand](../src/Transcode/Interface/Console/SweepTranscodeCacheCommand.php) | Console payload `scheduled_console` via CPU pool, then `proc_open` of `bin/console` | Worker-owned maintenance child with descendant/process and storage-I/O limits |
+| [PruneMissingImagesCommand](../../src/Media/Application/Command/PruneMissingImagesCommand.php) | Routed Swoole task; codec present | `catalog` |
+| [BatchExtractCoversCommand](../../src/Catalog/Application/Command/BatchExtractCoversCommand.php) | No route or codec; [handler](../../src/Catalog/Application/CommandHandler/BatchExtractCoversHandler.php) requires `swoole_task` and fans out extraction commands | `catalog` coordination then reserved `media` extraction; currently executes synchronously |
+| [BulkFetchLyricsCommand](../../src/Lyrics/Application/Command/BulkFetchLyricsCommand.php) | No route or codec; unrestricted [handler](../../src/Lyrics/Application/CommandHandler/BulkFetchLyricsHandler.php) loops songs and synchronously dispatches unrouted `FetchLyricsCommand`, with a default 500-ms delay | `metadata` provider budget; bounded fan-out if made asynchronous |
+| [CleanupOrphanedJobsCommand](../../src/Transcode/Application/Command/CleanupOrphanedJobsCommand.php) | No route or codec; unrestricted [handler](../../src/Transcode/Application/CommandHandler/CleanupOrphanedJobsHandler.php) calls cleanup synchronously | Bounded maintenance capacity; classify measured cleanup cost before family assignment |
+| [SweepTranscodeCacheCommand](../../src/Transcode/Interface/Console/SweepTranscodeCacheCommand.php) | Console payload `scheduled_console` via CPU pool, then `proc_open` of `bin/console` | Worker-owned maintenance child with descendant/process and storage-I/O limits |
 
 The wrapper validates the current registry, reconstructs Messenger payloads with
 `new ($messageClass)(...$parameters)` and calls the bus. It marks success after
@@ -381,37 +391,37 @@ these do not provide exactly-once effects for downstream asynchronous messages.
 ## Historical Swoole lifecycle and background ownership
 
 All five application `Bootable` implementations are explicitly tagged in
-[services.yaml](../config/services.yaml). Tables created before fork are shared
+[services.yaml](../../config/services.yaml). Tables created before fork are shared
 only inside the existing process ancestry; they are not independent-service IPC.
 
 | Current hook / service | Current work and state | Proposed lifetime |
 | --- | --- | --- |
-| [HardwareCapabilitiesProber](../src/Transcode/Infrastructure/FFmpeg/HardwareCapabilitiesProber.php) `boot()` | Probes encoder/device support; lazily boots from `getProfile()` too | Worker owns probing/device reservations; publish admission/profile state needed by web |
-| [SegmentAvailabilityTable](../src/Transcode/Infrastructure/Swoole/SegmentAvailabilityTable.php) `boot()` | Pre-fork Swoole table, configured 16384 rows; readiness with file-stat fallback | Worker publishes shared readiness by session generation; web reads it |
-| [CpuProcessPool](../src/Shared/Infrastructure/Swoole/ProcessPool/CpuProcessPool.php) `boot()` | Six configured Swoole pipe children; 8192-row result table plus result files under `/tmp/baander_cpu_pool_results`; JSON registry instantiates handlers without container arguments | Worker owns all CPU children and IPC/results; resource reservations include their subprocesses |
+| [HardwareCapabilitiesProber](../../src/Transcode/Infrastructure/FFmpeg/HardwareCapabilitiesProber.php) `boot()` | Probes encoder/device support; lazily boots from `getProfile()` too | Worker owns probing/device reservations; publish admission/profile state needed by web |
+| [SegmentAvailabilityTable](../../src/Transcode/Infrastructure/Swoole/SegmentAvailabilityTable.php) `boot()` | Pre-fork Swoole table, configured 16384 rows; readiness with file-stat fallback | Worker publishes shared readiness by session generation; web reads it |
+| [CpuProcessPool](../../src/Shared/Infrastructure/Swoole/ProcessPool/CpuProcessPool.php) `boot()` | Six configured Swoole pipe children; 8192-row result table plus result files under `/tmp/baander_cpu_pool_results`; JSON registry instantiates handlers without container arguments | Worker owns all CPU children and IPC/results; resource reservations include their subprocesses |
 | Scheduler child | Private CLI recovery/relay loop with TERM/INT handling | Fixed admitted role under worker supervisor |
-| [CpuGpuSampler](../src/QoL/Infrastructure/Swoole/CpuGpuSampler.php) `boot()` | Pre-fork sampling table; timer deferred to HTTP worker 0 | Fixed worker sampling/control service |
-| [SwooleWorkerEventSubscriber](../src/Shared/Infrastructure/Swoole/SwooleWorkerEventSubscriber.php) | HTTP worker 0 starts pool health, sampler and [MidStreamMonitor](../src/QoL/Infrastructure/Swoole/MidStreamMonitor.php); imports governor learning state; server SIGINT hook stops pool and server | Worker owns health/sampling/governor timers. Web keeps connection registry/pusher and HTTP lifecycle |
-| [CpuProcessPoolShutdownHandler](../src/Shared/Infrastructure/Swoole/ProcessPool/CpuProcessPoolShutdownHandler.php) | Web/server shutdown stops background children | Replace with worker-owned drain/reaping; no competing shutdown owner |
-| [TranscodeSessionSubscriber](../src/Transcode/Infrastructure/Swoole/TranscodeSessionSubscriber.php) | Explicit starter port accepts an acquired Redis lease and starts a CoWrapper coroutine (inline fallback) with renewal; drives encodes/completion/failure | Worker media session service; durable intent and recoverable control |
-| [TranscodeStreamManager](../src/Transcode/Infrastructure/Swoole/TranscodeStreamManager.php) | Long-lived FFmpeg through ProcOpenSpawner, outside one-shot CPU pool; four-stream limit per manager instance; poll/drain output and STOP/CONT/KILL control | Worker media descendants with global deployment budget and cancellation |
-| [SeekSignalBroker](../src/Transcode/Infrastructure/Swoole/SeekSignalBroker.php) | In-process per-job Coroutine Channels, capacity 16; missing channels drop signals | Worker-owned session control with explicit delivery/ownership semantics |
-| [ImageController](../src/Media/Interface/Controller/ImageController.php) | Missing preset/WebP starts fire-and-forget conversion coroutine; serves original image immediately | Scaled `media` jobs; preserve original-response fallback |
-| [LearningEngineSubscriber](../src/QoL/Infrastructure/Swoole/LearningEngineSubscriber.php) | Completion starts coroutine (inline fallback), loads job/sample, updates governor, releases allocation and sometimes persists learning | Worker-owned learning persistence; preserve sample provenance and reservation release |
-| [SessionBudgetSubscriber](../src/QoL/Infrastructure/Swoole/SessionBudgetSubscriber.php) | Priority-1 synchronous attachment listener can veto then allocate a stream before encoding listener | Keep synchronous admission behavior through shared worker admission state; do not defer veto until after response |
+| [CpuGpuSampler](https://github.com/baander-app/baander/blob/a13330d727ea59ffb686dd614f82de4d5eb5f889/src/QoL/Infrastructure/Swoole/CpuGpuSampler.php) `boot()` | Pre-fork sampling table; timer deferred to HTTP worker 0 | Fixed worker sampling/control service |
+| [SwooleWorkerEventSubscriber](../../src/Shared/Infrastructure/Swoole/SwooleWorkerEventSubscriber.php) | HTTP worker 0 starts pool health, sampler and [MidStreamMonitor](../../src/QoL/Infrastructure/Swoole/MidStreamMonitor.php); imports governor learning state; server SIGINT hook stops pool and server | Worker owns health/sampling/governor timers. Web keeps connection registry/pusher and HTTP lifecycle |
+| [CpuProcessPoolShutdownHandler](https://github.com/baander-app/baander/blob/de3e204aa069464f387b63817fa9f046b6c6dd9a/src/Shared/Infrastructure/Swoole/ProcessPool/CpuProcessPoolShutdownHandler.php) | Web/server shutdown stops background children | Replace with worker-owned drain/reaping; no competing shutdown owner |
+| [TranscodeSessionSubscriber](../../src/Transcode/Infrastructure/Swoole/TranscodeSessionSubscriber.php) | Explicit starter port accepts an acquired Redis lease and starts a CoWrapper coroutine (inline fallback) with renewal; drives encodes/completion/failure | Worker media session service; durable intent and recoverable control |
+| [TranscodeStreamManager](../../src/Transcode/Infrastructure/Swoole/TranscodeStreamManager.php) | Long-lived FFmpeg through ProcOpenSpawner, outside one-shot CPU pool; four-stream limit per manager instance; poll/drain output and STOP/CONT/KILL control | Worker media descendants with global deployment budget and cancellation |
+| [SeekSignalBroker](https://github.com/baander-app/baander/blob/de3e204aa069464f387b63817fa9f046b6c6dd9a/src/Transcode/Infrastructure/Swoole/SeekSignalBroker.php) | In-process per-job Coroutine Channels, capacity 16; missing channels drop signals | Worker-owned session control with explicit delivery/ownership semantics |
+| [ImageController](../../src/Media/Interface/Controller/ImageController.php) | Missing preset/WebP starts fire-and-forget conversion coroutine; serves original image immediately | Scaled `media` jobs; preserve original-response fallback |
+| [LearningEngineSubscriber](https://github.com/baander-app/baander/blob/69d0cecdcaccfc013d34f4dfdfc28949b413588d/src/QoL/Infrastructure/Swoole/LearningEngineSubscriber.php) | Completion starts coroutine (inline fallback), loads job/sample, updates governor, releases allocation and sometimes persists learning | Worker-owned learning persistence; preserve sample provenance and reservation release |
+| [SessionBudgetSubscriber](https://github.com/baander-app/baander/blob/69d0cecdcaccfc013d34f4dfdfc28949b413588d/src/QoL/Infrastructure/Swoole/SessionBudgetSubscriber.php) | Priority-1 synchronous attachment listener can veto then allocate a stream before encoding listener | Keep synchronous admission behavior through shared worker admission state; do not defer veto until after response |
 
-CPU pool handlers are [TranscodePoolWorker](../src/Transcode/Infrastructure/Swoole/TranscodePoolWorker.php)
+CPU pool handlers are [TranscodePoolWorker](https://github.com/baander-app/baander/blob/ac6635f342ef1f17da98dd427fc0468dd4cbb42c/src/Transcode/Infrastructure/Swoole/TranscodePoolWorker.php)
 (`encode_segment`, `encode_init_segment`, `analyze_loudness`, `extract_subtitles`),
-[RecommendationPoolWorker](../src/Recommendation/Infrastructure/Swoole/RecommendationPoolWorker.php)
+[RecommendationPoolWorker](https://github.com/baander-app/baander/blob/10825a7c773e167f0ae2f0554d29b977866bf37a/src/Recommendation/Infrastructure/Swoole/RecommendationPoolWorker.php)
 (`generate_recommendations`); the former scheduled console pool worker is retired.
-[GenerateRecommendationsHandler](../src/Recommendation/Application/CommandHandler/GenerateRecommendationsHandler.php)
+[GenerateRecommendationsHandler](../../src/Recommendation/Application/CommandHandler/GenerateRecommendationsHandler.php)
 also uses this pool and has inline fallback; moving the pool affects recommendation
 execution as well as media. These internal JSON job payloads are distinct from the
 versioned Messenger codec and need an explicit compatibility contract when IPC moves.
 
 ## Historical deployment and migration traps
 
-[start-web.sh](../docker/general/start-web.sh) starts only `app:serve`, replacing
+[start-web.sh](../../docker/general/start-web.sh) starts only `app:serve`, replacing
 the mixed Supervisor startup. The `worker` image target starts `bin/worker-supervisor.php`
 directly as PID 1 and requires explicit identity and memory reservations.
 Compose currently starts only the web role; background delivery requires a
@@ -464,7 +474,7 @@ from the image context.
 
 Swoole takes its HTTP worker count from the deployment profile and runs no task
 workers (`task_worker.worker_count: 0`); there is no current queue autoscaler.
-[swoole.yaml](../config/packages/swoole.yaml) disables HTTP worker recycling. The
+[swoole.yaml](../../config/packages/swoole.yaml) disables HTTP worker recycling. The
 child pool must be measured at runtime; comments describing older worker counts are
 not a process-tree measurement.
 
@@ -478,15 +488,15 @@ limit remain implementation configuration, not asserted defaults here.
    library and radio handlers now accept both `swoole_task` and `async`, so Redis
    fallback deliveries match their actual received transport.
    Preserve and drain old `messages`, retries and failures during cutover.
-2. [SwooleTaskWithRedisFallbackSender](../src/Shared/Infrastructure/Messenger/SwooleTaskWithRedisFallbackSender.php)
+2. [SwooleTaskWithRedisFallbackSender](https://github.com/baander-app/baander/blob/10825a7c773e167f0ae2f0554d29b977866bf37a/src/Shared/Infrastructure/Messenger/SwooleTaskWithRedisFallbackSender.php)
    builds a task envelope with `ReceivedStamp` and sends that envelope to Redis if
-   dispatch fails. [HttpServerTaskDispatcher](../src/Shared/Infrastructure/Messenger/HttpServerTaskDispatcher.php)
+   dispatch fails. [HttpServerTaskDispatcher](https://github.com/baander-app/baander/blob/de3e204aa069464f387b63817fa9f046b6c6dd9a/src/Shared/Infrastructure/Messenger/HttpServerTaskDispatcher.php)
    depends on the live HTTP server. Independent worker boot must avoid that dependency
    and must not acknowledge a missing-handler or failed dispatch as completed work.
 3. Email/push have two allowed transports; webhook has an unrestricted handler and
    codec entry but no YAML route. Delivery relay's explicit `async` override is part
    of the accepted-message contract and must move with notification routing.
-4. [JsonTransportSerializer](../src/Shared/Infrastructure/Messenger/JsonTransportSerializer.php)
+4. [JsonTransportSerializer](../../src/Shared/Infrastructure/Messenger/JsonTransportSerializer.php)
    accepts only explicit stamps: transport ID, bus, correlation, job ID, delay, retry,
    failure receiver, transport names, bounded handled-handler names and error details.
    Unknown sendable stamps are rejected; non-sendable stamps are omitted. Preserve
@@ -787,7 +797,7 @@ provides the controller PostgreSQL URL and admitted production environment; host
 and worker database addresses must identify the same database. Host PHP requires
 `posix` and `pdo_pgsql`. Every action needs an external deadline because native
 database I/O has no hard DBAL connection bound. See the
-[operator workflow](../docs-book/part-1-operator-guide/commands/README.md#worker-deployment)
+[operator workflow](../../docs-book/part-1-operator-guide/commands/README.md#worker-deployment)
 for exact fields, credentials, actions and exit codes.
 
 `scripts/test-worker-operator-container.sh` passes real host-entrypoint create,

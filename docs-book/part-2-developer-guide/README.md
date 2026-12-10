@@ -28,7 +28,9 @@ Use the [Architecture Overview](architecture/overview.md) for the structure and
 CQRS and messaging, database naming, PGroonga search, HTTP API and frontend guides.
 The [feature walkthrough](development/adding-a-feature.md) connects those topics
 in one change. For dependency work, use
-[PHP Dependency Maintenance](getting-started/php-dependencies.md).
+[PHP Dependency Maintenance](getting-started/php-dependencies.md); for the build,
+preset and qualification scripts, use [Workflow Tooling](getting-started/workflow-tooling.md).
+[PhpStorm and Xdebug](getting-started/phpstorm.md) sets up the IDE and the debugger.
 
 ## Testing & Bounded Contexts
 
@@ -51,7 +53,7 @@ explains the shared Forgejo and GitHub workflows and their failure checks.
 
 | Chapter | Purpose |
 | --- | --- |
-| [Developer Setup](getting-started/README.md) | Prepare the host, run previews and maintain PHP dependencies |
+| [Developer Setup](getting-started/README.md) | Prepare the host and IDE, run previews, use the workflow tooling and maintain PHP dependencies |
 | [System Architecture](architecture/README.md) | Understand boundaries, communication and shared mechanisms |
 | [Application Development](development/README.md) | Implement backend, API and frontend changes |
 | [Testing](testing/README.md) | Select and run verification |

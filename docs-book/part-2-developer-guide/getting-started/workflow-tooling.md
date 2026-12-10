@@ -1,29 +1,39 @@
-# Standalone workflow tooling
+# Workflow Tooling
 
-The standalone workflow packages live under `packages/baander-*`. Their Composer
-manifests declare each package's dependencies and PSR-4 namespace. Generate the
-scripts loader for development with `composer --working-dir=scripts install`, or
-run `composer tooling:autoload` at the root to install both the `scripts/` and
-`relay/` Composer projects. Production scripts use
-`composer --working-dir=scripts install --no-dev`. `scripts/bootstrap.php` requires
-the scripts loader without booting the application kernel. Workflow entrypoints
-call `Baander\Process\Runtime\Requirements::check()` before changing state. The
-baseline is PHP 8.5 with Swoole. Commands that do not need Swoole pass `false`;
-commands needing additional extensions pass their names in the second argument.
+The workflow tooling is the PHP code behind the repository's scripts: the local
+development controller, application image builds, the deployment preset,
+disposable qualification fixtures, dependency checks and CI helpers. It lives in
+the standalone workflow packages under `packages/baander-*`, which the
+[package index](../../../packages/README.md) lists. This page is the reference for
+calling or changing that tooling; [Development Environment](development-environment.md)
+covers its everyday use through `make`.
+
+The tooling runs outside the application: `scripts/bootstrap.php` requires the
+scripts loader without booting the application kernel. Each package's Composer
+manifest declares its dependencies and PSR-4 namespace. Generate the scripts loader
+for development with `composer --working-dir=scripts install`, or run
+`composer tooling:autoload` at the root to install both the `scripts/` and `relay/`
+Composer projects. Production scripts use
+`composer --working-dir=scripts install --no-dev`.
+
+Workflow entrypoints call `Baander\Process\Runtime\Requirements::check()` before
+changing state. The baseline is PHP 8.5 with Swoole. A command that does not need
+Swoole passes `false`; a command that needs additional extensions passes their
+names in the second argument.
 
 Production worker images install the standalone `scripts/` loader without
-development dependencies. The application loader also remains free of development
+development dependencies, and the application loader also stays free of development
 packages, including PHPUnit. Worker and HTTP fixtures use the Composer loader for
 the code they execute; host-source archives include the required standalone loader.
 Disposable autoscaling fixtures generate development classmaps for their workload
-classes without installing development packages; PHPUnit remains absent. They
+classes without installing development packages, so PHPUnit remains absent. They
 require injected scenario services and reject immutable-image mode.
 
 ## Configuration and image roles
 
-[`resources/tooling-defaults.json`](../packages/baander-configuration/resources/tooling-defaults.json) owns image
+[`resources/tooling-defaults.json`](../../../packages/baander-configuration/resources/tooling-defaults.json) owns image
 references, declared role capabilities, Docker defaults and finite workflow budgets.
-[`resources/application-layout.json`](../packages/baander-configuration/resources/application-layout.json) separately
+[`resources/application-layout.json`](../../../packages/baander-configuration/resources/application-layout.json) separately
 owns the versioned application root. Local settings cannot override that root or
 role capabilities.
 
@@ -100,7 +110,7 @@ environment settings are `BAANDER_TEST_CONTROL_CAPACITY_CHECKPOINT` and
 `BAANDER_TEST_AUTOSCALING_CHECKPOINT`. They select the corresponding worker
 qualification checkpoint; they do not enable a generic callback mechanism.
 
-See [`dev.local.example.json`](../dev.local.example.json) for local syntax.
+See [`dev.local.example.json`](../../../dev.local.example.json) for local syntax.
 
 ## Application builds and saved releases
 
@@ -161,8 +171,8 @@ and uses the shared worker lifecycle. Application paths come from image metadata
 The application does not receive the Docker socket.
 
 Prepare a private configuration from the starting-point example nearest the host,
-such as [`deploy/preset/example-4gb-remux.json`](../deploy/preset/example-4gb-remux.json),
-following the [deployment instructions](../deploy/preset/README.md). Then run:
+such as [`deploy/preset/example-4gb-remux.json`](../../../deploy/preset/example-4gb-remux.json),
+following the [deployment instructions](../../../deploy/preset/README.md). Then run:
 
 ```bash
 php scripts/deploy-preset.php start --config /path/to/preset.json --state /path/to/preset-state
@@ -183,7 +193,7 @@ fixture-only provider responses and native launch logging to the production
 images. `prepare --from` copies an unchanged fixture dataset into a new owned
 volume and borrows its exact images for another run. Run the invoking machine
 and browser outside the measured host. See the
-[qualification procedure](../docs-book/part-2-developer-guide/testing/deployment-qualification.md#deployment-qualification)
+[qualification procedure](../testing/deployment-qualification.md#deployment-qualification)
 for the configuration and evidence required.
 
 Qualification `stop` retains data for a restart check. Its `--cleanup` option
@@ -254,106 +264,17 @@ the files from other processes running as that same user.
 
 ## PHP dependency maintenance
 
-Run the local check after changing PHP manifests, locks, runtime recipes, patches
-or the Swoole fork. Install the standalone loader first, then put PHP 8.5 or newer
-and exactly Composer 2.11.1 on `PATH`. The checker rejects other Composer versions
-because its validation and JSON parsers target that interface. Host PHP must also
-load Swoole: the process engine uses its signal and timer APIs.
-
-```bash
-composer run-script --timeout=720 check:php-dependencies:local
-composer run-script --timeout=720 check:php-dependencies
-composer run-script --timeout=720 check:php-dependencies:advisories
-php scripts/check-php-dependencies.php --local-only --format json
-php scripts/check-php-dependencies.php --format json
-php scripts/check-php-dependencies.php --advisories-only --format json
-php scripts/check-php-dependencies.php --image-drift --format json
-```
-
-The local command discovers manifests and checks their classifications against
-[`resources/php-dependencies.json`](../packages/baander-dev-dependencies/resources/php-dependencies.json). It reads
-production and development packages from the four owned locks, validates all classified
-manifests with Composer plugins, scripts and network access disabled, compares
-runtime source declarations, and checks patch hashes, targets, depth and proof
-ownership. Validation keeps `--strict` schema and lock checks, with
-`--no-check-all` disabling warnings about overly strict or loose requirements.
-Exact native and stub pins and classified local development constraints are
-intentional; independent stable-release and constraint checks assess currency.
-The fork check compares every current source file with the reviewed
-presence and SHA256 inventory. Generated trees need explicit policy exclusions;
-new source manifests need an owner and classification. Missing installed metadata
-does not replace or invalidate lock evidence. The same walk collects every Dockerfile,
-and `Baander\DevDependencies\Php\BuildInputs` reports each image without a digest
-and each fetch without a pinned SHA-256 or commit in them and in the image catalog
-named by the policy's `buildInputs` section.
-
-The online command compares fresh Packagist stable releases with every external
-direct requirement and locked production or development package. It fetches each
-package once while retaining each project and lock section as evidence. Direct
-requirements also retain their declared constraint eligibility; transitive lock
-entries have no direct manifest constraint to assess. The command adds Composer
-locked audit and outdated reports, runtime release metadata, and patch/fork
-upstream references.
-An empty owned lock is reported explicitly; Composer can skip its audit and return
-an empty outdated list.
-Latest stable availability and declared constraint eligibility are reported
-separately; a release blocked by the current PHP platform or an old major constraint
-still appears. Installing that release requires a separate solver assessment.
-
-Online inspection also requires a `curl` executable with HTTPS support, access to
-the named upstream sources, and the configured Docker CLI and target. Docker must
-have a Buildx plugin that supports
-`buildx imagetools inspect --format '{{json .Image}}'`. The checker uses it to read
-the declared Composer image's registry configuration for every returned platform
-and compare its embedded PHP version with the policy minimum. It does not build,
-pull or execute images. Local mode needs neither curl nor Docker and explicitly
-excludes online currency, advisories and registry image metadata. No mode
-qualifies installed extensions, native behavior or patch application.
-
-The image-drift command resolves the tag of every digest pin in the Dockerfiles, the
-image catalog and the workflow files with
-`buildx imagetools inspect --format '{{json .Manifest}}'` and reports a tag that
-names another digest. It needs the
-configured Docker CLI and target but no Composer, and it pulls and runs nothing.
-
-The advisories-only command runs Composer's locked audit on the four owned locks and
-collects nothing else, so it needs Composer and access to Packagist but neither curl
-nor Docker. It reports a lock whose audit did not complete as incomplete evidence.
-The [developer guide](../docs-book/part-2-developer-guide/getting-started/php-dependencies.md#repeatable-checks)
-lists what fails it and what it only reports.
-
-Each Composer call uses an explicit project directory, disabled plugins and scripts,
-no cache, and a private temporary Composer home. Ambient manifest, vendor, home and
-cache overrides are removed. Supported path, home, temporary-directory, locale,
-TLS certificate and HTTP(S) proxy settings pass through, as does `COMPOSER_AUTH`.
-The upstream curl calls disable curl configuration files and use bounded HTTPS
-requests. The checker does not update dependencies, apply patches or change project
-configuration.
-
-The shared `dependencies` workflow budget defaults to 600 seconds; each external
-operation also uses the `process` budget, which defaults to 120 seconds. Override
-these through `tooling.budgets` using the normal configuration precedence. The
-Composer examples allow 720 seconds for the outer script runner so its default
-300-second timeout does not interrupt the checker early. JSON and human output
-retain collected findings when another requested source fails.
-
-| Exit status | Meaning |
-| --- | --- |
-| `0` | Requested checks completed without findings; local mode still excludes online evidence. |
-| `1` | Requested checks completed and reported drift, advisories or other findings. |
-| `2` | Requested evidence is incomplete, including an unsupported interface, malformed response, timeout or cancellation. Earlier findings remain in the report. |
-
-CI runs the local command without network access alongside the tooling gates.
-The scheduled Dependency advisories workflow runs the advisories-only and image-drift
-commands every day. The full online assessment is an explicit maintenance action; it is not a
-scheduled CI gate.
+`scripts/check-php-dependencies.php` checks the PHP manifests, locks, runtime
+recipes, patches and the Swoole fork. Run it after changing any of them.
+[PHP Dependency Maintenance](php-dependencies.md#repeatable-checks) describes its
+modes, what each mode needs, its budgets and its exit statuses.
 
 ## CI package store
 
 On Forgejo, CI keeps its caches and coverage baselines in the Forgejo generic
 package registry through `scripts/ci-package-store.php`, which wraps
 `Baander\DevCi\Artifacts\PackageStore`. GitHub uses `actions/cache` for the same data; the
-[CI guide](../docs-book/part-2-developer-guide/contributing/continuous-integration.md#caches-and-coverage-baselines)
+[CI guide](../contributing/continuous-integration.md#caches-and-coverage-baselines)
 lists the packages and keys. The command takes an operation, a package, a file and
 a path:
 
@@ -399,3 +320,10 @@ The `tooling` target in `docker/runner/Dockerfile` provides the pinned runtime
 without Python, pcntl or posix. CI uses `docker/runner/tooling-test.Dockerfile`
 to run the harness suite in that runtime with the application CI image's source
 and Composer dependencies. The excluded Python subjects run in their separate gate.
+
+## See Also
+
+- [Development Environment](development-environment.md#local-tooling-settings) shows `dev.local.json` and the everyday preview commands.
+- [PHP Dependency Maintenance](php-dependencies.md) describes the dependency checker's modes and the dependency policy.
+- [Deployment Qualification](../testing/deployment-qualification.md) gives the qualification procedure and the evidence it requires.
+- [Continuous Integration](../contributing/continuous-integration.md) lists the CI packages, cache keys and gates.

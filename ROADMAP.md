@@ -2226,6 +2226,55 @@ Open: the native registry jobs (release, sanitize, thread, fuzz, nightly), the
 full clang-tidy static check and the tooling suite in the CI image have not run
 on the trixie base.
 
+## Developer documentation moved into the manual, 2026-12-10
+
+`dev-docs/` is gone. What still describes the code now lives in the developer
+guide, `docs-book/part-2-developer-guide/`:
+
+| Former page | Now |
+| --- | --- |
+| `workflow-packages.md` | [Workflow Tooling](docs-book/part-2-developer-guide/getting-started/workflow-tooling.md); its dependency-checker section merged into [PHP Dependency Maintenance](docs-book/part-2-developer-guide/getting-started/php-dependencies.md#checker-environment-and-budgets) |
+| `phpstorm.md`, `xdebug.md` | [PhpStorm and Xdebug](docs-book/part-2-developer-guide/getting-started/phpstorm.md), rewritten against the `dev` image, `docker/dev/` and the preview workflow |
+| `context-map.md` | [Context Map](docs-book/part-2-developer-guide/architecture/context-map.md) |
+| `architecture.md` | a corrected [technology table](docs-book/part-2-developer-guide/architecture/overview.md#technology-stack) in the overview; its other sections repeated existing pages |
+| `worker-runtime-inventory.md` | [Worker Runtime](docs-book/part-2-developer-guide/architecture/worker-runtime.md) for present behaviour; the dated records in [`docs/verification/worker-runtime-history.md`](docs/verification/worker-runtime-history.md) |
+| `application-packaged-inventory.md` | [Application Packaged Inventory](docs-book/part-2-developer-guide/contributing/packaged-inventory.md) |
+| `getting-started.md`, `feature-pipeline.md`, `agent-skills-audit.md`, `docker/*.ini` | removed: the Quick Start, `AGENTS.md` and `docker/dev/` replace the first, second and last; the skills audit was a finished October record |
+
+Links from the package READMEs, `THIRD_PARTY.md`, the third-party review and the
+`documentation-maintainer`, `architecture-review` and `prose-fix` skills follow
+the move. Three stale passages next to it are corrected: the workload count in
+the messaging test guide (29 workloads and 27 default routes in
+`config/packages/messenger.php`), the operator guide's statement that scheduled
+console commands run as native children (`BoundedScheduledConsoleExecutor`
+starts them with `proc_open` from the scheduler consumer), and a `make exec`
+example whose `XDEBUG_MODE=off` prefix `--command-env` would run as the program.
+
+Two worker agents wrote the Worker Runtime and PhpStorm pages from source at
+`cf19409f6` and reported every relative link resolving. The committer checked
+the workload counts, the restart policy and the `compact` layout description
+against source, and the Xdebug facts against the `Dockerfile` and `Makefile`.
+The committer ran `php scripts/build-website.php`, which resolves every link and
+heading anchor in the book, the prose-fix audit on the moved pages, and
+`git diff --check`.
+
+Open, found during the move and not fixed here:
+
+- `WorkerSupervisorRunner::definitions()` does not read `workerLayout`, so a
+  `compact` profile starts the `split` children against child ceilings sized for
+  `compact`. This is read from code and not run; the one-gigabyte footprint
+  plan's U4 adds the compact processes.
+- The `dev` target sets `ENV XDEBUG_CONFIG=main`, which Xdebug's documentation
+  treats as a step-debugging trigger. Not tested.
+- No build copies `docker/dev/xdebug-osx.ini`. The preview's `app` service has no
+  `host-gateway` mapping, so `host.docker.internal` does not resolve there on
+  Docker Engine for Linux. The tracked `.idea/runConfigurations/Dev_Server.xml`
+  names the container `baander-app` instead of a service and does not reach a
+  preview. The `builder-swoole` stage comment in the `Dockerfile` still mentions
+  io_uring, which its `configure` call does not enable.
+- The PhpStorm page's menu paths, shortcuts and IDE behaviour were not checked in
+  an IDE.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security
@@ -3681,7 +3730,7 @@ budgets; container limits or brief local smoke cannot satisfy them.
 - Resolve notice, provenance and embedded-dependency gaps before release-image
   redistribution. Keep evidence in the
   [application review](third_party/inventory/application-review.md), follow the
-  [collection procedure](dev-docs/application-packaged-inventory.md) per artifact
+  [collection procedure](docs-book/part-2-developer-guide/contributing/packaged-inventory.md) per artifact
   and preserve [THIRD_PARTY.md](THIRD_PARTY.md) boundaries. Registry inventory is separate.
 - Qualify reproducibility and reference vectors only for the active codec/DSP paths
   selected for release. [DSP guidance](packages/dsp/README.md) defines evidence;

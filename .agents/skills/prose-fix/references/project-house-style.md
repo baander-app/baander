@@ -12,7 +12,7 @@ skill; choose by section when a document mixes explanation, reference, and proce
 
 | Register | Documents and sections |
 |---|---|
-| Chen | `README.md`; introductions and task explanations in `docs-book/part-1-operator-guide/`; tutorials, troubleshooting, and development guides in `docs-book/part-2-developer-guide/` and `dev-docs/`; the tour sections and guide steps of the feature pages in `ui/site/features/` |
+| Chen | `README.md`; introductions and task explanations in `docs-book/part-1-operator-guide/`; tutorials, troubleshooting, and development guides in `docs-book/part-2-developer-guide/`; the tour sections and guide steps of the feature pages in `ui/site/features/` |
 | Knuth | Ordered deployment, upgrade, recovery, and key-management procedures, including procedural sections of `docs-book/part-1-operator-guide/getting-started/installation.md`, `maintenance/upgrading.md`, and `maintenance/security.md` |
 | Stroustrup | Architecture, bounded-context descriptions, API and configuration references, coding conventions, and designs in `docs/plans/` and `STRATEGY.md` |
 | Mixed | CLI pages in `docs-book/part-1-operator-guide/commands/`: Stroustrup for arguments, options, and behavior; Knuth for ordered procedures; Chen for examples and troubleshooting. Contribution guides: Stroustrup for rules and Chen for workflow explanations. |
@@ -29,7 +29,7 @@ A user-specified voice overrides these defaults.
   rules. It names `.agents/rules/` as the authoritative coding conventions and
   describes regeneration of CLI documentation. Read the relevant source when editing
   derived guidance; flag disagreements rather than resolving them through rewording.
-- `docs-book/` and `dev-docs/` coexist. `AGENTS.md` points agents to the canonical
+- `docs-book/` holds both manuals, and `AGENTS.md` points agents to the canonical
   rules and repository skills. Editing one document does not authorize synchronizing the
   others or changing application configuration, commands, API schemas, or code.
 - Preserve the distinction between proposed behavior in `docs/plans/` and implemented

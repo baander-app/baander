@@ -2,7 +2,7 @@
 
 The standalone PHP workflows use these packages alongside the application. Each
 package README describes its source and responsibilities; Composer manifests declare
-the direct dependencies. The [workflow reference](../dev-docs/workflow-packages.md)
+the direct dependencies. The [workflow reference](../docs-book/part-2-developer-guide/getting-started/workflow-tooling.md)
 covers installation, configuration, commands and checks.
 
 | Package | Responsibility |

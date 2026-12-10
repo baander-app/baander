@@ -10,6 +10,8 @@ workers. Use the remaining pages for a specific mechanism or security boundary.
 |-------|-------|
 | [Architecture Overview](overview.md) | DDD bounded contexts, four-layer structure (`Domain`, `Application`, `Infrastructure`, `Interface`), shared kernel, and anti-corruption layers |
 | [Communication Map](communication-map.md) | How clients, the web application, PostgreSQL, Redis, the worker pair, and external services communicate, and when work is a message |
+| [Context Map](context-map.md) | Upstream and downstream relationships between contexts, the importing layer of each dependency, published events, and anti-corruption layers |
+| [Worker Runtime](worker-runtime.md) | Process ownership in the web server and the worker pair, the asynchronous workload catalog and its routes, and shared media state |
 | [Shared Kernel](shared-kernel.md) | Cross-cutting building blocks: UUID v7, `PublicId`, cursor pagination, PGroonga search, Swoole coroutines, caching, and WebSocket support |
 | [Glossary](glossary.md) | Shared DDD, infrastructure, and data-type terminology |
 

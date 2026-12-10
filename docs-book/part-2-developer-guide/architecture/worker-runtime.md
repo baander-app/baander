@@ -1,0 +1,393 @@
+# Worker Runtime
+
+Baander divides its runtime between the web server and a pair of worker
+containers. The web container answers clients; the control unit and the execution
+unit of the worker pair run everything that is queued, scheduled or encoded. This
+page is the developer reference for that division: which process owns which work,
+how the asynchronous workload catalog decides whether a dispatched message leaves
+the calling process, and which state the processes share. Deployment and operation
+belong to the operator guide: [Background Work](../../part-1-operator-guide/workers/background-work.md)
+covers the pair's duties, admission and recovery,
+[Worker Deployment](../../part-1-operator-guide/workers/worker-deployment.md) the
+host manifest and controller, and
+[Worker Supervisor](../../part-1-operator-guide/workers/worker-supervisor.md) the
+supervisor's options, restarts and exit codes.
+
+## Process Ownership
+
+### Web
+
+`app:serve` is the web server. [ServeCommandPass](../../../src/Shared/Infrastructure/Swoole/ServeCommandPass.php)
+registers it as a second name for the Swoole bundle's `swoole:server:run`, and
+[start-web.sh](../../../docker/general/start-web.sh) runs it as the web
+container's process. It owns HTTP requests, file and media delivery, WebSocket
+connections and the `/health`, `/ready` and `/live` checks of
+[HealthCheckController](../../../src/Shared/Interface/Controller/HealthCheckController.php).
+
+The web server runs no background work. [swoole.yaml](../../../config/packages/swoole.yaml)
+sets `task_worker.settings.worker_count` to `0`, and
+[services.yaml](../../../config/services.yaml) excludes `CpuProcessPool` from
+service registration. Encoding, scheduling and the outbox relay run in the worker
+pair, so restarting web ends its client connections while work in the pair
+continues. Replacing the pair is a separate retirement; see
+[Stop, replace or recover workers](../../part-1-operator-guide/workers/background-work.md#stop-replace-or-recover-workers).
+
+### Worker units
+
+`bin/worker-supervisor.php` is PID 1 of each worker container;
+[start-worker.sh](../../../docker/general/start-worker.sh) execs it. The supervisor
+runs without the Symfony kernel.
+[WorkerSupervisorEntryPoint](../../../src/Shared/Infrastructure/Worker/WorkerSupervisorEntryPoint.php)
+checks its options against the container's deployment, boot and unit identity and
+against the deployment profile, and
+[WorkerSupervisorRunner](../../../src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php)
+builds the unit's children as `WorkerDefinition` objects:
+
+| Unit | Worker ID | Process | Symfony kernel |
+|------|-----------|---------|----------------|
+| Control | `relay` | `bin/console app:outbox:consume --time-limit=86400` | Yes |
+| Control | `scheduler` | `bin/worker-scheduler.php` | Yes |
+| Control | `media` | `bin/worker-media.php`, which starts one `bin/worker-media-job.php` child per admitted media job | Yes; each job child boots its own |
+| Control | `autoscaler` | `bin/worker-autoscaler.php` | No |
+| Execution | `consumer-0` to `consumer-(n-1)` | `bin/console messenger:consume async` | Yes |
+| Execution | `scheduled-consumer` | `bin/console messenger:consume scheduler` | Yes |
+| Execution | `native` | `bin/worker-native.php`, the native execution daemon | No |
+
+Here n is the autoscaling profile's `maximumConcurrency`
+(`WorkerAutoscalingProfile::consumerIds()`). The supervisor starts each
+`WorkerDefinition` child with `-d memory_limit` set to the deployment profile's PHP
+heap, and the consumers also pass it as `--memory-limit`. The native daemon is not
+a `WorkerDefinition`: the execution supervisor starts it once it holds authority,
+with a fixed 128 MiB heap (`DeploymentProfile::nativeManagerHeapMiB()`), and its
+exit drains the unit. Both supervisors run each lease check in a fresh,
+kernel-free `bin/worker-lease-agent.php` process.
+
+Each child receives its launch identity in its environment:
+`BAANDER_WORKER_NAMESPACE`, `BAANDER_WORKER_BOOT_ID`, `BAANDER_WORKER_ID`,
+`BAANDER_WORKER_GENERATION`, `BAANDER_WORKER_LEASE_EPOCH` and
+`BAANDER_WORKER_ROLES`. The supervisor replaces any inherited
+`MESSENGER_CONSUMER_NAME` with `worker-<hash>-<boot>-<worker ID>-<generation>`,
+where the hash is the first 16 hexadecimal digits of the namespace's SHA-256. A
+Redis consumer name is therefore unique to its deployment, boot, worker and
+launch.
+
+`BAANDER_WORKER_ROLES` lists the roles a process runs: one to four names,
+comma-separated. A definition runs the role its worker ID names unless it is given
+roles; the ordinary consumers carry `consumer` and the native daemon `native`.
+[WorkerRoles](../../../src/Shared/Infrastructure/Worker/WorkerRoles.php) returns an
+empty list for a missing or malformed value, so a role check fails closed. At
+present the entry points identify themselves by `BAANDER_WORKER_ID`, and no
+process reads its role list.
+
+The deployment profile's `workerLayout` is `split` or `compact`
+([DeploymentProfile](../../../src/Shared/Application/DTO/DeploymentProfile.php)).
+The table describes `split`, in which each control role and each queue's consumer
+has a process of its own. In `compact`, one control process hosts the relay, the
+scheduler and the media manager, and the first ordinary consumer also consumes the
+`scheduler` queue. `WorkerRuntimeConfiguration::childProcessCeilingFor()` sizes
+each unit's child ceiling for the layout, but `WorkerSupervisorRunner::definitions()`
+does not read the layout and starts the `split` children under either value.
+[Size](../../part-1-operator-guide/configuration/deployment-profiles.md#size) names
+the starting points that select `compact`.
+
+### Restarts and drain
+
+A child that exits with status 0, without a signal or error, and that reserves no
+descendant processes has its containment confirmed and restarts under its
+[RestartPolicy](../../../src/Shared/Infrastructure/Worker/RestartPolicy.php): five
+restarts within 60 seconds. The relay, the scheduler and the autoscaler reserve no
+descendants. The relay recycles this way at its 24-hour time limit; the autoscaler
+refuses every launch after its first, so its relaunch fails. Any other exit drains
+the unit with cause `role_failed`.
+
+A unit that has not attempted a child launch within 30 seconds of starting drains
+with cause `no_launch`. Once a drain begins, the supervisor waits up to 35 seconds for its
+children to be reaped and then replaces itself with a process that exits 1.
+[Child restarts](../../part-1-operator-guide/workers/worker-supervisor.md#child-restarts)
+and [Stop, replace or recover workers](../../part-1-operator-guide/workers/background-work.md#stop-replace-or-recover-workers)
+give the operator's view of these rules, including lease timing and retirement.
+
+### Lease and peer
+
+Control acquires and renews the deployment lease (`LeaseAuthority::control()`);
+execution observes it (`LeaseAuthority::observer()`) and cannot take it over. The
+lease helper connects with `DATABASE_CONTROL_URL`. Business admission waits on the
+admission gate in `WorkerSupervisorRunner::run()`: the unit must hold current
+authority, and the peer's heartbeat on the IPC volume
+([WorkerPeerHandshake](../../../src/Shared/Infrastructure/Worker/WorkerPeerHandshake.php))
+must be fresh and at the same lease epoch. Execution also requires its native
+daemon to answer a handshake on the socket. Control creates the boot's admission
+ledger before execution can observe ready authority.
+
+### Ordinary admission
+
+Execution starts every ordinary consumer at boot, and a consumer stays resident
+while it is parked. The *admission target* is the number of consumers that may
+hold a receive permit.
+[OrdinaryAdmissionTransport](../../../src/Shared/Infrastructure/Messenger/OrdinaryAdmissionTransport.php)
+decorates the `async` transport. In a `consumer-N` process it acquires a permit
+from the boot's [AdmissionLedger](../../../src/Shared/Infrastructure/Worker/Autoscaling/AdmissionLedger.php)
+before each receive; in every other process it returns the undecorated transport.
+Receive admission never gates publication, keepalive or the completion of a
+delivery already held.
+
+The control unit's autoscaler
+([AutoscalingRunner](../../../src/Shared/Infrastructure/Worker/Autoscaling/AutoscalingRunner.php))
+sets the target from samples of the `messages` stream
+([RedisQueueSampler](../../../src/Shared/Infrastructure/Worker/Autoscaling/RedisQueueSampler.php))
+and of the execution unit's cgroup. The execution supervisor takes the cgroup
+samples with
+[CgroupResourceSampler](../../../src/Shared/Infrastructure/Worker/Autoscaling/CgroupResourceSampler.php)
+and publishes them through
+[ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php).
+The scheduled consumer and the media slots have their own admission.
+[Admission and native work](../../part-1-operator-guide/workers/background-work.md#admission-and-native-work)
+states the policy for operators.
+
+## Asynchronous Workload Catalog
+
+The workload catalog is the `$workloads` array in
+[messenger.php](../../../config/packages/messenger.php). Each entry names a message
+class, its transport, a resource class and a `default` flag. A message with
+`default` on is routed to its transport whenever it is dispatched. A message with
+`default` off reaches its transport only when the dispatcher names it in a
+`TransportNamesStamp`; otherwise it runs inline, like any message outside the
+catalog. [Routing](../development/cqrs-and-messaging.md#routing) draws that
+decision.
+
+The catalog holds 29 production workloads. 27 are routed by default: 26 to
+`async` and `ExecuteScheduledOccurrenceCommand` to `scheduler`.
+`FetchLyricsCommand` and `SendWebhookCommand` are explicit-only. The test
+environment adds `FailureTransportProbe`, routed to `async`.
+
+| Message | Context | Transport | Resource class | Routing |
+|---------|---------|-----------|----------------|---------|
+| `BatchExtractCoversCommand` | Catalog | `async` | `coordination` | Default |
+| `DrainAlbumMatchesMessage` | Catalog | `async` | `io` | Default |
+| `DrainIntroAnalysisMessage` | Catalog | `async` | `cpu` | Default |
+| `DrainVideoMatchesMessage` | Catalog | `async` | `io` | Default |
+| `RefreshVideoMatchMessage` | Catalog | `async` | `io` | Default |
+| `RunIntroAnalysisInlineCommand` | Catalog | `async` | `cpu` | Default |
+| `DiscBackupObserved` | Library | `async` | `io` | Default |
+| `FilesDiscovered` | Library | `async` | `io` | Default |
+| `ScanLibraryCommand` | Library | `async` | `io` | Default |
+| `FetchLyricsCommand` | Lyrics | `async` | `io` | Explicit only |
+| `GenerateImageDerivativeCommand` | Media | `async` | `cpu` | Default |
+| `PruneMissingImagesCommand` | Media | `async` | `io` | Default |
+| `ExtractAlbumCoverCommand` | Metadata | `async` | `cpu` | Default |
+| `SyncAlbumMessage` | Metadata | `async` | `io` | Default |
+| `SyncArtistMessage` | Metadata | `async` | `io` | Default |
+| `SyncArtistsMessage` | Metadata | `async` | `io` | Default |
+| `SyncLibraryMessage` | Metadata | `async` | `coordination` | Default |
+| `SyncPeopleMessage` | Metadata | `async` | `io` | Default |
+| `SyncSongMessage` | Metadata | `async` | `io` | Default |
+| `SendEmailCommand` | Notification | `async` | `io` | Default |
+| `SendPushCommand` | Notification | `async` | `io` | Default |
+| `SendPushToSubscriptionCommand` | Notification | `async` | `io` | Default |
+| `SendWebhookCommand` | Notification | `async` | `io` | Explicit only |
+| `SyncCountryStationsCommand` | Radio | `async` | `io` | Default |
+| `ExecuteRecommendationJobCommand` | Recommendation | `async` | `cpu` | Default |
+| `ExecuteScheduledOccurrenceCommand` | Scheduler | `scheduler` | `coordination` | Default |
+| `RelayOutboxCommand` | Shared | `async` | `coordination` | Default |
+| `PrepareSubtitleAsset` | Transcode | `async` | `cpu` | Default |
+| `PrepareTimelinePreview` | Transcode | `async` | `cpu` | Default |
+
+The resource classes `io`, `cpu` and `coordination` describe the work. They
+reserve no memory, CPU or slot; the deployment profile's consumer and slot counts
+are the admission policy.
+
+### Transports
+
+[messenger_transports.php](../../../config/messenger_transports.php) is plain data,
+read by `messenger.php` and, without a kernel, by the supervisor and the
+autoscaler. It names the receivers, `async` then `scheduler`, and the `async`
+stream, `messages`. It also holds the Redis options both stream transports share:
+group `baander`, `delete_after_ack`, a 3600-second redelivery timeout, a
+60000-millisecond claim interval, and `stream_max_entries: 0`, because MAXLEN
+trimming would drop unread and pending deliveries. The `scheduler` transport reads
+the stream `scheduler_occurrences`, which `messenger.php` selects through the
+transport's DSN path. Both transports retry three times, starting at one second
+and doubling up to 60 seconds. An exhausted delivery goes to the `failed`
+transport, the PostgreSQL table `failed_messages`, which does not retry. The
+supervisor refuses to start unless the receivers are exactly `async` and
+`scheduler`.
+[Retries and failures](../../part-1-operator-guide/workers/background-work.md#retries-and-failures)
+gives the operator's procedure.
+
+### Catalog checks
+
+Three checks hold the container to the catalog:
+
+1. [AsyncWorkloadCatalog](../../../src/Shared/Infrastructure/Messaging/AsyncWorkloadCatalog.php)
+   validates the configuration when it is constructed: each entry names a concrete
+   class, a transport that has a retry policy, one of the three resource classes
+   and a boolean `default`. The policies must be exactly `async` then `scheduler`,
+   each with bounded retry values.
+2. [AsyncWorkloadCompilerPass](../../../src/Shared/Infrastructure/Messaging/AsyncWorkloadCompilerPass.php)
+   compares the compiled container with the catalog. The routes must be exactly the
+   default routes. Each workload needs a payload codec registered for the
+   [JSON codec](../../../src/Shared/Infrastructure/Messaging/JsonMessageCodec.php)
+   and a handler on the default bus that accepts its transport. Each transport must
+   serialize through the signing serializer over
+   [JsonTransportSerializer](../../../src/Shared/Infrastructure/Messenger/JsonTransportSerializer.php),
+   sign every codec-registered type, and use a retry strategy equal to its policy.
+   A mismatch fails container compilation.
+3. [ValidatedSendersLocator](../../../src/Shared/Infrastructure/Messenger/ValidatedSendersLocator.php)
+   checks each dispatch's selected senders, including an explicit
+   `TransportNamesStamp`. A message outside the catalog may not select a transport,
+   and a catalog message that selects one must select exactly its own. An envelope
+   with a `ReceivedStamp` skips the check, so handling a delivery and retrying a
+   failed message are not treated as new dispatches.
+
+[WorkerTransportConfiguration](../../../src/Shared/Infrastructure/Messaging/WorkerTransportConfiguration.php)
+checks `REDIS_URL` and `MESSENGER_TRANSPORT_DSN` in three places: before the host
+controller creates containers
+([DeploymentRuntimeEnvironment](../../../src/Shared/Infrastructure/Worker/DeploymentRuntimeEnvironment.php)),
+before the supervisor launches a child, and in the readiness observation
+([WorkerReadinessObservation](../../../src/Shared/Infrastructure/Worker/WorkerReadinessObservation.php)).
+It admits one unambiguous `redis` or `rediss` endpoint that keeps the `messages`
+stream, the `baander` group and the generated consumer name, and requires
+`REDIS_URL` to have neither path nor query.
+[Messenger configuration](../../part-1-operator-guide/configuration/environment-variables.md#messenger)
+lists the accepted forms. The check reads the URLs only; it establishes neither
+connectivity nor capacity.
+
+### Work outside the queues
+
+Several kinds of work stay in the calling process or reach a worker by another
+path:
+
+- `LyricsController` and `app:song:lyrics:fetch` dispatch `FetchLyricsCommand`
+  without a stamp, so the fetch runs inline.
+  `LyricsFetchRequester` and `BulkFetchLyricsHandler` stamp it for `async`.
+- `CreateNotificationHandler` dispatches the email, push and webhook commands on
+  [NotificationDeliveryBus](../../../src/Shared/Infrastructure/Event/NotificationDeliveryBus.php),
+  which records a delivery intent in the caller's transaction instead of
+  dispatching. The control unit's relay
+  ([RelayNotificationDeliveriesHandler](../../../src/Shared/Infrastructure/Event/RelayNotificationDeliveriesHandler.php))
+  decodes each committed intent, checks it against its stored channel and
+  notification, and dispatches it with `TransportNamesStamp(['async'])`. This is
+  the path by which `SendWebhookCommand`, which has no default route, reaches
+  `async`. [Durable Event Replay](../development/cqrs-and-messaging.md#durable-event-replay)
+  describes the outbox side.
+- Recommendation generation admits its job synchronously:
+  [GenerateRecommendationsHandler](../../../src/Recommendation/Application/CommandHandler/GenerateRecommendationsHandler.php)
+  returns a `RecommendationGenerationResult`, and the queued
+  `ExecuteRecommendationJobCommand` carries only the persisted job ID.
+- [ImageController](../../../src/Media/Interface/Controller/ImageController.php)
+  serves the original image when a preset or WebP derivative is missing and
+  dispatches `GenerateImageDerivativeCommand`; once a worker has written the
+  derivative, later requests serve it.
+- Video transcodes and audio renditions do not use the bus. The web request
+  commits an execution request in PostgreSQL, and the control unit's media
+  coordinator claims it, so playback does not wait behind the `async` backlog.
+
+## Media Work
+
+The control unit's media coordinator,
+[MediaWorkerRunner](../../../src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php),
+polls pending video, audio and disc-menu work while a slot is free. For each
+claimed job it starts one `bin/worker-media-job.php` child on a native client slot,
+with a fresh generation for that slot. The slots come from the deployment profile
+(`DeploymentProfile::mediaClientIds()`): video and audio encoder slots under
+`transcode`, one shared pool of copy slots under `remux`. A `remux` deployment
+encodes no video, so it runs no disc menus.
+[Media slots](../../part-1-operator-guide/configuration/deployment-profiles.md#media-slots)
+gives the defaults.
+
+Each job child boots a fresh kernel in control. Probes, FFmpeg and media helpers
+run in execution: the child submits them to the native daemon over the Unix socket
+`native.sock` in the boot's directory on the IPC volume, and every request carries
+the deployment, boot, lease epoch, client slot and generation. Scheduled console
+commands also run in execution, but as direct children of the `scheduled-consumer`
+process
+([BoundedScheduledConsoleExecutor](../../../src/Scheduler/Infrastructure/Process/BoundedScheduledConsoleExecutor.php)),
+not through the native daemon.
+
+The hardware probe runs only in the media coordinator: `bin/worker-media.php` calls
+`HardwareCapabilitiesProber::probeForWorker()` and publishes the encoder profile
+through
+[WorkerEncoderCapabilitiesSnapshotStore](../../../src/Transcode/Infrastructure/FFmpeg/WorkerEncoderCapabilitiesSnapshotStore.php).
+Web reads that snapshot. It has no lazy probe: `HardwareCapabilitiesProber::getProfile()`
+throws until a probe has run in the same process.
+[Worker pair execution](../contexts/transcode.md#worker-pair-execution) lists the
+Transcode components on both sides.
+
+### Shared state
+
+The processes share state through PostgreSQL, Redis, the IPC volume and derived
+storage:
+
+| State | Store | Written by | Read by |
+|-------|-------|------------|---------|
+| Deployment lease | PostgreSQL, through `DATABASE_CONTROL_URL` | Control's lease helper | Execution's lease helper |
+| Peer heartbeat | IPC volume, per boot ([WorkerPeerHandshake](../../../src/Shared/Infrastructure/Worker/WorkerPeerHandshake.php)) | Each supervisor | The other supervisor |
+| Admission ledger | IPC volume, per boot ([AdmissionLedger](../../../src/Shared/Infrastructure/Worker/Autoscaling/AdmissionLedger.php)) | Control creates it; the autoscaler sets the target; consumers take and return permits | Autoscaler and consumers |
+| Resource samples | IPC volume, per boot ([ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php)) | Execution supervisor | Autoscaler |
+| Native requests | IPC volume, `native.sock` per boot | Media coordinator and job children, execution supervisor | Native daemon |
+| Messages | Redis streams `messages` and `scheduler_occurrences` | Producers in web and workers, the relay, the scheduler | Consumers in execution |
+| Video and audio execution authority | PostgreSQL ([TranscodeRuntimeState](../../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php), [AudioRenditionRuntime](../../../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)) | Web admits; media job children claim, renew and observe | Media coordinator, web delivery |
+| Encoder profile | `CONVERT_STORAGE_PATH/worker-encoder-capabilities.json` | Media coordinator | Web |
+| Stream-governor learning | `CONVERT_STORAGE_PATH/qol-state` | Media job children | Media job children |
+
+Both media authorities fence publication with the same primitives
+([MediaRuntimeOwnership](../../../src/Transcode/Infrastructure/Doctrine/MediaRuntimeOwnership.php)).
+A claim records the worker's namespace, boot, worker ID, launch generation, lease
+epoch and a random claim token, with a lease that PostgreSQL measures by
+`clock_timestamp()`. A write succeeds only while that exact owner holds a live
+lease. Each claim starts a new execution generation, and desired state carries an
+ordered revision, so a worker whose lease has expired cannot publish into the
+current generation. `TranscodeRuntimeState::admit()` refuses to run outside the
+producer transaction, so a video session and its execution intent commit or roll
+back together. Resetting an evicted audio rendition
+(`AudioRenditionRuntime::resetCompleted()`) succeeds only for the generation the
+caller observed.
+[Video Playback Controls](../development/video-playback-controls.md#playback-controls-and-generations)
+follows controls, receipts and generations from the client side;
+[Audio Renditions](../contexts/transcode.md#audio-renditions) covers the rendition
+lifecycle.
+
+A media job child restores the stream governor's learning before it admits work
+and merges only its new samples back, under an exclusive lock on
+`governor_state.lock` that it waits for with a bound
+([LearningDataPersister](../../../src/QoL/Infrastructure/Swoole/LearningDataPersister.php)).
+
+## Coroutine File Backend
+
+The image builds Swoole 6.2.4 without io_uring: the `builder-swoole` stage of the
+[Dockerfile](../../../Dockerfile) passes no io_uring option to `configure`, so
+coroutine file reads and writes use Swoole's asynchronous thread backend. Docker's
+default seccomp profile denies the io_uring system calls, and Swoole offers no
+runtime fallback. The thread pool is bounded in two places:
+[swoole.yaml](../../../config/packages/swoole.yaml) gives web
+`aio_core_worker_num: 1` and `aio_worker_num: 4`, and `bin/worker-media-job.php`
+sets both to `1` with `swoole_async_set()` before its coroutine runtime starts.
+[test-worker-production-container.sh](../../../scripts/test-worker-production-container.sh)
+writes a file and reads it back through coroutine file I/O in the built worker
+image, in a container with no network, all capabilities dropped and
+`no-new-privileges`.
+[Coroutine file I/O](../../part-1-operator-guide/configuration/deployment-profiles.md#coroutine-file-io)
+states the constraint for operators.
+
+## Verification
+
+The [worker runners](../testing/README.md#worker-runners) of the testing guide
+qualify this runtime. [Messaging and Worker Qualification](../testing/workers-and-messaging.md)
+covers the catalog and transport checks,
+[Worker Transport and Runtime Qualification](../testing/worker-runtime-qualification.md)
+the lease helpers, containment and worker commands,
+[Worker Lifecycle and Production Image Qualification](../testing/worker-lifecycle-qualification.md)
+recovery and the production image, and
+[Worker Capacity and Autoscaling Qualification](../testing/worker-capacity-qualification.md)
+the pressure drills and autoscaling measurements.
+[Worker Runtime History](../../../docs/verification/worker-runtime-history.md)
+keeps the dated inventories and verification evidence of the runtime redesign.
+
+## See Also
+
+- [Communication Map](communication-map.md#worker-deployment-pair) — the worker pair among the other communication paths
+- [CQRS and Messaging](../development/cqrs-and-messaging.md) — commands, handlers, routing, retries and durable event replay
+- [Transcode](../contexts/transcode.md) — the media components that run in the worker pair
+- [Background Work](../../part-1-operator-guide/workers/background-work.md) — the worker pair for operators
+- [Worker Deployment](../../part-1-operator-guide/workers/worker-deployment.md) — the host manifest, credentials and controller
+- [Worker Supervisor](../../part-1-operator-guide/workers/worker-supervisor.md) — supervisor options, child restarts and exit codes

@@ -12,9 +12,10 @@ change:
 
 ### Validated asynchronous workloads
 
-`config/packages/messenger.php` declares twenty production workloads: eighteen
-default routes and explicit-only `FetchLyricsCommand` and `SendWebhookCommand`
-entries. The test configuration adds `FailureTransportProbe` and uses in-memory
+`config/packages/messenger.php` declares 29 production workloads: 27 default
+routes and explicit-only `FetchLyricsCommand` and `SendWebhookCommand` entries.
+[Worker Runtime](../architecture/worker-runtime.md#asynchronous-workload-catalog)
+lists them. The test configuration adds `FailureTransportProbe` and uses in-memory
 transports for `async` and `scheduler`. The resource classes `io`, `cpu` and
 `coordination` describe work; they do not allocate capacity.
 

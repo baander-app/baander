@@ -71,7 +71,7 @@ export BAANDER_TEST_IMAGE=baander-ci:local
 The build entrypoint supplies the canonical `APP_HOME` and image layout metadata
 from the selected source and verifies the resulting image. Direct runtime-image
 builds without that contract fail. The
-[tooling package reference](../../../dev-docs/workflow-packages.md#configuration-and-image-roles)
+[tooling package reference](../getting-started/workflow-tooling.md#configuration-and-image-roles)
 lists role image overrides, Docker selector precedence and finite budgets. Supported
 configuration is captured once per invocation; nested hooks use the same resolved
 target and image selections.
@@ -249,8 +249,8 @@ make exec cmd="./vendor/bin/phpunit -c phpunit.xml.dist --filter NotificationCon
 # Run a single test method
 make exec cmd="./vendor/bin/phpunit -c phpunit.xml.dist --filter testCreateWithRequiredFields"
 
-# Run with Xdebug off (faster)
-make exec cmd="XDEBUG_MODE=off ./vendor/bin/phpunit -c phpunit.xml.dist"
+# Keep Xdebug off in a container where debug-on switched it on
+make exec-bash cmd="XDEBUG_MODE=off ./vendor/bin/phpunit -c phpunit.xml.dist"
 ```
 
 The functional runner, `scripts/test-functional-container.sh`, passes its arguments

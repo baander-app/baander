@@ -97,7 +97,8 @@ For example, the seeded recommendations schedule runs daily but generates nothin
 while `recommendations.auto_generate` is off. See
 [Scheduled recommendations](../configuration/server-settings.md#scheduled-recommendations).
 
-A scheduled console command runs as a native child in execution. The manifest's
+A scheduled console command runs in execution as a child of the `scheduler`
+consumer, which starts it itself rather than through the native daemon. The manifest's
 `scheduledConsoleMiB` enables it with a value of at least 320; `0` disables
 scheduled console execution. If completion becomes uncertain, the scheduler records the
 failure and pauses the active schedule to avoid dispatching duplicate work.

@@ -31,6 +31,6 @@ Documentation inputs should record:
 - Evidence paths and counts scoped to the inspected files.
 - Known debt and unknown coverage, separately from current behavior.
 
-Use `dev-docs/context-map.md` and `src/Context/README.md` as documentation evidence.
+Use `docs-book/part-2-developer-guide/architecture/context-map.md` and `src/Context/README.md` as documentation evidence.
 Do not assume a context table exists in an agent-instruction file. This inventory
 can feed documentation work; it does not itself authorize rewriting documentation.

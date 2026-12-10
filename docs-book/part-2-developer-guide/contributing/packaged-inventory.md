@@ -1,4 +1,4 @@
-# Application packaged inventory
+# Application Packaged Inventory
 
 Before reviewing an application image for redistribution, collect the files and
 licensing evidence from the image you intend to distribute. The collector inspects
@@ -67,7 +67,7 @@ component or file requiring review. Evidence entries connect the original image
 path to its retained path and hash. Missing notices, unknown ownership, and gaps
 in embedded-dependency provenance require investigation before redistribution.
 Retain the bundle with the image identity when recording that review in
-[`THIRD_PARTY.md`](../THIRD_PARTY.md).
+[`THIRD_PARTY.md`](../../../THIRD_PARTY.md).
 
 Installed Composer metadata and Debian package state describe installed packages.
 Copied repository sources, local packages, JavaScript manifests and lockfiles,
@@ -102,3 +102,8 @@ records the local image's repository digests; `push-revision.log` and
 are supplemental receipts, outside the inventory checksum manifest. Compare their
 image identity with `image-inspect.json` when following a bundle to the published
 image. An upload with no output files does not establish a successful collection.
+
+## See Also
+
+- [`THIRD_PARTY.md`](../../../THIRD_PARTY.md) records the redistribution review and the image identity it covers.
+- [Continuous Integration](continuous-integration.md#artifacts) lists the CI artifacts that retain the inventory bundles.

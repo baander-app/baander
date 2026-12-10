@@ -1,8 +1,8 @@
 # PhpStorm scope and navigation upkeep
 
-The maintained guide is `dev-docs/phpstorm.md`. `check` compares the guide with
-source without writing; `scopes` updates generated scopes; `sync` also updates
-requested source-derived navigation counts or lists. These modes update the
+The maintained guide is `docs-book/part-2-developer-guide/getting-started/phpstorm.md`.
+`check` compares the guide with source without writing; `scopes` updates generated
+scopes; `sync` also updates requested source-derived navigation counts or lists. These modes update the
 guide, not personal `.idea/` files or installed IDE settings.
 
 Inventory actual contexts and PHP files recursively under `src/`. Generate

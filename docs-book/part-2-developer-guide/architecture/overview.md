@@ -6,6 +6,22 @@ Baander follows Domain-Driven Design (DDD). The codebase is divided into bounded
 
 Bounded contexts isolate business logic. The Playlist context knows nothing about Transcoding, and Auth does not depend on Catalog. A change inside one context therefore rarely reaches another, so each context can be read, tested and changed on its own.
 
+## Technology Stack
+
+| Concern | Technology |
+|---------|-----------|
+| Runtime | PHP 8.5 with the Swoole extension; `app:serve` runs the HTTP and WebSocket server |
+| Framework | Symfony 8.1, with Symfony Messenger for commands and asynchronous work |
+| Database | PostgreSQL 18 with PGroonga full-text search, reached through a connection pooler |
+| Cache and queues | Redis: tag-aware cache pools and the Messenger `async` and `scheduler` transports |
+| Persistence | Doctrine ORM 3, with entities kept separate from domain models and custom types for `Uuid` and `PublicId` |
+| API description | OpenAPI attributes read by `zircote/swagger-php`; `app:export-openapi-spec` exports the specification |
+| Authentication | Baander's own OAuth 2.0 authorization server with DPoP-bound tokens, League OAuth2 Server's repository interfaces, WebAuthn passkeys (`web-auth/webauthn-lib`) and TOTP (`spomky-labs/otphp`) |
+| Gateway | nginx in front of the Swoole server |
+| Media processing | FFmpeg, run by the execution unit of the worker deployment pair |
+| Web client | React 19, TypeScript, Vite, styled-components, TanStack Query and Zustand, with an Orval-generated API client |
+| Desktop client | Electron, in `ui/electron` |
+
 ## Bounded Context Map
 
 Baander has 21 bounded contexts plus a Shared kernel. Most contexts use the full four-layer structure; a few utility contexts omit the layers they do not need.
@@ -163,4 +179,4 @@ Contexts communicate through:
 - **Domain events** — captured in the PostgreSQL outbox for durable replay, or dispatched live inside the producing process for real-time room and transcode subscribers
 - **Shared kernel** — common types like `Uuid` and `PublicId` provide a shared vocabulary without coupling
 
-The [Communication Map](communication-map.md) draws these paths together with the clients, stores, worker pair and external services. It also gives the rule for choosing between an inline command, an outbox event, a scheduled occurrence and a routed async message.
+The [Communication Map](communication-map.md) draws these paths together with the clients, stores, worker pair and external services. It also gives the rule for choosing between an inline command, an outbox event, a scheduled occurrence and a routed async message. The [Context Map](context-map.md) lists which context depends on which, through which layer, and which events each context publishes.

@@ -11,7 +11,7 @@ supplemental notice and its source record were removed from the source tree
 together with this note; revision `1066d203` still holds them under
 `third_party/inventory/pie-1.5.2/`.
 
-The [collection procedure](../../dev-docs/application-packaged-inventory.md)
+The [collection procedure](../../docs-book/part-2-developer-guide/contributing/packaged-inventory.md)
 describes the commands and bundle format.
 [THIRD_PARTY.md](../../THIRD_PARTY.md) defines the repository licensing boundaries.
 The separate Registry inventory does not qualify the application image.
