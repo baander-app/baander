@@ -91,6 +91,9 @@ final class PresetDeploymentTest extends TestCase
         self::assertSame('/run/baander-docker-proxy/docker.sock', $config['dockerSocket']);
         self::assertTrue($agent['volumes'][2]['read_only']);
         self::assertSame('/var/log/baander/web/fresh-web-boot', $compose['services']['web']['environment']['BAANDER_LOG_DIR']);
+        self::assertContains(['type' => 'volume', 'source' => 'kernel_cache', 'target' => '/srv/baander/var/cache'], $compose['services']['web']['volumes']);
+        self::assertSame('1', $compose['services']['web']['environment']['BAANDER_SHARED_KERNEL_CACHE']);
+        self::assertSame(['name' => $configuration->name . '-kernel-cache', 'external' => true], $compose['volumes']['kernel_cache']);
         self::assertTrue($compose['volumes']['logs']['external']);
         self::assertTrue($compose['volumes']['log_index']['external']);
         self::assertNotContains('/run/baander-log-docker.sock', array_column($compose['services']['web']['volumes'], 'target'));
@@ -1442,6 +1445,47 @@ final class PresetDeploymentTest extends TestCase
         Renderer::render(Configuration::fromArray(self::transcodeConfiguration()), $this->images(), ApplicationLayout::load(), $this->profile(), 'max_connections = 36', 'owner');
     }
 
+    public function testTheCompileStepFillsTheSharedCacheWithoutNetworkOrTheSharedCacheGuard(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $store = new StateStore($directory);
+        copy(dirname(__DIR__, 3) . '/tests/Support/Tooling/Fixtures/development-lifecycle-docker.php', $directory . '/docker');
+        chmod($directory . '/docker', 0700);
+        AtomicFile::writeJson($directory . '/daemon.json', ['daemonId' => 'owned-daemon']);
+        $actual = new EngineExecutor(ExecutionContext::bounded(30, getenv()));
+        $executor = $this->createStub(CommandExecutor::class);
+        $created = null;
+        $executor->method('run')->willReturnCallback(static function (ProcessSpec $command, CompletionPolicy $policy) use ($actual, &$created): ProcessResult {
+            if (in_array('create', $command->argv, true)) {
+                $created = $command;
+            }
+            return $actual->run($command, $policy);
+        });
+        $target = new Target($directory . '/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
+        $configuration = Configuration::fromArray(self::configuration());
+        try {
+            new \ReflectionMethod(Preset::class, 'compileKernelCache')->invoke(
+                new Preset($store, new Client($executor, $target, getenv()), $executor, getenv()),
+                $configuration,
+                ['owner' => 'fixture-owner', 'images' => ['application' => ['id' => 'sha256:' . str_repeat('a', 64)]]],
+                ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']),
+                $this->profile(),
+            );
+            self::assertInstanceOf(ProcessSpec::class, $created);
+            self::assertSame('/srv/baander/bin/kernel-cache.php', $created->argv[array_key_last($created->argv)]);
+            self::assertContains('type=volume,src=' . $configuration->name . '-kernel-cache,dst=/srv/baander/var/cache', $created->argv);
+            self::assertSame('none', $created->argv[array_search('--network', $created->argv, true) + 1]);
+            self::assertSame('prod', $created->environment['APP_ENV']);
+            self::assertArrayNotHasKey('BAANDER_SHARED_KERNEL_CACHE', $created->environment);
+            self::assertCount(1, glob($directory . '/helper-measurements/fixture-owner/kernel-cache-*.json'));
+            self::assertSame('application', Preset::helperRoles(true)['kernel-cache']);
+            self::assertSame('application', Preset::helperRoles(true)['seed-kernel-cache']);
+        } finally {
+            $actual->close();
+            Collector::remove($directory);
+        }
+    }
+
     public function testMigrationsTransferGeneratedCredentialsThroughTheRealDisposableWrapper(): void
     {
         $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
@@ -1478,6 +1522,8 @@ final class PresetDeploymentTest extends TestCase
             self::assertSame('redis://baander:private-redis-secret-of-the-preset-tests@redis:6379/messages', $created->environment['MESSENGER_TRANSPORT_DSN']);
             self::assertSame('prod', $created->environment['APP_ENV']);
             self::assertContains('doctrine:migrations:migrate', $created->argv);
+            self::assertContains('type=volume,src=' . $configuration->name . '-kernel-cache,dst=/srv/baander/var/cache', $created->argv);
+            self::assertSame('1', $created->environment['BAANDER_SHARED_KERNEL_CACHE']);
             self::assertContains('--cgroupns', $created->argv);
             self::assertStringContainsString('BAANDER_OPERATOR_MEASURE_V1', implode(' ', $created->argv));
             $measurements = glob($directory . '/helper-measurements/fixture-owner/migration-*.json');

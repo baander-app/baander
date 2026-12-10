@@ -29,6 +29,7 @@ final readonly class Configuration
         public float $cleanupSeconds = 120.0,
         private ?int $deviceGroup = null,
         public ?string $logVolume = null,
+        public ?string $kernelCacheVolume = null,
     ) {
         if (!in_array($sourceMountPolicy, ['production', 'local-development'], true)) {
             throw new \InvalidArgumentException('Unknown worker source mount policy.');

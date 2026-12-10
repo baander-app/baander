@@ -56,6 +56,7 @@ final readonly class DeploymentContainerRecipe
         public string $sourceMountPolicy = 'production',
         ?int $deviceGroup = null,
         public ?string $logVolume = null,
+        public ?string $kernelCacheVolume = null,
     ) {
         DeploymentLease::validateIdentity($namespace, $bootId);
         if (strlen($appHome) > 4096 || preg_match('~\A/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\z~D', $appHome) !== 1
@@ -110,6 +111,10 @@ final readonly class DeploymentContainerRecipe
         if (in_array($ipcVolume, array_column($this->mediaMounts, 'volume'), true)) {
             throw new InvalidArgumentException('Worker IPC volume cannot alias media storage.');
         }
+        if ($kernelCacheVolume !== null && (preg_match('/\A[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\z/D', $kernelCacheVolume) !== 1
+            || in_array($kernelCacheVolume, [$ipcVolume, $logVolume, ...array_column($this->mediaMounts, 'volume')], true))) {
+            throw new InvalidArgumentException('The compiled container cache requires its own named volume.');
+        }
     }
 
     /** Stable create-intent identity; every admitted configuration field participates. */
@@ -122,6 +127,7 @@ final readonly class DeploymentContainerRecipe
             'sourceMountPolicy' => $this->sourceMountPolicy, 'deploymentProfile' => $this->deploymentProfile->toJson(),
             'runtimeEnvironment' => $this->runtimeEnvironment->variables, 'mediaMounts' => $this->mediaMounts,
             'devices' => $this->devices, 'groups' => $this->groups, 'nvidiaGpus' => $this->nvidiaGpus, 'logVolume' => $this->logVolume,
+            ...($this->kernelCacheVolume === null ? [] : ['kernelCacheVolume' => $this->kernelCacheVolume]),
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -198,12 +204,19 @@ final readonly class DeploymentContainerRecipe
             '--env', 'BAANDER_WORKER_NAMESPACE=' . $this->namespace, '--env', 'BAANDER_WORKER_BOOT_ID=' . $this->bootId,
             '--env', 'BAANDER_WORKER_UNIT=' . $this->unit->value,
             ...($this->logVolume === null ? [] : ['--env', 'BAANDER_LOG_DIR=' . $this->logDirectory()]),
+            ...($this->kernelCacheVolume === null ? [] : ['--env', EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE . '=1']),
             ...$profileArguments,
             ...($environmentFile === null ? [] : ['--env-file', $environmentFile]),
             ...$this->mountArguments(),
             '--mount', 'type=volume,src=' . $this->ipcVolume . ',dst=/run/baander-worker,volume-nocopy',
             '--entrypoint', $this->command[0], $this->imageId, ...array_slice($this->command, 1),
         ];
+    }
+
+    /** Where a worker unit mounts the deployment's compiled container, in place of the image's own cache. */
+    public function kernelCacheDirectory(): string
+    {
+        return $this->appHome . '/var/cache';
     }
 
     public function logDirectory(): string
@@ -233,6 +246,9 @@ final readonly class DeploymentContainerRecipe
         $arguments = [];
         if ($this->logVolume !== null) {
             array_push($arguments, '--mount', 'type=volume,src=' . $this->logVolume . ',dst=/var/log/baander,volume-nocopy');
+        }
+        if ($this->kernelCacheVolume !== null) {
+            array_push($arguments, '--mount', 'type=volume,src=' . $this->kernelCacheVolume . ',dst=' . $this->kernelCacheDirectory() . ',volume-nocopy');
         }
         foreach ($this->mediaMounts as $mount) {
             $arguments[] = '--mount';

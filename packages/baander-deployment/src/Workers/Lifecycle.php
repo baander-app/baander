@@ -51,6 +51,9 @@ class Lifecycle
         if ($configuration->logVolume !== null) {
             $sharedVolumes[] = $configuration->logVolume;
         }
+        if ($configuration->kernelCacheVolume !== null) {
+            $sharedVolumes[] = $configuration->kernelCacheVolume;
+        }
         $ipc = $configuration->namespace . '-ipc-' . $boot;
         $manifest = [
             'version' => 9,
@@ -69,6 +72,7 @@ class Lifecycle
             'ipcVolume' => $ipc,
             'mediaMounts' => $configuration->mediaMounts,
             'logVolume' => $configuration->logVolume,
+            'kernelCacheVolume' => $configuration->kernelCacheVolume,
         ];
         $credentials = [
             'controllerDatabaseUrl' => $environment[EnvironmentVariable::DATABASE_URL],

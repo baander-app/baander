@@ -46,7 +46,7 @@ swoole:
                 monolog_formatter_service_name: null
                 monolog_formatter_format: null
         settings:
-            log_file: '%kernel.logs_dir%/swoole_%kernel.environment%.log'
+            log_file: '%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/swoole_%kernel.environment%.log'
             log_level: warning
             # No pid file: one left by an unclean exit (the drain watchdog, SIGKILL) names PID 1, and
             # the next app:serve in the same container, PID 1 again, then thinks a server is already

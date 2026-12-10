@@ -105,7 +105,7 @@ final class WorkerLifecycleTest extends TestCase
             return '';
         });
         $record = null;
-        $configuration = $this->configuration(['logVolume' => 'preset-retained-logs']);
+        $configuration = $this->configuration(['logVolume' => 'preset-retained-logs', 'kernelCacheVolume' => 'preset-kernel-cache']);
         $lifecycle = new Lifecycle($this->store, $runner, getenv());
         $lifecycle->prepare($record, $configuration);
         self::assertSame('prepared', $record['phase']);
@@ -115,13 +115,14 @@ final class WorkerLifecycleTest extends TestCase
         self::assertArrayNotHasKey('operator_memory_mib', $record);
         $manifest = AtomicFile::readJson($record['directory'] . '/manifest.json');
         $fields = ['version', 'sourceMountPolicy', 'namespace', 'bootId', 'daemonId', 'imageId', 'network', 'dockerBinary', 'dockerEndpoint',
-            'autoscaling', 'deploymentProfile', 'deviceGroup', 'scheduledConsoleMiB', 'ipcVolume', 'mediaMounts', 'logVolume'];
+            'autoscaling', 'deploymentProfile', 'deviceGroup', 'scheduledConsoleMiB', 'ipcVolume', 'mediaMounts', 'logVolume', 'kernelCacheVolume'];
         $saved = array_keys($manifest);
         sort($fields);
         sort($saved);
         self::assertSame($fields, $saved);
         self::assertSame(9, $manifest['version']);
         self::assertSame('preset-retained-logs', $manifest['logVolume']);
+        self::assertSame('preset-kernel-cache', $manifest['kernelCacheVolume']);
         self::assertNull($manifest['deviceGroup']);
         self::assertSame('production', $manifest['sourceMountPolicy']);
         self::assertSame(320, $manifest['scheduledConsoleMiB']);

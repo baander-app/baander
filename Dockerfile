@@ -818,6 +818,15 @@ RUN COMPOSER_MEMORY_LIMIT=-1 composer install --no-dev --optimize-autoloader --n
     COMPOSER_MEMORY_LIMIT=-1 composer --working-dir=scripts install --no-dev --optimize-autoloader --no-interaction --no-progress --no-scripts --no-plugins && \
     rm -rf /home/www-data/.cache/composer packages/baander-dev-* packages/baander-*/tests tests/Support/Tooling tests/Tooling scripts/tests
 
+# The application build identity: a content hash of the application tree, which the worker
+# image inherits unchanged. A deployment compiles its container once per start into a shared
+# cache, and only processes of the build that compiled it may boot from it.
+USER root
+RUN mkdir -p /usr/share/baander && \
+    find . -path ./var -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 \
+        > /usr/share/baander/application-build
+USER www-data
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["php", "bin/console", "app:health:check"]
 

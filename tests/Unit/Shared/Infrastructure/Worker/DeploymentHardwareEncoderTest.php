@@ -218,7 +218,7 @@ final class DeploymentHardwareEncoderTest extends TestCase
         return static function (array $arguments) use ($inspection): string {
             return match ($arguments[0]) {
                 'container' => json_encode($inspection, JSON_THROW_ON_ERROR),
-                'volume' => json_encode(['name' => 'worker-ipc', 'driver' => 'local', 'options' => null, 'scope' => 'local',
+                'volume' => json_encode(['name' => 'worker-ipc', 'driver' => 'local', 'options' => ['device' => 'tmpfs', 'o' => 'size=16m', 'type' => 'tmpfs'], 'scope' => 'local',
                     'mountpoint' => '/var/lib/docker/volumes/worker-ipc/_data'], JSON_THROW_ON_ERROR),
                 default => throw new \LogicException('Unexpected Docker call.'),
             };

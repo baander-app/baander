@@ -29,13 +29,13 @@ when@dev:
         handlers:
             file:
                 type: stream
-                path: "%kernel.logs_dir%/%kernel.environment%.log"
+                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/%kernel.environment%.log"
                 level: debug
                 channels: [ '!events' ]
                 formatter: monolog.formatter.line
             error:
                 type: stream
-                path: "%kernel.logs_dir%/error.log"
+                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/error.log"
                 level: warning
                 channels: [ '!events' ]
                 formatter: monolog.formatter.line
@@ -53,7 +53,7 @@ when@dev:
             deprecation:
                 type: stream
                 channels: [ deprecation ]
-                path: "%kernel.logs_dir%/deprecation.log"
+                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/deprecation.log"
                 formatter: monolog.formatter.line
 
 
@@ -75,13 +75,13 @@ when@prod:
             # per-boot file and the container's output, which Docker's local driver bounds.
             file:
                 type: stream
-                path: "%kernel.logs_dir%/%kernel.environment%.log"
+                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/%kernel.environment%.log"
                 level: info
                 channels: [ '!events' ]
                 formatter: monolog.formatter.json
             error:
                 type: stream
-                path: "%kernel.logs_dir%/error.log"
+                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/error.log"
                 level: warning
                 channels: [ '!events' ]
                 formatter: monolog.formatter.json
@@ -99,5 +99,5 @@ when@prod:
             deprecation:
                 type: stream
                 channels: [ deprecation ]
-                path: "%kernel.logs_dir%/deprecation.log"
+                path: "%env(default:kernel.logs_dir:baander_log_dir:BAANDER_LOG_DIR)%/deprecation.log"
                 formatter: monolog.formatter.json

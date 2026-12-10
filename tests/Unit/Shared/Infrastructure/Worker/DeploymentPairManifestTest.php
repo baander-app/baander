@@ -32,6 +32,33 @@ final class DeploymentPairManifestTest extends TestCase
         self::assertContains('type=volume,src=worker-ipc,dst=/run/baander-worker,volume-nocopy', $control->createArguments());
     }
 
+    public function testBothUnitsBootFromTheDeploymentsCompiledContainerWhenTheManifestNamesIt(): void
+    {
+        $fields = self::fields();
+        $plain = DeploymentOperatorManifest::fromJson(json_encode($fields, JSON_THROW_ON_ERROR), '/var/www/html');
+        $fields['kernelCacheVolume'] = 'preset-kernel-cache';
+        $shared = DeploymentOperatorManifest::fromJson(json_encode($fields, JSON_THROW_ON_ERROR), '/var/www/html');
+        $environment = new DeploymentRuntimeEnvironment();
+        foreach (DeploymentUnit::cases() as $unit) {
+            $arguments = $shared->recipe($unit, $environment)->createArguments();
+            self::assertContains('type=volume,src=preset-kernel-cache,dst=/var/www/html/var/cache,volume-nocopy', $arguments);
+            self::assertContains('BAANDER_SHARED_KERNEL_CACHE=1', $arguments);
+            self::assertNotSame($plain->recipe($unit, $environment)->fingerprint(), $shared->recipe($unit, $environment)->fingerprint());
+            $own = $plain->recipe($unit, $environment)->createArguments();
+            self::assertEmpty(preg_grep('~dst=/var/www/html/var/cache~', $own));
+            self::assertNotContains('BAANDER_SHARED_KERNEL_CACHE=1', $own);
+        }
+    }
+
+    public function testTheCompiledContainerCacheCannotAliasAnotherWorkerVolume(): void
+    {
+        $fields = self::fields();
+        $fields['kernelCacheVolume'] = 'storage';
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('compiled container cache requires its own named volume');
+        DeploymentOperatorManifest::fromJson(json_encode($fields, JSON_THROW_ON_ERROR), '/var/www/html');
+    }
+
     public function testPolicyChangesAlterBothUnitRecipesAndFingerprint(): void
     {
         $fields = self::fields();

@@ -169,6 +169,9 @@ final readonly class DockerWorkerContainment
         if ($this->recipe?->logVolume !== null) {
             $expected[] = ['volume' => $this->recipe->logVolume, 'target' => '/var/log/baander', 'readOnly' => false, 'role' => 'logs'];
         }
+        if ($this->recipe?->kernelCacheVolume !== null) {
+            $expected[] = ['volume' => $this->recipe->kernelCacheVolume, 'target' => $this->recipe->kernelCacheDirectory(), 'readOnly' => false, 'role' => 'kernel-cache'];
+        }
         if ($this->recipe !== null) {
             $expected[] = ['volume' => $this->recipe->ipcVolume, 'target' => '/run/baander-worker', 'readOnly' => false, 'role' => 'ipc'];
         }

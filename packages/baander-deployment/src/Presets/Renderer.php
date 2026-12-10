@@ -81,6 +81,8 @@ final class Renderer
         $webMounts = array_map(static fn(array $mount): array => ['type' => 'volume', 'source' => array_search($mount['volume'], $configuration->volumes, true), 'target' => $mount['target'], 'read_only' => $mount['readOnly']], $webMounts);
         $webMounts[] = ['type' => 'volume', 'source' => 'secrets', 'target' => $layout->path('config/secrets'), 'read_only' => true];
         $webMounts[] = ['type' => 'volume', 'source' => 'logs', 'target' => LogCollection::ROOT];
+        $webMounts[] = ['type' => 'volume', 'source' => 'kernel_cache', 'target' => $layout->path('var/cache')];
+        $environment[EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE] = '1';
         if ($logging !== null) {
             $webMounts[] = ['type' => 'bind', 'source' => $logging['credentials'] . '/query-token', 'target' => LogCollection::QUERY_TOKEN, 'read_only' => true, 'bind' => ['create_host_path' => false]];
         }
@@ -170,15 +172,15 @@ final class Renderer
 
     /**
      * The volumes the preset names after the deployment rather than the configuration: the
-     * collected logs, the log index, PostgreSQL's socket directory and the log agent's Docker
-     * proxy socket.
+     * collected logs, the log index, PostgreSQL's socket directory, the log agent's Docker
+     * proxy socket and the compiled container that web and both worker units boot from.
      *
      * @return array<string,string>
      */
     public static function derivedVolumes(Configuration $configuration): array
     {
         return ['logs' => $configuration->name . '-logs', 'log_index' => $configuration->name . '-log-index', 'postgres_socket' => $configuration->name . '-postgres-socket',
-            'docker_proxy' => $configuration->name . '-docker-proxy'];
+            'docker_proxy' => $configuration->name . '-docker-proxy', 'kernel_cache' => $configuration->name . '-kernel-cache'];
     }
 
     /** @return array<string,array{volume:string,name:string,content:string}> */

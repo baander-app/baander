@@ -80,7 +80,8 @@ FORMAT;
         }
         $expected = [EnvironmentVariable::BAANDER_WORKER_NAMESPACE => $recipe->namespace, EnvironmentVariable::BAANDER_WORKER_BOOT_ID => $recipe->bootId, EnvironmentVariable::BAANDER_WORKER_UNIT => $recipe->unit->value,
             ...$recipe->runtimeEnvironment->variables,
-            ...($recipe->logVolume === null ? [] : [EnvironmentVariable::BAANDER_LOG_DIR => $recipe->logDirectory()])];
+            ...($recipe->logVolume === null ? [] : [EnvironmentVariable::BAANDER_LOG_DIR => $recipe->logDirectory()]),
+            ...($recipe->kernelCacheVolume === null ? [] : [EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE => '1'])];
         foreach ($state['env'] as $item) {
             if (!is_string($item) || !str_contains($item, '=')) {
                 throw new \RuntimeException('Created container has invalid environment metadata.');

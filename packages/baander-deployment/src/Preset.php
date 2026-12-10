@@ -37,6 +37,9 @@ use Baander\Deployment\Profiles\ContainerMeasurement;
 
 final readonly class Preset
 {
+    /** A helper's `php -r` tail that runs the script named by its first argument as if PHP had been started on it. */
+    private const string REQUIRE_SCRIPT = 'array_shift($argv); $_SERVER["argv"] = $argv; $_SERVER["argc"] = count($argv); $_SERVER["SCRIPT_FILENAME"] = $_SERVER["SCRIPT_NAME"] = $_SERVER["PHP_SELF"] = $argv[0]; require $argv[0];';
+
     /**
      * @param array<string,string> $environment
      * @param (\Closure(string): void)|null $notice Takes a line for the operator; standard error when null, so standard output stays the JSON report.
@@ -230,6 +233,7 @@ final readonly class Preset
         $this->docker->compose($configuration->name, $this->composeFile(), ['up', '-d', '--wait', 'postgres', RedisCredentials::SERVICE], timeout: 180);
         $this->poolerCredentials($configuration, $state);
         $this->docker->compose($configuration->name, $this->composeFile(), ['up', '-d', '--wait', Pooler::SERVICE], timeout: 180);
+        $this->compileKernelCache($configuration, $state, $layout, $profile);
         $this->migrate($configuration, $state, $layout, $profile);
         $this->initializeSecrets($configuration, $state, $layout, $profile);
         $this->verifyPostgres($configuration, $state);
@@ -252,6 +256,7 @@ final readonly class Preset
             cleanupSeconds: $this->cleanupSeconds,
             deviceGroup: $configuration->hardwareGroup(),
             logVolume: $configuration->name . '-logs',
+            kernelCacheVolume: Renderer::derivedVolumes($configuration)['kernel_cache'],
         ));
         $lifecycle->start($record);
         $lifecycle->ready($record);
@@ -542,13 +547,32 @@ final readonly class Preset
         ], array_replace($this->environment, $helper['environment']), $this->cleanupSeconds, timeout: 120, containerEnvironment: $helper['environment']);
     }
 
+    /**
+     * Compiles the container once for this start into the cache volume that web, the helpers and
+     * both worker units boot from; everything that boots a kernel starts after it.
+     *
+     * @param array<string,mixed> $state
+     */
+    private function compileKernelCache(PresetConfiguration $configuration, array $state, ApplicationLayout $layout, ImageProfile $profile): void
+    {
+        $measurement = $this->measurement($configuration->name, $state['owner'], 'kernel-cache', $state['images']['application']['id']);
+        $environment = Renderer::environment($configuration, $profile);
+        $arguments = ['--cgroupns', 'private', '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+            '--mount', 'type=volume,src=' . Renderer::derivedVolumes($configuration)['kernel_cache'] . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
+        foreach ($environment as $key => $_) {
+            array_push($arguments, '--env', $key);
+        }
+        array_push($arguments, $state['images']['application']['id'], '-d', 'memory_limit=' . $profile->phpHeapMiB . 'M', '-r', $measurement['bootstrap'] . "\n" . self::REQUIRE_SCRIPT, $layout->path('bin/kernel-cache.php'));
+        DisposableContainer::run($this->docker, $this->store->directory . '/kernel-cache.json', $arguments, array_replace($this->environment, $environment), $this->cleanupSeconds, timeout: 600, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
+    }
+
     /** @param array<string,mixed> $state */
     private function migrate(PresetConfiguration $configuration, array $state, ApplicationLayout $layout, ImageProfile $profile): void
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'migration', $state['images']['application']['id']);
-        $environment = Renderer::environment($configuration, $profile);
+        $environment = self::helperEnvironment($configuration, $profile);
         $arguments = self::privateHelperArguments($configuration, $layout, $environment);
-        $program = $measurement['bootstrap'] . "\n" . 'array_shift($argv); $_SERVER["argv"] = $argv; $_SERVER["argc"] = count($argv); $_SERVER["SCRIPT_FILENAME"] = $_SERVER["SCRIPT_NAME"] = $_SERVER["PHP_SELF"] = $argv[0]; require $argv[0];';
+        $program = $measurement['bootstrap'] . "\n" . self::REQUIRE_SCRIPT;
         array_push($arguments, $state['images']['application']['id'], '-d', 'memory_limit=' . $profile->phpHeapMiB . 'M', '-r', $program, $layout->path('bin/console'), 'doctrine:migrations:migrate', '--no-interaction');
         DisposableContainer::run($this->docker, $this->store->directory . '/migration.json', $arguments, array_replace($this->environment, $environment), $this->cleanupSeconds, timeout: 600, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
     }
@@ -564,7 +588,7 @@ final readonly class Preset
     private function initializeSecrets(PresetConfiguration $configuration, array $state, ApplicationLayout $layout, ImageProfile $profile): void
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'secrets-bootstrap', $state['images']['application']['id']);
-        $environment = Renderer::environment($configuration, $profile);
+        $environment = self::helperEnvironment($configuration, $profile);
         $arguments = self::privateHelperArguments($configuration, $layout, $environment);
         $program = $measurement['bootstrap'] . "\n" . <<<'PHP'
 $oauth = $argv[1] . '/config/secrets/oauth/';
@@ -586,14 +610,25 @@ PHP;
         DisposableContainer::run($this->docker, $this->store->directory . '/secrets-bootstrap.json', $arguments, $this->environment, $this->cleanupSeconds, timeout: 120, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
     }
 
-    /** Arguments for a helper on the private network with the secrets volume and the application environment names.
+    /**
+     * The application environment of a helper that boots the kernel from the compiled container.
+     *
+     * @return array<string,string>
+     */
+    private static function helperEnvironment(PresetConfiguration $configuration, ImageProfile $profile): array
+    {
+        return [...Renderer::environment($configuration, $profile), EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE => '1'];
+    }
+
+    /** Arguments for a helper on the private network with the secrets volume, the compiled container and the application environment names.
      * @param array<string,string> $environment
      * @return list<string>
      */
     private static function privateHelperArguments(PresetConfiguration $configuration, ApplicationLayout $layout, array $environment): array
     {
         $arguments = ['--cgroupns', 'private', '--network', $configuration->name . '-private', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-            '--mount', 'type=volume,src=' . $configuration->volumes['secrets'] . ',dst=' . $layout->path('config/secrets'), '--entrypoint', 'php'];
+            '--mount', 'type=volume,src=' . $configuration->volumes['secrets'] . ',dst=' . $layout->path('config/secrets'),
+            '--mount', 'type=volume,src=' . Renderer::derivedVolumes($configuration)['kernel_cache'] . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
         foreach ($environment as $key => $_) {
             array_push($arguments, '--env', $key);
         }
@@ -617,7 +652,7 @@ PHP;
             'verify-wrappers-application' => 'application', 'verify-wrappers-worker' => 'worker', 'verify-wrappers-operator' => 'operator',
             'seed-media' => 'application', 'seed-storage' => 'application', 'seed-conversions' => 'application',
             'seed-transcode-state' => 'application', 'seed-logs' => 'application', 'seed-secrets' => 'application', 'seed-postgres-configuration' => 'application',
-            'seed-gateway-configuration' => 'application', 'seed-docker-proxy-configuration' => 'application', 'migration' => 'application', 'secrets-bootstrap' => 'application'];
+            'seed-gateway-configuration' => 'application', 'seed-docker-proxy-configuration' => 'application', 'seed-kernel-cache' => 'application', 'kernel-cache' => 'application', 'migration' => 'application', 'secrets-bootstrap' => 'application'];
     }
 
     /** @param array<string,mixed> $state */

@@ -4,6 +4,7 @@ namespace App;
 
 use App\Auth\Infrastructure\Security\Passkey\PasskeyAlgorithmsPass;
 use App\Shared\Domain\Event\Outbox\OutboxSubscriberPass;
+use App\Shared\Infrastructure\DependencyInjection\CompiledContainerMarker;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Shared\Infrastructure\Logging\BoundedContextLoggerPass;
 use App\Shared\Infrastructure\Logging\MonologHandlerResetterPass;
@@ -49,7 +50,9 @@ class Kernel extends BaseKernel
      * covers both HTTP workers and console commands.
      *
      * A production process refuses to boot while a required secret is unset, a committed
-     * default, a placeholder or too short ({@see ProductionSecrets}).
+     * default, a placeholder or too short ({@see ProductionSecrets}). A process on the
+     * deployment's shared compiled cache refuses to boot from another build's compile
+     * ({@see CompiledContainerMarker}).
      */
     public function boot(): void
     {
@@ -58,22 +61,12 @@ class Kernel extends BaseKernel
         if (!$this->booted && $this->environment === 'prod') {
             new ProductionSecrets()->assertConfigured(ProductionSecrets::environmentValue(...));
         }
+        if (!$this->booted && ProductionSecrets::environmentValue(EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE) === '1') {
+            $cacheRoot = dirname($this->getCacheDir());
+            new CompiledContainerMarker()->assertMatches($cacheRoot);
+        }
 
         parent::boot();
-    }
-
-    public function getLogDir(): string
-    {
-        $directory = ProductionSecrets::environmentValue(EnvironmentVariable::BAANDER_LOG_DIR);
-        if ($directory === null || $directory === '') {
-            return parent::getLogDir();
-        }
-        if (!str_starts_with($directory, '/') || str_contains($directory, "\0")
-            || preg_match('~(?:^|/)\.\.?(?:/|$)~', $directory) === 1) {
-            throw new \LogicException('BAANDER_LOG_DIR must be an absolute directory without traversal segments.');
-        }
-
-        return rtrim($directory, '/') ?: '/';
     }
 
     protected function build(ContainerBuilder $container): void

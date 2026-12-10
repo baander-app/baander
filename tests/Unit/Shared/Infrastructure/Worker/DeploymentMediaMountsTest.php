@@ -155,6 +155,23 @@ final class DeploymentMediaMountsTest extends TestCase
         self::assertSame(['volume', 'inspect'], array_slice($calls[2], 0, 2));
     }
 
+    public function testIsolationRequiresTheCompiledContainerCacheTheRecipeNames(): void
+    {
+        $cache = ['Type' => 'volume', 'Name' => 'preset-kernel-cache', 'Driver' => 'local', 'Source' => '/var/lib/docker/volumes/preset-kernel-cache/_data',
+            'Destination' => '/var/www/html/var/cache', 'RW' => true];
+        $recipe = new DeploymentContainerRecipe('worker.baander.app', str_repeat('a', 32), 'daemon', 'sha256:' . str_repeat('b', 64), ['/usr/local/bin/php', '/var/www/html/bin/console', 'app:worker'],
+            'none', DeploymentUnit::Control, 'worker-ipc', '/var/www/html', new DeploymentProfile(), mediaMounts: self::mounts(), kernelCacheVolume: 'preset-kernel-cache');
+        $docker = static fn (array $mounts): \Closure => static fn (array $arguments): string => json_encode(
+            $arguments[0] === 'container' ? ['mounts' => $mounts] + self::inspection() : self::volume($arguments[4]),
+            JSON_THROW_ON_ERROR,
+        );
+        $mounted = [...self::inspection()['mounts'], $cache];
+        new DockerWorkerContainment($docker($mounted), $recipe)->verifyIsolation(str_repeat('c', 64), 'worker.baander.app', str_repeat('a', 32), DeploymentUnit::Control);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Container mounts do not match the admitted media topology.');
+        new DockerWorkerContainment($docker(self::inspection()['mounts']), $recipe)->verifyIsolation(str_repeat('c', 64), 'worker.baander.app', str_repeat('a', 32), DeploymentUnit::Control);
+    }
+
     #[DataProvider('mismatchedStorage')]
     public function testIsolationRejectsUnadmittedMountsAndUnsafeLocalVolumes(string $kind): void
     {
@@ -221,10 +238,11 @@ final class DeploymentMediaMountsTest extends TestCase
         ];
     }
 
-    /** @return array{name:string,driver:string,options:null,scope:string,mountpoint:string} */
+    /** @return array{name:string,driver:string,options:array<string,string>|null,scope:string,mountpoint:string} */
     private static function volume(string $name): array
     {
-        return ['name' => $name, 'driver' => 'local', 'options' => null, 'scope' => 'local',
+        // The lifecycle creates the IPC store on tmpfs; media volumes carry no driver options.
+        return ['name' => $name, 'driver' => 'local', 'options' => $name === 'worker-ipc' ? ['device' => 'tmpfs', 'o' => 'size=16m', 'type' => 'tmpfs'] : null, 'scope' => 'local',
             'mountpoint' => '/var/lib/docker/volumes/' . $name . '/_data'];
     }
 
