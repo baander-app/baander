@@ -11,18 +11,24 @@ use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Serializes receive admission independently of handlers and transport I/O. */
+/**
+ * Serializes receive admission independently of handlers and transport I/O. A scaling profile
+ * admits up to the autoscaler's last decision. A fixed profile runs no autoscaler, so each
+ * acquire applies its severe-pressure brake to the execution unit's resource sample instead.
+ */
 #[Exclude]
 final class AdmissionLedger
 {
     private const int MAX_BYTES = 16384;
     private readonly string $directory;
     private readonly string $profileHash;
+    private readonly ResourceChannel $resources;
 
     public function __construct(string $ipcDirectory, private readonly DeploymentLease $lease, private readonly WorkerAutoscalingProfile $profile, private readonly DeploymentProfile $deploymentProfile)
     {
         $this->directory = rtrim($ipcDirectory, '/') . '/' . $lease->bootId;
         $this->profileHash = hash('sha256', $profile->toJson() . "\n" . $deploymentProfile->toJson());
+        $this->resources = new ResourceChannel($ipcDirectory, $lease);
         $this->validateDirectory();
     }
 
@@ -95,6 +101,9 @@ final class AdmissionLedger
             }
             $slot['sequence'] = $sequence;
             $slot['seenAt'] = $now;
+            if ($this->profile->isFixed() && !$state['fatal']) {
+                [$state['target'], $state['reason'], $state['evidence']] = $this->fixedTarget($this->resources->read($now), $now);
+            }
             $held = count(array_filter($state['slots'], static fn (array $value): bool => $value['requestId'] !== null));
             // A fixed profile has no controller whose decisions could go stale.
             $controllerStale = !$this->profile->isFixed() && $now - $state['controllerAt'] >= $this->profile->maxSampleAgeMs / 1000;
@@ -108,6 +117,32 @@ final class AdmissionLedger
             $slot['heldSince'] = $now;
             return true;
         });
+    }
+
+    /**
+     * The autoscaler's severe-pressure brake at a count it does not control. A sample within the
+     * sample age whose memory or PID ratio reaches its stop threshold admits nothing. A sample past
+     * that age, or one without both ratios, admits one consumer, as the autoscaler does while its
+     * measurements are unavailable. Otherwise every consumer is admitted.
+     *
+     * @return array{int, string, array<string, float|string|null>}
+     */
+    private function fixedTarget(ResourceObservation $resources, float $now): array
+    {
+        $age = $now - $resources->sampledAt;
+        $fresh = $age <= $this->profile->maxSampleAgeMs / 1000;
+        $evidence = ['resourceState' => $resources->state, 'memoryRatio' => $resources->memoryRatio,
+            'pidsRatio' => $resources->pidsRatio, 'resourceSampleAgeSeconds' => max(0.0, $age)];
+        $severe = ($resources->memoryRatio !== null && $resources->memoryRatio >= $this->profile->memoryStopPercent / 100)
+            || ($resources->pidsRatio !== null && $resources->pidsRatio >= $this->profile->pidsStopPercent / 100);
+        if ($fresh && $severe) {
+            return [0, 'severe_resource_pressure', $evidence];
+        }
+        if (!$fresh || $resources->memoryRatio === null || $resources->pidsRatio === null) {
+            return [1, 'measurements_unavailable', $evidence];
+        }
+
+        return [$this->profile->maximumConcurrency, 'fixed', $evidence];
     }
 
     public function received(WorkerLaunchIdentity $identity, string $requestId, float $now): void

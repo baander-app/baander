@@ -8,9 +8,12 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\Autoscaling\AdmissionLedger;
 use App\Shared\Infrastructure\Worker\Autoscaling\AdmissionLockContended;
+use App\Shared\Infrastructure\Worker\Autoscaling\ResourceChannel;
+use App\Shared\Infrastructure\Worker\Autoscaling\ResourceObservation;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class AdmissionLedgerTest extends TestCase
@@ -175,8 +178,77 @@ final class AdmissionLedgerTest extends TestCase
         self::assertSame('fixed', $state['reason']);
         $later = 10 + $profile->maxSampleAgeMs / 1000 + 60;
         $this->heartbeat($later, $this->isolated);
+        $this->resources($later, memory: 0.5, pids: 0.1);
         self::assertTrue($ledger->acquire($this->identity(), 1, $this->request(), $later));
         self::assertTrue($ledger->acquire($this->identity(1), 1, $this->request(1), $later));
+        self::assertSame('fixed', $ledger->snapshot($later)['reason']);
+    }
+
+    /** @return iterable<string, array{float, float}> */
+    public static function severePressure(): iterable
+    {
+        yield 'memory at its stop threshold' => [0.95, 0.1];
+        yield 'PIDs at their stop threshold' => [0.5, 0.95];
+    }
+
+    #[DataProvider('severePressure')]
+    public function testAFixedProfileAdmitsNothingOnAFreshSevereSampleAndRecoversWhenItDrops(float $memory, float $pids): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        $this->resources(10, $memory, $pids);
+        self::assertFalse($ledger->acquire($this->identity(), 1, $this->request(), 10.5));
+        $state = $ledger->snapshot(10.5);
+        self::assertSame([0, 'severe_resource_pressure', 'parked'], [$state['target'], $state['reason'], $state['slots']['consumer-0']['state']]);
+        self::assertSame(['resourceState' => 'unknown', 'memoryRatio' => $memory, 'pidsRatio' => $pids, 'resourceSampleAgeSeconds' => 0.5], $state['evidence']);
+
+        // A sample one step below both thresholds reopens every slot at the next poll.
+        $this->resources(11, memory: 0.94, pids: 0.94);
+        self::assertTrue($ledger->acquire($this->identity(), 2, $this->request(), 11));
+        self::assertTrue($ledger->acquire($this->identity(1), 1, $this->request(1), 11));
+        self::assertSame([2, 'fixed'], [$ledger->snapshot(11)['target'], $ledger->snapshot(11)['reason']]);
+    }
+
+    public function testAFixedProfileAdmitsOneConsumerWithoutAUsableSample(): void
+    {
+        $profile = new WorkerAutoscalingProfile(2, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        // Nothing published yet.
+        self::assertTrue($ledger->acquire($this->identity(), 1, $this->request(), 10));
+        self::assertFalse($ledger->acquire($this->identity(1), 1, $this->request(1), 10));
+        self::assertSame([1, 'measurements_unavailable'], [$ledger->snapshot(10)['target'], $ledger->snapshot(10)['reason']]);
+        $ledger->complete($this->identity(), $this->request(), 10);
+
+        // A severe sample past the sample age no longer describes the unit.
+        $this->resources(10, memory: 0.99, pids: 0.99);
+        $stale = 10 + $profile->maxSampleAgeMs / 1000 + 0.001;
+        $this->heartbeat($stale, $this->isolated);
+        self::assertTrue($ledger->acquire($this->identity(), 2, $this->request(2), $stale));
+        self::assertFalse($ledger->acquire($this->identity(1), 2, $this->request(3), $stale));
+        self::assertSame([1, 'measurements_unavailable'], [$ledger->snapshot($stale)['target'], $ledger->snapshot($stale)['reason']]);
+        $ledger->complete($this->identity(), $this->request(2), $stale);
+
+        // So is a fresh sample from an unreadable cgroup.
+        $this->resources($stale, state: 'unavailable');
+        self::assertTrue($ledger->acquire($this->identity(), 3, $this->request(4), $stale));
+        self::assertFalse($ledger->acquire($this->identity(1), 3, $this->request(5), $stale));
+        $evidence = $ledger->snapshot($stale)['evidence'];
+        self::assertSame(['unavailable', null, null], [$evidence['resourceState'], $evidence['memoryRatio'], $evidence['pidsRatio']]);
+    }
+
+    public function testAScalingProfileLeavesTheBrakeToItsAutoscaler(): void
+    {
+        $profile = new WorkerAutoscalingProfile(1, 2);
+        $ledger = $this->isolatedLedger($profile);
+        $ledger->initialize(10);
+        $ledger->publishDecision(2, 'demand', ['source' => 'autoscaler'], 10);
+        $this->resources(10, memory: 0.99, pids: 0.99);
+        self::assertTrue($ledger->acquire($this->identity(), 1, $this->request(), 10));
+        self::assertTrue($ledger->acquire($this->identity(1), 1, $this->request(1), 10));
+        $state = $ledger->snapshot(10);
+        self::assertSame([2, 'demand', ['source' => 'autoscaler']], [$state['target'], $state['reason'], $state['evidence']]);
     }
 
     public function testAFixedProfileStillParksOnAFaultAndOnStalePeers(): void
@@ -338,6 +410,15 @@ final class AdmissionLedgerTest extends TestCase
         $this->isolated = $this->directory . '/isolated';
         $this->heartbeat(10, $this->isolated);
         return new AdmissionLedger($this->isolated, new DeploymentLease('worker.baander.app', $this->boot, 4), $profile, new DeploymentProfile());
+    }
+
+    /** Publishes the execution unit's resource sample into the isolated ledger's boot directory. */
+    private function resources(float $at, ?float $memory = null, ?float $pids = null, string $state = 'unknown'): void
+    {
+        $observation = $state === 'unavailable'
+            ? new ResourceObservation('unavailable', $at, fault: 'cgroup_unavailable')
+            : new ResourceObservation($state, $at, memoryRatio: $memory, pidsRatio: $pids);
+        (new ResourceChannel((string) $this->isolated, new DeploymentLease('worker.baander.app', $this->boot, 4)))->publish($observation);
     }
 
     private function identity(int $slot = 0): WorkerLaunchIdentity
