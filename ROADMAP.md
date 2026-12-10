@@ -4018,6 +4018,53 @@ critical, 150 high) at the release push and 239 (2 critical, 170 high, 55
 moderate, 12 low) at the record's push two minutes later; a dependency update
 is its own work item.
 
+## Website release, 2026-12-10
+
+The owner asked for a website release once the developer documentation had moved
+into the manual. The release lands `cf19409f6..587c3f673` on `master` from the
+branch `worktree-dev-docs-merge`, as two fast-forwards. `be0a2a445` moves
+`dev-docs/` into the developer guide (see
+[Developer documentation moved into the manual](#developer-documentation-moved-into-the-manual-2026-12-10)).
+`587c3f673` replaces the generation comments that two of the moved pages carried;
+the site escapes raw HTML, so it printed them as text above the page titles. The
+published site moves from `4ad22dd15` (2026-12-07) to `587c3f673`. Six of the 22
+commits before this release also change site sources, among them `bb89449a9`,
+which edits the console feature page.
+
+The preflight script did not run. The main checkout held another session's
+uncommitted `.gitignore` change and an untracked `.php-cs-fixer.dist.php`, so the
+release ran from the branch's worktree and pushed `HEAD:master`; both remotes
+stood at `cf19409f6` before the first push. The gates on `be0a2a445` covered
+`cf19409f6..be0a2a445` (38 files, no PHP): `git diff --check` was clean, the 41
+render tests and the typecheck passed, the build produced 316 manual pages, and
+399 of 401 Chromium checks passed. The two failures were at 390 px. The
+homepage's font-swap check passed on a targeted rerun. The fallback-wrapping check
+on `/features/console/` failed again, and fails the same way on a build of
+`cf19409f6`, so it predates this release; the owner chose to deploy with it open.
+For `587c3f673` only the website build ran (316 pages); the Chromium suite did not.
+
+Vercel published `be0a2a445` (deployment `4nDpdJEZZTxGimRYTrdU3AVNUwiT`) and then
+`587c3f673` (deployment `DJPNXmgFdhSx5aaqLW7uH2jcqn34`) to production. After each,
+the live checks answered 200 on the homepage, features, manuals, developer guide,
+`/bac/`, `/concepts/`, `/typography/`, `/design-system/`, `sitemap.xml` and
+`robots.txt`, and 404 on a missing page; the manual source links named the
+deployed commit, and the social card answered 200 as `image/png`. Screenshots of
+the five new manual pages at 1280 and 390 px, in Geist and with the font files
+blocked, all answered 200 without horizontal overflow, and no escaped comment
+remains on the live PhpStorm and Context Map pages.
+[Live site](https://baander.app) ·
+[Vercel deployment](https://vercel.com/martin-juuls-projects/baander/DJPNXmgFdhSx5aaqLW7uH2jcqn34)
+
+CI runs started on both remotes for `be0a2a445` and `587c3f673` and were not
+awaited. The GitHub pushes reported 239 Dependabot alerts on the default branch
+(2 critical, 170 high, 55 moderate, 12 low).
+
+Open: `/features/console/` fails the 390 px fallback-wrapping check, which passed
+in the 2026-12-07 release at `4ad22dd15`. The likely cause, not confirmed, is
+`bb89449a9`, which changed one sentence in that page's limits list (`app:worker`
+to `app:serve`). The same commit removed the `app:worker` command, so the page's
+count of 153 commands may be one too high; the commands were not counted.
+
 ## Completed work and evidence
 
 The [November 28 roadmap](https://github.com/baander-app/baander/blob/455808baa77b566085aebcd40b00c511413be954/ROADMAP.md)
