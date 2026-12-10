@@ -150,7 +150,7 @@ describe('movie overlay control layout', () => {
     const volume = sliderRoot('Video volume')
     const seek = sliderRoot('Seek video')
     expect(volume).toHaveAttribute('aria-disabled', 'true')
-    expect(seek).toHaveAttribute('aria-disabled', 'false')
+    expect(seek).not.toHaveAttribute('aria-disabled')
     // a destination without volume support still shows a bounded control, not a second full-width bar
     const wrapper = volume.parentElement as HTMLElement
     expect(wrapper).not.toBe(controlsRow())

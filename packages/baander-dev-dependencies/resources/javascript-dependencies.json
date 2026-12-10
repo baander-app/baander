@@ -103,6 +103,30 @@
         },
         {
             "projects": [
+                "ui/electron/package.json"
+            ],
+            "package": "css-what",
+            "advisory": "GHSA-4x64-245j-54h4",
+            "reason": "The fix is css-what 8.1.0, a major for both locked versions, and no svgo release accepts it. css-what 7.0.0 comes from svgo 4.1.0, the latest (^7.0.0, and css-select ^6.0.0, whose 6.0.0 declares the same), through vite-plugin-react-rich-svg 1.4.1, the latest (svgo ^4.0.0). css-what 6.2.2 comes from svgo 3.3.5, the last 3.x release (^6.1.0, and css-select ^5.1.0), through @svgr/plugin-svgo 8.1.0, the latest (svgo ^3.0.2), which vite-plugin-react-rich-svg also requires. svgo runs only in the desktop build."
+        },
+        {
+            "projects": [
+                "ui/electron/package.json"
+            ],
+            "package": "css-what",
+            "advisory": "GHSA-2xp8-p559-r942",
+            "reason": "The fix is css-what 8.1.0, a major for both locked versions, and no svgo release accepts it. css-what 7.0.0 comes from svgo 4.1.0, the latest (^7.0.0, and css-select ^6.0.0, whose 6.0.0 declares the same), through vite-plugin-react-rich-svg 1.4.1, the latest (svgo ^4.0.0). css-what 6.2.2 comes from svgo 3.3.5, the last 3.x release (^6.1.0, and css-select ^5.1.0), through @svgr/plugin-svgo 8.1.0, the latest (svgo ^3.0.2), which vite-plugin-react-rich-svg also requires. svgo runs only in the desktop build."
+        },
+        {
+            "projects": [
+                "ui/electron/package.json"
+            ],
+            "package": "css-what",
+            "advisory": "GHSA-9j36-46c5-8qff",
+            "reason": "The fix is css-what 8.1.0, a major for both locked versions, and no svgo release accepts it. css-what 7.0.0 comes from svgo 4.1.0, the latest (^7.0.0, and css-select ^6.0.0, whose 6.0.0 declares the same), through vite-plugin-react-rich-svg 1.4.1, the latest (svgo ^4.0.0). css-what 6.2.2 comes from svgo 3.3.5, the last 3.x release (^6.1.0, and css-select ^5.1.0), through @svgr/plugin-svgo 8.1.0, the latest (svgo ^3.0.2), which vite-plugin-react-rich-svg also requires. svgo runs only in the desktop build."
+        },
+        {
+            "projects": [
                 "ui/site/package.json"
             ],
             "package": "esbuild",
@@ -116,6 +140,15 @@
             "package": "glob",
             "advisory": "GHSA-qxr8-q827-836c",
             "reason": "vercel 65.9.0 deploys the website from a developer machine or CI and pins its dependencies exactly; vercel 68.0.0 pins the same @vercel/nft 1.10.0. @vercel/nft 1.10.0 declares glob ^13.0.0, and 13.0.7, the last 13.x release, is affected; the fix is glob 14.0.6, a major."
+        },
+        {
+            "projects": [
+                "ui/electron/package.json",
+                "ui/site/package.json"
+            ],
+            "package": "glob",
+            "advisory": "GHSA-c6wh-w8c3-cv3g",
+            "reason": "The fix is glob 14.0.6. In ui/site, vercel 65.9.0 deploys the website from a developer machine or CI and pins its dependencies exactly: glob 13.0.7, the last 13.x release, comes from @vercel/nft 1.10.0 (^13.0.0), an exact pin of @vercel/backends 24.0.1 inside vercel 65.9.0, and @vercel/backends 34.0.0, the latest, still pins @vercel/nft 1.10.0. In ui/electron, glob 7.2.3, the last 7.x release, comes from @electron/asar 3.4.1 (^7.1.6), which app-builder-lib 26.18.1, the latest 26.x release, pins exactly; @electron/asar 4.x declares glob ^14.0.2, and only the app-builder-lib 27.0.0 prereleases accept it."
         },
         {
             "projects": [
@@ -139,248 +172,265 @@
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-25mm-r35j-6hgm",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-mhqm-9wj8-w7r4",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-jmj2-9c5q-vw73",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-hqgx-p3r3-2cfg",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-gvrf-jx37-rjv5",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-6wwr-g865-f46r",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-4pf9-5fpx-xmr6",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-3wwj-8j6r-q339",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-98v3-7xjr-fg83",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-wpwg-r92p-fjjh",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-rgjp-p5j7-w36x",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-qv2w-fc3h-pm27",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-p96f-8xj2-g85p",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-mpg7-vg3p-wc3m",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-ffhw-4r4q-5cwv",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-7c32-79xj-j3jp",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-72fp-85cc-g945",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-xm6h-2993-3ch9",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
                 "ui/web/package.json",
                 "ui/web/packages/baander-player/package.json",
-                "ui/shared/package.json",
                 "ui/site/package.json",
                 "ui/electron/package.json",
                 "packages/baander-audio-core/package.json"
             ],
             "package": "tar",
             "advisory": "GHSA-9hmx-4f52-v64x",
-            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. No dependent accepts tar 8: node-gyp 13.1.0, the latest (^7.5.7), which Yarn adds as an implicit dependency of fsevents and other native packages; node-gyp 12.4.0 (^7.5.4) in ui/electron and packages/baander-audio-core; app-builder-lib 26.18.1 (^7.5.7, as in the 27.0.0 alphas) in ui/electron; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. node-gyp pipes the Node.js header download into tar.extract() without input or file: with tar 8.0.3 forced in, node-gyp 13.1.0 install fails with \"TypeError: extract needs input or file\", so a resolution to tar 8 would break native builds."
+            "reason": "The fixes start at tar 8.0.0 (8.0.2 for GHSA-7c32-79xj-j3jp), a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
+        },
+        {
+            "projects": [
+                "ui/web/package.json",
+                "ui/web/packages/baander-player/package.json",
+                "ui/site/package.json",
+                "ui/electron/package.json",
+                "packages/baander-audio-core/package.json"
+            ],
+            "package": "tar",
+            "advisory": "GHSA-9239-v992-p74f",
+            "reason": "The fix is tar 8.0.0, a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
+        },
+        {
+            "projects": [
+                "ui/web/package.json",
+                "ui/web/packages/baander-player/package.json",
+                "ui/site/package.json",
+                "ui/electron/package.json",
+                "packages/baander-audio-core/package.json"
+            ],
+            "package": "tar",
+            "advisory": "GHSA-5qxq-cgm8-6j7r",
+            "reason": "The fix is tar 8.0.0, a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
+        },
+        {
+            "projects": [
+                "ui/web/package.json",
+                "ui/web/packages/baander-player/package.json",
+                "ui/site/package.json",
+                "ui/electron/package.json",
+                "packages/baander-audio-core/package.json"
+            ],
+            "package": "tar",
+            "advisory": "GHSA-343g-5v7x-x325",
+            "reason": "The fix is tar 8.0.0, a major with a new API; 7.5.24, the last 7.x release, is locked. In ui/web and its player package tar comes only from node-gyp 13.1.0 (^7.5.7), which Yarn adds as an implicit dependency of fsevents; node-gyp 13.2.0 declares tar ^8.0.2 and installs the Node.js headers with tar 8.1.7, but it was published on 2026-12-09, and the three-day npmMinimalAgeGate in ui/web/.yarnrc.yml, which the player package inherits, admits it from 2026-12-12. In the other projects a dependent that rejects tar 8 remains: node-gyp 12.4.0, the last 12.x release (^7.5.4), through @electron/rebuild 4.2.1, the latest (^12.2.0), in ui/electron and through the node-gyp ^12.3.0 of packages/baander-audio-core; app-builder-lib 26.18.1, the latest 26.x release (^7.5.7), in ui/electron, whose 27.0.0 prereleases move to tar ^8.0.0; and in ui/site @mapbox/node-pre-gyp 2.0.3, the latest (^7.4.0), and the exact pins of @vercel/container and @vercel/fun inside vercel 65.9.0, resolved to 7.5.24. With tar 8.0.3 forced in, node-gyp 13.1.0 failed to install the Node.js headers with \"TypeError: extract needs input or file\", so no resolution to tar 8 is used."
         },
         {
             "projects": [
