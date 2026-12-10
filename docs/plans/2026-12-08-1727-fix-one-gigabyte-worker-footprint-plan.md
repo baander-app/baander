@@ -13,12 +13,12 @@ execution: code
 ## Goal Capsule
 
 - **Objective:** An operator with a 1 GB host can run Baander from the 1 GB remux starting point: the deployment starts, plays one original file while it copies one stream, and finishes library maintenance with swap off, so the 1 GB claim on the requirements page holds.
-- **Means:** One compiled Symfony container per deployment start instead of one per container (KTD1), a kernel-free worker supervisor and autoscaler (KTD2, KTD6), and on the 1 and 2 GB presets a compact control unit whose relay and scheduler share one process (KTD3, KTD4).
-- **Product authority:** The owner decided on 2026-12-08, after the 1 GB leg failed: improve the code so 1 GB runs, planning both levers, with the compiled container produced once per start at runtime. This plan supersedes one non-goal of `docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md` ("no change to the worker pair's shape"), and only for the 1 and 2 GB sizes.
+- **Means:** One compiled Symfony container per deployment start instead of one per container (KTD1), a kernel-free worker supervisor and autoscaler (KTD2, KTD6), no autoscaler where the consumer count is fixed (KTD7), and on the 1 and 2 GB presets a compact layout: the control unit's relay, scheduler and media coordinator share one process (KTD3, KTD4) and the execution unit's one consumer drains both queues (KTD8).
+- **Product authority:** The owner decided on 2026-12-08, after the 1 GB leg failed: improve the code so 1 GB runs, planning both levers, with the compiled container produced once per start at runtime. On 2026-12-10, after the 1 GB leg on the U1-U3 images still failed and the pair measured 513 MiB PSS mid-start at 4 GB against the 300 MiB budget, the owner chose three further cuts: no autoscaler at a fixed consumer count, one consumer for both queues in the compact layout, and the media coordinator inside `control-loops`. This plan supersedes one non-goal of `docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md` ("no change to the worker pair's shape"), and only for the 1 and 2 GB sizes.
 - **Execution profile:** One delivery on `master` as local commits, one per unit, pushed to both remotes at verified checkpoints. Gates per unit are in the Verification Contract. Measurement units run the qualification harness in the libvirt guests and record raw numbers in `ROADMAP.md`. The lead agent finishes and ships.
 - **Stop conditions:**
   - Stop and ask before adding any container CPU, memory or PID limit (standing decision: capacity is bounded by transcode slots).
-  - Stop and ask before removing or narrowing a capability; every role keeps running at every size.
+  - Stop and ask before removing or narrowing a capability beyond the three cuts the owner chose on 2026-12-10; every other role keeps running at every size.
   - Stop and ask if the compiled container turns out to depend on per-container runtime values, which would make a shared cache wrong.
   - Stop and ask if U8 still fails at 1 GB after every unit has landed; the next levers (web, PostgreSQL, log agent) change other services' sizing and need the owner.
 - **Open blockers:** None.
@@ -29,7 +29,7 @@ execution: code
 
 ### Summary
 
-The plan cuts the worker pair's fixed memory so the 1 GB remux starting point starts and serves its claim. Every size gains a single compile per start and lighter supervisors; the 1 and 2 GB sizes also run the control unit's relay and scheduler loops in one process.
+The plan cuts the worker pair's fixed memory so the 1 GB remux starting point starts and serves its claim. Every size gains a single compile per start and lighter supervisors, and a size with a fixed consumer count runs no autoscaler. The 1 and 2 GB sizes also run the control unit's relay, scheduler and media coordinator in one process and drain both queues with one consumer.
 
 ### Problem Frame
 
@@ -49,8 +49,10 @@ On the 4 GB guest the idle deployment measured: execution 621 MiB, control 463 M
 **Worker pair**
 
 - R3. The worker supervisor in both units and the autoscaler boot without the Symfony kernel, at every size.
-- R4. At the 1 and 2 GB sizes the control unit runs its relay and scheduler loops in one process; the autoscaler and media keep their own processes, and the execution unit keeps today's processes.
-- R5. Every role keeps its behaviour at every size: the same work runs, the scheduler dispatches due work on its existing cadence, the autoscaler keeps scaling, and the relay keeps relaying.
+- R4. At the 1 and 2 GB sizes the control unit runs its relay, scheduler and media coordinator loops in one process, and the execution unit runs one consumer for the async and scheduler queues beside its native manager.
+- R5. Every role keeps its behaviour at every size, except where R9 and R10 narrow it: the same work runs, the scheduler dispatches due work on its existing cadence, the media coordinator reaps its jobs on its existing cadence, the relay keeps relaying, and the autoscaler keeps scaling wherever the consumer count can change.
+- R9. A profile whose minimum and maximum consumer counts are equal runs no autoscaler; its consumers run at that fixed count without autoscaling decisions.
+- R10. In the compact layout, due scheduled work can wait behind the message the one consumer is handling, such as a long scan; it never waits behind the rest of the async queue.
 - R6. Readiness, the kill order and the qualification evidence identify every role at every size.
 
 **Claim**
@@ -68,7 +70,7 @@ On the 4 GB guest the idle deployment measured: execution 621 MiB, control 463 M
 - No change to web, PostgreSQL, Redis, pooler or log-agent sizing; if U8 fails after the worker work lands, the plan stops (stop condition).
 - No container memory, CPU or PID limits.
 - No merge of the two worker units into one container: about fifteen sites hard-code the pair, the units carry different kill-order scores, and only execution has device access.
-- No fold of the scheduled consumer into the async consumer: one process drains receivers in order, so a long scan would delay due scheduled work.
+- No fold of the scheduled consumer into the async consumer at 4 GB and up. In the compact layout the owner accepted that delay on 2026-12-10 (R10).
 - No change to the lease agent's per-operation process. It is a transient spawn every renewal with a 2 s timeout; it costs memory only while it runs, and its isolation is a protocol non-goal of the idle-cost plan. Revisit if U8 shows lease timeouts under pressure.
 - No per-size OPcache reservation changes: a smaller `opcache.memory_consumption` saves nothing unless the cache fills, which the measurements do not show.
 - No ARM64 or Raspberry Pi work.
@@ -87,8 +89,10 @@ On the 4 GB guest the idle deployment measured: execution 621 MiB, control 463 M
 - KTD1. A one-shot `kernel-cache` step compiles the container at every start into a deployment-owned cache volume, and web and both worker units mount it as their `var/cache`. The step runs the application image with runtime configuration, writes a marker naming the application build, and exits before web, migrations and the worker units start. The build identity is a file the production stage writes during the image build, so the worker image, built `FROM production`, carries the same identity while its image ID differs. Each consumer compares the marker with its own build identity before the kernel boots and refuses to run on a mismatch (R2). (session-settled: user-directed — chosen over compiling in the image build and over a throwaway compile per container: it keeps the October decision to compile with runtime configuration while removing the simultaneous compiles.)
 - KTD2. The supervisor gets a kernel-free entry point modelled on `bin/worker-native.php`, and the console command `app:worker` goes away under the pre-release policy. The runner already uses only plain objects; its three kernel uses move off the container: the database time-zone check runs on a dedicated connection, the receiver list comes from a small PHP file that `config/packages/messenger.php` also reads, and `WorkerTransportConfiguration::validate` is already static.
 - KTD3. A new deployment-profile field, `workerLayout` with the values `split` and `compact`, selects the process layout. `Presets/Configuration::profileSettings()` derives it beside `phpHeapMiB`: `compact` when `sharedBuffersMiB` is 64 or less, which is exactly the 1 and 2 GB presets. Through `DeploymentProfile` it reaches the manifest, the supervisor argv, readiness, the heartbeats and both recipe fingerprints with no new plumbing. An unset profile keeps `split`, so development instances do not move. (session-settled: user-approved — chosen over compacting only the 1 GB size: the 1 and 2 GB presets already share the reduced-heap threshold.)
-- KTD4. The compact control unit runs `relay` and `scheduler` in one process, `control-loops`, hosted by a cooperative loop: each runner exposes a non-blocking step with its next due time, the host sleeps until the nearest one, and one async signal disposition serves both. Media stays separate because it reaps encoder children on a 50 ms cadence and is the unit's heavy process; the autoscaler stays separate because its identity accepts only its first generation (KTD6). When the process reaches its heap or time limit it exits cleanly and the supervisor restarts it under the restart policy, as the relay's own process does today; a heap limit measures the whole process, so resetting one loop's state could not bring it back under. (session-settled: user-directed — chosen over folding the autoscaler too and relaxing its first-generation rule: a clean exit and restart stays safe without changing an identity rule the verifiers pin.)
+- KTD4. The compact control unit runs `relay`, `scheduler` and `media` in one process, `control-loops`, hosted by a cooperative loop: each runner exposes a non-blocking step with its next due time, the host sleeps until the nearest one, and one async signal disposition serves all three. Media's step comes due every 50 ms to reap encoder children, so no other step may block longer than that; the relay's pass is bounded to keep it so. `control-loops` carries media's descendant reservation. Because a clean exit of a process that reserves descendants drains the unit (U3), `control-loops` recycles only when media holds no child: on reaching a soft heap threshold below its hard `memory_limit`, or its 24-hour time limit, it stops admitting media jobs, keeps stepping until every media child has exited and been reaped, then exits 0. The wait is bounded by the hard heap limit; reaching that is a PHP fatal and drains the unit with `role_failed`, as any heap exhaustion does today. The supervisor, as PID 1 of the unit's PID namespace, inherits any orphan of an exited child, so it confirms containment for `control-loops` alone by finding no process in the namespace outside its tracked children; every other role that reserves descendants still drains the unit on a clean exit. The autoscaler stays separate because its identity accepts only its first generation (KTD6). (Media joined on 2026-12-10, user-directed; it was kept out at first for its 50 ms cadence and its descendants.) When the process reaches its heap or time limit it exits cleanly and the supervisor restarts it under the restart policy, as the relay's own process does today; a heap limit measures the whole process, so resetting one loop's state could not bring it back under. (session-settled: user-directed — chosen over folding the autoscaler too and relaxing its first-generation rule: a clean exit and restart stays safe without changing an identity rule the verifiers pin.)
 - KTD5. A process states its roles. Every worker child carries `BAANDER_WORKER_ROLES` (one role, or two for `control-loops`), and readiness, the identity checks, the kill-order evidence and the qualification verifiers expect the role set the profile's layout implies. Single-role checks become role-set checks; the per-role `BAANDER_WORKER_ID` stays for the single-role processes.
+- KTD7. A profile with equal minimum and maximum consumer counts runs no autoscaler (R9). `AdmissionLedger::initialize` writes the target at that fixed count, and `tryAcquire` skips its controller-freshness test (`now - controllerAt >= maxSampleAgeMs`, which today parks every request about 3 s after the autoscaler's last decision) for a fixed-count profile only; the fatal flag and the peer and lease checks stay. Readiness, the kill-order evidence and the verifiers expect no autoscaler for such a profile. Today the 1, 2 and 4 GB presets each run one ordinary consumer. (session-settled: user-directed on 2026-12-10 — chosen because there is nothing to scale; saves about 37 MiB PSS, measured mid-start at 4 GB.)
+- KTD8. In the compact layout the execution unit runs one consumer, `messenger:consume scheduler async`, in place of the async consumer and the scheduled consumer. Messenger polls the receivers in the order given, so due scheduled work goes before queued async work and waits only behind the message in hand (R10). The consumer keeps the worker ID `consumer-0`, so async admission through `WorkerAdmissionContext` and the ledger is unchanged, and carries both roles in `BAANDER_WORKER_ROLES`; the scheduled console's executor and the supervisor's console reservation accept it by that role set instead of the ID `scheduled-consumer`. (session-settled: user-directed on 2026-12-10 — about 70-90 MiB PSS, measured mid-start at 4 GB.)
 - KTD6. The autoscaler gets a kernel-free entry point like the supervisor's, at every size: `bin/worker-autoscaler.php` boots the kernel only to fetch `worker.autoscaling_runner`, which is built from plain objects (`RedisQueueSampler`, `AdmissionLedger`, `ResourceChannel`, `AutoscalingPolicy`). It stays its own process with its first-generation identity unchanged. (session-settled: user-directed — chosen over folding it into `control-loops`: see KTD4.)
 
 ### High-Level Technical Design
@@ -119,8 +123,8 @@ Process layouts:
 
 | Unit | `split` (4 GB and up, development) | `compact` (1 and 2 GB) |
 |---|---|---|
-| control | supervisor, relay, scheduler, autoscaler, media | supervisor, control-loops (relay, scheduler), autoscaler, media |
-| execution | supervisor, consumers, scheduled consumer, native | unchanged |
+| control | supervisor, relay, scheduler, media, autoscaler (none at a fixed consumer count) | supervisor, control-loops (relay, scheduler, media), autoscaler (none at a fixed consumer count) |
+| execution | supervisor, consumers, scheduled consumer, native | supervisor, one consumer (async and scheduler), native |
 
 ### Assumptions
 
@@ -129,7 +133,7 @@ Process layouts:
 
 ### Sequencing
 
-U1 first: every later measurement depends on warm boots. U2 and U3 follow and are measured at 1 GB (U8's first run) before U4-U6 land, so the record shows what each lever bought. U7 documents, U8 accepts.
+U1 first: every later measurement depends on warm boots. U2 and U3 follow and are measured at 1 GB (U8's first run) before U4-U6 land, so the record shows what each lever bought. U4 adds the layout, U5 the control-loops process with media, U5b the compact consumer and U5c the fixed-count autoscaler; U6 makes readiness and evidence expect each layout's role set. U7 documents, U8 accepts.
 
 ---
 
@@ -278,22 +282,23 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 - An unset profile reads as `split`.
 - `fromJson` rejects an unknown layout value.
 - Changing the layout changes both recipe fingerprints.
-- The control unit's child ceiling is one lower in `compact` than in `split` (one `control-loops` process replaces relay and scheduler).
+- The control unit's child ceiling is two lower in `compact` than in `split` (one `control-loops` process replaces relay, scheduler and media), and one lower again with no autoscaler.
+- The execution unit's child ceiling is two lower in `compact` (one consumer and its helper replace two consumers and their helpers); the scheduled console's child still counts once.
 
 **Verification:** `app:deployment-profile:show` prints the layout for each example preset.
 
 ### U5. The control-loops process
 
-**Goal:** In `compact`, one process runs relay and scheduler (R4, R5; KTD4).
+**Goal:** In `compact`, one process runs relay, scheduler and media (R4, R5; KTD4).
 
 **Requirements:** R4, R5
 
 **Dependencies:** U4
 
 **Files:**
-- `src/Scheduler/Infrastructure/Process/SchedulerWorkerRunner.php`, `src/Shared/Infrastructure/Event/RelayOutboxWorkerCommand.php` (each gains a step form; their own loops keep using it)
+- `src/Scheduler/Infrastructure/Process/SchedulerWorkerRunner.php`, `src/Shared/Infrastructure/Event/RelayOutboxWorkerCommand.php`, `src/Transcode/Infrastructure/Worker/MediaWorkerRunner.php` (each gains a step form; their own loops keep using it)
 - A new loop host and `bin/worker-control-loops.php`
-- `src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php` (`definitions()` per layout)
+- `src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php` (`definitions()` per layout, and the namespace containment check for `control-loops` beside `confirmCleanExits`)
 - The hosted runners' identity checks: `src/Scheduler/Infrastructure/Doctrine/DoctrineSchedulerWorkerAuthority.php` (builds the deployment lease only for `BAANDER_WORKER_ID=scheduler`), `bin/worker-scheduler.php` and the relay
 - Tests: `tests/Unit/Scheduler/Infrastructure/Process/SchedulerWorkerRunnerTest.php`, `tests/Integration/SchedulerWorkerRunnerTest.php`, `tests/Unit/Shared/Infrastructure/Event/RelayOutboxWorkerCommandTest.php`, `tests/Unit/Shared/Infrastructure/Worker/WorkerSupervisorRunnerTest.php`, a new loop-host test
 
@@ -302,16 +307,66 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 2. Move the scheduler from `sigprocmask` polling to the async signal disposition the others use.
 3. Make each hosted runner's identity check, including the scheduler authority's lease condition, accept a `BAANDER_WORKER_ROLES` set that contains its role.
 4. The host steps whichever loop is due, sleeps until the nearest due time, and on a stop signal finishes the current step and exits.
-5. On reaching its heap or time limit the host finishes the current step and exits 0; the supervisor restarts it under the restart policy (U3).
+5. On reaching its soft heap threshold or its time limit the host stops admitting media jobs, keeps stepping until every media child has exited and been reaped, then exits 0; the supervisor confirms that no process outside its tracked children remains in the PID namespace and restarts it under the restart policy (U3). Every other role that reserves descendants still drains the unit on a clean exit.
+6. Bound the relay's pass so no step blocks media's 50 ms reaping cadence, and measure each loop's step duration in the loop-host test.
 
 **Test scenarios:**
-- In `compact`, the control unit's definitions are supervisor, `control-loops` and media; in `split` they are unchanged.
+- In `compact`, the control unit's definitions are supervisor, `control-loops` and the autoscaler (none at a fixed consumer count); in `split` they are unchanged.
+- The host reaps a finished media child within 50 ms while the relay and scheduler have work.
 - The host steps the scheduler at its one-second cadence while the relay is mid-pass.
 - A stop signal during a relay pass ends the process after that pass, within the 35 s drain deadline.
-- `control-loops` reaching its heap limit exits 0, is restarted, and the unit stays admitted with the autoscaler untouched at generation 1.
+- `control-loops` reaching its heap limit with a media job running waits for that job, exits 0, is restarted, and the unit stays admitted with the autoscaler untouched at generation 1.
+- A `control-loops` exit that leaves a media descendant behind drains the unit with `role_failed`.
+- A clean exit of any other role that reserves descendants still drains the unit.
+- Each relay, scheduler and media step returns within 50 ms on the test fixtures.
 - A step that throws drains the unit with `role_failed`, as a crashed single-role process does today.
 
-**Verification:** A compact profile on a preview starts relay and scheduler in one process beside the autoscaler and media, and the scheduler dispatches due work on its cadence.
+**Verification:** A compact profile on a preview starts relay, scheduler and media in one process, the scheduler dispatches due work on its cadence, and a media job runs to completion.
+
+### U5b. One consumer for both queues in the compact layout
+
+**Goal:** In `compact`, the execution unit runs one consumer for the scheduler and async queues (R4, R10; KTD8).
+
+**Requirements:** R4, R5, R10
+
+**Dependencies:** U4
+
+**Files:**
+- `src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php` (`definitions()` per layout, and `roleEnvironment()`, which grants the console reservation), `src/Shared/Application/DTO/WorkerRuntimeConfiguration.php` (descendant reservations and ceiling)
+- `src/Scheduler/Infrastructure/Process/BoundedScheduledConsoleExecutor.php` (accepts the scheduled-consumer role from `BAANDER_WORKER_ROLES`, not only the ID `scheduled-consumer`)
+- `tests/Fixtures/Worker/worker-command-check.php` and `src/Shared/Infrastructure/Worker/WorkerReadinessObservation.php` (both classify consumers from argv today, and reject a consumer that names both queues; they classify by role set, and the transport-separation check applies in `split` only)
+- Tests: `tests/Unit/Shared/Infrastructure/Worker/WorkerSupervisorRunnerTest.php`, `tests/Unit/Shared/Application/DTO/WorkerRuntimeConfigurationTest.php`, the scheduled console executor's tests
+
+**Approach:** In `compact`, replace the consumer slots and the scheduled consumer with one definition, `messenger:consume scheduler async`, scheduler first, with the worker ID `consumer-0`, both roles in `BAANDER_WORKER_ROLES`, the console reservation and the larger descendant reservation of the two. `split` keeps separate transports, and the drill still checks that separation there.
+
+**Test scenarios:**
+- In `compact`, the execution definitions are supervisor, one consumer naming `scheduler` before `async`, and native; in `split` they are unchanged.
+- A due scheduled message is handled before an older queued async message.
+- The compact consumer's descendant reservation covers what both former consumers reserved.
+- A scheduled console command runs under the compact consumer, and async receives are still admitted through the ledger.
+
+**Verification:** On a compact preview, a scheduled occurrence and an async message both complete through the one consumer.
+
+### U5c. No autoscaler at a fixed consumer count
+
+**Goal:** A profile with equal minimum and maximum consumer counts runs no autoscaler (R9; KTD7).
+
+**Requirements:** R5, R9
+
+**Dependencies:** U4
+
+**Files:**
+- `src/Shared/Infrastructure/Worker/WorkerSupervisorRunner.php`, `src/Shared/Infrastructure/Worker/Autoscaling/AdmissionLedger.php`, `src/Shared/Application/DTO/WorkerAutoscalingProfile.php`
+- Tests: `tests/Unit/Shared/Infrastructure/Worker/WorkerSupervisorRunnerTest.php`, the admission ledger tests
+
+**Approach:** When the autoscaling profile's minimum equals its maximum, the control unit defines no autoscaler, `AdmissionLedger::initialize` writes the target at that count, and `tryAcquire` skips the controller-freshness test for that profile only (KTD7). A scaling profile keeps the test.
+
+**Test scenarios:**
+- A profile with minimum 1 and maximum 1 defines no autoscaler, and its consumer is admitted with the clock advanced past `maxSampleAgeMs` and no `publishDecision` call.
+- A scaling profile whose last decision is older than `maxSampleAgeMs` still parks requests.
+- A profile with minimum 1 and maximum 2 still runs the autoscaler, which scales between them.
+
+**Verification:** The 4 GB qualification cold start (one consumer) runs no autoscaler and passes readiness.
 
 ### U6. Role sets in readiness and evidence
 
@@ -319,21 +374,23 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 
 **Requirements:** R6
 
-**Dependencies:** U5
+**Dependencies:** U5, U5b, U5c
 
 **Files:**
 - `src/Shared/Infrastructure/Worker/WorkerReadinessObservation.php`
 - `packages/baander-dev-qualification/src/Fixtures/Worker/KillOrderEvidence.php`, `packages/baander-dev-qualification/src/Fixtures/Worker/ControlCapacityVerifier.php`, `packages/baander-dev-qualification/src/Fixtures/Worker/AutoscalingVerifier.php`
 - Tests: `tests/Unit/Shared/Infrastructure/Worker/WorkerReadinessObservationTest.php`, the qualification package's verifier tests
 
-**Approach:** Readiness classifies processes by `BAANDER_WORKER_ROLES` instead of argv alone and compares the union against the set the layout implies; the runners' own identity checks already accept role sets from U5.
+**Approach:** Readiness classifies processes by `BAANDER_WORKER_ROLES` instead of argv alone and compares the union against the set the layout and the consumer count imply: `control-loops` with relay, scheduler and media in `compact`, one consumer with both queues in `compact`, and no autoscaler at a fixed consumer count. The runners' own identity checks already accept role sets from U5.
 
 **Test scenarios:**
-- A compact control unit with supervisor, `control-loops` and media passes readiness.
-- A compact control unit missing `control-loops` fails readiness naming relay and scheduler.
+- A compact control unit with supervisor and `control-loops` (and an autoscaler only when the consumer count can change) passes readiness.
+- A compact control unit missing `control-loops` fails readiness naming relay, scheduler and media.
+- A compact execution unit with supervisor, one two-queue consumer and native passes readiness.
+- A fixed-count profile with an autoscaler running fails readiness, and so does a scaling profile without one.
 - A split control unit still requires four single-role processes.
 - A process claiming a role twice across the unit fails readiness.
-- In `compact`, the kill-order evidence and the control-capacity verifier accept `control-loops` in place of the relay and scheduler processes.
+- In `compact`, the kill-order evidence and the control-capacity verifier accept `control-loops` in place of the relay, scheduler and media processes, and the autoscaling verifier accepts no autoscaler at a fixed consumer count.
 
 **Verification:** The qualification cold start passes readiness at 4 GB (split) and on a compact preview.
 
