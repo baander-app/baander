@@ -6,6 +6,9 @@ namespace Baander\Deployment\Tests;
 
 use Baander\Deployment\Profiles\ContainerMeasurement;
 use Baander\Images\Inventory\Collector;
+use Baander\Process\Execution\EngineExecutor;
+use Baander\Process\Execution\ExecutionContext;
+use Baander\Process\Execution\ProcessSpec;
 use PHPUnit\Framework\TestCase;
 
 final class ContainerMeasurementTest extends TestCase
@@ -66,11 +69,7 @@ final class ContainerMeasurementTest extends TestCase
     {
         $prepared = ContainerMeasurement::prepare(['directory' => $this->root . '/receipts', 'namespace' => 'fixture', 'boot_id' => 'owner'], 'probe', 'sha256:' . str_repeat('a', 64));
         $bootstrap = str_replace(['/sys/fs/cgroup', '/proc/'], [$this->root . '/cgroup', $this->root . '/proc/'], $prepared['bootstrap']);
-        $process = proc_open([PHP_BINARY, '-r', $bootstrap], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        self::assertIsResource($process);
-        stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        proc_close($process);
+        $stderr = new EngineExecutor(ExecutionContext::bounded(10, getenv()))->run(new ProcessSpec([PHP_BINARY, '-r', $bootstrap]))->stderr;
         self::assertSame(1, preg_match('/^BAANDER_OPERATOR_MEASURE_V1:[^:]+:(.+)$/m', $stderr, $match), $stderr);
         $measurement = json_decode($match[1], true, 8, JSON_THROW_ON_ERROR);
         self::assertIsArray($measurement);
