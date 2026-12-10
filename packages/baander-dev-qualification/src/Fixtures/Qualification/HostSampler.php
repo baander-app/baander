@@ -78,10 +78,16 @@ final class HostSampler
                 }
                 continue;
             }
-            $group = ['path' => $path, 'roles' => [$role]];
+            $group = ['path' => $path, 'roles' => [$role], 'swapPeakSource' => 'kernel'];
             foreach (['memory.current' => 'memoryCurrentBytes', 'memory.peak' => 'memoryPeakBytes', 'memory.max' => 'memoryMaxBytes',
                 'memory.swap.current' => 'swapCurrentBytes', 'memory.swap.peak' => 'swapPeakBytes', 'memory.swap.max' => 'swapMaxBytes',
                 'pids.current' => 'pidsCurrent', 'pids.max' => 'pidsMax'] as $file => $key) {
+                // Linux before 6.5 has no memory.swap.peak; a host without a swap device cannot swap, so its peak is 0.
+                if ($file === 'memory.swap.peak' && $host['swapTotalBytes'] === 0 && !file_exists($directory . '/' . $file)) {
+                    $group[$key] = 0;
+                    $group['swapPeakSource'] = 'no-swap-device';
+                    continue;
+                }
                 $raw = $this->read($directory . '/' . $file, 'cgroup:' . $path . '/' . $file);
                 $value = $raw === null ? null : trim($raw);
                 if ($value !== null && $value !== 'max' && !ctype_digit($value)) {

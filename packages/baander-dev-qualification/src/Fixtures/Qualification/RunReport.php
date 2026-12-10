@@ -173,6 +173,7 @@ final class RunReport
                             'memoryMaxBytes' => $group['memoryMaxBytes'] ?? null,
                             'peakSwapBytes' => max($measured['cgroups'][$identity]['peakSwapBytes'] ?? 0, self::counter($group['swapCurrentBytes'] ?? null) ? $group['swapCurrentBytes'] : 0),
                             'kernelSwapPeakBytes' => max($measured['cgroups'][$identity]['kernelSwapPeakBytes'] ?? 0, self::counter($group['swapPeakBytes'] ?? null) ? $group['swapPeakBytes'] : 0),
+                            'kernelSwapPeakSource' => $group['swapPeakSource'] ?? 'kernel',
                             'swapMaxBytes' => $group['swapMaxBytes'] ?? null,
                             'initialSwapBytes' => $initialCgroupSwap[$identity], 'lastSwapBytes' => $swapCurrent, 'swapGrowthBytes' => $swapGrowth,
                             'peakPids' => max($measured['cgroups'][$identity]['peakPids'] ?? 0, self::counter($group['pidsCurrent'] ?? null) ? $group['pidsCurrent'] : 0),

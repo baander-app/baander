@@ -97,6 +97,25 @@ final class QualificationMeasurementTest extends TestCase
         self::assertNull(array_values($sample['cgroups'])[0]['memoryEvents']);
     }
 
+    public function testAKernelWithoutTheSwapPeakCounterOnAHostWithoutSwapSamplesAZeroPeak(): void
+    {
+        file_put_contents($this->root . '/proc/meminfo', "MemTotal: 4096 kB\nMemAvailable: 2048 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n");
+        unlink($this->root . '/cgroup/service/memory.swap.peak');
+        $sample = new HostSampler($this->root . '/proc', $this->root . '/cgroup')->capture(1, 0, ['web' => ['pid' => 41, 'cgroup' => '/service']]);
+        self::assertSame([], $sample['missing']);
+        $group = array_values($sample['cgroups'])[0];
+        self::assertSame(0, $group['swapPeakBytes']);
+        self::assertSame('no-swap-device', $group['swapPeakSource']);
+    }
+
+    public function testAMissingSwapPeakCounterOnAHostWithSwapStaysMissing(): void
+    {
+        unlink($this->root . '/cgroup/service/memory.swap.peak');
+        $sample = new HostSampler($this->root . '/proc', $this->root . '/cgroup')->capture(1, 0, ['web' => ['pid' => 41, 'cgroup' => '/service']]);
+        self::assertContains('cgroup:/service/memory.swap.peak', $sample['missing']);
+        self::assertNull(array_values($sample['cgroups'])[0]['swapPeakBytes']);
+    }
+
     public function testAncestorCgroupsCannotBeCountedAlongsideDescendants(): void
     {
         $this->expectExceptionMessage('overlap');

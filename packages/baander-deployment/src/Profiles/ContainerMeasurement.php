@@ -52,10 +52,13 @@ final class ContainerMeasurement
             $events[$match[1]] = (int) $match[2];
         }
         if (!isset($events['oom'], $events['oom_kill'])) { $errors[] = 'missing-oom-events'; }
+        /* Linux before 6.5 has no memory.swap.peak; a host without a swap device cannot swap, so its peak is 0. */
+        $noSwapDevice = preg_match('/^SwapTotal:\s+0 kB$/m', (string) @file_get_contents('/proc/meminfo')) === 1;
+        $swapPeakSource = $noSwapDevice && !is_file('/sys/fs/cgroup/memory.swap.peak') ? 'no-swap-device' : 'kernel';
         $cgroup = [
             'identity' => $identity === false ? null : $identity['dev'] . ':' . $identity['ino'], 'path' => '/',
             'memoryCurrentBytes' => $scalar('memory.current'), 'memoryPeakBytes' => $scalar('memory.peak'), 'memoryMaxBytes' => $scalar('memory.max', true),
-            'memoryEvents' => $events, 'swapCurrentBytes' => $scalar('memory.swap.current'), 'swapPeakBytes' => $scalar('memory.swap.peak'),
+            'memoryEvents' => $events, 'swapCurrentBytes' => $scalar('memory.swap.current'), 'swapPeakBytes' => $swapPeakSource === 'kernel' ? $scalar('memory.swap.peak') : 0, 'swapPeakSource' => $swapPeakSource,
             'swapMaxBytes' => $scalar('memory.swap.max', true), 'pidsCurrent' => $scalar('pids.current'), 'pidsMax' => $scalar('pids.max', true),
             'pidsPeak' => is_file('/sys/fs/cgroup/pids.peak') ? $scalar('pids.peak') : null,
         ];
@@ -103,7 +106,7 @@ CODE;
                         if ($receipt['finishedMonotonic'] < $receipt['startedMonotonic'] || $receipt['finishedEpochSeconds'] < $receipt['startedEpochSeconds']) {
                             throw new \RuntimeException('Measurement time moved backwards.');
                         }
-                        $receipt['cgroup'] = array_intersect_key($measurement['cgroup'], array_flip(['identity', 'path', 'memoryCurrentBytes', 'memoryPeakBytes', 'memoryMaxBytes', 'memoryEvents', 'swapCurrentBytes', 'swapPeakBytes', 'swapMaxBytes', 'pidsCurrent', 'pidsPeak', 'pidsMax']));
+                        $receipt['cgroup'] = array_intersect_key($measurement['cgroup'], array_flip(['identity', 'path', 'memoryCurrentBytes', 'memoryPeakBytes', 'memoryMaxBytes', 'memoryEvents', 'swapCurrentBytes', 'swapPeakBytes', 'swapPeakSource', 'swapMaxBytes', 'pidsCurrent', 'pidsPeak', 'pidsMax']));
                         $receipt['cgroup']['memoryEvents'] = array_intersect_key($receipt['cgroup']['memoryEvents'], array_flip(['low', 'high', 'max', 'oom', 'oom_kill', 'oom_group_kill']));
                     }
                 } catch (\Throwable) {
@@ -160,6 +163,9 @@ CODE;
             }
         }
         if (($group['pidsPeak'] ?? null) !== null && (!is_int($group['pidsPeak']) || $group['pidsPeak'] < 0)) {
+            return false;
+        }
+        if (!in_array($group['swapPeakSource'] ?? 'kernel', ['kernel', 'no-swap-device'], true)) {
             return false;
         }
         foreach (['oom', 'oom_kill'] as $key) {
