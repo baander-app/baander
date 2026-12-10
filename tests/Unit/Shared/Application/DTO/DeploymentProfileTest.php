@@ -63,6 +63,35 @@ final class DeploymentProfileTest extends TestCase
         }
     }
 
+    public function testProfilesCarryTheirWorkerLayout(): void
+    {
+        self::assertSame('split', new DeploymentProfile()->workerLayout);
+        self::assertFalse(new DeploymentProfile()->isCompact());
+        self::assertSame('split', DeploymentProfile::resolve('')->workerLayout);
+        $compact = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact');
+        self::assertTrue($compact->isCompact());
+        self::assertEquals($compact, DeploymentProfile::fromJson($compact->toJson()));
+        self::assertNotSame(self::remux()->fingerprint(), new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2, workerLayout: 'compact')->fingerprint());
+        // A profile serialized before the layout joined keeps split and still parses.
+        $before = json_decode($compact->toJson(), true);
+        unset($before['workerLayout']);
+        self::assertSame('split', DeploymentProfile::fromJson((string) json_encode($before, JSON_THROW_ON_ERROR))->workerLayout);
+        try {
+            new DeploymentProfile(workerLayout: 'tiny');
+            self::fail('An unknown worker layout was accepted.');
+        } catch (\InvalidArgumentException $error) {
+            self::assertSame('The worker layout must be split or compact.', $error->getMessage());
+        }
+        foreach (['"tiny"' => 'The worker layout must be split or compact.', 'true' => 'Deployment profile requires a string capability and worker layout, a hardware object or null, and JSON integer settings.'] as $value => $message) {
+            try {
+                DeploymentProfile::fromJson(str_replace('"workerLayout":"compact"', '"workerLayout":' . $value, $compact->toJson()));
+                self::fail('A serialized worker layout ' . $value . ' was accepted.');
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame($message, $error->getMessage());
+            }
+        }
+    }
+
     public function testRemuxNativeLimitsFollowItsSharedCopyPool(): void
     {
         $remux = self::remux();

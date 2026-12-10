@@ -49,14 +49,15 @@ counts: 12 video slots, measured on the reference GPU, against 8 for software
 encoding, and 12 audio slots. `--hardware-device` requires
 `--hardware-accelerator`. See
 [Hardware acceleration](../media/hardware-acceleration.md#hardware-acceleration) for what the
-hardware encoder changes.
+hardware encoder changes. The PHP heap and the worker layout have no options; every
+profile the command builds keeps the effective profile's.
 
 The text output starts with the `BAANDER_DEPLOYMENT_PROFILE` line for web and the
 source install's `.env.local`. Its JSON is also the worker manifest's
 `deploymentProfile` object, including the `hardware` entry. A table lists the
 profile fingerprint, the capability, the web workers with their database slots, the
-ordinary consumers, the hardware encoder, the slots with their maximums, and these
-derived limits:
+ordinary consumers, the worker layout, the hardware encoder, the slots with their
+maximums, and these derived limits:
 
 | Limit | Meaning |
 |-------|---------|
@@ -64,8 +65,8 @@ derived limits:
 | Native results | Results the daemon retains, running or awaiting release: twice the commands plus two |
 | Native clients | Clients the daemon admits: the supervisor, media control and one per slot |
 | Native daemon peers | Open connections the daemon accepts before further peers wait: the clients plus four |
-| Control supervisor children | Processes the control unit's supervisor may own: the relay, scheduler, autoscaler, media manager, one media child per slot and the lease helper |
-| Execution supervisor children | Processes the execution unit's supervisor may own at the profile's largest ordinary concurrency, with scheduled console execution enabled |
+| Control supervisor children | Processes the control unit's supervisor may own: the relay, scheduler, autoscaler, media manager, one media child per slot and the lease helper; the `compact` layout counts one process for the relay, scheduler and media manager |
+| Execution supervisor children | Processes the execution unit's supervisor may own at the profile's largest ordinary concurrency, with scheduled console execution enabled; the `compact` layout counts no separate scheduled consumer |
 
 With `--json`, stdout holds one object: `profile` (the settings as
 `BAANDER_DEPLOYMENT_PROFILE` carries them), `fingerprint`, and `limits`, which

@@ -74,6 +74,7 @@ final class DeploymentProfileShowCommand extends Command
             ['Capability' => $profile->capability],
             ['Web workers' => sprintf('%d, each with %d database connection slots', $profile->webWorkers, $profile->doctrinePoolSlots)],
             ['Ordinary consumers' => (string) $profile->ordinaryConsumerLimit],
+            ['Worker layout' => $profile->workerLayout],
             ['Hardware encoder' => $profile->hardware === null ? 'none (software)' : $profile->hardware->accelerator . ($profile->hardware->device === null ? '' : ' on ' . $profile->hardware->device)],
             ['Video slots' => self::slots($limits['videoSlots'], $limits['maximumVideoSlots'])],
             ['Audio slots' => self::slots($limits['audioSlots'], $limits['maximumAudioSlots'])],
@@ -119,9 +120,12 @@ final class DeploymentProfileShowCommand extends Command
                 $settings[$name] ??= $base?->{$name};
             }
 
+            // The heap and the layout have no options; they stay the effective profile's.
             return new DeploymentProfile(
                 $capability,
                 ...array_filter(['hardware' => $hardware] + $settings, static fn (mixed $value): bool => $value !== null),
+                phpHeapMiB: $this->effective->phpHeapMiB,
+                workerLayout: $this->effective->workerLayout,
             );
         } catch (\InvalidArgumentException $error) {
             throw new InvalidInputException($error->getMessage(), previous: $error);

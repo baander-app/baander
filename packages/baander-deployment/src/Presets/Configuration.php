@@ -259,9 +259,10 @@ final readonly class Configuration
      * The deployment profile settings the images build their profile from; unset transcode slots
      * take the image's defaults. The PHP heap follows the host's memory tier through the shared
      * buffers the size sets: 128 MiB where shared buffers stay at or below 64 MiB, 512 MiB where
-     * they reach 512 MiB, and the 256 MiB default between.
+     * they reach 512 MiB, and the 256 MiB default between. The same 64 MiB threshold selects the
+     * compact worker layout.
      *
-     * @return array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,phpHeapMiB:int,hardware:array{accelerator:string,device:?string}|null}
+     * @return array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,phpHeapMiB:int,workerLayout:string,hardware:array{accelerator:string,device:?string}|null}
      */
     public function profileSettings(): array
     {
@@ -278,6 +279,7 @@ final readonly class Configuration
                 $this->size['sharedBuffersMiB'] >= 512 => 512,
                 default => 256,
             },
+            'workerLayout' => $this->size['sharedBuffersMiB'] <= 64 ? 'compact' : 'split',
             'hardware' => $this->hardware(),
         ];
     }

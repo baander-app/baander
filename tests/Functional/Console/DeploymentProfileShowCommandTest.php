@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Console;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\HardwareEncoder;
+use App\Shared\Interface\Console\DeploymentProfileShowCommand;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -52,6 +53,18 @@ final class DeploymentProfileShowCommandTest extends KernelTestCase
             'nativeCommandLimit' => 29, 'nativeResultLimit' => 60, 'nativeClientLimit' => 22, 'nativePeerLimit' => 26,
             'supervisorChildCeiling' => ['control' => 1 + 3 + 1 + 20, 'execution' => 1 + (4 + 1) * 2 + 1],
         ], $document['limits']);
+    }
+
+    public function testTextNamesTheLayoutAndOptionsKeepTheEffectiveHeapAndLayout(): void
+    {
+        $effective = new DeploymentProfile('remux', 1, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact');
+        $command = new CommandTester(new DeploymentProfileShowCommand($effective));
+
+        self::assertSame(Command::SUCCESS, $command->execute([]));
+        self::assertMatchesRegularExpression('/Worker layout\s+compact/', $command->getDisplay());
+        self::assertSame(Command::SUCCESS, $command->execute(['--web-workers' => '2', '--json' => true]));
+        $profile = DeploymentProfile::fromJson(json_encode(json_decode($command->getDisplay(), true, flags: JSON_THROW_ON_ERROR)['profile'], JSON_THROW_ON_ERROR));
+        self::assertEquals(new DeploymentProfile('remux', 2, 2, 1, sharedCopySlots: 1, phpHeapMiB: 128, workerLayout: 'compact'), $profile);
     }
 
     public function testRemuxPrintsItsSharedCopyLimits(): void

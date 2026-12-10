@@ -27,7 +27,7 @@ final class ImageProfileTest extends TestCase
     {
         return [
             'version' => 2,
-            'deployment' => ['capability' => 'remux', 'webWorkers' => 2, 'doctrinePoolSlots' => 4, 'ordinaryConsumerLimit' => 1, 'sharedCopySlots' => 2, 'videoEncoderSlots' => 0, 'audioEncoderSlots' => 0, 'hardware' => null],
+            'deployment' => ['capability' => 'remux', 'webWorkers' => 2, 'doctrinePoolSlots' => 4, 'ordinaryConsumerLimit' => 1, 'sharedCopySlots' => 2, 'videoEncoderSlots' => 0, 'audioEncoderSlots' => 0, 'phpHeapMiB' => 256, 'workerLayout' => 'split', 'hardware' => null],
             'autoscaling' => ['minimumConcurrency' => 1, 'maximumConcurrency' => 1],
             'runtime' => ['phpHeapMiB' => 256, 'phpProcessMemoryMiB' => 320, 'nativeManagerHeapMiB' => 128, 'nativeCommandLimit' => 5,
                 'nativeResultLimit' => 12, 'nativeClientLimit' => 4, 'mediaHelperLimit' => 1, 'scheduledConsoleMiB' => 320],
@@ -38,13 +38,13 @@ final class ImageProfileTest extends TestCase
      * Settings for the remux deployment the fixture image reports, with overrides.
      *
      * @param array<string,mixed> $overrides
-     * @return array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,hardware:array{accelerator:string,device:?string}|null}
+     * @return array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,phpHeapMiB:int,workerLayout:string,hardware:array{accelerator:string,device:?string}|null}
      */
     private static function remuxSettings(array $overrides = []): array
     {
-        /** @var array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,hardware:array{accelerator:string,device:?string}|null} */
+        /** @var array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,phpHeapMiB:int,workerLayout:string,hardware:array{accelerator:string,device:?string}|null} */
         return array_replace(['capability' => 'remux', 'webWorkers' => 2, 'doctrinePoolSlots' => 4, 'ordinaryConsumerLimit' => 1,
-            'sharedCopySlots' => 2, 'videoEncoderSlots' => null, 'audioEncoderSlots' => null, 'hardware' => null], $overrides);
+            'sharedCopySlots' => 2, 'videoEncoderSlots' => null, 'audioEncoderSlots' => null, 'phpHeapMiB' => 256, 'workerLayout' => 'split', 'hardware' => null], $overrides);
     }
 
     /**
@@ -242,6 +242,33 @@ final class ImageProfileTest extends TestCase
         $document['deployment']['capability'] = 'unknown';
         $this->expectException(\InvalidArgumentException::class);
         ImageProfile::fromArray($document);
+    }
+
+    public function testMissingOrUnknownWorkerLayoutCannotBeHydrated(): void
+    {
+        foreach ([null, 'tiny', 1] as $layout) {
+            $document = $this->document();
+            $document['deployment']['workerLayout'] = $layout;
+            if ($layout === null) {
+                unset($document['deployment']['workerLayout']);
+            }
+            try {
+                ImageProfile::fromArray($document);
+                self::fail('Accepted a worker layout of ' . var_export($layout, true) . '.');
+            } catch (\InvalidArgumentException $error) {
+                self::assertSame('Unknown image deployment worker layout.', $error->getMessage());
+            }
+        }
+    }
+
+    public function testInImageProgramCarriesTheCompactLayout(): void
+    {
+        $program = new \ReflectionClassConstant(ImageProfile::class, 'PROGRAM')->getValue();
+        self::assertIsString($program);
+        $settings = self::remuxSettings(['webWorkers' => 1, 'doctrinePoolSlots' => 2, 'sharedCopySlots' => 1, 'phpHeapMiB' => 128, 'workerLayout' => 'compact']);
+        $profile = ImageProfile::fromArray($this->runProgram($program, [json_encode($settings, JSON_THROW_ON_ERROR), dirname(__DIR__, 3)]));
+        self::assertSame('compact', $profile->deployment['workerLayout']);
+        self::assertTrue(DeploymentProfile::fromJson(json_encode($profile->deployment, JSON_THROW_ON_ERROR))->isCompact());
     }
 
     public function testResolveUsesTheCapturedDaemonAndImmutableImageWithoutNetwork(): void

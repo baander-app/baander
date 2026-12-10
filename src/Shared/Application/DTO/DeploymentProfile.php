@@ -37,6 +37,12 @@ final readonly class DeploymentProfile
     public const int MINIMUM_PHP_HEAP_MIB = 128;
     public const int MAXIMUM_PHP_HEAP_MIB = 512;
     private const int DEFAULT_PHP_HEAP_MIB = 256;
+    /**
+     * Worker process layouts: `split` runs each control role and each queue's consumer in its own
+     * process; `compact` hosts the relay, scheduler and media in one control process and consumes
+     * the scheduler queue in the first ordinary consumer.
+     */
+    public const array WORKER_LAYOUTS = ['split', 'compact'];
 
     public string $capability;
     public int $webWorkers;
@@ -47,6 +53,8 @@ final readonly class DeploymentProfile
     public int $audioEncoderSlots;
     /** Each PHP process's memory limit; an unset profile keeps the default. */
     public int $phpHeapMiB;
+    /** One of WORKER_LAYOUTS; an unset profile keeps `split`. */
+    public string $workerLayout;
     public ?HardwareEncoder $hardware;
 
     /**
@@ -56,7 +64,8 @@ final readonly class DeploymentProfile
      * an unset count takes the default, which for video depends on whether a hardware encoder is
      * configured. A remux deployment runs a shared pool of copy slots and accepts neither encoding
      * slots nor a hardware encoder. The PHP heap bounds every PHP process's memory limit; an unset
-     * heap keeps the 256 MiB default, so a profile without it does not move.
+     * heap keeps the 256 MiB default, so a profile without it does not move. The worker layout
+     * selects the worker units' process layout and defaults to `split`.
      */
     public function __construct(
         string $capability = 'transcode',
@@ -68,6 +77,7 @@ final readonly class DeploymentProfile
         ?int $audioEncoderSlots = null,
         ?HardwareEncoder $hardware = null,
         ?int $phpHeapMiB = null,
+        string $workerLayout = 'split',
     ) {
         if (!in_array($capability, self::CAPABILITIES, true)) {
             throw new \InvalidArgumentException('Deployment capability must be transcode or remux.');
@@ -79,6 +89,10 @@ final readonly class DeploymentProfile
             throw new \InvalidArgumentException(sprintf('The PHP heap requires between %d and %d MiB.', self::MINIMUM_PHP_HEAP_MIB, self::MAXIMUM_PHP_HEAP_MIB));
         }
         $this->phpHeapMiB = $phpHeapMiB ?? self::DEFAULT_PHP_HEAP_MIB;
+        if (!in_array($workerLayout, self::WORKER_LAYOUTS, true)) {
+            throw new \InvalidArgumentException('The worker layout must be split or compact.');
+        }
+        $this->workerLayout = $workerLayout;
         [$this->capability, $this->webWorkers, $this->doctrinePoolSlots, $this->ordinaryConsumerLimit, $this->sharedCopySlots, $this->hardware]
             = [$capability, $webWorkers, $doctrinePoolSlots, $ordinaryConsumerLimit, $sharedCopySlots, $hardware];
         if ($capability === 'remux') {
@@ -130,15 +144,17 @@ final readonly class DeploymentProfile
             throw new \InvalidArgumentException('Deployment profile requires a JSON object.');
         }
         $fields = get_object_vars($value);
-        // The heap joined later than the other fields; a profile serialized without it keeps the default.
+        // The heap and the layout joined later than the other fields; a profile serialized without
+        // them keeps their defaults.
         $fields['phpHeapMiB'] ??= self::DEFAULT_PHP_HEAP_MIB;
+        $fields['workerLayout'] ??= 'split';
         $expected = get_object_vars(new self());
         if (array_diff_key($fields, $expected) !== [] || array_diff_key($expected, $fields) !== []) {
             throw new \InvalidArgumentException('Deployment profile has unknown or missing settings.');
         }
         foreach ($fields as $name => $field) {
-            if (match ($name) { 'capability' => !is_string($field), 'hardware' => $field !== null && !$field instanceof \stdClass, default => !is_int($field) }) {
-                throw new \InvalidArgumentException('Deployment profile requires a string capability, a hardware object or null, and JSON integer settings.');
+            if (match ($name) { 'capability', 'workerLayout' => !is_string($field), 'hardware' => $field !== null && !$field instanceof \stdClass, default => !is_int($field) }) {
+                throw new \InvalidArgumentException('Deployment profile requires a string capability and worker layout, a hardware object or null, and JSON integer settings.');
             }
         }
         $fields['hardware'] = $fields['hardware'] === null ? null : HardwareEncoder::fromJsonObject($fields['hardware']);
@@ -152,6 +168,7 @@ final readonly class DeploymentProfile
             $fields['audioEncoderSlots'],
             $fields['hardware'],
             $fields['phpHeapMiB'],
+            $fields['workerLayout'],
         );
         if ($fields != get_object_vars($profile)) {
             throw new \InvalidArgumentException('Deployment profile settings disagree with its capability.');
@@ -193,6 +210,12 @@ final readonly class DeploymentProfile
     public function fingerprint(): string
     {
         return hash('sha256', $this->toJson());
+    }
+
+    /** Whether the worker units run the compact layout: one control-loops process and one consumer for both queues. */
+    public function isCompact(): bool
+    {
+        return $this->workerLayout === 'compact';
     }
 
     public function phpHeapMiB(): int

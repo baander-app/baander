@@ -96,6 +96,24 @@ final class DeploymentPairManifestTest extends TestCase
         }
     }
 
+    public function testWorkerLayoutChangesBothRecipeFingerprints(): void
+    {
+        $fields = self::fields();
+        $recipes = [];
+        foreach (['split', 'compact'] as $layout) {
+            $profile = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2, workerLayout: $layout);
+            $fields['deploymentProfile'] = json_decode($profile->toJson(), true, flags: JSON_THROW_ON_ERROR);
+            $manifest = DeploymentOperatorManifest::fromJson(json_encode($fields, JSON_THROW_ON_ERROR), '/var/www/html');
+            $environment = new DeploymentRuntimeEnvironment(['BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson()]);
+            foreach (DeploymentUnit::cases() as $unit) {
+                $recipes[$layout][$unit->value] = $manifest->recipe($unit, $environment)->fingerprint();
+            }
+        }
+        foreach (DeploymentUnit::cases() as $unit) {
+            self::assertNotSame($recipes['split'][$unit->value], $recipes['compact'][$unit->value]);
+        }
+    }
+
     public function testWebEnvironmentWithAnotherCapabilityIsRefused(): void
     {
         $fields = self::fields();

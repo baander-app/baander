@@ -845,7 +845,7 @@ final class QualificationTest extends TestCase
         $target = new Target(self::cleanupDocker($directory), 'unix:///run/baander.app-docker.sock', 'fixture-daemon', null, null);
         $deployment = new StateStore($directory . '/deployment');
         $deployment->save(['version' => 1, 'phase' => 'prepared', 'configuration' => $configuration['deployment'],
-            'profile' => ['version' => 2, 'deployment' => ['capability' => 'remux', 'hardware' => null, 'webWorkers' => 2, 'doctrinePoolSlots' => 4],
+            'profile' => ['version' => 2, 'deployment' => ['capability' => 'remux', 'hardware' => null, 'workerLayout' => 'split', 'webWorkers' => 2, 'doctrinePoolSlots' => 4],
                 'autoscaling' => ['minimumConcurrency' => 1, 'maximumConcurrency' => 1], 'runtime' => ['phpHeapMiB' => 256, 'scheduledConsoleMiB' => 320]],
             'layout' => ['version' => 1, 'root' => '/srv/baander'], 'owner' => 'fixture-owner']);
         $state = ['version' => 1, 'phase' => 'prepared', 'target' => $target->toArray(), 'configuration' => $configuration,

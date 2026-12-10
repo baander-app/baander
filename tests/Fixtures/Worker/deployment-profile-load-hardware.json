@@ -1,1 +1,1 @@
-{"capability":"transcode","webWorkers":4,"doctrinePoolSlots":10,"ordinaryConsumerLimit":4,"sharedCopySlots":0,"videoEncoderSlots":12,"audioEncoderSlots":12,"phpHeapMiB":256,"hardware":{"accelerator":"vaapi","device":"/dev/dri/renderD128"}}
+{"capability":"transcode","webWorkers":4,"doctrinePoolSlots":10,"ordinaryConsumerLimit":4,"sharedCopySlots":0,"videoEncoderSlots":12,"audioEncoderSlots":12,"phpHeapMiB":256,"workerLayout":"split","hardware":{"accelerator":"vaapi","device":"/dev/dri/renderD128"}}

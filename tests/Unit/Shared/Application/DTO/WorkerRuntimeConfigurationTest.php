@@ -35,6 +35,20 @@ final class WorkerRuntimeConfigurationTest extends TestCase
         self::assertSame(5 * 2 + 1 + 1, $this->configuration('execution', 320, autoscaling: new WorkerAutoscalingProfile(maximumConcurrency: 4))->childProcessCeiling);
     }
 
+    public function testCompactLayoutLowersBothCeilings(): void
+    {
+        $split = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
+        $compact = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2, workerLayout: 'compact');
+        // One control-loops process replaces the relay, scheduler and media manager.
+        self::assertSame(2 + 2 + 1, $this->configuration('control', profile: $compact)->childProcessCeiling);
+        self::assertSame(-2, $this->configuration('control', profile: $compact)->childProcessCeiling - $this->configuration('control', profile: $split)->childProcessCeiling);
+        // The scheduled consumer and its helper go; the console child still counts once.
+        foreach ([0, 320] as $console) {
+            self::assertSame(-2, $this->configuration('execution', $console, profile: $compact)->childProcessCeiling - $this->configuration('execution', $console, profile: $split)->childProcessCeiling);
+        }
+        self::assertSame(1 * 2 + 1 + 1, $this->configuration('execution', 320, profile: $compact)->childProcessCeiling);
+    }
+
     public function testRemuxRejectsMoreThanOneOrdinaryConsumer(): void
     {
         $this->expectException(\InvalidArgumentException::class);

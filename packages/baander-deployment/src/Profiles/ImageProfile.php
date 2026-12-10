@@ -12,6 +12,7 @@ use Baander\Containers\Resources\DisposableContainer;
 final readonly class ImageProfile
 {
     public const array CAPABILITIES = ['transcode', 'remux'];
+    public const array WORKER_LAYOUTS = ['split', 'compact'];
     /** The default deployment's settings: the 16 GB transcode starting point with the image's slot defaults. */
     public const array DEFAULT_SETTINGS = [
         DeploymentField::Capability->value => 'transcode',
@@ -22,6 +23,7 @@ final readonly class ImageProfile
         DeploymentField::VideoEncoderSlots->value => null,
         DeploymentField::AudioEncoderSlots->value => null,
         DeploymentField::PhpHeapMiB->value => 256,
+        DeploymentField::WorkerLayout->value => 'split',
         DeploymentField::Hardware->value => null,
     ];
 
@@ -40,6 +42,7 @@ try {
         $settings['audioEncoderSlots'],
         $hardware,
         $settings['phpHeapMiB'],
+        $settings['workerLayout'],
     );
 } catch (\InvalidArgumentException|\JsonException|\TypeError $error) {
     fwrite(STDERR, $error->getMessage() . "\n");
@@ -84,7 +87,7 @@ PHP;
      * Asks the image for the deployment profile built from the configured settings; null slots
      * take the image's defaults, and settings the image's profile rejects fail with its reason.
      *
-     * @param array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,hardware:array{accelerator:string,device:?string}|null} $settings
+     * @param array{capability:string,webWorkers:int,doctrinePoolSlots:int,ordinaryConsumerLimit:int,sharedCopySlots:int,videoEncoderSlots:?int,audioEncoderSlots:?int,phpHeapMiB:int,workerLayout:string,hardware:array{accelerator:string,device:?string}|null} $settings
      * @param array<string,string> $environment
      * @param array{bootstrap:string,onCompletion:\Closure,path:string}|null $measurement
      */
@@ -135,7 +138,11 @@ PHP;
             throw new \InvalidArgumentException('Image deployment profile omits its hardware encoder.');
         }
         $hardware = self::hardware($fields['hardware']);
-        unset($fields['capability'], $fields['hardware']);
+        $layout = $fields['workerLayout'] ?? null;
+        if (!is_string($layout) || !in_array($layout, self::WORKER_LAYOUTS, true)) {
+            throw new \InvalidArgumentException('Unknown image deployment worker layout.');
+        }
+        unset($fields['capability'], $fields['hardware'], $fields['workerLayout']);
         $deployment = self::integerMap($fields);
         $autoscaling = self::integerMap($document['autoscaling'] ?? null);
         $runtime = self::integerMap($document['runtime'] ?? null);
@@ -145,7 +152,7 @@ PHP;
         self::requirePositive($autoscaling, 'maximumConcurrency');
         self::requirePositive($runtime, 'phpHeapMiB');
         self::requirePositive($runtime, 'scheduledConsoleMiB');
-        return new self(['capability' => $capability, 'hardware' => $hardware, ...$deployment], $autoscaling, $runtime);
+        return new self(['capability' => $capability, 'hardware' => $hardware, 'workerLayout' => $layout, ...$deployment], $autoscaling, $runtime);
     }
 
     /** @return array{accelerator:string,device:?string}|null */

@@ -73,6 +73,11 @@ size's shared buffers — 128 MiB where shared buffers stay at or below
 profile carries the limit as `phpHeapMiB`, bounded between 128 and
 512 MiB, and a profile without the field keeps the 256 MiB default.
 
+The same 64 MiB threshold selects the worker process layout. The 1 and 2 GB
+starting points set `workerLayout` to `compact`, which runs fewer worker
+processes; the larger starting points set `split`. A profile without the field
+keeps `split`.
+
 ### Size starting points
 
 Bånder ships one example preset configuration per starting point and capability
@@ -115,7 +120,7 @@ environment variable, `BAANDER_DEPLOYMENT_PROFILE`, which holds the profile as
 JSON:
 
 ```json
-{"capability":"transcode","webWorkers":4,"doctrinePoolSlots":10,"ordinaryConsumerLimit":4,"sharedCopySlots":0,"videoEncoderSlots":8,"audioEncoderSlots":12,"phpHeapMiB":256,"hardware":null}
+{"capability":"transcode","webWorkers":4,"doctrinePoolSlots":10,"ordinaryConsumerLimit":4,"sharedCopySlots":0,"videoEncoderSlots":8,"audioEncoderSlots":12,"phpHeapMiB":256,"workerLayout":"split","hardware":null}
 ```
 
 An unset or empty variable means this default: `transcode` at the 16 GB starting

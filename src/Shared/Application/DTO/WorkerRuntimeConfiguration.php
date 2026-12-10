@@ -45,16 +45,20 @@ final readonly class WorkerRuntimeConfiguration
 
     /**
      * Processes a unit's supervisor may own at once, including the lease helper. The control
-     * unit's ceiling follows the media slots; the execution unit's follows its ordinary
-     * concurrency and whether scheduled console execution is enabled.
+     * unit's ceiling follows the media slots and the layout; the execution unit's follows its
+     * ordinary concurrency, the layout and whether scheduled console execution is enabled.
      */
     public static function childProcessCeilingFor(string $unit, DeploymentProfile $deploymentProfile, int $maximumConcurrency, bool $scheduledConsole): int
     {
+        $compact = $deploymentProfile->isCompact();
+
         return 1 + ($unit === 'control'
-            // Relay, scheduler and autoscaler, then the media manager and its media children.
-            ? 3 + 1 + $deploymentProfile->mediaChildSlots()
-            // Ordinary consumers and the scheduled consumer, then its console child.
-            : ($maximumConcurrency + 1) * (1 + self::CONSUMER_DESCENDANTS) + ($scheduledConsole ? 1 : 0));
+            // Relay, scheduler and the media manager (one control-loops process in compact), the
+            // autoscaler, then the media children.
+            ? ($compact ? 1 : 3) + 1 + $deploymentProfile->mediaChildSlots()
+            // Ordinary consumers and, in split, the scheduled consumer, each with its helpers,
+            // then the scheduled console child.
+            : ($maximumConcurrency + ($compact ? 0 : 1)) * (1 + self::CONSUMER_DESCENDANTS) + ($scheduledConsole ? 1 : 0));
     }
 
     private function validPath(string $path): bool

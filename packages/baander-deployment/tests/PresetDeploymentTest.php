@@ -213,7 +213,7 @@ final class PresetDeploymentTest extends TestCase
         $before = $profile->toArray();
         $configuration = Configuration::fromArray(self::configuration());
         self::assertSame(['capability' => 'remux', 'webWorkers' => 2, 'doctrinePoolSlots' => 4, 'ordinaryConsumerLimit' => 1, 'sharedCopySlots' => 2,
-            'videoEncoderSlots' => null, 'audioEncoderSlots' => null, 'phpHeapMiB' => 256, 'hardware' => null], $configuration->profileSettings());
+            'videoEncoderSlots' => null, 'audioEncoderSlots' => null, 'phpHeapMiB' => 256, 'workerLayout' => 'split', 'hardware' => null], $configuration->profileSettings());
         $compose = Renderer::render($configuration, $this->images(), ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']), $profile, 'max_connections = 21', 'owner');
         $rendered = json_decode(str_replace('$$', '$', $compose['services']['web']['environment']['BAANDER_DEPLOYMENT_PROFILE']), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame($profile->deployment, $rendered);
@@ -836,9 +836,13 @@ final class PresetDeploymentTest extends TestCase
                 $settings['videoEncoderSlots'],
                 $settings['audioEncoderSlots'],
                 phpHeapMiB: $settings['phpHeapMiB'],
+                workerLayout: $settings['workerLayout'],
             );
             // The size's shared buffers derive the heap: the two smallest steps run 128 MiB, the 4 to 16 GB steps the 256 default, and the two largest 512.
             self::assertSame($configuration->size['sharedBuffersMiB'] <= 64 ? 128 : ($configuration->size['sharedBuffersMiB'] >= 512 ? 512 : 256), $deployment->phpHeapMiB(), $path);
+            // The 1 and 2 GB steps run the compact worker layout; 4 GB and up keep split.
+            self::assertSame(1, preg_match('~/example-(\d+)gb-[a-z]+\.json\z~', $path, $size), $path);
+            self::assertSame((int) $size[1] <= 2 ? 'compact' : 'split', $deployment->workerLayout, $path);
             $profile = ImageProfile::fromArray(['version' => 2, 'deployment' => json_decode($deployment->toJson(), true, flags: JSON_THROW_ON_ERROR),
                 'autoscaling' => ['minimumConcurrency' => 1, 'maximumConcurrency' => 1], 'runtime' => ['phpHeapMiB' => $deployment->phpHeapMiB(), 'scheduledConsoleMiB' => $deployment->phpProcessMemoryMiB()]]);
             $pools = Pooler::pools($profile->deployment);

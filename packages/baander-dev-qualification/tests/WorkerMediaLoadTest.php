@@ -40,6 +40,7 @@ final class WorkerMediaLoadTest extends TestCase
             'remux' => ['capability' => 'remux'] + $valid,
             'reordered' => array_reverse($valid, true),
             'negative' => ['videoEncoderSlots' => -1] + $valid,
+            'layout' => ['workerLayout' => 'tiny'] + $valid,
             'hardware' => ['hardware' => ['device' => '/dev/dri/renderD128']] + $valid,
         ] as $case => $value) {
             try {

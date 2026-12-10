@@ -15,7 +15,7 @@ final readonly class DrillProfile
 {
     public const string ENVIRONMENT = 'BAANDER_TEST_DEPLOYMENT_PROFILE';
     public const string DEFAULT_PATH = 'tests/Fixtures/Worker/deployment-profile.json';
-    private const array FIELDS = ['capability', 'webWorkers', 'doctrinePoolSlots', 'ordinaryConsumerLimit', 'sharedCopySlots', 'videoEncoderSlots', 'audioEncoderSlots', 'phpHeapMiB', 'hardware'];
+    private const array FIELDS = ['capability', 'webWorkers', 'doctrinePoolSlots', 'ordinaryConsumerLimit', 'sharedCopySlots', 'videoEncoderSlots', 'audioEncoderSlots', 'phpHeapMiB', 'workerLayout', 'hardware'];
 
     /** @param array<string,mixed> $value */
     private function __construct(
@@ -46,9 +46,12 @@ final readonly class DrillProfile
             throw new InvalidArgumentException('A drill runs a transcode deployment profile with exactly the serialized profile fields in order', 2);
         }
         foreach (self::FIELDS as $field) {
-            if (!in_array($field, ['capability', 'hardware'], true) && (!is_int($value[$field]) || $value[$field] < 0)) {
+            if (!in_array($field, ['capability', 'workerLayout', 'hardware'], true) && (!is_int($value[$field]) || $value[$field] < 0)) {
                 throw new InvalidArgumentException('Deployment profile field ' . $field . ' requires a non-negative integer', 2);
             }
+        }
+        if (!in_array($value['workerLayout'], ['split', 'compact'], true)) {
+            throw new InvalidArgumentException('Deployment profile worker layout must be split or compact', 2);
         }
         $hardware = $value['hardware'];
         if ($hardware !== null && (!is_array($hardware) || array_keys($hardware) !== ['accelerator', 'device']
