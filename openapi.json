@@ -2324,7 +2324,7 @@
                                             "properties": {
                                                 "total": {
                                                     "type": "integer",
-                                                    "description": "Activities the user has"
+                                                    "description": "Played activities the user has"
                                                 },
                                                 "limit": {
                                                     "type": "integer"

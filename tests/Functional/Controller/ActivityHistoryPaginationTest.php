@@ -22,13 +22,15 @@ final class ActivityHistoryPaginationTest extends TestCase
         $unplayedIds = $this->seedActivities($user, 2, null);
         $this->seedActivities($otherUser, 3, $timestamp);
         krsort($playedIds, SORT_STRING);
-        krsort($unplayedIds, SORT_STRING);
-        // Preserve PostgreSQL DESC's existing NULL-first history order.
-        $expectedIds = [...array_values($unplayedIds), ...array_values($playedIds)];
+        $expectedIds = array_values($playedIds);
         $this->entityManager->clear();
 
         $all = $this->history($user, 'limit=100');
-        self::assertSame($expectedIds, array_column($all, 'publicId'));
+        $allIds = array_column($all, 'publicId');
+        self::assertSame($expectedIds, $allIds);
+        foreach ($unplayedIds as $unplayedId) {
+            self::assertNotContains($unplayedId, $allIds);
+        }
         foreach ($all as $item) {
             self::assertArrayNotHasKey('uuid', $item);
         }
@@ -36,22 +38,23 @@ final class ActivityHistoryPaginationTest extends TestCase
         self::assertSame([$user->getPublicId()->toString()], array_column($all, 'userId') |> array_unique(...) |> array_values(...));
 
         $pageIds = [];
-        foreach ([0, 2, 4, 6] as $offset) {
+        foreach ([0, 2, 4] as $offset) {
             $page = $this->history($user, 'limit=2&offset=' . $offset);
             self::assertSame(array_slice($expectedIds, $offset, 2), array_column($page, 'publicId'));
             $pageIds = [...$pageIds, ...array_column($page, 'publicId')];
         }
         self::assertSame($expectedIds, $pageIds);
         self::assertCount(count($pageIds), array_unique($pageIds));
-        self::assertSame([], $this->history($user, 'limit=2&offset=7'));
+        self::assertSame([], $this->history($user, 'limit=2&offset=5'));
         self::assertSame([], $this->history($user, 'limit=2&offset=' . PHP_INT_MAX));
         self::assertSame($expectedIds, array_column($this->history($user, ''), 'publicId'));
     }
 
-    public function testTheLastPageCarriesTheTotalOfTheUsersActivities(): void
+    public function testTheLastPageCarriesTheTotalOfTheUsersPlayedActivities(): void
     {
         $user = $this->createTestUser();
         $this->seedActivities($user, 45, new \DateTimeImmutable('2026-10-01T12:00:00+00:00'));
+        $this->seedActivities($user, 2, null);
         $this->seedActivities($this->createTestUser(), 3, null);
         $this->entityManager->clear();
 

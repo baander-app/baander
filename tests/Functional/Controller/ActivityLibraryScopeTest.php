@@ -163,9 +163,10 @@ final class ActivityLibraryScopeTest extends TestCase
         return $movie;
     }
 
-    /** Records the activity and returns its public ID. */
+    /** Records a play of the activity, as the player does, and returns its public ID. */
     private function record(MediaActivity $activity): string
     {
+        $activity->recordPlay('web', 'browser');
         $this->service(MediaActivityRepositoryInterface::class)->save($activity);
 
         return $activity->getPublicId()->toString();

@@ -7581,7 +7581,7 @@ export type GetActivityHistoryParams = {
 };
 
 export type GetActivityHistory200Meta = {
-  /** Activities the user has */
+  /** Played activities the user has */
   total: number;
   limit: number;
   offset: number;

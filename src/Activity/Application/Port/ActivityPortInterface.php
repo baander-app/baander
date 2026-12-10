@@ -17,7 +17,7 @@ interface ActivityPortInterface
     public function findByPublicId(PublicId $publicId): ?MediaActivity;
 
     /**
-     * Find activities for a user, ordered by last played then UUID descending.
+     * Find a user's played activities, ordered by last played then UUID descending.
      *
      * @return MediaActivity[]
      */
@@ -53,7 +53,7 @@ interface ActivityPortInterface
     /**
      * Get all listening histories for collaborative filtering.
      *
-     * Returns array of userId => array of songId => playCount.
+     * Returns each user's played songs as userId => (songId => playCount).
      *
      * @return array<string, array<string, int>>
      */

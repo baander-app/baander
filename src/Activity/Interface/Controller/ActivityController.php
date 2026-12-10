@@ -100,7 +100,7 @@ final class ActivityController
                             'meta' => new OA\Schema(
                                 type: 'object',
                                 properties: [
-                                    'total' => new OA\Schema(description: 'Activities the user has', type: 'integer'),
+                                    'total' => new OA\Schema(description: 'Played activities the user has', type: 'integer'),
                                     'limit' => new OA\Schema(type: 'integer'),
                                     'offset' => new OA\Schema(type: 'integer'),
                                 ],

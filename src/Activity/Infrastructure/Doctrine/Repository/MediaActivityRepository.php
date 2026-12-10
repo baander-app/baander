@@ -65,6 +65,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
             ->getRepository(MediaActivityEntity::class)
             ->createQueryBuilder('a')
             ->where('a.user = :userId')
+            ->andWhere('a.lastPlayedAt IS NOT NULL')
             ->setParameter('userId', $userId)
             ->orderBy('a.lastPlayedAt', 'DESC')
             ->addOrderBy('a.id', 'DESC')
@@ -82,6 +83,7 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
             ->select('COUNT(a.id)')
             ->from(MediaActivityEntity::class, 'a')
             ->where('a.user = :userId')
+            ->andWhere('a.lastPlayedAt IS NOT NULL')
             ->setParameter('userId', $userId)
             ->getQuery()
             ->getSingleScalarResult();
@@ -155,10 +157,10 @@ final class MediaActivityRepository implements MediaActivityRepositoryInterface
             SELECT
                 u.id AS user_id,
                 ma.song_id,
-                COALESCE(ma.play_count, 0) AS play_count
+                ma.play_count
             FROM media_activities ma
             INNER JOIN users u ON u.id = ma.user_id
-            WHERE ma.song_id IS NOT NULL OR ma.movie_id IS NOT NULL
+            WHERE ma.song_id IS NOT NULL
               AND ma.play_count > 0
             ORDER BY u.id, ma.play_count DESC
         SQL;
