@@ -109,6 +109,24 @@ final class AutoscalingStatusTest extends TestCase
         self::assertSame(1, $status['disconnected']);
     }
 
+    public function testFixedConsumerCountHasNoControllerToGoStale(): void
+    {
+        unlink($this->directory . '/' . $this->boot . '/admission.json');
+        $fixed = new WorkerAutoscalingProfile();
+        (new AdmissionLedger($this->directory, $this->lease(), $fixed, new DeploymentProfile()))->initialize(10);
+        $probe = new AutoscalingStatus($this->directory, $this->lease(), $fixed, new DeploymentProfile());
+        foreach (['control', 'execution'] as $unit) {
+            (new WorkerPeerHandshake($this->directory, 'worker.baander.app', $this->boot, $unit, 10, new DeploymentProfile()))->publish(4, true, false, 60);
+        }
+        $status = $probe->snapshot(60);
+        self::assertSame('known', $status['state']);
+        self::assertTrue($status['controllerFresh']);
+        self::assertNull($status['controllerAgeSeconds']);
+        $status = $probe->snapshot(70);
+        self::assertFalse($status['authorityValid']);
+        self::assertSame('unavailable', $status['state']);
+    }
+
     public function testForeignLeaseEpochCannotReadCurrentSnapshot(): void
     {
         $status = new AutoscalingStatus($this->directory, new DeploymentLease('worker.baander.app', $this->boot, 5), $this->profile, new DeploymentProfile());

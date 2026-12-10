@@ -21,15 +21,21 @@ final readonly class AutoscalingStatus
         $this->resources = new ResourceChannel($ipcDirectory, $lease);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * A fixed consumer count runs no autoscaler: its target holds at the count without decisions,
+     * so the controller never goes stale and has no age.
+     *
+     * @return array<string, mixed>
+     */
     public function snapshot(float $now): array
     {
         $state = $this->ledger->snapshot($now);
         $authority = $this->ledger->authorityValid($now);
         $counts = self::slotSummary($state, $this->profile, $now, $authority);
         $resource = $this->resources->read($now);
-        $controllerAge = $state['controllerAt'] <= $now + 0.25 ? max(0.0, $now - $state['controllerAt']) : null;
-        $fresh = $controllerAge !== null && $controllerAge < $this->profile->maxSampleAgeMs / 1000;
+        $fixed = $this->profile->isFixed();
+        $controllerAge = !$fixed && $state['controllerAt'] <= $now + 0.25 ? max(0.0, $now - $state['controllerAt']) : null;
+        $fresh = $fixed || ($controllerAge !== null && $controllerAge < $this->profile->maxSampleAgeMs / 1000);
         return ['state' => $authority && $fresh && !$state['fatal'] ? 'known' : 'unavailable',
             'desired' => $state['target'], 'occupied' => $counts['occupied'], 'busy' => $counts['busy'],
             'idle' => $counts['idle'], 'parked' => $counts['parked'], 'missing' => $counts['missing'],

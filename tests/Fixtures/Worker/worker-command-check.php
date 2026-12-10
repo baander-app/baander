@@ -672,7 +672,16 @@ if ($mode === 'reserved') {
     exit(0);
 }
 
-$roles = [];
+// Worker programs are found by argument vector and their roles read from BAANDER_WORKER_ROLES;
+// the readiness role model decides which worker IDs the unit's layout runs and with which roles.
+$unit = getenv('BAANDER_WORKER_UNIT');
+if (!in_array($unit, ['control', 'execution'], true)) {
+    throw new RuntimeException('Fixture requires an explicit deployment unit.');
+}
+$home = dirname(__DIR__, 3);
+$deploymentProfile = DeploymentProfile::fromEnvironment();
+$claims = [];
+$pids = [];
 $profile = null;
 foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $path) {
     $pid = (int) (dirname($path) |> basename(...));
@@ -681,20 +690,9 @@ foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $path) {
         continue;
     }
     $arguments = explode("\0", rtrim($command, "\0"));
-    $role = in_array('messenger:consume', $arguments, true) ? (in_array('scheduler', $arguments, true) ? 'scheduled-consumer' : 'consumer')
-        : (in_array('app:outbox:consume', $arguments, true) ? 'relay'
-            : (in_array(dirname(__DIR__, 3) . '/bin/worker-scheduler.php', $arguments, true) ? 'scheduler'
-                : (in_array(dirname(__DIR__, 3) . '/bin/worker-media.php', $arguments, true) ? 'media'
-                    : (in_array(dirname(__DIR__, 3) . '/bin/worker-native.php', $arguments, true) ? 'native' : null))));
-    if (in_array(dirname(__DIR__, 3) . '/bin/worker-autoscaler.php', $arguments, true)) {
-        $role = 'autoscaler';
-    }
-    if ($role === null) {
+    $programRoles = WorkerReadinessObservation::programRoles($arguments, $home);
+    if ($programRoles === null) {
         continue;
-    }
-    if (($role === 'consumer' && (!in_array('async', $arguments, true) || in_array('scheduler', $arguments, true)))
-        || ($role === 'scheduled-consumer' && in_array('async', $arguments, true))) {
-        throw new RuntimeException('Execution consumers must use separate async and scheduler transports.');
     }
     $status = @file_get_contents(dirname($path) . '/status');
     if ($status === false || preg_match('/^PPid:\s+(\d+)$/m', $status, $matches) !== 1 || (int) $matches[1] !== 1) {
@@ -712,58 +710,61 @@ foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $path) {
         throw new RuntimeException('Production roles disagree on the admitted autoscaling profile.');
     }
     $profile = $roleProfile;
-    if ($role === 'consumer') {
-        if (preg_match('/(?:^|\x00)BAANDER_WORKER_ID=(consumer-[0-3])(?:\x00|$)/', $environment, $match) !== 1) {
-            throw new RuntimeException('Ordinary consumer has no admitted slot identity.');
-        }
-        $role = $match[1];
-    }
-    if (isset($roles[$role])) {
-        throw new RuntimeException('Duplicate production worker role.');
-    }
     $identity = [];
-    $expectedIdentity = [
-        'BAANDER_WORKER_NAMESPACE' => $namespace,
-        'BAANDER_WORKER_BOOT_ID' => $bootId,
-        'BAANDER_WORKER_LEASE_EPOCH' => (string) $row['epoch'],
-        'BAANDER_WORKER_ID' => $role,
-        'BAANDER_WORKER_GENERATION' => '1',
-        'BAANDER_WORKER_UNIT' => getenv('BAANDER_WORKER_UNIT'),
-    ];
-    if ($role !== 'native') {
-        $expectedIdentity['MESSENGER_CONSUMER_NAME'] = 'worker-' . substr(hash('sha256', $namespace), 0, 16) . '-' . $bootId . '-' . $role . '-1';
-    }
+    $fields = ['BAANDER_WORKER_NAMESPACE', 'BAANDER_WORKER_BOOT_ID', 'BAANDER_WORKER_LEASE_EPOCH', 'BAANDER_WORKER_ID', 'BAANDER_WORKER_ROLES',
+        'BAANDER_WORKER_GENERATION', 'BAANDER_WORKER_UNIT', 'MESSENGER_CONSUMER_NAME'];
     foreach (explode("\0", $environment) as $entry) {
         $pair = explode('=', $entry, 2);
-        if (count($pair) === 2 && array_key_exists($pair[0], $expectedIdentity)) {
+        if (count($pair) === 2 && in_array($pair[0], $fields, true)) {
             if (array_key_exists($pair[0], $identity)) {
                 throw new RuntimeException('Duplicate production role launch identity field.');
             }
             $identity[$pair[0]] = $pair[1];
         }
     }
+    $id = $identity['BAANDER_WORKER_ID'] ?? '';
+    $roles = explode(',', $identity['BAANDER_WORKER_ROLES'] ?? '');
+    if (count(array_unique($roles)) !== count($roles) || count($roles) !== count($programRoles) || array_diff($programRoles, $roles) !== []) {
+        throw new RuntimeException('Production role launch names roles its program does not run: ' . implode(',', $programRoles));
+    }
+    if (isset($pids[$id])) {
+        throw new RuntimeException('Duplicate production worker.');
+    }
+    $expectedIdentity = [
+        'BAANDER_WORKER_NAMESPACE' => $namespace,
+        'BAANDER_WORKER_BOOT_ID' => $bootId,
+        'BAANDER_WORKER_LEASE_EPOCH' => (string) $row['epoch'],
+        'BAANDER_WORKER_GENERATION' => '1',
+        'BAANDER_WORKER_UNIT' => $unit,
+    ];
+    if ($roles !== ['native']) {
+        $expectedIdentity['MESSENGER_CONSUMER_NAME'] = 'worker-' . substr(hash('sha256', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1';
+    }
     foreach ($expectedIdentity as $name => $expectedValue) {
         if (($identity[$name] ?? null) !== $expectedValue) {
             throw new RuntimeException('Production role has incorrect launch identity field: ' . $name);
         }
     }
-    $roles[$role] = $pid;
+    $claims[$id] = $roles;
+    $pids[$id] = $pid;
 }
-$unit = getenv('BAANDER_WORKER_UNIT');
-$expectedRoles = match ($unit) {
-    'control' => ['relay', 'scheduler', 'media', 'autoscaler'],
-    'execution' => [...($profile ?? throw new RuntimeException('No resident autoscaling profile.'))->consumerIds(), 'scheduled-consumer', 'native'],
-    default => throw new RuntimeException('Fixture requires an explicit deployment unit.'),
-};
-if (count($roles) !== count($expectedRoles) || array_diff($expectedRoles, array_keys($roles)) !== []) {
-    throw new RuntimeException('All production roles for ' . $unit . ' have not started.');
+$profile ??= throw new RuntimeException('No resident autoscaling profile.');
+$layout = WorkerReadinessObservation::layout($unit, $profile, $deploymentProfile);
+WorkerReadinessObservation::verifyLayout($layout, $claims);
+// Each role other than the per-slot consumer role also names the process that carries it, so the
+// crash modes reach the outbox relay, scheduler and scheduled consumer in either layout.
+foreach ($claims as $id => $roles) {
+    foreach (array_diff($roles, ['consumer']) as $role) {
+        $pids[$role] = $pids[$id];
+    }
 }
+$carriers = static fn (string $role): array => array_keys(array_filter($layout, static fn (array $roles): bool => in_array($role, $roles, true)));
 $redis = new Redis();
 $redis->connect('redis', 6379, 1.0);
 $redis->auth(['default', '6706af0164f758b3cf2c9fe7d5446dbb']);
 $consumerReadiness = [];
-foreach (['messages' => ($profile ?? throw new RuntimeException('No resident autoscaling profile.'))->consumerIds(), 'scheduler_occurrences' => ['scheduled-consumer']] as $stream => $consumerRoles) {
-    $expected = array_map(static fn (string $role): string => 'worker-' . substr(hash('sha256', $namespace), 0, 16) . '-' . $bootId . '-' . $role . '-1', $consumerRoles);
+foreach (['messages' => $carriers('consumer'), 'scheduler_occurrences' => $carriers('scheduled-consumer')] as $stream => $consumerIds) {
+    $expected = array_map(static fn (string $id): string => 'worker-' . substr(hash('sha256', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1', $consumerIds);
     $consumers = $redis->xInfo('CONSUMERS', $stream, 'baander');
     $consumerReadiness[$stream] = workerConsumerReadiness($expected, $consumers);
     if ($mode !== 'readiness-observation' && $consumerReadiness[$stream]['missing'] !== []) {
@@ -772,31 +773,34 @@ foreach (['messages' => ($profile ?? throw new RuntimeException('No resident aut
 }
 if ($mode === 'readiness-observation') {
     try {
-        $observed = WorkerReadinessObservation::observe($namespace, $bootId, $expectedEpoch, $unit, $profile->toJson(), dirname(__DIR__, 3), new DeploymentProfile()->toJson());
+        $observed = WorkerReadinessObservation::observe($namespace, $bootId, $expectedEpoch, $unit, $profile->toJson(), $home, $deploymentProfile->toJson());
         $observation = ['success' => true, 'roles' => $observed];
     } catch (Throwable $error) {
         $safeMessages = [
             'Worker dependency endpoint unavailable.', 'Worker dependency unavailable.', 'Admitted worker consumer is unavailable.',
             'Worker role is not a live direct child of PID 1.', 'Duplicate worker launch identity.',
-            'Unexpected ordinary consumer identity or transport.', 'Scheduler consumer uses the wrong transport.',
+            'Worker consumer names unexpected transports.', 'Worker launch roles differ from its program.',
             'Duplicate or unidentified worker generation.', 'Worker launch identity differs from admission.',
-            'Unknown worker unit.', 'Worker process pair is incomplete.',
+            'Unknown worker unit.',
         ];
+        // Role-set verdicts name only role names and the layout's worker IDs.
+        $roleSetVerdict = '/\A(?:Worker roles claimed twice: |Unexpected worker process for roles |Worker process pair is incomplete; missing |Worker [a-z0-9-]+ runs )[a-z0-9 ,;-]+\.\z/D';
+        $message = $error->getMessage();
         $observation = ['success' => false, 'class' => $error::class,
-            'reason' => in_array($error->getMessage(), $safeMessages, true) ? $error->getMessage() : 'Private observer error omitted.'];
+            'reason' => in_array($message, $safeMessages, true) || preg_match($roleSetVerdict, $message) === 1 ? $message : 'Private observer error omitted.'];
     }
     echo json_encode(['unit' => $unit, 'consumerRegistration' => $consumerReadiness, 'productionObservation' => $observation], JSON_THROW_ON_ERROR) . "\n";
     exit(0);
 }
 if (in_array($mode, ['kill-relay-claimed', 'kill-relay-projecting', 'kill-relay-after-send'], true)
-    && !posix_kill($roles['relay'], SIGKILL)) {
-    throw new RuntimeException('Could not kill the direct relay child at its verified crash boundary.');
+    && !posix_kill($pids['relay'], SIGKILL)) {
+    throw new RuntimeException('Could not kill the direct outbox relay child at its verified crash boundary.');
 }
 if (in_array($mode, ['kill-consumer', 'kill-consumer-before-ack'], true)
-    && !posix_kill($roles[$mode === 'kill-consumer-before-ack' ? 'scheduled-consumer' : 'consumer-0'], SIGKILL)) {
+    && !posix_kill($pids[$mode === 'kill-consumer-before-ack' ? 'scheduled-consumer' : 'consumer-0'], SIGKILL)) {
     throw new RuntimeException('Could not kill the disposable consumer fixture.');
 }
-if ($mode === 'kill-scheduler' && !posix_kill($roles['scheduler'], SIGKILL)) {
+if ($mode === 'kill-scheduler' && !posix_kill($pids['scheduler'], SIGKILL)) {
     throw new RuntimeException('Could not kill the disposable scheduler fixture.');
 }
-echo json_encode(['namespace' => $namespace, 'bootId' => $bootId, ...$roles], JSON_THROW_ON_ERROR) . "\n";
+echo json_encode(['namespace' => $namespace, 'bootId' => $bootId, ...$pids], JSON_THROW_ON_ERROR) . "\n";

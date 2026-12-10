@@ -336,15 +336,7 @@ final class WorkerSamplerTest extends TestCase
     {
         $proc = sys_get_temp_dir() . '/baander-kill-order-' . bin2hex(random_bytes(6));
         $process = static function (int $pid, array $arguments, int $nice, int $score) use ($proc): void {
-            mkdir($proc . '/' . $pid, 0700, true);
-            file_put_contents($proc . '/' . $pid . '/cmdline', $arguments === [] ? '' : implode("\0", $arguments) . "\0");
-            // Fields after the command name: state first, niceness 17th and start time 20th.
-            $fields = array_fill(0, 40, '0');
-            $fields[0] = 'S';
-            $fields[16] = (string) $nice;
-            $fields[19] = (string) (1000 + $pid);
-            file_put_contents($proc . '/' . $pid . '/stat', $pid . ' (php worker) ' . implode(' ', $fields));
-            file_put_contents($proc . '/' . $pid . '/oom_score_adj', $score . "\n");
+            self::fakeProcess($proc, $pid, $arguments, $nice, $score);
         };
         try {
             $process(1, ['/usr/local/bin/php', '-d', 'memory_limit=256M', '/opt/baander/bin/worker-supervisor.php', '--unit=execution'], 0, 300);
@@ -356,14 +348,7 @@ final class WorkerSamplerTest extends TestCase
             $process(41, ['/usr/local/bin/php', '/usr/bin/ffmpeg', '-i', '/media/source/track.flac'], 10, 600);
             $process(42, ['/usr/bin/choom', '-n', '600', '--', 'ffmpeg', '-i', '/media/source/video.mkv'], 10, 300);
             $process(43, ['php', 'tests/Fixtures/Worker/control-capacity-sample.php', '240', 'execution'], 0, 300);
-            // The sampler runs as a standalone script inside a worker unit, so it is loaded the same way here.
-            $code = 'require $argv[1]; echo json_encode(KillOrderSample::processes($argv[2]), JSON_THROW_ON_ERROR);';
-            $sampled = (new EngineExecutor(ExecutionContext::bounded(30, getenv(), dirname(__DIR__, 3))))->run(new ProcessSpec(
-                [PHP_BINARY, '-r', $code, dirname(__DIR__, 3) . '/tests/Fixtures/Worker/KillOrderSample.php', $proc],
-            ));
-            $records = json_decode($sampled->stdout, true, flags: JSON_THROW_ON_ERROR);
-            self::assertIsArray($records);
-            usort($records, static fn(array $left, array $right): int => $left['pid'] <=> $right['pid']);
+            $records = self::sampleKillOrder($proc);
             self::assertSame(
                 [[1, 'supervisor', 0, 300], [20, 'native', 0, 300], [30, 'media-child', 0, 600], [40, 'native-command', 10, 600], [41, 'native-command', 10, 600]],
                 array_map(static fn(array $record): array => [$record['pid'], $record['role'], $record['nice'], $record['oomScoreAdj']], $records),
@@ -374,6 +359,56 @@ final class WorkerSamplerTest extends TestCase
         } finally {
             (new EngineExecutor(ExecutionContext::bounded(30, getenv(), dirname(__DIR__, 3))))->run(new ProcessSpec(['rm', '-rf', '--', $proc]));
         }
+    }
+
+    public function testCompactControlLoopsLeaveTheKillOrderToTheirMediaChildren(): void
+    {
+        $proc = sys_get_temp_dir() . '/baander-kill-order-' . bin2hex(random_bytes(6));
+        try {
+            self::fakeProcess($proc, 1, ['/usr/local/bin/php', '-d', 'memory_limit=128M', '/opt/baander/bin/worker-supervisor.php', '--unit=control'], 0, -500);
+            self::fakeProcess($proc, 10, ['/usr/local/bin/php', '-d', 'memory_limit=128M', '/opt/baander/bin/worker-control-loops.php'], 0, -500);
+            self::fakeProcess($proc, 30, ['/usr/local/bin/php', '/opt/baander/src/Transcode/Infrastructure/Worker/../../../../bin/worker-media-job.php', 'video'], 0, 600);
+            $records = self::sampleKillOrder($proc);
+            self::assertSame(
+                [[1, 'supervisor'], [30, 'media-child']],
+                array_map(static fn(array $record): array => [$record['pid'], $record['role']], $records),
+            );
+            $evidence = KillOrderEvidence::processes([['killOrder' => $records]], 'control');
+            self::assertSame(['supervisor' => 1, 'media-child' => 1], $evidence['roles']);
+        } finally {
+            (new EngineExecutor(ExecutionContext::bounded(30, getenv(), dirname(__DIR__, 3))))->run(new ProcessSpec(['rm', '-rf', '--', $proc]));
+        }
+    }
+
+    /** @param list<string> $arguments */
+    private static function fakeProcess(string $proc, int $pid, array $arguments, int $nice, int $score): void
+    {
+        mkdir($proc . '/' . $pid, 0700, true);
+        file_put_contents($proc . '/' . $pid . '/cmdline', $arguments === [] ? '' : implode("\0", $arguments) . "\0");
+        // Fields after the command name: state first, niceness 17th and start time 20th.
+        $fields = array_fill(0, 40, '0');
+        $fields[0] = 'S';
+        $fields[16] = (string) $nice;
+        $fields[19] = (string) (1000 + $pid);
+        file_put_contents($proc . '/' . $pid . '/stat', $pid . ' (php worker) ' . implode(' ', $fields));
+        file_put_contents($proc . '/' . $pid . '/oom_score_adj', $score . "\n");
+    }
+
+    /**
+     * The sampler runs as a standalone script inside a worker unit, so it is loaded the same way here.
+     *
+     * @return list<array<string,mixed>> Records in PID order.
+     */
+    private static function sampleKillOrder(string $proc): array
+    {
+        $code = 'require $argv[1]; echo json_encode(KillOrderSample::processes($argv[2]), JSON_THROW_ON_ERROR);';
+        $sampled = (new EngineExecutor(ExecutionContext::bounded(30, getenv(), dirname(__DIR__, 3))))->run(new ProcessSpec(
+            [PHP_BINARY, '-r', $code, dirname(__DIR__, 3) . '/tests/Fixtures/Worker/KillOrderSample.php', $proc],
+        ));
+        $records = json_decode($sampled->stdout, true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($records);
+        usort($records, static fn(array $left, array $right): int => $left['pid'] <=> $right['pid']);
+        return $records;
     }
 
     public function testKillOrderEvidenceMatchesTheApplicationAndTheStandInEncoders(): void

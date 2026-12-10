@@ -143,6 +143,11 @@ final class AutoscalingVerifier
                 ),
                 'Owned delivery remained at idle checkpoint',
             );
+            if (!self::runsAutoscaler($sample)) {
+                // No autoscaler publishes decisions or samples the queue at a fixed consumer
+                // count; verify() requires that the profile is fixed when none runs.
+                continue;
+            }
             $age = $sample['monotonic'] - $state['controllerAt'];
             Reports::require(
                 $age >= -.25 && $age < self::THRESHOLDS['publicationMaximumAgeSeconds'],
@@ -195,16 +200,20 @@ final class AutoscalingVerifier
         return $window;
     }
 
-    /** @param array<string,mixed> $sample
+    /**
+     * Without an autoscaler, at a fixed consumer count, the ledger keeps its first controller
+     * publication and the status reports no controller age.
+     *
+     * @param array<string,mixed> $sample
      * @param array<string,mixed> $identity
      */
-    public static function currentAuthority(array $sample, array $identity): string
+    public static function currentAuthority(array $sample, array $identity, bool $scales = true): string
     {
         $now = $sample['monotonic'];
         $state = $sample['admission'];
         Reports::require(Reports::identity($state, $identity), 'Foreign ledger authority');
         Reports::require(
-            $now - $state['controllerAt'] >= -.25 && $now - $state['controllerAt'] < 3,
+            !$scales || ($now - $state['controllerAt'] >= -.25 && $now - $state['controllerAt'] < 3),
             'Stale controller publication',
         );
         foreach (['control', 'execution'] as $unit) {
@@ -250,7 +259,7 @@ final class AutoscalingVerifier
             'Unavailable status authority/controller',
         );
         Reports::require(
-            $status['controllerAgeSeconds'] >= 0 && $status['controllerAgeSeconds'] < 3,
+            $scales ? ($status['controllerAgeSeconds'] >= 0 && $status['controllerAgeSeconds'] < 3) : $status['controllerAgeSeconds'] === null,
             'Status controller age exceeded deadline',
         );
         Reports::require(
@@ -321,11 +330,21 @@ final class AutoscalingVerifier
         return $result;
     }
 
-    /** @return array<string,mixed> */
-    public static function verify(string $root, int $maximum): array
+    /**
+     * The qualification's profile fixture fixes the minimum consumer count at one and varies the
+     * maximum; equal counts run no autoscaler.
+     *
+     * @return array<string,mixed>
+     */
+    public static function verify(string $root, int $maximum, int $minimum = 1): array
     {
+        $scales = self::scales($minimum, $maximum);
         $values = self::samples($root);
         Reports::require(count($values) > 20, 'Insufficient control samples');
+        Reports::require(
+            array_all($values, static fn(array $sample): bool => self::runsAutoscaler($sample) === $scales),
+            $scales ? 'A control sample lacks the autoscaler' : 'An autoscaler ran at a fixed consumer count',
+        );
         $first = $values[0]['lease'];
         Reports::require(
             array_all(
@@ -344,7 +363,7 @@ final class AutoscalingVerifier
         );
         $resourceStates = ['known' => 0, 'unknown' => 0, 'unavailable' => 0];
         foreach ($values as $sample) {
-            ++$resourceStates[self::currentAuthority($sample, $identity)];
+            ++$resourceStates[self::currentAuthority($sample, $identity, $scales)];
             $state = $sample['admission'];
             Reports::require(
                 $state !== [] && !$state['fatal'] && count($state['slots']) === $maximum,
@@ -362,6 +381,7 @@ final class AutoscalingVerifier
                 !empty($sample['control']) && !empty($sample['execution']) && !empty($sample['resource']) && !empty($sample['status']),
                 'Peer/resource/status evidence missing',
             );
+            Reports::require($scales || $state['target'] === $maximum, 'A fixed consumer count changed its admission target');
         }
         $bursts = [];
         foreach (['cold', 'repeat'] as $name) {
@@ -373,7 +393,7 @@ final class AutoscalingVerifier
                 'I/O burst did not reach admitted maximum',
             );
             Reports::require(
-                array_any(
+                !$scales || array_any(
                     $phase,
                     static fn(array $sample): bool => ($sample['admission']['evidence']['durationSeconds'] ?? null) !== null,
                 ),
@@ -464,7 +484,7 @@ final class AutoscalingVerifier
         $units = Reports::json($root . '/containers-before.json');
         $unitResources = KillOrderEvidence::unlimitedPair($units[0], $units[1]);
         foreach ($execution as $sample) {
-            self::currentAuthority($sample, $identity);
+            self::currentAuthority($sample, $identity, $scales);
         }
         $cpuStart = Reports::json($root . '/cpu.json')['started'];
         $cpuControl = Reports::window($values, $cpuStart, $cpuBurst['ended']);
@@ -484,7 +504,7 @@ final class AutoscalingVerifier
             |> (static fn(array $states): array => array_column($states, 'evidence'))
             |> (static fn(array $evidence): array => array_column($evidence, 'cpuUtilization'));
         Reports::require(
-            $cpuPressure !== [] && max($utilizations) > 0,
+            !$scales || ($cpuPressure !== [] && max($utilizations) > 0),
             'Ordinary CPU utilization evidence missing',
         );
         $cpuTargets = array_column($cpuControl, 'admission')
@@ -497,7 +517,7 @@ final class AutoscalingVerifier
         }
         $cpuBurst += [
             'executionCpuSeconds' => $cpuUsage,
-            'peakUtilization' => max($utilizations),
+            'peakUtilization' => $utilizations === [] ? null : max($utilizations),
             'minimumTarget' => min($cpuTargets),
             'maximumTarget' => max($cpuTargets),
             'transitions' => Reports::window($transitions, $cpuStart, $cpuBurst['ended']),
@@ -613,8 +633,12 @@ final class AutoscalingVerifier
             $values,
         ));
         $cpuSeconds = (Reports::counters($execution[array_key_last($execution)]['cpu.stat'])['usage_usec'] - Reports::counters($execution[0]['cpu.stat'])['usage_usec']) / 1e6;
+        $gap = self::gapReceipt($root);
+        Reports::require(($gap['controller'] !== null) === $scales, 'Observation gap receipt does not match the consumer count');
         $result = [
             'maximum' => $maximum,
+            'minimum' => $minimum,
+            'autoscaler' => $scales,
             'bursts' => $bursts,
             'ordinaryCpu' => $cpuBurst,
             'mediaOrdinaryProgress' => [
@@ -641,7 +665,7 @@ final class AutoscalingVerifier
             'heartbeat' => $heartbeat,
             'mediaControl' => Reports::timings(array_column($media['desiredStateSamples'], 'seconds')),
             'resourceStates' => $resourceStates,
-            'observationGap' => self::gapReceipt($root),
+            'observationGap' => $gap,
             'startup' => self::startupMetrics(
                 Reports::json($root . '/containers-before.json'),
                 $values,
@@ -739,6 +763,9 @@ final class AutoscalingVerifier
     {
         $receipt = Reports::json($root . '/gap.json');
         $identity = array_intersect_key($receipt, array_flip(['namespace', 'bootId', 'epoch']));
+        if ($receipt['controller'] === null) {
+            return self::fixedGapReceipt($receipt, $identity);
+        }
         $controller = $receipt['controller'];
         Reports::require(
             $controller['pid'] > 0 && ctype_digit((string) $controller['startTicks']),
@@ -797,28 +824,7 @@ final class AutoscalingVerifier
             'Stale controller advanced Redis delivery identity',
         );
         foreach (['staleHealth', 'recoveredHealth'] as $name) {
-            $health = $receipt[$name];
-            $authority = $health['lease'];
-            Reports::require(
-                $authority['owner_boot_id'] === $identity['bootId'] && Reports::integer($authority['epoch']) === $identity['epoch'],
-                'Foreign gap lease authority',
-            );
-            Reports::require(
-                $authority['state'] === 'active' && Reports::truth($authority['unexpired']),
-                'Gap lease inactive',
-            );
-            foreach (['control', 'execution'] as $unit) {
-                $peer = $health['peers'][$unit];
-                Reports::require(Reports::identity($peer, $identity), 'Foreign gap peer authority');
-                Reports::require(
-                    $peer['unit'] === $unit && $peer['ready'] === true && $peer['draining'] === false,
-                    'Gap peer unavailable',
-                );
-                Reports::require(
-                    $health['sampledAt'] - $peer['time'] >= -.25 && $health['sampledAt'] - $peer['time'] < 2,
-                    'Observation gap disturbed peer freshness',
-                );
-            }
+            self::gapHealth($receipt[$name], $identity);
         }
         $completion = $receipt['completion'];
         Reports::require(
@@ -839,6 +845,107 @@ final class AutoscalingVerifier
             'unreadWhileStale' => true,
             'completedAfterRecovery' => true,
         ];
+    }
+
+    /**
+     * A fixed consumer count runs no autoscaler: its gap receipt shows the message admitted after
+     * the ledger's only controller publication, its initialization, had aged past the freshness
+     * limit that parks a scaling profile's requests.
+     *
+     * @param array<string,mixed> $receipt
+     * @param array<string,mixed> $identity
+     * @return array<string,mixed>
+     */
+    private static function fixedGapReceipt(array $receipt, array $identity): array
+    {
+        $controllerAge = $receipt['publishedAt'] - $receipt['controllerAt'];
+        Reports::require(
+            $controllerAge >= $receipt['maxSampleAgeSeconds'] + .19,
+            'Message published before the controller publication aged past its freshness limit',
+        );
+        foreach (['status', 'admittedStatus'] as $name) {
+            $status = $receipt[$name];
+            Reports::require(
+                $status['state'] === 'known' && $status['authorityValid'] === true && $status['controllerFresh'] === true
+                    && $status['controllerAgeSeconds'] === null,
+                'A fixed consumer count reported its admission status as unavailable',
+            );
+        }
+        self::gapHealth($receipt['health'], $identity);
+        $completion = $receipt['completion'];
+        Reports::require(
+            $completion['batch'] === 'observation-gap' && $completion['sequence'] === 0,
+            'Unexpected observation-gap completion',
+        );
+        Reports::require(
+            $receipt['publishedAt'] <= $completion['started'] && $completion['started'] < $completion['finished']
+                && $completion['finished'] <= $receipt['admittedAt'] + .25,
+            'Gap completion preceded its publication',
+        );
+        Reports::require($completion['finished'] - $completion['started'] >= 1.9, 'Gap workload wait missing');
+        Reports::require(
+            $receipt['admittedAt'] - $receipt['publishedAt'] <= 12,
+            'Fixed-count admission exceeded twelve seconds',
+        );
+        Reports::require(
+            $receipt['finishedAt'] - $receipt['startedAt'] > 0 && $receipt['finishedAt'] - $receipt['startedAt'] <= 25,
+            'Observation gap exceeded bounded deadline',
+        );
+        return [
+            'seconds' => $receipt['finishedAt'] - $receipt['startedAt'],
+            'controller' => null,
+            'controllerAgeAtPublicationSeconds' => $controllerAge,
+            'admissionSeconds' => $receipt['admittedAt'] - $receipt['publishedAt'],
+            'messageId' => $receipt['messageId'],
+            'completedWithoutController' => true,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $health
+     * @param array<string,mixed> $identity
+     */
+    private static function gapHealth(array $health, array $identity): void
+    {
+        $authority = $health['lease'];
+        Reports::require(
+            $authority['owner_boot_id'] === $identity['bootId'] && Reports::integer($authority['epoch']) === $identity['epoch'],
+            'Foreign gap lease authority',
+        );
+        Reports::require(
+            $authority['state'] === 'active' && Reports::truth($authority['unexpired']),
+            'Gap lease inactive',
+        );
+        foreach (['control', 'execution'] as $unit) {
+            $peer = $health['peers'][$unit];
+            Reports::require(Reports::identity($peer, $identity), 'Foreign gap peer authority');
+            Reports::require(
+                $peer['unit'] === $unit && $peer['ready'] === true && $peer['draining'] === false,
+                'Gap peer unavailable',
+            );
+            Reports::require(
+                $health['sampledAt'] - $peer['time'] >= -.25 && $health['sampledAt'] - $peer['time'] < 2,
+                'Observation gap disturbed peer freshness',
+            );
+        }
+    }
+
+    /** Whether an autoscaler runs: equal minimum and maximum consumer counts leave nothing to scale. */
+    public static function scales(int $minimum, int $maximum): bool
+    {
+        return $minimum < $maximum;
+    }
+
+    /** @param array<string,mixed> $sample */
+    private static function runsAutoscaler(array $sample): bool
+    {
+        return array_any(
+            $sample['processes'] ?? [],
+            static fn(array $process): bool => array_any(
+                explode("\0", (string) ($process['cmdline'] ?? '')),
+                static fn(string $argument): bool => basename($argument) === 'worker-autoscaler.php',
+            ),
+        );
     }
 
     public static function compare(string $root): void
@@ -878,6 +985,7 @@ final class AutoscalingVerifier
             'verify' => self::verify(
                 $root,
                 Reports::integer($arguments[2] ?? throw new InvalidArgumentException('Supply maximum')),
+                isset($arguments[3]) ? Reports::integer($arguments[3]) : 1,
             ),
             'gap' => self::gapReceipt($root),
             'compare' => self::compare($root),

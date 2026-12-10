@@ -30,6 +30,8 @@ final class WorkerFixtureTest extends TestCase
     private string $root;
     /** @var list<array<string,mixed>> */
     private array $values = [];
+    /** Whether the control samples show an autoscaler process. */
+    private bool $autoscaler = true;
 
     protected function setUp(): void
     {
@@ -117,9 +119,43 @@ final class WorkerFixtureTest extends TestCase
         ];
     }
 
-    private function autoscalingFixture(): void
+    /** @return array<string,mixed> */
+    private static function fixedGap(): array
     {
-        $this->json('gap.json', self::gap());
+        $health = self::gap()['recoveredHealth'];
+        $health['sampledAt'] = 108;
+        $status = ['state' => 'known', 'authorityValid' => true, 'controllerFresh' => true, 'controllerAgeSeconds' => null];
+        return [
+            'namespace' => 'qualification',
+            'bootId' => 'boot',
+            'epoch' => 1,
+            'controller' => null,
+            'controllerAt' => 90,
+            'startedAt' => 100,
+            'publishedAt' => 100.5,
+            'admittedAt' => 108,
+            'finishedAt' => 108.1,
+            'maxSampleAgeSeconds' => 3,
+            'messageId' => '1000-0',
+            'status' => $status,
+            'admittedStatus' => $status,
+            'health' => $health,
+            'completion' => [
+                'batch' => 'observation-gap',
+                'sequence' => 0,
+                'started' => 101,
+                'finished' => 103,
+                'pid' => 200,
+                'slot' => 'consumer-0',
+            ],
+        ];
+    }
+
+    /** A scaling fixture admits two consumers under an autoscaler; a fixed one admits one without. */
+    private function autoscalingFixture(bool $scales = true): void
+    {
+        $this->autoscaler = $scales;
+        $this->json('gap.json', $scales ? self::gap() : self::fixedGap());
         $completed = [];
         foreach (['cold' => 1, 'repeat' => 150, 'cpu' => 250] as $batch => $start) {
             $count = $batch === 'cpu' ? 16 : 48;
@@ -163,6 +199,29 @@ final class WorkerFixtureTest extends TestCase
                 ];
             }
             $receipts = array_filter($completed, static fn(array $receipt): bool => $receipt['finished'] <= $at);
+            $admission = $scales ? [
+                'target' => $at >= 390 ? 1 : 2,
+                'controllerAt' => $at,
+                'slots' => ['0' => ['requestId' => null, 'state' => 'parked'], '1' => ['requestId' => null, 'state' => 'parked']],
+                'evidence' => [
+                    'durationSeconds' => 2,
+                    'cpuUtilization' => ($at >= 255 && $at <= 282) || ($at >= 305 && $at <= 360) ? .95 : .1,
+                    'queueState' => 'known',
+                    'unreadCount' => 0,
+                    'pendingCount' => 0,
+                    'dueCount' => 0,
+                    'resourceState' => 'known',
+                    'queueSampleAgeSeconds' => 0,
+                    'resourceSampleAgeSeconds' => 0,
+                ],
+                'reason' => $at >= 305 && $at <= 360 ? 'resource_growth_blocked' : 'stable',
+            ] : [
+                'target' => 1,
+                'controllerAt' => -10,
+                'slots' => ['0' => ['requestId' => null, 'state' => 'parked']],
+                'evidence' => [],
+                'reason' => 'fixed',
+            ];
             $this->values[] = [
                 'monotonic' => $at,
                 'wallTime' => 1000 + $at,
@@ -171,22 +230,8 @@ final class WorkerFixtureTest extends TestCase
                     'namespace' => 'qualification',
                     'bootId' => 'boot',
                     'epoch' => 1,
-                    'target' => $at >= 390 ? 1 : 2,
                     'fatal' => false,
-                    'controllerAt' => $at,
-                    'slots' => ['0' => ['requestId' => null, 'state' => 'parked'], '1' => ['requestId' => null, 'state' => 'parked']],
-                    'evidence' => [
-                        'durationSeconds' => 2,
-                        'cpuUtilization' => ($at >= 255 && $at <= 282) || ($at >= 305 && $at <= 360) ? .95 : .1,
-                        'queueState' => 'known',
-                        'unreadCount' => 0,
-                        'pendingCount' => 0,
-                        'dueCount' => 0,
-                        'resourceState' => 'known',
-                        'queueSampleAgeSeconds' => 0,
-                        'resourceSampleAgeSeconds' => 0,
-                    ],
-                    'reason' => $at >= 305 && $at <= 360 ? 'resource_growth_blocked' : 'stable',
+                    ...$admission,
                 ],
                 'completions' => implode(
                     '',
@@ -213,7 +258,7 @@ final class WorkerFixtureTest extends TestCase
                     'authorityValid' => true,
                     'controllerFresh' => true,
                     'resourceFresh' => true,
-                    'controllerAgeSeconds' => 0,
+                    'controllerAgeSeconds' => $scales ? 0 : null,
                     'resources' => ['state' => 'known'],
                 ],
                 'connections' => 10,
@@ -272,9 +317,13 @@ final class WorkerFixtureTest extends TestCase
 
     private function writeValues(): void
     {
-        foreach (['control', 'execution'] as $unit) {
-            $this->lines($unit . '-samples.jsonl', $this->values);
-        }
+        $autoscaler = ['pid' => 50, 'startTicks' => '90', 'rssBytes' => 4096, 'nice' => 0, 'oomScoreAdj' => -500,
+            'cmdline' => "/usr/local/bin/php\0-d\0memory_limit=256M\0/var/www/html/bin/worker-autoscaler.php\0"];
+        $control = $this->autoscaler
+            ? array_map(static fn(array $value): array => ['processes' => [...($value['processes'] ?? []), $autoscaler]] + $value, $this->values)
+            : $this->values;
+        $this->lines('control-samples.jsonl', $control);
+        $this->lines('execution-samples.jsonl', $this->values);
     }
 
     public function testCompleteAutoscalingEvidenceProducesExpectedMetrics(): void
@@ -290,6 +339,50 @@ final class WorkerFixtureTest extends TestCase
         self::assertSame(61 * 4, $result['nativePressure']['prioritizedCommandSamples']);
         self::assertSame(4, $result['cpuPressure']['processes']);
         self::assertFileExists($this->root . '/qualification.json');
+    }
+
+    public function testFixedConsumerCountVerifiesWithoutAnAutoscaler(): void
+    {
+        $this->autoscalingFixture(false);
+        $result = AutoscalingVerifier::verify($this->root, 1);
+        self::assertFalse($result['autoscaler']);
+        self::assertSame([], $result['transitions']);
+        self::assertNull($result['ordinaryCpu']['peakUtilization']);
+        self::assertNull($result['observationGap']['controller']);
+        self::assertTrue($result['observationGap']['completedWithoutController']);
+        self::assertSame(10.5, $result['observationGap']['controllerAgeAtPublicationSeconds']);
+    }
+
+    /** @return iterable<string,array{string,bool,string}> */
+    public static function mismatchedAutoscalers(): iterable
+    {
+        yield 'autoscaler at a fixed count' => ['autoscaler-running', false, 'An autoscaler ran at a fixed consumer count'];
+        yield 'fixed target changed' => ['target-changed', false, 'A fixed consumer count changed its admission target'];
+        yield 'fixed status with a controller age' => ['controller-age', false, 'Status controller age exceeded deadline'];
+        yield 'fixed status unavailable' => ['status-unavailable', false, 'Unavailable status authority/controller'];
+        yield 'controller gap receipt at a fixed count' => ['scaling-gap', false, 'Observation gap receipt does not match the consumer count'];
+        yield 'scaling profile without its autoscaler' => ['autoscaler-missing', true, 'A control sample lacks the autoscaler'];
+        yield 'fixed gap receipt for a scaling profile' => ['fixed-gap', true, 'Observation gap receipt does not match the consumer count'];
+    }
+
+    #[DataProvider('mismatchedAutoscalers')]
+    public function testAutoscalerPresenceMustMatchTheConsumerCount(string $case, bool $scales, string $message): void
+    {
+        $this->autoscalingFixture($scales);
+        match ($case) {
+            'autoscaler-running' => $this->autoscaler = true,
+            'target-changed' => $this->values[200]['admission']['target'] = 0,
+            'controller-age' => $this->values[200]['status']['controllerAgeSeconds'] = 5,
+            'status-unavailable' => $this->values[200]['status']['state'] = 'unavailable',
+            'scaling-gap' => $this->json('gap.json', self::gap()),
+            'autoscaler-missing' => $this->autoscaler = false,
+            'fixed-gap' => $this->json('gap.json', self::fixedGap()),
+            default => throw new \InvalidArgumentException('Unknown autoscaler test case'),
+        };
+        $this->writeValues();
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        AutoscalingVerifier::verify($this->root, $scales ? 2 : 1);
     }
 
     /** @return iterable<string,array{string}> */
@@ -626,6 +719,36 @@ final class WorkerFixtureTest extends TestCase
         };
         $this->json('gap.json', $receipt);
         $this->expectException(RuntimeException::class);
+        AutoscalingVerifier::gapReceipt($this->root);
+    }
+
+    /** @return iterable<string,array{string,string}> */
+    public static function invalidFixedGaps(): iterable
+    {
+        yield 'published before the controller publication aged' => ['early', 'aged past its freshness limit'];
+        yield 'status unavailable' => ['unavailable', 'reported its admission status as unavailable'];
+        yield 'status with a controller age' => ['controller-age', 'reported its admission status as unavailable'];
+        yield 'completion before publication' => ['unpublished-completion', 'Gap completion preceded its publication'];
+        yield 'slow admission' => ['slow', 'Fixed-count admission exceeded twelve seconds'];
+        yield 'foreign lease' => ['foreign-lease', 'Foreign gap lease authority'];
+    }
+
+    #[DataProvider('invalidFixedGaps')]
+    public function testInvalidFixedCountGapReceiptRejected(string $case, string $message): void
+    {
+        $receipt = self::fixedGap();
+        match ($case) {
+            'early' => $receipt['publishedAt'] = 93,
+            'unavailable' => $receipt['status']['state'] = 'unavailable',
+            'controller-age' => $receipt['admittedStatus']['controllerAgeSeconds'] = 1.5,
+            'unpublished-completion' => $receipt['completion']['started'] = 100.4,
+            'slow' => $receipt['admittedAt'] = 113,
+            'foreign-lease' => $receipt['health']['lease']['owner_boot_id'] = 'foreign',
+            default => throw new \InvalidArgumentException('Unknown gap test case'),
+        };
+        $this->json('gap.json', $receipt);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($message);
         AutoscalingVerifier::gapReceipt($this->root);
     }
 

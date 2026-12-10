@@ -35,6 +35,8 @@ $profileFields = json_decode((string) file_get_contents(__DIR__ . '/autoscaling-
 $profileFields['maximumConcurrency'] = count($ledger['slots']);
 $profile = WorkerAutoscalingProfile::fromJson(json_encode($profileFields, JSON_THROW_ON_ERROR));
 if ($profile->maxSampleAgeMs > 6000) { throw new RuntimeException('Observation gap exceeds qualification time budget.'); }
+// A fixed consumer count runs no autoscaler, so the gap shows admission without a controller.
+$fixed = $profile->isFixed();
 $status = new AutoscalingStatus(dirname($directory), $lease, $profile, DeploymentProfile::fromEnvironment());
 $db = DriverManager::getConnection(new DsnParser(['postgresql' => 'pdo_pgsql'])->parse((string) getenv('DATABASE_URL')));
 $db->executeStatement("SET statement_timeout = '1000ms'");
@@ -62,17 +64,9 @@ foreach (glob('/proc/[0-9]*/environ') ?: [] as $path) {
         if ($ticks !== null) { $matches[] = ['pid' => $pid, 'startTicks' => $ticks, 'role' => 'autoscaler', 'generation' => 1]; }
     }
 }
-if (count($matches) !== 1) { throw new RuntimeException('Expected one exact private autoscaler identity.'); }
-$controller = $matches[0];
-$stopped = false;
-$resume = static function () use (&$stopped, $controller, $startTicks): void {
-    /** @var bool $stopped Mutable pause state read when this deferred callback runs. */
-    if ($stopped && $startTicks($controller['pid']) === $controller['startTicks']) {
-        if (!posix_kill($controller['pid'], SIGCONT)) { throw new RuntimeException('Cannot resume exact autoscaler.'); }
-        $stopped = false;
-    }
-};
-register_shutdown_function($resume);
+if (count($matches) !== ($fixed ? 0 : 1)) {
+    throw new RuntimeException($fixed ? 'A fixed consumer count runs no autoscaler.' : 'Expected one exact private autoscaler identity.');
+}
 pcntl_async_signals(true);
 pcntl_signal(SIGTERM, static function (): never { throw new RuntimeException('Observation gap interrupted.'); });
 pcntl_signal(SIGINT, static function (): never { throw new RuntimeException('Observation gap interrupted.'); });
@@ -104,10 +98,59 @@ $healthy = static function (float $now) use ($read, $namespace, $boot, $lease, $
     }
     return ['sampledAt' => $now, 'peers' => $peers, 'lease' => $authority];
 };
+$send = static function (): string {
+    $transport = new RedisTransport(
+        Connection::fromDsn('redis://default:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379/messages/baander'),
+        MessageCodecFactory::signingSerializer([new WorkloadCodec()]),
+    );
+    $sent = $transport->send(new Envelope(new Workload('observation-gap', 0)));
+    $messageId = $sent->last(TransportMessageIdStamp::class)?->getId();
+    if (!is_string($messageId)) { throw new RuntimeException('Real transport did not identify gap message.'); }
+    return $messageId;
+};
 $initial = $status->snapshot(hrtime(true) / 1e9);
 if ($initial['state'] !== 'known' || !$initial['authorityValid'] || !$initial['controllerFresh'] || $completions() !== []) {
     throw new RuntimeException('Observation gap requires a fresh controller and unused batch.');
 }
+if ($fixed) {
+    // The ledger's only controller publication is its initialization; once that is older than the
+    // freshness limit a scaling profile enforces, admission must still take the message.
+    $agedAt = $ledger['controllerAt'] + $profile->maxSampleAgeMs / 1000 + .2;
+    while (hrtime(true) / 1e9 < $agedAt) { usleep(20000); }
+    $before = $status->snapshot(hrtime(true) / 1e9);
+    if ($before['state'] !== 'known' || !$before['authorityValid'] || !$before['controllerFresh']) {
+        throw new RuntimeException('A fixed consumer count reported its admission status as unavailable.');
+    }
+    $messageId = $send();
+    $publishedAt = hrtime(true) / 1e9;
+    $admitDeadline = min($deadline, $publishedAt + 12);
+    do {
+        $now = hrtime(true) / 1e9;
+        $completed = $completions();
+        if (count($completed) === 1) { break; }
+        usleep(50000);
+    } while ($now < $admitDeadline);
+    if (count($completed) !== 1 || $completed[0]['sequence'] !== 0 || $completed[0]['started'] < $publishedAt) {
+        throw new RuntimeException('A fixed consumer count did not admit the gap message without a controller.');
+    }
+    $after = $status->snapshot(hrtime(true) / 1e9);
+    echo json_encode(['namespace' => $namespace, 'bootId' => $boot, 'epoch' => $lease->epoch, 'controller' => null,
+        'controllerAt' => $ledger['controllerAt'], 'startedAt' => $started, 'publishedAt' => $publishedAt, 'admittedAt' => $now,
+        'maxSampleAgeSeconds' => $profile->maxSampleAgeMs / 1000, 'messageId' => $messageId, 'status' => $before,
+        'admittedStatus' => $after, 'health' => $healthy(hrtime(true) / 1e9), 'completion' => $completed[0],
+        'finishedAt' => hrtime(true) / 1e9], JSON_THROW_ON_ERROR) . "\n";
+    exit(0);
+}
+$controller = $matches[0];
+$stopped = false;
+$resume = static function () use (&$stopped, $controller, $startTicks): void {
+    /** @var bool $stopped Mutable pause state read when this deferred callback runs. */
+    if ($stopped && $startTicks($controller['pid']) === $controller['startTicks']) {
+        if (!posix_kill($controller['pid'], SIGCONT)) { throw new RuntimeException('Cannot resume exact autoscaler.'); }
+        $stopped = false;
+    }
+};
+register_shutdown_function($resume);
 try {
     // Pause outside a ledger critical section so the outage affects observation,
     // rather than leaving the controller's flock held while it is stopped.
@@ -139,13 +182,7 @@ try {
     $stoppedAt = hrtime(true) / 1e9;
     $waitUntil = $stoppedAt + $profile->maxSampleAgeMs / 1000 + .2;
     while (hrtime(true) / 1e9 < $waitUntil) { usleep(20000); }
-    $transport = new RedisTransport(
-        Connection::fromDsn('redis://default:6706af0164f758b3cf2c9fe7d5446dbb@redis:6379/messages/baander'),
-        MessageCodecFactory::signingSerializer([new WorkloadCodec()]),
-    );
-    $sent = $transport->send(new Envelope(new Workload('observation-gap', 0)));
-    $messageId = $sent->last(TransportMessageIdStamp::class)?->getId();
-    if (!is_string($messageId)) { throw new RuntimeException('Real transport did not identify gap message.'); }
+    $messageId = $send();
     $publishedAt = hrtime(true) / 1e9;
     usleep(1_200_000);
     $staleAt = hrtime(true) / 1e9;
