@@ -2035,8 +2035,11 @@ reference host (Debian 12, kernel 6.1.0-58, 4 vCPUs host-passthrough, no
 memory balloon, no swap, Docker Engine 29.10.1), one deployment per guest,
 on application and worker images built from `e217e6edf`. Both legs ran
 `remux`: the 4 GB starting point in a 4 GiB guest, and the 16 GB process
-values (4 web workers, 10 database slots, 4 ordinary consumers, 8 copy
-slots) in a 16 GiB guest. The requirements page's pre-pooler table is
+values (4 web workers, 10 database slots, an ordinary-consumer limit of 4,
+8 copy slots) in a 16 GiB guest. Correction, 2026-12-10: like every
+managed preset, the deployment wrote the default autoscaling profile
+(minimum and maximum 1), so it ran one ordinary consumer; the limit of 4
+only caps the count. The requirements page's pre-pooler table is
 replaced by these figures, stated as measurements rather than a claim,
 and its "Not yet established" list now names the 1 GB failure, the 4 GB
 claim's remaining runs and the deferred 64 GB top end.
@@ -2202,6 +2205,13 @@ Open:
   the configuration's volume list and the configuration volumes.
 - `WebWorkflowTest::testFailedContainerStartCleansOnlyOwnedResourcesAndRetainsFailureStatus`
   fails when `DOCKER_HOST` is set in the environment and passes without it.
+- Every managed preset writes the default autoscaling profile (minimum and
+  maximum 1; `ImageProfile`'s in-image program), so preset deployments run
+  one ordinary consumer at every size and `ordinaryConsumers` (2-4 from
+  8 GB) only caps the count. Owner, 2026-12-10: keep 1/1 in the footprint
+  plan so the 4 and 16 GB legs stay comparable with their baselines, and
+  decide separately, with its own measurements, whether the larger presets
+  scale from 1 up to `ordinaryConsumers`.
 - The 8 December run states (`*-run3-state` at 4 and 16 GB, `1gb-run-state`)
   record the Docker CLI as `/opt/rancher-desktop/resources/resources/linux/bin/docker`,
   which this host no longer has: `stop --cleanup` exits 127 before reaching
