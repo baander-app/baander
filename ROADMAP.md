@@ -2100,6 +2100,98 @@ state (exit 0, figures above); the prose audit of the requirements page
 against its pre-edit copy reports two deltas, the observer's measured
 128 MiB limit and a paragraph split; `git diff --check` is clean.
 
+## One-gigabyte worker footprint, 2026-12-10
+
+The [one-gigabyte worker footprint plan](docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md)
+works on branch `fix/one-gigabyte-worker-footprint`. Its first four units
+reached master at `134de63d6`:
+
+| Unit | Commit | Change |
+| --- | --- | --- |
+| U1 | `573a2b974` | A one-shot step compiles the Symfony container once per start into the deployment's `kernel-cache` volume; web and both worker units mount it, and the kernel refuses a cache built for another application build. |
+| U2, U3 | `bb89449a9`, `e7cb90d52` | The supervisor (`bin/worker-supervisor.php`) and the autoscaler boot without the kernel; a role that exits 0 with no descendants restarts instead of draining its unit. |
+| U3b | `eb140b230` | A retirement drain exits 0 with cause `retirement_requested`; the lease helper answers `retiring` for a boot whose retirement was requested. Owner decision, 2026-12-10. |
+| Plan | `a14bfb1c8` | The owner's three cuts for the 1 GB layout (no autoscaler at a fixed consumer count, one consumer for both queues, media inside `control-loops`) and four fixes from the plan's review. |
+| Fix | `134de63d6` | The faked IPC volume in `DockerDeploymentCreateTest` and `RegisteredDeploymentStartTest` reports its tmpfs options; on master `90dbac6fb` those two classes failed 14 tests on the IPC check. |
+
+Each commit message lists its own checks. Run today in the CI image
+`baander-app:ci-1gb-e7cb90d52`:
+
+- The backend validation on `e7cb90d52` plus the U3b changes as they stood
+  at 17:12 (`eb140b230` was committed at 17:24): ordinary lane OK (11,469
+  tests), native lane OK (1,047), and the two stack lanes 2,604 and 2,511
+  tests with 14 failures and errors, all in the two test classes the fix
+  commit repairs.
+- With the fix, on `134de63d6`'s tree: OK (39 tests, 397 assertions) and
+  OK (14 tests, 219 assertions).
+- `WorkerLeaseAgentTest` on `a14bfb1c8`: OK (17 tests, 109 assertions).
+
+Not yet run: the worker-command drill (`scripts/test-worker-command-container.sh`),
+including its new `retire` scenario.
+
+### U8 step 1: the worker pair after U1-U3b
+
+Images `baander-{app,worker,operator}:qualify-eb140b230`, guests on Debian 12
+with kernel 6.1 and no swap.
+
+The 1 GB leg (1,024 MiB guest) still fails `start`: worker readiness was not
+confirmed. The operator reported "Worker lease is not active and unexpired",
+and the control unit's cause was `management_failed`, raised when the peer
+heartbeat had been silent for 6 s. Host memory in use peaked at 1,004,969,984
+bytes, memory pressure at 51.98 (`some`) and 44.6 (`full`), and available
+memory fell to 1 MiB in one sample. Nothing was OOM-killed during `start`;
+during the following `stop --cleanup`, three PHP processes with
+`oom_score_adj` 900 and one root PHP process holding 444 MiB of anonymous
+memory were. Without the worker pair the services held 316 MiB PSS: web 102,
+PostgreSQL 151, log agent 41, pooler 8, Redis 8, gateway 4, proxy 2.
+
+The 4 GB guest started on the same images. The idle worker pair, sampled
+after `start` and again 120 s later with the same result:
+
+| Unit | Process | PSS (MiB) |
+| --- | --- | --- |
+| control | supervisor | 39 |
+| control | relay | 62 |
+| control | scheduler | 50 |
+| control | media | 54 |
+| control | autoscaler | 37 |
+| control | total | 245 |
+| execution | supervisor | 38 |
+| execution | native | 37 |
+| execution | async consumer | 105 |
+| execution | scheduled consumer | 91 |
+| execution | total | 272 |
+
+The pair holds 517 MiB, 217 MiB above the plan's allowance of about 300 MiB.
+Each supervisor dropped from 228 MiB, measured on the persistent instance at
+`4ec20fca0`, to 38-39 MiB. An estimate from these figures, not a measurement:
+removing the autoscaler saves 37 MiB, folding the scheduled consumer saves up
+to 91, and one `control-loops` process in place of the relay, scheduler and
+media (166 MiB together) saves about 100, which would bring the pair near
+290 MiB. U8 measures the result.
+
+The first `stop --cleanup` of the 4 GB run failed with "Unknown image deployment
+worker layout.": the harness ran from a checkout that held uncommitted U4 code,
+which requires a field this run's stored image profile lacks. The cleanup was
+rerun from a worktree at `a14bfb1c8` and succeeded.
+
+### Guests on Debian 13
+
+The three qualification guests moved in place from Debian 12 to Debian 13
+(kernel 6.12.121, Docker 29.10.1); `memory.swap.peak` now exists. The guests
+reach the internet only through the host, so apt ran through a reverse SOCKS
+tunnel over SSH.
+
+Open:
+
+- U4-U8.
+- The 4 and 16 GB baselines again on Debian 13.
+- `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
+  `postgres-socket` and `kernel-cache` volumes in the guest: it removes only
+  the configuration's volume list and the configuration volumes.
+- `WebWorkflowTest::testFailedContainerStartCleansOnlyOwnedResourcesAndRetainsFailureStatus`
+  fails when `DOCKER_HOST` is set in the environment and passes without it.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security
