@@ -37,8 +37,9 @@ ports/adapters, shared kernel use, and event-driven integration accurately.
 Shared imports still obey the layer rules; importing Shared Infrastructure into
 a Domain model is not excused by calling Shared a kernel.
 
-Existing maps and per-context READMEs have generated sections followed by notes.
-Keep those boundaries. Check related documentation-book guides for contradictions
+Per-context READMEs have generated sections followed by notes; keep those
+boundaries. The developer guide's context map is generated in full and names its
+generation date in its opening. Check related documentation-book guides for contradictions
 without expanding a narrow request into a repository-wide rewrite. Architecture
 review may use the repository's focused architecture skill; documentation
 maintenance reports findings and does not silently repair source code.

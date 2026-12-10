@@ -35,6 +35,10 @@ context guides; update the affected authoritative guide when requested and
 avoid creating a second conflicting description. Full synchronization means
 the explicitly requested destinations, not every Markdown file in the repo.
 
+Pages in `docs-book/` carry no HTML comments: the website escapes raw HTML, so a
+comment appears as text. A generated page or section says in a sentence of its own
+that it is generated, by which skill and when.
+
 For check mode, report concrete drift with source evidence; do not change files
 or add generation timestamps. For updates, preserve notes outside generated
 sections and update metadata only under the document's existing convention.

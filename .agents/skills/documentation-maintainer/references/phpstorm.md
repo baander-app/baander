@@ -13,7 +13,8 @@ entities, resources, events, and migrations. Distinguish the glob's matches from
 the count being reported; test exclusions do not make an incomplete glob correct.
 For feature subfolders, confirm the proposed scope covers each intended layer.
 
-Replace only the Custom Scopes section's generated region and requested counts
+Replace only the Custom scopes section's generated region (from its heading to the
+usage note after the tables) and requested counts
 or lists in Navigation Tips. Preserve plugins, interpreter/path mappings,
 bookmarks, live templates, plugin settings, quality-tool setup, and shortcuts.
 Update generation metadata under the guide's existing convention when regenerating
