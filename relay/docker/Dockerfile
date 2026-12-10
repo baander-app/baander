@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS inventory-php
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS inventory-php
 RUN apt-get update && apt-get install -y --no-install-recommends \
     autoconf build-essential ca-certificates curl pkg-config xz-utils \
     && rm -rf /var/lib/apt/lists/*
@@ -13,7 +13,7 @@ COPY tools ./tools
 COPY tests/Support ./tests/Support
 RUN composer install --no-dev --no-interaction --no-scripts --no-plugins --classmap-authoritative --ignore-platform-req=php
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS build
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build curl ca-certificates perl pkg-config \
     && rm -rf /var/lib/apt/lists/*
@@ -37,7 +37,7 @@ RUN cmake -S . -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 COPY --from=inventory-php /opt/php/bin/php /usr/local/bin/php
 COPY --from=inventory-loader /tooling /tooling
 RUN php /tooling/tools/packaged_inventory.php capture-api --build /build --output /build/api-build.json
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime-base
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime-base
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl libstdc++6 && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 registry && useradd --uid 10001 --gid 10001 --no-create-home registry
@@ -51,7 +51,7 @@ STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/baander-registry"]
 CMD ["--config", "/etc/baander-registry/config.json"]
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS inventory
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS inventory
 COPY --from=inventory-php /opt/php/bin/php /usr/local/bin/php
 COPY --from=inventory-loader /tooling /tooling
 COPY third_party/inventory /resolutions

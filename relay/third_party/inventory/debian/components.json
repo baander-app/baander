@@ -1,23 +1,5 @@
 [
   {
-    "copyright_sha256": "fd7e4aae7e7b05f217bcf2d02322825c360e66c52c4c2f1b28d784d6297a1c23",
-    "license": "LicenseRef-Debian-base-files-fd7e4aae7e7b",
-    "packages": [
-      "base-files"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document declares GPL version 2 or later for the package and separately identifies the common-license texts. Retain the referenced common-licenses files."
-  },
-  {
-    "copyright_sha256": "b32aecaae84643700a33bc9ee83fa9b36938d35aa7b61b5042092eca77ddb732",
-    "license": "LicenseRef-Debian-debian-archive-keyring-b32aecaae846",
-    "packages": [
-      "debian-archive-keyring"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document distinguishes uncopyrighted archive keys from Debian support files declared GPL version 2 or later."
-  },
-  {
     "copyright_sha256": "8f918c0bebd1454a084698a95c09d9a03cec8453dad1fc6eab9e6427da9d33a9",
     "license": "LicenseRef-Debian-debian-archive-keyring-8f918c0bebd1",
     "packages": [
@@ -25,17 +7,6 @@
     ],
     "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
     "review_notes": "The document distinguishes uncopyrighted archive keys from Debian support files declared GPL version 2 or later."
-  },
-  {
-    "copyright_sha256": "da8191658b3452ce9caf31638ba61dab31a38c619fa39df119812e050f592fd3",
-    "license": "LicenseRef-Debian-gcc-12-da8191658b34",
-    "packages": [
-      "gcc-12-base",
-      "libgcc-s1",
-      "libstdc++6"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document covers the whole GCC source distribution. Its runtime-library section lists libgcc and libstdc++ under GPL version 3 or later with the GCC Runtime Library Exception; other sections cover additional libraries and documentation. Preserve every declaration and exception without applying all source terms to each binary."
   },
   {
     "copyright_sha256": "20390f8a6f3b1e4d7cb45dd8652dabb259bbef688cbad839bcdb0b9ba7252f79",
@@ -47,18 +18,6 @@
     ],
     "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
     "review_notes": "The document covers the whole GCC source distribution. Its runtime-library section lists libgcc and libstdc++ under GPL version 3 or later with the GCC Runtime Library Exception; other sections cover additional libraries and documentation. Preserve every declaration and exception without applying all source terms to each binary."
-  },
-  {
-    "copyright_sha256": "1ca5dd5098fe2e1c0f0d05196f5b3da8b414a807702e6ca8b536eb5fd3059130",
-    "license": "LicenseRef-Debian-gzip-1ca5dd5098fe",
-    "packages": [
-      "gzip"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The GFDL-1.3+-no-invariant section explicitly declares version 1.3 or later but names nonexistent common-licenses/GFDL-3. Resolve that reference to the installed GFDL-1.3 text; preserve the original copyright file. Other declared terms and common-license references are unchanged.",
-    "common_license_aliases": {
-      "GFDL-3": "GFDL-1.3"
-    }
   },
   {
     "copyright_sha256": "02c197fa26ad056ed2382bb8c3e6323d47edfda4539f727b4ab3f4dbf64ac413",
@@ -73,16 +32,6 @@
     }
   },
   {
-    "copyright_sha256": "40c7e1f2118531f038ca22999bd976901254e1bc5cd1b0f0211bdd064c599987",
-    "license": "LicenseRef-Debian-glibc-40c7e1f21185",
-    "packages": [
-      "libc-bin",
-      "libc6"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document distinguishes the GNU C library (LGPL version 2.1 or later), utilities (GPL version 2 or later), and separately licensed contributed files. Preserve the individual contributed-file terms and common-license references."
-  },
-  {
     "copyright_sha256": "5a5e7ca0e9f3f9679977e3a3e9ede45ad92885a3297ea78e766979f9866c5a16",
     "license": "LicenseRef-Debian-libxcrypt-5a5e7ca0e9f3",
     "packages": [
@@ -90,24 +39,6 @@
     ],
     "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
     "review_notes": "The document gives LGPL version 2.1 or later as the overall library license and enumerates BSD variants, public-domain code and other source-file terms, including build/test-only files. Preserve its file-level distinctions."
-  },
-  {
-    "copyright_sha256": "95db2f9da663f2bfe2aabe9c72fce9d6c9ae767b912f397d7823f50bd55a1a7d",
-    "license": "LicenseRef-Debian-libgcrypt20-95db2f9da663",
-    "packages": [
-      "libgcrypt20"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document records libgcrypt and bundled-code copyright and license terms, with separate library, tools and contributed-file sections. Preserve these per-file and component distinctions rather than treating a narrative License heading as a DEP5 summary."
-  },
-  {
-    "copyright_sha256": "bb7e5c24b3e27bbba5671dd710d159a0066833bda4caa1d55d8027ffed539337",
-    "license": "LicenseRef-Debian-libgnutls30-bb7e5c24b3e2",
-    "packages": [
-      "libgnutls30"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document includes file-specific License declarations for GnuTLS and its bundled code, including LGPL/GPL alternatives, Expat, Apache, BSD and other terms. Preserve the whole source-package copyright document; narrative License headings do not form a DEP5 summary."
   },
   {
     "copyright_sha256": "a07e99815cf1998f1dabbc21fe199460bfa09b85ead0d56b49a32cac3d1791b5",
@@ -161,34 +92,6 @@
     ],
     "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
     "review_notes": "The document distinguishes GPL version 2 or later for rtmpdump programs from LGPL version 2.1 or later for librtmp and separately describes Debian packaging. The installed library does not imply that the programs are installed."
-  },
-  {
-    "copyright_sha256": "641806738b0c6a3d03168c2649e6b94205198bb66cd557e6bae3a20b71c9bb0b",
-    "license": "LicenseRef-Debian-libselinux-641806738b0c",
-    "packages": [
-      "libselinux1"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document declares the library public domain with warranty and liability terms, then separately covers utilities and Debian changes under GPL/LGPL terms. Preserve those boundaries."
-  },
-  {
-    "copyright_sha256": "e00e6a86c598f9e24ced0180a70a5f2f2e45e133d93adf2b17ce8a06ce4b1b51",
-    "license": "LicenseRef-Debian-libsemanage-e00e6a86c598",
-    "packages": [
-      "libsemanage-common",
-      "libsemanage2"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document declares LGPL version 2.1 or later for the library and GPL version 2 for Debian-specific changes. Preserve its referenced common-license texts."
-  },
-  {
-    "copyright_sha256": "572ad60ad184d8f52c6dc66d83a61a68f137db560b3452ce00588c9ecf128a65",
-    "license": "LicenseRef-Debian-libtasn1-6-572ad60ad184",
-    "packages": [
-      "libtasn1-6"
-    ],
-    "license_scope": "Debian source-package copyright declarations; not per-file legal conclusion",
-    "review_notes": "The document separates LGPL version 2.1 or later library code, GPL version 3 or later build/test/tool code, and GFDL version 1.3 or later documentation. Retain all declarations without inferring that every source component is installed."
   },
   {
     "copyright_sha256": "5f9f7b538d221104bdb561ae80fd794ec5f813eb8fd04650293bddcc0f856e7d",

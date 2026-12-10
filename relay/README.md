@@ -713,17 +713,15 @@ generate inventories; the final API and voter images contain no PHP runtime.
 The API image builds C++20 Release code, with the hardening flags described under
 [Local checks](#local-checks), against static OpenSSL 3.5.9 and the CMake dependency
 checksums above. The voter image uses
-a clean build of the rqlite 10.5.1 source commit. Both use the immutable official
-Debian base
-`sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e`.
-The verified amd64 child is
-`sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f`.
-The backup image and the image the backup gate runs in use `debian:trixie-slim` at
-`sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0`; the
+a clean build of the rqlite 10.5.1 source commit. The API, voter and backup images,
+and the image the backup gate runs in, use the immutable official `debian:trixie-slim`
+base `sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0`; the
 verified amd64 child is
-`sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d`. Its curl
-8.14.1 links OpenSSL 3.5.9 and offers the hybrid group `X25519MLKEM768` by default;
-Debian 12's curl links OpenSSL 3.0, which has no ML-KEM.
+`sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d`. The backup
+image's curl, from Debian trixie, links Debian's OpenSSL 3.5 series and offers the
+hybrid group `X25519MLKEM768` by default; Debian 12's curl links OpenSSL 3.0, which has
+no ML-KEM. The API, voter and backup images record the exact package versions they
+carry in their [packaged dependency inventory](#packaged-dependency-inventory).
 Only Linux amd64 is qualified here. Debian security packages are installed from
 its package repository; these builds do not claim byte-for-byte reproducibility
 of the operating-system package set. Dependency updates require new verified pins
