@@ -176,7 +176,7 @@ the default 8 + 12 with every slot encoding, the media processes alone peak near
 audio renditions). Web, PostgreSQL, Redis and the worker units
 come on top of that, and on hosts with 8 GiB or more so does the log agent's
 500 MB in-memory log reservation (see [idle footprint](#idle-footprint)); the
-[earlier household measurements](#measurements-before-the-pooler) show their
+[household measurements](#household-memory-with-the-pooler) show their
 consumption under a two-player workload. Lower the slots if the host cannot hold
 that sum with room left for the page cache.
 
@@ -224,56 +224,69 @@ With the host mode `always`, huge pages could otherwise inflate each such
 connection to about 95 MiB and exhaust host memory unpredictably. Keep the
 image's entrypoint when you override the PostgreSQL command.
 
-### Measurements before the pooler
+### Household memory with the pooler
 
-These peaks come from the qualification on 3 November 2026. They measure the
-previous `household` and `full` profiles, before the connection pooler was added,
-before container limits were removed and before profiles were replaced by
-capability and size. The household profile ran what is now `remux` with 2 web
-workers, 4 database slots, 1 ordinary consumer and 2 copy slots, the process values
-of the 4 GB starting point; the full profile ran the process and slot values of
-the 16 GB `transcode` starting point. Each deployment served two simultaneous
-players for at least 30 minutes while a library scan and metadata
-synchronisation ran. In every completed scenario both players
-advanced without a stall, and no service was killed for lack of memory.
+These peaks come from the household qualification scenario on 8 December 2026,
+release image built from master `e217e6edf`. Each deployment ran alone in a
+libvirt/KVM guest on the reference host: Debian 12, 4 vCPUs, no memory balloon,
+no swap, Docker Engine 29.10.1. Both ran `remux`, one at the 4 GB starting point
+in a 4 GiB guest and one at the 16 GB process values (4 web workers, 10 database
+slots, 4 ordinary consumers, 8 copy slots) in a 16 GiB guest.
 
-| Component | Household peak (MiB) | Full peak (MiB) |
+After a cold import, each deployment served two simultaneous players for 30
+minutes while a library scan and metadata synchronisation ran, once playing
+original files and once freshly copied media. Both players advanced without a
+stall in every scenario, the scan and synchronisation finished in about 34
+minutes, and no container was killed for lack of memory. The browser ran on the
+reference host. The harness's observer container ran inside the guest under a
+128 MiB limit; it is left out of the component rows and the deployment total,
+but the host's memory in use includes it.
+
+| Component | 4 GB `remux`, 4 GiB guest (MiB) | 16 GB process values, 16 GiB guest (MiB) |
 | --- | ---: | ---: |
-| Web server | 1,080–1,426 | 1,006–1,536 |
-| PostgreSQL | 462–768 | 472–844 |
-| Redis | 16–24 | 17–25 |
-| Gateway | 15–20 | 18–23 |
-| Worker control unit | 388–464 | 393–467 |
-| Worker execution unit | 645–730 | 630 |
-| **Simultaneous deployment total** | **2,149–3,029** | **2,208–3,286** |
+| Web server | 1,310 | 1,449 |
+| PostgreSQL | 470 | 601 |
+| Redis | 36 | 33 |
+| Gateway | 11 | 9 |
+| Worker control unit | 684 | 674 |
+| Worker execution unit | 775 | 647 |
+| **Simultaneous deployment total** | **2,904** | **3,207** |
+| Host memory in use, peak | 2,638 of 3,915 | 3,151 of 15,993 |
+| Host memory available, lowest | 1,277 | 12,842 |
 
-The ranges cover the cold import and the original-file and stream-copy scenarios
-of three household deployments and one full deployment. A container's peak
-includes reclaimable page cache from media files and database pages. The web
-server's peak therefore rose toward its former 1,536 MiB limit during streaming
-without indicating memory exhaustion. Under this two-player workload, both
-profiles consumed similar memory. No size has been measured with the pooler and
-without container limits; the pending 4 GB qualification will replace these
-figures for the 4 GB `remux` starting point. [The roadmap](../../../ROADMAP.md) records that
-open work.
+A component's figure is the kernel's peak for its container over the
+deployment's whole run. The deployment total is the largest sum of the
+components' memory at one sampling instant. Both include reclaimable page cache
+from media files and database pages, which is why the total exceeds the host's
+own count of memory in use. The 4 GB deployment kept more than 1.2 GiB
+available throughout.
+
+These figures are measurements, not a qualification claim. The run reports do
+not pass their evidence checks yet: the guests' Linux 6.1 kernel has no
+`memory.swap.peak` counter, which the reports require for every container and
+helper, and the worker units ended with status 1 when the deployment stopped.
+[The roadmap](../../../ROADMAP.md) records both and the open qualification work.
 
 ### Not yet established
 
-- **Smallest host size.** The measurements ran on a workstation with 62.7 GiB of
-  RAM and no whole-host memory cap. They show per-service consumption, not the
-  smallest host on which a complete deployment fits.
-- **4 GB hosts.** The 4 GB `remux` starting point awaits its qualification run on a
-  4 GiB x86 VM with swap off. A second simultaneous stream at 4 GB stays outside
-  the claim, and the 4 GB `transcode` starting point is unqualified.
-- **8 and 16 GB hosts.** Their starting points are unqualified guidance.
+- **1 GB hosts.** A 1 GB `remux` deployment does not start in a 1 GiB x86 guest:
+  the host ran out of available memory during startup, before the workers
+  confirmed readiness. Work to shrink the worker pair is under way.
+- **The 4 GB claim.** The 4 GB `remux` starting point fits its 4 GiB guest under
+  the two-player workload above. The qualification claim waits for passing
+  evidence, three repetitions, and the recovery, replacement and
+  insufficient-memory runs. A second simultaneous stream at 4 GB and the 4 GB
+  `transcode` starting point remain unmeasured.
+- **2 and 8 GB hosts.** Their starting points are unmeasured guidance.
+- **16 GB `transcode`.** Only the 16 GB process values under `remux` were
+  measured; the media slots of the 16 GB `transcode` starting point were not
+  exercised.
+- **The top end.** The 64 GB starting point waits for a host larger than the
+  reference host's 62.7 GiB.
 - **ARM and Raspberry Pi.** No ARM hardware, including the Raspberry Pi, has been
   qualified.
-- **Shared host figures.** The measured deployments ran concurrently on one host,
-  so host-wide memory pressure and swap describe several stacks at once.
-- **The complete workload.** The mixed music-and-video scenario and three
-  complete repetitions of the household profile did not finish before the
-  3 November measurements ended.
-  [The roadmap](../../../ROADMAP.md) lists the open qualification work.
+- **The complete workload.** The mixed music-and-video scenario has not run, and
+  each scenario above ran once.
 - **Slot counts above the defaults.** Media authority checks use the pooler's
   control pool, which grows with the media slots. Counts above 8 video and 12
   audio rely on that pool's one-second wait and are unproven.

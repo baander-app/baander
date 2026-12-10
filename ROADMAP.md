@@ -2028,6 +2028,78 @@ is clean. The drill-fix commit and this one stayed local through the
 campaign so the instance's automatic rebuild could not contaminate the
 measurements; both push with this entry.
 
+### U5 - household memory at the 4 and 16 GB anchors, 8 December 2026
+
+The household scenario ran at 4 and 16 GB in libvirt/KVM guests on the
+reference host (Debian 12, kernel 6.1.0-58, 4 vCPUs host-passthrough, no
+memory balloon, no swap, Docker Engine 29.10.1), one deployment per guest,
+on application and worker images built from `e217e6edf`. Both legs ran
+`remux`: the 4 GB starting point in a 4 GiB guest, and the 16 GB process
+values (4 web workers, 10 database slots, 4 ordinary consumers, 8 copy
+slots) in a 16 GiB guest. The requirements page's pre-pooler table is
+replaced by these figures, stated as measurements rather than a claim,
+and its "Not yet established" list now names the 1 GB failure, the 4 GB
+claim's remaining runs and the deferred 64 GB top end.
+
+The first attempt at both sizes started cleanly and finished the
+`original-overlap` maintenance in about 2,025 s, but its reports failed on
+the harness's expectation of three metadata jobs: a normal metadata sync
+queues one job per library plus the artist and person syncs, five for
+three libraries. The harness fix (`2dec74c7d`) checks that count. The
+rerun then needed two relaunches: a saved run state cannot be prepared
+again, and a new run under the old deployment name is refused because the
+earlier run's retained volumes stay owned by it, so the rerun used fresh
+state directories and the deployment names `baander-u5-4gb-run3` and
+`baander-u5-16gb-run3`.
+
+The rerun's every step returned 0: `start` (46 minutes), `original-overlap`,
+`fresh-copy-overlap` and `stop`. In both playback scenarios at both sizes
+two players progressed for 1,800 s with 0 stalls, the scan and metadata
+work completed at 2,027–2,035 s, no container was OOM-killed and swap did
+not grow. Peaks in MiB, kernel `memory.peak` per container over the
+deployment's run, 4 GB / 16 GB: web 1,310 / 1,449, PostgreSQL 470 / 601,
+Redis 36 / 33, gateway 11 / 9, control unit 684 / 674, execution unit
+775 / 647; the largest simultaneous sum without the harness's observer,
+2,904 / 3,207. Host memory in use peaked at 2,638 of 3,915 and 3,151 of
+15,993, leaving at least 1,277 and 12,842 available. Memory pressure
+(`some`, avg10) peaked at 2.32 during the 4 GB cold start and 1.26–1.28
+under playback; 1.39 and 0 at 16 GB.
+
+Every run report still reads `failed`, with the same six evidence
+failures in all three scenarios at both sizes; none is a workload
+failure:
+
+- **No `memory.swap.peak` on kernel 6.1.** The counter arrived in Linux
+  6.5. Every one of the 2,046 samples per playback run lists it missing
+  for each container, which fails the telemetry and cgroup-counter
+  checks, and each operator and helper receipt carries
+  `shutdown-measurement-invalid` because its bootstrap could not read it.
+  Four of the six failures trace here.
+- **Fixtures retained.** The legs ended with `stop`, not
+  `stop --cleanup`, so `fixturesRemoved` is false by construction.
+- **Worker units exit 1 on stop.** Both worker containers died with
+  status 1 within 11 s of `stop`; at 16 GB the SIGTERM shows one second
+  before the exit. The evidence expects 0 or 143. The log agent's first
+  checkpoint exec in the same stop also failed with status 1, and its
+  container died with 255 and restarted. The worker and log-agent logs
+  are on the guests' retained log volumes; the guests were down when this
+  was recorded and those logs are not yet read.
+
+The 1 GB leg did not reach the workload. In the 1 GiB guest, `start`
+failed when worker readiness was not confirmed; the cold-start samples
+show 0 MiB available and memory pressure peaking at 98.99 (`some`) and
+85.94 (`full`). The [one-gigabyte worker footprint plan](docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md)
+carries the work to fit it.
+
+Open: passing evidence at 4 and 16 GB (a kernel with `memory.swap.peak`
+in the guests, or a decision on the counter's absence; the worker exit
+status on stop; a `--cleanup` stop), then the three repetitions and the
+recovery, replacement and insufficient-memory runs the claims require.
+Checks: `qualify-deployment.php report` on both run states and the 1 GB
+state (exit 0, figures above); the prose audit of the requirements page
+against its pre-edit copy reports two deltas, the observer's measured
+128 MiB limit and a paragraph split; `git diff --check` is clean.
+
 ## Security layer latency, measured 2026-12-03
 
 The owner asked whether Baander is safe against automated attacks and whether its security
