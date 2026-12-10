@@ -212,7 +212,7 @@ final class RegisteredDeploymentStartTest extends TestCase
             }
             if ($arguments[0] === 'volume') {
                 self::assertSame('worker-ipc', $arguments[4]);
-                return json_encode(['name' => 'worker-ipc', 'driver' => 'local', 'options' => null, 'scope' => 'local', 'mountpoint' => '/var/lib/docker/volumes/worker-ipc/_data'], JSON_THROW_ON_ERROR);
+                return json_encode(['name' => 'worker-ipc', 'driver' => 'local', 'options' => ['device' => 'tmpfs', 'o' => 'size=16m', 'type' => 'tmpfs'], 'scope' => 'local', 'mountpoint' => '/var/lib/docker/volumes/worker-ipc/_data'], JSON_THROW_ON_ERROR);
             }
             self::assertSame($binding->containerId, $arguments[array_key_last($arguments)], 'Only the exact bound container is addressed.');
             if ($arguments[1] === 'start') {

@@ -437,7 +437,7 @@ final class DockerDeploymentCreateTest extends TestCase
                 return $onCreate !== null ? $onCreate($arguments) : $this->containerId($recipe->unit);
             }
             if ($arguments[0] === 'volume') {
-                return json_encode(['name' => 'worker-ipc', 'driver' => 'local', 'options' => null, 'scope' => 'local', 'mountpoint' => '/var/lib/docker/volumes/worker-ipc/_data'], JSON_THROW_ON_ERROR);
+                return json_encode(['name' => 'worker-ipc', 'driver' => 'local', 'options' => ['device' => 'tmpfs', 'o' => 'size=16m', 'type' => 'tmpfs'], 'scope' => 'local', 'mountpoint' => '/var/lib/docker/volumes/worker-ipc/_data'], JSON_THROW_ON_ERROR);
             }
             self::assertSame('inspect', $arguments[1], 'Creation and reconciliation must never start/remove a container.');
             if ($environmentFile !== null) {
