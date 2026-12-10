@@ -2199,7 +2199,13 @@ tunnel over SSH.
 Open:
 
 - U4-U8.
-- The 4 and 16 GB baselines again on Debian 13.
+- The 4 and 16 GB baselines again on Debian 13. The first attempt (18:57,
+  images `e217e6edf`, harness `2dec74c7d`) completed `start` in 48 min at
+  both sizes, against 46 min on 8 December, but both playback scenarios
+  failed at once: the harness worktree had no `node_modules`, so the browser
+  driver could not load `playwright-core`. The rerun with the main checkout's
+  `node_modules` linked in (lockfiles identical at `2dec74c7d`) started at
+  19:53.
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
   `postgres-socket` and `kernel-cache` volumes in the guest: it removes only
   the configuration's volume list and the configuration volumes.
@@ -2235,6 +2241,57 @@ remains in the tree.
 Open: the native registry jobs (release, sanitize, thread, fuzz, nightly), the
 full clang-tidy static check and the tooling suite in the CI image have not run
 on the trixie base.
+
+## Play history and recommendation input, 2026-12-10
+
+The activity history listed movies the member had loved but never played,
+first and counted in its total, because Love creates an activity row with no
+play time and the query ordered by `lastPlayedAt DESC`. The history and its
+`meta.total` now list played activities only; Love stays stored. The
+collaborative-filtering input read `song_id IS NOT NULL OR movie_id IS NOT
+NULL AND play_count > 0`, so every song row passed whatever its play count and
+a played movie reached it under the key `""`; it now reads played songs only.
+This replaces the Codex movies worktrees, whose changes were reviewed and
+judged no better than master; their patches are kept outside the repository.
+
+The committer ran the ten activity, recommendation and OpenAPI test files in
+the CI image `baander-app:ci-1gb-e7cb90d52`: OK (47 tests, 3,382 assertions) and
+OK (66 tests, 389 assertions); PHPStan and the import check were clean on the
+eight changed PHP files. The agent that wrote the fix reported each new or
+changed test failing before it, the OpenAPI export check, and web typecheck
+and lint passing.
+
+## JavaScript dependency update, 2026-12-10
+
+Every in-scope JavaScript project (web and its player package, site, electron,
+shared, audio-core) is updated to the newest versions its ranges admit, with
+`package.json` ranges unchanged. The agent that made the update reported 24 of
+the 147 in-scope Dependabot alerts fixed by the new locks, and each project's
+install, tests, lint and builds passing apart from failures that also occur on
+master. The committer ran the advisory check (exit 0) and the movie overlay
+test (19 passed).
+
+The advisories the current ranges cannot fix have policy exceptions in
+`packages/baander-dev-dependencies/resources/javascript-dependencies.json`,
+each naming its blocker: three tar advisories (node-gyp 12.4.0,
+app-builder-lib 26.18.1, `@mapbox/node-pre-gyp` 2.0.3 and the pins inside
+vercel 65.9.0 hold tar 7), one glob advisory (exact pins of `@vercel/nft` and
+`@electron/asar`) and three css-what advisories (no svgo release accepts
+css-what 8). Owner decision, 2026-12-10.
+
+Open:
+
+- From 2026-12-12 07:56 CET, run `corepack yarn up -R node-gyp` in `ui/web` and
+  in `ui/web/packages/baander-player`. node-gyp 13.2.0 accepts tar 8, but the
+  three-day Yarn age gate holds it back until then. That removes tar 7 from
+  both projects and, by the update agent's count, 44 more alerts; then drop
+  `ui/web` and the player package from the tar exceptions. Owner decision,
+  2026-12-10.
+- `BuildInputsTest::testEveryRepositoryBuildInputIsPinned` fails on master
+  since `90dbac6fb`: the image catalog's `presetGateway` (`nginx:stable-alpine`)
+  and `presetRedis` (`redis:7-alpine`) entries are not pinned by digest. The
+  committer saw the failure in the dependency tooling suite (111 tests, one
+  failure); the update agent reported the same failure on clean `cf19409f6`.
 
 ## Developer documentation moved into the manual, 2026-12-10
 
