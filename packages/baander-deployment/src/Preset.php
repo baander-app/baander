@@ -256,7 +256,7 @@ final readonly class Preset
             cleanupSeconds: $this->cleanupSeconds,
             deviceGroup: $configuration->hardwareGroup(),
             logVolume: $configuration->name . '-logs',
-            kernelCacheVolume: Renderer::derivedVolumes($configuration)['kernel_cache'],
+            kernelCacheVolume: self::kernelCacheVolume($configuration),
         ));
         $lifecycle->start($record);
         $lifecycle->ready($record);
@@ -558,7 +558,7 @@ final readonly class Preset
         $measurement = $this->measurement($configuration->name, $state['owner'], 'kernel-cache', $state['images']['application']['id']);
         $environment = Renderer::environment($configuration, $profile);
         $arguments = ['--cgroupns', 'private', '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-            '--mount', 'type=volume,src=' . Renderer::derivedVolumes($configuration)['kernel_cache'] . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
+            '--mount', 'type=volume,src=' . self::kernelCacheVolume($configuration) . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
         foreach ($environment as $key => $_) {
             array_push($arguments, '--env', $key);
         }
@@ -610,17 +610,18 @@ PHP;
         DisposableContainer::run($this->docker, $this->store->directory . '/secrets-bootstrap.json', $arguments, $this->environment, $this->cleanupSeconds, timeout: 120, containerEnvironment: $environment, onCompletion: $measurement['onCompletion']);
     }
 
-    /**
-     * The application environment of a helper that boots the kernel from the compiled container.
-     *
-     * @return array<string,string>
-     */
+    /** @return array<string,string> */
     private static function helperEnvironment(PresetConfiguration $configuration, ImageProfile $profile): array
     {
         return [...Renderer::environment($configuration, $profile), EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE => '1'];
     }
 
-    /** Arguments for a helper on the private network with the secrets volume, the compiled container and the application environment names.
+    private static function kernelCacheVolume(PresetConfiguration $configuration): string
+    {
+        return Renderer::derivedVolumes($configuration)['kernel_cache'];
+    }
+
+    /**
      * @param array<string,string> $environment
      * @return list<string>
      */
@@ -628,7 +629,7 @@ PHP;
     {
         $arguments = ['--cgroupns', 'private', '--network', $configuration->name . '-private', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
             '--mount', 'type=volume,src=' . $configuration->volumes['secrets'] . ',dst=' . $layout->path('config/secrets'),
-            '--mount', 'type=volume,src=' . Renderer::derivedVolumes($configuration)['kernel_cache'] . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
+            '--mount', 'type=volume,src=' . self::kernelCacheVolume($configuration) . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
         foreach ($environment as $key => $_) {
             array_push($arguments, '--env', $key);
         }

@@ -47,9 +47,8 @@ try {
     if (!is_string($dsn) || $dsn === '') {
         throw new RuntimeException('Autoscaler requires the inherited transport.');
     }
-    // The queue it samples is the async stream, read with the options the messenger configuration uses.
     $transports = require dirname(__DIR__) . '/config/messenger_transports.php';
-    new AutoscalingRunner(new RedisQueueSampler($dsn, ['stream' => 'messages'] + $transports['redis']))->runUntilSignalled();
+    new AutoscalingRunner(new RedisQueueSampler($dsn, ['stream' => $transports['asyncStream']] + $transports['redis']))->runUntilSignalled();
 } catch (Throwable $error) {
     fwrite(STDERR, "Autoscaler worker failed; supervisor reconciliation is required.\n");
     // Only the class and location: messages can carry credentials.

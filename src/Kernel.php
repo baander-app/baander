@@ -50,20 +50,20 @@ class Kernel extends BaseKernel
      * covers both HTTP workers and console commands.
      *
      * A production process refuses to boot while a required secret is unset, a committed
-     * default, a placeholder or too short ({@see ProductionSecrets}). A process on the
-     * deployment's shared compiled cache refuses to boot from another build's compile
-     * ({@see CompiledContainerMarker}).
+     * default, a placeholder or too short ({@see ProductionSecrets}).
      */
     public function boot(): void
     {
         CustomTypesRegistrar::register();
 
-        if (!$this->booted && $this->environment === 'prod') {
-            new ProductionSecrets()->assertConfigured(ProductionSecrets::environmentValue(...));
-        }
-        if (!$this->booted && ProductionSecrets::environmentValue(EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE) === '1') {
-            $cacheRoot = dirname($this->getCacheDir());
-            new CompiledContainerMarker()->assertMatches($cacheRoot);
+        if (!$this->booted) {
+            if ($this->environment === 'prod') {
+                new ProductionSecrets()->assertConfigured(ProductionSecrets::environmentValue(...));
+            }
+            if (ProductionSecrets::environmentValue(EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE) === '1') {
+                $cacheRoot = dirname($this->getCacheDir());
+                new CompiledContainerMarker()->assertMatches($cacheRoot);
+            }
         }
 
         parent::boot();

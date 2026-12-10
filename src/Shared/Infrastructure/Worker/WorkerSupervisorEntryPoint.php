@@ -14,10 +14,6 @@ use Baander\Core\EnvironmentVariable;
 use Closure;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/**
- * Turns the arguments of bin/worker-supervisor.php into one unit's runtime configuration and
- * runs the supervisor without the kernel.
- */
 #[Exclude]
 final class WorkerSupervisorEntryPoint
 {

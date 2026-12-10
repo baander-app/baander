@@ -7,8 +7,7 @@ use App\Shared\Infrastructure\DependencyInjection\CompiledContainerMarker;
 use Symfony\Component\Filesystem\Filesystem;
 
 // The deployment's one-shot compile into the cache volume mounted at var/cache. A production
-// kernel loads any existing compile without a freshness check, so the volume is emptied first,
-// and the marker is written only after the compile succeeded.
+// kernel loads any existing compile without a freshness check, so the volume is emptied first.
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $root = dirname(__DIR__) . '/var/cache';

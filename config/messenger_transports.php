@@ -5,8 +5,8 @@ declare(strict_types=1);
 // Plain data, read by config/packages/messenger.php and, without the kernel, by the worker
 // supervisor (bin/worker-supervisor.php) and the autoscaler (bin/worker-autoscaler.php).
 return [
-    // The worker units consume exactly these receivers, in this order.
     'receivers' => ['async', 'scheduler'],
+    'asyncStream' => 'messages',
     // Options shared by both Redis stream transports; the kernel adds the consumer name.
     'redis' => [
         'group' => 'baander',

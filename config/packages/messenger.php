@@ -213,7 +213,7 @@ return static function (ContainerConfigurator $container): void {
         'transports' => [
             'async' => [
                 'dsn' => $container->env() === 'test' ? 'in-memory://' : '%env(MESSENGER_TRANSPORT_DSN)%',
-                'options' => ['stream' => 'messages'] + $redisOptions,
+                'options' => ['stream' => $transports['asyncStream']] + $redisOptions,
                 'retry_strategy' => $policies['async'],
             ],
             // Occurrences require deployment authority; the DSN path selects their stream.

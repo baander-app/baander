@@ -21,7 +21,6 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInterface
 {
-    /** The plain transport file the messenger configuration also reads, relative to the project. */
     private const string TRANSPORTS_FILE = '/config/messenger_transports.php';
 
     public function __construct(private string $projectDirectory, private string $databaseUrl, private string $controlDatabaseUrl)
@@ -224,8 +223,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
 
     /**
      * A role that exited with status 0 and reserves no descendant processes leaves nothing to
-     * contain. Confirming that lets its restart policy relaunch it, as when the relay reaches its
-     * time limit; once the policy is exhausted the role reports `exhausted` instead.
+     * contain.
      *
      * @param array<string, WorkerDefinition> $definitions
      */
@@ -241,7 +239,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         }
     }
 
-    /** @return list<array{id: string, state: mixed, exitCode: mixed, terminationSignal: mixed, errorCode: mixed}> The roles whose state drains the unit. */
+    /** @return list<array{id: string, state: mixed, exitCode: mixed, terminationSignal: mixed, errorCode: mixed}> */
     private function failedWorkers(LeasedWorkerRuntime $runtime): array
     {
         $failedWorkers = [];
@@ -303,7 +301,6 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         ];
     }
 
-    /** @return mixed The receivers the messenger configuration defines. */
     private function receivers(): mixed
     {
         $transports = require $this->projectDirectory . self::TRANSPORTS_FILE;

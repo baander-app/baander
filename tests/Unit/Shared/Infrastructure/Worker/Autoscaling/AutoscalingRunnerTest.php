@@ -155,8 +155,6 @@ final class AutoscalingRunnerTest extends TestCase
     }
 
     /**
-     * Runs bin/worker-autoscaler.php until it exits, or until the condition holds and it is asked to stop.
-     *
      * @param array<string, string> $environment
      * @param \Closure(): bool $condition
      * @return array{?int, string, string}
