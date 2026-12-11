@@ -24,7 +24,7 @@ execution: code
 
 ## Product Contract
 
-Product Contract preservation — changed: R9, R11 — on 2026-12-11 the owner added the live authorization fingerprint to the API change and chose a one-time reset of the development instances over recomputation; R1, R2, R7, R8 and R10 were clarified to cover what the planning survey found (code in other languages, secret-bearing records, the container recipe fingerprint, PHP outside the four listed directories, webhook retries that cross a release).
+Product Contract preservation — changed: R9, R11 — on 2026-12-11 the owner added the live authorization fingerprint to the API change and chose a one-time reset of the development instances over recomputation; R1, R2, R7, R8 and R10 were clarified to cover what the planning survey found (code in other languages, secret-bearing records, the container recipe fingerprint, PHP outside the four listed directories, webhook retries that cross a release). R3 was clarified from the plan review, with the owner's approval on 2026-12-11, to separate shared caches whose keys bind values no outside party controls.
 
 ### Summary
 
@@ -61,7 +61,7 @@ No run has been observed to be slow because of SHA-256. The change is a standing
 
 - R1. SHA-256 stays where something outside Baander's PHP code fixes the algorithm: a protocol or an outside format, such as PKCE, DPoP and JWK thumbprints, OCI image digests, checksum pins of downloaded build inputs, lock-file and patch digests, and the Redis ACL format; code in another language or a shell tool that writes or checks the same value; or a committed record whose inputs cannot be recomputed.
 - R2. SHA-256 stays where its input is or contains a secret or a token, such as stored token digests, the refresh limiter subject, the TVDB API key inside a cache key, the container recipe fingerprint over the worker environment, and rendered configuration that embeds credentials.
-- R3. SHA-256 stays where an outside party can shape the input and a collision would let one item stand in for another or mix up two parties' data, including digests checked against committed values for content fetched from outside.
+- R3. SHA-256 stays where an outside party can shape the input and a collision would let one item stand in for another or mix up two parties' data, including digests checked against committed values for content fetched from outside. The rule applies when that party can also know or choose every other input the digest binds; a digest that also binds a value no outside party can know or choose, such as a file's inode and change time or a server-assigned id, falls outside it.
 - R4. Every other digest in PHP uses xxh3: change checks, fingerprints, cache keys, revisions, identities and generated names.
 - R5. A digest that names or keys an item among others uses xxh128; a digest compared only with the same item's earlier digest may use 64-bit xxh3.
 - R6. The cryptographic inventory and the coding conventions page state R1–R5 as the rule for new code, and the inventory's lists of kept and converted hashes match the code.
@@ -137,7 +137,7 @@ Considered and not built:
 ### Key Technical Decisions
 
 - KTD1. **A record that mixes secret-bearing and plain inputs keeps SHA-256 for every entry (R2).** This covers the generated-input map that `ComposeRuntime` writes and `ReleaseContract` checks, the prepared release inputs that `ReleaseContract` writes and checks (they include `env.json`), the worker preparation map that `Lifecycle` writes and checks, and the deployment preset's `composeHash` in `Preset`. Splitting one record across two algorithms saves under a microsecond per file, and a per-path rule that writer and checker apply differently would refuse every `up` and `down`.
-- KTD2. **The disc menu encode cache key keeps SHA-256 (R3).** One encode cache serves every library, and its cell inputs come from disc backups, which the [application threat model](../../docs-book/part-2-developer-guide/architecture/application-threat-model.md) treats as placed by whoever can write to a library; a crafted collision would serve one library's menu for another library's disc. `DiscMenuEncodeCache` keeps its 64-hex check.
+- KTD2. **The disc menu encode cache key keeps SHA-256 (R3).** One encode cache serves every library, and its cell inputs come from disc backups, which the [application threat model](../../docs-book/part-2-developer-guide/architecture/application-threat-model.md) treats as placed by whoever can write to a library; a crafted collision would serve one library's menu for another library's disc. The key binds only the encode arguments, the FFmpeg binary's size and modification time, and the cell contents, which every copy of a commercial disc and every installation of one image share. `DiscMenuEncodeCache` keeps its 64-hex check. The timeline preview and subtitle asset caches also serve every library but convert: their keys also bind the source file's inode and change time, and for subtitles the server-assigned video id, which no outside party can know or choose.
 - KTD3. **Keys over metadata-provider data and managed artwork names convert to xxh128 (R4, R5).** A crafted collision in `PersonCreditRepository`, `PersonIdentityRepository` or `ManagedVideoArtworkImporter` grants nothing beyond what editing the provider's data or the library's own files already grants.
 - KTD4. **Benchmark evidence keeps SHA-256.** The intro and outro benchmarks compare `manifestSha256` and `detectorSourceSha256` with committed records, some over private manifests that cannot be recomputed (R1). Their `fileHash` checks, and the generators that write those values, cover downloaded media (R3).
 - KTD5. **The packaged inventory and build evidence keep SHA-256 (R3).** `ApplicationInventory::fileHash` and `scripts/retain-build-evidence.php` hash binaries built from downloaded sources, committed review digests pin the result across builds, and `fileHash` also serves an R1 download-pin check.
@@ -155,7 +155,7 @@ flowchart TD
     B -- yes --> R1[SHA-256, cite R1]
     B -- no --> C{Is the input, or part of it, a secret or a token?}
     C -- yes --> R2[SHA-256, cite R2]
-    C -- no --> D{Can an outside party shape the input, and would a collision let one item stand in for another?}
+    C -- no --> D{Can an outside party shape the input and know or choose every other input, and would a collision let one item stand in for another?}
     D -- yes --> R3[SHA-256, cite R3]
     D -- no --> E{Does the value name or key an item among others?}
     E -- yes --> X128[xxh128, 32 hex]
@@ -235,7 +235,7 @@ sequenceDiagram
 **Approach:**
 1. Rewrite `### Integrity digests` to state R1–R5 once, in the decision order of the High-Level Technical Design, replacing the 2026-12-02 rule.
 2. List the production files that keep SHA-256 under R1, R2 and R3, covering `src`, `packages/*/src` and `scripts`, with KTD1, KTD2, KTD4 and KTD5 as the borderline cases. Correct the entry that calls `composeHash` a non-secret change check (KTD1). Record the library file identity hash of `MusicScanner` and `MovieScanner` as Open under R3, since it is a 64-bit xxh3 over bytes a library writer controls that identifies a video across libraries. Remove the scanners from the list of uses that are not security primitives, and name the deferred follow-up.
-3. List the converted digest families with their algorithm, and change the reverse-search paragraph to search for `xxh3` and `xxh128` calls.
+3. List the converted digest families with their algorithm. For the timeline preview and subtitle asset caches, name the inputs that keep them outside R3 (KTD2). Change the reverse-search paragraph to search for `xxh3` and `xxh128` calls.
 4. Add a short Hashing section to `coding-conventions.md` between Database Conventions and Pipe Operator that states the choice for new code and links the inventory as the rule's owner.
 
 **Test expectation:** none — documentation. Links and the prose-fix audit check it; U9 checks the lists against the code.
@@ -595,17 +595,3 @@ sequenceDiagram
 - U10 and U11 are complete with both owner confirmations, and `master` is pushed to `origin` and `baander-github`.
 - Qualification seeds retained before the change are regenerated or deleted.
 - No abandoned-attempt code remains, and no source, test or comment cites a plan id.
-
----
-
-## Deferred / Open Questions
-
-The entries below are review items left for the author; they do not block implementation.
-
-### From 2026-12-11 review
-
-- **The shared-cache rule does not say why the disc menu cache keeps SHA-256 while other shared caches convert** — Requirements R3 (outside-party collision rule), KTD2 (disc menu cache keeps SHA-256), High-Level Technical Design flowchart, U4 - Transcode, playback and process-pool digests (P2, security-lens, confidence 75)
-
-  A reviewer who checks the conversions against R3, the rule that keeps SHA-256 where an outside party can shape the input and a collision lets one item stand in for another, would flag the timeline preview and subtitle asset cache conversions as violations. Future code could also put a content-only cache key shared across libraries on xxh128. Both caches are shared and take part of their input from library files, as the disc menu cache does. They differ because their keys also bind values that nobody in another library can know or choose: the file's inode and change time, or the server-assigned video id. The disc menu key binds only the cell contents and the FFmpeg binary's size and modification time, which every copy of a commercial disc and every installation of an image share.
-
-  Change: Add the separating test to R3, to the flowchart's third question and to KTD2: R3 applies when an outside party can shape the input and can also know or choose every other input of the item it would collide with. Name the timeline preview and subtitle asset caches in KTD2 as the converted counterparts, and have U1 record this binding next to the converted cache families.
