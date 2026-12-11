@@ -570,7 +570,7 @@ final readonly class Preset
     private function migrate(PresetConfiguration $configuration, array $state, ApplicationLayout $layout, ImageProfile $profile): void
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'migration', $state['images']['application']['id']);
-        $environment = self::helperEnvironment($configuration, $profile);
+        $environment = self::migrationEnvironment($configuration, $profile);
         $arguments = self::privateHelperArguments($configuration, $layout, $environment);
         $program = $measurement['bootstrap'] . "\n" . self::REQUIRE_SCRIPT;
         array_push($arguments, $state['images']['application']['id'], '-d', 'memory_limit=' . $profile->phpHeapMiB . 'M', '-r', $program, $layout->path('bin/console'), 'doctrine:migrations:migrate', '--no-interaction');
@@ -614,6 +614,21 @@ PHP;
     private static function helperEnvironment(PresetConfiguration $configuration, ImageProfile $profile): array
     {
         return [...Renderer::environment($configuration, $profile), EnvironmentVariable::BAANDER_SHARED_KERNEL_CACHE => '1'];
+    }
+
+    /**
+     * The helpers' environment with DATABASE_URL on PostgreSQL's own port. Through the pooler,
+     * the migrations' server connection would stay in the application pool for web, holding
+     * the catalog caches that building the schema filled; directly, its backend exits with
+     * the helper.
+     *
+     * @return array<string,string>
+     */
+    private static function migrationEnvironment(PresetConfiguration $configuration, ImageProfile $profile): array
+    {
+        $database = $configuration->environment;
+        return [...self::helperEnvironment($configuration, $profile),
+            EnvironmentVariable::DATABASE_URL => Pooler::directUrl($database['DB_USERNAME'], $database['DB_PASSWORD'], $database['DB_DATABASE'], 'postgres')];
     }
 
     private static function kernelCacheVolume(PresetConfiguration $configuration): string

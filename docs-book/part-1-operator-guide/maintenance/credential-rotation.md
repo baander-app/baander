@@ -279,8 +279,9 @@ pooler-credentials helper logs in as the bootstrap superuser `postgres` over
 PostgreSQL's local socket, which asks for no password. The helper sets a SCRAM-SHA-256
 verifier derived from the new `DB_PASSWORD` on the application role and on the control
 role, the application role's name with `_control` appended. It writes the same two
-verifiers to the connection pooler's auth file. The pooler, the migrations, web and a
-fresh worker pair then start with database URLs built from the new password.
+verifiers to the connection pooler's auth file. The pooler then starts, the migrations
+log in on PostgreSQL's own port, and web and a fresh worker pair start, each with
+database URLs built from the new password.
 
 The old password stops working once the helper has run, for both roles, through the
 pooler and on PostgreSQL's own port. The rotation changes no table and no ownership.

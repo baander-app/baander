@@ -234,9 +234,10 @@ together with the database.
 `start` creates each missing named volume, writes Redis's access control list,
 starts PostgreSQL and Redis, creates the application's database role without
 superuser rights, gives that role and the pooler one SCRAM verifier, runs pending
-schema migrations through the pooler, creates the access token secret when the
-secrets volume holds none, verifies the effective database settings, starts the log agent
-with its read-only Docker proxy, web and the gateway, and launches the worker pair.
+schema migrations over a direct connection to PostgreSQL, creates the access token
+secret when the secrets volume holds none, verifies the effective database settings,
+starts the log agent with its read-only Docker proxy, web and the gateway, and
+launches the worker pair.
 It returns once the worker controller reports the pair ready; in the verified run
 that took about three minutes. `status` then reports `"phase": "running"` and
 `"workersRunning": true`. If `start` fails, the state directory keeps the phase it

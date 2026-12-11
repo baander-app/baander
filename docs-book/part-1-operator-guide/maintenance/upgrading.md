@@ -40,9 +40,10 @@ instances; they do not operate this installation.
 
    `start` first retires the saved worker pair and stops the saved services. It
    then renders the new release, starts PostgreSQL, Redis and the connection
-   pooler, and runs pending migrations through the pooler before web starts. A
-   failed migration stops `start` before web or a worker pair runs; do not start
-   old code against a partially changed schema. When `start` fails, the saved phase
+   pooler, and runs pending migrations over a direct connection to PostgreSQL
+   before web starts. A failed migration stops `start` before web or a worker pair
+   runs; do not start old code against a partially changed schema. When `start`
+   fails, the saved phase
    and worker record remain in the state directory: correct the cause and run
    `start` again. Replacing or upgrading PostgreSQL itself requires a
    database-version-specific procedure; `start` does not perform a PostgreSQL

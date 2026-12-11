@@ -78,10 +78,11 @@ Every database client, web or worker, connects to the **connection pooler**
 rather than to PostgreSQL. The pooler is PgBouncer in transaction mode: a client
 holds a server connection only for the length of a transaction, so PostgreSQL's
 backend count follows the pooler's server pools instead of the number of web,
-worker and media clients. An application alias serves web, ordinary workers, media jobs and
-migrations; a control alias with its own server pool serves worker leases, media
+worker and media clients. An application alias serves web, ordinary workers and
+media jobs; a control alias with its own server pool serves worker leases, media
 authority checks and the scheduler. Work that needs session state connects to
-PostgreSQL directly. See
+PostgreSQL directly, and so do the migrations, whose session then ends with them
+instead of staying in a pool. See
 [Connection pooler](../configuration/deployment-profiles.md#connection-pooler) in Configuration.
 
 ## Redis

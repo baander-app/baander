@@ -110,8 +110,10 @@ Without `BAANDER_TEST_POSTGRES_IMAGE`, the runners select the local tag
 and nothing in the repository rebuilds it. On the development host it was a Debian 12
 build from 2026-05-21 (PostgreSQL 18.4-1.pgdg12+1, `libgroonga0` 16.0.4-1, PGroonga
 4.0.5-1) until it was rebuilt from the 4.1.0 Dockerfile on 2026-11-16 (image
-`f2bf72f71a76`). The dated observations in this file that name
-`baander-database:latest` with PostgreSQL 18.4 match that stale build. CI pulls `ghcr.io/baander-app/baander-postgres:latest`, which
+`f2bf72f71a76`); on 2026-12-11 the tag named a build of 2026-12-08 (image
+`dfec46b912cf`, PostgreSQL 18.7-1.pgdg13+5, PGroonga 4.1.0-1). The dated
+observations in this file that name `baander-database:latest` with PostgreSQL 18.4
+match the stale Debian 12 build. CI pulls `ghcr.io/baander-app/baander-postgres:latest`, which
 [postgres.yaml](../../../../.github/workflows/postgres.yaml) publishes on a `master`
 push that changes `docker/postgres/`; a copy pulled on 2026-11-05 held PostgreSQL
 18.6-1.pgdg13+2, `libgroonga0` 16.1.5-1 and PGroonga 4.0.5-1.
@@ -120,19 +122,46 @@ push that changes `docker/postgres/`; a copy pulled on 2026-11-05 held PostgreSQ
 
 PGroonga is not preloaded. Each backend loads it, with libgroonga, Apache Arrow,
 ggml/llama and MeCab, on first use of a PGroonga index, operator or function,
-including writes to an indexed table. Measured 2026-11-03 on disposable
-`baander-database:latest` (PostgreSQL 18.4, PGroonga 4.0.5, Groonga 16.0.4,
-Arrow 24.0.0) and a rebuild (PostgreSQL 18.6, Groonga 16.0.5): a fresh backend
-holds about 3 MiB RssAnon. Loading PGroonga raises it to 21 MiB, and a search
-plus an UPDATE of the indexed column to 22 MiB. The memory stays until the
-backend exits. Most of it is libgroonga's `.data.rel.ro` (9.3 MiB, dirtied by
-relocation) and a heap of about 7 MiB from library initialisation, so
-`pg_log_backend_memory_contexts` does not show it. `pgroonga.enable_wal`,
-`GRN_GGML_BACKENDS_DIR`, `GRN_MRUBY_ENABLED` and glibc malloc trim tunables
-changed it by at most 0.5 MiB. Budget about 24 MiB of private memory for every
-connection that may use PGroonga, on top of shared_buffers. These figures come from
-PGroonga 4.0.5 with Groonga 16.0.x and were not re-measured on 4.1.0, which requires
-Groonga 16.1.3 or later.
+including writes to an indexed table. On PostgreSQL 18 nearly every backend also
+loads it while planning its first ordinary query, on any table. PGroonga 4.1.0
+declares default operator classes with `<`, `<=`, `=`, `>=` and `>` for `int2`,
+`int4`, `int8`, `float4`, `float8`, `bool`, `timestamp`, `timestamptz` and `uuid`,
+and its text and varchar term-search classes hold the same operators
+(`data/pgroonga.sql` at tag 4.1.0). PostgreSQL 18's `get_opmethod_canorder()`
+(`src/backend/utils/cache/lsyscache.c`, present from tag `REL_18_0`) is called by
+`get_ordering_op_properties()`, `get_ordering_op_for_equality_op()`,
+`get_mergejoin_opfamilies()` and `get_op_index_interpretation()` for each operator
+family that holds the operator. It answers for the built-in access methods itself
+and calls the handler of any other, here `pgroonga_handler`, which loads the library.
+`REL_17_STABLE` tests for B-tree there and has no such function. All three sources
+were read on 2026-12-11.
+
+A probe of 2026-12-11, from the planning research for the 1 GB preset and not
+repeated for this entry, ran a disposable container of `baander-database:latest`
+(image `dfec46b912cf`: PostgreSQL 18.7-1.pgdg13+5, PGroonga 4.1.0-1, `libgroonga0`
+16.1.5-1) with the 1 GB preset's settings. The time zone check
+`SELECT reset_val FROM pg_settings WHERE name = 'TimeZone'`, a primary-key lookup and
+its `EXPLAIN` on a table without a PGroonga index, a lease lookup by `namespace` and
+an `ORDER BY` on text each loaded PGroonga. `count(*)` without a predicate,
+`id > 1`, an `INSERT` without a predicate and `SET TIME ZONE` did not. The first
+loading statement took about 51 ms.
+
+On 2026-11-03, on disposable `baander-database:latest` (PostgreSQL 18.4, PGroonga
+4.0.5, Groonga 16.0.4, Arrow 24.0.0) and a rebuild (PostgreSQL 18.6, Groonga 16.0.5),
+a fresh backend held about 3 MiB RssAnon. Loading PGroonga raised it to 21 MiB, and a
+search plus an UPDATE of the indexed column to 22 MiB. The 2026-12-11 probe on
+PGroonga 4.1.0 measured 1.7 MiB Pss_Anon in a fresh backend and 22.0 to 22.2 MiB
+after the load, with RssFile rising from 9 to 47 MB. A backend that had run the
+initial migration's SQL in one transaction held 29.7 MiB Pss_Anon while its memory contexts
+summed to 6.2 MB. The memory stays until the backend exits. Most of it is
+libgroonga's `.data.rel.ro` (9.3 MiB, dirtied by relocation) and a heap of about
+7 MiB from library initialisation, so `pg_log_backend_memory_contexts` does not show
+it. On 4.0.5, `pgroonga.enable_wal`, `GRN_GGML_BACKENDS_DIR`, `GRN_MRUBY_ENABLED`
+and glibc malloc trim tunables changed it by at most 0.5 MiB. Budget about 24 MiB of
+private memory for every backend, on top of shared_buffers. Behind the pooler that
+means every open server connection: in the 1 GB preset run of 2026-12-11 the
+sampled pooled backends of both roles held 21.6 to 24.7 MiB of anonymous memory, and
+that size's server pools allow nine.
 
 When the host's THP mode is `always`, the sparsely touched large anonymous
 mappings of these libraries can be backed by 2 MiB huge pages at fault time or

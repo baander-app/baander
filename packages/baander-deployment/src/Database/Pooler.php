@@ -9,15 +9,17 @@ use Baander\Deployment\Profiles\DeploymentField;
 
 /**
  * The transaction-mode PgBouncer every deployment reaches PostgreSQL through, run from the
- * database image. Web, ordinary workers and migrations use the application alias, named like
- * the database; worker leases, media authority checks and the scheduler use the control
- * alias and role. Backups, deployment verification and development checkpoints connect to
- * PostgreSQL directly.
+ * database image. Web, ordinary workers and console commands use the application alias, named
+ * like the database; worker leases, media authority checks and the scheduler use the control
+ * alias and role. A preset's migrations, backups, deployment verification and development
+ * checkpoints connect to PostgreSQL directly.
  */
 final class Pooler
 {
     public const string SERVICE = 'pooler';
     public const int PORT = 6432;
+    /** PostgreSQL's own port, which the pooler's aliases and the direct connections reach. */
+    public const int SERVER_PORT = 5432;
     public const string CREDENTIALS_PATH = '/etc/baander-pooler/credentials';
     public const string CONTROL_SUFFIX = '_control';
     /** The cluster's bootstrap superuser in the separate layout; it logs in over the local socket alone. */
@@ -29,7 +31,7 @@ final class Pooler
     public const int APPLICATION_CONNECTIONS_PER_WEB_WORKER = 5;
     /** Control server connections the lease agents and the scheduler need without media work. */
     public const int MINIMUM_CONTROL_CONNECTIONS = 4;
-    /** Direct connections for verification, checkpoints, the pooler credentials step and an operator's psql session. */
+    /** Direct connections for a preset's migrations, verification, checkpoints, the pooler credentials step and an operator's psql session. */
     public const int DIRECT_CONNECTIONS = 4;
     public const int SUPERUSER_SLOTS = 3;
 
@@ -83,12 +85,26 @@ final class Pooler
     /** @return array{DATABASE_URL:string,DATABASE_CONTROL_URL:string} */
     public static function urls(string $user, #[\SensitiveParameter] string $password, string $database): array
     {
-        $url = static fn(string $user, string $database): string => 'postgresql://' . rawurlencode($user) . ':' . rawurlencode($password)
-            . '@' . self::SERVICE . ':' . self::PORT . '/' . rawurlencode($database) . '?serverVersion=18&charset=utf8';
+        $pooler = self::SERVICE . ':' . self::PORT;
         return [
-            EnvironmentVariable::DATABASE_URL => $url($user, $database),
-            EnvironmentVariable::DATABASE_CONTROL_URL => $url($user . self::CONTROL_SUFFIX, $database . self::CONTROL_SUFFIX),
+            EnvironmentVariable::DATABASE_URL => self::url($pooler, $user, $password, $database),
+            EnvironmentVariable::DATABASE_CONTROL_URL => self::url($pooler, $user . self::CONTROL_SUFFIX, $password, $database . self::CONTROL_SUFFIX),
         ];
+    }
+
+    /**
+     * The role's URL for PostgreSQL itself. Its session ends with its client, while a pooled
+     * client's server connection returns to the pool after each transaction and keeps the
+     * backend's caches for the next client.
+     */
+    public static function directUrl(string $user, #[\SensitiveParameter] string $password, string $database, string $serverHost): string
+    {
+        return self::url($serverHost . ':' . self::SERVER_PORT, $user, $password, $database);
+    }
+
+    private static function url(string $authority, string $user, #[\SensitiveParameter] string $password, string $database): string
+    {
+        return 'postgresql://' . rawurlencode($user) . ':' . rawurlencode($password) . '@' . $authority . '/' . rawurlencode($database) . '?serverVersion=18&charset=utf8';
     }
 
     /**

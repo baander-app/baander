@@ -1521,8 +1521,10 @@ final class PresetDeploymentTest extends TestCase
                 $this->profile(),
             );
             self::assertInstanceOf(ProcessSpec::class, $created);
-            self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8', $created->environment['DATABASE_URL']);
+            // The migrations reach PostgreSQL directly, so their session ends with the helper.
+            self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@postgres:5432/baander?serverVersion=18&charset=utf8', $created->environment['DATABASE_URL']);
             self::assertSame('postgresql://baander_control:private-database-secret-of-the-preset-tests@pooler:6432/baander_control?serverVersion=18&charset=utf8', $created->environment['DATABASE_CONTROL_URL']);
+            self::assertSame($configuration->name . '-private', $created->argv[array_search('--network', $created->argv, true) + 1]);
             self::assertSame('redis://baander:private-redis-secret-of-the-preset-tests@redis:6379/messages', $created->environment['MESSENGER_TRANSPORT_DSN']);
             self::assertSame('prod', $created->environment['APP_ENV']);
             self::assertContains('doctrine:migrations:migrate', $created->argv);
@@ -1549,6 +1551,7 @@ final class PresetDeploymentTest extends TestCase
                 $this->profile(),
             );
             $secretsProgram = $created->argv[array_search('-r', $created->argv, true) + 1];
+            self::assertSame('postgresql://baander:private-database-secret-of-the-preset-tests@pooler:6432/baander?serverVersion=18&charset=utf8', $created->environment['DATABASE_URL']);
             $migration = $actual->run(new ProcessSpec([PHP_BINARY, '-r', $program, $console, 'doctrine:migrations:migrate', '--no-interaction']), new CompletionPolicy([0, 23]));
             $secrets = $actual->run(new ProcessSpec([PHP_BINARY, '-r', $secretsProgram, $directory . '/runtime']), new CompletionPolicy([0, 23]));
             self::assertSame([23, 23], [$migration->exitCode, $secrets->exitCode]);

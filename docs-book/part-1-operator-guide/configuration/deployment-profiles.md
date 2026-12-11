@@ -218,7 +218,7 @@ The pooler exposes two aliases, each with its own server pool:
 
 | Alias | Clients | Role | Server pool |
 |-------|---------|------|-------------|
-| Application, named like the database | Web, ordinary workers, media jobs, console commands and migrations | The database user | 5 per web worker |
+| Application, named like the database | Web, ordinary workers, media jobs and console commands | The database user | 5 per web worker |
 | Control, the database name with `_control` appended | Worker lease agents, media authority checks and the scheduler | The database user's name with `_control` appended | The larger of 4 and 2 × media slots ÷ 5, rounded up |
 
 Both pools follow the [deployment size](#size). At the 16 GB `transcode` starting
@@ -236,11 +236,12 @@ two-minute wait.
 control alias and role. Web and workers require both; the preset derives them
 from `DB_USERNAME`, `DB_PASSWORD` and `DB_DATABASE`. Work that needs session
 state or the server itself bypasses the pooler and connects to PostgreSQL
-directly; no URL setting names that path. The direct path serves the pooler
-credentials step, the preset's PostgreSQL settings verification, development
-checkpoints, `pg_dump` backups run inside the PostgreSQL container and an
-operator's `psql` session. The test configuration also points both URLs directly
-at PostgreSQL.
+directly; no URL setting names that path. The direct path serves the preset's
+migrations, the pooler credentials step, the preset's PostgreSQL settings
+verification, development checkpoints, `pg_dump` backups run inside the PostgreSQL
+container and an operator's `psql` session. The migrations' session therefore ends
+with them instead of staying in the application pool. The test configuration also
+points both URLs directly at PostgreSQL.
 
 The pooler authenticates with SCRAM-SHA-256 from an auth file. Before the pooler
 starts, a one-off credentials step derives one verifier per role from
