@@ -116,7 +116,7 @@ export function joinWait(
 /** A quality or subtitle change; an audio change names neither. A wait in progress keeps its start time. */
 export function beginChangeWait(
   current: PlaybackWaiting | null,
-  change: 'quality' | 'subtitles' | undefined,
+  change: 'quality' | 'subtitles' | 'audio' | undefined,
   at: number
 ): PlaybackWaiting {
   return {

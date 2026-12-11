@@ -162,6 +162,7 @@
       "producing": "Preparing the video…",
       "producingFrom": "Preparing the video from {{time}}…",
       "switchingQuality": "Switching quality…",
+      "switchingAudio": "Switching audio…",
       "waitingForServer": "Waiting for the server…",
       "longer": "This is taking longer than usual…"
     },

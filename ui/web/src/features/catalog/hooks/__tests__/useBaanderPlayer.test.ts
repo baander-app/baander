@@ -1822,7 +1822,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       await prepared
     })
     // The seek is confirmed once the session accepted it; the new generation attaches when ready.
-    await waitFor(() => expect(attachments()).toBe(2), { timeout: 3000 })
+    expect(attachments()).toBe(2)
 
     expect(rendered.result.current.error).toBeNull()
     expect(rendered.result.current.state).not.toBe('error')
@@ -4109,6 +4109,19 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(seen[0]).toMatchObject({ cause: 'change', change: 'quality' })
       expect(rendered.result.current.error).toBe('The quality could not be negotiated.')
       expect(presentation().waiting).toBeNull()
+    })
+
+    it('names an audio change as one while it waits', async () => {
+      const { rendered } = await mount({ seekable: 223.59, waiting: waitingPort })
+      vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(new Error('The audio could not be negotiated.'))
+      const { seen, unsubscribe } = recordWaiting()
+
+      await act(async () => {
+        await rendered.result.current.presentationCommands.setAudio(3, 0).catch(() => {})
+      })
+      unsubscribe()
+
+      expect(seen[0]).toMatchObject({ cause: 'change', change: 'audio' })
     })
 
     it('holds the slot stage of a start that waits for a free video slot, and keeps its start time across the retry', async () => {

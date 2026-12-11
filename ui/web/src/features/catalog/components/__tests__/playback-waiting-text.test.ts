@@ -48,6 +48,7 @@ describe('waitingLine', () => {
     expect(rendered(skip)).toBe('Preparing the video from 1:23:45…');
     expect(rendered({ cause: 'change', change: 'quality', target: 10, stage: null })).toBe('Switching quality…');
     expect(rendered({ cause: 'change', change: 'subtitles', target: 10, stage: null })).toBe('Preparing subtitles…');
+    expect(rendered({ cause: 'change', change: 'audio', target: 10, stage: null })).toBe('Switching audio…');
     expect(rendered({ cause: 'stall', target: 10, stage: null })).toBe('Waiting for the server…');
   });
 

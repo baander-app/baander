@@ -7,7 +7,7 @@ export type WaitingCause = 'skip' | 'start' | 'change' | 'stall';
 
 export interface WaitingLineInput {
   cause: WaitingCause;
-  change?: 'quality' | 'subtitles';
+  change?: 'quality' | 'subtitles' | 'audio';
   /** Seconds into the title; null is a start from the beginning. */
   target: number | null;
   stage: PreparationStageName | null;
@@ -25,6 +25,8 @@ export interface WaitingLine {
 }
 
 const PREFIX = 'player.waiting.';
+
+const CHANGE_KEYS = { quality: 'switchingQuality', subtitles: 'preparingSubtitles', audio: 'switchingAudio' } as const;
 
 function startingLine(target: number | null): WaitingLine {
   return target === null
@@ -58,7 +60,7 @@ function causeLine({ cause, change, target }: WaitingLineInput): WaitingLine {
     case 'skip':
       return producingLine(target);
     case 'change':
-      return { key: `${PREFIX}${change === 'subtitles' ? 'preparingSubtitles' : 'switchingQuality'}` };
+      return { key: `${PREFIX}${CHANGE_KEYS[change ?? 'quality']}` };
     case 'stall':
       return { key: `${PREFIX}waitingForServer` };
   }

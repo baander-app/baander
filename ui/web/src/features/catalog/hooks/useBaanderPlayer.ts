@@ -645,7 +645,7 @@ export function useBaanderPlayer({
       })
     }
     // A presentation change clears the picture; its wait keeps the frame it replaces.
-    const beginChangeWaiting = (change: 'quality' | 'subtitles' | undefined) => {
+    const beginChangeWaiting = (change: 'quality' | 'subtitles' | 'audio' | undefined) => {
       if (!callbacks.current.waiting) return
       const frame = captureDisplayedFrame(video)
       holdWait(
@@ -2465,7 +2465,9 @@ export function useBaanderPlayer({
                 : position
           if (Math.abs(cursor() - target) > 0.05)
             await execution.execute('seek', target, signal)
-          else await ready(signal)
+          // A prepare answers once the target can play, so the source of a transfer keeps playing
+          // until then; only a seek command answers at the session's acceptance.
+          await ready(signal)
         } finally {
           preparingPlayback--
         }
@@ -2685,7 +2687,9 @@ export function useBaanderPlayer({
               ? 'subtitles'
               : patch.quality !== undefined
                 ? 'quality'
-                : undefined
+                : patch.audioStreamIndex !== undefined || patch.audioOffsetMs !== undefined
+                  ? 'audio'
+                  : undefined
           )
           preparePresentationReplacement(position, paused)
           if (sessionId) {
