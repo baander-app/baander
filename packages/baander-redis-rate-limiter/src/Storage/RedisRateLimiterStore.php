@@ -77,7 +77,7 @@ LUA;
 
     public static function namespace(string $name): string
     {
-        return 'baander:rate-limiter:{' . hash('sha256', $name) . '}';
+        return 'baander:rate-limiter:{' . hash('xxh128', $name) . '}';
     }
 
     public function read(string $name, string $subject): RateLimiterSnapshot

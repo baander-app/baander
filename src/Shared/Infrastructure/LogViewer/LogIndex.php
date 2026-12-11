@@ -75,7 +75,7 @@ final class LogIndex
 
     public static function sourceId(string $identity): string
     {
-        return hash('sha256', $identity);
+        return hash('xxh128', $identity);
     }
 
     /** @param array<string, mixed> $source */
@@ -142,7 +142,7 @@ final class LogIndex
             }
             $this->pruneToSize($this->maxStorageBytes);
         }
-        $id = hash('sha256', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
+        $id = hash('xxh128', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
         $record['id'] = $id;
         $record['sourceId'] = $sourceId;
         $parameters = $this->recordParameters($id, $sourceId, $generation, $sequence, $record);
@@ -169,7 +169,7 @@ final class LogIndex
      */
     private function appendHot(string $sourceId, string $generation, int $sequence, array $record, ?array $checkpoint): string
     {
-        $id = hash('sha256', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
+        $id = hash('xxh128', json_encode([$sourceId, $generation, $sequence], JSON_THROW_ON_ERROR));
         $record['id'] = $id;
         $record['sourceId'] = $sourceId;
         $parameters = $this->recordParameters($id, $sourceId, $generation, $sequence, $record);

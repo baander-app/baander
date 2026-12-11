@@ -27,8 +27,8 @@ The command prints a table with one row per limiter configured under `framework.
 | Description | What the limiter protects, or empty |
 
 The API names the storage field `storageNamespace`. Its format is
-`baander:rate-limiter:{<SHA-256 of the limiter name>}`; the digest separates limiter
-namespaces without exposing subject identities.
+`baander:rate-limiter:{<xxh128 of the limiter name>}`, a digest of 32 hexadecimal
+characters that separates limiter namespaces without exposing subject identities.
 
 The list reads compiled configuration, not Redis. It remains available to the CLI
 when Redis is down and does not show which clients are currently limited. An HTTP

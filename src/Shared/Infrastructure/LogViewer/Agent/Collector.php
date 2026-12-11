@@ -59,7 +59,7 @@ final class Collector
 
     public function __construct(private readonly AgentConfiguration $config, private readonly LogIndex $index, ?\Closure $archiveHasher = null, float $heartbeatSeconds = 30.0)
     {
-        $this->archiveHasher = $archiveHasher ?? static fn (string $path): string => hash_file('sha256', $path);
+        $this->archiveHasher = $archiveHasher ?? static fn (string $path): string => hash_file('xxh128', $path);
         $this->sourceTimestampTtl = max(0.0, $heartbeatSeconds);
         $this->docker = $config->get('dockerSocket') ? new DockerClient($config->get('dockerSocket')) : null;
         $this->eventsSince = time() - 60;
@@ -421,7 +421,7 @@ final class Collector
                     $progress['seen'] = [];
                     $progress['lastTimestamp'] = $timestamp;
                 }
-                $fingerprint = hash('sha256', $item['stream']."\0".$timestamp."\0".$item['raw']);
+                $fingerprint = hash('xxh128', $item['stream']."\0".$timestamp."\0".$item['raw']);
                 if ($timestamp === ($progress['checkpoint']['timestamp'] ?? null)) {
                     $occurrence = $progress['observedBoundary'][$fingerprint] = ($progress['observedBoundary'][$fingerprint] ?? 0) + 1;
                 } else {

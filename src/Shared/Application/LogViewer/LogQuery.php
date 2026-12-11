@@ -62,6 +62,6 @@ final readonly class LogQuery
 
     public function fingerprint(): string
     {
-        return hash('sha256', json_encode([$this->sources, $this->search, $this->levels, $this->channels, $this->correlationId, $this->since, $this->until, $this->order], JSON_THROW_ON_ERROR));
+        return hash('xxh3', json_encode([$this->sources, $this->search, $this->levels, $this->channels, $this->correlationId, $this->since, $this->until, $this->order], JSON_THROW_ON_ERROR));
     }
 }

@@ -20,6 +20,11 @@ final class RedisRateLimiterStoreTest extends TestCase
         }
     }
 
+    public function testTheNamespaceHashesTheLimiterNameWithXxh128(): void
+    {
+        self::assertSame('baander:rate-limiter:{cb7924598405ecd5b8619072419ee0d7}', RedisRateLimiterStore::namespace('auth_login_ip'));
+    }
+
     #[DataProvider('operations')]
     public function testTransportFailureIsNotRetriedOrExposed(string $operation): void
     {

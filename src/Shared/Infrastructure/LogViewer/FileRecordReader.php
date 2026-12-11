@@ -35,7 +35,7 @@ final readonly class FileRecordReader
             $identityChanged = isset($checkpoint['inode']) && ($checkpoint['inode'] !== $stat['ino'] || ($checkpoint['device'] ?? null) !== $stat['dev']);
             // A retained prefix detects copy-truncate followed by regrowth beyond the old offset.
             $prefix = $offset > 0 ? fread($stream, min($offset, 256)) : '';
-            $prefixHash = hash('sha256', $prefix === false ? '' : $prefix);
+            $prefixHash = hash('xxh3', $prefix === false ? '' : $prefix);
             if ($identityChanged || $stat['size'] < $offset || ($offset > 0 && isset($checkpoint['prefixHash']) && $prefixHash !== $checkpoint['prefixHash'])) {
                 $offset = 0;
                 $generation = bin2hex(random_bytes(16));
@@ -79,7 +79,7 @@ final readonly class FileRecordReader
             }
             fseek($stream, 0);
             $prefix = $lastCommitted > 0 ? fread($stream, min($lastCommitted, 256)) : '';
-            return ['records' => $records, 'checkpoint' => ['offset' => $lastCommitted, 'device' => $stat['dev'], 'inode' => $stat['ino'], 'generation' => $generation, 'prefixHash' => hash('sha256', $prefix === false ? '' : $prefix)], 'issues' => $issues |> array_unique(...) |> array_values(...)];
+            return ['records' => $records, 'checkpoint' => ['offset' => $lastCommitted, 'device' => $stat['dev'], 'inode' => $stat['ino'], 'generation' => $generation, 'prefixHash' => hash('xxh3', $prefix === false ? '' : $prefix)], 'issues' => $issues |> array_unique(...) |> array_values(...)];
         } finally {
             fclose($stream);
         }

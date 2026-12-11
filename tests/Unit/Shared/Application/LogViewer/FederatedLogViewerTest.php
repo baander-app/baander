@@ -162,6 +162,7 @@ final class FederatedLogViewerTest extends TestCase
     {
         $query = LogFilterRequest::fromQuery(['channels' => ['app', 'security']])->query();
         self::assertSame(['app', 'security'], $query->channels);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $query->fingerprint());
         self::assertNotSame($query->fingerprint(), new LogQuery(channels: ['worker'])->fingerprint());
         $client = $this->createMock(LogNodeClientInterface::class);
         $client->method('nodes')->willReturn(['a']);

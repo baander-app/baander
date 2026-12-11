@@ -62,6 +62,13 @@ final class LogAgentTest extends TestCase
         self::assertCount(3, $first['items']);
         new Collector($this->config(), $index)->tick('abcdef123456');
         self::assertCount(3, $index->query(new LogQuery())['items']);
+        foreach ($first['items'] as $record) {
+            self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $record['id']);
+            self::assertSame($record['raw'], $index->detail($record['id'])['raw'], 'The restarted collector keeps each record under its digest.');
+        }
+        $archived = array_find($first['items'], static fn (array $record): bool => str_contains($record['raw'], 'archived'));
+        self::assertIsArray($archived);
+        self::assertSame(hash_file('xxh128', $this->directory.'/logs/old.log.gz'), $index->checkpoint($archived['sourceId'])['generation'] ?? null);
         $protocol = new AgentProtocol($this->config(), new LogIndex($this->directory.'/logs.sqlite', true));
         self::assertSame(401, $protocol->handle('GET', '/entries', [], 'Bearer incorrect')[0]);
         self::assertSame(200, $protocol->handle('GET', '/entries', [], 'Bearer '.str_repeat('a', 40))[0]);
@@ -592,7 +599,7 @@ final class LogAgentTest extends TestCase
         $index = new LogIndex($this->directory.'/logs.sqlite');
         $collector = new Collector($this->config(), $index, static function (string $file) use (&$hashes): string {
             ++$hashes;
-            return hash_file('sha256', $file);
+            return hash_file('xxh128', $file);
         });
         $collector->tick();
         self::assertSame(1, $hashes);

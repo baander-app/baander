@@ -114,7 +114,7 @@ final readonly class ClientKeySetProvider implements ClientKeySetProviderInterfa
     /** A public client ID never holds a NUL byte, so the pair hashes without ambiguity. */
     private static function registration(Client $client): string
     {
-        return hash('sha256', $client->getPublicId()->toString() . "\0" . $client->getUpdatedAt()->format('U.u'));
+        return hash('xxh128', $client->getPublicId()->toString() . "\0" . $client->getUpdatedAt()->format('U.u'));
     }
 
     /**

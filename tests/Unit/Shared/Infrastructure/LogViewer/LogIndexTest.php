@@ -19,6 +19,8 @@ final class LogIndexTest extends TestCase
         $index->upsertSource(['id' => 'a', 'name' => 'app', 'status' => 'following']);
         $record = (new LogNormalizer())->normalize('foobar %_ .*', ['timestamp' => '2026-11-20T10:00:00Z']);
         $id = $index->append('a', 'boot1', 1, $record, ['offset' => 10]);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $id);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', LogIndex::sourceId('local:file:/var/log/baander/app.log'));
         self::assertSame($id, $index->append('a', 'boot1', 1, $record));
         $index->append('a', 'boot1', 2, $record);
         foreach (['oo', '%_', '.*', 'f'] as $search) {
@@ -149,7 +151,7 @@ final class LogIndexTest extends TestCase
     {
         $index = new LogIndex(':memory:');
         $index->upsertSource(['id' => 'gateway', 'status' => 'healthy']);
-        $checkpoint = ['timestamp' => '2026-11-20T10:00:00Z', 'boundary' => ['sha256' => 2], 'sequence' => 2];
+        $checkpoint = ['timestamp' => '2026-11-20T10:00:00Z', 'boundary' => [str_repeat('f', 32) => 2], 'sequence' => 2];
         $index->saveCheckpoint('gateway', $checkpoint);
         self::assertSame($checkpoint, $index->checkpoint('gateway'));
         self::assertCount(0, $index->query(new LogQuery())['items']);

@@ -67,7 +67,7 @@ final class RateLimiterMonitorController
                                                 'storageNamespace' => new OA\Schema(
                                                     description: 'Redis namespace holding only this limiter\'s state',
                                                     type: 'string',
-                                                    example: 'baander:rate-limiter:{61d020e0131329c31cff1092c253794a7b7e3468b31b7ce86c054e2c7a5d7bce}',
+                                                    example: 'baander:rate-limiter:{cb7924598405ecd5b8619072419ee0d7}',
                                                 ),
                                             ],
                                         ),

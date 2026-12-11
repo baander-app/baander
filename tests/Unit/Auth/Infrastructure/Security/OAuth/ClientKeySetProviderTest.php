@@ -99,6 +99,7 @@ final class ClientKeySetProviderTest extends TestCase
         self::assertSame([self::JWKS_URI, self::JWKS_URI], $this->requests);
         $markers = array_filter($this->redis, static fn (string $key): bool => str_starts_with($key, 'oauth:client-jwks-refetch:'), ARRAY_FILTER_USE_KEY);
         self::assertSame([60], array_column($markers, 'ttl'));
+        self::assertMatchesRegularExpression('/\Aoauth:client-jwks-refetch:[0-9a-f]{32}\z/', (string) array_key_first($markers));
     }
 
     public function testASecondUnknownKidWithinTheRefetchIntervalDoesNotFetch(): void

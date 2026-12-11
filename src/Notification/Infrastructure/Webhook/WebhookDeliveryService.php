@@ -157,7 +157,7 @@ final class WebhookDeliveryService
                         BaanderHeader::WebhookSignature->value => $signature,
                         BaanderHeader::WebhookSignatureVersion->value => (string) $webhook->getSigningVersion(),
                         BaanderHeader::WebhookTimestamp->value => $timestamp,
-                        'Idempotency-Key' => hash('sha256', $notificationId . ':' . $webhook->getId()->toString()),
+                        'Idempotency-Key' => hash('xxh128', $notificationId . ':' . $webhook->getId()->toString()),
                         'User-Agent' => 'Baander-Webhook/1.0',
                     ],
                     'body' => $payload,

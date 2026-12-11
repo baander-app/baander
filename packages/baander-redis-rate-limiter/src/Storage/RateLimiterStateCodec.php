@@ -24,7 +24,7 @@ final readonly class RateLimiterStateCodec
     /** @param array<string, mixed> $config */
     public function __construct(array $config, private string $id)
     {
-        $this->fingerprint = hash('sha256', serialize($config));
+        $this->fingerprint = hash('xxh3', serialize($config));
         $this->class = match ($config['policy']) {
             'fixed_window' => Window::class,
             'sliding_window' => SlidingWindow::class,

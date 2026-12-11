@@ -162,7 +162,8 @@ final class WebhookFailurePropagationTest extends TestCase
         $this->deliver($service);
         $this->deliver($service, 'different-notification');
         self::assertCount(7, $keys);
-        self::assertSame('Idempotency-Key: '.hash('sha256', 'notification-1:'.$first->getId()->toString()), $keys[0]);
+        self::assertSame('Idempotency-Key: '.hash('xxh128', 'notification-1:'.$first->getId()->toString()), $keys[0]);
+        self::assertMatchesRegularExpression('/\AIdempotency-Key: [0-9a-f]{32}\z/', $keys[0]);
         self::assertSame($keys[0], $keys[1]);
         self::assertSame($keys[0], $keys[3]);
         self::assertSame($keys[2], $keys[4]);

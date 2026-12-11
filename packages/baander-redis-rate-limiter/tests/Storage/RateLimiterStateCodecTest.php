@@ -18,10 +18,15 @@ final class RateLimiterStateCodecTest extends TestCase
 {
     public function testRoundTripPreservesPolicyStateAndReservationTtl(): void
     {
-        $codec = new RateLimiterStateCodec($this->config(), 'test-subject');
+        $config = $this->config();
+        $codec = new RateLimiterStateCodec($config, 'test-subject');
         $state = new Window('test-subject', 60, 3);
         $state->add(5);
-        $copy = $codec->decode($codec->encode($state));
+        $encoded = $codec->encode($state);
+        $serialized = serialize($state);
+        self::assertSame(self::payload($config, $serialized), $encoded);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', json_decode($encoded, true, 2, JSON_THROW_ON_ERROR)['config']);
+        $copy = $codec->decode($encoded);
         self::assertEquals($state, $copy);
         self::assertSame(120, $copy?->getExpirationTime());
         self::assertNull($codec->decode(''));
@@ -46,12 +51,12 @@ final class RateLimiterStateCodecTest extends TestCase
             'wrong limit' => new Window('test-subject', 60, 4),
             default => new Window('test-subject', 60, 3),
         };
-        $payload = json_encode([
-            'config' => $kind === 'wrong config' ? str_repeat('0', 64) : hash('sha256', serialize($config)),
-            'state' => base64_encode($kind === 'incomplete object'
-                ? sprintf('O:%d:"%s":0:{}', strlen(Window::class), Window::class)
-                : serialize($state) . ($kind === 'trailing bytes' ? 'extra' : '')),
-        ], JSON_THROW_ON_ERROR);
+        $serialized = $kind === 'incomplete object'
+            ? sprintf('O:%d:"%s":0:{}', strlen(Window::class), Window::class)
+            : serialize($state) . ($kind === 'trailing bytes' ? 'extra' : '');
+        $payload = $kind === 'wrong config'
+            ? json_encode(['config' => str_repeat('0', 16), 'state' => base64_encode($serialized)], JSON_THROW_ON_ERROR)
+            : self::payload($config, $serialized);
         $this->expectException(RateLimiterUnavailableException::class);
         (new RateLimiterStateCodec($config, 'test-subject'))->decode($kind === 'malformed' ? '{' : $payload);
     }
@@ -84,7 +89,7 @@ final class RateLimiterStateCodecTest extends TestCase
             $state->configure($size);
         }
         $config = $this->config('sliding_window');
-        $payload = json_encode(['config' => hash('sha256', serialize($config)), 'state' => base64_encode(serialize($state))], JSON_THROW_ON_ERROR);
+        $payload = self::payload($config, serialize($state));
         $this->expectException(RateLimiterUnavailableException::class);
         new RateLimiterStateCodec($config, 'test-subject')->decode($payload);
     }
@@ -117,9 +122,15 @@ final class RateLimiterStateCodecTest extends TestCase
             'infinite moment' => new ContinuousTokenBucket('test-subject', INF) |> serialize(...),
             default => sprintf('O:%d:"%s":1:{s:2:"id";s:12:"test-subject";}', strlen(ContinuousTokenBucket::class), ContinuousTokenBucket::class),
         };
-        $payload = json_encode(['config' => hash('sha256', serialize($config)), 'state' => base64_encode($serialized)], JSON_THROW_ON_ERROR);
+        $payload = self::payload($config, $serialized);
         $this->expectException(RateLimiterUnavailableException::class);
         new RateLimiterStateCodec($config, 'test-subject')->decode($payload);
+    }
+
+    /** @param array<string, mixed> $config */
+    private static function payload(array $config, string $serialized): string
+    {
+        return json_encode(['config' => hash('xxh3', serialize($config)), 'state' => base64_encode($serialized)], JSON_THROW_ON_ERROR);
     }
 
     /** @return array{id: string, policy: string, limit: int, rate: array{interval: string, amount: int}} */

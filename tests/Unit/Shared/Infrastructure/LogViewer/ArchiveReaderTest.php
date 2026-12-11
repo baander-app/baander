@@ -86,6 +86,7 @@ final class ArchiveReaderTest extends TestCase
         $reader = new FileRecordReader();
         $first = $reader->read($path);
         self::assertSame("first\n  frame\n", $first['records'][0]['raw']);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $first['checkpoint']['prefixHash']);
         file_put_contents($path, "ond\nthird\n", FILE_APPEND);
         $second = $reader->read($path, $first['checkpoint']);
         self::assertSame("second\n", $second['records'][0]['raw']);
