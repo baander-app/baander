@@ -74,7 +74,7 @@ final class Application
         $oauth = $this->setupClient();
         $createdUsers = [];
         foreach ($users as $user) {
-            $created = $this->console(['app:user:create', $user['email'], $user['name'], '--password'], $user['password'] . "\n");
+            $created = $this->console('app:user:create', [$user['email'], $user['name']], ['--password'], $user['password'] . "\n");
             self::publicId($created['publicId'] ?? null);
             if (($created['email'] ?? null) !== $user['email']) {
                 throw new RuntimeException('User creation returned a different fixture account');
@@ -85,14 +85,14 @@ final class Application
         foreach (['music', 'movies', 'episodes'] as $role) {
             $spec = $dataset['libraries'][$role];
             $path = '/storage/media/' . $spec['path'];
-            $library = $this->console(['app:library:create', 'Qualification ' . $run . ' ' . $role, $path, $spec['type'], '--slug=qualification-' . $run . '-' . $role]);
+            $library = $this->console('app:library:create', ['Qualification ' . $run . ' ' . $role, $path, $spec['type']], ['--slug=qualification-' . $run . '-' . $role]);
             self::publicId($library['publicId'] ?? null);
             if (($library['path'] ?? null) !== $path || ($library['type'] ?? null) !== $spec['type']) {
                 throw new RuntimeException('Library creation returned different fixture storage');
             }
             $libraries[$role] = ['publicId' => $library['publicId'], 'path' => $path, 'type' => $spec['type']];
             foreach ($createdUsers as $user) {
-                $grant = $this->console(['app:library:member:grant', $user['email'], $library['publicId']]);
+                $grant = $this->console('app:library:member:grant', [$user['email'], $library['publicId']]);
                 if (($grant['granted'] ?? null) !== true) {
                     throw new RuntimeException('Fixture library access was not granted');
                 }
@@ -141,7 +141,7 @@ final class Application
         }
         $receipts = [];
         foreach ($libraryUuids as $id) {
-            $receipts[] = $this->console(['app:library:scan', $this->librariesById[$id]['publicId']], timeout: 1800);
+            $receipts[] = $this->console('app:library:scan', [$this->librariesById[$id]['publicId']], timeout: 1800);
         }
         return $receipts;
     }
@@ -149,7 +149,7 @@ final class Application
     /** @return array<array-key, mixed> */
     public function startMetadataSync(): array
     {
-        $receipt = $this->console(['app:metadata:sync']);
+        $receipt = $this->console('app:metadata:sync');
         if (!is_int($receipt['jobsDispatched'] ?? null) || $receipt['jobsDispatched'] < 0 || !is_string($receipt['jobId'] ?? null) || $receipt['jobId'] === '') {
             throw new RuntimeException('Invalid fixture metadata dispatch receipt');
         }
@@ -278,12 +278,17 @@ final class Application
         return $observations;
     }
 
-    /** @param list<string> $arguments
+    /**
+     * Positional arguments follow the end-of-options marker: a generated public ID may begin with a
+     * dash, which the console would otherwise parse as an option.
+     *
+     * @param list<string> $arguments
+     * @param list<string> $options
      * @return array<array-key,mixed>
      */
-    private function console(array $arguments, #[\SensitiveParameter] ?string $input = null, float $timeout = 60): array
+    private function console(string $command, array $arguments = [], array $options = [], #[\SensitiveParameter] ?string $input = null, float $timeout = 60): array
     {
-        return $this->json($this->execute(['exec', '-i', $this->container('web'), 'php', $this->layout->path('bin/console'), ...$arguments, '--json', '--no-interaction'], $input, $timeout), 'application command');
+        return $this->json($this->execute(['exec', '-i', $this->container('web'), 'php', $this->layout->path('bin/console'), $command, ...$options, '--json', '--no-interaction', '--', ...$arguments], $input, $timeout), 'application command');
     }
 
     /** @return list<array<string,mixed>> */

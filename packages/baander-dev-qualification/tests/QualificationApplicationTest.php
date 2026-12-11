@@ -39,7 +39,15 @@ final class QualificationApplicationTest extends TestCase
             self::assertContains('--password', $call->argv);
             self::assertNull($call->logPath);
         }
-        self::assertCount(18, array_filter($runner->calls, static fn(ProcessSpec $call): bool => in_array('app:library:member:grant', $call->argv, true)));
+        $grants = array_values(array_filter($runner->calls, static fn(ProcessSpec $call): bool => in_array('app:library:member:grant', $call->argv, true)));
+        self::assertCount(18, $grants);
+        $libraries = [];
+        foreach ($grants as $call) {
+            // Every option precedes the end-of-options marker, so a public ID that begins with a dash stays an argument.
+            self::assertSame(['--json', '--no-interaction', '--'], array_slice($call->argv, -5, 3));
+            $libraries[] = $call->argv[array_key_last($call->argv)];
+        }
+        self::assertContains('-LLLLLLLLLLLLLLLLLLL0', $libraries);
     }
 
     public function testRejectsReusedAccountsAndEscapingDatasetPathsBeforeMutation(): void
@@ -79,7 +87,7 @@ final class QualificationApplicationTest extends TestCase
         $restored->startScan(array_column($provisioned['libraries'], 'id'));
         $scans = array_values(array_filter($runner->calls, static fn(ProcessSpec $call): bool => in_array('app:library:scan', $call->argv, true)));
         self::assertCount(3, $scans);
-        self::assertContains('LLLLLLLLLLLLLLLLLLLL0', $scans[0]->argv);
+        self::assertSame(['--', '-LLLLLLLLLLLLLLLLLLL0'], array_slice($scans[0]->argv, -2));
         self::assertSame('all-libraries', $app->startMetadataSync()['scope']);
     }
 

@@ -42,13 +42,14 @@ final class QualificationApplicationRunner implements CommandExecutor
             $output = json_encode([['Id' => str_repeat($web ? 'a' : 'b', 64), 'Image' => 'sha256:' . str_repeat($web ? 'a' : 'b', 64), 'State' => ['Running' => true], 'Config' => ['Labels' => ['org.baander.preset.owner' => 'fixture-owner']], 'Mounts' => [['Type' => 'volume', 'Name' => $this->wrongVolume ? 'wrong-volume' : 'fixture-media', 'Destination' => '/storage/media', 'RW' => false]]]], JSON_THROW_ON_ERROR);
         } elseif (in_array('app:user:create', $args, true)) {
             ++$this->user;
-            $output = json_encode(['publicId' => str_repeat('U', 20) . $this->user, 'email' => $args[array_search('app:user:create', $args, true) + 1]], JSON_THROW_ON_ERROR);
+            $output = json_encode(['publicId' => str_repeat('U', 20) . $this->user, 'email' => $args[array_search('--', $args, true) + 1]], JSON_THROW_ON_ERROR);
         } elseif (in_array('app:oauth:client:create', $args, true)) {
             $output = json_encode(['clientId' => str_repeat('C', 21), 'type' => 'public', 'clientSecret' => null], JSON_THROW_ON_ERROR);
         } elseif (in_array('app:library:create', $args, true)) {
-            $start = array_search('app:library:create', $args, true);
+            $start = array_search('--', $args, true);
             $index = count($this->libraries);
-            $library = ['id' => sprintf('00000000-0000-4000-8000-%012d', $index), 'publicId' => str_repeat('L', 20) . $index, 'path' => $args[$start + 2], 'type' => $args[$start + 3]];
+            // Generated public IDs may begin with a dash; the first library's does.
+            $library = ['id' => sprintf('00000000-0000-4000-8000-%012d', $index), 'publicId' => ($index === 0 ? '-' : 'L') . str_repeat('L', 19) . $index, 'path' => $args[$start + 2], 'type' => $args[$start + 3]];
             $this->libraries[] = $library;
             $output = json_encode($library, JSON_THROW_ON_ERROR);
         } elseif (in_array('app:library:member:grant', $args, true)) {
