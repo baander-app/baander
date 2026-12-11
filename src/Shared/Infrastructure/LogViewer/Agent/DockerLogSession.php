@@ -43,6 +43,10 @@ final class DockerLogSession
                 return true;
             }
             $chunk = $this->chunks->current();
+            // The generator stays parked on the chunk it yielded until next() resumes it, so every
+            // chunk counts as consumed, the empty one too: a session whose first window expired
+            // would otherwise re-read that parked empty chunk forever without reading the stream.
+            $this->advance = true;
             if ('' === $chunk) {
                 // A followed window expired without data: the drain for this cycle ends here,
                 // leaving the stream open for the next one.
@@ -52,7 +56,6 @@ final class DockerLogSession
             $bytes += strlen($chunk);
             $frames = $this->tty ? [['stream' => 'stdout', 'data' => $chunk]] : $this->frames->push($chunk);
             $this->emit($this->records->feed($frames), $consume);
-            $this->advance = true;
         } while ($bytes < $byteBudget && microtime(true) < $deadline);
         // A followed window ends without an EOF, so the line held for a possible continuation is
         // delivered now rather than waiting for the next one to arrive.

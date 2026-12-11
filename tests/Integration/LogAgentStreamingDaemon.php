@@ -8,8 +8,8 @@ namespace App\Tests\Integration;
  * A forked fake dockerd whose /logs and /events responses are followed streams: the connection
  * stays open and the child pushes whatever the backing files gain. A /logs request with a
  * malformed since is refused; without follow=1 it answers the current file as a bounded body,
- * and when the stop file exists the container is stopped, so even a follower gets the tail and
- * an end of stream. Every other path answers from a resolver and closes.
+ * and when the stop file exists the container is stopped, so a new follower and an open one
+ * both get the tail and an end of stream. Every other path answers from a resolver and closes.
  */
 final class LogAgentStreamingDaemon
 {
@@ -114,6 +114,11 @@ final class LogAgentStreamingDaemon
                         // Only the bytes the socket accepted count as sent; a short write resumes here.
                         $connections[$key]['sent'] += $written;
                     }
+                }
+                // Stopping a container ends its followed log streams once the tail is out, as dockerd does.
+                if ($state['file'] === $logsFile && is_file($stopFile) && $connections[$key]['sent'] >= $size) {
+                    fclose($state['connection']);
+                    unset($connections[$key]);
                 }
             }
         }

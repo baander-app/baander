@@ -54,7 +54,8 @@ try {
     // the in-memory tier directly instead of crossing a process boundary.
     $server->set(['worker_num' => 1, 'enable_coroutine' => true, 'http_parse_post' => false, 'package_max_length' => 32768, 'log_file' => '/dev/stderr', 'hook_flags' => SWOOLE_HOOK_TCP | SWOOLE_HOOK_UDP | SWOOLE_HOOK_UNIX | SWOOLE_HOOK_UDG | SWOOLE_HOOK_SSL | SWOOLE_HOOK_FILE | SWOOLE_HOOK_SLEEP]);
     // Closures capture by value, but workerStart fires only after the fork: the shared box is where
-    // the worker publishes the index and protocol it builds, and requests before that moment get a 503.
+    // the worker publishes the index and protocol it builds and its collection timer, and requests
+    // before that moment get a 503.
     $runtime = new stdClass;
     $server->on('workerStart', static function () use ($config, $runtime): void {
         $index = new LogIndex($config->get('databasePath'), false, $config->get('maxStorageBytes', 1073741824), $config->memoryRetentionBytes());
@@ -64,9 +65,8 @@ try {
         $cycle = ['next' => 0.0, 'spool' => 0.0, 'busy' => microtime(true)];
         // One collection cycle per second matches the per-session collection budget; a pending
         // retirement checkpoint interrupts the idle wait so its deadline is not spent sleeping.
-        // A slow cycle defers the next instead of overlapping it, and the reactor clears the
-        // timer when the worker stops.
-        Timer::tick(250, static function () use ($collector, $exchange, &$cycle): void {
+        // A slow cycle defers the next instead of overlapping it.
+        $runtime->collection = Timer::tick(250, static function () use ($collector, $exchange, &$cycle): void {
             if (microtime(true) < $cycle['busy']) {
                 return;
             }
@@ -89,6 +89,16 @@ try {
                 $cycle['busy'] = 0.0;
             }
         });
+    });
+    // A stopping worker exits once its event loop drains, and a live tick never lets it drain:
+    // Swoole then forces termination after max_wait_time, and a cycle suspended inside a Docker
+    // stream generator at that moment fails PHP's shutdown ("Cannot resume an already running
+    // generator"), so the agent exits 255. Clearing the tick lets the cycle in flight finish.
+    $server->on('workerExit', static function () use ($runtime): void {
+        if (isset($runtime->collection)) {
+            Timer::clear($runtime->collection);
+            unset($runtime->collection);
+        }
     });
     $server->on('request', static function (Request $request, Response $response) use ($config, $runtime): void {
         $response->header('Content-Type', 'application/json');

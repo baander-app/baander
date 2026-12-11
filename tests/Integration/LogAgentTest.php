@@ -256,7 +256,7 @@ final class LogAgentTest extends TestCase
         }
     }
 
-    public function testIndependentAgentServesAuthenticatedReadsAndBoundedLocalCheckpoint(): void
+    public function testIndependentAgentServesAuthenticatedReadsAndBoundedLocalCheckpointThenStopsOnSigterm(): void
     {
         if (!extension_loaded('swoole')) {
             self::markTestSkipped('Swoole runtime required.');
@@ -288,8 +288,22 @@ final class LogAgentTest extends TestCase
             $checkpoint->run();
             self::assertSame(0, $checkpoint->getExitCode(), $checkpoint->getErrorOutput());
             self::assertTrue(json_decode($checkpoint->getOutput(), true)['complete']);
+
+            // A worker still holding a live timer never drains its event loop, so Swoole would
+            // force termination only after max_wait_time (3 s).
+            $stopping = microtime(true);
+            proc_terminate($process, SIGTERM);
+            while (($status = proc_get_status($process))['running'] && microtime(true) - $stopping < 10) {
+                usleep(20000);
+            }
+            $stopped = microtime(true) - $stopping;
+            self::assertFalse($status['running']);
+            self::assertLessThan(2.0, $stopped, 'SIGTERM must stop the agent once its event loop drains, not by forced termination: '.file_get_contents($this->directory.'/stderr'));
+            self::assertSame(0, $status['exitcode']);
         } finally {
-            proc_terminate($process);
+            if (proc_get_status($process)['running']) {
+                proc_terminate($process, SIGKILL);
+            }
             proc_close($process);
         }
     }
@@ -370,6 +384,57 @@ final class LogAgentTest extends TestCase
             pcntl_waitpid($pid, $status);
             unlink($socket);
         }
+    }
+
+    public function testAStreamSilentAtItsFirstReadKeepsCollectingAndDrainsToItsEnd(): void
+    {
+        $socket = $this->directory.'/docker.sock';
+        $listener = stream_socket_server('unix://'.$socket, $errno, $error);
+        self::assertIsResource($listener);
+        $id = str_repeat('d', 64);
+        $logsFile = $this->directory.'/daemon-logs';
+        file_put_contents($logsFile, '');
+        file_put_contents($this->directory.'/daemon-events', '');
+        $stopFile = $this->directory.'/daemon-stop';
+        $pid = LogAgentStreamingDaemon::spawn($listener, [
+            '/v1.45/info' => static fn (): string => json_encode(['ID' => 'expected-daemon']),
+            '/v1.45/containers/json' => static fn (): string => json_encode([['Id' => $id]]),
+            '/v1.45/containers/'.$id.'/json' => static fn (): string => json_encode(['Id' => $id, 'Config' => ['Labels' => ['com.docker.compose.project' => 'preview', 'com.docker.compose.service' => 'web'], 'Tty' => false], 'State' => ['StartedAt' => 'boot'], 'HostConfig' => ['LogConfig' => ['Type' => 'json-file']]]),
+        ], $logsFile, $this->directory.'/daemon-events', $this->directory.'/daemon-requests', $stopFile);
+        $frame = static fn (string $line): string => "\x01\0\0\0".pack('N', strlen($line)).$line;
+        try {
+            $config = new AgentConfiguration(array_replace($this->config()->values, ['dockerSocket' => $socket, 'expectedDaemonId' => 'expected-daemon', 'containerGroups' => [['labels' => ['com.docker.compose.project' => 'preview'], 'services' => ['web']]]]));
+            $index = new LogIndex($this->directory.'/logs.sqlite');
+            $collector = new Collector($config, $index);
+            // A container that has written nothing yet: the stream's first read window expires empty.
+            $collector->tick();
+            self::assertSame([], self::distinctLines($index));
+            file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000001Z written after a silent start\n"), FILE_APPEND);
+            usleep(150000);
+            $collector->tick();
+            self::assertSame(['written after a silent start'], self::distinctLines($index), 'A stream whose first read window expired empty must go on reading.');
+
+            // The final collection drains that same stream to the end the stopped container gives it.
+            file_put_contents($logsFile, $frame(gmdate('Y-m-d\TH:i:s').".000000002Z written before the stop\n"), FILE_APPEND);
+            touch($stopFile);
+            $collector->tick($id, microtime(true) + 5);
+            self::assertSame(['written after a silent start', 'written before the stop'], self::distinctLines($index));
+            $sources = array_column($index->sources()['items'], null, 'id');
+            self::assertTrue($sources[LogIndex::sourceId('local:container:'.$id)]['finalCheckpoint']);
+        } finally {
+            \Swoole\Process::kill($pid, SIGTERM);
+            pcntl_waitpid($pid, $status);
+            unlink($socket);
+        }
+    }
+
+    /** @return list<string> the distinct collected lines, oldest first */
+    private static function distinctLines(LogIndex $index): array
+    {
+        return $index->query(new LogQuery(order: 'asc'))['items']
+            |> (static fn (array $items): array => array_map(static fn (array $item): string => trim($item['raw']), $items))
+            |> array_unique(...)
+            |> array_values(...);
     }
 
     public function testTheHeartbeatRowAloneRefreshesItsTimestamps(): void
