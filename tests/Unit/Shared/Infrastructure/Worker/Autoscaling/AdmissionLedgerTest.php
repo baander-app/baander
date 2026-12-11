@@ -87,6 +87,15 @@ final class AdmissionLedgerTest extends TestCase
         $foreign->snapshot(10);
     }
 
+    public function testLedgerFingerprintIsSixteenHexDigitsAndCoversTheAutoscalingProfile(): void
+    {
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/D', $this->ledger->snapshot(10)['profileHash']);
+        $foreign = new AdmissionLedger($this->directory, new DeploymentLease('worker.baander.app', $this->boot, 4),
+            new WorkerAutoscalingProfile(maximumConcurrency: 4, cpuCeilingPercent: 80), new DeploymentProfile());
+        $this->expectExceptionMessage('Foreign or corrupt admission state.');
+        $foreign->snapshot(10);
+    }
+
     public function testUnseenSlotsRemainMissingAndEmptyCompletionReportsIdle(): void
     {
         $initial = $this->ledger->snapshot(10)['slots']['consumer-0'];

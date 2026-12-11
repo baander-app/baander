@@ -242,7 +242,7 @@ final class WorkerReadinessObservationTest extends TestCase
                 'BAANDER_DEPLOYMENT_PROFILE=' . ($deployment ?? self::split())->toJson(),
                 'BAANDER_WORKER_GENERATION=2', 'BAANDER_WORKER_AUTOSCALING_PROFILE=' . $profile->toJson()];
             if ($roles !== ['native']) {
-                $environment[] = 'MESSENGER_CONSUMER_NAME=worker-' . substr(hash('sha256', $lease->namespace), 0, 16) . '-' . $lease->bootId . '-' . $id . '-2';
+                $environment[] = 'MESSENGER_CONSUMER_NAME=worker-' . substr(hash('xxh128', $lease->namespace), 0, 16) . '-' . $lease->bootId . '-' . $id . '-2';
             }
             $processes[] = ['pid' => 4100 + count($processes), 'command' => ['/usr/local/bin/php', ...$command], 'status' => "PPid:\t1\nState:\tS (sleeping)\n", 'environment' => implode("\0", $environment) . "\0"];
         }

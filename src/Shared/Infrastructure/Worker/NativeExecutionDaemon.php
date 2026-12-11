@@ -334,7 +334,7 @@ final class NativeExecutionDaemon
             }
         }
         $argv = NativeMediaCommand::admit($argv);
-        $fingerprint = hash('sha256', json_encode([$argv, (float) $timeout], JSON_THROW_ON_ERROR));
+        $fingerprint = hash('xxh3', json_encode([$argv, (float) $timeout], JSON_THROW_ON_ERROR));
         if ($existing !== null) {
             if ($existing->fingerprint !== $fingerprint) {
                 throw new NativeExecutionException('A native attempt cannot be reused for a different command.');

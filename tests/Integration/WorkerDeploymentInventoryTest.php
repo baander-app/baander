@@ -60,12 +60,12 @@ final class WorkerDeploymentInventoryTest extends TestCase
         self::assertNotNull($boot);
         self::assertFalse($boot->control->createClaimed);
         self::assertFalse($boot->execution->cancelled);
-        self::assertSame(str_repeat('d', 64), $boot->deploymentProfileFingerprint);
-        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, str_repeat('b', 32), str_repeat('f', 64), str_repeat('d', 64), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64)));
-        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('e', 64), str_repeat('d', 64), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64)));
-        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 64), str_repeat('c', 64), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64)));
-        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 64), str_repeat('d', 64), 'baander.app:foreign', str_repeat('1', 64), str_repeat('2', 64)));
-        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 64), str_repeat('d', 64), 'baander.app:daemon', str_repeat('3', 64), str_repeat('2', 64)));
+        self::assertSame(str_repeat('d', 16), $boot->deploymentProfileFingerprint);
+        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, str_repeat('b', 32), str_repeat('f', 16), str_repeat('d', 16), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('e', 16), str_repeat('d', 16), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 16), str_repeat('c', 16), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 16), str_repeat('d', 16), 'baander.app:foreign', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertFalse($inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 16), str_repeat('d', 16), 'baander.app:daemon', str_repeat('3', 64), str_repeat('2', 64)));
     }
 
     public function testCreateRequiresReservationAndExactCommittedRecipeObservationDoesNotGrantAnotherAttempt(): void
@@ -226,6 +226,8 @@ final class WorkerDeploymentInventoryTest extends TestCase
         yield 'missing recipe' => ["UPDATE worker_deployment_creations SET recipe_hash = NULL WHERE unit = 'control'", '23514'];
         yield 'cancelled create claim' => ["UPDATE worker_deployment_creations SET claimed_at = clock_timestamp(), cancelled_at = clock_timestamp() WHERE unit = 'control'", '23514'];
         yield 'invalid recipe hash' => ["UPDATE worker_deployment_creations SET recipe_hash = 'invalid' WHERE unit = 'control'", '23514'];
+        yield '64-digit manifest hash' => ["UPDATE worker_deployment_boots SET manifest_hash = repeat('f', 64)", '23514'];
+        yield '64-digit deployment profile fingerprint' => ["UPDATE worker_deployment_boots SET deployment_profile_fingerprint = repeat('d', 64)", '23514'];
         yield 'foreign daemon binding' => ["INSERT INTO worker_deployment_containers (namespace,boot_id,unit,daemon_id,container_id) SELECT namespace,boot_id,unit,'baander.app:foreign',repeat('c',64) FROM worker_deployment_creations WHERE unit = 'control'", '23503'];
         yield 'missing immutable binding proof' => ["INSERT INTO worker_deployment_retirements (namespace,boot_id,unit,daemon_id,container_id) SELECT namespace,boot_id,unit,daemon_id,repeat('c',64) FROM worker_deployment_creations WHERE unit = 'control'", '23503'];
     }
@@ -293,7 +295,7 @@ $inventory = new \App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory(
 $permission = match ($argv[5]) {
     'start' => $inventory->claimStart($binding),
     'create' => $inventory->claimCreate('baander.app:workers', str_repeat('a',32), \App\Shared\Application\DTO\DeploymentUnit::Control),
-    'reserve' => $inventory->reserveBoot('baander.app:workers', str_repeat($argv[6] === '0' ? 'a' : 'b',32), str_repeat('f',64), str_repeat('d', 64), 'baander.app:daemon', str_repeat('1',64), str_repeat('2',64)),
+    'reserve' => $inventory->reserveBoot('baander.app:workers', str_repeat($argv[6] === '0' ? 'a' : 'b',32), str_repeat('f',16), str_repeat('d', 16), 'baander.app:daemon', str_repeat('1',64), str_repeat('2',64)),
 };
 echo json_encode($permission);
 PHP;
@@ -384,7 +386,7 @@ PHP;
 
     private function reserve(DoctrineDeploymentInventory $inventory): bool
     {
-        return $inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 64), str_repeat('d', 64), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64));
+        return $inventory->reserveBoot(self::NAMESPACE, self::BOOT, str_repeat('f', 16), str_repeat('d', 16), 'baander.app:daemon', str_repeat('1', 64), str_repeat('2', 64));
     }
 
     private function binding(DeploymentUnit $unit = DeploymentUnit::Control): DeploymentContainer
@@ -417,7 +419,7 @@ PHP;
         $retirement = new DoctrineDeploymentRetirement($this->second);
         $namespace = 'baander.app:paired';
         $boot = str_repeat('a', 32);
-        self::assertTrue($inventory->reserveBoot($namespace, $boot, str_repeat('f', 64), str_repeat('d', 64), 'baander.app-daemon', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertTrue($inventory->reserveBoot($namespace, $boot, str_repeat('f', 16), str_repeat('d', 16), 'baander.app-daemon', str_repeat('1', 64), str_repeat('2', 64)));
         foreach (DeploymentUnit::cases() as $unit) {
             self::assertTrue($inventory->claimCreate($namespace, $boot, $unit));
         }
@@ -427,14 +429,14 @@ PHP;
         self::assertTrue($retirement->beginUnitRetirement($control));
         self::assertTrue($retirement->completeUnitRetirement($control));
         self::assertFalse($retirement->completeBootRetirement($namespace, $boot), 'An uncertain execution create cannot be cancelled or inferred absent.');
-        self::assertFalse($inventory->reserveBoot($namespace, str_repeat('b', 32), str_repeat('f', 64), str_repeat('d', 64), 'baander.app-daemon', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertFalse($inventory->reserveBoot($namespace, str_repeat('b', 32), str_repeat('f', 16), str_repeat('d', 16), 'baander.app-daemon', str_repeat('1', 64), str_repeat('2', 64)));
         $execution = new DeploymentContainer($namespace, $boot, 'baander.app-daemon', str_repeat('d', 64), DeploymentUnit::Execution);
         self::assertFalse($inventory->register($execution));
         self::assertTrue($inventory->registerForRetirement($execution));
         self::assertTrue($retirement->beginUnitRetirement($execution));
         self::assertTrue($retirement->completeUnitRetirement($execution));
         self::assertTrue($retirement->completeBootRetirement($namespace, $boot));
-        self::assertTrue($inventory->reserveBoot($namespace, str_repeat('b', 32), str_repeat('f', 64), str_repeat('d', 64), 'baander.app-daemon', str_repeat('1', 64), str_repeat('2', 64)));
+        self::assertTrue($inventory->reserveBoot($namespace, str_repeat('b', 32), str_repeat('f', 16), str_repeat('d', 16), 'baander.app-daemon', str_repeat('1', 64), str_repeat('2', 64)));
     }
 
 }

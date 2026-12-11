@@ -137,7 +137,7 @@ final readonly class OperatorConfiguration
 
     public static function workerName(string $namespace, string $boot): string
     {
-        return 'baander-worker-' . substr(hash('sha256', $namespace), 0, 32) . '-' . $boot . '-execution';
+        return 'baander-worker-' . hash('xxh128', $namespace) . '-' . $boot . '-execution';
     }
 
     /** @return array<mixed> */

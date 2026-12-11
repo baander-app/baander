@@ -346,6 +346,6 @@ final class WorkerReadinessObservation
 
     private static function consumerName(DeploymentLease $lease, string $role, int $generation): string
     {
-        return 'worker-' . substr(hash('sha256', $lease->namespace), 0, 16) . '-' . $lease->bootId . '-' . $role . '-' . $generation;
+        return 'worker-' . substr(hash('xxh128', $lease->namespace), 0, 16) . '-' . $lease->bootId . '-' . $role . '-' . $generation;
     }
 }

@@ -70,9 +70,9 @@ Each child receives its launch identity in its environment:
 `BAANDER_WORKER_GENERATION`, `BAANDER_WORKER_LEASE_EPOCH` and
 `BAANDER_WORKER_ROLES`. The supervisor replaces any inherited
 `MESSENGER_CONSUMER_NAME` with `worker-<hash>-<boot>-<worker ID>-<generation>`,
-where the hash is the first 16 hexadecimal digits of the namespace's SHA-256. A
-Redis consumer name is therefore unique to its deployment, boot, worker and
-launch.
+where the hash is the first 16 hexadecimal digits of the namespace's xxh128
+digest. A Redis consumer name is therefore unique to its deployment, boot,
+worker and launch.
 
 `BAANDER_WORKER_ROLES` lists the roles a process runs: one to four names,
 comma-separated. A definition runs the role its worker ID names unless it is given

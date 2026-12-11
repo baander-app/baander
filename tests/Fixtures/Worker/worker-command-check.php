@@ -125,7 +125,7 @@ if (in_array($mode, ['reserve-pair', 'claim-unit', 'register-unit', 'start-unit'
     if ($mode === 'reserve-pair') {
         $controlRecipe = hash('sha256', 'control:2944:129:cpu0');
         $executionRecipe = hash('sha256', 'execution:4480:256:cpu1,2:console320');
-        $accepted = $inventory->reserveBoot($namespace, $bootId, hash('sha256', $controlRecipe . $executionRecipe), new DeploymentProfile()->fingerprint(), $daemon, $controlRecipe, $executionRecipe);
+        $accepted = $inventory->reserveBoot($namespace, $bootId, hash('xxh3', $controlRecipe . $executionRecipe), new DeploymentProfile()->fingerprint(), $daemon, $controlRecipe, $executionRecipe);
     } else {
         $unit = DeploymentUnit::from($arguments[4] ?? '');
         if ($mode === 'claim-unit') {
@@ -746,7 +746,7 @@ foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $path) {
         'BAANDER_WORKER_UNIT' => $unit,
     ];
     if ($roles !== ['native']) {
-        $expectedIdentity['MESSENGER_CONSUMER_NAME'] = 'worker-' . substr(hash('sha256', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1';
+        $expectedIdentity['MESSENGER_CONSUMER_NAME'] = 'worker-' . substr(hash('xxh128', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1';
     }
     foreach ($expectedIdentity as $name => $expectedValue) {
         if (($identity[$name] ?? null) !== $expectedValue) {
@@ -772,7 +772,7 @@ $redis->connect('redis', 6379, 1.0);
 $redis->auth(['default', '6706af0164f758b3cf2c9fe7d5446dbb']);
 $consumerReadiness = [];
 foreach (['messages' => $carriers('consumer'), 'scheduler_occurrences' => $carriers('scheduled-consumer')] as $stream => $consumerIds) {
-    $expected = array_map(static fn (string $id): string => 'worker-' . substr(hash('sha256', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1', $consumerIds);
+    $expected = array_map(static fn (string $id): string => 'worker-' . substr(hash('xxh128', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1', $consumerIds);
     $consumers = $redis->xInfo('CONSUMERS', $stream, 'baander');
     $consumerReadiness[$stream] = workerConsumerReadiness($expected, $consumers);
     if ($mode !== 'readiness-observation' && $consumerReadiness[$stream]['missing'] !== []) {

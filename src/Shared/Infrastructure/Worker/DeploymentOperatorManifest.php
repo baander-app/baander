@@ -177,7 +177,7 @@ final readonly class DeploymentOperatorManifest
 
     public function fingerprint(DeploymentRuntimeEnvironment $environment): string
     {
-        return hash('sha256', $this->recipe(DeploymentUnit::Control, $environment)->fingerprint()
+        return hash('xxh3', $this->recipe(DeploymentUnit::Control, $environment)->fingerprint()
             . $this->recipe(DeploymentUnit::Execution, $environment)->fingerprint());
     }
 

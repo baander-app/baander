@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
+use App\Shared\Application\DTO\DeploymentUnit;
+use App\Shared\Infrastructure\Worker\RegisteredDeploymentStart;
 use Baander\Containers\Docker\Target;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\DevQualification\Fixtures\Runtime;
@@ -145,5 +147,14 @@ final class WorkerOperatorConfigurationTest extends TestCase
         self::assertSame('/daemon/docker.sock', $topology->operatorTransport->daemonHostSocketPath);
         self::assertSame('unix:///run/baander-tooling/docker.sock', $topology->operatorTarget()->endpoint);
         self::assertSame('fixture-daemon', $topology->operatorTarget()->daemonId);
+    }
+
+    /** The qualification finds the execution container by the name the controller creates it under. */
+    public function testWorkerNameIsTheNameTheControllerCreatesTheExecutionContainerUnder(): void
+    {
+        $boot = str_repeat('a', 32);
+        $name = OperatorConfiguration::workerName('operator.baander.app', $boot);
+        self::assertSame(RegisteredDeploymentStart::containerName('operator.baander.app', $boot, DeploymentUnit::Execution), $name);
+        self::assertMatchesRegularExpression('/\Abaander-worker-[0-9a-f]{32}-a{32}-execution\z/D', $name);
     }
 }

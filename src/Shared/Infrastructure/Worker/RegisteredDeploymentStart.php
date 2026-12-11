@@ -21,7 +21,7 @@ final readonly class RegisteredDeploymentStart
     public static function containerName(string $namespace, string $bootId, DeploymentUnit $unit): string
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        return 'baander-worker-' . substr(hash('sha256', $namespace), 0, 32) . '-' . $bootId . '-' . $unit->value;
+        return 'baander-worker-' . hash('xxh128', $namespace) . '-' . $bootId . '-' . $unit->value;
     }
 
     /**

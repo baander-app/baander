@@ -30,7 +30,7 @@ final class MediaWorkerAuthorityTest extends TestCase
             }
             FinalSchemaBootstrap::bootstrap($first);
             $identity = new MediaWorkerIdentity('authority.baander.app', str_repeat('a', 32), 'media', 7, 3);
-            $first->executeStatement("INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (:namespace, :boot, 'authority.baander.app', :manifest)", ['namespace' => $identity->namespace, 'boot' => $identity->bootId, 'manifest' => str_repeat('f', 64)]);
+            $first->executeStatement("INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (:namespace, :boot, 'authority.baander.app', :manifest)", ['namespace' => $identity->namespace, 'boot' => $identity->bootId, 'manifest' => str_repeat('f', 16)]);
             $first->executeStatement("INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (:namespace, :boot, 3, 'active', clock_timestamp() + interval '1 hour')", ['namespace' => $identity->namespace, 'boot' => $identity->bootId]);
             $before = $second->fetchAssociative('SELECT * FROM worker_deployment_leases');
             $authority = new DoctrineMediaWorkerAuthority($first, $identity);

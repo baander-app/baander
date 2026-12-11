@@ -58,7 +58,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         if (!is_dir($configuration->lockDirectory) && !mkdir($configuration->lockDirectory, 0700)) {
             throw new \RuntimeException('Cannot create private worker lock directory.');
         }
-        $lock = LocalSupervisorLock::acquire($configuration->lockDirectory, 'worker-' . $configuration->unit . '-' . substr(hash('sha256', $configuration->namespace), 0, 32));
+        $lock = LocalSupervisorLock::acquire($configuration->lockDirectory, 'worker-' . $configuration->unit . '-' . hash('xxh128', $configuration->namespace));
         $previousAsync = pcntl_async_signals(true);
         $previousTerm = pcntl_signal_get_handler(SIGTERM);
         $previousInt = pcntl_signal_get_handler(SIGINT);
@@ -494,7 +494,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
         $environment[EnvironmentVariable::BAANDER_WORKER_ROLES] = WorkerRoles::encode($definition->roles);
         $environment[EnvironmentVariable::BAANDER_WORKER_GENERATION] = (string) $identity->generation;
         $environment[EnvironmentVariable::BAANDER_WORKER_LEASE_EPOCH] = (string) $lease->epoch;
-        $environment[EnvironmentVariable::MESSENGER_CONSUMER_NAME] = 'worker-' . substr(hash('sha256', $identity->deploymentId), 0, 16) . '-' . $identity->supervisorBootId . '-' . $identity->workerId . '-' . $identity->generation;
+        $environment[EnvironmentVariable::MESSENGER_CONSUMER_NAME] = 'worker-' . substr(hash('xxh128', $identity->deploymentId), 0, 16) . '-' . $identity->supervisorBootId . '-' . $identity->workerId . '-' . $identity->generation;
         return $this->roleEnvironment($environment, $definition, $configuration);
     }
 

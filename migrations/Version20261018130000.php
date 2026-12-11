@@ -62,7 +62,7 @@ CREATE TABLE worker_deployment_boots (
     namespace text NOT NULL CHECK (namespace ~ '^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$'),
     boot_id text NOT NULL CHECK (boot_id ~ '^[0-9a-f]{32}$'),
     daemon_id text NOT NULL CHECK (daemon_id ~ '^[A-Za-z0-9_.:-]{1,128}$'),
-    manifest_hash text CHECK (manifest_hash ~ '^[0-9a-f]{64}$'),
+    manifest_hash text CHECK (manifest_hash ~ '^[0-9a-f]{16}$'),
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     retirement_requested_at timestamptz,
     retired_at timestamptz,

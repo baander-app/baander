@@ -66,7 +66,7 @@ final class WorkerProfileHealthTest extends TestCase
         self::assertInstanceOf(Connection::class, $connection);
         $connection->executeStatement(
             'INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash, deployment_profile_fingerprint) VALUES (?, ?, ?, ?, ?)',
-            [self::NAMESPACE, self::BOOT, 'daemon.baander.app', str_repeat('f', 64), $fingerprint],
+            [self::NAMESPACE, self::BOOT, 'daemon.baander.app', str_repeat('f', 16), $fingerprint],
         );
         $connection->executeStatement(
             "INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (?, ?, 1, 'active', clock_timestamp() + interval '30 seconds')",

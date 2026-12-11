@@ -32,9 +32,11 @@ final class DoctrineDeploymentInventory
         if (!preg_match('/\A[A-Za-z0-9_.:-]{1,128}\z/D', $daemonId)) {
             throw new \InvalidArgumentException('A deployment requires a bounded safe daemon identity.');
         }
-        foreach ([$manifestHash, $deploymentProfileFingerprint, $controlRecipeHash, $executionRecipeHash] as $hash) {
-            if (!preg_match('/\A[0-9a-f]{64}\z/D', $hash)) {
-                throw new \InvalidArgumentException('Deployment manifests, profiles and recipes require SHA-256 fingerprints.');
+        $digests = ['manifest hash' => [$manifestHash, 16], 'deployment profile fingerprint' => [$deploymentProfileFingerprint, 16],
+            'control recipe hash' => [$controlRecipeHash, 64], 'execution recipe hash' => [$executionRecipeHash, 64]];
+        foreach ($digests as $field => [$digest, $digits]) {
+            if (preg_match('/\A[0-9a-f]{' . $digits . '}\z/D', $digest) !== 1) {
+                throw new \InvalidArgumentException('A deployment ' . $field . ' requires ' . $digits . ' lowercase hexadecimal digits.');
             }
         }
         return $this->operation(function () use ($namespace, $bootId, $manifestHash, $deploymentProfileFingerprint, $daemonId, $controlRecipeHash, $executionRecipeHash): bool {

@@ -123,7 +123,7 @@ final class DeploymentProfileTest extends TestCase
     {
         $profile = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 12);
 
-        self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/D', $profile->fingerprint());
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/D', $profile->fingerprint());
         self::assertSame($profile->fingerprint(), DeploymentProfile::fromJson($profile->toJson())->fingerprint());
         self::assertNotSame($profile->fingerprint(), (new DeploymentProfile(videoEncoderSlots: 4, audioEncoderSlots: 12))->fingerprint());
         self::assertNotSame($profile->fingerprint(), (new DeploymentProfile(webWorkers: 3, videoEncoderSlots: 8, audioEncoderSlots: 12))->fingerprint());

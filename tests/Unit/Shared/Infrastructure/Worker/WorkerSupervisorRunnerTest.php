@@ -408,6 +408,39 @@ PHP;
         self::assertCount(4, array_unique($names));
     }
 
+    /**
+     * Readiness derives each consumer's name from the lease on its own; a supervisor that derives
+     * it otherwise leaves the execution unit never ready.
+     */
+    public function testReadinessAcceptsTheConsumerNamesTheSupervisorLaunches(): void
+    {
+        $project = dirname(__DIR__, 5);
+        $runner = $this->failureRunner();
+        $deploymentProfile = new DeploymentProfile();
+        $autoscaling = new WorkerAutoscalingProfile(maximumConcurrency: 2);
+        $configuration = new WorkerRuntimeConfiguration('readiness.baander.app', str_repeat('a', 32), 'execution', 0, '/tmp/baander-worker-locks', '/run/baander-worker',
+            $deploymentProfile, $autoscaling);
+        $lease = new DeploymentLease($configuration->namespace, $configuration->bootId, 42);
+        $authority = new LeaseAuthority($configuration->namespace, $configuration->bootId, 30, 10, 1);
+        $request = $authority->request(10.0);
+        self::assertNotNull($request);
+        self::assertTrue($authority->accept($request['sequence'], $lease, 11.0));
+        $supervisor = ['BAANDER_WORKER_NAMESPACE' => $configuration->namespace, 'BAANDER_WORKER_BOOT_ID' => $configuration->bootId, 'BAANDER_WORKER_UNIT' => 'execution',
+            'BAANDER_DEPLOYMENT_PROFILE' => $deploymentProfile->toJson(), 'BAANDER_WORKER_AUTOSCALING_PROFILE' => $autoscaling->toJson()];
+        $processes = [];
+        foreach ((new \ReflectionMethod($runner, 'definitions'))->invoke($runner, $configuration) as $definition) {
+            self::assertInstanceOf(WorkerDefinition::class, $definition);
+            $identity = new WorkerLaunchIdentity($configuration->namespace, $configuration->bootId, $definition->id, 1);
+            $processes[] = self::liveChild($definition->argv, (new \ReflectionMethod($runner, 'childEnvironment'))->invoke($runner, $supervisor, $definition, $configuration, $identity, $authority, 12.0));
+        }
+        $processes[] = self::liveChild((new \ReflectionMethod($runner, 'nativeCommand'))->invoke($runner, $configuration),
+            $supervisor + ['BAANDER_WORKER_LEASE_EPOCH' => '42', 'BAANDER_WORKER_ID' => 'native', 'BAANDER_WORKER_ROLES' => 'native', 'BAANDER_WORKER_GENERATION' => '1']);
+
+        $workers = WorkerReadinessObservation::verifyProcesses($processes, $lease, 'execution', $autoscaling, $project, $deploymentProfile);
+
+        self::assertEqualsCanonicalizing(['consumer-0', 'consumer-1', 'scheduled-consumer', 'native'], array_keys($workers));
+    }
+
     public function testRolesAndReceiversAreSeparatedAcrossUnits(): void
     {
         $runner = new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
@@ -1039,6 +1072,20 @@ PHP;
     private function failureRunner(): WorkerSupervisorRunner
     {
         return new WorkerSupervisorRunner(dirname(__DIR__, 5), 'postgresql://worker:private@db.baander.app/worker', 'postgresql://worker_control:private@db.baander.app/worker_control');
+    }
+
+    /**
+     * A live direct child of PID 1 as readiness reads it from /proc.
+     *
+     * @param list<string> $command
+     * @param array<string,string> $environment
+     * @return array{pid:int,command:list<string>,status:string,environment:string}
+     */
+    private static function liveChild(array $command, array $environment): array
+    {
+        $entries = array_map(static fn (string $key, string $value): string => $key . '=' . $value, array_keys($environment), $environment);
+
+        return ['pid' => 4100, 'command' => $command, 'status' => "PPid:\t1\nState:\tS (sleeping)\n", 'environment' => implode("\0", $entries) . "\0"];
     }
 
     /**

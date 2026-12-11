@@ -78,7 +78,7 @@ try {
         if (!$inventory->reserveBoot(
             $namespace,
             $boot,
-            hash('sha256', $boot),
+            hash('xxh3', $boot),
             (new DeploymentProfile())->fingerprint(),
             $daemon,
             $recipes['control']->fingerprint(),

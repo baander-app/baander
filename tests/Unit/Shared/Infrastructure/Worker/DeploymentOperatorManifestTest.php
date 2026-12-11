@@ -116,6 +116,12 @@ final class DeploymentOperatorManifestTest extends TestCase
         self::assertSame('-500', $arguments[$score + 1]);
     }
 
+    public function testManifestFingerprintIsSixteenHexDigits(): void
+    {
+        $manifest = DeploymentOperatorManifest::fromJson($this->json(), '/var/www/html');
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/D', $manifest->fingerprint(new DeploymentRuntimeEnvironment()));
+    }
+
     /** A unit started before the supervisor read its role ini no longer matches the recipe. */
     public function testTheSupervisorsRoleIniParticipatesInTheRecipeFingerprint(): void
     {

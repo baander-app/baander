@@ -90,7 +90,7 @@ final class DiscMenuWorkerJobTest extends TestCase
         $profile = new DeploymentProfile(videoEncoderSlots: 1, audioEncoderSlots: 1);
         $this->writer->executeStatement(
             "INSERT INTO worker_deployment_boots (namespace, boot_id, daemon_id, manifest_hash) VALUES (?, ?, 'disc-menu.baander.app', ?)",
-            [self::NAMESPACE, self::BOOT, str_repeat('f', 64)],
+            [self::NAMESPACE, self::BOOT, str_repeat('f', 16)],
         );
         $this->writer->executeStatement(
             "INSERT INTO worker_deployment_leases (namespace, owner_boot_id, epoch, state, expires_at) VALUES (?, ?, 1, 'active', clock_timestamp() + interval '1 hour')",

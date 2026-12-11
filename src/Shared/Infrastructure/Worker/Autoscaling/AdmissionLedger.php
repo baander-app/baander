@@ -27,7 +27,7 @@ final class AdmissionLedger
     public function __construct(string $ipcDirectory, private readonly DeploymentLease $lease, private readonly WorkerAutoscalingProfile $profile, private readonly DeploymentProfile $deploymentProfile)
     {
         $this->directory = rtrim($ipcDirectory, '/') . '/' . $lease->bootId;
-        $this->profileHash = hash('sha256', $profile->toJson() . "\n" . $deploymentProfile->toJson());
+        $this->profileHash = hash('xxh3', $profile->toJson() . "\n" . $deploymentProfile->toJson());
         $this->resources = new ResourceChannel($ipcDirectory, $lease);
         $this->validateDirectory();
     }

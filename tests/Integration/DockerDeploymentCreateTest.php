@@ -222,7 +222,7 @@ final class DockerDeploymentCreateTest extends TestCase
             ['/usr/local/bin/php', '/app/bin/worker.php'], 'none', $unit, 'worker-ipc', '/app', $profile, deviceGroup: 485);
         $execution = $recipe(DeploymentUnit::Execution);
         $inventory = new DoctrineDeploymentInventory($this->first);
-        self::assertTrue($inventory->reserveBoot($execution->namespace, $execution->bootId, str_repeat('f', 64), $profile->fingerprint(), $execution->daemonId,
+        self::assertTrue($inventory->reserveBoot($execution->namespace, $execution->bootId, str_repeat('f', 16), $profile->fingerprint(), $execution->daemonId,
             $recipe(DeploymentUnit::Control)->fingerprint(), $execution->fingerprint()));
         $device = [['PathOnHost' => '/dev/dri/renderD128', 'PathInContainer' => '/dev/dri/renderD128', 'CgroupPermissions' => 'rwm']];
         try {
@@ -392,7 +392,7 @@ final class DockerDeploymentCreateTest extends TestCase
     {
         $inventory = new DoctrineDeploymentInventory($this->first);
         if ($inventory->findBoot($recipe->namespace, $recipe->bootId) === null) {
-            self::assertTrue($inventory->reserveBoot($recipe->namespace, $recipe->bootId, str_repeat('f', 64), str_repeat('d', 64), $recipe->daemonId, $this->recipe($recipe->runtimeEnvironment->variables)->fingerprint(), $this->recipe($recipe->runtimeEnvironment->variables, DeploymentUnit::Execution)->fingerprint()));
+            self::assertTrue($inventory->reserveBoot($recipe->namespace, $recipe->bootId, str_repeat('f', 16), str_repeat('d', 16), $recipe->daemonId, $this->recipe($recipe->runtimeEnvironment->variables)->fingerprint(), $this->recipe($recipe->runtimeEnvironment->variables, DeploymentUnit::Execution)->fingerprint()));
         }
     }
 

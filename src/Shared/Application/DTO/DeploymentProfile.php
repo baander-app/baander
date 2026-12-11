@@ -209,7 +209,7 @@ final readonly class DeploymentProfile
     /** Identifies the profile's complete settings; the worker boot row records it for web health. */
     public function fingerprint(): string
     {
-        return hash('sha256', $this->toJson());
+        return hash('xxh3', $this->toJson());
     }
 
     /** Whether the worker units run the compact layout: one control-loops process and one consumer for both queues. */

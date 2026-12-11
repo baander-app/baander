@@ -187,7 +187,7 @@ final class RegisteredDeploymentStartTest extends TestCase
     {
         $inventory = new DoctrineDeploymentInventory($this->first);
         if ($inventory->findBoot('baander.app:startup', str_repeat('a', 32)) === null) {
-            self::assertTrue($inventory->reserveBoot('baander.app:startup', str_repeat('a', 32), str_repeat('f', 64), str_repeat('d', 64), 'baander.app-daemon', $this->recipe(DeploymentUnit::Control)->fingerprint(), $this->recipe(DeploymentUnit::Execution)->fingerprint()));
+            self::assertTrue($inventory->reserveBoot('baander.app:startup', str_repeat('a', 32), str_repeat('f', 16), str_repeat('d', 16), 'baander.app-daemon', $this->recipe(DeploymentUnit::Control)->fingerprint(), $this->recipe(DeploymentUnit::Execution)->fingerprint()));
             foreach (DeploymentUnit::cases() as $unit) {
                 $claimed = $inventory->claimCreate('baander.app:startup', str_repeat('a', 32), $unit);
                 self::assertTrue($claimed);

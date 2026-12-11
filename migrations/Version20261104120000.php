@@ -28,7 +28,7 @@ final class Version20261104120000 extends AbstractMigration
             ALTER TABLE worker_deployment_boots
                 ADD deployment_profile_fingerprint text,
                 ADD CONSTRAINT chk_worker_deployment_boots_deployment_profile_fingerprint
-                    CHECK (deployment_profile_fingerprint ~ '^[0-9a-f]{64}$')
+                    CHECK (deployment_profile_fingerprint ~ '^[0-9a-f]{16}$')
             SQL);
     }
 
