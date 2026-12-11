@@ -4029,6 +4029,59 @@ describe('useBaanderPlayer sessions and source end', () => {
       expect(presentation().waiting).toBeNull()
     })
 
+    // A restart above zero seeks the new session to the kept cursor once the old answer is in.
+    it.each([
+      { target: 150, attached: 3 },
+      { target: 0, attached: 2 }
+    ])('ends a skip to $target whose session expired before it accepted the seek, once the new session plays there', async ({ target, attached }) => {
+      const { execution, video, state } = await mount({ seekable: 60, waiting: waitingPort })
+      state.time = 70
+      const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      // The ended session answers the seek only after the player replaced it, without a generation.
+      let answer: (() => void) | undefined
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, payload?: unknown) => {
+        if (path.includes('/session-1/position') && (payload as PositionBody).action === 'seek') {
+          await new Promise<void>((resolve) => {
+            answer = resolve
+          })
+          return { data: { data: {} } }
+        }
+        return post(path, payload)
+      })
+      sign = (body) => {
+        if (body.refresh === true && server.sessionId === 'session-1') throw gone('expired')
+        if (body.refresh !== true)
+          server = {
+            ...first,
+            jobId: 'job-2',
+            jobIds: ['job-2'],
+            sessionId: 'session-2',
+            renditionSet: 'job-2.1',
+            url: 'https://media.baander.app/signed/master.m3u8?set=job-2.1',
+            startTime: target > 0 ? 132 : 0,
+            position: target
+          }
+        return server
+      }
+      // The replaced session's player rejects the seek it never finished; the restart carries on.
+      let seek!: Promise<unknown>
+      act(() => {
+        presentation().beginWaiting('skip', target, 1000)
+        seek = execution.execute('seek', target, signal()).catch(() => undefined)
+      })
+      await waitFor(() => expect(answer).toBeDefined())
+
+      await waitFor(() => expect(attachments()).toBe(2), { timeout: 6000 })
+      await act(async () => {
+        answer!()
+        await seek
+      })
+      await waitFor(() => expect(attachments()).toBe(attached), { timeout: 3000 })
+      await canplay(video)
+
+      await waitFor(() => expect(presentation().waiting).toBeNull(), { timeout: 3000 })
+    }, 15000)
+
     it('shows the frame it captured while a quality change waits, and no frame when the capture fails', async () => {
       const { rendered, video } = await mount({ seekable: 223.59, waiting: waitingPort })
       Object.defineProperties(video, {
@@ -4088,6 +4141,44 @@ describe('useBaanderPlayer sessions and source end', () => {
           await change
         })
         expect(presentation().waiting).toBeNull()
+      } finally {
+        context.mockRestore()
+        encode.mockRestore()
+        publish.mockRestore()
+        revoke.mockRestore()
+      }
+    })
+
+    it('releases a captured frame that finishes encoding after its change has ended', async () => {
+      const { rendered, video } = await mount({ seekable: 223.59, waiting: waitingPort })
+      Object.defineProperties(video, {
+        videoWidth: { configurable: true, value: 1920 },
+        videoHeight: { configurable: true, value: 1080 },
+        clientWidth: { configurable: true, value: 960 },
+        clientHeight: { configurable: true, value: 540 }
+      })
+      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+        .mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D)
+      let encoded: BlobCallback | undefined
+      const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+        .mockImplementation((callback) => {
+          encoded = callback
+        })
+      const publish = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://baander.app/late-frame')
+      const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+      try {
+        await act(async () => {
+          await rendered.result.current.presentationCommands.setQuality('480p')
+        })
+        expect(presentation().waiting).toBeNull()
+        expect(encoded).toBeDefined()
+
+        act(() => {
+          encoded!(new Blob(['frame'], { type: 'image/jpeg' }))
+        })
+
+        expect(presentation().waiting).toBeNull()
+        expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:https://baander.app/late-frame')
       } finally {
         context.mockRestore()
         encode.mockRestore()
@@ -4193,6 +4284,22 @@ describe('useBaanderPlayer sessions and source end', () => {
         video.dispatchEvent(new Event('playing'))
       })
       expect(presentation().waiting).toBeNull()
+
+      // A stall also ends when the frame moves on, or when the viewer pauses.
+      for (const recover of [
+        () => {
+          state.time += 0.1
+          video.dispatchEvent(new Event('timeupdate'))
+        },
+        () => video.dispatchEvent(new Event('pause'))
+      ]) {
+        act(() => {
+          video.dispatchEvent(new Event('waiting'))
+        })
+        await waitFor(() => expect(presentation().waiting).toMatchObject({ cause: 'stall' }), { timeout: 1000 })
+        act(recover)
+        expect(presentation().waiting).toBeNull()
+      }
     })
 
     it('ends the wait it holds when it goes away, and leaves the wait a Play began for the next video', async () => {

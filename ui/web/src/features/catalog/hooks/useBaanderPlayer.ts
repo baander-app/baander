@@ -598,6 +598,11 @@ export function useBaanderPlayer({
     const endWaiting = (request = heldWait) => {
       updateWaiting((current) => endWait(current, request))
     }
+    // A replaced session attaches new media at the kept cursor and numbers its own generations, so
+    // the held wait accepts whichever one the new session reports, as a start does.
+    const rebaseWaitOnReplacement = () => {
+      updateWaiting((current) => acceptWaitGeneration(current, heldWait, 0))
+    }
     const endStall = () => {
       stalledAt = null
       if (stallTimer !== null) window.clearTimeout(stallTimer)
@@ -1033,6 +1038,7 @@ export function useBaanderPlayer({
           seekChain = null
           canonicalSeekRecovery = null
           clearSourceSeek()
+          rebaseWaitOnReplacement()
         }
         const settlesSeek =
           seekRead !== null &&
@@ -1048,9 +1054,10 @@ export function useBaanderPlayer({
           if (
             seekChain.sessionId !== data.sessionId ||
             seekChain.jobId !== data.jobId
-          )
+          ) {
             seekChain = null
-          else if (seekChain.started && seekChain.remaining > 0 && !settlesSeek)
+            rebaseWaitOnReplacement()
+          } else if (seekChain.started && seekChain.remaining > 0 && !settlesSeek)
             return
           else if (seekChain.started && !settlesSeek) seekChain = null
           else if (
@@ -1434,6 +1441,7 @@ export function useBaanderPlayer({
       cancelSeekReconciliation()
       canonicalSeekRecovery = null
       seekChain = null
+      rebaseWaitOnReplacement()
       recoveryPosition = null
       localStatus = null
       localStatusOwner = null

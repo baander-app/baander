@@ -118,6 +118,20 @@ describe('playback start retries', () => {
     expect(stages).toEqual([null])
   })
 
+  it('reports no stage for a busy answer that names a stage it does not know', async () => {
+    vi.useFakeTimers()
+    const stages: Array<string | null> = []
+    const operation = vi.fn()
+      .mockRejectedValueOnce(answered(503, { retryAfter: '1', stage: 'queued_for_transcoding' }))
+      .mockResolvedValue('started')
+    const result = retryPlaybackStart(operation, new AbortController().signal, () => true, (stage) => {
+      stages.push(stage)
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(result).resolves.toBe('started')
+    expect(stages).toEqual([null])
+  })
+
   it('reports no stage for a refusal it does not repeat', async () => {
     const observer = vi.fn()
     const refusal = answered(409, { reason: 'transcode_session_limit', stage: 'awaiting_video_slot' })
