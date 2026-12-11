@@ -4,6 +4,7 @@ import { Slider } from '@/shared/components/ui/slider'
 import { textRole } from '@/shared/theme'
 import type { VideoPlaybackInformation } from '../hooks/use-video-playback-information'
 import { formatVideoTime } from '../utils/video-time'
+import { timelinePreviewCell } from './timeline-preview-frame'
 
 const Timeline = styled.div`
   position: relative;
@@ -92,13 +93,10 @@ export function CinemaTimeline({
   const displayed = draftTime ?? time
   const previewTime = draftTime ?? hover
   const sprite = information?.preview
-  const frame =
+  const cell =
     sprite && previewTime !== null
-      ? Math.min(
-          sprite.count - 1,
-          Math.max(0, Math.floor(previewTime / sprite.interval))
-        )
-      : 0
+      ? timelinePreviewCell(sprite, previewTime)
+      : { column: 0, row: 0 }
   const chapter = information?.chapters.find(
     (item) =>
       previewTime !== null &&
@@ -190,7 +188,7 @@ export function CinemaTimeline({
                 width: sprite.width,
                 height: sprite.height,
                 backgroundImage: `url("${previewUrl}")`,
-                backgroundPosition: `-${(frame % sprite.columns) * sprite.width}px -${Math.floor(frame / sprite.columns) * sprite.height}px`
+                backgroundPosition: `-${cell.column * sprite.width}px -${cell.row * sprite.height}px`
               }}
             />
           ) : null}

@@ -37,6 +37,7 @@ import { formatVideoTime } from '../utils/video-time'
 import { CinemaSettings } from './CinemaSettings'
 import { CinemaTimeline } from './CinemaTimeline'
 import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
+import { PlaybackWaitingScreen } from './PlaybackWaitingScreen'
 import type { DiscMenuKey } from '../api/disc-menu-api'
 
 const Overlay = styled(DialogPrimitive.Content)`
@@ -328,6 +329,7 @@ export function MoviePlayerOverlay({
   videoId: initialVideoId,
   sourceDuration: initialSourceDuration = 0,
   startSeconds = 0,
+  artwork,
   onClose,
   onLeave,
   onDiscMenu,
@@ -367,10 +369,21 @@ export function MoviePlayerOverlay({
     (state) => state.pendingSeekPosition
   )
   const localVideoId = useVideoPresentation((state) => state.videoId)
+  const waiting = useVideoPresentation((state) => state.waiting)
   const error = useVideoPresentationError(snapshot)
   const information = useVideoPlaybackInformation(videoId)
   const local =
     !!endpoint && snapshot?.activeIncarnationId === endpoint.incarnationId
+  // This tab plays once it is the active destination, and during a start once it is the target of
+  // the transfer in progress.
+  const playsHere = !!endpoint && (local || snapshot?.transfer?.targetIncarnationId === endpoint.incarnationId)
+  // A Play's own start is on its way to the session, which names no destination yet; the load
+  // then transfers playback to this tab.
+  const startsHere = !!endpoint && waiting?.cause === 'start' && !waiting.joined &&
+    !snapshot?.activeIncarnationId && !snapshot?.transfer
+  // An error replaces the waiting screen; the screen never stands in for one.
+  const shownWait = waiting && (playsHere || startsHere) && !error ? waiting : null
+  const waitingShown = shownWait !== null
   const selected =
     snapshot?.media?.kind === 'video' && snapshot.media.publicId === videoId
   const currentTime =
@@ -387,7 +400,12 @@ export function MoviePlayerOverlay({
     ? localDuration
     : videoId === initialVideoId ? initialSourceDuration : (advancedDuration?.videoId === videoId ? advancedDuration.seconds : 0)
   const intro = activeIntroSegment(intros.data, currentTime, duration)
-  const displayedTime = (local ? pendingSeekPosition : null) ?? currentTime
+  // A skip or a start shows where playback is going for as long as it waits.
+  const displayedTime = shownWait?.target ?? (local ? pendingSeekPosition : null) ?? currentTime
+  const sprite = information.data?.preview
+  const preview = sprite && sprite.count > 0 && information.previewUrl
+    ? { sprite, url: information.previewUrl }
+    : null
   const chapter = information.data?.chapters.find(
     (item) => currentTime >= item.start && currentTime < item.end
   )
@@ -410,10 +428,10 @@ export function MoviePlayerOverlay({
   const submit = (intent: PlaybackIntent) =>
     requestPlayback(intent).catch(useVideoPresentation.getState().reportError)
   const seekTo = (position: number) => {
-    submit({
-      action: 'seek',
-      position: Math.max(0, Math.min(duration, position))
-    })
+    const target = Math.max(0, Math.min(duration, position))
+    // The skip shows at once; its control reaches the player only after the session's answer.
+    if (playsHere) useVideoPresentation.getState().beginWaiting('skip', target)
+    submit({ action: 'seek', position: target })
   }
   const wake = () => {
     setIdle(false)
@@ -464,10 +482,10 @@ export function MoviePlayerOverlay({
   }, [local, localVideoId, videoId, host, showingEpisode])
 
   useEffect(() => {
-    if (!playing || focused || panel || error || !connected) return
+    if (!playing || focused || panel || error || !connected || waitingShown) return
     const timer = setTimeout(() => setIdle(true), 3000)
     return () => clearTimeout(timer)
-  }, [playing, focused, panel, error, connected, activity])
+  }, [playing, focused, panel, error, connected, waitingShown, activity])
 
   useEffect(() => {
     const updateFullscreen = () => {
@@ -488,7 +506,7 @@ export function MoviePlayerOverlay({
   }
   const countdown = local && selected && connected && !snapshot?.transfer &&
     episodeCountdown?.generation === snapshot?.viewing?.generation ? episodeCountdown : null
-  const hidden = idle && playing && !countdown && !intro && !focused && !panel && !error && connected
+  const hidden = idle && playing && !countdown && !intro && !focused && !panel && !error && connected && !waitingShown
   return (
     <Dialog open>
       <Overlay
@@ -611,7 +629,14 @@ export function MoviePlayerOverlay({
         </Header>
         <VideoContainer ref={containerRef}>
           {discPopup?.image ? <DiscPopupImage blob={discPopup.image} /> : null}
-          {!local ? (
+          {shownWait ? (
+            <PlaybackWaitingScreen
+              waiting={shownWait}
+              artwork={episodePresentation?.advanced ? null : artwork}
+              preview={preview}
+            />
+          ) : null}
+          {!local && !shownWait ? (
             <span role="status">
               {remotePlaybackStatus(
                 connected,

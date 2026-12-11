@@ -2,18 +2,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
+import { requestWait, type PlaybackWaiting } from '../../hooks/playback-waiting'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 
-const { playback, session, request, intros, nextEpisode } = vi.hoisted(() => ({
+const { playback, session, request, intros, nextEpisode, information } = vi.hoisted(() => ({
   intros: { data: undefined as Array<{ episodePublicId: string; type: "intro"; start: number; end: number }> | undefined },
   request: vi.fn(),
   nextEpisode: { data: undefined as undefined | { data: { name: string; videos: [] } } },
+  information: {
+    data: undefined as undefined | {
+      chapters: []
+      preview: { state: 'ready'; url: null; interval: number; width: number; height: number; columns: number; count: number }
+    },
+    previewUrl: null as string | null
+  },
   session: {
     snapshot: {
       media: { kind: 'video', publicId: 'video', viewing: undefined as { titleKind: string; titleId: string } | undefined },
       viewing: undefined as { generation: string; previousGeneration: string | null; cancelled: boolean } | undefined,
       position: 3,
-      activeIncarnationId: 'local',
+      activeIncarnationId: 'local' as string | null,
+      transfer: null as { targetIncarnationId: string } | null,
       activeDestinationId: 'destination',
       destinations: [
         {
@@ -36,7 +45,9 @@ const { playback, session, request, intros, nextEpisode } = vi.hoisted(() => ({
     videoId: 'video',
     host: null as HTMLDivElement | null,
     episodeCountdown: null as { generation: string; title: string; seconds: number; cancel: () => void } | null,
-    error: null,
+    error: null as string | null,
+    waiting: null as PlaybackWaiting | null,
+    beginWaiting: vi.fn(),
     reportError: vi.fn(),
     publish: vi.fn()
   }
@@ -63,11 +74,13 @@ vi.mock('@/features/catalog/hooks/use-video-intro-segments', async importOrigina
 }))
 vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
   useVideoPlaybackInformation: () => ({
-    data: undefined,
-    previewUrl: null,
+    ...information,
     isPending: false,
     isError: false
   })
+}))
+vi.mock('@/shared/hooks/use-image-blob', () => ({
+  useImageBlob: (url?: string | null) => ({ src: url ? `blob:${url}` : null, isLoading: false })
 }))
 vi.mock('@/features/session/services/playback-execution', () => ({
   requestPlayback: request
@@ -85,12 +98,22 @@ beforeEach(() => {
   session.snapshot.viewing = undefined
   session.snapshot.media.viewing = undefined
   playback.currentTime = 3
+  playback.duration = 180
   session.snapshot.position = 3
   request.mockReset()
   request.mockResolvedValue(undefined)
   playback.reportError.mockReset()
   session.snapshot.media.publicId = 'video'
   session.snapshot.activeIncarnationId = 'local'
+  session.snapshot.transfer = null
+  playback.error = null
+  playback.waiting = null
+  // The store's own transition, applied to this fixture's state.
+  playback.beginWaiting.mockReset().mockImplementation((cause: 'skip' | 'start', target: number | null) => {
+    playback.waiting = requestWait(playback.waiting, cause, target, performance.now())
+  })
+  information.data = undefined
+  information.previewUrl = null
   session.snapshot.observedState = 'playing'
   session.endpoint = { incarnationId: 'local' }
   playback.videoId = 'video'
@@ -443,4 +466,130 @@ it('announces the cancellable offer and follows an acknowledged same-file episod
 
   expect(screen.getByRole('dialog', { name: 'Following episode' })).toBeVisible()
   expect(screen.queryByRole('group', { name: 'Next episode' })).not.toBeInTheDocument()
+})
+
+describe('waiting screen', () => {
+  /** Eighteen frames, ten seconds apart, six to a row: the preview of the 180 s fixture video. */
+  function withPreview() {
+    information.data = {
+      chapters: [],
+      preview: { state: 'ready', url: null, interval: 10, width: 160, height: 90, columns: 6, count: 18 }
+    }
+    information.previewUrl = 'blob:timeline-preview'
+  }
+
+  function skipTo(target: number, startedAt = performance.now()): PlaybackWaiting {
+    return { cause: 'skip', target, stage: null, startedAt, request: 1, joined: true, generation: 0, picture: null }
+  }
+
+  it('moves the time and the preview frame at an arrow press, before the session control answers', () => {
+    withPreview()
+    request.mockReturnValue(new Promise(() => {}))
+    renderOverlay()
+    expect(screen.getByText(/^0:03 \/ 3:00/)).toBeInTheDocument()
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 13 })
+    expect(screen.getByText(/^0:13 \/ 3:00/)).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Seek video' })).toHaveAttribute('aria-valuetext', '0:13 of 3:00')
+    // 13 s is the second frame of the first row.
+    const frame = screen.getByRole('dialog').querySelector('svg image')
+    expect(frame).toHaveAttribute('href', 'blob:timeline-preview')
+    expect(frame).toHaveAttribute('x', '-160')
+    expect(frame).toHaveAttribute('y', '0')
+  })
+
+  it('steps on from the target of a skip still in progress', () => {
+    request.mockReturnValue(new Promise(() => {}))
+    renderOverlay()
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 23 })
+    expect(screen.getByText(/^0:23 \/ 3:00/)).toBeInTheDocument()
+  })
+
+  it('keeps the controls up during a wait and lets them fade once it ends', () => {
+    vi.useFakeTimers()
+    playback.waiting = skipTo(60)
+    const view = render(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+
+    act(() => vi.advanceTimersByTime(4000))
+    expect(dialog).toHaveAttribute('data-idle', 'false')
+
+    playback.waiting = null
+    view.rerender(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={vi.fn()} />)
+    act(() => vi.advanceTimersByTime(3001))
+    expect(dialog).toHaveAttribute('data-idle', 'true')
+  })
+
+  it('shows no waiting screen for a remote destination, which keeps its status line', () => {
+    withPreview()
+    session.snapshot.activeIncarnationId = 'remote'
+    render(<MoviePlayerOverlay title="Fixture movie" videoId="video" sourceDuration={180} onClose={vi.fn()} />)
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+
+    expect(request).toHaveBeenLastCalledWith({ action: 'seek', position: 13 })
+    expect(playback.waiting).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('Playing on the selected destination')
+    expect(screen.getByRole('dialog').querySelector('svg image')).toBeNull()
+  })
+
+  it('shows the waiting screen while the session transfers playback to this tab', () => {
+    withPreview()
+    session.snapshot.activeIncarnationId = 'remote'
+    session.snapshot.transfer = { targetIncarnationId: 'local' }
+    playback.waiting = { ...skipTo(60), cause: 'start' }
+    renderOverlay()
+
+    // 60 s is the first frame of the second row.
+    const frame = screen.getByRole('dialog').querySelector('svg image')
+    expect(frame).toHaveAttribute('x', '0')
+    expect(frame).toHaveAttribute('y', '-90')
+    expect(screen.queryByText(/selected destination|Preparing video playback/)).not.toBeInTheDocument()
+  })
+
+  it('opens a Play on the title artwork before the session names a destination', () => {
+    session.snapshot.activeIncarnationId = null
+    playback.waiting = { ...skipTo(0), cause: 'start', target: null, joined: false }
+    render(
+      <MoviePlayerOverlay
+        title="Fixture movie"
+        videoId="video"
+        artwork="/api/movies/movie/backdrop"
+        onClose={vi.fn()}
+      />
+    )
+
+    expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute('src', 'blob:/api/movies/movie/backdrop')
+    expect(screen.queryByText('Preparing video playback…')).not.toBeInTheDocument()
+  })
+
+  it('shows no waiting screen in a tab that cannot play', () => {
+    session.endpoint = null
+    session.snapshot.activeIncarnationId = null
+    playback.waiting = { ...skipTo(0), cause: 'start', target: null, joined: false }
+    renderOverlay()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Playing on the selected destination')
+  })
+
+  it('replaces a long wait with the error and its line is not announced after it', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    vi.advanceTimersByTime(60000)
+    playback.waiting = skipTo(60, performance.now() - 31000)
+    const view = render(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={vi.fn()} />)
+    expect(screen.getByRole('status')).toHaveTextContent('This is taking longer than usual…')
+
+    playback.error = 'The video could not be prepared from 1:00.'
+    view.rerender(<MoviePlayerOverlay title="Fixture movie" videoId="video" onClose={vi.fn()} />)
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The video could not be prepared from 1:00.')
+    expect(screen.queryByText('This is taking longer than usual…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
 })

@@ -11,6 +11,37 @@ const setup = () => {
   return { onSeek, slider: screen.getByRole('slider', { name: 'Seek video' }) }
 }
 
+describe('Cinema timeline preview', () => {
+  it('shows the last frame of the sprite for a time past its end', () => {
+    // Ten frames, ten seconds apart, five to a row: the sprite ends at 100 s of a 180 s video.
+    const information = {
+      qualityChoices: [],
+      audioTracks: [],
+      subtitleTracks: [],
+      chapters: [],
+      preview: { state: 'ready' as const, url: null, interval: 10, width: 160, height: 90, columns: 5, count: 10 },
+    }
+    render(
+      <CinemaTimeline
+        videoId="video"
+        time={0}
+        duration={180}
+        buffered={0}
+        disabled={false}
+        information={information}
+        previewUrl="blob:timeline-preview"
+        onSeek={vi.fn()}
+      />
+    )
+    const timeline = screen.getByRole('slider', { name: 'Seek video' }).closest('[data-slot="slider"]')?.parentElement as HTMLElement
+    vi.spyOn(timeline, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, right: 180, top: 0, bottom: 20, width: 180, height: 20, toJSON: () => ({}) })
+
+    fireEvent(timeline, new MouseEvent('pointermove', { bubbles: true, clientX: 150 }))
+
+    expect(screen.getByRole('img', { name: 'Video preview at 2:30' })).toHaveStyle({ backgroundPosition: '-640px -90px' })
+  })
+})
+
 describe('Cinema timeline commits', () => {
   it('commits Home once when focus then moves to another control', () => {
     const { onSeek, slider } = setup()
