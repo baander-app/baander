@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
+use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\DTO\WorkerAutoscalingProfile;
+use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
 use Baander\DevQualification\Fixtures\Failure;
 use Baander\DevQualification\Fixtures\Runtime;
+use Baander\DevQualification\Fixtures\Worker\AutoscalingVerifier;
 use Baander\DevQualification\Fixtures\Worker\Command;
 use Baander\DevQualification\Fixtures\Worker\ControlCapacity;
+use Baander\DevQualification\Fixtures\Worker\DrillProfile;
 use Baander\DevQualification\Fixtures\Worker\LegacySupervisor;
 use Baander\DevQualification\Fixtures\Worker\Measurements;
+use Baander\DevQualification\Fixtures\Worker\OperatorScenario;
 use Baander\DevQualification\Fixtures\Worker\Production;
 use Baander\DevQualification\Fixtures\Worker\Reports;
 use Baander\Process\Execution\CompletionPolicy;
@@ -140,14 +146,108 @@ final class WorkerDrillTest extends TestCase
         ];
         $frame = ['event' => 'worker_media_ready', 'identity' => $identity, 'pid' => 42];
         $logs = "ordinary output\n{malformed\n" . json_encode($frame, JSON_THROW_ON_ERROR) . "\n";
-        self::assertTrue(Command::mediaReady('{"media":42}', $logs, 'baander.app:worker-fixture', 'current'));
-        self::assertFalse(Command::mediaReady('{"media":43}', $logs, 'baander.app:worker-fixture', 'current'));
-        self::assertFalse(Command::mediaReady('{"media":42}', $logs, 'baander.app:worker-fixture', 'changed'));
-        self::assertFalse(Command::mediaReady('{malformed', $logs, 'baander.app:worker-fixture', 'current'));
-        self::assertFalse(Command::mediaReady('{}', $logs, 'baander.app:worker-fixture', 'current'));
+        self::assertTrue(Command::mediaReady('{"media":42}', $logs, 'baander.app:worker-fixture', 'current', 'media'));
+        self::assertFalse(Command::mediaReady('{"media":43}', $logs, 'baander.app:worker-fixture', 'current', 'media'));
+        self::assertFalse(Command::mediaReady('{"media":42}', $logs, 'baander.app:worker-fixture', 'changed', 'media'));
+        self::assertFalse(Command::mediaReady('{malformed', $logs, 'baander.app:worker-fixture', 'current', 'media'));
+        self::assertFalse(Command::mediaReady('{}', $logs, 'baander.app:worker-fixture', 'current', 'media'));
         $frame['identity']['generation'] = 2;
         $changedLogs = json_encode($frame, JSON_THROW_ON_ERROR);
-        self::assertFalse(Command::mediaReady('{"media":42}', $changedLogs, 'baander.app:worker-fixture', 'current'));
+        self::assertFalse(Command::mediaReady('{"media":42}', $changedLogs, 'baander.app:worker-fixture', 'current', 'media'));
+    }
+
+    public function testCompactMediaReadinessComesFromTheControlLoopsCarrier(): void
+    {
+        $identity = ['deploymentId' => 'baander.app:worker-fixture', 'supervisorBootId' => 'current', 'workerId' => 'control-loops', 'generation' => 1];
+        $logs = json_encode(['event' => 'worker_media_ready', 'pid' => 42, 'identity' => $identity], JSON_THROW_ON_ERROR) . "\n";
+        $roles = '{"control-loops":42,"relay":42,"scheduler":42,"media":42}';
+        self::assertTrue(Command::mediaReady($roles, $logs, 'baander.app:worker-fixture', 'current', 'control-loops'));
+        // Split readiness names the media worker; a carrier that does not hold the media PID proves nothing.
+        self::assertFalse(Command::mediaReady($roles, $logs, 'baander.app:worker-fixture', 'current', 'media'));
+        self::assertFalse(Command::mediaReady('{"control-loops":43,"media":42}', $logs, 'baander.app:worker-fixture', 'current', 'control-loops'));
+        self::assertFalse(Command::mediaReady('{"media":42}', $logs, 'baander.app:worker-fixture', 'current', 'control-loops'));
+    }
+
+    /** @return iterable<string,array{string,int,int}> */
+    public static function drillLayouts(): iterable
+    {
+        foreach (['split' => DrillProfile::DEFAULT_PATH, 'compact' => DrillProfile::COMPACT_PATH] as $layout => $path) {
+            foreach ([[1, 1], [1, 2], [1, 4], [2, 2]] as [$minimum, $maximum]) {
+                yield $layout . ' ' . $minimum . '/' . $maximum => [$path, $minimum, $maximum];
+            }
+        }
+    }
+
+    #[DataProvider('drillLayouts')]
+    public function testDrillLayoutFollowsTheApplicationRoleModel(string $path, int $minimum, int $maximum): void
+    {
+        $drill = DrillProfile::resolve(dirname(__DIR__, 3), [DrillProfile::ENVIRONMENT => $path]);
+        $fields = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/tests/Fixtures/Worker/autoscaling-profile.json'), true, flags: JSON_THROW_ON_ERROR);
+        $profile = WorkerAutoscalingProfile::fromJson(json_encode(['minimumConcurrency' => $minimum, 'maximumConcurrency' => $maximum] + $fields, JSON_THROW_ON_ERROR));
+        $deployment = DeploymentProfile::fromJson($drill->json());
+        $control = WorkerReadinessObservation::layout('control', $profile, $deployment);
+        $execution = WorkerReadinessObservation::layout('execution', $profile, $deployment);
+
+        self::assertSame($deployment->isCompact(), $drill->compact());
+        $mediaCarriers = array_filter($control, static fn(array $roles): bool => in_array('media', $roles, true)) |> array_keys(...);
+        self::assertSame([$drill->mediaWorker()], $mediaCarriers);
+        // The execution supervisor starts the native manager outside its launch attempts.
+        self::assertArrayHasKey('native', $execution);
+        self::assertSame(['control' => count($control), 'execution' => count($execution) - 1], $drill->launches($minimum, $maximum));
+    }
+
+    public function testCompactDrillProfileDiffersFromTheDefaultOnlyInLayoutAndHeap(): void
+    {
+        $split = DrillProfile::resolve(dirname(__DIR__, 3), [])->value;
+        $compact = DrillProfile::resolve(dirname(__DIR__, 3), [DrillProfile::ENVIRONMENT => DrillProfile::COMPACT_PATH])->value;
+        self::assertSame(['phpHeapMiB' => 128, 'workerLayout' => 'compact'], array_diff_assoc($compact, $split));
+        self::assertSame(['split', 256], [$split['workerLayout'], $split['phpHeapMiB']]);
+    }
+
+    public function testFixedAdmissionRequiresAnAcquireTheBrakeExplains(): void
+    {
+        $profile = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/tests/Fixtures/Worker/autoscaling-profile.json'), true, flags: JSON_THROW_ON_ERROR);
+        $status = [
+            'controllerAgeSeconds' => null,
+            'reason' => 'fixed',
+            'desired' => 1,
+            'evidence' => ['resourceState' => 'known', 'memoryRatio' => 0.31, 'pidsRatio' => 0.002, 'resourceSampleAgeSeconds' => 0.4],
+        ];
+        self::assertTrue(OperatorScenario::fixedAdmission($status, $profile));
+        $stale = ['reason' => 'measurements_unavailable', 'evidence' => ['resourceSampleAgeSeconds' => 3.4] + $status['evidence']] + $status;
+        self::assertTrue(OperatorScenario::fixedAdmission($stale, $profile));
+        $parked = ['reason' => 'severe_resource_pressure', 'desired' => 0, 'evidence' => ['memoryRatio' => 0.96] + $status['evidence']] + $status;
+        self::assertTrue(OperatorScenario::fixedAdmission($parked, $profile));
+        $heldParked = ['desired' => 0] + $stale;
+        self::assertTrue(OperatorScenario::fixedAdmission($heldParked, $profile));
+        foreach ([
+            'controller age' => ['controllerAgeSeconds' => 0.5] + $status,
+            'no acquire yet' => ['evidence' => []] + $status,
+            'parked without pressure' => ['reason' => 'severe_resource_pressure', 'desired' => 0] + $status,
+            'stale reason on a fresh sample' => ['reason' => 'measurements_unavailable'] + $status,
+            'autoscaler evidence' => ['evidence' => ['queueState' => 'known']] + $status,
+        ] as $case => $candidate) {
+            self::assertFalse(OperatorScenario::fixedAdmission($candidate, $profile), $case);
+        }
+        self::assertFalse(OperatorScenario::fixedAdmission($status, ['maximumConcurrency' => 2] + $profile), 'scaling count');
+    }
+
+    public function testAMeasurementGapCapsAFixedCountAtOneOrKeepsItParked(): void
+    {
+        $profile = json_decode((string) file_get_contents(dirname(__DIR__, 3) . '/tests/Fixtures/Worker/autoscaling-profile.json'), true, flags: JSON_THROW_ON_ERROR);
+        $stale = ['resourceState' => 'known', 'memoryRatio' => 0.31, 'pidsRatio' => 0.002, 'resourceSampleAgeSeconds' => 3.4];
+        $admitted = static fn(int $target, string $reason, array $evidence): ?string => AutoscalingVerifier::fixedAdmission(
+            ['target' => $target, 'reason' => $reason, 'evidence' => $evidence],
+            4,
+            $profile,
+        );
+
+        self::assertSame('fixed', $admitted(4, 'fixed', ['resourceSampleAgeSeconds' => 0.4] + $stale));
+        self::assertSame('measurements_unavailable', $admitted(1, 'measurements_unavailable', $stale));
+        self::assertSame('measurements_unavailable', $admitted(0, 'measurements_unavailable', $stale));
+        self::assertNull($admitted(4, 'measurements_unavailable', $stale));
+        self::assertNull($admitted(2, 'measurements_unavailable', $stale));
+        self::assertNull($admitted(4, 'fixed', $stale));
     }
 
     public function testStoppedSummaryAcceptsJsonKeyOrderButRejectsDuplicatesAndWrongCounts(): void

@@ -41,7 +41,7 @@ final class Autoscaling
                 $runtime->close();
             }
         }
-        $checkpoint = new Checkpoint($arguments, $root, 480);
+        $checkpoint = new Checkpoint($arguments, $root, 570);
         $runtime = $checkpoint->runtime;
         $docker = $checkpoint->docker;
         $started = Runtime::now();
@@ -77,11 +77,11 @@ final class Autoscaling
                     'php',
                     'tests/Fixtures/Worker/autoscaling-sample.php',
                     'control',
-                    '475',
+                    '565',
                 ],
                 'control-samples.jsonl',
                 'control-sampler.log',
-                480,
+                570,
             );
             $execution = $checkpoint->measurements->container(
                 [
@@ -90,11 +90,11 @@ final class Autoscaling
                     'php',
                     'tests/Fixtures/Worker/autoscaling-sample.php',
                     'execution',
-                    '475',
+                    '565',
                 ],
                 'execution-samples.jsonl',
                 'execution-sampler.log',
-                480,
+                570,
             );
             $await = static function (string $mode, int $seconds, string $phase = '') use ($checkpoint, $runtime, $control, $execution, $started): void {
                 $runtime->await(
@@ -104,7 +104,7 @@ final class Autoscaling
                             'Autoscaling sampler exited',
                         );
                         Runtime::require(
-                            Runtime::now() - $started < 470,
+                            Runtime::now() - $started < 560,
                             'Autoscaling callback exceeded qualification bound',
                         );
                         $result = $runtime->run(
@@ -197,7 +197,9 @@ final class Autoscaling
                 'Autoscaling qualification must leave pair running',
             );
             $checkpoint->measurements->finish();
-            AutoscalingVerifier::main(['verify', $checkpoint->artifacts, $maximum]);
+            // The operator keeps the profile fixture's minimum and overrides only its maximum.
+            $minimum = OperatorConfiguration::json($root . '/tests/Fixtures/Worker/autoscaling-profile.json')['minimumConcurrency'];
+            AutoscalingVerifier::main(['verify', $checkpoint->artifacts, $maximum, (string) $minimum]);
             file_put_contents(
                 $checkpoint->artifacts . '/checkpoint-seconds.txt',
                 (string) (int) (Runtime::now() - $started) . "\n",

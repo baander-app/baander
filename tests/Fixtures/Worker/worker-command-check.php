@@ -14,6 +14,7 @@ use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Event\OutboxRelayLoop;
 use App\Shared\Infrastructure\Worker\DeploymentContainer;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\DoctrineDeploymentInventory;
@@ -344,6 +345,13 @@ $deliveryAckModes = [
 ];
 
 if (in_array($mode, $deliveryAckModes, true)) {
+    // The seeded event has two delivery intents. The split relay claims both in one batch before
+    // it sends the first; control-loops' hosted relay claims one intent per pass, so only the
+    // intent whose acknowledgement blocks is leased, and a restarted relay may hand off and
+    // acknowledge the unclaimed one while that lease holds. Redis therefore holds the one
+    // uncertain handoff plus one envelope per acknowledged intent.
+    $claimedIntents = DeploymentProfile::fromEnvironment()->isCompact() ? min(2, OutboxRelayLoop::BATCH_SIZE) : 2;
+    $acknowledgedIntents = (int) $db->fetchOne('SELECT count(*) FROM domain_event_outbox_delivery WHERE relayed_at IS NOT NULL');
     $deliveryClaims = $db->fetchAllAssociative(<<<'SQL'
         SELECT id, lease_token, lease_until FROM domain_event_outbox_delivery
         WHERE relayed_at IS NULL AND lease_token IS NOT NULL AND lease_until > clock_timestamp()
@@ -359,7 +367,7 @@ if (in_array($mode, $deliveryAckModes, true)) {
         $originalClaims = json_decode($arguments[4] ?? '', true, 512, JSON_THROW_ON_ERROR);
         if (
             !is_array($originalClaims)
-            || count($originalClaims) !== 2
+            || count($originalClaims) !== $claimedIntents
             || $entriesAdded !== 3
         ) {
             throw new RuntimeException(
@@ -379,18 +387,18 @@ if (in_array($mode, $deliveryAckModes, true)) {
                 );
             }
         }
-        echo "Recovered two intents after natural expiry; Redis accepted the uncertain handoff again (three envelopes total).\n";
+        echo 'Recovered ' . $claimedIntents . " leased intent(s) after natural expiry; Redis accepted the uncertain handoff again (three envelopes for two intents).\n";
         exit(0);
     }
     if (
-        count($deliveryClaims) !== 2
-        || $entriesAdded !== 1
+        count($deliveryClaims) !== $claimedIntents
+        || $entriesAdded !== 1 + $acknowledgedIntents
         || (int) $db->fetchOne('SELECT count(*) FROM notifications') !== 1
         || (int) $db->fetchOne('SELECT count(*) FROM domain_event_outbox_receipt') !== 1
         || (int) $db->fetchOne('SELECT count(*) FROM domain_event_outbox WHERE relayed_at IS NOT NULL') !== 1
     ) {
         throw new RuntimeException(
-            'One Redis handoff must be accepted while two claimed intents remain unacknowledged and projections stay committed.',
+            'Redis must hold one uncertain handoff plus one per acknowledged intent while ' . $claimedIntents . ' claimed intent(s) stay leased and projections stay committed.',
         );
     }
     $acknowledging = (int) $db->fetchOne(<<<'SQL'
@@ -401,9 +409,9 @@ if (in_array($mode, $deliveryAckModes, true)) {
     if ($mode === 'verify-delivery-ack-contained') {
         $originalClaims = json_decode($arguments[4] ?? '', true, 512, JSON_THROW_ON_ERROR);
         if ($acknowledging !== 0 || $originalClaims !== $deliveryClaims) {
-            throw new RuntimeException('Contained relay must preserve both delivery leases and the accepted Redis handoff.');
+            throw new RuntimeException('Contained relay must preserve the original delivery leases and the accepted Redis handoff.');
         }
-        echo "Accepted Redis handoff survived relay containment; both original intent leases remain unchanged.\n";
+        echo "Accepted Redis handoff survived relay containment; the original intent leases remain unchanged.\n";
         exit(0);
     }
     if ($acknowledging !== 1) {

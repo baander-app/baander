@@ -124,12 +124,14 @@ final class WorkerFixtureTest extends TestCase
     {
         $health = self::gap()['recoveredHealth'];
         $health['sampledAt'] = 108;
-        $status = ['state' => 'known', 'authorityValid' => true, 'controllerFresh' => true, 'controllerAgeSeconds' => null];
+        $status = ['state' => 'known', 'authorityValid' => true, 'controllerFresh' => true, 'controllerAgeSeconds' => null,
+            'desired' => 1, 'reason' => 'fixed', 'evidence' => self::brakeEvidence()];
         return [
             'namespace' => 'qualification',
             'bootId' => 'boot',
             'epoch' => 1,
             'controller' => null,
+            'maximum' => 1,
             'controllerAt' => 90,
             'startedAt' => 100,
             'publishedAt' => 100.5,
@@ -149,6 +151,18 @@ final class WorkerFixtureTest extends TestCase
                 'slot' => 'consumer-0',
             ],
         ];
+    }
+
+    /**
+     * The evidence an admission request records at a fixed count: a fresh execution sample below
+     * both stop thresholds unless overridden.
+     *
+     * @param array<string,mixed> $overrides
+     * @return array<string,mixed>
+     */
+    private static function brakeEvidence(array $overrides = []): array
+    {
+        return $overrides + ['resourceState' => 'known', 'memoryRatio' => .3, 'pidsRatio' => .1, 'resourceSampleAgeSeconds' => .5];
     }
 
     /** A scaling fixture admits two consumers under an autoscaler; a fixed one admits one without. */
@@ -335,7 +349,7 @@ final class WorkerFixtureTest extends TestCase
         self::assertSame(64.0, $result['ordinaryCpu']['executionCpuSeconds']);
         self::assertSame(4, $result['nativePressure']['minimumProcesses']);
         self::assertSame(['known' => 400, 'unknown' => 0, 'unavailable' => 0], $result['resourceStates']);
-        self::assertSame(['hostCpus' => 16, 'observations' => 56, 'meanUtilization' => .1, 'cgroupUtilization' => .125], $result['hostRelativeMeasurement']);
+        self::assertSame(['hostCpus' => 16, 'taskBound' => 4_194_304, 'observations' => 56, 'meanUtilization' => .1, 'cgroupUtilization' => .125], $result['hostRelativeMeasurement']);
         self::assertSame(61 * 4, $result['nativePressure']['prioritizedCommandSamples']);
         self::assertSame(4, $result['cpuPressure']['processes']);
         self::assertFileExists($this->root . '/qualification.json');
@@ -353,11 +367,73 @@ final class WorkerFixtureTest extends TestCase
         self::assertSame(10.5, $result['observationGap']['controllerAgeAtPublicationSeconds']);
     }
 
+    public function testFixedConsumerCountAcceptsAndReportsBothBrakeReasons(): void
+    {
+        $this->autoscalingFixture(false);
+        foreach (range(110, 113) as $at) {
+            // A sample older than the three-second sample age admits one consumer.
+            $this->values[$at]['admission'] = ['target' => 1, 'reason' => 'measurements_unavailable',
+                'evidence' => self::brakeEvidence(['resourceSampleAgeSeconds' => 3.4])] + $this->values[$at]['admission'];
+        }
+        foreach (range(120, 124) as $at) {
+            // A fresh sample at the stop threshold parks every consumer.
+            $this->values[$at]['admission'] = ['target' => 0, 'reason' => 'severe_resource_pressure',
+                'evidence' => self::brakeEvidence(['memoryRatio' => .96])] + $this->values[$at]['admission'];
+        }
+        // A parked target stays at zero while the sample lacks its ratios.
+        $this->values[125]['admission'] = ['target' => 0, 'reason' => 'measurements_unavailable',
+            'evidence' => self::brakeEvidence(['resourceState' => 'unavailable', 'memoryRatio' => null, 'pidsRatio' => null])] + $this->values[125]['admission'];
+        $this->writeValues();
+
+        $result = AutoscalingVerifier::verify($this->root, 1);
+
+        // Control and execution sample the same ledger.
+        self::assertSame(['fixed' => 2 * 390, 'measurements_unavailable' => 2 * 5, 'severe_resource_pressure' => 2 * 5], $result['fixedAdmission']['reasons']);
+        self::assertSame(20, $result['fixedAdmission']['engaged']);
+        self::assertSame(
+            [110, 'measurements_unavailable', 1, 3.4],
+            [$result['fixedAdmission']['engagedSamples'][0]['monotonic'], $result['fixedAdmission']['engagedSamples'][0]['reason'],
+                $result['fixedAdmission']['engagedSamples'][0]['target'], $result['fixedAdmission']['engagedSamples'][0]['evidence']['resourceSampleAgeSeconds']],
+        );
+        // Only a fresh sample below both stop thresholds releases the parked target.
+        self::assertSame([[1, 0, 'severe_resource_pressure'], [0, 1, 'fixed']], array_map(
+            static fn(array $change): array => [$change['before'], $change['after'], $change['reason']],
+            $result['transitions'],
+        ));
+        self::assertSame(['status' => 'fixed', 'admittedStatus' => 'fixed'], $result['observationGap']['admissionReasons']);
+    }
+
+    /** @return iterable<string,array{array<string,mixed>}> */
+    public static function undefinedFixedAdmissions(): iterable
+    {
+        yield 'parked on a sample below both thresholds' => [['target' => 0, 'reason' => 'severe_resource_pressure', 'evidence' => self::brakeEvidence()]];
+        yield 'parked on a stale sample' => [['target' => 0, 'reason' => 'severe_resource_pressure', 'evidence' => self::brakeEvidence(['memoryRatio' => .96, 'resourceSampleAgeSeconds' => 3.4])]];
+        yield 'one consumer on a fresh complete sample' => [['target' => 1, 'reason' => 'measurements_unavailable', 'evidence' => self::brakeEvidence(['pidsRatio' => .2])]];
+        yield 'held at zero on a fresh complete sample' => [['target' => 0, 'reason' => 'measurements_unavailable', 'evidence' => self::brakeEvidence()]];
+        yield 'unavailable on a fresh sample at a stop threshold' => [['target' => 0, 'reason' => 'measurements_unavailable', 'evidence' => self::brakeEvidence(['memoryRatio' => .96])]];
+        yield 'the count on a stale sample' => [['target' => 1, 'reason' => 'fixed', 'evidence' => self::brakeEvidence(['resourceSampleAgeSeconds' => 3.4])]];
+        yield 'the count at a stop threshold' => [['target' => 1, 'reason' => 'fixed', 'evidence' => self::brakeEvidence(['pidsRatio' => .95])]];
+        yield 'an autoscaler reason' => [['target' => 1, 'reason' => 'stable', 'evidence' => self::brakeEvidence()]];
+        yield 'autoscaler evidence' => [['target' => 1, 'reason' => 'fixed', 'evidence' => ['queueState' => 'known'] + self::brakeEvidence()]];
+    }
+
+    /** @param array<string,mixed> $admission */
+    #[DataProvider('undefinedFixedAdmissions')]
+    public function testFixedConsumerCountRejectsATargetTheBrakeDoesNotDefine(array $admission): void
+    {
+        $this->autoscalingFixture(false);
+        $this->values[200]['admission'] = $admission + $this->values[200]['admission'];
+        $this->writeValues();
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('A fixed consumer count admitted a target its brake does not define');
+        AutoscalingVerifier::verify($this->root, 1);
+    }
+
     /** @return iterable<string,array{string,bool,string}> */
     public static function mismatchedAutoscalers(): iterable
     {
         yield 'autoscaler at a fixed count' => ['autoscaler-running', false, 'An autoscaler ran at a fixed consumer count'];
-        yield 'fixed target changed' => ['target-changed', false, 'A fixed consumer count changed its admission target'];
+        yield 'fixed target changed' => ['target-changed', false, 'A fixed consumer count admitted a target its brake does not define'];
         yield 'fixed status with a controller age' => ['controller-age', false, 'Status controller age exceeded deadline'];
         yield 'fixed status unavailable' => ['status-unavailable', false, 'Unavailable status authority/controller'];
         yield 'controller gap receipt at a fixed count' => ['scaling-gap', false, 'Observation gap receipt does not match the consumer count'];
@@ -606,6 +682,49 @@ final class WorkerFixtureTest extends TestCase
         self::assertSame(1, $result['resourceStates']['unknown']);
     }
 
+    public function testHostScopeTaskBoundIsTheExecutionCgroupBound(): void
+    {
+        $this->autoscalingFixture();
+        // A systemd cgroup driver gives the unlimited unit's scope the manager's DefaultTasksMax.
+        foreach ($this->values as &$value) {
+            $value['pids.max'] = "629145\n";
+            $value['resource']['observation']['pidsMax'] = 629_145;
+        }
+        unset($value);
+        $this->writeValues();
+
+        $result = AutoscalingVerifier::verify($this->root, 2);
+
+        self::assertSame(629_145, $result['hostRelativeMeasurement']['taskBound']);
+    }
+
+    /** @return iterable<string,array{string,string}> */
+    public static function invalidTaskBounds(): iterable
+    {
+        yield 'bound changed during the run' => ['changed', 'Execution cgroup task bound changed during the run'];
+        yield 'bound above the host' => ['above-host', 'Execution cgroup task bound is not a host-wide value'];
+        yield 'observation measured against the host' => ['host-measured', 'Resource observation is not measured against the host'];
+    }
+
+    #[DataProvider('invalidTaskBounds')]
+    public function testExecutionTaskBoundMustBeOneHostWideValueTheObservationUses(string $case, string $message): void
+    {
+        $this->autoscalingFixture();
+        foreach ($this->values as $at => &$value) {
+            $value['pids.max'] = match (true) {
+                $case === 'changed' && $at === 320 => "128\n",
+                $case === 'above-host' => "8388608\n",
+                default => "629145\n",
+            };
+            $value['resource']['observation']['pidsMax'] = $case === 'host-measured' ? 4_194_304 : 629_145;
+        }
+        unset($value);
+        $this->writeValues();
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($message);
+        AutoscalingVerifier::verify($this->root, 2);
+    }
+
     /** @return iterable<string,array{string,string}> */
     public static function corruptFinalEvidence(): iterable
     {
@@ -731,6 +850,7 @@ final class WorkerFixtureTest extends TestCase
         yield 'completion before publication' => ['unpublished-completion', 'Gap completion preceded its publication'];
         yield 'slow admission' => ['slow', 'Fixed-count admission exceeded twelve seconds'];
         yield 'foreign lease' => ['foreign-lease', 'Foreign gap lease authority'];
+        yield 'target the brake does not define' => ['undefined-target', 'reported a target its brake does not define'];
     }
 
     #[DataProvider('invalidFixedGaps')]
@@ -744,6 +864,7 @@ final class WorkerFixtureTest extends TestCase
             'unpublished-completion' => $receipt['completion']['started'] = 100.4,
             'slow' => $receipt['admittedAt'] = 113,
             'foreign-lease' => $receipt['health']['lease']['owner_boot_id'] = 'foreign',
+            'undefined-target' => $receipt['status']['desired'] = 0,
             default => throw new \InvalidArgumentException('Unknown gap test case'),
         };
         $this->json('gap.json', $receipt);

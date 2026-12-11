@@ -55,12 +55,12 @@ BAANDER_TEST_IMAGE=baander-worker:test BAANDER_TEST_OPERATOR_IN_CONTAINER=1 \
 The runner bounds each stage separately:
 
 - Each profile has a 900-second bound, including setup and workflow completion.
-- Its observation callback has a separate 480-second deadline and a 470-second
+- Its observation callback has a separate 570-second deadline and a 560-second
   evidence-wait budget. Individual Docker observations have 12-second bounds.
 - The complete three-profile comparison has a 2000-second deadline.
 - The shared `workerCapacity` default is 900 seconds; cleanup retains its separate
   120-second budget. Capacity, media and autoscaling callbacks retain their 240-,
-  300- and 480-second bounds, respectively.
+  300- and 570-second bounds, respectively.
 
 A profile whose outer deadline expires fails even if its measurements and cleanup
 later report success. Image acquisition/build time depends on

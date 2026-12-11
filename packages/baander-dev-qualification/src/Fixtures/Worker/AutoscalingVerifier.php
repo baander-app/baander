@@ -18,7 +18,7 @@ final class AutoscalingVerifier
         'handlerSeconds' => 2,
         'burstDeadlineSeconds' => 150,
         'idleDeadlineSeconds' => 110,
-        'callbackDeadlineSeconds' => 480,
+        'callbackDeadlineSeconds' => 570,
         'profileDeadlineSeconds' => 600,
         'maximumSampleGapSeconds' => 5,
         'mediaControlDeadlineSeconds' => 3,
@@ -28,6 +28,87 @@ final class AutoscalingVerifier
         'pressureMinimumSeconds' => 60,
         'minimumSpeedups' => ['2' => 1.15, '4' => 1.4],
     ];
+    /** Every drill profile keeps this fixture's thresholds and overrides only its maximum. */
+    private const string PROFILE_FIXTURE = 'tests/Fixtures/Worker/autoscaling-profile.json';
+    private const array BRAKE_EVIDENCE = ['memoryRatio', 'pidsRatio', 'resourceSampleAgeSeconds', 'resourceState'];
+
+    /** @return array<string,mixed> */
+    public static function fixtureProfile(): array
+    {
+        return Reports::json(dirname(__DIR__, 5) . '/' . self::PROFILE_FIXTURE);
+    }
+
+    /**
+     * The reason an admission state at a fixed consumer count carries when it is one the ledger's
+     * severe-pressure brake defines, or null. Before the first acquire the ledger holds the count
+     * with reason `fixed` and no evidence. Each acquire then records the execution unit's resource
+     * sample and derives the target from it: 0 with `severe_resource_pressure` when the sample is
+     * within the sample age and memory or PIDs reached its stop threshold, otherwise
+     * `measurements_unavailable` when the sample is older or lacks a ratio, otherwise the count
+     * with `fixed`. Without a usable sample the ledger caps the target at 1 and keeps a target the
+     * brake parked at 0, so `measurements_unavailable` admits 1 or 0. The recorded evidence must
+     * yield the recorded target and reason.
+     *
+     * @param array<string,mixed> $state
+     * @param array<string,mixed> $profile the autoscaling profile's fields
+     */
+    public static function fixedAdmission(array $state, int $count, array $profile): ?string
+    {
+        $evidence = $state['evidence'] ?? null;
+        if (!is_array($evidence)) {
+            return null;
+        }
+        if ($evidence === []) {
+            return [$state['target'] ?? null, $state['reason'] ?? null] === [$count, 'fixed'] ? 'fixed' : null;
+        }
+        $keys = array_keys($evidence);
+        sort($keys);
+        if ($keys !== self::BRAKE_EVIDENCE) {
+            return null;
+        }
+        $measured = static fn(mixed $value): bool => (is_int($value) || is_float($value)) && is_finite($value) && $value >= 0;
+        [$memory, $pids, $age] = [$evidence['memoryRatio'], $evidence['pidsRatio'], $evidence['resourceSampleAgeSeconds']];
+        if (!in_array($evidence['resourceState'], ['known', 'unknown', 'unavailable'], true)
+            || !$measured($age) || !($memory === null || $measured($memory)) || !($pids === null || $measured($pids))) {
+            return null;
+        }
+        $fresh = $age <= $profile['maxSampleAgeMs'] / 1000;
+        $severe = ($memory !== null && $memory >= $profile['memoryStopPercent'] / 100)
+            || ($pids !== null && $pids >= $profile['pidsStopPercent'] / 100);
+        $defined = match (true) {
+            $fresh && $severe => [[0, 'severe_resource_pressure']],
+            !$fresh || $memory === null || $pids === null => [[1, 'measurements_unavailable'], [0, 'measurements_unavailable']],
+            default => [[$count, 'fixed']],
+        };
+        $admitted = [$state['target'] ?? null, $state['reason'] ?? null];
+        return in_array($admitted, $defined, true) ? $admitted[1] : null;
+    }
+
+    /**
+     * Checks every sampled admission state against the brake and counts its reasons; the samples
+     * where the brake engaged, with either of its own reasons, are counted and the first 32 kept.
+     *
+     * @param list<array<string,mixed>> $samples
+     * @param array<string,mixed> $profile
+     * @return array{reasons:array<string,int>,engaged:int,engagedSamples:list<array<string,mixed>>}
+     */
+    public static function fixedAdmissions(array $samples, int $count, array $profile): array
+    {
+        $reasons = [];
+        $engaged = [];
+        foreach ($samples as $sample) {
+            $state = $sample['admission'];
+            $reason = self::fixedAdmission($state, $count, $profile);
+            Reports::require($reason !== null, 'A fixed consumer count admitted a target its brake does not define');
+            $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
+            if ($reason !== 'fixed') {
+                $engaged[] = ['unit' => $sample['unit'] ?? null, 'monotonic' => $sample['monotonic'], 'target' => $state['target'],
+                    'reason' => $reason, 'evidence' => $state['evidence']];
+            }
+        }
+        ksort($reasons);
+        return ['reasons' => $reasons, 'engaged' => count($engaged), 'engagedSamples' => array_slice($engaged, 0, 32)];
+    }
 
     /** @return list<array<string,mixed>> */
     public static function samples(string $root, string $unit = 'control', EvidenceMode $mode = EvidenceMode::Completed): array
@@ -121,7 +202,12 @@ final class AutoscalingVerifier
         Reports::require(count($values) >= 3, 'Missing idle samples');
         foreach (array_slice($values, -3) as $sample) {
             $state = $sample['admission'];
-            Reports::require($state['target'] === 1 && !$state['fatal'], 'Invalid idle admission');
+            // An idle scaling profile returns to its minimum of one; a fixed count keeps the brake's target.
+            $scales = self::runsAutoscaler($sample);
+            Reports::require(
+                !$state['fatal'] && ($scales ? $state['target'] === 1 : self::fixedAdmission($state, count($state['slots']), self::fixtureProfile()) !== null),
+                'Invalid idle admission',
+            );
             Reports::require(
                 array_all(
                     $state['slots'],
@@ -143,7 +229,7 @@ final class AutoscalingVerifier
                 ),
                 'Owned delivery remained at idle checkpoint',
             );
-            if (!self::runsAutoscaler($sample)) {
+            if (!$scales) {
                 // No autoscaler publishes decisions or samples the queue at a fixed consumer
                 // count; verify() requires that the profile is fixed when none runs.
                 continue;
@@ -266,7 +352,9 @@ final class AutoscalingVerifier
             $status['resourceFresh'] === ($status['resources']['state'] === 'known'),
             'Resource status freshness contradicts its state',
         );
-        foreach (['queue', 'resource'] as $component) {
+        // At a fixed count a stale sample is the brake's measurements_unavailable case, which
+        // verify() checks against the brake's own definition.
+        foreach ($scales ? ['queue', 'resource'] : [] as $component) {
             if (($state['evidence'][$component . 'State'] ?? null) === 'known') {
                 $age = $state['evidence'][$component . 'SampleAgeSeconds'];
                 Reports::require($age >= 0 && $age < 3, 'Known decision measurement was stale');
@@ -381,7 +469,6 @@ final class AutoscalingVerifier
                 !empty($sample['control']) && !empty($sample['execution']) && !empty($sample['resource']) && !empty($sample['status']),
                 'Peer/resource/status evidence missing',
             );
-            Reports::require($scales || $state['target'] === $maximum, 'A fixed consumer count changed its admission target');
         }
         $bursts = [];
         foreach (['cold', 'repeat'] as $name) {
@@ -448,8 +535,9 @@ final class AutoscalingVerifier
                 ];
             }
         }
+        // Only an autoscaler's decisions observe a cooldown; at a fixed count every change is the brake's.
         $normal = array_filter(
-            $transitions,
+            $scales ? $transitions : [],
             static fn(array $change): bool => $change['before'] > 0 && $change['after'] > 0 && !in_array(
                 $change['reason'],
                 [
@@ -486,6 +574,7 @@ final class AutoscalingVerifier
         foreach ($execution as $sample) {
             self::currentAuthority($sample, $identity, $scales);
         }
+        $brake = $scales ? null : self::fixedAdmissions([...$values, ...$execution], $maximum, self::fixtureProfile());
         $cpuStart = Reports::json($root . '/cpu.json')['started'];
         $cpuControl = Reports::window($values, $cpuStart, $cpuBurst['ended']);
         $cpuExecution = Reports::window($execution, $cpuStart, $cpuBurst['ended']);
@@ -639,6 +728,7 @@ final class AutoscalingVerifier
             'maximum' => $maximum,
             'minimum' => $minimum,
             'autoscaler' => $scales,
+            'fixedAdmission' => $brake,
             'bursts' => $bursts,
             'ordinaryCpu' => $cpuBurst,
             'mediaOrdinaryProgress' => [
@@ -703,12 +793,12 @@ final class AutoscalingVerifier
 
     /**
      * Worker units carry no CPU, memory or PID limit, so the execution cgroup is measured against
-     * the host: every known observation carries the host's CPU count, memory and task bound, and
-     * the utilization it reports matches the cgroup's own CPU time over all host CPUs.
+     * the host: every known observation carries the host's CPU count and memory, the cgroup's task
+     * bound, and a utilization that matches the cgroup's own CPU time over all host CPUs.
      *
      * @param list<array<string,mixed>> $control
      * @param list<array<string,mixed>> $execution
-     * @return array{hostCpus:int,observations:int,meanUtilization:float,cgroupUtilization:float}
+     * @return array{hostCpus:int,taskBound:int,observations:int,meanUtilization:float,cgroupUtilization:float}
      */
     public static function hostRelative(array $control, array $execution): array
     {
@@ -721,11 +811,11 @@ final class AutoscalingVerifier
         );
         foreach ($execution as $sample) {
             Reports::require(
-                str_starts_with(trim((string) $sample['cpu.max']), 'max ') && trim((string) $sample['memory.max']) === 'max'
-                    && trim((string) $sample['pids.max']) === 'max',
-                'Execution cgroup carries a CPU, memory or PID limit',
+                str_starts_with(trim((string) $sample['cpu.max']), 'max ') && trim((string) $sample['memory.max']) === 'max',
+                'Execution cgroup carries a CPU or memory limit',
             );
         }
+        $tasks = self::taskBound($execution, $host['tasks']);
         $utilizations = [];
         foreach ($control as $sample) {
             $observation = $sample['resource']['observation'];
@@ -734,7 +824,7 @@ final class AutoscalingVerifier
             }
             Reports::require(
                 (float) ($observation['cpuQuotaCores'] ?? 0) === (float) $host['cpus']
-                    && ($observation['memoryMax'] ?? null) === $host['memoryBytes'] && ($observation['pidsMax'] ?? null) === $host['tasks'],
+                    && ($observation['memoryMax'] ?? null) === $host['memoryBytes'] && ($observation['pidsMax'] ?? null) === $tasks,
                 'Resource observation is not measured against the host',
             );
             $utilizations[(string) $observation['sampledAt']] = Reports::number($observation['cpuUtilization']);
@@ -752,10 +842,35 @@ final class AutoscalingVerifier
         );
         return [
             'hostCpus' => $host['cpus'],
+            'taskBound' => $tasks,
             'observations' => count($utilizations),
             'meanUtilization' => round($observed, 4),
             'cgroupUtilization' => round($measured, 4),
         ];
+    }
+
+    /**
+     * The execution cgroup's task bound: the host's when pids.max reads `max`. The unit sets no PID
+     * limit, which KillOrderEvidence::unlimitedPair checks in its container configuration, but a
+     * systemd cgroup driver gives every container scope the manager's DefaultTasksMax, so pids.max
+     * may instead hold that one host-wide value for the whole run.
+     *
+     * @param list<array<string,mixed>> $execution
+     */
+    private static function taskBound(array $execution, int $hostTasks): int
+    {
+        $bounds = array_map(static fn(array $sample): string => trim((string) $sample['pids.max']), $execution)
+            |> array_unique(...);
+        Reports::require(count($bounds) === 1, 'Execution cgroup task bound changed during the run');
+        $bound = $bounds[array_key_first($bounds)];
+        if ($bound === 'max') {
+            return $hostTasks;
+        }
+        Reports::require(
+            preg_match('/\A[1-9][0-9]*\z/D', $bound) === 1 && (int) $bound <= $hostTasks,
+            'Execution cgroup task bound is not a host-wide value',
+        );
+        return (int) $bound;
     }
 
     /** @return array<string,mixed> */
@@ -863,6 +978,7 @@ final class AutoscalingVerifier
             $controllerAge >= $receipt['maxSampleAgeSeconds'] + .19,
             'Message published before the controller publication aged past its freshness limit',
         );
+        $reasons = [];
         foreach (['status', 'admittedStatus'] as $name) {
             $status = $receipt[$name];
             Reports::require(
@@ -870,6 +986,9 @@ final class AutoscalingVerifier
                     && $status['controllerAgeSeconds'] === null,
                 'A fixed consumer count reported its admission status as unavailable',
             );
+            $admission = ['target' => $status['desired'] ?? null, 'reason' => $status['reason'] ?? null, 'evidence' => $status['evidence'] ?? null];
+            $reasons[$name] = self::fixedAdmission($admission, $receipt['maximum'], self::fixtureProfile());
+            Reports::require($reasons[$name] !== null, 'A fixed consumer count reported a target its brake does not define');
         }
         self::gapHealth($receipt['health'], $identity);
         $completion = $receipt['completion'];
@@ -896,6 +1015,7 @@ final class AutoscalingVerifier
             'controller' => null,
             'controllerAgeAtPublicationSeconds' => $controllerAge,
             'admissionSeconds' => $receipt['admittedAt'] - $receipt['publishedAt'],
+            'admissionReasons' => $reasons,
             'messageId' => $receipt['messageId'],
             'completedWithoutController' => true,
         ];

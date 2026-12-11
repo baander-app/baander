@@ -116,7 +116,9 @@ if ($fixed) {
     // The ledger's only controller publication is its initialization; once that is older than the
     // freshness limit a scaling profile enforces, admission must still take the message.
     $agedAt = $ledger['controllerAt'] + $profile->maxSampleAgeMs / 1000 + .2;
-    while (hrtime(true) / 1e9 < $agedAt) { usleep(20000); }
+    while (hrtime(true) / 1e9 < $agedAt) {
+        usleep(20000);
+    }
     $before = $status->snapshot(hrtime(true) / 1e9);
     if ($before['state'] !== 'known' || !$before['authorityValid'] || !$before['controllerFresh']) {
         throw new RuntimeException('A fixed consumer count reported its admission status as unavailable.');
@@ -127,14 +129,19 @@ if ($fixed) {
     do {
         $now = hrtime(true) / 1e9;
         $completed = $completions();
-        if (count($completed) === 1) { break; }
+        if (count($completed) === 1) {
+            break;
+        }
         usleep(50000);
     } while ($now < $admitDeadline);
     if (count($completed) !== 1 || $completed[0]['sequence'] !== 0 || $completed[0]['started'] < $publishedAt) {
-        throw new RuntimeException('A fixed consumer count did not admit the gap message without a controller.');
+        // The severe-pressure brake may hold the target at zero; name its decision beside the failure.
+        $held = $status->snapshot(hrtime(true) / 1e9);
+        throw new RuntimeException('A fixed consumer count did not admit the gap message without a controller: '
+            . json_encode(['target' => $held['desired'], 'reason' => $held['reason'], 'evidence' => $held['evidence']], JSON_THROW_ON_ERROR));
     }
     $after = $status->snapshot(hrtime(true) / 1e9);
-    echo json_encode(['namespace' => $namespace, 'bootId' => $boot, 'epoch' => $lease->epoch, 'controller' => null,
+    echo json_encode(['namespace' => $namespace, 'bootId' => $boot, 'epoch' => $lease->epoch, 'controller' => null, 'maximum' => $profile->maximumConcurrency,
         'controllerAt' => $ledger['controllerAt'], 'startedAt' => $started, 'publishedAt' => $publishedAt, 'admittedAt' => $now,
         'maxSampleAgeSeconds' => $profile->maxSampleAgeMs / 1000, 'messageId' => $messageId, 'status' => $before,
         'admittedStatus' => $after, 'health' => $healthy(hrtime(true) / 1e9), 'completion' => $completed[0],

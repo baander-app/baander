@@ -17,7 +17,10 @@ final class Command
     private readonly Resources $resources;
     private readonly string $image;
     private readonly string $profile;
+    private readonly DrillProfile $drill;
     private readonly string $deploymentProfile;
+    /** @var array{control:int,execution:int} */
+    private readonly array $launches;
     /** @var list<string> */
     private array $common = [];
     private string $uid;
@@ -29,7 +32,10 @@ final class Command
         $this->resources = new Resources($this->runtime, 'worker-command');
         $this->image = $this->runtime->image('application')->id;
         $this->profile = file_get_contents($root . '/tests/Fixtures/Worker/autoscaling-profile.json');
-        $this->deploymentProfile = DrillProfile::resolve($root, $this->runtime->environment)->json();
+        $this->drill = DrillProfile::resolve($root, $this->runtime->environment);
+        $this->deploymentProfile = $this->drill->json();
+        $consumers = json_decode($this->profile, true, flags: JSON_THROW_ON_ERROR);
+        $this->launches = $this->drill->launches($consumers['minimumConcurrency'], $consumers['maximumConcurrency']);
     }
 
     /** @param list<string> $arguments */
@@ -373,20 +379,24 @@ final class Command
         return $frames;
     }
 
-    public static function mediaReady(string $rolesJson, string $logs, string $namespace, string $boot): bool
+    /**
+     * The control unit's ready check maps each worker ID and each role to the PID that carries it;
+     * the media role's carrier, $worker, must have announced readiness under its own identity.
+     */
+    public static function mediaReady(string $rolesJson, string $logs, string $namespace, string $boot, string $worker): bool
     {
         try {
             $roles = json_decode($rolesJson, true, flags: JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             return false;
         }
-        if (!is_array($roles) || !is_int($roles['media'] ?? null)) {
+        if (!is_array($roles) || !is_int($roles['media'] ?? null) || ($roles[$worker] ?? null) !== $roles['media']) {
             return false;
         }
         $identity = [
             'deploymentId' => $namespace,
             'supervisorBootId' => $boot,
-            'workerId' => 'media',
+            'workerId' => $worker,
             'generation' => 1,
         ];
         return array_any(
@@ -418,7 +428,7 @@ final class Command
                 if ($control->exitCode !== 0 || $execution->exitCode !== 0) {
                     return false;
                 }
-                return self::mediaReady($control->stdout, $this->logs($container), $namespace, $boot);
+                return self::mediaReady($control->stdout, $this->logs($container), $namespace, $boot, $this->drill->mediaWorker());
             },
             40,
             .2,
@@ -435,9 +445,12 @@ final class Command
         }
     }
 
-    private function exited(string $container, int $expected, int $launches = 6, float $seconds = 45, int $execution = 1, ?string $reason = null): void
+    /**
+     * Each unit launched every role of its layout once, or nothing when admission was denied: a
+     * killed role drains its unit instead of restarting, so no scenario adds a launch.
+     */
+    private function exited(string $container, int $expected, bool $launched = true, float $seconds = 45, int $execution = 1, ?string $reason = null): void
     {
-        Runtime::require(in_array($launches, [0, 6], true), 'Unexpected paired launch count');
         foreach (['control', 'execution'] as $unit) {
             $name = $container . ($unit === 'execution' ? '-execution' : '');
             $code = $unit === 'control' ? $expected : $execution;
@@ -446,7 +459,7 @@ final class Command
                     |> trim(...) === (string) $code,
                 'Unexpected worker exit for ' . $unit,
             );
-            self::validateStopped($this->logs($name), $code, $launches === 0 ? 0 : ($unit === 'control' ? 4 : 2), $reason);
+            self::validateStopped($this->logs($name), $code, $launched ? $this->launches[$unit] : 0, $reason);
             Runtime::require(
                 $this->docker(['inspect', '--format', '{{.State.Pid}}', $name])->stdout
                     |> trim(...) === '0',
@@ -714,7 +727,9 @@ final class Command
         $boot = random_bytes(16) |> bin2hex(...);
         $this->launch($id . '-crash', self::NAMESPACE, $boot);
         $this->ready($id . '-crash', self::NAMESPACE, $boot);
-        $this->check($id . '-crash', 'verify-delivery-ack-contained', [self::NAMESPACE, $boot, $delivery]);
+        // A restarted compact relay may sit between handing off the intent the contained relay never
+        // claimed and acknowledging it; the check settles once that acknowledgement commits.
+        $this->awaitCheck($id . '-crash', 'verify-delivery-ack-contained', [self::NAMESPACE, $boot, $delivery], 10);
         $this->awaitCheck($id . '-crash', 'verify-outbox', [self::NAMESPACE, self::INITIAL_BOOT], 70);
         $this->check($id . '-crash', 'verify-delivery-ack-recovered', [self::NAMESPACE, $boot, $delivery]);
         $this->check($id . '-crash', 'replay-outbox', [self::NAMESPACE, $boot]);
@@ -772,7 +787,7 @@ final class Command
         $this->exited($id . '-consumer-ack-recovery', 1);
         $this->journal('reserved', [$recoveryNamespace, $recoveryBoot]);
         $this->launch($id . '-denied', self::NAMESPACE, $boot, true);
-        $this->exited($id . '-denied', 1, 0);
+        $this->exited($id . '-denied', 1, launched: false);
         $this->journal('reserved', [self::NAMESPACE, $boot]);
         foreach (['scheduler', 'term', 'expiry', 'retire'] as $scenario) {
             $nextBoot = random_bytes(16) |> bin2hex(...);
@@ -789,10 +804,11 @@ final class Command
             match ($scenario) {
                 // A retirement drain is no fault: both units exit 0 however their drain began.
                 'retire' => $this->exited($container, 0, execution: 0, reason: 'retirement_requested'),
-                default => $this->exited($container, $scenario === 'term' ? 0 : 1, 6, $scenario === 'expiry' ? 60 : 45),
+                default => $this->exited($container, $scenario === 'term' ? 0 : 1, seconds: $scenario === 'expiry' ? 60 : 45),
             };
             $this->journal('reserved', [$namespace, $nextBoot]);
         }
-        echo "Paired worker supervisor claim, projection, transport handoff, pre-XACK consumer crash recovery, replay, and lifecycle acceptance passed.\n";
+        $layout = $this->drill->value['workerLayout'];
+        echo "Paired worker supervisor claim, projection, transport handoff, pre-XACK consumer crash recovery, replay, and lifecycle acceptance passed in the $layout worker layout.\n";
     }
 }

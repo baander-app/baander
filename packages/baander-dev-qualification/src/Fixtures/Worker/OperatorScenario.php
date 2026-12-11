@@ -127,6 +127,7 @@ final readonly class OperatorScenario
         $this->qualification->operator('status', 0);
         $autoscaling = $this->qualification->result()['autoscaling'];
         $maximum = $manifest['autoscaling']['maximumConcurrency'];
+        $fixed = $manifest['autoscaling']['minimumConcurrency'] === $maximum;
         $this->qualification->expect(
             $autoscaling['state'] === 'known' && $autoscaling['authorityValid'] && $autoscaling['controllerFresh']
             && 0 <= $autoscaling['desired']
@@ -134,9 +135,27 @@ final readonly class OperatorScenario
             && $autoscaling['occupied'] <= $maximum
             && $autoscaling['resourceFresh']
             && $autoscaling['resources']['state'] === 'known'
-            && $autoscaling['evidence']['queueState'] === 'known',
+            && ($fixed ? self::fixedAdmission($autoscaling, $manifest['autoscaling']) : $autoscaling['evidence']['queueState'] === 'known'),
             'Autoscaling evidence is not current and bounded',
         );
+        // The admission decision the pair ran under, for the qualification record.
+        $this->qualification->copy($this->qualification->work('status.json'), $this->qualification->artifact('admission-status.json'));
+    }
+
+    /**
+     * A fixed consumer count runs no autoscaler: each admission request applies the
+     * severe-pressure brake to the execution unit's resource sample and records that sample. By
+     * now the consumers have polled, so the status must carry an acquire's evidence and a target
+     * and reason the brake derives from it.
+     *
+     * @param array<string,mixed> $autoscaling the operator status's autoscaling snapshot
+     * @param array<string,mixed> $profile the manifest's autoscaling profile
+     */
+    public static function fixedAdmission(array $autoscaling, array $profile): bool
+    {
+        $state = ['target' => $autoscaling['desired'], 'reason' => $autoscaling['reason'], 'evidence' => $autoscaling['evidence']];
+        return $autoscaling['controllerAgeSeconds'] === null && $autoscaling['evidence'] !== []
+            && AutoscalingVerifier::fixedAdmission($state, $profile['maximumConcurrency'], $profile) !== null;
     }
 
     private function assertStopped(): void

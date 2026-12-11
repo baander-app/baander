@@ -8,13 +8,16 @@ use InvalidArgumentException;
 
 /**
  * The transcode deployment profile a worker drill runs: the fixture's three video and one audio
- * slot unless BAANDER_TEST_DEPLOYMENT_PROFILE names another profile file. Web, both worker
- * units and the drill's clients take their job counts from it.
+ * slot unless BAANDER_TEST_DEPLOYMENT_PROFILE names another profile file, such as
+ * COMPACT_PATH for the compact worker layout. Web, both worker units and the drill's clients
+ * take their job counts and worker layout from it.
  */
 final readonly class DrillProfile
 {
     public const string ENVIRONMENT = 'BAANDER_TEST_DEPLOYMENT_PROFILE';
     public const string DEFAULT_PATH = 'tests/Fixtures/Worker/deployment-profile.json';
+    /** The default fixture's slots in the compact layout, at the 128 MiB heap the compact presets run. */
+    public const string COMPACT_PATH = 'tests/Fixtures/Worker/deployment-profile-compact.json';
     private const array FIELDS = ['capability', 'webWorkers', 'doctrinePoolSlots', 'ordinaryConsumerLimit', 'sharedCopySlots', 'videoEncoderSlots', 'audioEncoderSlots', 'phpHeapMiB', 'workerLayout', 'hardware'];
 
     /** @param array<string,mixed> $value */
@@ -66,6 +69,34 @@ final readonly class DrillProfile
     public function json(): string
     {
         return json_encode($this->value, JSON_THROW_ON_ERROR);
+    }
+
+    /** Whether control-loops hosts the outbox relay, scheduler and media, and consumer-0 takes both queues. */
+    public function compact(): bool
+    {
+        return $this->value['workerLayout'] === 'compact';
+    }
+
+    /** The worker ID of the control process that carries the media role and emits its readiness frame. */
+    public function mediaWorker(): string
+    {
+        return $this->compact() ? 'control-loops' : 'media';
+    }
+
+    /**
+     * Children each unit's supervisor counts in its launch attempts when every role starts once.
+     * Control runs the relay, scheduler and media (one control-loops process in compact) and an
+     * autoscaler only when the consumer count can change; execution runs one consumer per slot
+     * and, in split, the scheduled consumer. The native manager starts outside that count.
+     *
+     * @return array{control:int,execution:int}
+     */
+    public function launches(int $minimumConsumers, int $maximumConsumers): array
+    {
+        return [
+            'control' => ($this->compact() ? 1 : 3) + ($minimumConsumers < $maximumConsumers ? 1 : 0),
+            'execution' => $maximumConsumers + ($this->compact() ? 0 : 1),
+        ];
     }
 
     /**
