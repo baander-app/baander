@@ -2303,10 +2303,119 @@ an option (`34c0113c1` puts positional arguments after `--`), and the 4 GB
 `start` failed when one harness `docker compose exec` probe hung for 15 s,
 once in 193 polls, while PostgreSQL and Redis logged nothing unusual.
 
+### The five 1 GB levers, U9-U14, 2026-12-11
+
+The owner chose five levers for the 1 GB layout on 2026-12-11 (plan units
+U9-U14). The plan's three open decisions, OD1-OD3, were taken as Option A
+each under the owner's delegation and await the owner's review.
+
+| Unit | Commit | Change |
+| --- | --- | --- |
+| U12 | `1340fb4d6` | A preset's migrations connect to PostgreSQL directly; the application keeps the pooler. |
+| U9 | `0fe0359b9` | Readiness comes from each supervisor's own record under `/run/baander-worker/<boot id>/`, read with `docker container cp`, instead of a PHP process started in each unit. |
+| U14 | `a55e412cf` | The qualification observer records each process's PSS, parent and command every 0.5 s and polls maintenance without starting PHP; each run receipt lists the statements PostgreSQL compiled with JIT. |
+| Drill | `e34056f4c`, `400c1931e` | The autoscaling sampler accepts the 565 s run the drill asks for; the verifier runs with 512M. |
+| U13, U11 | `e398bdfab` | Generated role inis load only the extensions each kernel-free process needs; web's health check is an HTTP request instead of a console command. |
+| U10 | `3568ccd37` | The supervisors, the native manager, the autoscaler and the lease agent start from their role inis; resident processes collect cycles and release the allocator's caches after bootstrap. |
+| Simplify | `d205a3b3e` | ce-simplify-code pass over U9-U14. |
+| Review | `eed2492b3` | One readiness record layout, `Baander\Core\WorkerReadinessFile`; rejection tests; an interrupted readiness wait ends instead of polling on; role inis regenerated in the dev, ci and dev-runtime stages. |
+| Harness | `cddbfdea4` | The browser driver ends its measurement window on the samples' own clock. |
+| Policy | `903c553a1` | The tooling source policy passes: an exception for the role-list read, and the autoscaler fixture resolves its path through `ApplicationLayout`. |
+| CI | `e86823467` | The last `.reli` references go; `scripts/test-docker-context.sh` passes again. |
+
+Each commit message lists its checks. On `cddbfdea4`'s tree: `make
+phpstan` on the branch's 31 changed application files and the full
+tooling PHPStan with no errors; `composer check:imports` 0 of 5,797 files
+and `check:tooling-format` 0 of 589 fixable. The tooling source policy
+reported two findings there, which `903c553a1` fixes (exit 0). Package
+tests: `baander-core` OK (82 tests), `baander-deployment` OK (198),
+`baander-dev-ci` OK (165), `baander-dev-environment` OK (380, 6 skipped),
+`baander-images` OK (101); `baander-dev-qualification` had one failure,
+under host load and with its name not kept, and passed on `903c553a1`
+(640 tests, 2 skipped). Backend lanes in `baander-app:u10-ci` over the
+changed backend tests: ordinary OK (1,142 tests), native OK (228), stack-1
+OK (19), stack-2 OK (19).
+
+**The 4 and 16 GB legs on images `cddbfdea4`, 17:37-19:38 CET.** Both
+passed. At each size the cold start, `original-overlap` and
+`fresh-copy-overlap`, each with two players, read `passed` with no
+failures and no OOM kill. Kernel `memory.peak` per container over the
+whole leg, in MiB, 4 GB / 16 GB: web 1,365 / 1,202, PostgreSQL 501 / 566,
+control unit 377 / 379, execution unit 391 / 396, observer 17 / 18, Redis
+28 / 27, gateway 8 / 8. At the end of the cold start the control unit read
+223 / 223 and the execution unit 304 / 297. Host memory in use peaked in
+`fresh-copy-overlap` at 1,969 of 3,921 MiB and 3,061 of 15,999 MiB; the
+lowest available memory was 1,952 and 12,938 MiB. `pg_stat_statements`
+listed no statement with `jit_functions > 0` in any of the six runs, so
+U12 leaves JIT as it is.
+
+Against the `344bef533` legs, at the end of the cold start (median of the
+last 120 samples), the worker pair's summed process RSS fell from 334 to
+310 MiB in the control unit and from 398 to 350 MiB in the execution unit
+at 4 GB, and from 333 to 310 and 396 to 350 MiB at 16 GB. The `344bef533`
+runs recorded no PSS or command line per process, so the comparison is RSS
+per unit. The 4 GB web unit's `memory.current` read 1,141 MiB against 593
+while its processes' RSS stayed at 328 against 327: the difference is page
+cache.
+
+An earlier pair of legs on images `3568ccd37` (U9-U14 before the review
+fixes) passed at 16 GB. At 4 GB, `fresh-copy-overlap` failed only on
+`incomplete-measurement-window`: both slots measured 1,799.9997 s of a
+1,800 s window while every playback check passed. A Node timer fired just
+before its target and ended the window early; `cddbfdea4` fixes the driver.
+
+**The 1 GB leg on images `3568ccd37`, 15:32-16:34 CET.** `start` did not
+finish. The worker pair's containers started at 15:39:04 and both exited
+with status 1 at 15:39:38, neither OOM-killed. The execution unit's
+supervisor stopped on "Worker peer heartbeat lost"
+(`WorkerPeerHandshake.php:117`) and the control unit's on "Worker peer is
+draining" (`:120`). The observer's raw stream shows why the heartbeat went
+stale. Before the pair started the guest had about 285 MiB available.
+While its containers started (15:39:04-15:39:29) that fell to 56-97 MiB;
+the pair's five processes held about 190 MiB PSS. At 15:39:30 the harness's
+`app:user:create` console process started (54-64 MiB PSS). The observer
+then missed samples for 3.8 s, and at 15:39:36 available memory read 6 MiB
+with `full` memory pressure at 33.61 (avg10). The outbox stayed at 408
+pending messages for the rest of the run; `start` was stopped at 16:33 and
+both `stop --cleanup` steps returned 0. The report has no processed
+samples, since `start` never finished; these figures come from the run's
+`host-raw.jsonl`.
+
+At the 15:39:36 sample the processes held 706 MiB PSS in all. The largest:
+dockerd 82, containerd 46, the web unit's three `app:serve` processes 108
+and the console 56, `control-loops` 55, the execution unit's consumer 54,
+the two supervisors 29 each, three PostgreSQL backends 90, the log agent
+21. The pair now fits the plan's allowance of about 300 MiB; what runs
+beside it does not fit in 1 GB.
+
+**The autoscaling drill.** It last passed on `400c1931e` (U9, U12-U14), in
+both layouts: split in 1,708 s and compact in 1,677 s, exit 0 each. The
+speedups over one consumer, for the two compared runs, were 1.74 and 1.72
+at two consumers and 2.50 and 2.45 at four in the split layout, and 1.78
+and 1.78, and 2.60 and 2.60 in the compact layout, against minimums of
+1.15 and 1.4. A run on `e86823467`, which adds U10 and the review fixes,
+was stopped at 19:52 in its split layout so that the branch could land
+sooner, by the owner's choice; it reruns after the push, and its result
+follows here.
+
 Open:
 
-- U4-U8.
-- The 1 GB leg, after the five levers the owner chose on 2026-12-11.
+- U7 (documentation, branch `docs/u7-footprint`), which waits for U8, and U8's 1 GB leg.
+- The 1 GB leg: the worker pair fits, what runs beside it does not (above). The
+  next levers are the owner's decision.
+- The qualification harness creates its users with a console process in the web
+  container while the worker pair starts; at 1 GB that 54-64 MiB process
+  overlapped the pair's start.
+- The lease agent reads a reply that finished before the helper's deadline but
+  was first polled after it as a timeout. The review proposed counting it: a
+  grant's authority runs from its request's start, so a late observation cannot
+  extend it. That reverses the rule `WorkerLeaseAgentTest` pins since `c8bdedeeb`
+  and waits for the owner.
+- GitHub's Public website job fails one font-stability test, 390 px on
+  `/features/console/` (lines in the fallback faces differ from Geist), in runs on
+  `1f46277b1` and `6e31f9995`. Frontend CI on `1f46277b1` failed one timing
+  assertion, `tests/e2e/audio-graph/playback.spec.ts:91` (paused at 1.32 s against
+  1.25 ± 0.05).
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
   `postgres-socket` and `kernel-cache` volumes in the guest: it removes only
   the configuration's volume list and the configuration volumes.
