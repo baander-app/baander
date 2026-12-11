@@ -49,11 +49,12 @@ cold start and both two-player scenarios passed once on 11 December 2026, as
 [Household memory with the pooler](#household-memory-with-the-pooler) records; the
 claim still needs three repetitions and the recovery, replacement and
 insufficient-memory runs. A second simultaneous stream at 4 GB is not refused,
-but it is outside that claim. The 1 GB `remux` starting point is meant to carry
-the floor claim: one original-file playback plus one stream copy on 1 GiB with
-swap off. It is not qualified yet: its latest run, on 11 December 2026, did not
-finish `start`, because the worker pair and the processes beside it did not fit in
-1 GiB together; [One-gigabyte hosts](#one-gigabyte-hosts) gives the figures. The
+but it is outside that claim. The 1 GB `remux` starting point carries no claim.
+It was meant to carry the floor claim, one original-file playback plus one stream
+copy on 1 GiB with swap off, which was withdrawn on 11 December 2026: that day's
+run did not finish `start`, because the worker pair and the processes beside it
+did not fit in 1 GiB together; [One-gigabyte hosts](#one-gigabyte-hosts) gives the
+figures. The 1 and 2 GB starting points stay as unqualified examples, and the
 other starting points are unqualified guidance.
 
 ## Choose media slots
@@ -325,7 +326,7 @@ deployment on images built from `eb140b230`, which have both, still failed
 readiness was not confirmed, and in one sample the guest's available memory fell
 to 1 MiB.
 
-The 1 GB starting point is not qualified yet. On 11 December 2026 a 1 GB `remux`
+The 1 GB starting point carries no claim. On 11 December 2026 a 1 GB `remux`
 deployment on images built from `3568ccd37`, which have every mechanism above,
 again failed `start` in a 1,024 MiB guest with no swap. While the worker pair's
 containers started, the guest's available memory fell from about 285 MiB to
@@ -335,16 +336,18 @@ and available memory fell to 6 MiB. The execution unit's supervisor lost its
 peer's heartbeat, and both worker units exited with status 1; nothing was killed
 for lack of memory. The pair itself now fits. What runs beside it — web,
 PostgreSQL, the log agent, Docker's own daemons and, in this run, the harness's
-console process — does not fit in 1 GiB with it.
+console process — does not fit in 1 GiB with it. The 1 GB claim was withdrawn the
+same day.
 
 ### Not yet established
 
-- **The 1 GB claim.** The 1 GB `remux` starting point does not yet start in its
-  1 GiB x86 guest: the worker pair fits, but not together with the processes beside
-  it, as [One-gigabyte hosts](#one-gigabyte-hosts) describes. The qualification
-  claim also waits for a passing run with one player, three repetitions and the
-  recovery, replacement and insufficient-memory runs; the Raspberry Pi waits for
-  its ARM64 build.
+- **A claim below 4 GB.** The 1 GB floor claim was withdrawn on 11 December 2026.
+  The 1 GB `remux` starting point does not start in its 1 GiB x86 guest: the
+  worker pair fits, but not together with the processes beside it, as
+  [One-gigabyte hosts](#one-gigabyte-hosts) describes. No size below 4 GB carries
+  a claim, and none
+  is named the smallest supported size until a 2 GB deployment passes its
+  qualification runs. The Raspberry Pi waits for its ARM64 build.
 - **The 4 GB claim.** The 4 GB `remux` starting point fits its 4 GiB guest under
   the two-player workload above, and each scenario's run report passed. The
   qualification claim waits for three repetitions and the recovery, replacement

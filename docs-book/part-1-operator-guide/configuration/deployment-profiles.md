@@ -109,13 +109,11 @@ memory and swap off. Its cold start and two-player scenarios passed once on
 recovery, replacement and insufficient-memory runs, and those runs may reduce its
 values. A second simultaneous stream at 4 GB is not refused, but it is outside
 that claim. The 4 GB `transcode` point is accepted and unqualified. The 1 GB
-`remux` point is meant to carry the floor claim: one original-file playback plus
-one stream copy on 1 GiB with swap off, qualified on x86 first and on the
-Raspberry Pi when its build arrives. It is not qualified yet: on 11 December 2026,
-in a 1 GiB x86 guest with swap off, available memory fell to 6 MiB while the
-worker pair was starting, and `start` did not finish. Its qualification needs a
-passing run with one player, then three repetitions and the recovery, replacement
-and insufficient-memory runs, as at 4 GB. The 1 and 2 GB `transcode` points are
+`remux` point carries no claim. The floor claim it was meant to carry, one
+original-file playback plus one stream copy on 1 GiB with swap off, was withdrawn
+on 11 December 2026, after available memory in a 1 GiB x86 guest with swap off
+fell to 6 MiB while the worker pair was starting and `start` did not finish. The
+1 and 2 GB points stay as unqualified examples. The 1 and 2 GB `transcode` points are
 audio-only: zero video slots disable video conversion, and two audio slots run
 renditions. The 64 GB point stays
 unqualified guidance until a larger qualification host exists. ARM hosts and

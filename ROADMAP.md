@@ -2395,22 +2395,31 @@ at two consumers and 2.50 and 2.45 at four in the split layout, and 1.78
 and 1.78, and 2.60 and 2.60 in the compact layout, against minimums of
 1.15 and 1.4. A run on `e86823467`, which adds U10 and the review fixes,
 was stopped at 19:52 in its split layout so that the branch could land
-sooner, by the owner's choice; it reruns after the push, and its result
-follows here.
+sooner, by the owner's choice, and reran after the push (19:54-20:50 CET):
+split exited 0 after 1,695 s and compact after 1,693 s, with speedups of
+1.74 and 1.74 at two consumers and 2.40 and 2.50 at four in the split
+layout, and 1.79 and 1.79, and 2.63 and 2.64 in the compact layout.
+
+**The 1 GB claim, withdrawn.** The round planned at 20:00 (U15-U18 in
+`acb713d24`) concluded from the `3568ccd37` samples that web's process
+count, PostgreSQL's server connections and HTTP provisioning cannot
+plausibly carry the whole 1 GB leg: about 26 MiB of growth room at best,
+against about 165 MiB more PostgreSQL memory during maintenance at the
+4 GB figures, with Docker's daemons and shims at 184.6 MiB outside
+Baander's control. At about 20:50 the owner withdrew the 1 GB claim
+(OD7 Option A): the 1 and 2 GB starting points stay as unqualified
+examples, no size below 4 GB carries a claim, and the Raspberry Pi 3 B+
+claim of the preset-ladder plan lapses. U15, U17 and U18 do not start;
+U16, the harness provisioning over HTTP, proceeds for the 4 and 16 GB
+legs.
 
 Open:
 
-- U7 (documentation, branch `docs/u7-footprint`), which waits for U8, and U8's 1 GB leg.
-- The 1 GB leg: the worker pair fits, what runs beside it does not (above). The
-  next levers are the owner's decision.
+- U16 (the harness provisions over HTTP), then U8's 4 and 16 GB legs on its
+  images.
 - The qualification harness creates its users with a console process in the web
   container while the worker pair starts; at 1 GB that 54-64 MiB process
   overlapped the pair's start.
-- The lease agent reads a reply that finished before the helper's deadline but
-  was first polled after it as a timeout. The review proposed counting it: a
-  grant's authority runs from its request's start, so a late observation cannot
-  extend it. That reverses the rule `WorkerLeaseAgentTest` pins since `c8bdedeeb`
-  and waits for the owner.
 - GitHub's Public website job fails one font-stability test, 390 px on
   `/features/console/` (lines in the fallback faces differ from Geist), in runs on
   `1f46277b1` and `6e31f9995`. Frontend CI on `1f46277b1` failed one timing

@@ -172,6 +172,12 @@ AGENTS.md requires the owner's consent before an API or protocol contract change
 2. OD1, OD2 and OD3 stand at Option A.
 3. The lease agent counts a helper reply that finished before its deadline but was first polled after it; `LeaseAuthority` dates authority from the request's start, so a late observation cannot extend a grant. This came from the U9-U14 review and reverses the rule `WorkerLeaseAgentTest` pins since `c8bdedeeb`. The lead implements it separately; this plan has no unit for it.
 
+**Owner decisions, 2026-12-11, about 20:50 CET.** Taken on the plan's conclusion that the three levers chosen at 20:00 cannot plausibly carry the whole 1 GB leg:
+1. OD7: Option A, taken now rather than after U15. The 1 GB claim is withdrawn: the requirements page keeps 1 GB under "Not yet established", the 1 and 2 GB presets stay as unqualified examples, and the 1 GB rerun does not run. No page names 2 GB the smallest supported size until a 2 GB leg passes. This reverses the preset-ladder plan's 1 GB floor (`docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md`), and the deferred Raspberry Pi 3 B+ claim lapses with it. U15, U17 and U18 do not start; U16 proceeds for the other legs.
+2. OD4: Option A. Every provisioning and maintenance step with an HTTP counterpart goes over HTTP. Its second part: a 1 GB claim would not cover console administration beside a running deployment; with the claim withdrawn, this stands for any future one.
+3. OD8: Option A, the requirements page's standard, for any future claim below 4 GB.
+4. OD5 and OD6 lapse with U17 and U18.
+
 - OD1. Blocks U9. May the operator's `readiness` action confirm readiness from each supervisor's published record (KTD9) instead of an observation the operator starts inside each unit at the moment of the check, and may `Lifecycle::ready` wait for both records before its first check? The action's output, exit codes and checks stay; what changes is who observes and when: the supervisor, at most `WorkerPeerHandshake::STALE_AFTER_SECONDS` (6 s) before the check, cross-checked against its launch records.
   - **Option A (recommended):** the record, as KTD9 plans it. It keeps every check the action makes today. At the measured low point it removes the in-unit observation, about 33 MiB, and it ends the operator runs every 2 s while the pair boots. The one operator run that confirms readiness, about 49 MiB with its shim, still starts on the settled pair; with U11 that run is the only transient left of the three that stacked to 121.
   - **Option B:** keep the in-unit `docker exec php` observation, and only delay the first operator run until both units' records read ready. It ends the repeated runs while the pair boots, but at the measured low point it saves nothing: the one run and its 33 MiB PHP process in each unit still start on the settled pair.
@@ -383,7 +389,7 @@ U9-U14 follow U6 and all land before U8's re-run:
 - U12 (PostgreSQL) changes the migrations' route at once; its JIT step follows its measurement and OD3 Option A.
 - U14 (harness) depends on nothing new.
 
-U9-U14 landed on 2026-12-11, and the 1 GB leg on their images failed at start (Problem Frame). U15-U18 follow, in this order:
+U9-U14 landed on 2026-12-11, and the 1 GB leg on their images failed at start (Problem Frame). The owner withdrew the 1 GB claim at about 20:50 (OD7 Option A), so only U16 proceeds and U8 step 5 runs the 4 and 16 GB legs after it. The order below is the one planned before that decision:
 - U16 goes first, in the scope OD4 sets. It changes provisioning at every size, so it lands whatever OD7 decides.
 - U15 then measures on images with U16, so its figures describe the provisioning and maintenance the 1 GB rerun will run. U17's step 1 measures beside it; neither changes code. With the 3568ccd37 sample they put numbers on OD5, OD6, OD7 and OD8.
 - OD7 is answered after U15. Under Option A or C, U17's code, U18's code and the 1 GB rerun do not start, and U15's and U17 step 1's records are their deliverable.

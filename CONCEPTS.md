@@ -1059,14 +1059,13 @@ one example configuration per capability, from which an operator adjusts. None i
 qualified yet. The 4 GB remux starting point is meant to carry a claim for one
 stream alongside library maintenance; its scenarios passed once on 11 December
 2026, and its qualification still needs three repetitions and the recovery,
-replacement and insufficient-memory runs. The 1 GB remux starting point is meant
-to carry the floor claim, one original-file playback plus one stream copy with
-swap off. It is not yet qualified: on 11 December 2026, in a 1,024 MiB x86 guest
-on images built from `3568ccd37`, it did not finish starting, because the worker
-pair and the processes beside it did not fit in that memory together. Its
-qualification also needs a passing run, three repetitions and the recovery,
-replacement and insufficient-memory runs. The other starting points are
-unqualified guidance.
+replacement and insufficient-memory runs. The 1 GB remux starting point carries
+no claim: the floor claim it was meant to carry, one original-file playback plus
+one stream copy with swap off, was withdrawn on 11 December 2026, after it did not
+finish starting in a 1,024 MiB x86 guest on images built from `3568ccd37`,
+because the worker pair and the processes beside it did not fit in that memory
+together. The 1 and 2 GB starting points stay as unqualified examples; the other
+starting points are unqualified guidance.
 
 ### Worker layout
 
