@@ -63,6 +63,7 @@ final class NativeExecutionDaemon
         /** @var array<int, array{socket:resource, input:string, output:?string, written:int, deadline:float}> $peers */
         $peers = [];
         $peerLimit = $this->deploymentProfile->nativePeerLimit();
+        BootstrapMemory::release();
         try {
             while (!$this->stopping && !$this->poisoned) {
                 $this->tick();

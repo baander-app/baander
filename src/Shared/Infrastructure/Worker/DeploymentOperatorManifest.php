@@ -8,6 +8,7 @@ use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\PhpRole;
 use InvalidArgumentException;
 use JsonException;
 use stdClass;
@@ -137,7 +138,7 @@ final readonly class DeploymentOperatorManifest
             throw new InvalidArgumentException('Worker manifest and web deployment profiles must agree.');
         }
         $recipe = new DeploymentContainerRecipe($this->namespace, $this->bootId, $this->daemonId, $this->imageId,
-            ['/usr/local/bin/php', '-d', 'memory_limit=' . $this->deploymentProfile->phpHeapMiB() . 'M', $this->appHome . '/bin/worker-supervisor.php',
+            ['/usr/local/bin/php', ...PhpRole::WorkerSupervisor->arguments(), '-d', 'memory_limit=' . $this->deploymentProfile->phpHeapMiB() . 'M', $this->appHome . '/bin/worker-supervisor.php',
                 '--deployment=' . $this->namespace, '--boot-id=' . $this->bootId, '--unit=' . $unit->value,
                 '--scheduled-console-mib=' . ($unit === DeploymentUnit::Control ? 0 : intdiv($this->scheduledConsoleBytes, self::MIB)),
                 '--autoscaling-profile=' . $this->autoscaling->toJson(),

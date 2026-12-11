@@ -6,6 +6,7 @@ declare(strict_types=1);
 use App\Kernel;
 use App\Scheduler\Infrastructure\Process\SchedulerWorkerRunner;
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Infrastructure\Worker\BootstrapMemory;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use App\Shared\Infrastructure\Worker\WorkerRoles;
@@ -56,6 +57,7 @@ try {
     if (!$runner instanceof SchedulerWorkerRunner) {
         throw new RuntimeException('Scheduler runner is not configured.');
     }
+    BootstrapMemory::release();
     $runner->runUntilSignalled();
 } catch (Throwable) {
     fwrite(STDERR, "Scheduler worker failed; supervisor reconciliation is required.\n");

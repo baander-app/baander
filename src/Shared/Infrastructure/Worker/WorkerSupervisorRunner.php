@@ -12,6 +12,7 @@ use App\Shared\Infrastructure\Worker\Autoscaling\AdmissionLedger;
 use App\Shared\Infrastructure\Worker\Autoscaling\CgroupResourceSampler;
 use App\Shared\Infrastructure\Worker\Autoscaling\ResourceChannel;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\PhpRole;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
@@ -135,7 +136,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                             $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_ID] = 'native';
                             $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_ROLES] = WorkerRoles::NATIVE;
                             $nativeEnvironment[EnvironmentVariable::BAANDER_WORKER_GENERATION] = '1';
-                            $native = WorkerChildProcess::start([PHP_BINARY, '-d', 'memory_limit=' . $configuration->deploymentProfile->nativeManagerHeapMiB() . 'M', $this->projectDirectory . '/bin/worker-native.php'], $this->projectDirectory, STDOUT, STDERR, $nativeEnvironment);
+                            $native = WorkerChildProcess::start($this->nativeCommand($configuration), $this->projectDirectory, STDOUT, STDERR, $nativeEnvironment);
                         }
                         if (!$native->poll($now)) {
                             throw new \RuntimeException('Native execution manager exited.');
@@ -159,6 +160,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $cause = null;
             $retirementProbe = null;
             $retirementProbed = false;
+            BootstrapMemory::release();
             while (true) {
                 if ($drainStarted === null && hrtime(true) / 1e9 >= $startedAt + 30.0 && $launchAttempts === 0) {
                     $stopRequested = true;
@@ -287,6 +289,17 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                 $autoscaling, $this->projectDirectory, $deploymentProfile, $endpoints),
             static fn (): float => hrtime(true) / 1e9,
         );
+    }
+
+    /**
+     * The native execution daemon runs without the kernel and reads its role ini.
+     *
+     * @return list<string>
+     */
+    private function nativeCommand(WorkerRuntimeConfiguration $configuration): array
+    {
+        return [PHP_BINARY, ...PhpRole::NativeManager->arguments(), '-d', 'memory_limit=' . $configuration->deploymentProfile->nativeManagerHeapMiB() . 'M',
+            $this->projectDirectory . '/bin/worker-native.php'];
     }
 
     /** @param array<string, string> $environment */
@@ -426,6 +439,8 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
     /**
      * The split layout runs the relay, scheduler and media manager as separate processes; compact
      * hosts them in control-loops. A fixed consumer count leaves the autoscaler nothing to scale.
+     * The autoscaler runs without the kernel and reads its role ini; the others boot the kernel
+     * and read the default configuration.
      *
      * @return list<WorkerDefinition>
      */
@@ -447,7 +462,8 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     descendantProcessReservation: $mediaChildren),
             ];
         if (!$configuration->autoscaling->isFixed()) {
-            $definitions[] = new WorkerDefinition('autoscaler', [...$php, $this->projectDirectory . '/bin/worker-autoscaler.php'], $this->projectDirectory, 30.0);
+            $definitions[] = new WorkerDefinition('autoscaler', [PHP_BINARY, ...PhpRole::Autoscaler->arguments(), '-d', 'memory_limit=' . $heap, $this->projectDirectory . '/bin/worker-autoscaler.php'],
+                $this->projectDirectory, 30.0);
         }
 
         return $definitions;

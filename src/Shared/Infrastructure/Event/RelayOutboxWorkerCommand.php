@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Event;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Infrastructure\Worker\BootstrapMemory;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Command\SignalableCommandInterface;
@@ -45,6 +46,9 @@ final class RelayOutboxWorkerCommand extends Command implements SignalableComman
             return Command::INVALID;
         }
         $deadline = microtime(true) + $limit;
+        if (!$input->getOption('once')) {
+            BootstrapMemory::release();
+        }
         do {
             $failed = $this->pass->run(self::BATCH_SIZE)->failed;
             if ($input->getOption('once')) {

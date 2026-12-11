@@ -462,6 +462,40 @@ PHP;
     }
 
     /**
+     * The autoscaler and the native execution daemon run without the kernel and read their role
+     * inis; every child that boots the kernel reads the default configuration.
+     */
+    public function testOnlyTheKernelFreeChildrenStartFromTheirRoleInis(): void
+    {
+        $project = dirname(__DIR__, 5);
+        $runner = $this->failureRunner();
+        $definitions = new \ReflectionMethod($runner, 'definitions');
+        foreach (['split', 'compact'] as $layout) {
+            $profile = new DeploymentProfile(workerLayout: $layout);
+            foreach (['control', 'execution'] as $unit) {
+                $console = $unit === 'execution' ? 320 * 1024 * 1024 : 0;
+                $configuration = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), $unit, $console, '/tmp/locks', '/run/baander-worker', $profile,
+                    new WorkerAutoscalingProfile(1, 4));
+                foreach ($definitions->invoke($runner, $configuration) as $definition) {
+                    self::assertInstanceOf(WorkerDefinition::class, $definition);
+                    $case = $layout . ' ' . $definition->id;
+                    if ($definition->id === 'autoscaler') {
+                        self::assertSame([PHP_BINARY, '-n', '-c', '/usr/local/etc/php/roles/autoscaler.ini', '-d', 'memory_limit=256M', $project . '/bin/worker-autoscaler.php'],
+                            $definition->argv, $case);
+                    } else {
+                        self::assertSame([PHP_BINARY, '-d', 'memory_limit=256M'], array_slice($definition->argv, 0, 3), $case);
+                        self::assertNotContains('-n', $definition->argv, $case);
+                        self::assertNotContains('-c', $definition->argv, $case);
+                    }
+                }
+            }
+        }
+        $execution = new WorkerRuntimeConfiguration('worker.baander.app', str_repeat('a', 32), 'execution', 0, '/tmp/locks', '/run/baander-worker', new DeploymentProfile());
+        self::assertSame([PHP_BINARY, '-n', '-c', '/usr/local/etc/php/roles/native-manager.ini', '-d', 'memory_limit=128M', $project . '/bin/worker-native.php'],
+            (new \ReflectionMethod($runner, 'nativeCommand'))->invoke($runner, $execution));
+    }
+
+    /**
      * Readiness checks the processes a unit runs against its layout; a definition that drifts
      * from it would only show as a unit that never becomes ready.
      */

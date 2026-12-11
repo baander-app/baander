@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Worker;
 
+use Baander\Core\PhpRole;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /** One fresh-exec lease operation. Observed output caps are not filesystem quotas. */
@@ -62,7 +63,13 @@ final class LeaseAgentProcess
             }
         }
         $payload = json_encode($request, JSON_THROW_ON_ERROR) |> base64_encode(...);
-        $agent->child = WorkerChildProcess::start([PHP_BINARY, '-d', 'memory_limit=64M', '-d', 'display_errors=0', '-d', 'log_errors=0', $projectDirectory . '/bin/worker-lease-agent.php', $payload], $projectDirectory, $agent->stdout, $agent->stderr, $environment);
+        $agent->child = WorkerChildProcess::start(
+            [PHP_BINARY, ...PhpRole::LeaseAgent->arguments(), '-d', 'memory_limit=64M', '-d', 'display_errors=0', '-d', 'log_errors=0', $projectDirectory . '/bin/worker-lease-agent.php', $payload],
+            $projectDirectory,
+            $agent->stdout,
+            $agent->stderr,
+            $environment,
+        );
         return $agent;
     }
 

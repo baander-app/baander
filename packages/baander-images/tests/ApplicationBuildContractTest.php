@@ -114,6 +114,11 @@ final class ApplicationBuildContractTest extends TestCase
             self::assertIsBool($role['opcache'], $name);
         }
         self::assertSame(['extensions' => ['sockets', 'swoole', 'zip'], 'opcache' => false], $roles[PhpRole::LogAgent->value]);
+        // phpredis is built against igbinary and refuses to load without it.
+        self::assertSame(['extensions' => ['igbinary', 'pcntl', 'pdo_pgsql', 'redis'], 'opcache' => true], $roles[PhpRole::WorkerSupervisor->value]);
+        self::assertSame(['extensions' => ['pcntl'], 'opcache' => true], $roles[PhpRole::NativeManager->value]);
+        self::assertSame(['extensions' => ['igbinary', 'pcntl', 'redis'], 'opcache' => true], $roles[PhpRole::Autoscaler->value]);
+        self::assertSame(['extensions' => ['pdo_pgsql'], 'opcache' => true], $roles[PhpRole::LeaseAgent->value]);
     }
 
     /**
@@ -320,7 +325,7 @@ PHP);
         try {
             foreach ([
                 'web' => ['/srv/baander/bin/console', 'app:serve', '--no-interaction', '--qualification'],
-                'worker' => ['/srv/baander/bin/worker-supervisor.php', '--qualification'],
+                'worker' => [...PhpRole::WorkerSupervisor->arguments(), '/srv/baander/bin/worker-supervisor.php', '--qualification'],
                 'operator' => ['/srv/baander/bin/worker-deployment.php', '--qualification'],
             ] as $role => $expected) {
                 $script = dirname(__DIR__, 3) . '/docker/general/start-' . $role . '.sh';

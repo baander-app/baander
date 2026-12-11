@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Shared\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
+use App\Shared\Infrastructure\Worker\DeploymentContainerRecipe;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorManifest;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
 use InvalidArgumentException;
@@ -98,7 +99,7 @@ final class DeploymentOperatorManifestTest extends TestCase
         $environment = new DeploymentRuntimeEnvironment(['APP_ENV' => 'prod']);
         $recipe = $manifest->recipe(DeploymentUnit::Control, $environment);
         self::assertSame([
-            '/usr/local/bin/php', '-d', 'memory_limit=256M', '/var/www/html/bin/worker-supervisor.php',
+            '/usr/local/bin/php', '-n', '-c', '/usr/local/etc/php/roles/worker-supervisor.ini', '-d', 'memory_limit=256M', '/var/www/html/bin/worker-supervisor.php',
             '--deployment=operator.baander.app', '--boot-id=' . str_repeat('a', 32), '--unit=control',
             '--scheduled-console-mib=0',
             '--autoscaling-profile=' . $manifest->autoscaling->toJson(),
@@ -113,6 +114,18 @@ final class DeploymentOperatorManifestTest extends TestCase
         $score = array_search('--oom-score-adj', $arguments, true);
         self::assertNotFalse($score);
         self::assertSame('-500', $arguments[$score + 1]);
+    }
+
+    /** A unit started before the supervisor read its role ini no longer matches the recipe. */
+    public function testTheSupervisorsRoleIniParticipatesInTheRecipeFingerprint(): void
+    {
+        $recipe = DeploymentOperatorManifest::fromJson($this->json(), '/var/www/html')->recipe(DeploymentUnit::Execution, new DeploymentRuntimeEnvironment());
+        self::assertSame(['/usr/local/bin/php', '-n', '-c', '/usr/local/etc/php/roles/worker-supervisor.ini', '-d'], array_slice($recipe->command, 0, 5));
+        $defaultConfiguration = new DeploymentContainerRecipe($recipe->namespace, $recipe->bootId, $recipe->daemonId, $recipe->imageId,
+            [$recipe->command[0], ...array_slice($recipe->command, 4)], $recipe->network, $recipe->unit, $recipe->ipcVolume, $recipe->appHome,
+            $recipe->deploymentProfile, $recipe->runtimeEnvironment, $recipe->mediaMounts, $recipe->sourceMountPolicy, null, $recipe->logVolume, $recipe->kernelCacheVolume);
+
+        self::assertNotSame($defaultConfiguration->fingerprint(), $recipe->fingerprint());
     }
 
     public function testManifestMountsAreValidatedAndParticipateInCreateIdentity(): void

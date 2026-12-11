@@ -35,8 +35,6 @@ final class LeasedWorkerRuntimeTest extends TestCase
 $r = json_decode(base64_decode($argv[1]), true, flags: JSON_THROW_ON_ERROR);
 $mode = getenv('LEASE_FIXTURE_MODE');
 if ($r['action'] === 'renew' && $mode === 'hang') {
-    pcntl_async_signals(true);
-    pcntl_signal(SIGTERM, SIG_IGN);
     file_put_contents(__DIR__.'/renew.ready', 'ready');
     while (true) { usleep(10000); }
 }
@@ -255,8 +253,29 @@ PHP);
                 }
                 return $child;
             },
-            fn (array $request, float $now): LeaseAgentProcess => LeaseAgentProcess::start($request, $this->directory, $now, $helperTimeout, ['LEASE_FIXTURE_MODE' => $mode]),
+            fn (array $request, float $now): LeaseAgentProcess => $this->startHelper($request, $now, $helperTimeout, $mode),
             fn (): float => $this->now, $gate);
+    }
+
+    /**
+     * The helper's role ini loads no pcntl, so a hung helper ignores SIGTERM the way a child can
+     * without it: the disposition is ignored when it starts, and exec keeps an ignored signal.
+     *
+     * @param array<string, mixed> $request
+     */
+    private function startHelper(array $request, float $now, float $timeout, string $mode): LeaseAgentProcess
+    {
+        $start = fn (): LeaseAgentProcess => LeaseAgentProcess::start($request, $this->directory, $now, $timeout, ['LEASE_FIXTURE_MODE' => $mode]);
+        if ($mode !== 'hang') {
+            return $start();
+        }
+        $previous = pcntl_signal_get_handler(SIGTERM);
+        pcntl_signal(SIGTERM, SIG_IGN);
+        try {
+            return $start();
+        } finally {
+            pcntl_signal(SIGTERM, $previous);
+        }
     }
 
     private function definition(string $id): WorkerDefinition

@@ -85,10 +85,56 @@ The table describes `split`, in which each control role and each queue's consume
 has a process of its own. In `compact`, one control process hosts the relay, the
 scheduler and the media manager, and the first ordinary consumer also consumes the
 `scheduler` queue. `WorkerRuntimeConfiguration::childProcessCeilingFor()` sizes
-each unit's child ceiling for the layout, but `WorkerSupervisorRunner::definitions()`
-does not read the layout and starts the `split` children under either value.
+each unit's child ceiling for the layout, and `WorkerSupervisorRunner::definitions()`
+starts the layout's children: in `compact`, `control-loops`
+(`bin/worker-control-loops.php`) and a `consumer-0` that runs
+`messenger:consume scheduler async`, with no `scheduled-consumer`.
 [Size](../../part-1-operator-guide/configuration/deployment-profiles.md#size) names
 the starting points that select `compact`.
+
+### PHP configuration and heap
+
+The four kinds of process that run without the kernel load less PHP than the
+image's default configuration. Each starts as `php -n -c <role ini>`, where the role
+ini is a configuration file written for that process, so it reads that file and no
+scanned directory:
+
+| Process | Started by | Role ini | Shared extensions |
+|---------|------------|----------|-------------------|
+| Supervisor | [start-worker.sh](../../../docker/general/start-worker.sh) and the deployment's container recipe | `worker-supervisor.ini` | igbinary, pcntl, pdo_pgsql, redis |
+| Native daemon | The execution supervisor | `native-manager.ini` | pcntl |
+| Autoscaler | The control supervisor | `autoscaler.ini` | igbinary, pcntl, redis |
+| Lease helper and retirement probe | Either supervisor ([LeaseAgentProcess](../../../src/Shared/Infrastructure/Worker/LeaseAgentProcess.php)) | `lease-agent.ini` | pdo_pgsql |
+
+The image build writes the role inis into `/usr/local/etc/php/roles/` from
+[roles.php](../../../docker/php/roles.php), and
+[PhpRole](../../../packages/baander-core/src/PhpRole.php) names them for the code.
+A role ini repeats the image's `php.ini` and settings files, so OPcache stays on,
+the URL wrappers stay off and the memory limit matches the default. The build starts
+PHP from each one and checks its extensions, OPcache, URL wrappers and memory limit.
+The extensions cover what each process's code and Composer's autoload files call;
+phpredis is built against igbinary and refuses to load without it, so the roles that
+reach Redis list both. A call into an extension missing from the list fails when it
+runs, not at build, so a change that makes one of these processes call a new
+extension adds it to the role's entry.
+
+The role options travel in the argument vector, never in the environment, which the
+supervisor copies into every child. The relay, the scheduler, media,
+`control-loops`, the consumers, each media job and each scheduled console command
+boot the kernel and start as `PHP_BINARY` without role options, so they read the
+default configuration with every installed extension.
+
+Each resident process calls
+[BootstrapMemory::release()](../../../src/Shared/Infrastructure/Worker/BootstrapMemory.php)
+once, between its bootstrap and its loop: `gc_collect_cycles()`, then
+`gc_mem_caches()`, which returns to the system the pages the bootstrap's peak left
+in the Zend allocator's caches. The supervisor, the native daemon, the autoscaler,
+the split scheduler and the relay call it before their loops; `control-loops` and
+split media call it in their ready callbacks; a consumer calls it from
+[ConsumerBootstrapMemorySubscriber](../../../src/Shared/Infrastructure/Messenger/ConsumerBootstrapMemorySubscriber.php),
+the last listener of Messenger's `WorkerStartedEvent`. The memory stays returned
+while the loop's working set stays below the bootstrap's peak. The lease helper,
+media jobs and scheduled console commands exit after one task and do not call it.
 
 ### Restarts and drain
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 use App\Kernel;
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Infrastructure\Worker\BootstrapMemory;
 use App\Transcode\Infrastructure\Worker\MediaWorkerBootstrap;
 use App\Transcode\Infrastructure\Worker\MediaWorkerEnvironment;
 use App\Transcode\Infrastructure\Worker\MediaWorkerFailure;
@@ -30,6 +31,7 @@ try {
         throw new RuntimeException('Media runner is not configured.');
     }
     $runner->runUntilSignalled(static function () use ($bootstrap): void {
+        BootstrapMemory::release();
         $bootstrap->announce(['event' => 'worker_media_ready']);
     });
 } catch (Throwable $error) {

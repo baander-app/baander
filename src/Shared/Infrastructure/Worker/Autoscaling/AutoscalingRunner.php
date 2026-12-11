@@ -6,6 +6,7 @@ namespace App\Shared\Infrastructure\Worker\Autoscaling;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
+use App\Shared\Infrastructure\Worker\BootstrapMemory;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use Baander\Core\EnvironmentVariable;
@@ -57,6 +58,7 @@ final readonly class AutoscalingRunner
         $previousInt = pcntl_signal_get_handler(SIGINT);
         pcntl_signal(SIGTERM, $handler);
         pcntl_signal(SIGINT, $handler);
+        BootstrapMemory::release();
         try {
             while ($keepRunning()) {
                 $started = hrtime(true) / 1e9;

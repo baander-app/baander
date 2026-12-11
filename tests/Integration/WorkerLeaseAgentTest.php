@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Worker\DoctrineDeploymentLease;
 use App\Shared\Infrastructure\Worker\LeaseAgentProcess;
 use App\Tests\Support\DeploymentJournalFixture;
 use App\Tests\Support\FinalSchemaBootstrap;
+use Baander\Core\PhpRole;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Tools\DsnParser;
@@ -70,6 +71,27 @@ final class WorkerLeaseAgentTest extends TestCase
         self::assertSame('retiring', $this->finish($this->start($observe))['category']);
         self::assertSame('retiring', $this->finish($this->start($this->request('renew', 3, 1)))['category']);
         self::assertSame($before, $this->connection->fetchAssociative('SELECT * FROM worker_deployment_leases'));
+    }
+
+    public function testTheHelperStartsFromTheLeaseAgentRoleIni(): void
+    {
+        $directory = $this->fixture(<<<'PHP'
+file_put_contents(__DIR__ . '/configuration', json_encode([
+    'ini' => php_ini_loaded_file(),
+    'scanned' => php_ini_scanned_files(),
+    'pdo_pgsql' => extension_loaded('pdo_pgsql'),
+    'pcntl' => extension_loaded('pcntl'),
+    'memoryLimit' => ini_get('memory_limit'),
+]));
+echo json_encode(['action' => 'acquire', 'sequence' => 1, 'success' => false, 'category' => 'denied', 'lease' => null]);
+PHP);
+        self::assertSame('denied', $this->finish($this->start($this->request(), directory: $directory))['category']);
+        $configuration = file_get_contents($directory . '/bin/configuration');
+        self::assertIsString($configuration);
+        self::assertSame(
+            ['ini' => PhpRole::LeaseAgent->ini(), 'scanned' => false, 'pdo_pgsql' => true, 'pcntl' => false, 'memoryLimit' => '64M'],
+            json_decode($configuration, true, flags: JSON_THROW_ON_ERROR),
+        );
     }
 
     public function testFreshHelperUsesIndependentBackendWhileParentTransactionRemainsUsable(): void
@@ -186,8 +208,16 @@ final class WorkerLeaseAgentTest extends TestCase
 
     public function testCancellationReapsTermIgnoringFreshExecChild(): void
     {
-        $directory = $this->fixture('pcntl_async_signals(true); pcntl_signal(SIGTERM, SIG_IGN); file_put_contents(__DIR__."/ready", "ready"); while (true) { usleep(1000); }');
-        $agent = $this->start($this->request(), directory: $directory);
+        $directory = $this->fixture('file_put_contents(__DIR__."/ready", "ready"); while (true) { usleep(1000); }');
+        // The helper's role ini loads no pcntl; it ignores SIGTERM because it starts with the
+        // signal ignored, a disposition exec keeps.
+        $previous = pcntl_signal_get_handler(SIGTERM);
+        pcntl_signal(SIGTERM, SIG_IGN);
+        try {
+            $agent = $this->start($this->request(), directory: $directory);
+        } finally {
+            pcntl_signal(SIGTERM, $previous);
+        }
         $deadline = microtime(true) + 2;
         while (!is_file($directory . '/bin/ready')) {
             if (microtime(true) > $deadline) {

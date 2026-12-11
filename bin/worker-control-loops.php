@@ -7,6 +7,7 @@ use App\Kernel;
 use App\Scheduler\Infrastructure\Process\SchedulerWorkerRunner;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Infrastructure\Event\OutboxRelayLoop;
+use App\Shared\Infrastructure\Worker\BootstrapMemory;
 use App\Shared\Infrastructure\Worker\CooperativeLoopHost;
 use App\Shared\Infrastructure\Worker\WorkerRoles;
 use App\Transcode\Infrastructure\Worker\MediaWorkerBootstrap;
@@ -50,6 +51,7 @@ try {
             $bootstrap->announce(['event' => 'worker_control_loops_recycling', 'reason' => $reason]);
         },
     )->runUntilSignalled(static function () use ($bootstrap): void {
+        BootstrapMemory::release();
         $bootstrap->announce(['event' => 'worker_media_ready']);
     });
 } catch (Throwable $error) {
