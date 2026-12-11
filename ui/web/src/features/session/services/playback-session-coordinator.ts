@@ -12,7 +12,7 @@ import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shar
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { parsePlaybackSnapshot } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
-import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackPreparationAbandoned, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
+import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, registerPlaybackIntentHandler, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
 import { PlaybackCommandRunner, type PlaybackAcknowledgement } from './playback-command-runner'
@@ -821,7 +821,7 @@ export class PlaybackSessionCoordinator {
           this.snapshot.activeIncarnationId !== expected.incarnationId
         ) {
           performance.mark('baander:intent-refused', { detail: { action: intent.action, reason: 'intro source or destination changed' } })
-          return
+          throw new PlaybackIntentRefused('The intro source or destination has changed.')
         }
         intent = { action: 'seek', position: intent.position }
       }
@@ -904,7 +904,7 @@ export class PlaybackSessionCoordinator {
       performance.mark('baander:intent-done', { detail: { action: intent.action, active: this.snapshot?.activeIncarnationId ?? null } })
     } catch (error) {
       performance.mark('baander:intent-error', { detail: { action: intent.action, message: error instanceof Error ? error.message : String(error) } })
-      if (!(error instanceof EpisodeAdvanceSuperseded || error instanceof PlaybackPreparationAbandoned)) this.fail(error)
+      if (!(error instanceof EpisodeAdvanceSuperseded || error instanceof PlaybackPreparationAbandoned || error instanceof PlaybackIntentRefused)) this.fail(error)
       throw error
     }
   }

@@ -6,7 +6,7 @@ import {
   type VideoPresentationCommands
 } from '../hooks/video-presentation'
 import {
-  abandonPlayWait,
+  abandonInputWait,
   abandonUnjoinedWait,
   requestWait,
   type PlaybackWaiting,
@@ -58,7 +58,7 @@ export interface VideoPresentation extends VideoPresentationSettings {
    * `performance.now()` time.
    */
   beginWaiting: (cause: 'skip' | 'start', target: number | null, at?: number) => void
-  /** Ends the wait begun at `startedAt` while no player has taken it over: its Play was left. */
+  /** Ends the wait begun at `startedAt` while no player has taken it over: its input's request ended. */
   abandonWaiting: (startedAt: number) => void
   /** Applies a player transition to the waiting value. */
   updateWaiting: (transition: WaitingTransition) => void
@@ -130,7 +130,7 @@ export const useVideoPresentation = create<VideoPresentation>()(
           set((state) => (state.error === message ? { error: null } : state)),
         beginWaiting: (cause, target, at = performance.now()) =>
           replaceWaiting({}, requestWait(get().waiting, cause, target, at)),
-        abandonWaiting: (startedAt) => replaceWaiting({}, abandonPlayWait(get().waiting, startedAt)),
+        abandonWaiting: (startedAt) => replaceWaiting({}, abandonInputWait(get().waiting, startedAt)),
         updateWaiting: (transition) => replaceWaiting({}, transition(get().waiting))
       }
     })

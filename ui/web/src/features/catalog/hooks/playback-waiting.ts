@@ -209,9 +209,10 @@ export function abandonUnjoinedWait(current: PlaybackWaiting | null): PlaybackWa
 }
 
 /**
- * A Play the viewer left before the player took it over. `startedAt` names the Play's wait, which
- * a skip moves without renaming it, so a wait another Play began stays.
+ * An input whose request ended before a player took its wait over: a Play the viewer left, or a
+ * skip the session refused. `startedAt` names the input's wait, which a skip moves without renaming
+ * it, so a wait another Play began stays.
  */
-export function abandonPlayWait(current: PlaybackWaiting | null, startedAt: number): PlaybackWaiting | null {
+export function abandonInputWait(current: PlaybackWaiting | null, startedAt: number): PlaybackWaiting | null {
   return current?.startedAt === startedAt ? abandonUnjoinedWait(current) : current
 }

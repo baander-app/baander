@@ -20,6 +20,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Dialog } from '@/shared/components/ui/dialog'
 import { Slider } from '@/shared/components/ui/slider'
 import {
+  PlaybackIntentRefused,
   requestPlayback,
   type PlaybackIntent
 } from '@/features/session/services/playback-execution'
@@ -425,10 +426,17 @@ export function MoviePlayerOverlay({
   const disabled = !connected || !selected
   const submit = (intent: PlaybackIntent) =>
     requestPlayback(intent).catch(useVideoPresentation.getState().reportError)
-  // The skip shows at once; its control reaches the player only after the session's answer.
-  const skipTo = (target: number) => {
+  // The skip shows at once; its control reaches the player only after the session's answer. An
+  // intent refused before it was sent reaches no player, so its wait ends here.
+  const skipTo = async (target: number, intent: PlaybackIntent = { action: 'seek', position: target }) => {
     if (playsHere) useVideoPresentation.getState().beginWaiting('skip', target)
-    return requestPlayback({ action: 'seek', position: target })
+    const wait = playsHere ? useVideoPresentation.getState().waiting?.startedAt : undefined
+    try {
+      await requestPlayback(intent)
+    } catch (reason) {
+      if (!(reason instanceof PlaybackIntentRefused)) throw reason
+      if (wait !== undefined) useVideoPresentation.getState().abandonWaiting(wait)
+    }
   }
   const seekTo = (position: number) =>
     skipTo(Math.max(0, Math.min(duration, position))).catch(useVideoPresentation.getState().reportError)
@@ -653,7 +661,7 @@ export function MoviePlayerOverlay({
               onClick={async () => {
                 setSkippingIntro(true)
                 try {
-                  await requestPlayback({
+                  await skipTo(intro.end, {
                     action: 'seek-intro',
                     position: intro.end,
                     expected: {

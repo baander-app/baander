@@ -68,7 +68,8 @@ vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
     isError: false
   })
 }))
-vi.mock('@/features/session/services/playback-execution', () => ({
+vi.mock('@/features/session/services/playback-execution', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/session/services/playback-execution')>(),
   requestPlayback: request
 }))
 

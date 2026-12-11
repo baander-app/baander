@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PlaybackIntentRefused } from '@/features/session/services/playback-execution'
 import { useAutoSkipIntro } from '../use-auto-skip-intro'
 import { activeIntroSegment } from '../use-video-intro-segments'
 
@@ -7,7 +8,8 @@ const { request, reportError } = vi.hoisted(() => ({
   request: vi.fn(),
   reportError: vi.fn()
 }))
-vi.mock('@/features/session/services/playback-execution', () => ({
+vi.mock('@/features/session/services/playback-execution', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/session/services/playback-execution')>(),
   requestPlayback: request
 }))
 vi.mock('../../stores/video-presentation-store', () => ({
@@ -99,6 +101,14 @@ describe('automatic intro skip', () => {
     hook.rerender({ ...initial, position: 501 })
     expect(reportError).toHaveBeenCalledWith(error)
     expect(request).toHaveBeenCalledOnce()
+  })
+
+  it('reports nothing for a skip the session refused because its source or destination changed', async () => {
+    request.mockRejectedValue(new PlaybackIntentRefused('The intro source or destination has changed.'))
+    renderHook(useAutoSkipIntro, { initialProps: initial })
+    await act(async () => {})
+    expect(request).toHaveBeenCalledOnce()
+    expect(reportError).not.toHaveBeenCalled()
   })
 
   it('scopes eligibility to source, viewing context and corrected boundaries', async () => {

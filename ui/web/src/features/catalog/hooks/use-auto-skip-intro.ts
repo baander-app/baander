@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { requestPlayback, type VideoIntroSeekTarget } from '@/features/session/services/playback-execution'
+import { PlaybackIntentRefused, requestPlayback, type VideoIntroSeekTarget } from '@/features/session/services/playback-execution'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { activeIntroSegment, type VideoIntroSegment } from './use-video-intro-segments'
 
@@ -50,7 +50,9 @@ export function useAutoSkipIntro(options: AutoSkipIntroOptions) {
     attempted.current = entry
     inFlight.current = true
     requestPlayback({ action: 'seek-intro', position: segment.end, expected: target })
-      .catch(useVideoPresentation.getState().reportError)
+      .catch((reason: unknown) => {
+        if (!(reason instanceof PlaybackIntentRefused)) useVideoPresentation.getState().reportError(reason)
+      })
       .finally(() => {
         inFlight.current = false
       })

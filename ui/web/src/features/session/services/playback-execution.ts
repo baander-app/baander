@@ -38,6 +38,9 @@ export class EpisodeAdvanceSuperseded extends Error {}
 /** The listener gave up a playback request before this tab started it, and its transfer failed. */
 export class PlaybackPreparationAbandoned extends Error {}
 
+/** An intent captured for a source or destination that changed before it ran; nothing was sent. */
+export class PlaybackIntentRefused extends Error {}
+
 interface EpisodeIntentSource {
   requestId: string
   incarnationId: string

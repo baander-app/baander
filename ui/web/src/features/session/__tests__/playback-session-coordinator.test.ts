@@ -7,7 +7,7 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { PlaybackLocalRecovery } from '../services/playback-local-recovery'
 import { playbackClock } from '../services/playback-clock'
 import type { PlaybackRecoveryRecord } from '../services/playback-recovery-store'
-import { PlaybackPreparationAbandoned, registerPlaybackAdapter, requestPlayback, type PlaybackObservation } from '../services/playback-execution'
+import { PlaybackIntentRefused, PlaybackPreparationAbandoned, registerPlaybackAdapter, requestPlayback, type PlaybackObservation } from '../services/playback-execution'
 import { PlaybackSessionCoordinator, getPlaybackClientRequestId, overridePlayback, registerPlaybackCoordinator, transferPlayback, untilPlaybackRegistrationAnswered, PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '../services/playback-session-coordinator'
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { post: vi.fn(), get: vi.fn() } }))
@@ -437,7 +437,7 @@ describe('browser playback coordination', () => {
     await load
     await settled()
     expect(h.requests).toHaveLength(1)
-    await skip
+    await expect(skip).rejects.toBeInstanceOf(PlaybackIntentRefused)
   })
 
   it('does not apply an intro seek after its active destination changes while queued', async () => {
@@ -461,7 +461,7 @@ describe('browser playback coordination', () => {
     await pause
     await settled()
     expect(h.requests).toHaveLength(1)
-    await skip
+    await expect(skip).rejects.toBeInstanceOf(PlaybackIntentRefused)
   })
 
   it('sends a matching subtitle selection under the current revision without local guards', async () => {

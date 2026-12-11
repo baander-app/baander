@@ -108,7 +108,8 @@ vi.mock('../../hooks/useBaanderPlayer', () => ({
 vi.mock('@/features/session/hooks/use-playback-session', () => ({
   usePlaybackSession: () => session
 }))
-vi.mock('@/features/session/services/playback-execution', () => ({
+vi.mock('@/features/session/services/playback-execution', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/session/services/playback-execution')>(),
   requestPlayback: request,
   registerPlaybackAdapter: (adapter: PlaybackExecutionAdapter) => {
     adapters.push(adapter)

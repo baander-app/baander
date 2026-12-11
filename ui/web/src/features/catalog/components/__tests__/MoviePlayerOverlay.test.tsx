@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
-import { requestWait, type PlaybackWaiting } from '../../hooks/playback-waiting'
+import { PlaybackIntentRefused } from '@/features/session/services/playback-execution'
+import { abandonInputWait, requestWait, type PlaybackWaiting } from '../../hooks/playback-waiting'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 
 const { playback, session, request, intros, nextEpisode, information } = vi.hoisted(() => ({
@@ -48,6 +49,7 @@ const { playback, session, request, intros, nextEpisode, information } = vi.hois
     error: null as string | null,
     waiting: null as PlaybackWaiting | null,
     beginWaiting: vi.fn(),
+    abandonWaiting: vi.fn(),
     reportError: vi.fn(),
     publish: vi.fn()
   }
@@ -82,7 +84,8 @@ vi.mock('@/features/catalog/hooks/use-video-playback-information', () => ({
 vi.mock('@/shared/hooks/use-image-blob', () => ({
   useImageBlob: (url?: string | null) => ({ src: url ? `blob:${url}` : null, isLoading: false })
 }))
-vi.mock('@/features/session/services/playback-execution', () => ({
+vi.mock('@/features/session/services/playback-execution', async importOriginal => ({
+  ...await importOriginal<typeof import('@/features/session/services/playback-execution')>(),
   requestPlayback: request
 }))
 
@@ -111,6 +114,9 @@ beforeEach(() => {
   // The store's own transition, applied to this fixture's state.
   playback.beginWaiting.mockReset().mockImplementation((cause: 'skip' | 'start', target: number | null) => {
     playback.waiting = requestWait(playback.waiting, cause, target, performance.now())
+  })
+  playback.abandonWaiting.mockReset().mockImplementation((startedAt: number) => {
+    playback.waiting = abandonInputWait(playback.waiting, startedAt)
   })
   information.data = undefined
   information.previewUrl = null
@@ -401,6 +407,30 @@ describe('Skip Intro control', () => {
       }
     })
     expect(request).not.toHaveBeenCalledWith({ action: 'play' })
+  })
+
+  it('moves the time to the intro end at the click while this tab plays, before the session answers', async () => {
+    intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 0, end: 90 }]
+    request.mockReturnValue(new Promise(() => {}))
+    renderOverlay()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip Intro' }))
+
+    expect(playback.beginWaiting).toHaveBeenCalledExactlyOnceWith('skip', 90)
+    expect(playback.waiting).toMatchObject({ cause: 'skip', target: 90, joined: false })
+    expect(screen.getByText(/^1:30 \/ 3:00/)).toBeInTheDocument()
+  })
+
+  it('ends the wait of a Skip Intro the session refused before sending it, without an error', async () => {
+    intros.data = [{ episodePublicId: 'episode', type: 'intro', start: 0, end: 90 }]
+    request.mockRejectedValue(new PlaybackIntentRefused('The intro source or destination has changed.'))
+    renderOverlay()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip Intro' }))
+
+    await waitFor(() => expect(playback.abandonWaiting).toHaveBeenCalledOnce())
+    expect(playback.waiting).toBeNull()
+    expect(playback.reportError).not.toHaveBeenCalled()
   })
 
   it('allows a manual skip on the selected remote destination', async () => {
