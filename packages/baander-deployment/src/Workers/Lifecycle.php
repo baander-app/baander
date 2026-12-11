@@ -632,7 +632,6 @@ CODE;
             && ($value['unit'] ?? null) === $unit && ($value['ready'] ?? null) === true;
     }
 
-    /** The interval between readiness record reads. */
     protected function readinessDelay(): void
     {
         usleep(2_000_000);

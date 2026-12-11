@@ -207,8 +207,8 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                         }
                     }
                 }
-                // Admission held on this pass.
-                if ($drainStarted === null && $admittedAt !== null && $admittedAt >= $passStarted && $epoch !== null) {
+                $admittedThisPass = $admittedAt !== null && $admittedAt >= $passStarted;
+                if ($drainStarted === null && $admittedThisPass && $epoch !== null) {
                     try {
                         $readiness->tick($runtime, $native, $epoch);
                     } catch (\Throwable) {

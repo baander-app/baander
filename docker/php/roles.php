@@ -14,8 +14,8 @@ declare(strict_types=1);
  * Only processes that run without the Symfony kernel take a role: their code is the entry
  * script, the classes it reaches and Composer's autoload files, all of which a scan can read.
  * A process that boots the kernel runs whatever services and handlers the container wires, so
- * it keeps the default configuration, as does every PHP process a role's process starts. A
- * missing extension fails when its code runs, not at build.
+ * it keeps the default configuration. A missing extension fails when its code runs, not at
+ * build.
  *
  * The worker roles keep OPcache on, as the default configuration has it: turning it off trades
  * each process's OPcache memory for compile time at every start, a change of its own apart from

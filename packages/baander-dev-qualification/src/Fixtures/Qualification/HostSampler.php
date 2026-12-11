@@ -159,12 +159,13 @@ final class HostSampler
         foreach ($processRoles as $pid => $owners) {
             $before = count($this->missing);
             $process = $this->process($pid, $owners |> array_unique(...) |> array_values(...));
-            if (!in_array($pid, $rootPids, true) && (!is_dir(rtrim($this->procRoot, '/') . '/' . $pid) || ($process['exiting'] ?? false))) {
+            $root = in_array($pid, $rootPids, true);
+            if (!$root && (!is_dir(rtrim($this->procRoot, '/') . '/' . $pid) || ($process['exiting'] ?? false))) {
                 $this->missing = array_slice($this->missing, 0, $before);
                 $exitedDuringCapture[] = $pid;
                 continue;
             }
-            if (in_array($pid, $rootPids, true) && ($process['exiting'] ?? false)) {
+            if ($root && ($process['exiting'] ?? false)) {
                 $this->missing[] = 'process:' . $pid . '/exited';
             }
             if ($process === null) {
@@ -336,7 +337,8 @@ final class HostSampler
         if ($executable === false) {
             $this->missing[] = 'process:' . $pid . '/exe';
         }
-        $image = $this->image($directory, $pid . ':' . $stat['startTicks'] . ':' . ($executable ?: ''));
+        $key = $pid . ':' . $stat['startTicks'] . ':' . ($executable ?: '');
+        $image = $this->image($directory, $key);
         $native = in_array(basename($executable ?: $stat['name']), self::NATIVE_EXECUTABLES, true);
         if ($command !== null) {
             $command = str_replace("\0", ' ', rtrim($command, "\0"));
@@ -347,7 +349,7 @@ final class HostSampler
             'roles' => $roles, 'cgroup' => $image['cgroup'], 'harness' => $image['harness'], 'name' => $stat['name'], 'executable' => $executable ?: null,
             'threads' => $stat['threads'], 'rssBytes' => $memory['rssBytes'] ?? null, 'pssBytes' => $memory['pssBytes'] ?? null,
             'pssAnonBytes' => $memory['pssAnonBytes'] ?? null, 'pssShmemBytes' => $memory['pssShmemBytes'] ?? null, 'native' => $native, 'command' => $command,
-            'libraries' => basename($executable ?: '') === 'postgres' ? $this->libraries($directory, $pid . ':' . $stat['startTicks'] . ':' . $executable) : null];
+            'libraries' => basename($executable ?: '') === 'postgres' ? $this->libraries($directory, $key) : null];
     }
 
     /** @return array{rssBytes:int,pssBytes:int,pssAnonBytes:int,pssShmemBytes:int}|null */

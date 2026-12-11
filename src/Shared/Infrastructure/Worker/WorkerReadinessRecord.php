@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentProfile;
+use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use Closure;
 use InvalidArgumentException;
@@ -40,7 +41,7 @@ final class WorkerReadinessRecord
 
     public static function path(string $ipcDirectory, string $bootId, string $unit): string
     {
-        if (!str_starts_with($ipcDirectory, '/') || preg_match('/\A[0-9a-f]{32}\z/D', $bootId) !== 1 || !in_array($unit, ['control', 'execution'], true)) {
+        if (!str_starts_with($ipcDirectory, '/') || preg_match('/\A[0-9a-f]{32}\z/D', $bootId) !== 1 || DeploymentUnit::tryFrom($unit) === null) {
             throw new InvalidArgumentException('Worker readiness requires an absolute IPC directory, a boot identity and a unit.');
         }
         return rtrim($ipcDirectory, '/') . '/' . $bootId . '/' . self::fileName($unit);

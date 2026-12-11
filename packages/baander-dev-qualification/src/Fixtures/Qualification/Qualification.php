@@ -1433,11 +1433,9 @@ CODE;
     /** @return array<string,mixed> */
     private function songAtPath(string $relative): array
     {
-        $deployment = $this->deploymentState();
-        $environment = $deployment['configuration']['environment'];
         $path = str_replace("'", "''", '/storage/media/' . $relative);
         $sql = "SELECT coalesce(jsonb_agg(jsonb_build_object('publicId', public_id, 'hash', hash, 'path', path)), '[]'::jsonb) FROM songs WHERE path = '{$path}'";
-        $rows = json_decode(trim($this->docker->compose($deployment['configuration']['name'], $deployment['composeFile'], ['exec', '-T', ...HostSampler::harnessLabel('probe'), 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $environment['DB_USERNAME'], '-d', $environment['DB_DATABASE']], input: $sql)->stdout), true, flags: JSON_THROW_ON_ERROR);
+        $rows = json_decode(trim($this->psql($this->deploymentState(), $sql)), true, flags: JSON_THROW_ON_ERROR);
         if (!is_array($rows) || count($rows) !== 1) {
             throw new \RuntimeException('Expected exactly one owned fixture song at the changed path.');
         }
@@ -2008,10 +2006,8 @@ CODE;
             }
             $ids[] = "'" . $video['videoPublicId'] . "'";
         }
-        $deployment = $this->deploymentState();
-        $environment = $deployment['configuration']['environment'];
         $sql = "SELECT coalesce(jsonb_agg(j.public_id), '[]'::jsonb) FROM transcode_jobs j JOIN videos v ON v.id=j.video_id WHERE v.public_id IN (" . implode(',', $ids) . ")";
-        return json_decode(trim($this->docker->compose($deployment['configuration']['name'], $deployment['composeFile'], ['exec', '-T', ...HostSampler::harnessLabel('probe'), 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $environment['DB_USERNAME'], '-d', $environment['DB_DATABASE']], input: $sql)->stdout), true, flags: JSON_THROW_ON_ERROR);
+        return json_decode(trim($this->psql($this->deploymentState(), $sql)), true, flags: JSON_THROW_ON_ERROR);
     }
 
     /** @param array<string,mixed> $browser
@@ -2034,9 +2030,7 @@ CODE;
         }
         $list = implode(',', array_map(static fn(string $id): string => "'" . $id . "'", $ids));
         $sql = "SELECT coalesce(jsonb_agg(jsonb_build_object('id',j.public_id,'created',extract(epoch from j.created_at),'selection',s.desired->'presentationSelection')), '[]'::jsonb) FROM transcode_jobs j JOIN transcode_runtime_state s ON s.job_id=j.id WHERE j.public_id IN ({$list})";
-        $deployment = $this->deploymentState();
-        $environment = $deployment['configuration']['environment'];
-        $plans = json_decode(trim($this->docker->compose($deployment['configuration']['name'], $deployment['composeFile'], ['exec', '-T', ...HostSampler::harnessLabel('probe'), 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $environment['DB_USERNAME'], '-d', $environment['DB_DATABASE']], input: $sql)->stdout), true, flags: JSON_THROW_ON_ERROR);
+        $plans = json_decode(trim($this->psql($this->deploymentState(), $sql)), true, flags: JSON_THROW_ON_ERROR);
         if (count($plans) !== $players || array_any($plans, static fn(array $plan): bool => ($plan['selection']['mode'] ?? null) !== 'copy' || ($plan['created'] ?? 0) < $started - 300)) {
             throw new \RuntimeException('Copy jobs are stale or their persisted plans permit encoding.');
         }
@@ -2285,7 +2279,6 @@ CODE;
     private function jitStatements(): array
     {
         $deployment = $this->deploymentState();
-        $environment = $deployment['configuration']['environment'];
         $sql = <<<'SQL'
             BEGIN READ ONLY;
             SET LOCAL statement_timeout = '10s';
@@ -2296,7 +2289,7 @@ CODE;
             COMMIT;
             SQL;
         try {
-            $output = $this->docker->compose($deployment['configuration']['name'], $deployment['composeFile'], ['exec', '-T', ...HostSampler::harnessLabel('probe'), 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $environment['DB_USERNAME'], '-d', $environment['DB_DATABASE']], input: $sql, timeout: 15)->stdout;
+            $output = $this->psql($deployment, $sql, 15);
             $rows = json_decode(trim($output), true, flags: JSON_THROW_ON_ERROR);
             return is_array($rows) && array_is_list($rows) ? ['statements' => $rows] : ['error' => 'pg_stat_statements returned no statement list.'];
         } catch (\Throwable $error) {
@@ -2307,10 +2300,21 @@ CODE;
     /** @return array<string,mixed> */
     private function database(DatabaseSampler $sampler): array
     {
-        $deployment = $this->deploymentState();
-        $environment = $deployment['configuration']['environment'];
-        $output = $this->docker->compose($deployment['configuration']['name'], $deployment['composeFile'], ['exec', '-T', ...HostSampler::harnessLabel('probe'), 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $environment['DB_USERNAME'], '-d', $environment['DB_DATABASE']], input: $sampler->sql(), timeout: 15)->stdout;
+        $output = $this->psql($this->deploymentState(), $sampler->sql(), 15);
         return $sampler->parse($output);
+    }
+
+    /** @param array<string,mixed> $deployment */
+    private function psql(array $deployment, string $sql, ?float $timeout = null): string
+    {
+        $environment = $deployment['configuration']['environment'];
+        return $this->docker->compose(
+            $deployment['configuration']['name'],
+            $deployment['composeFile'],
+            ['exec', '-T', ...HostSampler::harnessLabel('probe'), 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $environment['DB_USERNAME'], '-d', $environment['DB_DATABASE']],
+            input: $sql,
+            timeout: $timeout,
+        )->stdout;
     }
 
     /** @return array<string,int> */
