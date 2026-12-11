@@ -37,6 +37,13 @@ final class SourceExceptions
             'reason' => 'Read a repository-owned feature data file, which returns its page as an array; implementation classes still load through Composer.',
         ],
         [
+            'path' => 'packages/baander-images/tests/ApplicationBuildContractTest.php',
+            'rule' => 'manual-loader',
+            'anchor' => '        $roles = require dirname(__DIR__, 3) . \'/docker/php/roles.php\';',
+            'count' => 1,
+            'reason' => 'Read the image\'s PHP role list, a commented data file that returns an array and that the image build evaluates without Composer; implementation classes still load through Composer.',
+        ],
+        [
             'path' => 'packages/baander-dev-environment/tests/DevelopmentRetainedStateTest.php',
             'rule' => 'application-root',
             'anchor' => '        yield \'literal environment\' => ["ENV APP_HOME=/var/www/html \\\\\\n    APP_ENV=prod\\nWORKDIR \\${APP_HOME}\\n", true];',

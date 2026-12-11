@@ -332,7 +332,7 @@ final class WorkerFixtureTest extends TestCase
     private function writeValues(): void
     {
         $autoscaler = ['pid' => 50, 'startTicks' => '90', 'rssBytes' => 4096, 'nice' => 0, 'oomScoreAdj' => -500,
-            'cmdline' => "/usr/local/bin/php\0-d\0memory_limit=256M\0/var/www/html/bin/worker-autoscaler.php\0"];
+            'cmdline' => "/usr/local/bin/php\0-d\0memory_limit=256M\0" . ApplicationLayout::load()->path('bin/worker-autoscaler.php') . "\0"];
         $control = $this->autoscaler
             ? array_map(static fn(array $value): array => ['processes' => [...($value['processes'] ?? []), $autoscaler]] + $value, $this->values)
             : $this->values;
