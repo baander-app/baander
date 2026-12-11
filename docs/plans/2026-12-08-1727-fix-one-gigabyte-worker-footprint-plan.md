@@ -133,7 +133,7 @@ Process layouts:
 
 ### Sequencing
 
-U1 first: every later measurement depends on warm boots. U2 and U3 follow and are measured at 1 GB (U8's first run) before U4-U6 land, so the record shows what each lever bought. U4 adds the layout, U5 the control-loops process with media, U5b the compact consumer and U5c the fixed-count autoscaler; U6 makes readiness and evidence expect each layout's role set. U7 documents, U8 accepts.
+U1 first: every later measurement depends on warm boots. U2 and U3 follow, with U3b and U3c for the stop's normal-exit evidence, and are measured at 1 GB (U8's first run) before U4-U6 land, so the record shows what each lever bought. U4 adds the layout, U5 the control-loops process with media, U5b the compact consumer and U5c the fixed-count autoscaler; U6 makes readiness and evidence expect each layout's role set. U7 documents, U8 accepts.
 
 ---
 
@@ -260,6 +260,24 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 - Drill `retire`: both units exit 0 with cause `retirement_requested`; the `term`, `expiry` and `scheduler` drills keep their exit codes.
 
 **Verification:** The integration and drill runs in the CI image; the next guest qualification stop passes its normal-exit evidence.
+
+### U3c. The log agent survives a worker checkpoint and stops with 0
+
+**Goal:** The log agent's final checkpoint for a retired worker container completes in bounded memory, and the agent exits 0 on SIGTERM. Found in the 2026-12-11 U8 legs: in the 1 GB guest the kernel killed the agent's main process at 413 MiB of anonymous memory during the worker pair's start, taking a web process with it (the 2026-12-10 1 GB failure killed a 444 MiB root PHP process the same way); in the 4 and 16 GB guests the agent exited 255 at every stop, which failed the qualification's normal-exit evidence.
+
+**Dependencies:** none
+
+**Files:**
+- `src/Shared/Infrastructure/LogViewer/Agent/DockerLogSession.php`, `bin/log-agent.php`
+- Tests: `tests/Integration/LogAgentTest.php`, `tests/Integration/LogAgentStreamingDaemon.php`
+
+**Approach:** A followed Docker log stream whose first 50 ms read window expired empty never advanced its generator: `DockerLogSession::collect` re-read the parked empty chunk, so the source showed as following while it collected nothing, and at the final checkpoint the collector's retry recursed on that settled, incomplete session at full speed until the 512 MiB PHP limit or the kernel OOM killer stopped it. Every taken chunk, the empty one included, now counts as consumed. Separately, the agent never cleared its 250 ms collection tick, so a stopping worker never drained its event loop, Swoole forced termination after `max_wait_time`, and a cycle suspended inside a stream generator at that moment failed PHP's shutdown with status 255; a `workerExit` handler now clears the tick.
+
+**Test scenarios:**
+- A stream silent at its first read window keeps collecting and drains to its end at the final checkpoint.
+- The agent exits 0 within 2 s of SIGTERM.
+
+**Verification:** `LogAgentTest` and the agent unit tests in the CI image; the U8 legs' stops pass the normal-exit evidence. Open, not covered here: a SIGTERM during a final drain that runs longer than the exit wait still exits 255.
 
 ### U4. The worker layout setting
 
@@ -425,7 +443,7 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 
 **Requirements:** R7, R8
 
-**Dependencies:** U1-U6 (a first 1 GB run after U3 records the supervisor and cache levers alone)
+**Dependencies:** U1-U6, U3b, U3c (a first 1 GB run after U3 records the supervisor and cache levers alone)
 
 **Files:** `ROADMAP.md`
 
@@ -433,6 +451,8 @@ U1 first: every later measurement depends on warm boots. U2 and U3 follow and ar
 1. After U3, run the 1 GB leg once and record the idle worker pair's PSS against the Problem Frame's allowance, with the remaining gap, in `ROADMAP.md` before U4-U6 start.
 2. After U6, rebuild the qualification images from the landed tree and re-run the 1 GB leg (cold start, original-overlap, fresh-copy-overlap, one player) in the 959 MiB guest, and the 4 GB and 16 GB legs against their 2026-12-08 baselines.
 3. Record each leg's peaks, PSI and image digest.
+
+The 2026-12-11 legs exposed two harness defects, fixed in `packages/baander-dev-qualification`: a generated library public ID that began with a dash reached the console as an option, and the observer, confined by Docker's default AppArmor profile, could not read `/proc/<pid>/exe` of runc's init processes, so 3.6-4.7 % of samples listed missing telemetry.
 
 **Test expectation:** none -- measurement unit.
 
