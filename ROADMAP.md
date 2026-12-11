@@ -2239,13 +2239,53 @@ harness, none of the first 2,004 samples listed a missing entry. U3b's
 retirement drain removes the worker units' status 1. The log agent's 255 is
 plan unit U3c, fixed in `b1cfa33f7`.
 
+**The U8 legs on images `b1cfa33f7`, 2026-12-11.** The images and the
+harness are built from the same commit on `feat/u5-integration`, which holds
+every unit of the one-gigabyte plan so far.
+
+At 1 GB `start` failed twice: the leg itself (09:59-10:03 CET) and a
+measurement run that repeated it (10:13-10:18). Nothing was OOM-killed and
+the log agent survived both. In the leg, available memory fell from about
+260 MiB to 0 within 12 s of the worker pair's start and memory pressure
+(`full`, avg10) peaked at 41.8. PostgreSQL then ended transactions on
+`transaction_timeout`, the execution unit stopped on `authority_lost`, and
+readiness was never confirmed. The measurement worker sampled every process
+every 0.5 s (its figures, not rerun): the worker pair held about 214 MiB PSS,
+under the plan's 290 MiB estimate. Within 3 s three short-lived PHP
+processes added about 121 MiB on top of it: the operator's readiness
+container, the web image's health check and the readiness `docker exec` into
+the control unit. The shortfall at the low point was about 105-120 MiB, of
+which the harness observer held about 42. The plan's stop condition applied;
+the owner chose five further levers, which the plan amendment states:
+readiness without PHP spawns, trimmed PHP heaps, the web health check over
+HTTP, a check of PostgreSQL's backend memory, and the log agent without
+OPcache.
+
+At 4 and 16 GB `start` passed, and the cold-start report reads `passed` at
+both sizes, the first passing qualification reports on Debian 13: no sample
+lists missing telemetry and every container exited normally at stop. Kernel
+`memory.peak` per container over the cold start, in MiB, 4 GB / 16 GB, with
+10 December in parentheses: web 999 (1,251) / 1,058 (1,464), PostgreSQL 472
+(507) / 478 (548), Redis 28 (28) / 26 (26), gateway 6 (10) / 7 (7), control
+unit 240 (665) / 240 (674), execution unit 501 (711) / 323 (653). Host memory
+in use peaked at 1,769 and 1,949 (2,664 and 3,231); memory pressure (`some`,
+avg10) at 0.48 and 0.66 (0.77 and 0.80). Both playback scenarios failed at
+both sizes before any playback: the browser driver met a blank page where
+the login form should be and timed out after 180 s, and `fresh-copy-overlap`
+then refused to start.
+
+Earlier the same day, on images `246150b71`: the 16 GB `start` failed when a
+library's generated public ID began with a dash and the console read it as
+an option (`34c0113c1` puts positional arguments after `--`), and the 4 GB
+`start` failed when one harness `docker compose exec` probe hung for 15 s,
+once in 193 polls, while PostgreSQL and Redis logged nothing unusual.
+
 Open:
 
 - U4-U8.
-- Every run report reads `failed` on Debian 13 too, with the two evidence
-  failures below in every scenario at both sizes. Both have fixes on
-  `feat/u5-integration`; the U8 legs on images `b1cfa33f7` are the first
-  runs that can show them gone.
+- The 1 GB leg, after the five levers the owner chose on 2026-12-11.
+- The 4 and 16 GB playback scenarios on images `b1cfa33f7`: the blank page
+  the browser driver met is under investigation.
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
   `postgres-socket` and `kernel-cache` volumes in the guest: it removes only
   the configuration's volume list and the configuration volumes.
