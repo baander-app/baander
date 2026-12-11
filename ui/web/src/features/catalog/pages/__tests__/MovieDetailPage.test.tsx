@@ -320,21 +320,26 @@ describe('movie player launcher', () => {
     })
   })
 
-  it('queues the movie behind an outstanding extra even when the movie is still active', async () => {
+  it('queues the movie behind the load of an extra the viewer left, even when the movie is still active', async () => {
     let completeExtra!: () => void
     const extraLoad = new Promise<void>(resolve => {
       completeExtra = resolve
     })
-    request.mockReturnValueOnce(extraLoad).mockImplementationOnce(async () => {
-      await extraLoad
-    })
+    request
+      .mockReturnValueOnce(extraLoad)
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(async () => {
+        await extraLoad
+      })
     renderMovie()
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume Behind the scenes' }))
+    const extra = screen.getByRole('dialog', { name: 'Behind the scenes' })
+    fireEvent.click(within(extra).getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(extra).not.toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Play' }))
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(request).toHaveBeenCalledTimes(2)
+    expect(request).toHaveBeenCalledTimes(3)
     expect(request).toHaveBeenLastCalledWith({
       action: 'load',
       media: {
@@ -389,6 +394,8 @@ describe('movie player launcher', () => {
     fireEvent.click(within(menu).getByRole('button', { name: choice }))
 
     await screen.findByRole('dialog', { name: 'Fixture movie' })
+    // The scene's picture plays: the player ends the start wait at its first frame.
+    act(() => useVideoPresentation.getState().updateWaiting(() => null))
   }
 
   it('shows the disc menu again over a title whose player never opened, in the same session', async () => {

@@ -39,7 +39,9 @@ const { playback, session, request } = vi.hoisted(() => ({
     videoId: 'video',
     host: null as HTMLDivElement | null,
     error: null,
-    reportError: vi.fn()
+    reportError: vi.fn(),
+    waiting: null,
+    beginWaiting: vi.fn()
   }
 }))
 vi.mock('@/features/catalog/stores/video-presentation-store', () => ({
