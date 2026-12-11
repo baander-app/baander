@@ -149,7 +149,6 @@ final class WorkerOperatorConfigurationTest extends TestCase
         self::assertSame('fixture-daemon', $topology->operatorTarget()->daemonId);
     }
 
-    /** The qualification finds the execution container by the name the controller creates it under. */
     public function testWorkerNameIsTheNameTheControllerCreatesTheExecutionContainerUnder(): void
     {
         $boot = str_repeat('a', 32);

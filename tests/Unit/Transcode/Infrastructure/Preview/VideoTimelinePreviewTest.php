@@ -69,6 +69,7 @@ final class VideoTimelinePreviewTest extends TestCase
         self::assertNull($previews->image($title));
         self::assertSame([], glob($this->directory . '/*.pending') ?: []);
     }
+
     public function testRemovingACachedSourceDeletesItsFilesUnderTheCurrentNameAndRefusesAnotherLength(): void
     {
         $source = $this->source();
