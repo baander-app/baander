@@ -4365,6 +4365,47 @@ in the 2026-12-07 release at `4ad22dd15`. The likely cause, not confirmed, is
 to `app:serve`). The same commit removed the `app:worker` command, so the page's
 count of 153 commands may be one too high; the commands were not counted.
 
+## Website release, 2026-12-11
+
+The owner asked for the public website to be built and deployed. Nothing was
+pending on a branch, so the release ships `master` as it stood at `093fd98c2`, and
+the published site moves from `587c3f673` (2026-12-10) to that commit. Twelve
+commits in that range change website sources, all but one of them in the manuals
+or `CONCEPTS.md`. The system requirements and deployment profile pages describe
+worker layouts, control loops, the fixed-count brake and the 1 GB levers
+(`8e76def62`) and then withdraw the 1 GB claim (`004c13614`). The worker pages and
+the developer guide's worker runtime page describe each supervisor's readiness
+record and the role ini each process starts from (`0fe0359b9`, `3568ccd37`,
+`eed2492b3`). The installation, upgrade and credential rotation pages state that a
+preset's migrations connect to PostgreSQL directly (`1340fb4d6`). The remaining
+commit, the full JavaScript dependency update (`e7a186af3`), changes the site's
+`yarn.lock`.
+
+The release ran from a worktree on freshly fetched `master`. The main checkout was
+one commit behind both remotes and held another session's uncommitted `.gitignore`
+and `.idea/phpunit.xml` changes and an untracked `.php-cs-fixer.dist.php`; the
+release left all three untouched. Only the website gates ran, on `093fd98c2`: the
+41 render tests and the typecheck passed, the build produced 316 manual pages, and
+400 of 401 Chromium checks passed. The one failure is the open 390 px
+fallback-wrapping check on `/features/console/`: in the fallback faces two blocks
+are 155 and 106 px tall, against 128 and 79 px in Geist, one line more each. The
+2026-12-10 release saw this check fail on `be0a2a445` and `cf19409f6`; its Chromium
+suite did not run on `587c3f673`, and no file under `ui/site/features/` changed
+between `587c3f673` and `093fd98c2`. Not run: `git diff --check`, the PHP and
+backend gates over the range, `make ci`, and screenshots of the changed manual
+pages.
+
+Vercel published `093fd98c2` to production on 2026-12-11 as deployment
+`6XpYD4s7iUfNok6ryVQZtsvzhT4j`. The live checks answered 200 on the homepage,
+features, manuals, developer guide, `/bac/`, `/concepts/`, `/typography/`,
+`/design-system/`, `sitemap.xml` and `robots.txt`, and 404 on a missing page; the
+manual source links name `093fd98c2`, and the social card answers 200 as
+`image/png`. [Live site](https://baander.app) ·
+[Vercel deployment](https://vercel.com/martin-juuls-projects/baander/6XpYD4s7iUfNok6ryVQZtsvzhT4j)
+
+Open: the `/features/console/` fallback-wrapping failure at 390 px, recorded in
+the 2026-12-10 release, still fails.
+
 ## Completed work and evidence
 
 The [November 28 roadmap](https://github.com/baander-app/baander/blob/455808baa77b566085aebcd40b00c511413be954/ROADMAP.md)
