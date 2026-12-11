@@ -4,6 +4,8 @@ import type { DetailPlaybackOptions } from './use-video-detail-playback'
 interface ActiveVideoOverlayProps {
   active: DetailPlaybackOptions | null
   onClose: () => void
+  /** Gives up a Play that has not started, as the viewer closes the player. */
+  onLeave?: () => void
   /** Offered while a disc menu's title plays: returns to the disc's menu from the given position. */
   onDiscMenu?: (position: number) => boolean
   /** Offered while a Blu-ray title a disc menu started plays: its pop-up menu over the title. */
@@ -12,7 +14,7 @@ interface ActiveVideoOverlayProps {
   discNotice?: string
 }
 
-export function ActiveVideoOverlay({ active, onClose, onDiscMenu, discPopup, discNotice }: ActiveVideoOverlayProps) {
+export function ActiveVideoOverlay({ active, onClose, onLeave, onDiscMenu, discPopup, discNotice }: ActiveVideoOverlayProps) {
   if (!active) return null
   return (
     <MoviePlayerOverlay
@@ -21,7 +23,9 @@ export function ActiveVideoOverlay({ active, onClose, onDiscMenu, discPopup, dis
       videoId={active.videoId}
       sourceDuration={active.duration ?? undefined}
       startSeconds={active.startSeconds}
+      artwork={active.artwork}
       onClose={onClose}
+      onLeave={onLeave}
       onDiscMenu={onDiscMenu}
       discPopup={discPopup}
       discNotice={discNotice}

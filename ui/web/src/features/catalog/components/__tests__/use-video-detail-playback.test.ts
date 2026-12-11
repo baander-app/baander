@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
+import { PlaybackPreparationAbandoned } from '@/features/session/services/playback-execution'
 import { PLAYBACK_SESSION_KEY, untilPlaybackRegistrationAnswered } from '@/features/session/services/playback-session-coordinator'
 import { requestVideoPlayback } from '../../services/video-playback'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
@@ -65,12 +66,124 @@ function pendingRegistration() {
   }
 }
 
+/** A load the test settles: it stays pending until then. */
+function pendingLoad() {
+  let succeed!: () => void
+  let fail!: (reason: Error) => void
+  vi.mocked(requestVideoPlayback).mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+    succeed = resolve
+    fail = reject
+  }))
+  return {
+    succeed: () => act(async () => { succeed() }),
+    fail: (reason: Error) => act(async () => { fail(reason) })
+  }
+}
+
 describe('detail playback', () => {
   beforeEach(() => {
     session.snapshot = null
+    useVideoPresentation.getState().select('')
     useVideoPresentation.getState().publish({ error: null })
     vi.mocked(requestVideoPlayback).mockClear()
     vi.mocked(untilPlaybackRegistrationAnswered).mockClear()
+  })
+
+  it('opens the player with a start wait at Play, while the load is still pending', () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    pendingLoad()
+    const { result } = render()
+    const artwork = '/api/movies/selectedTitle00000001/backdrop'
+
+    act(() => result.current.play({ ...movie, artwork }))
+
+    expect(result.current.active).toEqual({ ...movie, artwork })
+    expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'start', target: null, joined: false })
+  })
+
+  it('waits for the saved position of a Play that resumes', () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    pendingLoad()
+    const { result } = render()
+
+    act(() => result.current.play({ ...movie, startSeconds: 1234.5 }))
+
+    expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'start', target: 1234.5 })
+  })
+
+  it('reopens a title already held by the session without a wait', () => {
+    session.snapshot = pausedSession()
+    const { result } = render()
+
+    act(() => result.current.play(movie))
+
+    expect(result.current.active).toEqual({ ...movie, startSeconds: 36.833 })
+    expect(requestVideoPlayback).not.toHaveBeenCalled()
+    expect(useVideoPresentation.getState().waiting).toBeNull()
+  })
+
+  it('closes the player and reports the failure of its load', async () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    const load = pendingLoad()
+    const { result } = render()
+    act(() => result.current.play(movie))
+
+    await load.fail(new Error('No video slot is free.'))
+
+    expect(result.current.active).toBeNull()
+    expect(useVideoPresentation.getState().error).toBe('No video slot is free.')
+    expect(useVideoPresentation.getState().waiting).toBeNull()
+  })
+
+  it.each([
+    ['leaves', (playback: ReturnType<typeof useVideoDetailPlayback>) => playback.leave()],
+    ['closes', (playback: ReturnType<typeof useVideoDetailPlayback>) => playback.close()]
+  ])('gives up the pending load as the viewer %s the player, and reports nothing for it', async (_case, leave) => {
+    session.snapshot = { ...pausedSession(), media: null }
+    const load = pendingLoad()
+    const { result } = render()
+    act(() => result.current.play(movie))
+    const [, options] = vi.mocked(requestVideoPlayback).mock.calls[0]
+    expect(options?.abandon?.aborted).toBe(false)
+
+    act(() => leave(result.current))
+
+    expect(options?.abandon?.aborted).toBe(true)
+    await load.fail(new PlaybackPreparationAbandoned('The playback was given up before it started.'))
+    expect(useVideoPresentation.getState().error).toBeNull()
+  })
+
+  it('loads a title the session holds while an earlier Play is still loading', async () => {
+    session.snapshot = pausedSession()
+    const extraLoad = pendingLoad()
+    pendingLoad()
+    const { result } = render()
+    const extra = { ...movie, titleKind: 'extra' as const, titleId: 'extraPlacement0000001', videoId: 'extraVideo00000000001' }
+
+    act(() => result.current.play(extra))
+    act(() => result.current.play(movie))
+    await extraLoad.succeed()
+
+    expect(requestVideoPlayback).toHaveBeenLastCalledWith(
+      { titleKind: movie.titleKind, titleId: movie.titleId, videoId: movie.videoId, startSeconds: 36.833 },
+      { abandon: expect.any(AbortSignal) }
+    )
+    expect(result.current.active).toEqual({ ...movie, startSeconds: 36.833 })
+  })
+
+  it('keeps the player of a later Play open once an earlier one fails', async () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    const first = pendingLoad()
+    pendingLoad()
+    const { result } = render()
+    const later = { ...movie, videoId: 'otherVersion000000001' }
+
+    act(() => result.current.play(movie))
+    act(() => result.current.play(later))
+    await first.fail(new Error('The playback transfer failed or was superseded.'))
+
+    expect(result.current.active).toEqual(later)
+    expect(useVideoPresentation.getState().error).toBeNull()
   })
 
   it('gives up a Play that has not started once the title is left', () => {

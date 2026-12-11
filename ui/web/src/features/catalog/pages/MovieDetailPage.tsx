@@ -157,12 +157,13 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       startSeconds: video.positionSeconds ?? 0,
       title: data.title,
       duration: video.duration,
+      artwork: data.backdropUrl,
     })
   }
 
   function playExtra(options: DetailPlaybackOptions) {
     leaveDisc()
-    playback.play(options)
+    playback.play({ ...options, artwork: data.backdropUrl })
   }
 
   function playDiscTitle(title: DiscMenuTitle) {
@@ -177,6 +178,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       duration: extra?.duration
         ?? data.videos.find(item => item.publicId === title.videoPublicId)?.duration
         ?? null,
+      artwork: data.backdropUrl,
     })
   }
 
@@ -371,6 +373,7 @@ function MovieDetail({ data, publicId }: { data: MovieResource; publicId: string
       <ActiveVideoOverlay
         active={playback.active}
         onClose={closePlayer}
+        onLeave={playback.leave}
         onDiscMenu={playingDiscTitle ? returnToDiscMenu : undefined}
         discNotice={discTitleShown && disc.view.failure ? DISC_MENU_GONE : undefined}
         discPopup={playingDiscTitle && discSource?.format === 'bluray' ? {

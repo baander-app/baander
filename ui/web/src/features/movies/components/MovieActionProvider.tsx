@@ -129,6 +129,8 @@ export function MovieActionProvider({ children }: { children: ReactNode }) {
         title: movie.title,
         startSeconds: video.positionSeconds ?? 0,
         duration: video.duration ?? null,
+        // Movie list rows and the movie's own answer carry the backdrop; the card type leaves it out.
+        artwork: details && 'backdropUrl' in details ? details.backdropUrl : null,
       })
     }).catch(() => {
       if (isCurrentOwnership(owner) && intent === playbackIntent.current) toast.error('Could not play the movie. Try again.')
@@ -145,7 +147,7 @@ export function MovieActionProvider({ children }: { children: ReactNode }) {
         <AddToCollection target={target} onClose={() => setTarget(current => current === target ? null : current)} />
       )}
       {playback.error && <p role="alert">{playback.error}</p>}
-      <ActiveVideoOverlay active={playback.active} onClose={playback.close} />
+      <ActiveVideoOverlay active={playback.active} onClose={playback.close} onLeave={playback.leave} />
     </MovieActionContext.Provider>
   )
 }

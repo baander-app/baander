@@ -136,6 +136,7 @@ function episodePlay(episode: TvEpisodeResource) {
     startSeconds: video.positionSeconds ?? 0,
     title: episode.name,
     duration: video.duration,
+    artwork: episode.stillUrl,
   } : null
 }
 
@@ -253,7 +254,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
       ) : <DirectorBrowseEmpty>No available episodes.</DirectorBrowseEmpty>}
       <ExtrasRow extras={series.extras ?? []} onPlay={playback.play} />
       <WorkPeople kind="series" publicId={series.publicId} />
-      <ActiveVideoOverlay active={playback.active} onClose={playback.close} />
+      <ActiveVideoOverlay active={playback.active} onClose={playback.close} onLeave={playback.leave} />
     </Container>
   )
 }
@@ -313,7 +314,9 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
           videoId={playback.active.videoId}
           sourceDuration={playback.active.duration ?? undefined}
           startSeconds={playback.active.startSeconds}
+          artwork={playback.active.artwork}
           onClose={playback.close}
+          onLeave={playback.leave}
         />
       ) : null}
     </Container>

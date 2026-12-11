@@ -197,7 +197,14 @@ interface MoviePlayerOverlayProps {
   videoId: string
   sourceDuration?: number
   startSeconds?: number
+  /** The title's artwork, shown while it starts from the beginning: a backdrop or an episode still. */
+  artwork?: string | null
   onClose: () => void
+  /**
+   * Called as the viewer asks to close, before the stop: a Play that has not started gives up
+   * first, because the session runs requests in order and its load would hold the stop back.
+   */
+  onLeave?: () => void
   /**
    * Offered while a title a disc menu started plays. It takes the viewer's position to the disc's
    * menu and answers whether it did; the player then closes.
@@ -322,6 +329,7 @@ export function MoviePlayerOverlay({
   sourceDuration: initialSourceDuration = 0,
   startSeconds = 0,
   onClose,
+  onLeave,
   onDiscMenu,
   discPopup,
   discNotice
@@ -412,6 +420,7 @@ export function MoviePlayerOverlay({
     setActivity((value) => value + 1)
   }
   const close = async () => {
+    onLeave?.()
     if (endpoint) {
       try {
         await requestPlayback({

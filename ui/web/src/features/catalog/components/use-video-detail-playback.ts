@@ -13,12 +13,16 @@ type PlayIntent = Parameters<typeof requestVideoPlayback>[0]
 export interface DetailPlaybackOptions extends PlayIntent {
   title: string
   duration: number | null
+  /** The title's artwork, shown while it starts from the beginning: a backdrop or an episode still. */
+  artwork?: string | null
 }
 
 export function useVideoDetailPlayback() {
   const [active, setActive] = useState<DetailPlaybackOptions | null>(null)
   const sequence = useRef(0)
   const pendingLoads = useRef(0)
+  // Aborted when the viewer leaves the player: every load started since the last leave gives up.
+  const leaving = useRef<AbortController | null>(null)
   const queryClient = useQueryClient()
   const beginPlay = usePlayAbandonment()
   const { snapshot } = usePlaybackSession()
@@ -62,12 +66,19 @@ export function useVideoDetailPlayback() {
 
     ++pendingLoads.current
     const pending = beginPlay()
-    requestVideoPlayback({ titleKind, titleId, videoId, startSeconds }, { abandon: pending.signal })
-      .then(() => {
-        if (current === sequence.current) setActive(opened)
-      })
+    const left = (leaving.current ??= new AbortController()).signal
+    // The player opens at Play on the start's placeholder; the load's answer can take as long as
+    // the server needs to free a video slot and start the stream.
+    useVideoPresentation.getState().beginWaiting('start', startSeconds > 0 ? startSeconds : null)
+    setActive(opened)
+    requestVideoPlayback(
+      { titleKind, titleId, videoId, startSeconds },
+      { abandon: AbortSignal.any([pending.signal, left]) }
+    )
       .catch(failure => {
-        if (current === sequence.current) useVideoPresentation.getState().reportError(failure)
+        if (current !== sequence.current) return
+        setActive(null)
+        useVideoPresentation.getState().reportError(failure)
       })
       .finally(() => {
         --pendingLoads.current
@@ -75,10 +86,20 @@ export function useVideoDetailPlayback() {
       })
   }
 
-  function close() {
+  /**
+   * Gives up the Plays that have not started. The player calls it as the viewer closes it, before
+   * its stop: the session runs requests in order, so a pending load would hold the stop back.
+   */
+  function leave() {
     ++sequence.current
+    leaving.current?.abort()
+    leaving.current = null
+  }
+
+  function close() {
+    leave()
     setActive(null)
   }
 
-  return { active, error, play, close }
+  return { active, error, play, leave, close }
 }

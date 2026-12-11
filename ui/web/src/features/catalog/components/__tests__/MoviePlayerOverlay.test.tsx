@@ -191,6 +191,27 @@ describe('movie overlay close', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('gives up a Play that has not started before it asks the session to stop', async () => {
+    const steps: string[] = []
+    request.mockImplementation(async () => {
+      steps.push('stop')
+    })
+    const onClose = vi.fn()
+    render(
+      <MoviePlayerOverlay
+        title="Fixture movie"
+        videoId="video"
+        onClose={onClose}
+        onLeave={() => steps.push('leave')}
+      />
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(steps).toEqual(['leave', 'stop'])
+  })
+
   it('closes without a request while this tab has no playback endpoint', async () => {
     session.endpoint = null
     const onClose = vi.fn()
