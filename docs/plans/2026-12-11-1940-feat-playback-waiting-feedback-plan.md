@@ -14,17 +14,17 @@ execution: code
 
 - **Objective.** In the web video player, every skip, start, and quality or subtitle change is acknowledged on screen at once, and every wait for the server shows where playback is going and, once the wait runs long, why.
 - **Means.** A waiting screen in the cinema overlay that reads one waiting state, begun at input and ended by the player hook (KTD4, KTD5), plus a preparation stage that the server derives from state it already records and returns with the stream signing answer and its busy answers (KTD1, KTD2).
-- **Product authority.** On 2026-12-11 the owner chose waiting feedback as this plan's area, the four waiting moments, the waiting screen design, text-only long waits, and the preparation stage with the playback status contract change it needs. The same day the owner confirmed the planning summary: the busy-slot timing, the rewritten examples AE2 and AE4, a derived stage, a wait that ends on a painted frame, and a still spinner under reduced motion. Faster transcoding and seamless quality switching are not active scope. The Product Contract governs behaviour, the Key Technical Decisions govern mechanism, and a unit overrides neither.
+- **Product authority.** On 2026-12-11 the owner chose waiting feedback as this plan's area, the four waiting moments, the waiting screen design, text-only long waits, and the preparation stage with the playback status contract change it needs. The same day the owner confirmed the planning summary: the busy-slot timing, the rewritten examples AE2 and AE4, a derived stage, a wait that ends on a painted frame, and a still spinner under reduced motion. In the plan review that day the owner approved that this tab's player confirms a seek once the server accepts it (KTD13). Faster transcoding and seamless quality switching are not active scope. The Product Contract governs behaviour, the Key Technical Decisions govern mechanism, and a unit overrides neither.
 - **Execution profile.** One change set on `master`, landed in verified checkpoints as `AGENTS.md` describes; no pull request. U1 runs first so the play-to-picture baseline predates the waiting screen.
-- **Stop conditions.** Stop and ask the owner if deriving the stage turns out to need a worker write or a schema change, or if any contract change goes beyond the additive fields KTD2 and KTD3 name.
+- **Stop conditions.** Stop and ask the owner if deriving the stage turns out to need a worker write or a schema change, or if any contract change goes beyond the additive fields KTD2 and KTD3 name and the seek confirmation KTD13 names.
 - **Who finishes.** `ce-work` implements the units, `ce-simplify-code` runs at phase boundaries, `ce-code-review` runs before the feature is declared complete, and `ROADMAP.md` records each delivered unit with its checks.
-- **Open blockers.** One owner decision, recorded under Deferred / Open Questions: how a second skip or a pause reaches the player while a skip still waits. It gates the retarget and pause behaviour in U5 and U9; the other units do not wait on it.
+- **Open blockers.** None.
 
 ---
 
 ## Product Contract
 
-Product Contract preservation: changed AE2 and AE4. A skip reuses the running encoder and never waits for a slot, and a start learns that no slot is free only when its first wait of about 5 s ends; the owner confirmed both rewrites on 2026-12-11. The Summary gains the implementation approach, and Outstanding Questions now point at the decisions that resolved them.
+Product Contract preservation: changed AE2, AE4 and R8. A skip reuses the running encoder and never waits for a slot, and a start learns that no slot is free only when its first wait of about 5 s ends; the owner confirmed both rewrites on 2026-12-11. R8 gains the still spinner under reduced motion, which the owner approved in the plan review the same day. The Summary gains the implementation approach, and Outstanding Questions now point at the decisions that resolved them.
 
 ### Summary
 
@@ -73,7 +73,7 @@ With no sign that a skip registered, the owner skips again and then waits. A ski
 
 **Indicator and text**
 
-- R8. An indeterminate spinner appears over the placeholder once a wait passes about 0.5 s and keeps moving until the picture plays or the wait ends in an error.
+- R8. An indeterminate spinner appears over the placeholder once a wait passes about 0.5 s and keeps moving until the picture plays or the wait ends in an error. Under reduced motion it stands still and keeps the same timing.
 - R9. Once a wait passes about 3 s, one line of text under the spinner names the current preparation stage, such as "Waiting for a free video slot…" or "Preparing the video from 1:23:45…".
 - R10. Once a wait passes about 30 s, the line says the wait is taking longer than usual and offers no further action.
 - R11. A wait that ends in failure shows the player's existing error with Retry; the waiting screen never stands in for an error.
@@ -250,6 +250,7 @@ None.
 - KTD10. **The player shows its own line until a stage for the latest request arrives.** At 3 s the player may have no stage yet: a start's sign request can still be blocked, and a skip's first poll may predate the new generation. The line then names what the player knows. A start reads as starting the video, a skip as preparing the video from the target time, a change as switching quality or preparing subtitles, and a stall as waiting for the server. A stage replaces the line only when KTD5's generation check accepts it. The exact copy lives in `player.waiting.*` and follows R20.
 - KTD11. **The waiting screen renders only on the playing device, with one polite live region.** It renders while this tab is the active destination or the target of the transfer in progress (`targetIncarnationId`), because a start's wait happens before the transfer commits. Remote destinations keep `remotePlaybackStatus`. The status line is a `role="status"` element mounted with the wait, so screen readers hear each new text once (R22). The spinner is `aria-hidden`, and the placeholder image has empty alternative text. The region sits apart from the overlay's error alert, so the handoff to the error does not announce twice.
 - KTD12. **Waiting strings live in `translation.json` under `player.waiting.*`.** `ui/DESIGN.md` Writing places the application's English strings there, and the `player` namespace already holds the player's notices.
+- KTD13. **This tab's player confirms a seek once the server has accepted it, not once the target's picture is ready.** (session-settled: user-approved — chosen over confirming at the picture: a later skip or pause waited behind the first target, and a wait past the 20 s command lifetime went unanswered) The playback session coordinator sends one request at a time and holds each until the destination answers it, and the video adapter answers a seek only after `ready()`. A second skip or a pause during a wait therefore ran only after the first target played (R17, R18). The runner also drops a command when its 20 s lifetime ends, so a longer wait was never answered. In a transcode session, the adapter's seek now resolves once `/position` has answered and the hook has read back the accepted generation, and the runner answers `applied` with the target position. The waiting screen carries the rest of the wait, and a later failure reaches the viewer through the player's error path (R11). A seek in a file without a transcode session keeps waiting for the element, which seeks locally.
 
 ### High-Level Technical Design
 
@@ -270,6 +271,7 @@ sequenceDiagram
   H->>P: join the wait
   H->>S: POST position (seek)
   S-->>H: acceptedGeneration N
+  H-->>S: seek command applied (KTD13)
   loop every second
     H->>S: POST stream/sign (refresh)
     S-->>H: generation, revision, ready, preparationStage
@@ -312,11 +314,12 @@ The second row is right only if a takeover of a dead execution passes through th
 - `requestVideoFrameCallback` is missing in older browsers. The fallback in KTD5 covers them, and the browser checks run in Chromium and Firefox.
 - A canvas capture of a 4K frame costs memory. KTD6 captures at display size and revokes the object URL when the wait ends.
 - The sprite blob has `gcTime: 0` and loads with the overlay, so a start at a saved position usually opens on artwork. KTD6 accepts one switch to the preview frame.
+- Another device controlling this tab sees a skip confirmed before its picture plays, so its status line shows the target time while this tab still waits. That device keeps `remotePlaybackStatus` and shows no waiting screen (KTD11).
 - `useBaanderPlayer.ts` is about 2,900 lines with most of its state in closures. KTD4 keeps the new logic in a pure module so the hook change stays a thin wiring layer.
 
 ### System-Wide Impact
 
-- **API contracts:** an additive nullable field on the stream signing answer and in `TranscodeSessionResource.playback`, and an additive key in two 503 answers' `error.details`. `openapi.json` and the generated client change with them. Native apps can read the field when they come.
+- **API contracts:** an additive nullable field on the stream signing answer and in `TranscodeSessionResource.playback`, and an additive key in two 503 answers' `error.details`. `openapi.json` and the generated client change with them. Native apps can read the field when they come. In the playback session protocol, a seek command's `applied` answer from a web video player now means the server accepted the seek, not that its picture is ready (KTD13); the message shapes do not change.
 - **Admin and CLI parity:** `app:transcode:session:show` gains a row for the stage, and its operator-guide command page documents it. `--json` carries the field through the resource.
 - **Persistence:** none. No schema change and no migration (KTD1).
 - **Load:** the derivation reuses the rows `getPlaybackState` already reads. The occupancy query runs once per start whose admission deadline passes.
@@ -453,7 +456,7 @@ flowchart TB
 ### U5. One waiting state in the player hook
 
 - **Goal:** One `waiting` value in `video-presentation-store`, begun at input and joined and ended by the hook, per KTD4 and KTD5.
-- **Requirements:** R1, R2, R5, R7, R11, R15, R17, R18, R23; KTD4, KTD5, KTD6, KTD7.
+- **Requirements:** R1, R2, R5, R7, R11, R15, R17, R18, R23; KTD4, KTD5, KTD6, KTD7, KTD13.
 - **Dependencies:** U4.
 - **Files:**
   - `ui/web/src/features/catalog/hooks/playback-waiting.ts` (new pure model)
@@ -462,6 +465,7 @@ flowchart TB
   - `ui/web/src/features/catalog/components/VideoPlaybackRuntime.tsx`
   - `ui/web/src/features/catalog/hooks/__tests__/playback-waiting.test.ts` (new)
   - `ui/web/src/features/catalog/hooks/__tests__/useBaanderPlayer.test.ts`
+  - `docs-book/part-2-developer-guide/development/video-playback-controls.md`
 - **Approach:**
   1. Write the model as pure functions: begin, retarget, accept a stage for a generation and revision, end. It holds no timers and reads no DOM.
   2. Add a store action that begins or retargets a skip or start wait with the requested target and the input time. U7 calls it from the overlay's `seekTo` and U8 from Play, before `requestPlayback`.
@@ -474,6 +478,7 @@ flowchart TB
   5. End the wait on the painted frame, `ended`, `fail()` and teardown, per KTD5.
   6. Capture the change frame to a canvas at display size, publish it as an object URL, and revoke it when the wait ends. A failed capture leaves the picture empty, so R6's fallback applies.
   7. Publish the hook's part of `waiting` beside the existing fields in the `VideoPlaybackRuntime` publish effect.
+  8. Resolve the seek action in a transcode session once its control is accepted, per KTD13: drop the wait for the media after the seek's reconciliation, and keep it for a file without a transcode session. Describe the new answer on the video playback controls page.
 - **Execution note:** Write the model tests first; the hook wiring then only maps events onto a tested model.
 - **Patterns to follow:** The hook test helpers `settleAttachment()` and the mutable `serverSnapshot` fixture; the `/position` mock that raises `generation`.
 - **Test scenarios:**
@@ -487,6 +492,10 @@ flowchart TB
   - A start whose first attempt answers 503 with the slot stage holds that stage, and the retry keeps the start time.
   - A `waiting` event during a skip wait does not begin a stall; one that lasts 0.5 s with less than the recovery runway buffered does, and `playing` ends it.
   - `fail()` during a wait publishes `waiting: null` together with the error.
+  - A seek command resolves, and the runner answers `applied` with the target position, once `/position` has answered with the new generation while the target's media is still missing.
+  - A second seek command during a skip wait reaches the hook before the first target plays and retargets the wait.
+  - A pause command during a skip wait is answered before the target plays, and the wait ends on a paused frame at the target.
+  - A seek in a file without a transcode session still resolves only once the element is ready.
   - A seek to the exclusive end ends the wait at `ended`.
 - **Verification:** The model and hook tests pass, the existing hook tests pass unchanged, and `pendingSeekPosition` behaves as before.
 
@@ -601,6 +610,7 @@ flowchart TB
   - Covers AE3. Three right-arrow presses during a wait play only the last target, and no painted frame comes from an earlier target.
   - Covers AE7. A pause during a wait yields a paused frame at the target.
   - A long skip shows the line that matches the server's stage for the current revision.
+  - A skip whose wait passes 20 s ends at the target with no playback error, and the session reports the seek applied.
   - A quality change shows the dimmed captured frame until the new picture plays.
 - **Verification:** The specs pass in both browsers on the preview, `firstPlayingAfterLoadMs` is not above the U1 baseline beyond run-to-run spread, and `ROADMAP.md` states the numbers with the commit and fixture.
 
@@ -632,21 +642,3 @@ The authoritative gates run in the CI image, as the testing guide in `docs-book/
 - `ce-simplify-code` has run after the server units and after the client units, and `ce-code-review` has run on the feature with its justified findings applied.
 - The diff holds no code from abandoned approaches.
 - Each verified checkpoint is on `master` and pushed to `origin` and `baander-github`, and the CI runs are reported as started.
-
----
-
-## Deferred / Open Questions
-
-Review items left for the owner. The first gates the retarget and pause behaviour in U5 and U9; the rest of the plan does not wait on them.
-
-### From 2026-12-11 review
-
-- **A second skip or a pause during a wait runs only after the first target plays** — U5 and the playback session coordinator (P1, feasibility, confidence 100)
-
-  A viewer who skips again or pauses while a skip still waits sees and hears the first target play before the next request runs, so R17's burst rule and R18's paused arrival fail. The playback session coordinator sends one request at a time, and this tab's player acknowledges a seek only once the target's picture is ready. Changing either changes when the player acknowledges a seek in the playback session protocol, which needs the owner's consent under `AGENTS.md`.
-
-- **R8 still says the spinner always keeps moving** — Product Contract, Indicator and text (P2, coherence, confidence 75)
-
-  A tester reading R8 expects the spinner to turn for every viewer, while the owner chose a still spinner under reduced motion (KTD9), so R8 and the reduced-motion test disagree.
-
-  Change: add to R8 that under reduced motion the spinner stands still, as KTD9 records.
