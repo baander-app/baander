@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { playersAdvancing, summarizeSlot, validateConfiguration } from './driver.mjs'
+import { playersAdvancing, summarizeSlot, validateConfiguration, windowCovered } from './driver.mjs'
 
 const config = () => ({
   baseURL: 'http://qualification.baander.app:8080', scenario: 'mixed-overlap', durationSeconds: 1800,
@@ -146,4 +146,13 @@ test('recovery and insufficient-memory runs play original media', () => {
     assert.throws(() => validateConfiguration(value), /disagree/)
   }
   assert.throws(() => validateConfiguration({ ...config(), scenario: 'deployment-replacement' }), /Unknown playback scenario/)
+})
+
+test('the sampling window closes only when every slot spans the declared duration', () => {
+  const full = samples()
+  const early = full.map((sample, index) => index === full.length - 1 ? { ...sample, monotonicMs: sample.monotonicMs - 0.25 } : sample)
+  assert.equal(windowCovered([full, full], 1800), true)
+  assert.equal(windowCovered([full, early], 1800), false)
+  assert.ok(summarizeSlot(early, 'copy', 'video', 1800).failures.includes('incomplete-measurement-window'))
+  assert.equal(windowCovered([full.slice(0, 1)], 0), false)
 })

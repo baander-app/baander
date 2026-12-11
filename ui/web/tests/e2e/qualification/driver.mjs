@@ -156,6 +156,13 @@ export function summarizeSlot(samples, expectedDelivery, kind, durationSeconds) 
     decodedFrameIntervals, decodedFrameAdvancingIntervals, samples: samples.length }
 }
 
+// Ends the sampling loop on the samples' own clock: a Node timer can fire up to a millisecond before its
+// target, so a loop bounded by its start time can stop with the last sample just short of the window.
+export function windowCovered(slotSamples, durationSeconds) {
+  return slotSamples.every(samples => samples.length > 1
+    && samples.at(-1).monotonicMs - samples[0].monotonicMs >= durationSeconds * 1000)
+}
+
 export function playersAdvancing(samples, previous, slots) {
   return previous !== null && previous.length === slots.length && samples.length === slots.length && samples.every((sample, index) =>
     sample.delivery === slots[index].expectedDelivery
@@ -408,7 +415,7 @@ export async function run(configuration) {
     measurementStart = { epochMs: Date.now(), monotonicMs: performance.now() }
     initial.forEach((sample, index) => { clients[index].state.samples.push(sample); record({ type: 'sample', slot: index, ...sample }) })
     atomicJson(config.readyPath, { version: 1, measurementStart, scenario: config.scenario, players: config.players, slots: clients.map(({ state, slot }) => ({ index: state.index, kind: state.kind, publicId: slot.publicId, delivery: state.delivery, jobId: state.jobId })) })
-    while (performance.now() - measurementStart.monotonicMs < config.durationSeconds * 1000) {
+    while (!windowCovered(clients.map(({ state }) => state.samples), config.durationSeconds)) {
       if (interrupted || existsSync(config.stopPath)) { stopRequested = true; break }
       const target = measurementStart.monotonicMs + clients[0].state.samples.length * 1000
       await new Promise(resolve => setTimeout(resolve, Math.max(0, target - performance.now())))
