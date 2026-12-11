@@ -9,12 +9,28 @@ use Doctrine\DBAL\Connection;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Trusted host observation; grants no lifecycle claims and never submits work. */
+/**
+ * Trusted host observation; grants no lifecycle claims and never submits work. Each unit's
+ * supervisor observes its own processes and Redis registrations and publishes the result as a
+ * readiness record; this reads both records with `docker cp`, which starts no process in a unit.
+ */
 #[Exclude]
 final readonly class DeploymentReadiness
 {
-    /** @param Closure(list<string>):string $execute */
-    public function __construct(private Connection $connection, private Closure $execute)
+    /** Where the unit recipe mounts the pair's IPC volume. */
+    private const string IPC_DIRECTORY = '/run/baander-worker';
+    /**
+     * How long a record that reads not ready may take to turn ready: three observation cycles, so
+     * a check made just after the pair settled sees the supervisors' next observations.
+     */
+    public const float SETTLE_SECONDS = 3 * WorkerReadinessReporter::INTERVAL_SECONDS;
+    private const int SETTLE_POLL_MICROSECONDS = 500_000;
+
+    /**
+     * @param Closure(list<string>):string $execute
+     * @param (Closure(): float)|null $clock the host's monotonic clock
+     */
+    public function __construct(private Connection $connection, private Closure $execute, private ?Closure $clock = null, private float $settleSeconds = self::SETTLE_SECONDS)
     {
     }
 
@@ -33,6 +49,7 @@ final readonly class DeploymentReadiness
             }
             return ($this->execute)($arguments);
         };
+        $containers = [];
         foreach ([$boot->control, $boot->execution] as $state) {
             $binding = $state->binding;
             $recipe = $manifest->recipe($state->unit, $environment);
@@ -45,19 +62,45 @@ final readonly class DeploymentReadiness
                 || ($running['running'] ?? null) !== true || ($running['restarting'] ?? null) !== false) {
                 throw new RuntimeException('Admitted worker container is unavailable.');
             }
-            $code = 'require $argv[6] . "/vendor/autoload.php"; echo json_encode(\\App\\Shared\\Infrastructure\\Worker\\WorkerReadinessObservation::observe($argv[1], $argv[2], (int) $argv[3], $argv[4], $argv[5], $argv[6], $argv[7]), JSON_THROW_ON_ERROR);';
-            $roles = json_decode($execute(['exec', $binding->containerId, '/usr/local/bin/php', '-d', 'memory_limit=64M', '-r', $code,
-                $manifest->namespace, $manifest->bootId, (string) $epoch, $state->unit->value, $manifest->autoscaling->toJson(), $manifest->appHome, $manifest->deploymentProfile->toJson()]), true, 8, JSON_THROW_ON_ERROR);
-            if (!is_array($roles) || $roles === []) {
-                throw new RuntimeException('Worker readiness observation was not confirmed.');
-            }
+            $containers[$state->unit->value] = $binding->containerId;
         }
+        $this->confirmRecords($manifest, $epoch, $containers, $execute);
         if ($this->activeEpoch($manifest) !== $epoch) {
             throw new RuntimeException('Worker lease changed during readiness observation.');
         }
         $current = $inventory->findBoot($manifest->namespace, $manifest->bootId);
         if ($current === null || $current->retirementRequested || $current->retired) {
             throw new RuntimeException('Worker retirement began during readiness observation.');
+        }
+    }
+
+    /**
+     * Both units' readiness records are fresh, ready and match the admitted pair. A record that is
+     * valid but not ready is read again until the settle window closes; any other record fails.
+     *
+     * @param array<string,string> $containers Unit to container ID.
+     * @param Closure(list<string>):string $execute
+     */
+    private function confirmRecords(DeploymentOperatorManifest $manifest, int $epoch, array $containers, Closure $execute): void
+    {
+        $lease = new DeploymentLease($manifest->namespace, $manifest->bootId, $epoch);
+        $clock = $this->clock ?? static fn (): float => hrtime(true) / 1e9;
+        $deadline = $clock() + $this->settleSeconds;
+        while (true) {
+            foreach ($containers as $unit => $container) {
+                $source = $container . ':' . WorkerReadinessRecord::path(self::IPC_DIRECTORY, $manifest->bootId, $unit);
+                $record = WorkerReadinessRecord::fromArchive($execute(['container', 'cp', $source, '-']), $unit);
+                if (WorkerReadinessRecord::accept($record, $lease, $unit, $manifest->autoscaling, $manifest->deploymentProfile, $clock) !== null) {
+                    unset($containers[$unit]);
+                }
+            }
+            if ($containers === []) {
+                return;
+            }
+            if ($clock() >= $deadline) {
+                throw new RuntimeException('Worker readiness record did not turn ready.');
+            }
+            usleep(self::SETTLE_POLL_MICROSECONDS);
         }
     }
 

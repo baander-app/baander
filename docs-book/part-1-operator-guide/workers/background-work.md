@@ -164,7 +164,7 @@ Use several observations together:
 |-------------|---------------------|-------|
 | Web readiness | The web readiness check can reach PostgreSQL and Redis. | It excludes worker readiness. |
 | Worker controller `status` | Committed deployment observations and available autoscaling evidence. | Always reports `readiness: "not_checked"`. Missing measurements remain unknown. |
-| Worker controller `readiness` | The exact admitted pair, active lease, expected live child identities, Redis connectivity and expected registered consumers were observed. | An observation at that time; it submits no sample job and proves no media or external-provider result. |
+| Worker controller `readiness` | The exact admitted pair and active lease, and each supervisor's readiness record: its expected live child identities, matching its launch records, its Redis connectivity and, in execution, the expected registered consumers. | A record at most 6 seconds old, read without starting a process in either unit; it submits no sample job and proves no media or external-provider result. |
 | Messenger health | Consumer heartbeat phase and age as seen through Redis. | A heartbeat is not completion evidence for a particular job or the whole pair. Redis failure can make the check unavailable. |
 | Job and feature result | The recorded outcome and any resulting catalog or delivery state. | An accepted request, queued message or returned scheduler handler can precede or differ from success. |
 

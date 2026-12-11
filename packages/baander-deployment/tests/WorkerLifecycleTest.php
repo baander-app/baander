@@ -554,6 +554,124 @@ final class WorkerLifecycleTest extends TestCase
         ];
     }
 
+    public function testReadinessRunsTheOperatorOnceBothRecordsReadReady(): void
+    {
+        $events = [];
+        $calls = [];
+        // Missing, not ready, then ready; the operator may run only after the third read of each.
+        $lifecycle = $this->readinessLifecycle(['control' => [null, false, true], 'execution' => [false, true, true]], null, $events, $calls);
+        $record = $this->startedRecord();
+        $lifecycle->ready($record);
+        self::assertSame('ready', $record['phase']);
+        self::assertSame(['read', 'read', 'read', 'read', 'read', 'read', 'readiness'], $events);
+        foreach ($calls as $arguments) {
+            self::assertNotContains('exec', $arguments);
+        }
+        $reads = array_filter($calls, static fn(array $arguments): bool => in_array('cp', $arguments, true)) |> array_values(...);
+        self::assertSame(['container', 'cp', str_repeat('c', 64) . ':/run/baander-worker/' . str_repeat('a', 32) . '/control-readiness.json', '-'], array_slice($reads[0], -4));
+        $lookups = array_filter($calls, static fn(array $arguments): bool => in_array('ps', $arguments, true));
+        self::assertCount(1, $lookups, 'The unit containers were looked up again.');
+    }
+
+    public function testRecordsThatNeverTurnReadyStillGetOneOperatorRunThatReportsTheFailure(): void
+    {
+        $events = [];
+        $calls = [];
+        $failure = new OperatorOutcomeUnconfirmed('Worker readiness was not confirmed; inspect status and use explicit recovery.');
+        $lifecycle = $this->readinessLifecycle(['control' => [true], 'execution' => [false]], $failure, $events, $calls);
+        $record = $this->startedRecord();
+        try {
+            $lifecycle->ready($record, Lifecycle::READINESS_RUN_SECONDS + 0.2);
+            self::fail('A pair that never settled was reported ready.');
+        } catch (OperatorOutcomeUnconfirmed $error) {
+            self::assertSame($failure, $error);
+        }
+        $runs = array_filter($events, static fn(string $event): bool => $event === 'readiness');
+        self::assertSame(['readiness'], array_values($runs));
+        self::assertSame('readiness', $events[array_key_last($events)]);
+        self::assertContains('read', $events);
+        self::assertSame('started', $record['phase']);
+    }
+
+    /** @return array<string,mixed> */
+    private function startedRecord(): array
+    {
+        $directory = $this->directory . '/workers/' . str_repeat('a', 32);
+        mkdir($directory, 0700, true);
+        AtomicFile::writeJson($directory . '/manifest.json', ['namespace' => 'preset-proof', 'bootId' => str_repeat('a', 32), 'imageId' => 'sha256:' . str_repeat('a', 64)]);
+        return ['phase' => 'started', 'namespace' => 'preset-proof', 'boot_id' => str_repeat('a', 32), 'directory' => $directory,
+            'target' => DevelopmentCommandExecutor::target($this->directory . '/docker')];
+    }
+
+    /**
+     * A lifecycle whose unit containers serve readiness records in the given order, one per read,
+     * the last repeating; null is a missing record. The operator confirms readiness unless a
+     * failure is given.
+     *
+     * @param array<string,list<bool|null>> $records
+     * @param list<string> $events Each record read and each operator run, in order.
+     * @param list<list<string>> $calls Each Docker command.
+     */
+    private function readinessLifecycle(array $records, ?\Throwable $failure, array &$events, array &$calls): Lifecycle
+    {
+        $ids = ['control' => str_repeat('c', 64), 'execution' => str_repeat('e', 64)];
+        $runner = new DevDataRunner(static function (array $arguments) use (&$events, &$calls, &$records, $ids): string|ProcessResult {
+            $calls[] = $arguments;
+            if (in_array('info', $arguments, true)) {
+                return '{"ID":"daemon"}';
+            }
+            if (in_array('ps', $arguments, true)) {
+                return implode("\n", $ids);
+            }
+            if (in_array('inspect', $arguments, true)) {
+                return json_encode(array_map(
+                    static fn(string $unit): array => ['Id' => $ids[$unit], 'Image' => 'sha256:' . str_repeat('a', 64), 'State' => ['Running' => true],
+                        'Config' => ['Labels' => ['app.baander.worker.namespace' => 'preset-proof', 'app.baander.worker.boot-id' => str_repeat('a', 32), 'app.baander.worker.role' => $unit]]],
+                    ['control', 'execution'],
+                ), JSON_THROW_ON_ERROR);
+            }
+            if (in_array('cp', $arguments, true)) {
+                $events[] = 'read';
+                $unit = array_search(strstr($arguments[count($arguments) - 2], ':', true), $ids, true);
+                $ready = count($records[$unit]) > 1 ? array_shift($records[$unit]) : $records[$unit][0];
+                if ($ready === null) {
+                    return new ProcessResult(1, null, false, false, '', 'Error response from daemon: Could not find the file', 0);
+                }
+                $json = json_encode(['namespace' => 'preset-proof', 'bootId' => str_repeat('a', 32), 'unit' => $unit, 'ready' => $ready], JSON_THROW_ON_ERROR);
+                $header = str_pad($unit . '-readiness.json', 124, "\0") . sprintf("%011o\0", strlen($json)) . str_repeat("\0", 20) . '0';
+                return str_pad($header, 512, "\0") . str_pad($json, 512, "\0") . str_repeat("\0", 1024);
+            }
+            return '';
+        });
+        $operator = static function (string $action) use (&$events, $failure): array {
+            $events[] = $action;
+            if ($failure !== null) {
+                throw $failure;
+            }
+            return ['readiness' => 'ready'];
+        };
+        return new class ($this->store, $runner, getenv(), $operator) extends Lifecycle {
+            /**
+             * @param array<string,string> $environment
+             * @param \Closure(string): array<string,mixed> $operator
+             */
+            public function __construct(StateStore $store, DevDataRunner $runner, array $environment, private readonly \Closure $operator)
+            {
+                parent::__construct($store, $runner, $environment);
+            }
+
+            public function invoke(array $record, string $action): array
+            {
+                return ($this->operator)($action);
+            }
+
+            protected function readinessDelay(): void
+            {
+                usleep(20_000);
+            }
+        };
+    }
+
     public function testUncertainCreationIsSavedWithoutDevelopmentInstanceState(): void
     {
         $lifecycle = new class ($this->store, new WorkerCommandExecutor(static fn(): string => ''), getenv()) extends Lifecycle {

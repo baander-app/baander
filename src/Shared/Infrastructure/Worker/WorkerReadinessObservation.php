@@ -29,9 +29,19 @@ final class WorkerReadinessObservation
         'worker-autoscaler.php' => [WorkerRoles::AUTOSCALER],
     ];
 
-    /** @return array<string,int> Worker ID to current generation. */
-    public static function observe(string $namespace, string $bootId, int $epoch, string $unit, string $profileJson, string $appHome, string $deploymentProfileJson): array
+    /**
+     * One observation's /proc scan and Redis calls share this deadline, so an endpoint that accepts
+     * connections and never answers holds the caller no longer.
+     */
+    public const float DEADLINE_SECONDS = 1.5;
+
+    /**
+     * @param array<string,string|false>|null $environment The Redis endpoints; the process environment when null.
+     * @return array<string,array{pid:int,identity:array{deploymentId:string,supervisorBootId:string,workerId:string,generation:int}}> Each worker's PID and launch identity.
+     */
+    public static function observe(string $namespace, string $bootId, int $epoch, string $unit, string $profileJson, string $appHome, string $deploymentProfileJson, ?array $environment = null): array
     {
+        $deadline = self::now() + self::DEADLINE_SECONDS;
         $lease = new DeploymentLease($namespace, $bootId, $epoch);
         $profile = WorkerAutoscalingProfile::fromJson($profileJson);
         $deploymentProfile = DeploymentProfile::fromJson($deploymentProfileJson);
@@ -43,55 +53,89 @@ final class WorkerReadinessObservation
             }
             $command = @file_get_contents($path);
             $status = @file_get_contents(dirname($path) . '/status');
-            $environment = @file_get_contents(dirname($path) . '/environ');
-            if ($command !== false && $status !== false && $environment !== false) {
-                $processes[] = ['command' => explode("\0", rtrim($command, "\0")), 'status' => $status, 'environment' => $environment];
+            $variables = @file_get_contents(dirname($path) . '/environ');
+            if ($command !== false && $status !== false && $variables !== false) {
+                $processes[] = ['pid' => $pid, 'command' => explode("\0", rtrim($command, "\0")), 'status' => $status, 'environment' => $variables];
             }
         }
         $workers = self::verifyProcesses($processes, $lease, $unit, $profile, $appHome, $deploymentProfile);
-        $layout = self::layout($unit, $profile, $deploymentProfile);
-        $environment = [EnvironmentVariable::REDIS_URL => getenv(EnvironmentVariable::REDIS_URL), EnvironmentVariable::MESSENGER_TRANSPORT_DSN => getenv(EnvironmentVariable::MESSENGER_TRANSPORT_DSN)];
+        $environment ??= [EnvironmentVariable::REDIS_URL => getenv(EnvironmentVariable::REDIS_URL), EnvironmentVariable::MESSENGER_TRANSPORT_DSN => getenv(EnvironmentVariable::MESSENGER_TRANSPORT_DSN)];
         WorkerTransportConfiguration::validate($environment, true);
-        foreach ([EnvironmentVariable::REDIS_URL => 'scheduler_occurrences', EnvironmentVariable::MESSENGER_TRANSPORT_DSN => 'messages'] as $key => $stream) {
-            $parts = parse_url($environment[$key]);
-            if (!is_array($parts)) {
-                throw new RuntimeException('Worker dependency endpoint unavailable.');
-            }
-            $redis = new Redis();
-            $host = ($parts['scheme'] === 'rediss' ? 'tls://' : '') . $parts['host'];
-            $redis->connect($host, $parts['port'] ?? 6379, 1.0, null, 0, 1.0);
-            if (isset($parts['pass'])) {
-                $redis->auth([rawurldecode($parts['user'] ?? 'default'), rawurldecode($parts['pass'])]);
-            }
-            parse_str($parts['query'] ?? '', $options);
-            if (isset($options['dbindex'])) {
-                $redis->select((int) $options['dbindex']);
-            }
-            if (!$redis->ping()) {
-                throw new RuntimeException('Worker dependency unavailable.');
-            }
-            if ($unit === 'execution') {
-                $consumers = $redis->xInfo('CONSUMERS', $stream, 'baander');
-                foreach (self::carriers($layout, $stream === 'messages' ? WorkerRoles::CONSUMER : WorkerRoles::SCHEDULED_CONSUMER) as $id) {
-                    $name = self::consumerName($lease, $id, $workers[$id]);
-                    if (!is_array($consumers) || !in_array($name, array_column($consumers, 'name'), true)) {
-                        throw new RuntimeException('Admitted worker consumer is unavailable.');
-                    }
-                }
-            }
-            $redis->close();
-        }
+        self::dependencies($environment, $unit, self::layout($unit, $profile, $deploymentProfile), $lease, $workers, $deadline);
         return $workers;
     }
 
     /**
-     * @param list<array{command:list<string>,status:string,environment:string}> $processes
-     * @return array<string,int> Worker ID to current generation.
+     * Both Redis endpoints answer, and in execution each consumer of the layout is registered under
+     * its launch's consumer name. Every connect and call takes the time left before the deadline as
+     * its timeout, and a call that returns after it fails the observation.
+     *
+     * @param array<string,string|false> $environment
+     * @param array<string,list<string>> $layout
+     * @param array<string,array{pid:int,identity:array{deploymentId:string,supervisorBootId:string,workerId:string,generation:int}}> $workers
+     */
+    private static function dependencies(array $environment, string $unit, array $layout, DeploymentLease $lease, array $workers, float $deadline): void
+    {
+        $left = static function () use ($deadline): float {
+            $remaining = $deadline - self::now();
+            // phpredis reads a zero timeout as no timeout at all.
+            if ($remaining < 0.001) {
+                throw new RuntimeException('Worker readiness observation exceeded its deadline.');
+            }
+            return $remaining;
+        };
+        foreach ([EnvironmentVariable::REDIS_URL => 'scheduler_occurrences', EnvironmentVariable::MESSENGER_TRANSPORT_DSN => 'messages'] as $key => $stream) {
+            $parts = is_string($environment[$key] ?? null) ? parse_url($environment[$key]) : false;
+            if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+                throw new RuntimeException('Worker dependency endpoint unavailable.');
+            }
+            $redis = new Redis();
+            $call = static function (\Closure $command) use ($redis, $left): mixed {
+                $redis->setOption(Redis::OPT_READ_TIMEOUT, $left());
+                $result = $command($redis);
+                $left();
+                return $result;
+            };
+            try {
+                $host = ($parts['scheme'] === 'rediss' ? 'tls://' : '') . $parts['host'];
+                $redis->connect($host, $parts['port'] ?? 6379, $left(), null, 0, $left());
+                if (isset($parts['pass'])) {
+                    $call(static fn (Redis $redis): mixed => $redis->auth([rawurldecode($parts['user'] ?? 'default'), rawurldecode($parts['pass'])]));
+                }
+                parse_str($parts['query'] ?? '', $options);
+                if (isset($options['dbindex'])) {
+                    $call(static fn (Redis $redis): mixed => $redis->select((int) $options['dbindex']));
+                }
+                if (!$call(static fn (Redis $redis): mixed => $redis->ping())) {
+                    throw new RuntimeException('Worker dependency unavailable.');
+                }
+                if ($unit === 'execution') {
+                    $consumers = $call(static fn (Redis $redis): mixed => $redis->xInfo('CONSUMERS', $stream, 'baander'));
+                    foreach (self::carriers($layout, $stream === 'messages' ? WorkerRoles::CONSUMER : WorkerRoles::SCHEDULED_CONSUMER) as $id) {
+                        $name = self::consumerName($lease, $id, $workers[$id]['identity']['generation']);
+                        if (!is_array($consumers) || !in_array($name, array_column($consumers, 'name'), true)) {
+                            throw new RuntimeException('Admitted worker consumer is unavailable.');
+                        }
+                    }
+                }
+            } finally {
+                try {
+                    $redis->close();
+                } catch (\Throwable) {
+                    // A connection that failed leaves nothing to close.
+                }
+            }
+        }
+    }
+
+    /**
+     * @param list<array{pid:int,command:list<string>,status:string,environment:string}> $processes
+     * @return array<string,array{pid:int,identity:array{deploymentId:string,supervisorBootId:string,workerId:string,generation:int}}> Each worker's PID and launch identity.
      */
     public static function verifyProcesses(array $processes, DeploymentLease $lease, string $unit, WorkerAutoscalingProfile $profile, string $appHome, DeploymentProfile $deploymentProfile): array
     {
         $layout = self::layout($unit, $profile, $deploymentProfile);
-        $generations = [];
+        $workers = [];
         $claims = [];
         foreach ($processes as $process) {
             $programRoles = self::programRoles($process['command'], $appHome);
@@ -109,7 +153,7 @@ final class WorkerReadinessObservation
                 throw new RuntimeException('Worker launch roles differ from its program.');
             }
             $generation = $environment[EnvironmentVariable::BAANDER_WORKER_GENERATION] ?? '';
-            if (preg_match('/\A[1-9][0-9]{0,8}\z/D', $generation) !== 1 || isset($generations[$id])) {
+            if (preg_match('/\A[1-9][0-9]{0,8}\z/D', $generation) !== 1 || isset($workers[$id])) {
                 throw new RuntimeException('Duplicate or unidentified worker generation.');
             }
             $expected = [EnvironmentVariable::BAANDER_WORKER_NAMESPACE => $lease->namespace, EnvironmentVariable::BAANDER_WORKER_BOOT_ID => $lease->bootId,
@@ -124,11 +168,12 @@ final class WorkerReadinessObservation
                     throw new RuntimeException('Worker launch identity differs from admission.');
                 }
             }
-            $generations[$id] = (int) $generation;
+            $workers[$id] = ['pid' => $process['pid'], 'identity' => ['deploymentId' => $lease->namespace, 'supervisorBootId' => $lease->bootId,
+                'workerId' => $id, 'generation' => (int) $generation]];
             $claims[$id] = $roles;
         }
         self::verifyLayout($layout, $claims);
-        return $generations;
+        return $workers;
     }
 
     /**
@@ -292,6 +337,11 @@ final class WorkerReadinessObservation
         sort($right);
 
         return $left === $right;
+    }
+
+    private static function now(): float
+    {
+        return hrtime(true) / 1e9;
     }
 
     private static function consumerName(DeploymentLease $lease, string $role, int $generation): string

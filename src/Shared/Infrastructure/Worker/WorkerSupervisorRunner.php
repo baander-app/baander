@@ -78,9 +78,11 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             $environment[EnvironmentVariable::BAANDER_DEPLOYMENT_PROFILE] = $configuration->deploymentProfile->toJson();
             $environment[EnvironmentVariable::BAANDER_WORKER_AUTOSCALING_PROFILE] = $configuration->autoscaling->toJson();
             $environment[EnvironmentVariable::BAANDER_WORKER_IPC_DIRECTORY] = $configuration->ipcDirectory;
+            $readiness = $this->readinessReporter($configuration, $environment);
             $native = null;
             $nativeReady = false;
             $epoch = null;
+            $admittedAt = null;
             $ledger = null;
             $resourceChannel = null;
             $resourceSampler = $configuration->unit === 'execution' ? new CgroupResourceSampler() : null;
@@ -109,7 +111,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                     LeaseAgentProcess::TIMEOUT_SECONDS,
                     $environment,
                 ),
-                admissionGate: function () use ($authority, $configuration, $environment, $peer, $resourceSampler, &$native, &$nativeReady, &$epoch, &$ledger, &$resourceChannel, &$nextResourceSample): bool {
+                admissionGate: function () use ($authority, $configuration, $environment, $peer, $resourceSampler, &$native, &$nativeReady, &$epoch, &$admittedAt, &$ledger, &$resourceChannel, &$nextResourceSample): bool {
                     $now = hrtime(true) / 1e9;
                     $lease = $authority->lease($now);
                     if ($lease === null) {
@@ -145,7 +147,11 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                         }
                     }
                     $peer->publish($epoch, $configuration->unit === 'control' || $nativeReady, false, $now);
-                    return ($configuration->unit === 'control' || $nativeReady) && $peer->ready($epoch, $now);
+                    if (($configuration->unit === 'control' || $nativeReady) && $peer->ready($epoch, $now)) {
+                        $admittedAt = $now;
+                        return true;
+                    }
+                    return false;
                 });
             $drainStarted = null;
             $exitCode = 0;
@@ -167,6 +173,7 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                         $exitCode = 1;
                     }
                 }
+                $passStarted = hrtime(true) / 1e9;
                 try {
                     // Execution cannot observe before control has committed and published authority.
                     if ($drainStarted !== null || $configuration->unit !== 'execution' || $epoch !== null || $peer->ready(null, hrtime(true) / 1e9)) {
@@ -198,7 +205,22 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
                         }
                     }
                 }
+                // Admission held on this pass.
+                if ($drainStarted === null && $admittedAt !== null && $admittedAt >= $passStarted && $epoch !== null) {
+                    try {
+                        $readiness->tick($runtime, $native, $epoch);
+                    } catch (\Throwable) {
+                        // A record that cannot be written goes stale, which the operator reads as not ready.
+                    }
+                }
                 if ($drainStarted !== null) {
+                    try {
+                        if ($epoch !== null) {
+                            $readiness->withdraw($epoch);
+                        }
+                    } catch (\Throwable) {
+                        // The drain proceeds; the record goes stale.
+                    }
                     try {
                         $peer->publish($epoch ?? 1, false, true, hrtime(true) / 1e9);
                         $native?->requestStop(hrtime(true) / 1e9, 30.0);
@@ -244,6 +266,27 @@ final readonly class WorkerSupervisorRunner implements WorkerSupervisorRunnerInt
             pcntl_async_signals($previousAsync);
             $lock->release();
         }
+    }
+
+    /**
+     * The supervisor observes its own unit with the endpoints its children use, against the
+     * argument vectors it launches them with.
+     *
+     * @param array<string, string> $environment
+     */
+    private function readinessReporter(WorkerRuntimeConfiguration $configuration, array $environment): WorkerReadinessReporter
+    {
+        $endpoints = array_intersect_key($environment, array_flip([EnvironmentVariable::REDIS_URL, EnvironmentVariable::MESSENGER_TRANSPORT_DSN]));
+        $autoscaling = $configuration->autoscaling->toJson();
+        $deploymentProfile = $configuration->deploymentProfile->toJson();
+
+        return new WorkerReadinessReporter(
+            new WorkerReadinessRecord($configuration->ipcDirectory, $configuration->namespace, $configuration->bootId, $configuration->unit,
+                $configuration->autoscaling, $configuration->deploymentProfile),
+            fn (int $epoch): array => WorkerReadinessObservation::observe($configuration->namespace, $configuration->bootId, $epoch, $configuration->unit,
+                $autoscaling, $this->projectDirectory, $deploymentProfile, $endpoints),
+            static fn (): float => hrtime(true) / 1e9,
+        );
     }
 
     /** @param array<string, string> $environment */

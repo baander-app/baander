@@ -22,6 +22,11 @@ use Baander\Deployment\Profiles\ContainerMeasurement;
 class Lifecycle
 {
     private const int RECONCILE_ATTEMPTS = 3;
+    /** Room the readiness deadline leaves for the operator run that reports a pair that never settled. */
+    public const float READINESS_RUN_SECONDS = 10.0;
+    /** Where the unit recipe mounts the pair's IPC volume, which holds each supervisor's readiness record. */
+    private const string IPC_DIRECTORY = '/run/baander-worker';
+    private const int READINESS_RECORD_BYTES = 4096;
 
     /** @param array<string,string> $environment */
     public function __construct(private readonly StateStore $store, private readonly CommandExecutor $runner, private readonly array $environment) {}
@@ -452,11 +457,40 @@ CODE;
         if (!$record) {
             return false;
         }
+        $manifest = $this->savedManifest($record);
+        $containers = $this->unitContainers($this->docker($record['target']), $manifest);
+        $running = true;
+        foreach ($containers as $container) {
+            $state = $container['State']['Running'];
+            if (!is_bool($state)) {
+                throw new \RuntimeException('Worker container state was not confirmed.');
+            }
+            $running = $running && $state;
+        }
+        return count($containers) === 2 && $running;
+    }
+
+    /**
+     * @param array<string,mixed> $record
+     * @return array<string,mixed>
+     */
+    private function savedManifest(array $record): array
+    {
         $manifest = AtomicFile::readJson($record['directory'] . '/manifest.json');
         if ($manifest['namespace'] !== $record['namespace'] || $manifest['bootId'] !== $record['boot_id']) {
             throw new \RuntimeException('Worker observation identity differs from the saved manifest.');
         }
-        $docker = $this->docker($record['target']);
+        return $manifest;
+    }
+
+    /**
+     * The boot's unit containers by the role their labels name, as Docker inspects them.
+     *
+     * @param array<string,mixed> $manifest
+     * @return array<string,array<string,mixed>>
+     */
+    private function unitContainers(Client $docker, array $manifest): array
+    {
         $output = ($docker->run([
             'ps',
             '--all',
@@ -469,13 +503,12 @@ CODE;
         ])->stdout
             |> trim(...));
         if ($output === '') {
-            return false;
+            return [];
         }
         $identifiers = preg_split('/\s+/', $output);
         $containers = ($docker->run(['inspect', ...$identifiers])->stdout
             |> (static fn(string $output): mixed => json_decode($output, true, flags: JSON_THROW_ON_ERROR)));
         $observed = [];
-        $running = true;
         foreach ($containers as $container) {
             $labels = $container['Config']['Labels'];
             $role = $labels['app.baander.worker.role'] ?? null;
@@ -483,19 +516,14 @@ CODE;
                 ($labels['app.baander.worker.namespace'] ?? null) !== $manifest['namespace']
                 || ($labels['app.baander.worker.boot-id'] ?? null) !== $manifest['bootId']
                 || !in_array($role, ['control', 'execution'], true)
-                || in_array($role, $observed, true)
+                || isset($observed[$role])
                 || $container['Image'] !== $manifest['imageId']
             ) {
                 throw new \RuntimeException('Worker observation does not identify the recorded boot pair.');
             }
-            $observed[] = $role;
-            $state = $container['State']['Running'];
-            if (!is_bool($state)) {
-                throw new \RuntimeException('Worker container state was not confirmed.');
-            }
-            $running = $running && $state;
+            $observed[$role] = $container;
         }
-        return count($observed) === 2 && $running;
+        return $observed;
     }
 
     /** @param array<string,mixed> $record */
@@ -518,28 +546,96 @@ CODE;
         $this->phase($record, 'started');
     }
 
-    /** @param array<string,mixed> $record */
+    /**
+     * Waits until both supervisors' readiness records read ready, then runs the operator's
+     * readiness check once on the settled pair. A record that has not turned ready by the time
+     * the deadline leaves room for one operator run gets that run anyway, so a pair that never
+     * settles still fails with the operator's verdict and diagnostic.
+     *
+     * @param array<string,mixed> $record
+     */
     public function ready(array &$record, float $timeout = 90): void
     {
         $deadline = hrtime(true) / 1e9 + $timeout;
+        $settled = $this->readinessRecords($record);
         while (true) {
-            try {
-                $result = $this->invoke($record, 'readiness');
-                if (($result['readiness'] ?? null) !== 'ready') {
-                    throw new \RuntimeException('Worker readiness was not confirmed.');
+            $final = hrtime(true) / 1e9 >= $deadline - self::READINESS_RUN_SECONDS;
+            if ($final || $settled()) {
+                try {
+                    $result = $this->invoke($record, 'readiness');
+                    if (($result['readiness'] ?? null) !== 'ready') {
+                        throw new \RuntimeException('Worker readiness was not confirmed.');
+                    }
+                    $this->phase($record, 'ready');
+                    return;
+                } catch (\RuntimeException $error) {
+                    if ($error instanceof CommandFailure && ($error->getCode() === 124 || $error->result?->cancelled || $error->result?->signal !== null)) {
+                        throw $error;
+                    }
+                    if ($final || hrtime(true) / 1e9 >= $deadline) {
+                        throw $error;
+                    }
                 }
-                $this->phase($record, 'ready');
-                return;
-            } catch (\RuntimeException $error) {
-                if ($error instanceof CommandFailure && ($error->getCode() === 124 || $error->result?->cancelled || $error->result?->signal !== null)) {
-                    throw $error;
-                }
-                if (hrtime(true) / 1e9 >= $deadline) {
-                    throw $error;
-                }
-                usleep(2_000_000);
             }
+            $this->readinessDelay();
         }
+    }
+
+    /**
+     * Whether both units' readiness records name this boot's units and read ready. Each read is a
+     * `docker cp` of the record, which starts no process in a unit; the operator's readiness check
+     * validates the records in full.
+     *
+     * @param array<string,mixed> $record
+     * @return \Closure(): bool
+     */
+    private function readinessRecords(array $record): \Closure
+    {
+        $docker = null;
+        $containers = [];
+        return function () use ($record, &$docker, &$containers): bool {
+            try {
+                $manifest = $this->savedManifest($record);
+                $docker ??= $this->docker($record['target']);
+                if (count($containers) !== 2) {
+                    $containers = $this->unitContainers($docker, $manifest);
+                }
+                $ready = count($containers) === 2;
+                foreach ($containers as $unit => $container) {
+                    $path = self::IPC_DIRECTORY . '/' . $manifest['bootId'] . '/' . $unit . '-readiness.json';
+                    $read = $docker->run(['container', 'cp', $container['Id'] . ':' . $path, '-'], timeout: 10, check: false);
+                    $ready = $ready && $read->exitCode === 0 && self::readyRecord($read->stdout, $manifest, $unit);
+                }
+                return $ready;
+            } catch (\Throwable) {
+                // An unreadable record is not ready yet; the operator run at the deadline reports why.
+                return false;
+            }
+        };
+    }
+
+    /**
+     * The record inside the single-file tar stream `docker cp` writes: a 512-byte header with
+     * the file's octal size at offset 124, then the file.
+     *
+     * @param array<string,mixed> $manifest
+     */
+    private static function readyRecord(string $archive, array $manifest, string $unit): bool
+    {
+        $size = trim(substr($archive, 124, 12), " \0");
+        if (strlen($archive) < 1024 || !in_array($archive[156], ['0', "\0"], true) || preg_match('/\A[0-7]{1,11}\z/D', $size) !== 1
+            || (int) octdec($size) > self::READINESS_RECORD_BYTES) {
+            return false;
+        }
+        $value = json_decode(substr($archive, 512, (int) octdec($size)), true, 4);
+        return is_array($value) && ($value['namespace'] ?? null) === $manifest['namespace'] && ($value['bootId'] ?? null) === $manifest['bootId']
+            && ($value['unit'] ?? null) === $unit && ($value['ready'] ?? null) === true;
+    }
+
+    /** The interval between readiness record reads. */
+    protected function readinessDelay(): void
+    {
+        usleep(2_000_000);
     }
 
     /** @param array<string,mixed> $record */

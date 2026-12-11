@@ -119,6 +119,40 @@ must be fresh and at the same lease epoch. Execution also requires its native
 daemon to answer a handshake on the socket. Control creates the boot's admission
 ledger before execution can observe ready authority.
 
+### Readiness record
+
+Each supervisor publishes its unit's readiness as a record on the IPC volume,
+`<boot>/<unit>-readiness.json`
+([WorkerReadinessRecord](../../../src/Shared/Infrastructure/Worker/WorkerReadinessRecord.php)).
+The record carries the namespace, boot, unit, lease epoch, both profiles, the
+observed workers with their launch generations, and a monotonic timestamp. It is
+written atomically with mode 0600.
+
+While the unit holds admission,
+[WorkerReadinessReporter](../../../src/Shared/Infrastructure/Worker/WorkerReadinessReporter.php)
+observes it every 2 seconds with
+[WorkerReadinessObservation](../../../src/Shared/Infrastructure/Worker/WorkerReadinessObservation.php).
+An observation reads the direct children's programs, roles and launch environment,
+then connects to each Redis endpoint, pings it and, in execution, checks the
+consumer registrations. One 1.5-second deadline bounds every connect and call, so a
+stalled endpoint ends the observation before the peer heartbeat or the lease could
+go stale. The reporter writes a ready record only when each observed PID and launch
+identity matches the supervisor's own launch record. A child's launch or exit
+rewrites the record as not ready until the next observation; a failed observation
+records only its exception class and source line; a drain withdraws readiness.
+
+The host's `readiness` action
+([DeploymentReadiness](../../../src/Shared/Infrastructure/Worker/DeploymentReadiness.php))
+reads both records with `docker container cp`, which copies from the container's
+filesystem without starting a process in it. It accepts a single regular file of at
+most 4096 bytes, closed to other users, for the active boot, lease epoch, unit,
+layout and profiles. By a monotonic clock read after the copy returns, the record
+must be less than 6 seconds old and not dated ahead; the host and the containers
+read the same kernel's clock. A not-ready record is read again for up to 6 seconds,
+three observation intervals. `Lifecycle::ready()` runs the operator's `readiness`
+action once, as soon as both records read ready, or 10 seconds before its deadline
+if they never do; that run then reports the failure.
+
 ### Ordinary admission
 
 Execution starts every ordinary consumer at boot, and a consumer stays resident
@@ -322,6 +356,7 @@ storage:
 |-------|-------|------------|---------|
 | Deployment lease | PostgreSQL, through `DATABASE_CONTROL_URL` | Control's lease helper | Execution's lease helper |
 | Peer heartbeat | IPC volume, per boot ([WorkerPeerHandshake](../../../src/Shared/Infrastructure/Worker/WorkerPeerHandshake.php)) | Each supervisor | The other supervisor |
+| Readiness record | IPC volume, per boot ([WorkerReadinessRecord](../../../src/Shared/Infrastructure/Worker/WorkerReadinessRecord.php)) | Each supervisor | The host's `readiness` action and lifecycle, through `docker container cp` |
 | Admission ledger | IPC volume, per boot ([AdmissionLedger](../../../src/Shared/Infrastructure/Worker/Autoscaling/AdmissionLedger.php)) | Control creates it; the autoscaler sets the target; consumers take and return permits | Autoscaler and consumers |
 | Resource samples | IPC volume, per boot ([ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php)) | Execution supervisor | Autoscaler |
 | Native requests | IPC volume, `native.sock` per boot | Media coordinator and job children, execution supervisor | Native daemon |

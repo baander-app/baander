@@ -108,6 +108,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
                     {
                         return ($this->callback)($record, $action);
                     }
+                    protected function readinessDelay(): void {}
                 };
             }
         };
@@ -423,6 +424,48 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         self::assertSame('ready', $instance['workers']['phase']);
         self::assertSame($instance['project'], $instance['workers']['namespace']);
         self::assertSame($instance['docker'], $instance['workers']['target']);
+    }
+
+    public function testStartWaitsForBothUnitsReadinessRecordsBeforeItsOneOperatorRun(): void
+    {
+        $instance = $this->workerInstance();
+        $events = [];
+        $ids = ['control' => str_repeat('c', 64), 'execution' => str_repeat('e', 64)];
+        // The execution unit's record reads not ready twice before both read ready.
+        $pending = 2;
+        $runner = $this->runner(static function (array $arguments) use (&$events, &$pending, $ids): string {
+            self::assertNotContains('exec', $arguments);
+            if (in_array('info', $arguments, true)) {
+                return '{"ID":"daemon"}';
+            }
+            if (in_array('ps', $arguments, true)) {
+                return implode("\n", $ids);
+            }
+            if (in_array('inspect', $arguments, true)) {
+                return json_encode(array_map(
+                    static fn(string $unit): array => ['Id' => $ids[$unit], 'Image' => 'worker-image', 'State' => ['Running' => true],
+                        'Config' => ['Labels' => ['app.baander.worker.namespace' => 'fixture-project', 'app.baander.worker.boot-id' => 'saved-boot', 'app.baander.worker.role' => $unit]]],
+                    ['control', 'execution'],
+                ), JSON_THROW_ON_ERROR);
+            }
+            if (in_array('cp', $arguments, true)) {
+                $unit = array_search(strstr($arguments[count($arguments) - 2], ':', true), $ids, true);
+                $ready = $unit === 'control' || $pending-- <= 0;
+                $events[] = $unit . ($ready ? ' ready' : ' not ready');
+                $json = json_encode(['namespace' => 'fixture-project', 'bootId' => 'saved-boot', 'unit' => $unit, 'ready' => $ready], JSON_THROW_ON_ERROR);
+                $header = str_pad($unit . '-readiness.json', 124, "\0") . sprintf("%011o\0", strlen($json)) . str_repeat("\0", 20) . '0';
+                return str_pad($header, 512, "\0") . str_pad($json, 512, "\0") . str_repeat("\0", 1024);
+            }
+            return '';
+        });
+        $workers = $this->lifecycle(static function (array $instance, string $action) use (&$events): array {
+            $events[] = $action;
+            return $action === 'readiness' ? ['readiness' => 'ready'] : [];
+        }, $runner);
+        $workers->start($instance);
+        $workers->ready($instance);
+        self::assertSame('ready', $instance['workers']['phase']);
+        self::assertSame(['create', 'start', 'control ready', 'execution not ready', 'control ready', 'execution not ready', 'control ready', 'execution ready', 'readiness'], $events);
     }
 
     public function testPrivateDocumentsTravelOnlyInBoundedStdin(): void

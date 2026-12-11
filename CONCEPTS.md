@@ -1020,6 +1020,11 @@ that is foreign, stale, draining or dated ahead of the reader's clock, or one
 still missing or not ready after startup, is a peer failure: the unit drains, and its draining
 heartbeat then drains the other unit.
 
+The volume also carries each unit's readiness record: the supervisor's latest
+observation of its own children and Redis, checked against its launch records. The
+host's `readiness` action reads both records instead of starting a process in
+either unit.
+
 ### Deployment capability
 
 The media work a deployment may run, chosen before startup: `transcode` permits

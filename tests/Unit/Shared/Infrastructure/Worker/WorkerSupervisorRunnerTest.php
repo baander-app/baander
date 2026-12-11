@@ -21,9 +21,12 @@ use App\Shared\Infrastructure\Worker\WorkerDefinition;
 use App\Shared\Infrastructure\Worker\WorkerLaunchIdentity;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
+use App\Shared\Infrastructure\Worker\WorkerReadinessRecord;
+use App\Shared\Infrastructure\Worker\WorkerReadinessReporter;
 use App\Shared\Infrastructure\Worker\WorkerRoles;
 use App\Shared\Infrastructure\Worker\WorkerSupervisorRunner;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
+use App\Tests\Support\StalledRedisServer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -47,6 +50,9 @@ final class WorkerSupervisorRunnerTest extends TestCase
     /** @var array<int, array<string, WorkerDefinition>> Each test runtime's definitions by worker ID. */
     private array $runtimeDefinitions = [];
 
+    /** @var list<string> IPC directories the readiness tests publish into. */
+    private array $ipcDirectories = [];
+
     protected function setUp(): void
     {
         $this->previousServer = $_SERVER;
@@ -58,6 +64,11 @@ final class WorkerSupervisorRunnerTest extends TestCase
     {
         $_SERVER = $this->previousServer;
         array_map(fclose(...), $this->outputs);
+        foreach ($this->ipcDirectories as $directory) {
+            array_map(unlink(...), glob($directory . '/' . str_repeat('a', 32) . '/*') ?: []);
+            rmdir($directory . '/' . str_repeat('a', 32));
+            rmdir($directory);
+        }
     }
 
     public function testReceiversTheRunnerChecksAreTheReceiversTheMessengerConfigurationDefines(): void
@@ -805,6 +816,189 @@ PHP;
         $this->awaitExit($runtime, $now, 'media');
         self::assertSame([['id' => 'media', 'state' => 'awaiting_containment', 'exitCode' => 0, 'terminationSignal' => null, 'errorCode' => null]],
             $this->failures($runner, $runtime));
+    }
+
+    public function testAnObservationThatMatchesTheLaunchRecordsPublishesAReadyRecord(): void
+    {
+        $now = 10.0;
+        [$reporter, $runtime, $record] = $this->readiness(static fn (array $evidence): array => $evidence, $now);
+        $this->launch($runtime);
+        $reporter->tick($runtime, null, 42);
+        self::assertSame([false, [], ['reason' => 'awaiting_observation'], 10.0], [$record()['ready'], $record()['workers'], $record()['cause'], $record()['time']]);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS / 2;
+        $reporter->tick($runtime, null, 42);
+        self::assertSame(10.0, $record()['time'], 'An observation ran before its interval.');
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS / 2;
+        $reporter->tick($runtime, null, 42);
+        self::assertSame(['namespace' => 'worker.baander.app', 'bootId' => str_repeat('a', 32), 'unit' => 'control', 'epoch' => 42,
+            'autoscalingProfile' => (new WorkerAutoscalingProfile())->toJson(), 'deploymentProfile' => (new DeploymentProfile())->toJson(),
+            'workers' => ['relay' => 1], 'ready' => true, 'cause' => null, 'time' => 12.0], $record());
+    }
+
+    /** @return iterable<string, array{\Closure(array<string, array{pid: int, identity: array<string, mixed>}>): array<string, mixed>}> */
+    public static function evidenceOtherThanTheLaunchRecords(): iterable
+    {
+        yield 'another PID' => [static fn (array $evidence): array => ['relay' => ['pid' => $evidence['relay']['pid'] + 1] + $evidence['relay']]];
+        yield 'another generation' => [static fn (array $evidence): array => ['relay' => ['identity' => ['generation' => 2] + $evidence['relay']['identity']] + $evidence['relay']]];
+        yield 'another boot' => [static fn (array $evidence): array => ['relay' => ['identity' => ['supervisorBootId' => str_repeat('b', 32)] + $evidence['relay']['identity']] + $evidence['relay']]];
+        yield 'no relay' => [static fn (): array => []];
+    }
+
+    /** @param \Closure(array<string, array{pid: int, identity: array<string, mixed>}>): array<string, mixed> $observe */
+    #[DataProvider('evidenceOtherThanTheLaunchRecords')]
+    public function testAnObservedPidOrIdentityOtherThanTheLaunchRecordIsNotReady(\Closure $observe): void
+    {
+        $now = 10.0;
+        [$reporter, $runtime, $record] = $this->readiness($observe, $now);
+        $this->launch($runtime);
+        $reporter->tick($runtime, null, 42);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS;
+        $reporter->tick($runtime, null, 42);
+        self::assertFalse($record()['ready']);
+        self::assertSame([], $record()['workers']);
+        self::assertSame(['reason', 'error', 'source'], array_keys($record()['cause']));
+        self::assertSame(['observation_failed', \RuntimeException::class], [$record()['cause']['reason'], $record()['cause']['error']]);
+        self::assertMatchesRegularExpression('/\AWorkerReadinessReporter\.php:\d+\z/D', $record()['cause']['source']);
+    }
+
+    public function testAMissingOrTwiceClaimedRoleRecordsOnlyTheObservationsClassAndSourceLine(): void
+    {
+        $layout = WorkerReadinessObservation::layout('control', new WorkerAutoscalingProfile(), new DeploymentProfile());
+        foreach ([['relay' => ['relay'], 'scheduler' => ['scheduler']], ['relay' => ['relay'], 'scheduler' => ['scheduler'], 'media' => ['media', 'relay']]] as $claims) {
+            $now = 10.0;
+            [$reporter, $runtime, $record] = $this->readiness(static function () use ($layout, $claims): array {
+                WorkerReadinessObservation::verifyLayout($layout, $claims);
+                return [];
+            }, $now);
+            $this->launch($runtime);
+            $reporter->tick($runtime, null, 42);
+            $now += WorkerReadinessReporter::INTERVAL_SECONDS;
+            $reporter->tick($runtime, null, 42);
+            $cause = $record()['cause'];
+            self::assertSame(['observation_failed', \RuntimeException::class], [$cause['reason'], $cause['error']]);
+            self::assertMatchesRegularExpression('/\AWorkerReadinessObservation\.php:\d+\z/D', $cause['source']);
+            self::assertStringNotContainsString('relay', json_encode($cause, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function testAChildExitOrRelaunchWithdrawsReadinessUntilTheNewGenerationIsObserved(): void
+    {
+        $now = 10.0;
+        [$reporter, $runtime, $record] = $this->readiness(static fn (array $evidence): array => $evidence, $now, 'usleep(300000); exit(0);');
+        $this->launch($runtime);
+        $reporter->tick($runtime, null, 42);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS;
+        $reporter->tick($runtime, null, 42);
+        self::assertSame(['relay' => 1], $record()['workers']);
+        $this->awaitExit($runtime, $now);
+        // The failure pass's namespace scan confirms the exited child's containment.
+        self::assertSame([], $this->failures($this->failureRunner(), $runtime));
+        $reporter->tick($runtime, null, 42);
+        self::assertSame([false, ['reason' => 'awaiting_observation']], [$record()['ready'], $record()['cause']]);
+        $now = $runtime->snapshot()['relay']['restartAt'];
+        $this->launch($runtime);
+        self::assertSame(2, $runtime->snapshot()['relay']['identity']['generation'] ?? null);
+        $reporter->tick($runtime, null, 42);
+        self::assertFalse($record()['ready']);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS / 2;
+        $reporter->tick($runtime, null, 42);
+        self::assertFalse($record()['ready'], 'The new generation was ready before its first observation.');
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS / 2;
+        $reporter->tick($runtime, null, 42);
+        self::assertSame([true, ['relay' => 2]], [$record()['ready'], $record()['workers']]);
+    }
+
+    public function testADrainWithdrawsReadinessBeforeTheUnitExits(): void
+    {
+        $now = 10.0;
+        [$reporter, $runtime, $record] = $this->readiness(static fn (array $evidence): array => $evidence, $now);
+        $this->launch($runtime);
+        $reporter->tick($runtime, null, 42);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS;
+        $reporter->tick($runtime, null, 42);
+        self::assertTrue($record()['ready']);
+        $runtime->requestDrain();
+        $now += 0.5;
+        $reporter->withdraw(42);
+        self::assertSame([false, [], ['reason' => 'draining'], 12.5], [$record()['ready'], $record()['workers'], $record()['cause'], $record()['time']]);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS;
+        $reporter->tick($runtime, null, 42);
+        self::assertSame(['reason' => 'draining'], $record()['cause']);
+    }
+
+    /**
+     * An endpoint that never answers holds the loop for one observation deadline at most, which
+     * leaves the peer heartbeat and the execution unit's lease renewal inside their bounds.
+     */
+    public function testAStalledRedisEndpointEndsTheObservationWithinItsDeadlineAndRecordsNotReady(): void
+    {
+        self::assertLessThan(WorkerPeerHandshake::STALE_AFTER_SECONDS - WorkerPeerHandshake::HEARTBEAT_INTERVAL_SECONDS, WorkerReadinessObservation::DEADLINE_SECONDS);
+        self::assertLessThan(LeaseAuthority::OBSERVER_RENEW_AHEAD_SECONDS, WorkerReadinessObservation::DEADLINE_SECONDS);
+        $server = new StalledRedisServer(-1.0);
+        $dependencies = new \ReflectionMethod(WorkerReadinessObservation::class, 'dependencies');
+        $now = 10.0;
+        [$reporter, $runtime, $record] = $this->readiness(static function (array $evidence) use ($dependencies, $server): array {
+            $dependencies->invoke(null, ['REDIS_URL' => $server->url, 'MESSENGER_TRANSPORT_DSN' => $server->url . '/messages'], 'control',
+                WorkerReadinessObservation::layout('control', new WorkerAutoscalingProfile(), new DeploymentProfile()),
+                new DeploymentLease('worker.baander.app', str_repeat('a', 32), 42), $evidence, hrtime(true) / 1e9 + WorkerReadinessObservation::DEADLINE_SECONDS);
+            return $evidence;
+        }, $now);
+        $this->launch($runtime);
+        $reporter->tick($runtime, null, 42);
+        $now += WorkerReadinessReporter::INTERVAL_SECONDS;
+        $started = hrtime(true) / 1e9;
+        $reporter->tick($runtime, null, 42);
+        self::assertLessThan(WorkerReadinessObservation::DEADLINE_SECONDS + 0.25, hrtime(true) / 1e9 - $started);
+        self::assertFalse($record()['ready']);
+        self::assertSame(['observation_failed', \RedisException::class], [$record()['cause']['reason'], $record()['cause']['error']]);
+    }
+
+    /** Launches the due children and lets the next pass see them running, as the supervisor loop does. */
+    private function launch(LeasedWorkerRuntime $runtime): void
+    {
+        $runtime->tick();
+        $runtime->tick();
+    }
+
+    /**
+     * A control runtime whose relay runs $code, observed by a reporter that publishes into a fresh
+     * IPC directory. $observe turns the evidence the launch records imply into what the
+     * observation reports.
+     *
+     * @param \Closure(array<string, array{pid: int, identity: array<string, mixed>}>): array<string, mixed> $observe
+     * @return array{WorkerReadinessReporter, LeasedWorkerRuntime, \Closure(): array<string, mixed>}
+     */
+    private function readiness(\Closure $observe, float &$now, string $code = 'sleep(30);'): array
+    {
+        $launches = 0;
+        $runtime = $this->relayRuntime($code, $now, $launches);
+        $directory = sys_get_temp_dir() . '/baander-readiness-' . bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($directory . '/' . str_repeat('a', 32), 0700, true));
+        $this->ipcDirectories[] = $directory;
+        $reporter = new WorkerReadinessReporter(
+            new WorkerReadinessRecord($directory, 'worker.baander.app', str_repeat('a', 32), 'control', new WorkerAutoscalingProfile(), new DeploymentProfile()),
+            static function () use ($runtime, $observe): array {
+                $evidence = [];
+                foreach ($runtime->snapshot() as $id => $worker) {
+                    if ($worker['pid'] !== null && $worker['identity'] !== null) {
+                        $evidence[$id] = ['pid' => $worker['pid'], 'identity' => $worker['identity']];
+                    }
+                }
+                return $observe($evidence);
+            },
+            static function () use (&$now): float {
+                return $now;
+            },
+        );
+        $path = WorkerReadinessRecord::path($directory, str_repeat('a', 32), 'control');
+        $record = static function () use ($path): array {
+            $json = file_get_contents($path);
+            self::assertIsString($json);
+            $value = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($value);
+            return $value;
+        };
+        return [$reporter, $runtime, $record];
     }
 
     private function failureRunner(): WorkerSupervisorRunner

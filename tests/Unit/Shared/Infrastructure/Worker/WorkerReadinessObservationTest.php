@@ -8,8 +8,10 @@ use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\DeploymentLease;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
+use App\Tests\Support\StalledRedisServer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use RedisException;
 use RuntimeException;
 
 final class WorkerReadinessObservationTest extends TestCase
@@ -146,6 +148,50 @@ final class WorkerReadinessObservationTest extends TestCase
         }
     }
 
+    public function testEachWorkerCarriesTheObservedPidAndItsLaunchIdentity(): void
+    {
+        $processes = self::processes('execution', self::compactExecution(1), self::fixed(), self::compact());
+        $lease = self::lease();
+        self::assertSame([
+            'consumer-0' => ['pid' => 4100, 'identity' => ['deploymentId' => $lease->namespace, 'supervisorBootId' => $lease->bootId, 'workerId' => 'consumer-0', 'generation' => 2]],
+            'native' => ['pid' => 4101, 'identity' => ['deploymentId' => $lease->namespace, 'supervisorBootId' => $lease->bootId, 'workerId' => 'native', 'generation' => 2]],
+        ], WorkerReadinessObservation::verifyProcesses($processes, $lease, 'execution', self::fixed(), self::HOME, self::compact()));
+    }
+
+    /** @return iterable<string,array{float,string}> */
+    public static function stalledEndpoints(): iterable
+    {
+        yield 'control endpoint that never answers' => [-1.0, 'control'];
+        yield 'execution endpoint that never answers' => [-1.0, 'execution'];
+        yield 'control endpoint answering each call just inside its old one-second timeout' => [0.9, 'control'];
+        yield 'execution endpoint answering each call just inside its old one-second timeout' => [0.9, 'execution'];
+    }
+
+    /** The connect and every call share the observation's deadline, so a stalled endpoint ends it there. */
+    #[DataProvider('stalledEndpoints')]
+    public function testAStalledRedisEndpointEndsTheObservationAtItsDeadline(float $replyDelay, string $unit): void
+    {
+        $server = new StalledRedisServer($replyDelay);
+        $started = hrtime(true) / 1e9;
+        try {
+            self::probeDependencies($server->url, $unit, $started + WorkerReadinessObservation::DEADLINE_SECONDS);
+            self::fail('A stalled endpoint passed the observation.');
+        } catch (RedisException|RuntimeException) {
+        }
+        $elapsed = hrtime(true) / 1e9 - $started;
+        self::assertLessThan(WorkerReadinessObservation::DEADLINE_SECONDS + 0.25, $elapsed);
+        self::assertGreaterThan(WorkerReadinessObservation::DEADLINE_SECONDS - 0.25, $elapsed);
+    }
+
+    public function testAnswersInsideTheDeadlinePassTheDependencyCheck(): void
+    {
+        $server = new StalledRedisServer(0.0);
+        self::probeDependencies($server->url, 'control', hrtime(true) / 1e9 + WorkerReadinessObservation::DEADLINE_SECONDS);
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('exceeded its deadline');
+        self::probeDependencies($server->url, 'control', hrtime(true) / 1e9);
+    }
+
     public function testDescendantsCarryingInheritedRolesAreNotWorkerProcesses(): void
     {
         $processes = self::processes('control', self::compactControl(), self::fixed(), self::compact());
@@ -156,12 +202,26 @@ final class WorkerReadinessObservationTest extends TestCase
     }
 
     /**
-     * @param list<array{command:list<string>,status:string,environment:string}> $processes
-     * @return array<string,int>
+     * @param list<array{pid:int,command:list<string>,status:string,environment:string}> $processes
+     * @return array<string,int> Worker ID to generation.
      */
     private static function verify(string $unit, array $processes, WorkerAutoscalingProfile $profile, ?DeploymentProfile $deployment = null, string $home = self::HOME): array
     {
-        return WorkerReadinessObservation::verifyProcesses($processes, self::lease(), $unit, $profile, $home, $deployment ?? self::split());
+        return array_map(static fn (array $worker): int => $worker['identity']['generation'],
+            WorkerReadinessObservation::verifyProcesses($processes, self::lease(), $unit, $profile, $home, $deployment ?? self::split()));
+    }
+
+    /** The observation's Redis step for a complete fixed split unit whose endpoints are both the given URL. */
+    private static function probeDependencies(string $url, string $unit, float $deadline): void
+    {
+        $layout = WorkerReadinessObservation::layout($unit, self::fixed(), self::split());
+        $lease = self::lease();
+        $workers = [];
+        foreach (array_keys($layout) as $id) {
+            $workers[$id] = ['pid' => 4100, 'identity' => ['deploymentId' => $lease->namespace, 'supervisorBootId' => $lease->bootId, 'workerId' => $id, 'generation' => 1]];
+        }
+        (new \ReflectionMethod(WorkerReadinessObservation::class, 'dependencies'))
+            ->invoke(null, ['REDIS_URL' => $url, 'MESSENGER_TRANSPORT_DSN' => $url . '/messages'], $unit, $layout, $lease, $workers, $deadline);
     }
 
     /**
@@ -169,7 +229,7 @@ final class WorkerReadinessObservationTest extends TestCase
      * carries.
      *
      * @param array<string,array{list<string>,list<string>}> $workers
-     * @return list<array{command:list<string>,status:string,environment:string}>
+     * @return list<array{pid:int,command:list<string>,status:string,environment:string}>
      */
     private static function processes(string $unit, array $workers, WorkerAutoscalingProfile $profile, ?DeploymentProfile $deployment = null): array
     {
@@ -184,7 +244,7 @@ final class WorkerReadinessObservationTest extends TestCase
             if ($roles !== ['native']) {
                 $environment[] = 'MESSENGER_CONSUMER_NAME=worker-' . substr(hash('sha256', $lease->namespace), 0, 16) . '-' . $lease->bootId . '-' . $id . '-2';
             }
-            $processes[] = ['command' => ['/usr/local/bin/php', ...$command], 'status' => "PPid:\t1\nState:\tS (sleeping)\n", 'environment' => implode("\0", $environment) . "\0"];
+            $processes[] = ['pid' => 4100 + count($processes), 'command' => ['/usr/local/bin/php', ...$command], 'status' => "PPid:\t1\nState:\tS (sleeping)\n", 'environment' => implode("\0", $environment) . "\0"];
         }
         return $processes;
     }

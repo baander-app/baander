@@ -319,9 +319,16 @@ credentials for reconciliation.
 
 `status` reports committed observations and always returns
 `readiness: "not_checked"`. The separate read-only `readiness` action verifies the
-exact active manifest, lease, admitted running containers, expected direct-child
-roles, Redis connectivity and execution consumer registrations. Success is a
-point-in-time observation, not proof of completed work or future availability.
+exact active manifest, lease and admitted running containers. It then reads each
+unit's readiness record with `docker container cp`, which starts no process in the
+unit. Each supervisor writes that record on the IPC volume after observing its own
+unit: the expected direct-child roles, each child's PID and launch identity checked
+against the supervisor's launch records, Redis connectivity and, in execution, the
+consumer registrations. The action accepts a record only for the active boot, lease
+epoch, layout and profiles, and only while it is less than 6 seconds old. A record
+that reads not ready is read again for up to 6 seconds; a missing or invalid record
+fails the action at once. Success is a point-in-time observation, not proof of
+completed work or future availability.
 See [Observe background work](background-work.md#observe-background-work) for
 the distinction between deployment, heartbeat, queue and delivery evidence.
 
