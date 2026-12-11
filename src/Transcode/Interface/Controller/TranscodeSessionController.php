@@ -133,7 +133,7 @@ final class TranscodeSessionController
             ),
             new OA\Response(
                 response: '503',
-                description: 'Transcode startup is temporarily unavailable',
+                description: 'Transcode startup is temporarily unavailable. When the startup deadline passed with every video slot occupied, `error.details.preparationStage` is `awaiting_video_slot`',
                 headers: [
                     new OA\Header(
                         header: 'Retry-After',

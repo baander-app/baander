@@ -1455,7 +1455,7 @@
                         }
                     },
                     "503": {
-                        "description": "Transcode startup is temporarily unavailable",
+                        "description": "Transcode startup is temporarily unavailable. When the startup deadline passed with every video slot occupied, `error.details.preparationStage` is `awaiting_video_slot`",
                         "headers": {
                             "Retry-After": {
                                 "schema": {

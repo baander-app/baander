@@ -4434,7 +4434,20 @@ The retirement path should not depend on that extra tag; that defect is open.
 The [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md)
 adds a waiting screen and a server-reported preparation stage to the web video
 player. Delivered so far: the shared spinner and the waiting-line text
-(`ed0997089`).
+(`ed0997089`), and the preparation stage on the stream signing answer, the
+session resource and the busy 503 answers (`7ed7a446a`, with the session-creation
+503 description in the commit after it).
+
+The server stage was checked on the integrated tree with image
+`baander-ci-waiting:local`: `test-backend-container.sh --testsuite Unit --filter
+Transcode` passed in both lanes (OK, 2,175 and 206 tests);
+`test-functional-container.sh` on the stage response, OpenAPI spec, slot stage,
+startup unavailable, ownership persistence and share persistence tests passed in
+both lanes (OK, 73 and 25 tests); PHPStan on the changed PHP and
+`composer check:imports` were clean. The implementing worker reported the whole
+Unit and StaticAnalysisRules suites (11,650 and 1,030 tests) and Deptrac clean on
+its base `7a0ae1bd7`; not rerun. No stage has been observed against a running
+media worker yet; the browser checks cover that.
 
 ### Play-to-picture baseline (2026-12-11)
 
