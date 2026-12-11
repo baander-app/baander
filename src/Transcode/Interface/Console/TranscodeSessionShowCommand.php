@@ -72,6 +72,7 @@ final class TranscodeSessionShowCommand extends Command
             ['Job' => $data['jobId']],
             ['Video' => $data['videoId']],
             ['State' => $data['state']],
+            ['Preparation stage' => $data['playback']['preparationStage'] ?? '-'],
             ['Priority' => $data['priority']],
             ['Audio profile' => $data['audioProfile']['name'] ?? '-'],
             ['Current segment' => (string) $data['currentSegmentIndex']],

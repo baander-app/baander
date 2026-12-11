@@ -23,6 +23,7 @@ use App\Transcode\Domain\Model\TranscodeJob;
 use App\Transcode\Domain\Repository\TranscodeJobRepositoryInterface;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Domain\ValueObject\AudioStreamInfo;
+use App\Transcode\Domain\ValueObject\PreparationStage;
 use App\Transcode\Domain\ValueObject\SubtitleTrackInfo;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\DASH\DashManifestGenerator;
@@ -122,14 +123,56 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             }
         }
         $runtime = $canonical['runtime'] ?? $runtime;
+        $ready = $pairs !== [];
         return [
             'jobId' => $primary->getPublicId()->toString(), 'generation' => $runtime->generation,
-            'revision' => $runtime->desiredRevision, 'ready' => $pairs !== [],
+            'revision' => $runtime->desiredRevision, 'ready' => $ready,
             'position' => $runtime->desired->position, 'status' => $runtime->desired->status,
             'startTime' => $canonical['metadata']['startTime'] ?? null,
             'duration' => $canonical['metadata']['duration'] ?? null,
             'renditionSet' => $pairs === [] ? '' : TranscodeRenditionSet::encode($pairs),
+            'preparationStage' => $ready ? null : $this->preparationStage($primary, $runtime, $canonical !== null)?->value,
         ];
+    }
+
+    /**
+     * The stage of the runtime's generation while its primary rendition does not cover the cursor.
+     *
+     * A worker resets the job record's output directory and segment count when it spawns a
+     * generation and counts each segment it publishes, both under the ownership fence, so only a
+     * record naming this generation's directory counts toward it. The record is read before the
+     * runtime and can predate segments the runtime already reports readable.
+     */
+    private function preparationStage(TranscodeJob $primary, TranscodeRuntimeSnapshot $runtime, bool $readable): ?PreparationStage
+    {
+        if (in_array($runtime->outcome, ['complete', 'failed', 'refused', 'cancelled'], true)) {
+            return null;
+        }
+        if (!$runtime->ownershipLive) {
+            // A pending start, a dead worker's execution and a finished one a seek reactivated are
+            // all claimed through the media worker's admission to a free video slot.
+            return PreparationStage::AwaitingVideoSlot;
+        }
+
+        return $readable || $this->holdsSegmentsOf($primary, $runtime->generation)
+            ? PreparationStage::Producing
+            : PreparationStage::Starting;
+    }
+
+    private function holdsSegmentsOf(TranscodeJob $job, int $generation): bool
+    {
+        if ($job->getCompletedSegments() < 1) {
+            return false;
+        }
+        try {
+            $directory = $this->storage
+                ->forGeneration($job->getVideoId(), $job->getQualityTierName(), $generation, $job->getId())
+                ->resolveJobDirectory($job->getVideoId(), $job->getQualityTierName());
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
+
+        return $job->getOutputDirectory() === $directory;
     }
 
     public function getMasterManifest(Uuid $videoId, array $renditions, int $expiresAt): string

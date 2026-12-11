@@ -910,7 +910,14 @@ The media a running generation must publish after a cursor past zero before the 
 
 ### Preparation stage
 
-In the [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md), the step a **transcode session** has reached in producing media for its latest request: waiting for a free video slot, a **media job slot** of the video kind; starting media production at the new position; or producing the first media until the session is ready, which for a cursor past zero means publishing its **ready runway**. The server reports the stage with the session's status, so any client can show it. A stage always belongs to the latest request, and its text never names another member's stream.
+What a **transcode session**'s media waits for until its primary rendition covers the playback position. The stream signing answer carries it as `preparationStage`, and so does the `playback` object of the session resource, which `app:transcode:session:show` prints; any client can show it. It is null once the session is ready and after its execution has ended.
+
+- `awaiting_video_slot`: no media worker owns the execution, so it waits for a free video slot, a **media job slot** of the video kind. A start that finds every video slot occupied when its admission deadline passes names this stage in its 503 answer.
+- `starting`: a worker owns the execution and has published no segment of the current generation yet. It may still be verifying a copy's source, probing the source or spawning the producer.
+- `producing`: the current generation has published segments, but they do not cover the position yet. After a cursor past zero, the worker reports the generation ready only once its **ready runway** is published.
+- `preparing_subtitles`: the start waits for a selected subtitle to be prepared. Only its 503 answer names this stage, beside the reason `subtitle_preparation_pending`.
+
+The server derives the stage when it answers, from the runtime row and the job record that the worker writes under its ownership fence, and stores it nowhere. A stage therefore belongs to the generation the answer names, and a worker that dies leaves no stage behind: once its ownership lease expires, the execution reads as waiting for a slot. The slot wait names no other member, session or stream.
 
 ### Sparse source
 

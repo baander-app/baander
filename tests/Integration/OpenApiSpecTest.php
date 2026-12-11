@@ -12,6 +12,7 @@ use App\Shared\Interface\DTO\PaginatedResponse;
 use App\Shared\Application\Port\OpenApiExporterInterface;
 use App\Shared\Interface\Controller\OpenApiController;
 use App\Transcode\Application\DTO\RequestedQuality;
+use App\Transcode\Domain\ValueObject\PreparationStage;
 use App\Transcode\Domain\ValueObject\QualityTier;
 use App\Transcode\Interface\Request\CreateTranscodeSessionRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -289,6 +290,18 @@ final class OpenApiSpecTest extends KernelTestCase
         }
         $choice = new ReflectionProperty(CreateTranscodeSessionRequest::class, 'qualityTier')->getAttributes(Choice::class)[0]->newInstance();
         self::assertSame(RequestedQuality::CHOICES, $choice->choices);
+    }
+
+    public function test_stream_signing_answers_name_the_preparation_stage(): void
+    {
+        $operation = $this->getSpec()['paths']['/api/stream/sign']['post'];
+        $stage = $operation['responses']['200']['content']['application/json']['schema']['properties']['preparationStage'];
+
+        self::assertSame('string', $stage['type']);
+        self::assertTrue($stage['nullable']);
+        self::assertSame(array_column(PreparationStage::cases(), 'value'), $stage['enum']);
+        self::assertStringContainsString('`error.details.preparationStage` is `awaiting_video_slot`', $operation['responses']['503']['description']);
+        self::assertStringContainsString('`error.details.preparationStage` is `preparing_subtitles`', $operation['responses']['503']['description']);
     }
 
     public function test_song_list_sort_enum_lists_the_supported_fields(): void

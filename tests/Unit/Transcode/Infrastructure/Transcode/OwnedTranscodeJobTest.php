@@ -125,7 +125,8 @@ final class OwnedTranscodeJobTest extends TestCase
         $transaction->method('run')->willReturnCallback(static fn(callable $operation): mixed => $operation());
         $presentations = $this->createStub(EncodePresentationPort::class);
         $presentations->method('select')->willReturn(new PresentationSelection('encode', 'source-hash', 0, 1, 'mp4', 'encoder-config'));
-        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $jobs, $sessions, $storage, $ownership, $transaction, new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class)), $presentations, $this->settings(), $this->freeSessionShare());
+        $share = $this->freeSessionShare();
+        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $jobs, $sessions, $storage, $ownership, $transaction, new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class), $share), $presentations, $this->settings(), $share);
         $video = Uuid::generate();
         $alice = Uuid::generate();
         $bob = Uuid::generate();

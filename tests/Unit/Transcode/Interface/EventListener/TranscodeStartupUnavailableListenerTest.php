@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Transcode\Interface\EventListener;
 use App\Shared\Infrastructure\EventListener\ExceptionSubscriber;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
+use App\Transcode\Domain\ValueObject\PreparationStage;
 use App\Transcode\Interface\EventListener\TranscodeStartupUnavailableListener;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -58,7 +59,32 @@ final class TranscodeStartupUnavailableListenerTest extends TestCase
         self::assertSame(503, $response->getStatusCode());
         self::assertSame('2', $response->headers->get('Retry-After'));
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
-        self::assertSame(['error' => ['message' => 'Subtitle preparation is in progress.', 'code' => 503, 'details' => ['reason' => 'subtitle_preparation_pending']]], json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR));
+        self::assertSame(
+            ['error' => ['message' => 'Subtitle preparation is in progress.', 'code' => 503, 'details' => [
+                'reason' => 'subtitle_preparation_pending',
+                'preparationStage' => PreparationStage::PreparingSubtitles->value,
+            ]]],
+            json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR),
+        );
+    }
+
+    public function testAStartRefusedWhileEveryVideoSlotIsOccupiedNamesTheSlotWait(): void
+    {
+        $failure = new HandlerFailedException(new Envelope(new \stdClass()), [new TranscodeStartupUnavailableException(PreparationStage::AwaitingVideoSlot)]);
+        $event = $this->event($failure);
+
+        (new TranscodeStartupUnavailableListener())($event);
+
+        $response = $event->getResponse();
+        self::assertNotNull($response);
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame('2', $response->headers->get('Retry-After'));
+        self::assertSame(
+            ['error' => ['message' => 'Transcode startup is temporarily unavailable. Please retry.', 'code' => 503, 'details' => [
+                'preparationStage' => PreparationStage::AwaitingVideoSlot->value,
+            ]]],
+            json_decode($response->getContent() ?: '', true, 32, JSON_THROW_ON_ERROR),
+        );
     }
 
     /** @return iterable<string, array{\Throwable}> */

@@ -1046,7 +1046,7 @@ PHP;
         }
         $profile = $remux ? new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: $slots) : new DeploymentProfile(videoEncoderSlots: $slots);
         $share = self::share($connection, $runtime, $profile, $sessionsPerUser);
-        $startup = new TranscodeStartupWait($runtime, $sleeper);
+        $startup = new TranscodeStartupWait($runtime, $sleeper, $share);
         $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy($profile), $jobs, $sessions, $storage, $runtime, $transaction, $startup, $presentations, self::settings($sessionsPerUser), $share);
         $admit = static function (CreateTranscodeSessionCommand $command) use ($handler, $afterAdmission): TranscodeSession {
             $session = $handler($command);

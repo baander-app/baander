@@ -8,6 +8,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\MediaTrack;
 use App\Transcode\Application\Exception\SubtitleAssetPending;
+use App\Transcode\Domain\ValueObject\PreparationStage;
 
 interface TranscodeStreamingPortInterface
 {
@@ -16,9 +17,12 @@ interface TranscodeStreamingPortInterface
      * signed set on a smaller published lead than one that still has to join. The hint is trusted
      * only for the allowed jobs and only while it names their current generation.
      *
+     * The preparation stage, a {@see PreparationStage} value, belongs to the returned generation and
+     * is null once the session is ready and for an execution that has ended.
+     *
      * @param list<string> $allowedJobPublicIds
      * @param list<array{jobId: string, generation: int}> $attachedRenditions
-     * @return array{jobId: string, generation: int, revision: int, ready: bool, position: float, status: string, startTime: ?float, duration: ?float, renditionSet: string}|null
+     * @return array{jobId: string, generation: int, revision: int, ready: bool, position: float, status: string, startTime: ?float, duration: ?float, renditionSet: string, preparationStage: ?string}|null
      */
     public function getPlaybackState(Uuid $videoId, array $allowedJobPublicIds, array $attachedRenditions = []): ?array;
 

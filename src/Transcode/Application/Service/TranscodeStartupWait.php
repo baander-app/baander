@@ -9,6 +9,7 @@ use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\Model\TranscodeSession;
+use App\Transcode\Domain\ValueObject\PreparationStage;
 
 /**
  * Waits, after the admission transactions have committed, until a media worker has accepted each
@@ -23,11 +24,14 @@ final readonly class TranscodeStartupWait
     public function __construct(
         private TranscodeExecutionOwnershipPort $ownership,
         private SleeperInterface $sleeper,
+        private TranscodeSessionShare $share,
     ) {}
 
     /**
      * A start that fails leaves no admission pending: those still waiting are refused, and the
      * sessions a worker already accepted stay with the client, whose next start hands them back.
+     * A start that no worker accepted in time names the slot wait when every video slot is
+     * occupied; its own admissions are refused first, so they do not count toward the slots.
      *
      * @param list<TranscodeSession> $sessions
      * @throws TranscodeStartupUnavailableException when a worker refused a session, or none accepted it in time
@@ -50,7 +54,9 @@ final readonly class TranscodeStartupWait
             }
         }
         if ($this->refuse($waiting, $requestId) !== []) {
-            throw new TranscodeStartupUnavailableException();
+            throw new TranscodeStartupUnavailableException(
+                $this->share->everyVideoSlotOccupied() ? PreparationStage::AwaitingVideoSlot : null,
+            );
         }
     }
 

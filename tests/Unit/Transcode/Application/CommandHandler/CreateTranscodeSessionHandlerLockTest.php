@@ -91,7 +91,8 @@ final class CreateTranscodeSessionHandlerLockTest extends TestCase
             self::assertFalse($this->insideTransaction, 'Waiting cannot hold the producer transaction.');
             $this->sleeps[] = $seconds;
         });
-        $this->handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $this->jobs, $this->sessions, $storage, $this->ownership, $transaction, new TranscodeStartupWait($this->ownership, $sleeper), $presentations, $this->settings(), $this->freeSessionShare($this->share));
+        $share = $this->freeSessionShare($this->share);
+        $this->handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile()), $this->jobs, $this->sessions, $storage, $this->ownership, $transaction, new TranscodeStartupWait($this->ownership, $sleeper, $share), $presentations, $this->settings(), $share);
     }
 
     private function snapshot(string $outcome): TranscodeRuntimeSnapshot

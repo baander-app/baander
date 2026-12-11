@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode;
 
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SleeperInterface;
+use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
+use App\Transcode\Application\Port\TranscodeSessionSharePort;
+use App\Transcode\Application\Service\TranscodeSessionShare;
 use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Clock\MockClock;
 
 /**
  * For tests of start paths whose media workers accept at once: every session the fixture's
@@ -30,6 +36,15 @@ trait AcceptingTranscodeStartup
                 : null;
         });
 
-        return new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class));
+        $share = new TranscodeSessionShare(
+            $this->createStub(TranscodeSessionSharePort::class),
+            $ownership,
+            $this->createStub(TransactionPortInterface::class),
+            $this->createStub(SystemSettingsPortInterface::class),
+            new DeploymentProfile(),
+            new MockClock(),
+        );
+
+        return new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class), $share);
     }
 }

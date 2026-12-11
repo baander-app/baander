@@ -157,6 +157,12 @@ final readonly class TranscodeSessionShare
         return max(1, $this->limit() - self::menuAllowance($this->store->heldBy($userId), $requestId));
     }
 
+    /** Whether running and waiting video executions and disc menus occupy every video slot. */
+    public function everyVideoSlotOccupied(): bool
+    {
+        return $this->store->occupiedVideoSlots() >= $this->videoSlots();
+    }
+
     /**
      * Ends sessions a refused start created, each in a transaction of its own.
      *

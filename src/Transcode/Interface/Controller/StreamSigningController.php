@@ -122,6 +122,12 @@ final class StreamSigningController
                             'startTime' => new OA\Schema(type: 'number', nullable: true),
                             'duration' => new OA\Schema(type: 'number', nullable: true),
                             'renditionSet' => new OA\Schema(type: 'string'),
+                            'preparationStage' => new OA\Schema(
+                                description: 'What the media of the returned generation waits for while `ready` is false: a free video slot, the start of its production, or production that does not cover the position yet. Null once ready and after the execution has ended; `preparing_subtitles` appears only on a 503 answer',
+                                type: 'string',
+                                nullable: true,
+                                enum: ['awaiting_video_slot', 'starting', 'producing', 'preparing_subtitles'],
+                            ),
                         ],
                     ),
                 ),
@@ -160,7 +166,7 @@ final class StreamSigningController
             ),
             new OA\Response(
                 response: '503',
-                description: 'Transcode startup is temporarily unavailable',
+                description: 'Transcode startup is temporarily unavailable. When the startup deadline passed with every video slot occupied, `error.details.preparationStage` is `awaiting_video_slot`. While a selected subtitle is being prepared, `error.details.reason` is `subtitle_preparation_pending` and `error.details.preparationStage` is `preparing_subtitles`',
                 headers: [
                     new OA\Header(
                         header: 'Retry-After',

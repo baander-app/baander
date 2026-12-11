@@ -4,20 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Application\Service;
 
+use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SleeperInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Transcode\FreeTranscodeSessionShare;
 use App\Transcode\Application\DTO\DesiredTranscodeState;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Exception\TranscodeStartupUnavailableException;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
+use App\Transcode\Application\Port\TranscodeSessionSharePort;
 use App\Transcode\Application\Service\TranscodeStartupWait;
 use App\Transcode\Domain\Model\TranscodeSession;
 use App\Transcode\Domain\ValueObject\AudioProfile;
+use App\Transcode\Domain\ValueObject\PreparationStage;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 final class TranscodeStartupWaitTest extends TestCase
 {
+    use FreeTranscodeSessionShare;
+
     private const string REQUEST = 'player-request';
 
     private TranscodeExecutionOwnershipPort&MockObject $ownership;
@@ -28,6 +34,8 @@ final class TranscodeStartupWaitTest extends TestCase
     /** @var array<string, TranscodeSession> */
     private array $sessions = [];
     private int $sleeps = 0;
+    /** Video executions and disc menus that occupy a slot once the start's own admissions are refused. */
+    private int $occupiedSlots = 0;
     private TranscodeStartupWait $wait;
 
     protected function setUp(): void
@@ -56,7 +64,9 @@ final class TranscodeStartupWaitTest extends TestCase
             null,
             $this->outcomes[$job->toString()] === 'accepted',
         ));
-        $this->wait = new TranscodeStartupWait($this->ownership, $sleeper);
+        $slots = $this->createStub(TranscodeSessionSharePort::class);
+        $slots->method('occupiedVideoSlots')->willReturnCallback(fn (): int => $this->occupiedSlots);
+        $this->wait = new TranscodeStartupWait($this->ownership, $sleeper, $this->freeSessionShare($slots));
     }
 
     public function testTiersAcceptedInParallelShareOneWait(): void
@@ -122,6 +132,51 @@ final class TranscodeStartupWaitTest extends TestCase
         $this->wait->await([$late], self::REQUEST);
 
         self::assertSame(50, $this->sleeps);
+    }
+
+    public function testADeadlinePassedWithEveryVideoSlotOccupiedNamesTheSlotWait(): void
+    {
+        $this->occupiedSlots = self::videoSlots();
+        $this->ownership->expects(self::once())->method('expireAdmission')->willReturn(true);
+
+        try {
+            $this->wait->await([$this->session(acceptedAfter: null)], self::REQUEST);
+            self::fail('No worker accepted the session.');
+        } catch (TranscodeStartupUnavailableException $refusal) {
+            self::assertSame(PreparationStage::AwaitingVideoSlot, $refusal->preparationStage);
+        }
+    }
+
+    public function testADeadlinePassedWithAFreeVideoSlotNamesNoStage(): void
+    {
+        $this->occupiedSlots = self::videoSlots() - 1;
+        $this->ownership->expects(self::once())->method('expireAdmission')->willReturn(true);
+
+        try {
+            $this->wait->await([$this->session(acceptedAfter: null)], self::REQUEST);
+            self::fail('No worker accepted the session.');
+        } catch (TranscodeStartupUnavailableException $refusal) {
+            self::assertNull($refusal->preparationStage, 'A slot was free, so the start did not wait for one.');
+        }
+    }
+
+    public function testAWorkerRefusingTheSessionNamesNoStageWhileEverySlotIsOccupied(): void
+    {
+        $this->occupiedSlots = self::videoSlots();
+        $this->ownership->expects(self::never())->method('expireAdmission');
+
+        try {
+            $this->wait->await([$this->session(acceptedAfter: 1, outcome: 'refused')], self::REQUEST);
+            self::fail('The worker refused the session.');
+        } catch (TranscodeStartupUnavailableException $refusal) {
+            self::assertNull($refusal->preparationStage);
+        }
+    }
+
+    /** The video slots of the deployment the free session share runs on. */
+    private static function videoSlots(): int
+    {
+        return new DeploymentProfile()->mediaClientIds('video') |> count(...);
     }
 
     /** A session whose job a worker records after the given sleep; null records nothing. */

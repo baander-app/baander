@@ -33,9 +33,17 @@ final class TranscodeStartupUnavailableListener
             return;
         }
 
+        // Players retry the subtitle answer by its reason; the stage names what the start waits for.
         $error = $exception instanceof SubtitleAssetPending
-            ? new ApiError('Subtitle preparation is in progress.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => 'subtitle_preparation_pending'])
-            : new ApiError('Transcode startup is temporarily unavailable. Please retry.', Response::HTTP_SERVICE_UNAVAILABLE);
+            ? new ApiError('Subtitle preparation is in progress.', Response::HTTP_SERVICE_UNAVAILABLE, [
+                'reason' => 'subtitle_preparation_pending',
+                'preparationStage' => 'preparing_subtitles',
+            ])
+            : new ApiError(
+                'Transcode startup is temporarily unavailable. Please retry.',
+                Response::HTTP_SERVICE_UNAVAILABLE,
+                $exception->preparationStage === null ? [] : ['preparationStage' => $exception->preparationStage->value],
+            );
         $event->setResponse(new JsonResponse($error->toArray(), Response::HTTP_SERVICE_UNAVAILABLE, [
             'Retry-After' => '2',
             'Cache-Control' => 'no-store',

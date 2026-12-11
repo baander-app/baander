@@ -299,7 +299,7 @@ final class AuthorizedPlaybackTest extends TestCase
 
             return new TranscodeRuntimeSnapshot($job, Uuid::fromString($session), $requestId, new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 1, 1, 'accepted', null, null, true);
         });
-        $startup = new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class));
+        $startup = new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class), $this->freeSessionShare());
         $playback = new AuthorizedPlayback($security, $connection, $bus, new MockClock(), $this->qualityTiers(), $this->freeSessionShare(), $this->presentations(), $this->createStub(MediaExecutionPolicyInterface::class), $this->qualityChoices(), $startup);
 
         try {

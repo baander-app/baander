@@ -42,7 +42,8 @@ final class CreateTranscodeSessionPolicyTest extends TestCase
         $storage->expects(self::never())->method('resolveJobDirectory');
         $presentations = $this->createMock(EncodePresentationPort::class);
         $presentations->expects(self::never())->method('select');
-        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)), $jobs, $sessions, $storage, $ownership, $transaction, new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class)), $presentations, $this->settings(), $this->freeSessionShare());
+        $share = $this->freeSessionShare();
+        $handler = new CreateTranscodeSessionHandler(new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2)), $jobs, $sessions, $storage, $ownership, $transaction, new TranscodeStartupWait($ownership, $this->createStub(SleeperInterface::class), $share), $presentations, $this->settings(), $share);
         $this->expectException(MediaEncodingProhibitedException::class);
         $handler(new CreateTranscodeSessionCommand(Uuid::generate(), Uuid::generate(), QualityTier::p720(), AudioProfile::streamingStereo()));
     }

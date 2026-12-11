@@ -1072,7 +1072,7 @@ final class DiscTitleBindingTest extends TestCase
             $this->createStub(EncodePresentationPort::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(VideoQualityChoicesPortInterface::class),
-            new TranscodeStartupWait($this->createStub(TranscodeExecutionOwnershipPort::class), $this->createStub(SleeperInterface::class)),
+            new TranscodeStartupWait($this->createStub(TranscodeExecutionOwnershipPort::class), $this->createStub(SleeperInterface::class), $this->freeSessionShare()),
         );
     }
 
