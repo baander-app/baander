@@ -676,6 +676,10 @@ A replacement file starts with its own position and keeps the title's mark.
 Reassigning a file copies the marks from its old episodes to the episodes it
 now plays. An old episode keeps its mark while it still has another file.
 
+### Waiting screen
+
+In the [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md), what the web video player shows between a skip, a start, a quality or subtitle change, or a stall and the picture that follows it: a placeholder at once, then a spinner, then a line naming the **preparation stage** once the wait runs long. The placeholder is the timeline preview of the target for a skip or a start at a saved position, the title's artwork for a start from the beginning, and the dimmed current frame for a quality or subtitle change or a stall.
+
 ## Recommendations
 
 ### Recommendation origin
@@ -903,6 +907,10 @@ The session's primary rendition is offered as soon as it is ready and alone deci
 ### Ready runway
 
 The media a running generation must publish after a cursor past zero before the worker first reports it ready: six seconds, or the rest of a source that ends sooner. It matches the buffer the player waits for before it plays a restored encoded cursor. hls.js reads a growing playlist again only a target duration after its first read, so a generation offered with the cursor's segment alone would keep the player waiting for that second read. A paused generation and a generation at zero are ready once the cursor's fragment is published.
+
+### Preparation stage
+
+In the [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md), the step a **transcode session** has reached in producing media for its latest request: waiting for a free video slot, a **media job slot** of the video kind; starting media production at the new position; or producing the first media until the session is ready, which for a cursor past zero means publishing its **ready runway**. The server reports the stage with the session's status, so any client can show it. A stage always belongs to the latest request, and its text never names another member's stream.
 
 ### Sparse source
 
