@@ -82,7 +82,7 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
             if ($this->failRead) {
                 throw new \RuntimeException('Unavailable revision read.');
             }
-            return new LiveSnapshot([LiveFamily::Catalog], str_repeat('a', 64), ['catalog:user:principal' => '1'], new LivePipelineHealth($this->pendingAge));
+            return new LiveSnapshot([LiveFamily::Catalog], str_repeat('a', 16), ['catalog:user:principal' => '1'], new LivePipelineHealth($this->pendingAge));
         });
         $projector = $this->createStub(LiveChangeProjector::class);
         $projector->method('project')->willReturnCallback(function (): int {
@@ -160,7 +160,7 @@ final class LiveRuntimeDiagnosticsTest extends TestCase
         $sender = new LiveFrameSender(new NullLogger(), new CoWrapper(new ServicePoolContainer([]), new SwooleBridge()));
         $sender->setServer($server);
         $state = new LiveConnectionState(Uuid::v7());
-        $frame = $state->observe(new LiveSnapshot([LiveFamily::Catalog], str_repeat('a', 64), [], new LivePipelineHealth(null)))[0];
+        $frame = $state->observe(new LiveSnapshot([LiveFamily::Catalog], str_repeat('a', 16), [], new LivePipelineHealth(null)))[0];
         \Swoole\Coroutine\run(function () use ($sender, $frame, &$waiting): void {
             $sender->send(7, $frame);
             $sender->send(7, $frame);

@@ -22,7 +22,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api/videos/{videoPublicId}/subtitle-assets/{key}', requirements: [
     'videoPublicId' => PublicId::PATTERN,
-    'key' => '(?:s[0-9]+|x[a-f0-9]{64}|f[0-9]+)',
+    'key' => '(?:s[0-9]+|x[a-f0-9]{32}|f[0-9]+)',
 ])]
 final readonly class SubtitleAssetController
 {

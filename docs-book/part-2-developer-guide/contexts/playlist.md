@@ -68,7 +68,7 @@ A playlist belongs to its owner and may be shared with named collaborators. The 
 
 `PlaylistVoter` decides every route on the aggregate with six attributes (`VIEW`, `EDIT_SONGS`, `EDIT`, `DELETE`, `MANAGE_COLLABORATORS`, `LEAVE`), and the controller refuses with one message per attribute, so a refusal names the rule that decided. A song is added only when the acting user can see it through their own library membership, judged by `PlaylistSongVisibilityInterface`; an unknown or invisible song answers `404`. Reordering places the listed songs first and keeps the entries it was not told about after them, so a client that sees only part of a playlist cannot delete the rest. Every song count a response carries is the viewer's visible count, and the list includes the playlists the actor collaborates on. Responses name the owner and the collaborators by public id; no user UUID leaves the API.
 
-Playlist detail responses include an opaque `revision` of 64 lowercase hexadecimal
+Playlist detail responses include an opaque `revision` of 16 lowercase hexadecimal
 characters. It describes the complete stored playlist snapshot used to assemble the
 songs, including entries hidden from the viewer. List responses carry no revision.
 The token changes after a persisted metadata, song or collaborator edit; song and
@@ -93,7 +93,7 @@ collaboration disabled between those reads is refused, including for a duplicate
 add. A playlist deleted before the mutation read answers `404`.
 
 Reorder requests require `expectedRevision` alongside `songIds`. A missing token or
-one outside the 64-character lowercase hexadecimal format answers `422`. The
+one outside the 16-character lowercase hexadecimal format answers `422`. The
 handler loads the playlist, rechecks the actor's current editing permission, then
 compares the revision before applying the requested order. A successful response
 returns the resulting `revision`. A stale revision or a conflicting save answers

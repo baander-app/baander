@@ -529,7 +529,7 @@ function retainVideoOutput(Connection $db, array $state, array $decoded, string 
     foreach ($decoded['subtitles'] as $key => $subtitle) {
         parse_str((string) parse_url($subtitle['url'], PHP_URL_QUERY), $query);
         ensure(is_string($query['revision'] ?? null) && $query['revision'] !== '', 'Retained subtitle omitted its source revision.');
-        $paths[$key] = $runtime['output_directory'] . '/subtitles/' . $key . '/full-' . hash('sha256', $query['revision']) . '.vtt';
+        $paths[$key] = $runtime['output_directory'] . '/subtitles/' . $key . '/full-' . hash('xxh128', $query['revision']) . '.vtt';
         $urls[$key] = $subtitle['url'];
     }
     foreach ($paths as $kind => $path) {

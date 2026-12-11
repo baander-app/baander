@@ -171,7 +171,7 @@ describe('live recovery authority', () => {
       retain: () => () => undefined,
       isConnected: () => false,
     } as unknown as SharedLiveTransport
-    const sameAuthority = { ...authority(), authorizationFingerprint: 'a'.repeat(64) }
+    const sameAuthority = { ...authority(), authorizationFingerprint: 'a'.repeat(16) }
     const load = vi.fn().mockRejectedValueOnce({ response: { status: 503 } }).mockResolvedValueOnce(sameAuthority)
     const purge = vi.fn()
     const recovery = new LiveRecovery(transport, purge, load)
@@ -245,12 +245,12 @@ describe('live recovery authority', () => {
     const stop = recovery.start()
     const send = (message: unknown) => listeners.forEach(listener => listener.onMessage?.(message))
     send(wire('live.ready', ['catalog']))
-    send({ ...wire('live.reset', ['catalog'], '2'), authorizationFingerprint: 'b'.repeat(64) })
-    send({ ...wire('live.changed', ['catalog'], '2'), authorizationFingerprint: 'b'.repeat(64) })
+    send({ ...wire('live.reset', ['catalog'], '2'), authorizationFingerprint: 'b'.repeat(16) })
+    send({ ...wire('live.changed', ['catalog'], '2'), authorizationFingerprint: 'b'.repeat(16) })
     expect(events).toHaveBeenCalledWith({ type: 'dirty', families: ['catalog'] })
     const before = recovery.getSnapshot()
     synchronizeOwnership('account-b')
-    send({ ...wire('live.reset', ['admin-users'], '3'), authorizationFingerprint: 'c'.repeat(64) })
+    send({ ...wire('live.reset', ['admin-users'], '3'), authorizationFingerprint: 'c'.repeat(16) })
     expect(recovery.getSnapshot()).toBe(before)
     pending.resolve(authority())
     await act(async () => { await pending.promise })
@@ -282,7 +282,7 @@ describe('live recovery authority', () => {
     expect(recovery.getSnapshot().status).toBe('recovering')
     pending.resolve(authority())
     await waitFor(() => expect(recovery.getSnapshot().families).toEqual(['catalog']))
-    expect(recovery.getSnapshot().authorizationFingerprint).toBe('b'.repeat(64))
+    expect(recovery.getSnapshot().authorizationFingerprint).toBe('b'.repeat(16))
     stop()
   })
 })
@@ -291,7 +291,7 @@ function authority() {
   return {
     version: 1 as const,
     families: ['catalog' as const],
-    authorizationFingerprint: 'b'.repeat(64),
+    authorizationFingerprint: 'b'.repeat(16),
     health: { state: 'current' as const, oldestPendingAgeMs: null },
   }
 }
@@ -302,7 +302,7 @@ function wire(type: string, families: string[], authorizationGeneration = '1') {
     type,
     subscriptionId: 'a'.repeat(32),
     authorizationGeneration,
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     families,
     health: { state: 'current', oldestPendingAgeMs: null },
   }

@@ -28,7 +28,7 @@ vi.mock('@/shared/live/transport', () => ({
 vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   ...await importOriginal<typeof import('@/shared/api-client/gen/endpoints')>(),
   getLiveRecovery: vi.fn(async () => ({
-    version: 1, families: ['notifications'], authorizationFingerprint: 'b'.repeat(64),
+    version: 1, families: ['notifications'], authorizationFingerprint: 'b'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   })),
 }))

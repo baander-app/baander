@@ -71,7 +71,7 @@ final readonly class DoctrineLiveSnapshotReader implements LiveSnapshotReader
                     $scopes[] = new LiveScope($family, LiveScopeKind::Global, '*');
                 }
             }
-            $fingerprint = hash('sha256', json_encode([
+            $fingerprint = hash('xxh3', json_encode([
                 'principal' => $principal->toString(),
                 'roles' => $this->canonical($authority->roles),
                 'libraries' => $libraryIds,

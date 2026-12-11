@@ -38,7 +38,7 @@ it.each(rows)('routes $name hints through active queries and leaves inactive var
   const client = new OwnedQueryClient()
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true, families: [family],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   const coordinator = new LiveQueryCoordinator(client, {
     getSnapshot: () => snapshot, subscribe: () => () => undefined,
@@ -88,7 +88,7 @@ it('reloads deployment definitions on a new server baseline while keeping missin
   const client = new OwnedQueryClient()
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true, families: ['deployment-definitions', 'admin-media', 'admin-metadata'],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   let emit!: Parameters<LiveRecovery['subscribeEvents']>[0]
   const coordinator = new LiveQueryCoordinator(client, {
@@ -114,7 +114,7 @@ it('reloads deployment definitions on a new server baseline while keeping missin
   revision = 'new deployment'
   emit({ type: 'baseline', authority: {
     version: 1, families: [...snapshot.families],
-    authorizationFingerprint: 'a'.repeat(64), health: snapshot.health,
+    authorizationFingerprint: 'a'.repeat(16), health: snapshot.health,
   } })
   await vi.advanceTimersByTimeAsync(1100)
   expect(observers.map(observer => observer.getCurrentResult().data)).toEqual(keys.map(() => 'new deployment'))

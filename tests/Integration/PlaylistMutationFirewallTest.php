@@ -215,7 +215,7 @@ final class PlaylistMutationFirewallTest extends TestCase
             $this->turnCollaborationOff();
         }
         $before = $this->state();
-        $mutation = $this->mutation($route, $actor === 'anonymous' ? str_repeat('0', 64) : null);
+        $mutation = $this->mutation($route, $actor === 'anonymous' ? str_repeat('0', 16) : null);
 
         $response = $this->request($mutation['method'], $mutation['path'], $actor === 'anonymous' ? null : $actor, $mutation['data']);
 
@@ -324,7 +324,7 @@ final class PlaylistMutationFirewallTest extends TestCase
     public function testMissingOrMalformedRevisionsReturn422WithoutWrites(): void
     {
         $before = $this->state();
-        foreach ([null, '', str_repeat('a', 63), str_repeat('A', 64), str_repeat('g', 64)] as $revision) {
+        foreach ([null, '', str_repeat('a', 15), str_repeat('A', 16), str_repeat('g', 16), str_repeat('a', 64)] as $revision) {
             $data = ['songIds' => $this->songPublicIds(['s2', 's1'])];
             if ($revision !== null) {
                 $data['expectedRevision'] = $revision;
@@ -843,7 +843,7 @@ final class PlaylistMutationFirewallTest extends TestCase
         $response = $this->request('GET', $this->playlistPath(), 'owner');
         self::assertSame(200, $response->getStatusCode(), $this->responseDetails($response));
         $revision = $this->json($response)['data']['revision'];
-        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $revision);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{16}$/D', $revision);
 
         return $revision;
     }

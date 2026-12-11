@@ -316,9 +316,9 @@ final class PlaylistController
                                     'revision' => new OA\Schema(
                                         description: 'Revision of the snapshot used to return songs',
                                         type: 'string',
-                                        minLength: 64,
-                                        maxLength: 64,
-                                        pattern: '^[a-f0-9]{64}$',
+                                        minLength: 16,
+                                        maxLength: 16,
+                                        pattern: '^[a-f0-9]{16}$',
                                     ),
                                     'songs' => new OA\Schema(
                                         type: 'array',
@@ -1066,9 +1066,9 @@ final class PlaylistController
                         'expectedRevision' => new OA\Schema(
                             description: 'Revision returned with the displayed playlist order',
                             type: 'string',
-                            minLength: 64,
-                            maxLength: 64,
-                            pattern: '^[a-f0-9]{64}$',
+                            minLength: 16,
+                            maxLength: 16,
+                            pattern: '^[a-f0-9]{16}$',
                         ),
                         'songIds' => new OA\Schema(
                             description: 'Ordered array of song public IDs',
@@ -1098,9 +1098,9 @@ final class PlaylistController
                                 properties: [
                                     'revision' => new OA\Schema(
                                         type: 'string',
-                                        minLength: 64,
-                                        maxLength: 64,
-                                        pattern: '^[a-f0-9]{64}$',
+                                        minLength: 16,
+                                        maxLength: 16,
+                                        pattern: '^[a-f0-9]{16}$',
                                     ),
                                     'message' => new OA\Schema(type: 'string', example: 'Songs reordered successfully.'),
                                 ],

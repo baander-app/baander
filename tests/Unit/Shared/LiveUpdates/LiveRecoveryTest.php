@@ -87,6 +87,6 @@ final class LiveRecoveryTest extends TestCase
 
     private function snapshot(?int $age): LiveSnapshot
     {
-        return new LiveSnapshot([LiveFamily::Notifications], str_repeat('a', 64), ['notifications:user:scope-secret' => '9123'], new LivePipelineHealth($age));
+        return new LiveSnapshot([LiveFamily::Notifications], str_repeat('a', 16), ['notifications:user:scope-secret' => '9123'], new LivePipelineHealth($age));
     }
 }

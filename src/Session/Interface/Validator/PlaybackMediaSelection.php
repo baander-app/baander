@@ -22,7 +22,7 @@ final class PlaybackMediaSelection extends Assert\Compound
             new Assert\Collection(fields: [
                 'kind' => new Assert\Choice(choices: ['song', 'video']),
                 'publicId' => new Assert\Regex(pattern: PublicId::REGEX),
-                'selectedSubtitleKey' => new Assert\Optional(constraints: [new Assert\Regex(pattern: '/^(off|s[0-9]+|x[a-f0-9]{64})$/D')]),
+                'selectedSubtitleKey' => new Assert\Optional(constraints: [new Assert\Regex(pattern: '/^(off|s[0-9]+|x[a-f0-9]{32})$/D')]),
                 'subtitleOffsetMs' => new Assert\Optional(constraints: [new Assert\Type('integer'), new Assert\Range(min: -10000, max: 10000)]),
                 'selectedSubtitleRevision' => new Assert\Optional(constraints: [new Assert\Type('string'), new Assert\Length(max: 128)]),
                 'viewing' => new Assert\Optional(constraints: [

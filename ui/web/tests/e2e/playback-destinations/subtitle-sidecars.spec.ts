@@ -74,7 +74,7 @@ test('viewer selects distinct indexed SRT, WebVTT and ASS sidecar marks @firefox
       `/api/videos/${manifest.video.publicId}/playback-information`)
     const tracks = information.data.subtitleTracks.filter(track => track.sourceKind === 'sidecar')
     expect(tracks).toHaveLength(3)
-    expect(tracks.every(track => /^x[a-f0-9]{64}$/.test(track.key))).toBe(true)
+    expect(tracks.every(track => /^x[a-f0-9]{32}$/.test(track.key))).toBe(true)
     expect(tracks.map(track => track.language)).toEqual(['en', 'en', 'en'])
     await page.getByRole('heading', { name: `Owned playback movie ${run}`, exact: true })
       .locator('..').getByRole('button', { name: 'Play', exact: true }).click()

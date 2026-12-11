@@ -204,7 +204,7 @@ describe('useImageBlob', () => {
     const client = makeClient()
     const snapshot: LiveSnapshot = {
       status: 'current', authorityReady: true, families: ['catalog'],
-      authorizationFingerprint: 'a'.repeat(64),
+      authorizationFingerprint: 'a'.repeat(16),
       health: { state: 'current', oldestPendingAgeMs: null },
     }
     const recovery = {
@@ -259,7 +259,7 @@ describe('useImageBlob', () => {
     const client = makeClient()
     const snapshot: LiveSnapshot = {
       status: 'current', authorityReady: true, families: ['catalog'],
-      authorizationFingerprint: 'a'.repeat(64),
+      authorizationFingerprint: 'a'.repeat(16),
       health: { state: 'current', oldestPendingAgeMs: null },
     }
     const recovery = {
@@ -338,7 +338,7 @@ describe('useImageBlob', () => {
     clients.push(client)
     const snapshot: LiveSnapshot = {
       status: 'current', authorityReady: true, families: ['catalog'],
-      authorizationFingerprint: 'a'.repeat(64),
+      authorizationFingerprint: 'a'.repeat(16),
       health: { state: 'current', oldestPendingAgeMs: null },
     }
     const recovery = {

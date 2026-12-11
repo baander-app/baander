@@ -64,7 +64,7 @@ it('normalizes generated option overrides to query ownership, admission, and can
   const snapshot: LiveSnapshot = {
     status: 'current',
     families: ['admin-media'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
     authorityReady: true,
   }

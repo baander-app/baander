@@ -17,9 +17,9 @@ use Symfony\Component\Validator\Constraints\Regex;
         'expectedRevision' => new OA\Schema(
             description: 'Revision returned with the displayed playlist order',
             type: 'string',
-            minLength: 64,
-            maxLength: 64,
-            pattern: '^[a-f0-9]{64}$',
+            minLength: 16,
+            maxLength: 16,
+            pattern: '^[a-f0-9]{16}$',
             default: '',
         ),
         'songIds' => new OA\Schema(
@@ -50,7 +50,7 @@ final readonly class ReorderSongsRequest
         #[Count(min: 1, max: PlaylistLimits::SONGS_PER_PLAYLIST, minMessage: 'The "song_ids" field must not be empty.')]
         public array $songIds = [],
         #[NotBlank(message: 'The playlist revision is required.')]
-        #[Regex(pattern: '/^[a-f0-9]{64}$/D', message: 'The playlist revision must be 64 lowercase hexadecimal characters.')]
+        #[Regex(pattern: '/^[a-f0-9]{16}$/D', message: 'The playlist revision must be 16 lowercase hexadecimal characters.')]
         public string $expectedRevision = '',
     ) {
     }

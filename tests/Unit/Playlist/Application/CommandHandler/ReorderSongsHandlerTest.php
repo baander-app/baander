@@ -47,7 +47,7 @@ final class ReorderSongsHandlerTest extends TestCase
         $repository->expects(self::never())->method('save');
         $this->expectException(PlaylistWriteConflictException::class);
 
-        (new ReorderSongsHandler($repository))(new ReorderSongsCommand($playlist->getId(), $owner, [], str_repeat('0', 64)));
+        (new ReorderSongsHandler($repository))(new ReorderSongsCommand($playlist->getId(), $owner, [], str_repeat('0', 16)));
     }
 
     public function testLostPermissionIsRejectedBeforeStaleRevision(): void
@@ -61,7 +61,7 @@ final class ReorderSongsHandlerTest extends TestCase
         $this->expectException(AccessDeniedException::class);
         $this->expectExceptionMessage('Only the owner, or a collaborator while the playlist is collaborative, may change its songs.');
 
-        (new ReorderSongsHandler($repository))(new ReorderSongsCommand($playlist->getId(), $actor, [], str_repeat('0', 64)));
+        (new ReorderSongsHandler($repository))(new ReorderSongsCommand($playlist->getId(), $actor, [], str_repeat('0', 16)));
     }
 
     public function testRemovedCollaboratorCannotReorderWithAnOldRevision(): void
@@ -115,6 +115,6 @@ final class ReorderSongsHandlerTest extends TestCase
         $this->expectException(NotFoundException::class);
         $this->expectExceptionMessage('Playlist not found.');
 
-        (new ReorderSongsHandler($repository))(new ReorderSongsCommand(new Uuid(), new Uuid(), [], str_repeat('0', 64)));
+        (new ReorderSongsHandler($repository))(new ReorderSongsCommand(new Uuid(), new Uuid(), [], str_repeat('0', 16)));
     }
 }

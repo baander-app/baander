@@ -28,7 +28,7 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/transcode', name: 'stream_', requirements: [
     'videoId' => PublicId::PATTERN,
     'jobPublicId' => PublicId::PATTERN,
-    'language' => '(?:s[0-9]+|x[a-f0-9]{64})',
+    'language' => '(?:s[0-9]+|x[a-f0-9]{32})',
 ])]
 final class StreamManifestController
 {
@@ -336,9 +336,9 @@ final class StreamManifestController
             new OA\Parameter(
                 name: 'language',
                 in: 'path',
-                description: 'Source subtitle track key: s followed by the absolute FFprobe stream index (for example s2)',
+                description: 'Source subtitle track key: s followed by the absolute FFprobe stream index (for example s2), or x followed by 32 hexadecimal characters for a sidecar file',
                 required: true,
-                schema: new OA\Schema(type: 'string', pattern: '^s[0-9]+$'),
+                schema: new OA\Schema(type: 'string', pattern: '^(?:s[0-9]+|x[a-f0-9]{32})$'),
             ),
         ],
         responses: [

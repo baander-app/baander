@@ -25,7 +25,7 @@ final readonly class PlaybackMedia
         }
         if ($selectedSubtitleKey !== null && (
             $kind !== 'video'
-            || preg_match('/^(off|s[0-9]+|x[a-f0-9]{64})$/D', $selectedSubtitleKey) !== 1
+            || preg_match('/^(off|s[0-9]+|x[a-f0-9]{32})$/D', $selectedSubtitleKey) !== 1
         )) {
             throw new InvalidArgumentException('Invalid video subtitle selection.');
         }

@@ -55,7 +55,7 @@ describe('Person and television live reads', () => {
     const client = new OwnedQueryClient()
     const snapshot: LiveSnapshot = {
       status: 'current', authorityReady: true, families: ['catalog'],
-      authorizationFingerprint: 'a'.repeat(64),
+      authorizationFingerprint: 'a'.repeat(16),
       health: { state: 'current', oldestPendingAgeMs: null },
     }
     const recovery = {

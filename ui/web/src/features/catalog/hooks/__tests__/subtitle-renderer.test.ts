@@ -242,7 +242,7 @@ describe('subtitle renderer ownership', () => {
   })
 
   it('loads sidecar ASS fonts by their own grant revision and matching source association', async () => {
-    const sidecar = { ...track, key: `x${'a'.repeat(64)}`, codec: 'ass', sourceKind: 'sidecar', fontKeys: ['f5'] }
+    const sidecar = { ...track, key: `x${'a'.repeat(32)}`, codec: 'ass', sourceKind: 'sidecar', fontKeys: ['f5'] }
     sign.mockImplementation(async (path: string) => ({ data: path.includes('/f5/')
       ? { url: '/font?revision=font-revision', revision: 'font-revision', sourceRevision: 'source-revision' }
       : { url: '/ass?revision=sidecar-revision', revision: 'sidecar-revision', sourceRevision: 'source-revision' }

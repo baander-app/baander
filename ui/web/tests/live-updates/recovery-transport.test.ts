@@ -41,7 +41,7 @@ class TestSocket {
 const authority = {
   version: 1 as const,
   families: ['catalog' as const],
-  authorizationFingerprint: 'a'.repeat(64),
+  authorizationFingerprint: 'a'.repeat(16),
   health: { state: 'current' as const, oldestPendingAgeMs: null },
 }
 const frame = (type: 'live.ready' | 'live.health' | 'live.changed', subscriptionId = 'b'.repeat(32)) => ({

@@ -82,7 +82,7 @@ final class SubtitleAssetDeliveryTest extends TestCase
         $base = $this->asset();
         $subtitle = new VideoSubtitleAsset(
             $base->source,
-            'x' . str_repeat('a', 64),
+            'x' . str_repeat('a', 32),
             'ass',
             'sidecar',
             'sidecar-content',

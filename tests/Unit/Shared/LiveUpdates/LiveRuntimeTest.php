@@ -55,7 +55,7 @@ final class LiveRuntimeTest extends TestCase
     public function testBacklogHealthIsIndependentOfTransportLiveness(): void
     {
         $state = new LiveConnectionState(Uuid::v7());
-        $snapshot = new LiveSnapshot([LiveFamily::cases()[0]], str_repeat('a', 64), [], new LivePipelineHealth(5001));
+        $snapshot = new LiveSnapshot([LiveFamily::cases()[0]], str_repeat('a', 16), [], new LivePipelineHealth(5001));
         self::assertSame('degraded', $state->observe($snapshot)[0]->toArray()['health']['state']);
     }
 
@@ -71,7 +71,7 @@ final class LiveRuntimeTest extends TestCase
     {
         $state = new LiveConnectionState(Uuid::v7());
         $state->observe($this->snapshot('a', '1'));
-        $reset = $state->observe(new LiveSnapshot([], str_repeat('b', 64), [], new LivePipelineHealth(null)))[0]->toArray();
+        $reset = $state->observe(new LiveSnapshot([], str_repeat('b', 16), [], new LivePipelineHealth(null)))[0]->toArray();
         self::assertSame('live.reset', $reset['type']);
         self::assertSame([LiveFamily::cases()[0]->value], $reset['families']);
     }
@@ -305,6 +305,6 @@ final class LiveRuntimeTest extends TestCase
     private function snapshot(string $fingerprint, string $revision): LiveSnapshot
     {
         $family = LiveFamily::cases()[0];
-        return new LiveSnapshot([$family], str_repeat($fingerprint, 64), [$family->value . ':user:principal' => $revision], new LivePipelineHealth(null));
+        return new LiveSnapshot([$family], str_repeat($fingerprint, 16), [$family->value . ':user:principal' => $revision], new LivePipelineHealth(null));
     }
 }

@@ -400,6 +400,7 @@ final class GenerationDeliveryTest extends TestCase
         self::assertTrue(new SignedStreamRequest($auth)->isValid($playlistRequest));
         $tracks = $inventory->tracks($video->getPublicId(), LibraryReadScope::unrestricted());
         $key = $tracks[0]['key'];
+        self::assertMatchesRegularExpression('/^x[0-9a-f]{32}$/D', $key);
         $listedRevision = $playlistRequest->query->getString('revision');
         $asset = $inventory->resolve($video->getPublicId(), LibraryReadScope::unrestricted(), $key);
         self::assertSame($asset->listingRevision, $listedRevision);
@@ -420,6 +421,8 @@ final class GenerationDeliveryTest extends TestCase
         self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
         new SubtitleAssetWorker()->handle($command->payload);
         self::assertSame(200, $controller->subtitleSegment((string) $this->job->getPublicId(), $key, 'full', $request)->getStatusCode());
+        $segment = $service->getSubtitleSegmentPath($this->job->getPublicId(), $key, 'full', 3, $asset->revision);
+        self::assertMatchesRegularExpression('~/subtitles/' . $key . '/full-[0-9a-f]{32}\.vtt$~D', (string) $segment);
         $mtime = filemtime($sidecarPath);
         file_put_contents($sidecarPath, str_replace('First', 'Later', $contents));
         touch($sidecarPath, $mtime);

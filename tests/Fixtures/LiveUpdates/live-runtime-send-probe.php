@@ -154,7 +154,7 @@ $message = LiveMessage::fromArray([
     'type' => 'live.health',
     'subscriptionId' => str_repeat('a', 32),
     'authorizationGeneration' => '1',
-    'authorizationFingerprint' => str_repeat('b', 64),
+    'authorizationFingerprint' => str_repeat('b', 16),
     'families' => array_map(static fn(LiveFamily $family): string => $family->value, LiveFamily::cases()),
     'health' => ['state' => 'current', 'oldestPendingAgeMs' => null],
 ]);

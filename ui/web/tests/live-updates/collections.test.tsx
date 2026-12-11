@@ -57,7 +57,7 @@ function setup(coordinated = true) {
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true,
     families: ['playlists', 'radio', 'catalog'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
   const coordinator = new LiveQueryCoordinator(client, {

@@ -17,7 +17,7 @@ it('loads the initial history after live authority becomes ready and then keeps 
   const client = new OwnedQueryClient()
   let snapshot: LiveSnapshot = {
     status: 'recovering', authorityReady: false, families: ['admin-runtime'],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   let ready = () => {}
   const coordinator = new LiveQueryCoordinator(client, {

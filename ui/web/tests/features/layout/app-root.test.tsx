@@ -23,7 +23,7 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   getLiveRecovery: vi.fn(async () => ({
     version: 1,
     families: [],
-    authorizationFingerprint: 'b'.repeat(64),
+    authorizationFingerprint: 'b'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   })),
 }))

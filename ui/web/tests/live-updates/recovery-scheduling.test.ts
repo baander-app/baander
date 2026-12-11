@@ -18,7 +18,7 @@ function authority(): LiveAuthority {
   return {
     version: 1,
     families: ['catalog'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
 }
@@ -239,7 +239,7 @@ describe('recovery scheduling lifecycle', () => {
   })
 
   it('preserves the wire health deadline through reset authority HTTP success', async () => {
-    const changed = { ...authority(), authorizationFingerprint: 'c'.repeat(64) }
+    const changed = { ...authority(), authorizationFingerprint: 'c'.repeat(16) }
     const load = vi.fn(async () => changed)
     const { bus, recovery } = recoveredClient(load)
     bus.open()
@@ -386,7 +386,7 @@ describe('recovery scheduling lifecycle', () => {
     await vi.advanceTimersByTimeAsync(200)
     bus.receive(wire('live.changed'))
     await vi.advanceTimersByTimeAsync(500)
-    const fingerprint = 'c'.repeat(64)
+    const fingerprint = 'c'.repeat(16)
     bus.receive({ ...wire('live.ready'), type: 'live.reset', authorizationGeneration: '2', authorizationFingerprint: fingerprint })
     unsubscribe()
     await vi.advanceTimersByTimeAsync(500)

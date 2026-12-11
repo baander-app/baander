@@ -27,7 +27,7 @@ function setup(coordinated = false, seeded = true) {
   const detach = client.attach()
   const snapshot: LiveSnapshot = {
     status: 'degraded', authorityReady: true, families: ['catalog'],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   const coordinator = new LiveQueryCoordinator(client, {
     getSnapshot: () => snapshot,

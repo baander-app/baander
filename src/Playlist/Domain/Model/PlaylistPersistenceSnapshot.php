@@ -52,7 +52,7 @@ final readonly class PlaylistPersistenceSnapshot
 
     public function revision(): string
     {
-        return hash('sha256', json_encode(
+        return hash('xxh3', json_encode(
             [$this->version, $this->songPositions, $this->collaboratorIds],
             JSON_THROW_ON_ERROR,
         ));

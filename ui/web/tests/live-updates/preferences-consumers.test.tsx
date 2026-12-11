@@ -32,7 +32,7 @@ function setup() {
   const client = new OwnedQueryClient()
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true, families: ['preferences', 'account'],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   const resourceReadFailed = vi.fn()
   const coordinator = new LiveQueryCoordinator(client, {

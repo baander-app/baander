@@ -16,7 +16,7 @@ function authority(): LiveAuthority {
   return {
     version: 1,
     families: ['catalog'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
 }

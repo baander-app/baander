@@ -58,7 +58,7 @@ export function parseLiveMessage(value: unknown): LiveMessage | null {
   if (!record(value) || Object.keys(value).length !== 7 || value.version !== 1) return null;
   if (typeof value.type !== 'string' || !['live.ready', 'live.changed', 'live.reset', 'live.health'].includes(value.type)) return null;
   if (typeof value.subscriptionId !== 'string' || value.subscriptionId.length !== 32 || !/^[0-9a-f]{32}$/.test(value.subscriptionId)) return null;
-  if (typeof value.authorizationFingerprint !== 'string' || value.authorizationFingerprint.length !== 64 || !/^[0-9a-f]{64}$/.test(value.authorizationFingerprint)) return null;
+  if (typeof value.authorizationFingerprint !== 'string' || value.authorizationFingerprint.length !== 16 || !/^[0-9a-f]{16}$/.test(value.authorizationFingerprint)) return null;
   const generation = value.authorizationGeneration;
   if (typeof generation !== 'string' || !/^[1-9][0-9]{0,18}$/.test(generation) || /\D/.test(generation)
     || (generation.length === 19 && generation > '9223372036854775807')) return null;

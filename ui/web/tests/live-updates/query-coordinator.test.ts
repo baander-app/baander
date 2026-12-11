@@ -23,7 +23,7 @@ function setup(descriptors: readonly LiveQueryDescriptor[] = [
     status: 'recovering',
     authorityReady: false,
     families: ['catalog'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
   let emit: (event: LiveRecoveryEvent) => void = () => undefined
@@ -48,7 +48,7 @@ function setup(descriptors: readonly LiveQueryDescriptor[] = [
       authority: {
         version: 1,
         families: ['catalog'],
-        authorizationFingerprint: 'a'.repeat(64),
+        authorizationFingerprint: 'a'.repeat(16),
         health: snapshot.health,
       },
     })

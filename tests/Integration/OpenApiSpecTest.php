@@ -419,15 +419,15 @@ final class OpenApiSpecTest extends KernelTestCase
             self::assertContains('expectedRevision', $schema['required']);
             $revision = $schema['properties']['expectedRevision'];
             self::assertSame('string', $revision['type']);
-            self::assertSame('^[a-f0-9]{64}$', $revision['pattern']);
-            self::assertSame(64, $revision['minLength']);
-            self::assertSame(64, $revision['maxLength']);
+            self::assertSame('^[a-f0-9]{16}$', $revision['pattern']);
+            self::assertSame(16, $revision['minLength']);
+            self::assertSame(16, $revision['maxLength']);
         }
         self::assertArrayHasKey('409', $operation['responses']);
         $result = $operation['responses']['200']['content']['application/json']['schema']['properties']['data'];
-        self::assertArrayHasKey('revision', $result['properties']);
+        self::assertSame('^[a-f0-9]{16}$', $result['properties']['revision']['pattern']);
         $detail = $spec['paths']['/api/playlists/{publicId}']['get']['responses']['200']['content']['application/json']['schema']['properties']['data'];
-        self::assertArrayHasKey('revision', $detail['properties']);
+        self::assertSame('^[a-f0-9]{16}$', $detail['properties']['revision']['pattern']);
         self::assertArrayNotHasKey('revision', $spec['components']['schemas']['PlaylistResource']['properties']);
         self::assertArrayHasKey('409', $spec['paths']['/api/playlists/{publicId}/collaborators/{userPublicId}']['put']['responses']);
     }

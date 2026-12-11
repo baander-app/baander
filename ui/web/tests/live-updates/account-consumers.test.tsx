@@ -23,7 +23,7 @@ function setup() {
   const client = new OwnedQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   const snapshot: LiveSnapshot = {
-    status: 'current', authorityReady: true, families: ['account'], authorizationFingerprint: 'a'.repeat(64),
+    status: 'current', authorityReady: true, families: ['account'], authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
   const recovery = { getSnapshot: () => snapshot, subscribe: () => () => {}, subscribeEvents: () => () => {},

@@ -196,7 +196,7 @@ final class PlaylistSongIdentityTest extends TestCase
         $lookup = $this->createMock(PlaylistSongVisibilityInterface::class);
         $lookup->expects(self::once())->method('findVisibleSongId')->willReturn($songId);
         $bus = $this->createMock(MessageBusInterface::class);
-        $revision = str_repeat('a', 64);
+        $revision = str_repeat('a', 16);
         $bus->expects(self::once())->method('dispatch')->with(self::callback(
             static fn (ReorderSongsCommand $command): bool => $command->actorUuid->equals($owner)
                 && $command->playlistId->equals($playlist->getId())

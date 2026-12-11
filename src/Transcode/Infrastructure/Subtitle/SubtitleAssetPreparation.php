@@ -38,12 +38,12 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
         if (!hash_equals($sourceIdentity, self::fingerprint($asset->source->filePath))) {
             throw new \RuntimeException('The authorized subtitle source changed.');
         }
-        $sourceKey = hash('sha256', $asset->source->videoId->toString() . $asset->source->hash . $sourceIdentity);
+        $sourceKey = hash('xxh128', $asset->source->videoId->toString() . $asset->source->hash . $sourceIdentity);
         $directory = $this->directory . '/' . $sourceKey;
         if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new \RuntimeException('Unable to create subtitle cache.');
         }
-        $identity = hash('sha256', $asset->revision . $asset->key . $format);
+        $identity = hash('xxh128', $asset->revision . $asset->key . $format);
         $path = $directory . '/' . $identity . '.' . $format;
         $lock = fopen($directory . '/prepare.lock', 'c');
         if ($lock === false) {
@@ -96,7 +96,7 @@ final readonly class SubtitleAssetPreparation implements SubtitleAssetPreparatio
                 if ($contents === null) {
                     throw new \RuntimeException('Subtitle sidecar exceeds its limit or is unavailable.');
                 }
-                if ($asset->sidecarContentDigest !== null && !hash_equals($asset->sidecarContentDigest, hash('sha256', $contents))) {
+                if ($asset->sidecarContentDigest !== null && !hash_equals($asset->sidecarContentDigest, hash('xxh3', $contents))) {
                     throw new \RuntimeException('The authorized subtitle sidecar changed.');
                 }
                 $source = $path . '.input-' . bin2hex(random_bytes(8));

@@ -28,7 +28,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -43,7 +43,7 @@
       "type": "live.changed",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "9223372036854775807",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "notifications"
       ],
@@ -57,7 +57,7 @@
       "type": "live.reset",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [],
       "health": {
         "state": "current",
@@ -69,7 +69,7 @@
       "type": "live.health",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [],
       "health": {
         "state": "degraded",
@@ -83,7 +83,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -98,7 +98,7 @@
       "type": "session.state",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -113,7 +113,7 @@
       "type": "live.ready",
       "subscriptionId": "other-user",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -128,7 +128,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": 1,
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -143,7 +143,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "01",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -158,7 +158,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "0",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -173,7 +173,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "9223372036854775808",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -205,6 +205,21 @@
       "authorizationGeneration": "1",
       "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "families": [
+        "catalog",
+        "activity"
+      ],
+      "health": {
+        "state": "current",
+        "oldestPendingAgeMs": 0
+      }
+    },
+    {
+      "version": 1,
+      "type": "live.ready",
+      "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "authorizationGeneration": "1",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
+      "families": [
         "arbitrary"
       ],
       "health": {
@@ -217,7 +232,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "catalog"
@@ -232,7 +247,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"
@@ -247,7 +262,7 @@
       "type": "live.ready",
       "subscriptionId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authorizationGeneration": "1",
-      "authorizationFingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "authorizationFingerprint": "bbbbbbbbbbbbbbbb",
       "families": [
         "catalog",
         "activity"

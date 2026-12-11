@@ -48,7 +48,7 @@ function setup() {
     status: 'current',
     authorityReady: true,
     families: ['activity', 'catalog', 'libraries'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
   const coordinator = new LiveQueryCoordinator(client, {

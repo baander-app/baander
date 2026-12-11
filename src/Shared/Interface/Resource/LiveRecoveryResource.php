@@ -19,7 +19,7 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(ref: LiveFamily::class),
         ),
-        'authorizationFingerprint' => new OA\Schema(type: 'string', pattern: '^[0-9a-f]{64}$'),
+        'authorizationFingerprint' => new OA\Schema(type: 'string', pattern: '^[0-9a-f]{16}$'),
         'health' => new OA\Schema(
             type: 'object',
             properties: [

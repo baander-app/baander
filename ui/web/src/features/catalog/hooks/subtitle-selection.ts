@@ -16,7 +16,7 @@ export const sourceKey = (track: TextTrack, video?: HTMLVideoElement): SubtitleP
   const element = video && Array.from(video.querySelectorAll('track'))
     .find((candidate) => candidate.track === track)
   if (element?.dataset.subtitleKey) return element.dataset.subtitleKey
-  const match = /\((s\d+|x[a-f0-9]{64})\)$/.exec(track.label)
+  const match = /\((s\d+|x[a-f0-9]{32})\)$/.exec(track.label)
   return match?.[1] as SubtitlePreference | undefined
 }
 
@@ -72,7 +72,7 @@ function subtitleLabel(track: TextTrack): string {
   } catch {
     // Unrecognized source language identifiers remain visible as supplied.
   }
-  const title = track.label.replace(/\s*\((?:s\d+|x[a-f0-9]{64})\)$/, '').trim()
+  const title = track.label.replace(/\s*\((?:s\d+|x[a-f0-9]{32})\)$/, '').trim()
   if (
     title &&
     language &&

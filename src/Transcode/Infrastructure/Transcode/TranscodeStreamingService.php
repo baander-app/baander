@@ -450,7 +450,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             return null;
         }
         if ($asset !== null && $this->subtitlePreparation !== null) {
-            $segmentName .= '-' . hash('sha256', $asset->revision);
+            $segmentName .= '-' . hash('xxh128', $asset->revision);
             $source = $this->subtitlePreparation->prepare($asset, 'vtt');
             if ($source === null) {
                 throw new SubtitleAssetPending('Subtitle preparation is in progress.');

@@ -39,7 +39,7 @@ function setup() {
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true,
     families: ['admin-runtime', 'admin-jobs', 'admin-security', 'admin-metadata', 'admin-media', 'deployment-definitions'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
   }
   let emit: (event: LiveRecoveryEvent) => void = () => undefined

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   observeSubtitleSelection,
+  sourceKey,
   type SubtitlePreference
 } from '../subtitle-selection'
 
@@ -47,6 +48,27 @@ describe('subtitle source selection', () => {
     preference = 'off'
     observer.refresh()
     expect(tracks.map((track) => track.mode)).toEqual(['disabled', 'disabled'])
+    observer.dispose()
+  })
+
+  it('reads a sidecar key of x and 32 hex from the label and ignores a 64-hex one', () => {
+    const sidecar = `x${'0123456789abcdef'.repeat(2)}`
+    const retired = `x${'0123456789abcdef'.repeat(4)}`
+    const { video, tracks } = fixture()
+    tracks[0].label = `Commentary (${sidecar})`
+    tracks[1].label = `Dansk (${retired})`
+    const choices = vi.fn()
+    const observer = observeSubtitleSelection({
+      video,
+      getPreference: () => sidecar,
+      onChange: vi.fn(),
+      onChoices: choices
+    })
+    observer.ready()
+    expect(sourceKey(tracks[0] as unknown as TextTrack)).toBe(sidecar)
+    expect(sourceKey(tracks[1] as unknown as TextTrack)).toBeUndefined()
+    expect(choices).toHaveBeenCalledWith([{ id: sidecar, label: 'Commentary (English)' }])
+    expect(tracks.map((track) => track.mode)).toEqual(['showing', 'disabled'])
     observer.dispose()
   })
 

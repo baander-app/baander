@@ -490,7 +490,7 @@ final class PlaylistTest extends TestCase
 
         $this->assertSame($original, $playlist->getPersistenceSnapshot());
         $this->assertSame($revision, $playlist->getRevision());
-        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D', $revision);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{16}$/D', $revision);
         $this->assertFalse($playlist->isNew());
     }
 

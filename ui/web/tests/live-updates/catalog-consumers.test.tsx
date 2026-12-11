@@ -75,7 +75,7 @@ describe('catalog consumers', () => {
       status: 'current',
       authorityReady: true,
       families: ['catalog', 'lyrics', 'recommendations'],
-      authorizationFingerprint: 'a'.repeat(64),
+      authorizationFingerprint: 'a'.repeat(16),
       health: { state: 'current', oldestPendingAgeMs: null },
     }
     const recovery = {

@@ -36,7 +36,7 @@ function setup() {
   client.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } })
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true, families: ['notifications', 'devices', 'sessions'],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   const recovery = {
     getSnapshot: () => snapshot, subscribe: () => () => {}, subscribeEvents: () => () => {},

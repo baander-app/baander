@@ -25,7 +25,7 @@ final readonly class LiveMessage
         if ($message['version'] !== 1
             || !in_array($message['type'], ['live.ready', 'live.changed', 'live.reset', 'live.health'], true)
             || !self::matches($message['subscriptionId'], '/\A[0-9a-f]{32}\z/D')
-            || !self::matches($message['authorizationFingerprint'], '/\A[0-9a-f]{64}\z/D')
+            || !self::matches($message['authorizationFingerprint'], '/\A[0-9a-f]{16}\z/D')
             || !self::isGeneration($message['authorizationGeneration'])
         ) {
             throw new \InvalidArgumentException('Invalid live frame identity.');

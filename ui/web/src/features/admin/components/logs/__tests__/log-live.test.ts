@@ -12,7 +12,7 @@ it('removes sampling demand when tail and source observers pause', async () => {
   const client = new OwnedQueryClient()
   const snapshot: LiveSnapshot = {
     status: 'current', authorityReady: true, families: ['admin-runtime'],
-    authorizationFingerprint: 'a'.repeat(64), health: { state: 'current', oldestPendingAgeMs: null },
+    authorizationFingerprint: 'a'.repeat(16), health: { state: 'current', oldestPendingAgeMs: null },
   }
   const coordinator = new LiveQueryCoordinator(client, {
     getSnapshot: () => snapshot, subscribe: () => () => undefined,

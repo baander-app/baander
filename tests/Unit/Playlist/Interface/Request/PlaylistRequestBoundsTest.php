@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Playlist\Interface\Request;
 
+use App\Playlist\Domain\Model\PlaylistPersistenceSnapshot;
+use App\Playlist\Domain\Model\PlaylistSong;
 use App\Playlist\Interface\Request\CreatePlaylistRequest;
 use App\Playlist\Interface\Request\ReorderSongsRequest;
 use App\Playlist\Interface\Request\UpdatePlaylistRequest;
+use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Validator\Validation;
@@ -74,11 +77,23 @@ final class PlaylistRequestBoundsTest extends TestCase
 
     public function testReorderListIsBoundedLikeAPlaylist(): void
     {
-        $revision = str_repeat('a', 64);
+        $revision = str_repeat('a', 16);
         $id = 'aB3dE5fG7hJ9kL1mN3pQr';
 
         self::assertSame([], $this->violations(new ReorderSongsRequest(array_fill(0, 10_000, $id), $revision)));
         self::assertSame(['songIds'], $this->violations(new ReorderSongsRequest(array_fill(0, 10_001, $id), $revision)));
+    }
+
+    public function testReorderAcceptsTheRevisionAPlaylistReportsAndRefusesOtherLengths(): void
+    {
+        $revision = PlaylistPersistenceSnapshot::capture(4, [new PlaylistSong(new Uuid(), 0)], [new Uuid()])->revision();
+        $id = 'aB3dE5fG7hJ9kL1mN3pQr';
+
+        self::assertMatchesRegularExpression('/^[a-f0-9]{16}$/D', $revision);
+        self::assertSame([], $this->violations(new ReorderSongsRequest([$id], $revision)));
+        foreach ([str_repeat('a', 15), str_repeat('a', 17), str_repeat('a', 32), str_repeat('a', 64), str_repeat('A', 16)] as $malformed) {
+            self::assertSame(['expectedRevision'], $this->violations(new ReorderSongsRequest([$id], $malformed)), $malformed);
+        }
     }
 
     /** @return list<string> the property paths of the violations, in order */

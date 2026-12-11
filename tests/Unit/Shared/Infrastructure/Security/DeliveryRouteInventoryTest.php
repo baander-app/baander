@@ -97,11 +97,22 @@ final class DeliveryRouteInventoryTest extends TestCase
     public function testSubtitleAssetsUseSignedReadsAndAuthenticatedSigning(): void
     {
         $matcher = new UrlMatcher(self::$routes, new RequestContext());
-        foreach (['s2', 'f4', 'x' . str_repeat('a', 64)] as $key) {
+        foreach (['s2', 'f4', 'x' . str_repeat('a', 32)] as $key) {
             $path = '/api/videos/' . self::VIDEO_ID . '/subtitle-assets/' . $key;
             self::assertTrue($this->isPublic($path));
             self::assertSame('subtitle_asset_file', $matcher->match($path)['_route']);
             self::assertFalse($this->isPublic($path . '/sign', 'POST'));
+        }
+    }
+
+    public function testASidecarKeyReachesTheSignedSubtitleRoutes(): void
+    {
+        $matcher = new UrlMatcher(self::$routes, new RequestContext());
+        $key = 'x' . str_repeat('a', 32);
+        foreach (['media.m3u8' => 'stream_subtitle_manifest', 'full.vtt' => 'stream_segment_subtitle_segment'] as $file => $route) {
+            $path = '/api/transcode/' . self::JOB_ID . '/subtitles/' . $key . '/' . $file;
+            self::assertTrue($this->isPublic($path), $path);
+            self::assertSame($route, $matcher->match($path)['_route'], $path);
         }
     }
 
@@ -117,6 +128,9 @@ final class DeliveryRouteInventoryTest extends TestCase
         yield 'a language in place of a subtitle key' => ['/api/transcode/' . self::JOB_ID . '/subtitles/en/media.m3u8'];
         yield 'a numbered subtitle segment' => ['/api/transcode/' . self::JOB_ID . '/subtitles/s2/0.vtt'];
         yield 'a dotted subtitle segment' => ['/api/transcode/' . self::JOB_ID . '/subtitles/s2/a.b.vtt'];
+        yield 'a sidecar key of 64 hex in a subtitle manifest' => ['/api/transcode/' . self::JOB_ID . '/subtitles/x' . str_repeat('a', 64) . '/media.m3u8'];
+        yield 'a sidecar key of 64 hex in a subtitle segment' => ['/api/transcode/' . self::JOB_ID . '/subtitles/x' . str_repeat('a', 64) . '/full.vtt'];
+        yield 'a sidecar key of 64 hex in a subtitle asset' => ['/api/videos/' . self::VIDEO_ID . '/subtitle-assets/x' . str_repeat('a', 64)];
     }
 
     #[DataProvider('pathsNoDeliveryRouteServes')]

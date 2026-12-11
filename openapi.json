@@ -19531,9 +19531,9 @@
                                                 "revision": {
                                                     "type": "string",
                                                     "description": "Revision of the snapshot used to return songs",
-                                                    "minLength": 64,
-                                                    "maxLength": 64,
-                                                    "pattern": "^[a-f0-9]{64}$"
+                                                    "minLength": 16,
+                                                    "maxLength": 16,
+                                                    "pattern": "^[a-f0-9]{16}$"
                                                 },
                                                 "songs": {
                                                     "type": "array",
@@ -20191,9 +20191,9 @@
                                     "expectedRevision": {
                                         "type": "string",
                                         "description": "Revision returned with the displayed playlist order",
-                                        "minLength": 64,
-                                        "maxLength": 64,
-                                        "pattern": "^[a-f0-9]{64}$"
+                                        "minLength": 16,
+                                        "maxLength": 16,
+                                        "pattern": "^[a-f0-9]{16}$"
                                     },
                                     "songIds": {
                                         "type": "array",
@@ -20228,9 +20228,9 @@
                                             "properties": {
                                                 "revision": {
                                                     "type": "string",
-                                                    "minLength": 64,
-                                                    "maxLength": 64,
-                                                    "pattern": "^[a-f0-9]{64}$"
+                                                    "minLength": 16,
+                                                    "maxLength": 16,
+                                                    "pattern": "^[a-f0-9]{16}$"
                                                 },
                                                 "message": {
                                                     "type": "string",
@@ -27618,11 +27618,11 @@
                     {
                         "name": "language",
                         "in": "path",
-                        "description": "Source subtitle track key: s followed by the absolute FFprobe stream index (for example s2)",
+                        "description": "Source subtitle track key: s followed by the absolute FFprobe stream index (for example s2), or x followed by 32 hexadecimal characters for a sidecar file",
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "^s[0-9]+$"
+                            "pattern": "^(?:s[0-9]+|x[a-f0-9]{32})$"
                         }
                     }
                 ],
@@ -27939,11 +27939,11 @@
                     {
                         "name": "language",
                         "in": "path",
-                        "description": "Source subtitle track key: s followed by the absolute FFprobe stream index (for example s2)",
+                        "description": "Source subtitle track key: s followed by the absolute FFprobe stream index (for example s2), or x followed by 32 hexadecimal characters for a sidecar file",
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "^s[0-9]+$"
+                            "pattern": "^(?:s[0-9]+|x[a-f0-9]{32})$"
                         }
                     },
                     {
@@ -28295,7 +28295,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "(?:s[0-9]+|x[a-f0-9]{64}|f[0-9]+)"
+                            "pattern": "(?:s[0-9]+|x[a-f0-9]{32}|f[0-9]+)"
                         }
                     }
                 ],
@@ -28385,7 +28385,7 @@
                         "required": true,
                         "schema": {
                             "type": "string",
-                            "pattern": "(?:s[0-9]+|x[a-f0-9]{64}|f[0-9]+)"
+                            "pattern": "(?:s[0-9]+|x[a-f0-9]{32}|f[0-9]+)"
                         }
                     }
                 ],
@@ -32916,9 +32916,9 @@
                     "expectedRevision": {
                         "type": "string",
                         "description": "Revision returned with the displayed playlist order",
-                        "minLength": 64,
-                        "maxLength": 64,
-                        "pattern": "^[a-f0-9]{64}$",
+                        "minLength": 16,
+                        "maxLength": 16,
+                        "pattern": "^[a-f0-9]{16}$",
                         "default": ""
                     },
                     "songIds": {
@@ -36042,7 +36042,7 @@
                     },
                     "authorizationFingerprint": {
                         "type": "string",
-                        "pattern": "^[0-9a-f]{64}$"
+                        "pattern": "^[0-9a-f]{16}$"
                     },
                     "health": {
                         "type": "object",

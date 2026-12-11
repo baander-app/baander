@@ -391,7 +391,7 @@ $server->on('WorkerStart', static function (Server $server) use (&$runtime, &$se
                 $health = $store->health();
                 $connection->commit();
 
-                return new LiveSnapshot([LiveFamily::Catalog], str_repeat('b', 64), $revisions, $health);
+                return new LiveSnapshot([LiveFamily::Catalog], str_repeat('b', 16), $revisions, $health);
             } catch (Throwable $error) {
                 $connection->rollBack();
                 throw $error;

@@ -102,6 +102,10 @@ final class VideoSubtitleInventoryTest extends TestCase
         self::assertSame('sidecar', $tracks[2]['sourceKind']);
         self::assertStringNotContainsString('Title', $tracks[2]['key']);
         $key = $tracks[2]['key'];
+        self::assertMatchesRegularExpression('/^x[0-9a-f]{32}$/D', $key);
+        foreach ($tracks as $track) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $track['listingRevision']);
+        }
         $firstAsset = $inventory->resolve($id, $scope, $key);
         self::assertNotNull($firstAsset);
         $firstRevision = $firstAsset->revision;
@@ -111,9 +115,11 @@ final class VideoSubtitleInventoryTest extends TestCase
             $sourceStat['dev'], $sourceStat['ino'], $sourceStat['size'], $sourceStat['mtime'], $sourceStat['ctime'],
         ]);
         self::assertSame($fingerprint, $firstAsset->sourceFingerprint);
-        self::assertSame(hash('sha256', 'first!'), $firstAsset->sidecarContentDigest);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $firstAsset->sidecarContentDigest ?? '');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $firstRevision);
         $sourceRevision = $firstAsset->sourceRevision;
         self::assertNotNull($sourceRevision);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $sourceRevision);
         self::assertSame($sourceRevision, $inventory->resolve($id, $scope, 's2')?->sourceRevision);
         self::assertSame($sourceRevision, $inventory->resolve($id, $scope, 'f9')?->sourceRevision);
         self::assertNotSame($firstRevision, $sourceRevision);
@@ -199,6 +205,7 @@ final class VideoSubtitleInventoryTest extends TestCase
             self::assertNotNull($spanish);
             self::assertSame([4, 'dvd_subtitle', 'embedded', $folder], [$spanish->streamIndex, $spanish->codec, $spanish->sourceKind, $spanish->source->filePath]);
             self::assertSame($tracks[1]['listingRevision'], $spanish->revision);
+            self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $spanish->revision);
             self::assertNotSame($spanish->revision, $inventory->resolve($id, $scope, 's3')?->revision);
             self::assertNull($inventory->resolve($id, $scope, 's5'));
             self::assertNull($inventory->resolve($id, $scope, 'f9'));

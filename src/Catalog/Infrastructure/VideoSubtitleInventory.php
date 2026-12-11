@@ -122,7 +122,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             if ($parsed === null) {
                 continue;
             }
-            $key = 'x' . hash('sha256', $source->libraryId->toString() . '/' . $row['relativePath']);
+            $key = 'x' . hash('xxh128', $source->libraryId->toString() . '/' . $row['relativePath']);
             if ($selectedKey !== null && $selectedKey !== $key) {
                 continue;
             }
@@ -143,7 +143,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                 if ($digest === null) {
                     continue;
                 }
-                $revision = hash('sha256', $listingRevision . ':' . $digest);
+                $revision = hash('xxh3', $listingRevision . ':' . $digest);
             }
             $inventory[$key] = [
                 'track' => [
@@ -194,7 +194,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
                 continue;
             }
             $key = 's' . $stream['index'];
-            $revision = hash('sha256', implode(':', [$source->hash, $key, $stream['codec'], $stream['language']]));
+            $revision = hash('xxh3', implode(':', [$source->hash, $key, $stream['codec'], $stream['language']]));
             $inventory[$key] = [
                 'track' => [
                     ...$stream,
@@ -234,7 +234,7 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
         $fingerprint = implode(':', $identity);
 
         return [
-            'revision' => hash('sha256', $baseRevision . ':' . $path . ':' . $fingerprint),
+            'revision' => hash('xxh3', $baseRevision . ':' . $path . ':' . $fingerprint),
             'fingerprint' => $fingerprint,
         ];
     }
@@ -252,6 +252,6 @@ final readonly class VideoSubtitleInventory implements VideoSubtitleInventoryPor
             return null;
         }
 
-        return hash('sha256', $contents);
+        return hash('xxh3', $contents);
     }
 }

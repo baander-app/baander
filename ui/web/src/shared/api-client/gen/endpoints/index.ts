@@ -1285,9 +1285,9 @@ export interface AddSongRequest {
 export interface ReorderSongsRequest {
   /**
      * Revision returned with the displayed playlist order
-     * @minLength 64
-     * @maxLength 64
-     * @pattern ^[a-f0-9]{64}$
+     * @minLength 16
+     * @maxLength 16
+     * @pattern ^[a-f0-9]{16}$
      */
   expectedRevision: string;
   /**
@@ -3413,7 +3413,7 @@ export const LiveFamily = {
 export interface LiveRecoveryResource {
   version: LiveRecoveryResourceVersion;
   families: LiveFamily[];
-  /** @pattern ^[0-9a-f]{64}$ */
+  /** @pattern ^[0-9a-f]{16}$ */
   authorizationFingerprint: string;
   health: LiveRecoveryResourceHealth;
 }
@@ -10586,9 +10586,9 @@ export type GetPlaylistShow200Data = {
   createdAt?: string;
   /**
      * Revision of the snapshot used to return songs
-     * @minLength 64
-     * @maxLength 64
-     * @pattern ^[a-f0-9]{64}$
+     * @minLength 16
+     * @maxLength 16
+     * @pattern ^[a-f0-9]{16}$
      */
   revision?: string;
   songs?: GetPlaylistShow200DataSongsItem[];
@@ -10624,9 +10624,9 @@ export type PostPlaylistAddSong201 = {
 export type PostPlaylistReorderBody = {
   /**
      * Revision returned with the displayed playlist order
-     * @minLength 64
-     * @maxLength 64
-     * @pattern ^[a-f0-9]{64}$
+     * @minLength 16
+     * @maxLength 16
+     * @pattern ^[a-f0-9]{16}$
      */
   expectedRevision: string;
   /**
@@ -10640,9 +10640,9 @@ export type PostPlaylistReorderBody = {
 
 export type PostPlaylistReorder200Data = {
   /**
-     * @minLength 64
-     * @maxLength 64
-     * @pattern ^[a-f0-9]{64}$
+     * @minLength 16
+     * @maxLength 16
+     * @pattern ^[a-f0-9]{16}$
      */
   revision?: string;
   message?: string;

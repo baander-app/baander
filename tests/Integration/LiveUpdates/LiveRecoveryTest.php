@@ -90,6 +90,7 @@ final class LiveRecoveryTest extends TestCase
         self::assertTrue($response->headers->hasCacheControlDirective('no-store'));
         $before = $this->body($response);
         self::assertSame(['version', 'families', 'authorizationFingerprint', 'health'], array_keys($before));
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $before['authorizationFingerprint']);
         self::assertContains('admin-users', $before['families']);
         self::assertStringNotContainsString($this->user->getId()->toString(), (string) $response->getContent());
         self::assertSame(403, $this->request($proof)->getStatusCode(), 'Recovery enforces proof replay protection.');

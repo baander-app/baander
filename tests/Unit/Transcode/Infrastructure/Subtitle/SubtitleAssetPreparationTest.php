@@ -6,7 +6,13 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Subtitle;
 
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Dto\VideoSubtitleAsset;
+use App\Catalog\Application\Port\VideoPortInterface;
+use App\Catalog\Domain\Model\Video;
+use App\Catalog\Domain\Service\VideoName\SidecarName;
+use App\Catalog\Infrastructure\VideoSubtitleInventory;
+use App\Library\Application\Port\LibraryMediaFileResolverInterface;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Library\Application\Port\VideoSidecarIndexInterface;
 use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
@@ -16,6 +22,7 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
 use App\Library\Infrastructure\Filesystem\MediaFileGuard;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\MockClock;
 use Psr\Log\NullLogger;
@@ -72,8 +79,58 @@ final class SubtitleAssetPreparationTest extends TestCase
         (new SubtitleAssetWorker())->handle($command->payload);
         $path = $preparation->prepare($asset);
         self::assertNotNull($path);
+        self::assertMatchesRegularExpression('~/cache/[0-9a-f]{32}/[0-9a-f]{32}\.vtt$~D', $path);
         self::assertSame($contents, file_get_contents($path));
         self::assertSame($path, $preparation->prepare($asset));
+    }
+
+    public function testTheSidecarDigestTheInventoryRecordsAuthorizesTheBytesPreparationReads(): void
+    {
+        $videoPath = $this->directory . '/Movie.mkv';
+        $sidecarPath = $this->directory . '/Movie.en.vtt';
+        $contents = "WEBVTT\n\n00:01.000 --> 00:03.000\nFirst\n";
+        file_put_contents($videoPath, 'video');
+        file_put_contents($sidecarPath, $contents);
+        $video = Video::create($videoPath, 'source-hash');
+        $source = new VideoSourceMetadata(
+            $video->getId(), (string) $video->getPublicId(), $videoPath, 'Movie.mkv', 5, 'video/matroska', 'source-hash',
+            'matroska', 'h264', 0, [], 16, 16, 24.0, 10.0, libraryId: new Uuid(), indexedPath: $videoPath,
+        );
+        $videos = $this->createStub(VideoPortInterface::class);
+        $videos->method('getSourceMetadata')->willReturn($source);
+        $videos->method('findByPublicId')->willReturn($video);
+        $sidecars = $this->createStub(VideoSidecarIndexInterface::class);
+        $sidecars->method('subtitlesForVideo')->willReturn([['path' => $sidecarPath, 'relativePath' => 'Movie.en.vtt', 'hash' => 'indexed']]);
+        $resolver = $this->createStub(LibraryMediaFileResolverInterface::class);
+        $resolver->method('resolve')->willReturn($sidecarPath);
+        $inventory = new VideoSubtitleInventory($videos, $sidecars, $resolver, new SidecarName());
+        $scope = LibraryReadScope::unrestricted();
+        $key = $inventory->tracks($video->getPublicId(), $scope)[0]['key'] ?? '';
+        $asset = $inventory->resolve($video->getPublicId(), $scope, $key);
+        self::assertNotNull($asset);
+        self::assertNotNull($asset->sidecarContentDigest);
+        $command = null;
+        $bus = $this->createMock(MessageBusInterface::class);
+        $bus->expects(self::once())->method('dispatch')->willReturnCallback(static function (object $message) use (&$command): Envelope {
+            $command = $message;
+            return new Envelope($message);
+        });
+        $files = $this->createStub(LibraryMediaFilesInterface::class);
+        $files->method('readSidecar')->willReturnCallback(static fn(): string => (string) file_get_contents($sidecarPath));
+        $preparation = new SubtitleAssetPreparation($bus, $files, $this->directory . '/cache');
+
+        file_put_contents($sidecarPath, str_replace('First', 'Later', $contents));
+        try {
+            $preparation->prepare($asset);
+            self::fail('Bytes other than the listed ones were prepared under its grant.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('The authorized subtitle sidecar changed.', $error->getMessage());
+        }
+        file_put_contents($sidecarPath, $contents);
+        self::assertNull($preparation->prepare($asset));
+        self::assertInstanceOf(PrepareSubtitleAsset::class, $command);
+        new SubtitleAssetWorker()->handle($command->payload);
+        self::assertSame($contents, file_get_contents((string) $preparation->prepare($asset)));
     }
 
     public function testChangedRevisionQueuesAnotherAssetWithoutPublishingOldBytes(): void
@@ -265,7 +322,7 @@ final class SubtitleAssetPreparationTest extends TestCase
             relativePath: $base->relativePath,
             resolvedPath: $base->resolvedPath,
             sourceFingerprint: SubtitleAssetPreparation::fingerprint($base->source->filePath),
-            sidecarContentDigest: hash('sha256', "WEBVTT\n\nA\n"),
+            sidecarContentDigest: hash('xxh3', "WEBVTT\n\nA\n"),
         );
         $files = $this->createStub(LibraryMediaFilesInterface::class);
         $files->method('readSidecar')->willReturn("WEBVTT\n\nB\n");
@@ -433,7 +490,7 @@ final class SubtitleAssetPreparationTest extends TestCase
             'library-revision',
             libraryId: $base->libraryId,
             relativePath: 'Nested/movie.en.vtt',
-            sidecarContentDigest: hash('sha256', $contents),
+            sidecarContentDigest: hash('xxh3', $contents),
             resolvedPath: $path,
         );
         $command = null;
@@ -568,7 +625,7 @@ final class SubtitleAssetPreparationTest extends TestCase
         );
         return new VideoSubtitleAsset(
             $source,
-            'x' . str_repeat('a', 64),
+            'x' . str_repeat('a', 32),
             'webvtt',
             'sidecar',
             $revision,

@@ -47,7 +47,7 @@ function harness(dataFor: (url: string) => unknown = url => ({ value: Number(url
   const snapshot: LiveSnapshot = {
     status: 'current',
     families: ['catalog'],
-    authorizationFingerprint: 'a'.repeat(64),
+    authorizationFingerprint: 'a'.repeat(16),
     health: { state: 'current', oldestPendingAgeMs: null },
     authorityReady: true,
   }
