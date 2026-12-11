@@ -908,6 +908,15 @@ jobs:
             -   name: Prepare standalone PHP tooling
                 run: composer --working-dir=scripts install --no-interaction --no-scripts --no-plugins
 
+            # The production image copies the compiled web frontend from public/ and compiles none;
+            # without this build the published image serves every page as an empty shell.
+            -   name: Build web frontend
+                working-directory: ui/web
+                run: |
+                    corepack yarn install --immutable
+                    corepack yarn build
+                    node scripts/verify-build.mjs
+
             -   name: Login to Container Registry
                 if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
                 env:
