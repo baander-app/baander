@@ -387,7 +387,7 @@ final class WatchedControllerTest extends TestCase
         $path = $this->rootPath . '/' . $relativePath;
         $contents = random_bytes(32) |> bin2hex(...);
         file_put_contents($path, $contents);
-        $hash = hash_file('sha256', $path);
+        $hash = hash_file('xxh3', $path);
         self::assertIsString($hash);
         $video = new VideoEntity(new PublicId(), $path, $hash);
         $video->setDuration(100);

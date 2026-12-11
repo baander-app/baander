@@ -234,7 +234,7 @@ final class OAuthScopeEnforcementTest extends TestCase
     {
         $slug = 'intro-scope-' . bin2hex(random_bytes(8));
         $library = $this->persist(new LibraryEntity('Intro scope', $slug, '/media/' . $slug, 'tv_show', 'local'));
-        $video = new VideoEntity(new PublicId(), '/media/' . $slug . '/episode.mkv', hash('sha256', $slug));
+        $video = new VideoEntity(new PublicId(), '/media/' . $slug . '/episode.mkv', hash('xxh3', $slug));
         $video->setProbe(['duration' => 1800]);
         $this->persist($video);
         $episode = null;

@@ -90,7 +90,7 @@
   },
   "files": {
     "qualification.idx": {
-      "sha256": "5f56bf6b3195c7c9cc62383f26824674129810e184b31549f81e1e4372fee061",
+      "xxh3": "7b26f5b5940f0a85",
       "probe": {
         "streams": [
           {
@@ -146,7 +146,7 @@
       }
     },
     "qualification.mkv": {
-      "sha256": "b019dd7bba4be96d388c6a1e6dd1815150eb00b0d671a90a0ef089c9add6ee99",
+      "xxh3": "dc6b90924b993ba7",
       "probe": {
         "streams": [
           {
@@ -556,7 +556,7 @@
       }
     },
     "qualification.mp4": {
-      "sha256": "8d19fd72ff57924ebfb1151977c802b9a46d5a2cad56983cf1ef3a7f54f8b870",
+      "xxh3": "e2caa28a8d482886",
       "probe": {
         "streams": [
           {
@@ -740,7 +740,7 @@
       }
     },
     "qualification.sup": {
-      "sha256": "fe6e8ba4743713d2911e30cd2d38c76f140e0c06af9e285918c730c21ffdcb3b",
+      "xxh3": "e68f4e4387807b88",
       "probe": {
         "streams": [
           {

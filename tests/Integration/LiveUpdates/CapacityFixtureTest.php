@@ -227,9 +227,9 @@ final class CapacityFixtureTest extends TestCase
         $owned = $this->fixture->execute(['op' => 'create', 'run' => 'scan-owned']);
         $other = $this->fixture->execute(['op' => 'create', 'run' => 'scan-other']);
         $this->writer->insert('system_settings', ['key' => 'lyrics.auto_fetch', 'value' => 'true']);
-        $originalHash = hash_file('sha256', $owned['song']['path']);
+        $originalHash = hash_file('xxh3', $owned['song']['path']);
         $prepared = $this->fixture->execute(['op' => 'prepare-scan', 'run' => 'scan-owned']);
-        self::assertSame($originalHash, hash_file('sha256', $owned['song']['path']));
+        self::assertSame($originalHash, hash_file('xxh3', $owned['song']['path']));
         self::assertSame(0, (int) $this->writer->fetchOne('SELECT count(*) FROM songs WHERE path = ?', [$prepared['path']]));
         self::assertSame(0, (int) $this->writer->fetchOne('SELECT count(*) FROM library_file_index WHERE path = ?', [$prepared['path']]));
         $metadata = new WavReader(new NullLogger())->read($prepared['path']);

@@ -594,9 +594,9 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
         $albumResult = null;
         $artistResult = null;
         foreach ($result as $r) {
-            if ($r['target_id'] === substr(hash('sha256', $albumId->toString()), 0, 21)) {
+            if ($r['target_id'] === substr(hash('xxh128', $albumId->toString()), 0, 21)) {
                 $albumResult = $r;
-            } elseif ($r['target_id'] === substr(hash('sha256', $artistId->toString()), 0, 21)) {
+            } elseif ($r['target_id'] === substr(hash('xxh128', $artistId->toString()), 0, 21)) {
                 $artistResult = $r;
             }
         }
@@ -739,8 +739,8 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
         $projection = $this->createStub(RecommendationPublicIdentityInterface::class);
         $projection->method('project')->willReturnCallback(static function (Recommendation $rec): array {
             return RecommendationResource::from($rec,
-                substr(hash('sha256', $rec->getSourceId()), 0, 21), substr(hash('sha256', $rec->getTargetId()), 0, 21),
-                $rec->getUserId() === null ? null : substr(hash('sha256', $rec->getUserId()->toString()), 0, 21));
+                substr(hash('xxh128', $rec->getSourceId()), 0, 21), substr(hash('xxh128', $rec->getTargetId()), 0, 21),
+                $rec->getUserId() === null ? null : substr(hash('xxh128', $rec->getUserId()->toString()), 0, 21));
         });
         return $projection;
     }

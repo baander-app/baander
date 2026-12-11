@@ -287,7 +287,7 @@ final class VideoMatchInfrastructureTest extends TestCase
 
     private function video(string $relative): Video
     {
-        $video = Video::create('/media/video/' . $relative, hash('sha256', $relative));
+        $video = Video::create('/media/video/' . $relative, hash('xxh3', $relative));
         new VideoRepository($this->manager)->save($video);
 
         return $video;

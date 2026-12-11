@@ -136,7 +136,7 @@ final class VideoMatchReviewReadTest extends TestCase
     {
         $movie = $this->queue->manager->find(MovieEntity::class, $this->queue->movieId);
         self::assertNotNull($movie);
-        $video = new VideoEntity(new PublicId(), '/media/movies/Heat/clip.mp4', hash('sha256', $this->queue->schema . 'other-library'));
+        $video = new VideoEntity(new PublicId(), '/media/movies/Heat/clip.mp4', hash('xxh3', $this->queue->schema . 'other-library'));
         $this->queue->manager->persist($video);
         $this->queue->manager->flush();
         $other = VideoPlacement::create($movie->getLibrary()->getId(), $video->getId(), 'Heat/clip.mp4', [], movieId: $movie->getId());
@@ -322,7 +322,7 @@ final class VideoMatchReviewReadTest extends TestCase
         $this->catalog->savePlacement($this->newestFile);
         $neighbor = TvSeries::create($this->tvLibrary, 'Neighbor', 'Neighbor');
         $this->catalog->saveSeries($neighbor);
-        $video = new VideoEntity(new PublicId(), '/media/tv/Neighbor/clip.mp4', hash('sha256', $this->queue->schema . 'neighbor'));
+        $video = new VideoEntity(new PublicId(), '/media/tv/Neighbor/clip.mp4', hash('xxh3', $this->queue->schema . 'neighbor'));
         $this->queue->manager->persist($video);
         $this->catalog->flush();
         $this->catalog->savePlacement(VideoPlacement::create($this->tvLibrary, $video->getId(), 'Neighbor/clip.mp4', [], seriesId: $neighbor->getId()));
@@ -392,7 +392,7 @@ final class VideoMatchReviewReadTest extends TestCase
 
     private function file(string $name, string $reason, DateTimeImmutable $checkedAt, bool $assigned): VideoPlacement
     {
-        $video = new VideoEntity(new PublicId(), '/media/tv/Series/' . $name, hash('sha256', $this->queue->schema . $name));
+        $video = new VideoEntity(new PublicId(), '/media/tv/Series/' . $name, hash('xxh3', $this->queue->schema . $name));
         $this->queue->manager->persist($video);
         $this->queue->manager->flush();
         $placement = VideoPlacement::create($this->tvLibrary, $video->getId(), 'Series/' . $name, [], seriesId: $this->queue->seriesId);

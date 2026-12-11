@@ -102,7 +102,7 @@ trait ScannedAudioCopyProof
             $roundtrip = $root . '/roundtrip.aac';
             $convert = new Process(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', $row['final_path'], '-map', '0:a:0', '-c:a', 'copy', '-f', 'adts', $roundtrip]);
             $convert->mustRun();
-            self::assertSame(hash_file('sha256', $source), hash_file('sha256', $roundtrip));
+            self::assertSame(hash_file('xxh3', $source), hash_file('xxh3', $roundtrip));
             $reused = $delivery->track($owner, $track, new DeliveryDestination(['mp4'], audioCodecs: ['aac']));
             self::assertSame(DeliveryKind::Cached, $reused->kind);
             self::assertSame(1, (int) $connection->fetchOne('SELECT count(*) FROM audio_rendition_runtime'));

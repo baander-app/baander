@@ -1,6 +1,6 @@
 # Subtitle qualification fixtures
 
-These original fixtures have an eight-second, 640×360 flat background. Every subtitle appears at source times 1–3 and 5–7 seconds. The checked-in media is ready for the PHP fixture runner; regeneration needs PHP 8.5 with Swoole and the Composer dependencies, and FFmpeg with libx264 and libass. The stream metadata and SHA-256 hashes are recorded in [media/inventory.json](media/inventory.json).
+These original fixtures have an eight-second, 640×360 flat background. Every subtitle appears at source times 1–3 and 5–7 seconds. The checked-in media is ready for the PHP fixture runner; regeneration needs PHP 8.5 with Swoole and the Composer dependencies, and FFmpeg with libx264 and libass. The stream metadata and xxh3 file hashes are recorded in [media/inventory.json](media/inventory.json).
 
 The text sources, font outlines and bitmap artwork in this directory are dedicated to the public domain under CC0 1.0. They contain no third-party clips, fonts or subtitle samples. The scripts remain under the repository's license.
 

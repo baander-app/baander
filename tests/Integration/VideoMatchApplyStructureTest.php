@@ -339,7 +339,7 @@ final class VideoMatchApplyStructureTest extends TestCase
      */
     private function placement(string $path, array $parse, array $episodes, bool $assigned = false): VideoPlacement
     {
-        $video = new VideoEntity(new PublicId(), '/media/baander.app/' . $path, hash('sha256', $path), Uuid::v7());
+        $video = new VideoEntity(new PublicId(), '/media/baander.app/' . $path, hash('xxh3', $path), Uuid::v7());
         $this->manager->persist($video);
         $this->manager->flush();
         $placement = VideoPlacement::create($this->library->getId(), $video->getId(), $path, $parse, seriesId: $this->series->getId());

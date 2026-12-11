@@ -85,7 +85,7 @@ final class VideoDeleteImportRaceTest extends TestCase
     {
         $source = $this->library('Source', 'source');
         $target = $this->library('Target', 'target');
-        $hash = hash('sha256', $this->schema);
+        $hash = hash('xxh3', $this->schema);
         $original = $this->file($source, 'Heat (1995)/Feature.mp4', $hash);
         $this->writer->transactional(function () use ($source, $original): void {
             MovieIdentityRace::import($this->manager, $source->getId(), [$original]);

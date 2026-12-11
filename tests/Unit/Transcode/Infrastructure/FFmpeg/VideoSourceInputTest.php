@@ -287,7 +287,7 @@ final class VideoSourceInputTest extends TestCase
             'VIDEO_TS',
             0,
             'application/octet-stream',
-            str_repeat('d', 64),
+            str_repeat('d', 32),
             'dvdvideo',
             'mpeg2video',
             0,
@@ -540,7 +540,7 @@ final class VideoSourceInputTest extends TestCase
     {
         $derive = fn(string $path, ?SubtitleBurnIn $burnIn = null, ?string $key = null): PresentationSelection => EncodePresentationIdentity::derive(
             VideoSourceInput::disc($path, new DiscTitle(DiscFormat::Dvd, 1)),
-            str_repeat('d', 64),
+            str_repeat('d', 32),
             $this->probe(),
             QualityTier::p720(),
             AudioProfile::streamingStereo(),
@@ -567,7 +567,7 @@ final class VideoSourceInputTest extends TestCase
     {
         $fingerprint = fn(VideoSourceInput $source): ?string => EncodePresentationIdentity::derive(
             $source,
-            str_repeat('d', 64),
+            str_repeat('d', 32),
             $this->probe(),
             QualityTier::p720(),
             AudioProfile::streamingStereo(),

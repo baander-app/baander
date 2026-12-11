@@ -48,7 +48,7 @@ if ($mode === 'cpu') {
                 'oomScoreAdj' => (int) trim((string) file_get_contents('/proc/self/oom_score_adj'))], JSON_THROW_ON_ERROR) . "\n";
             flush();
             $digest = str_repeat('capacity', 4096);
-            while (hrtime(true) < $deadline) { $digest = hash('sha256', $digest . str_repeat('capacity', 4096)); }
+            while (hrtime(true) < $deadline) { $digest = hash('xxh3', $digest . str_repeat('capacity', 4096)); }
             echo json_encode(['cpuDigest' => $digest], JSON_THROW_ON_ERROR) . "\n";
             exit(0);
         }

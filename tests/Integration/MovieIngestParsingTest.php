@@ -182,7 +182,7 @@ final class MovieIngestParsingTest extends TestCase
         $placement->assignExtra(ExtraKind::Interview, assigned: true);
         $catalog->savePlacement($placement);
         $catalog->flush();
-        $new = $this->file($old->relativePath, hash('sha256', 'upgrade-' . $this->schema));
+        $new = $this->file($old->relativePath, hash('xxh3', 'upgrade-' . $this->schema));
 
         $this->import([$new]);
 
@@ -199,7 +199,7 @@ final class MovieIngestParsingTest extends TestCase
         $latest->assignExtra(ExtraKind::Trailer, assigned: true);
         $catalog->savePlacement($latest);
         $catalog->flush();
-        $next = $this->file($old->relativePath, hash('sha256', 'second-upgrade-' . $this->schema));
+        $next = $this->file($old->relativePath, hash('xxh3', 'second-upgrade-' . $this->schema));
 
         $this->import([$next]);
 
@@ -226,7 +226,7 @@ final class MovieIngestParsingTest extends TestCase
             pathinfo($relativePath, PATHINFO_EXTENSION),
             100,
             1,
-            $hash ?? hash('sha256', $this->schema . $relativePath),
+            $hash ?? hash('xxh3', $this->schema . $relativePath),
         );
         (new Filesystem())->mkdir(dirname($file->absolutePath));
         self::assertNotFalse(file_put_contents($file->absolutePath, $file->hash));

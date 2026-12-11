@@ -186,7 +186,7 @@ function subtitleGenerate(EngineExecutor $executor, string $out): void
             throw new RuntimeException('FFprobe returned no format for ' . $name . '.');
         }
         $details->format->filename = basename($details->format->filename);
-        $files[$name] = ['sha256' => hash_file('sha256', $out . '/' . $name), 'probe' => $details];
+        $files[$name] = ['xxh3' => hash_file('xxh3', $out . '/' . $name), 'probe' => $details];
     }
     IndentedJson::write($out . '/inventory.json', [
         'license' => 'CC0-1.0',

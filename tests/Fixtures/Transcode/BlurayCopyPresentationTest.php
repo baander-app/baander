@@ -85,7 +85,7 @@ final class BlurayCopyPresentationTest extends TestCase
             $native = new NativeExecutionFixture('baander.app:test', str_repeat('c', 32), profile: $profile);
             $title = new DiscTitle(DiscFormat::Bluray, 1);
             $video = Video::create($path, 'disc:' . Uuid::generate()->toString() . ':' . $title->key());
-            $selection = new PresentationSelection('copy', str_repeat('e', 64), 0, 1, 'mp4');
+            $selection = new PresentationSelection('copy', str_repeat('e', 32), 0, 1, 'mp4');
             $job = TranscodeJob::createCopy($video->getId(), $root . '/cache', Uuid::generate(), $selection, 1920, 1080);
             $session = TranscodeSession::create($job->getOwnerUserId(), $job->getId(), $video->getId(), AudioProfile::streamingStereo());
             $source = new VideoSourceMetadata(
@@ -95,7 +95,7 @@ final class BlurayCopyPresentationTest extends TestCase
                 filename: $backup,
                 size: 0,
                 mimeType: 'application/octet-stream',
-                hash: str_repeat('e', 64),
+                hash: str_repeat('e', 32),
                 containerFormat: 'mpegts',
                 videoCodec: 'h264',
                 videoStreamIndex: 0,

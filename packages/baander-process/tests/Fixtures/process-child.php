@@ -23,7 +23,7 @@ switch ($argv[1]) {
             fwrite(STDOUT, str_repeat('o', 8192));
             fwrite(STDERR, str_repeat('e', 8192));
         }
-        echo hash('sha256', stream_get_contents(STDIN));
+        echo hash('xxh3', stream_get_contents(STDIN));
         break;
     case 'sleep':
         if (isset($argv[2])) {

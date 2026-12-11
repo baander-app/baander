@@ -66,7 +66,7 @@ final class SubtitleBurnInResolverTest extends TestCase
     {
         $id = new PublicId();
         $source = new VideoSourceMetadata(new Uuid(), $id->toString(), '/library/Heat/VIDEO_TS', 'VIDEO_TS', 0, 'application/octet-stream',
-            str_repeat('a', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+            str_repeat('a', 32), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
         $assets = [
             's4' => new VideoSubtitleAsset($source, 's4', 'dvd_subtitle', 'embedded', 'spanish', 4),
             's5' => new VideoSubtitleAsset($source, 's5', 'subrip', 'embedded', 'text', 5),

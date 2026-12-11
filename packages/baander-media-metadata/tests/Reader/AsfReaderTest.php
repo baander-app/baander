@@ -55,7 +55,7 @@ final class AsfReaderTest extends TestCase
             self::object('a1dcab8c47a9cf118ee400c00c205365', $properties),
             self::object('9107dcb7b7a9cf118ee600c00c205365', $stream),
         ]);
-        $before = hash_file('sha256', $file);
+        $before = hash_file('xxh3', $file);
         $metadata = (new AsfReader(new NullLogger()))->read($file);
         self::assertSame('Bjørk song', $metadata->getTitle());
         self::assertSame(['Bjørk'], $metadata->getArtists());
@@ -79,7 +79,7 @@ final class AsfReaderTest extends TestCase
         self::assertSame(128000, $metadata->getBitrate());
         self::assertSame('png', $metadata->getFrontCover()?->getImageData());
         self::assertSame('Front', $metadata->getFrontCover()->getDescription());
-        self::assertSame($before, hash_file('sha256', $file));
+        self::assertSame($before, hash_file('xxh3', $file));
     }
 
     public function testReadsMetadataAndLibraryRecordsInHeaderExtension(): void

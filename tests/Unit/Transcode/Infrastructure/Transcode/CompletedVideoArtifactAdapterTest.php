@@ -168,7 +168,7 @@ final class CompletedVideoArtifactAdapterTest extends TestCase
             // The title's video keeps its stored hash while the disc's confirmed metadata changes revision.
             $video = Video::create($root . '/Heat/VIDEO_TS', 'stable-title-hash');
             $video->updateProbe(['subtitleStreams' => []]);
-            $first = str_repeat('a', 64);
+            $first = str_repeat('a', 32);
             $revision = $first;
             $owner = Uuid::generate();
             $selection = new PresentationSelection('encode', $first, 0, 1, 'mp4', 'encoding-settings');
@@ -225,7 +225,7 @@ final class CompletedVideoArtifactAdapterTest extends TestCase
 
             self::assertCount(1, $lookup->findComplete($owner, $video->getId(), $first, 0, 1));
             self::assertSame([], $lookup->findComplete($owner, $video->getId(), 'stable-title-hash', 0, 1));
-            $revision = str_repeat('b', 64);
+            $revision = str_repeat('b', 32);
             self::assertSame([], $lookup->findComplete($owner, $video->getId(), $first, 0, 1), 'A changed disc revision does not reuse the earlier encode.');
             self::assertSame([], $lookup->findComplete($owner, $video->getId(), $revision, 0, 1));
         } finally {

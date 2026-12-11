@@ -94,7 +94,7 @@ function verify(EngineExecutor $executor, string $root): void
     $media = $root . '/qualification.mkv';
     $inventory = verifyJson(file_get_contents($root . '/inventory.json') ?: throw new RuntimeException('Cannot read the inventory.'));
     foreach ($inventory['files'] as $name => $details) {
-        verifyCheck(hash_file('sha256', $root . '/' . $name) === $details['sha256'], $name);
+        verifyCheck(hash_file('xxh3', $root . '/' . $name) === ($details['xxh3'] ?? null), $name);
     }
     $packets = verifyJson($executor->run(new ProcessSpec(['ffprobe', '-v', 'error', '-select_streams', '2', '-show_packets', '-of', 'json', $media]))->stdout)['packets'];
     $windows = array_map(static fn(array $packet): array => [(float) $packet['pts_time'], (float) $packet['duration_time']], $packets);

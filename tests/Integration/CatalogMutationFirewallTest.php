@@ -1122,7 +1122,7 @@ final class CatalogMutationFirewallTest extends TestCase
             'local',
         );
         self::assertSame(13, file_put_contents($root . '/episode.mkv', 'fixture-media'));
-        $video = new VideoEntity(new PublicId(), $root . '/episode.mkv', hash('sha256', $this->suffix));
+        $video = new VideoEntity(new PublicId(), $root . '/episode.mkv', hash('xxh3', $this->suffix));
         $video->setProbe(['duration' => 1800]);
         $this->manager->persist($this->introLibrary);
         $this->manager->persist($video);
@@ -1271,7 +1271,7 @@ final class CatalogMutationFirewallTest extends TestCase
         self::assertInstanceOf(AlbumEntity::class, $managed);
         $song = new SongEntity(new PublicId(), $managed, $title, $path, strlen($title), 'audio/flac');
         $song->setTrack($track);
-        $song->setHash(hash('sha256', $path));
+        $song->setHash(hash('xxh3', $path));
         $this->persist($song);
         $this->manager->flush();
 

@@ -36,7 +36,7 @@ final class ProcessRunnerTest extends TestCase
         foreach ([$runner->wait($first), $runner->wait($second)] as $result) {
             self::assertSame(0, $result->exitCode);
             self::assertFalse($result->timedOut);
-            self::assertSame(str_repeat('o', 2_097_152) . hash('sha256', $input), $result->stdout);
+            self::assertSame(str_repeat('o', 2_097_152) . hash('xxh3', $input), $result->stdout);
             self::assertSame(str_repeat('e', 2_097_152), $result->stderr);
         }
     }

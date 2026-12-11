@@ -556,7 +556,7 @@ final class SubtitleAssetPreparationTest extends TestCase
         $bus->expects(self::never())->method('dispatch');
         mkdir($this->directory . '/VIDEO_TS');
         $source = new VideoSourceMetadata(new Uuid(), '123456789012345678901', $this->directory . '/VIDEO_TS', 'VIDEO_TS', 0,
-            'application/octet-stream', str_repeat('a', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0,
+            'application/octet-stream', str_repeat('a', 32), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 5400.0,
             discTitle: new DiscTitle(DiscFormat::Dvd, 1));
         $preparation = new SubtitleAssetPreparation($bus, $this->createStub(LibraryMediaFilesInterface::class), $this->directory . '/cache');
 

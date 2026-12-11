@@ -182,7 +182,7 @@ final class VideoSubtitleInventoryTest extends TestCase
             $hash, 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 9141.4,
             libraryId: new Uuid(), indexedPath: $this->root, discTitle: new DiscTitle(DiscFormat::Dvd, 1),
         );
-        $current = $source(str_repeat('a', 64));
+        $current = $source(str_repeat('a', 32));
         $videos = $this->createStub(VideoPortInterface::class);
         $videos->method('getSourceMetadata')->willReturnCallback(static function () use (&$current): VideoSourceMetadata { return $current; });
         $videos->method('findByPublicId')->willReturn($video);
@@ -212,7 +212,7 @@ final class VideoSubtitleInventoryTest extends TestCase
 
             file_put_contents($folder . '/VIDEO_TS.BUP', 'written later');
             self::assertSame($spanish->revision, $inventory->resolve($id, $scope, 's4')?->revision, 'A file written into the backup is no new revision.');
-            $current = $source(str_repeat('b', 64));
+            $current = $source(str_repeat('b', 32));
             self::assertNotSame($spanish->revision, $inventory->resolve($id, $scope, 's4')->revision, 'A new disc revision is.');
             $video->updateProbe([]);
             self::assertSame([], $inventory->tracks($id, $scope), 'A title bound without a probe lists nothing.');

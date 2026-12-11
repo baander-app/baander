@@ -18,7 +18,7 @@ final readonly class WorkloadHandler
         if ($message->kind === 'cpu') {
             $until = $started + 2;
             $digest = str_repeat('autoscaling', 4096);
-            do { $digest = hash('sha256', $digest . str_repeat('autoscaling', 4096)); }
+            do { $digest = hash('xxh3', $digest . str_repeat('autoscaling', 4096)); }
             while (hrtime(true) / 1e9 < $until);
         } else {
             // A bounded blocking wait models I/O without an external host or service.

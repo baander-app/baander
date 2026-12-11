@@ -40,7 +40,7 @@ PHP_STUB;
         chmod($root . '/bin/composer', 0700);
         $environment = ['PATH' => $root . '/bin:' . (getenv('PATH') ?: ''), 'HOME' => $root, 'COMPOSER' => '/foreign/composer.json', 'COMPOSER_VENDOR_DIR' => '/foreign/vendor', 'COMPOSER_HOME' => '/foreign/home', 'COMPOSER_DISABLE_NETWORK' => '1'];
         $executor = new EngineExecutor(ExecutionContext::bounded(10, $environment));
-        $before = [hash_file('sha256', $root . '/project/composer.json'), hash_file('sha256', $root . '/project/composer.lock')];
+        $before = [hash_file('xxh3', $root . '/project/composer.json'), hash_file('xxh3', $root . '/project/composer.lock')];
         try {
             $composer = new ComposerEvidence($executor, 2, $environment, $root . '/home');
             self::assertSame('2.11.1', $composer->version());
@@ -63,7 +63,7 @@ PHP_STUB;
             self::assertSame($root . '/project', $calls[1]['cwd']);
             self::assertSame('1', $calls[1]['environment']['COMPOSER_DISABLE_NETWORK']);
             self::assertArrayNotHasKey('COMPOSER_DISABLE_NETWORK', $calls[2]['environment']);
-            self::assertSame($before, [hash_file('sha256', $root . '/project/composer.json'), hash_file('sha256', $root . '/project/composer.lock')]);
+            self::assertSame($before, [hash_file('xxh3', $root . '/project/composer.json'), hash_file('xxh3', $root . '/project/composer.lock')]);
         } finally {
             $executor->close();
             self::removeTree($root);
@@ -115,12 +115,12 @@ PHP_STUB;
             }
             file_put_contents($root . '/' . $path, '{"name":"baander/fixture"}');
             $projects[$path] = ['kind' => $index < 4 ? 'locked' : 'package', 'owner' => 'fixture'];
-            $hashes[$path] = hash_file('sha256', $root . '/' . $path);
+            $hashes[$path] = hash_file('xxh3', $root . '/' . $path);
             if ($index < 4) {
                 $lock = str_replace('.json', '.lock', $path);
                 $projects[$path]['lock'] = $lock;
                 file_put_contents($root . '/' . $lock, '{"packages":[],"packages-dev":[]}');
-                $hashes[$lock] = hash_file('sha256', $root . '/' . $lock);
+                $hashes[$lock] = hash_file('xxh3', $root . '/' . $lock);
             }
         }
         file_put_contents($root . '/packages/baander-dev-dependencies/resources/php-dependencies.json', json_encode(['version' => 1, 'projects' => $projects], JSON_THROW_ON_ERROR));
@@ -147,7 +147,7 @@ PHP_STUB;
             self::assertCount(4, array_filter($calls, static fn(array $arguments): bool => in_array('--check-lock', $arguments, true)));
             self::assertCount(3, array_filter($calls, static fn(array $arguments): bool => in_array('--no-check-lock', $arguments, true)));
             foreach ($hashes as $path => $hash) {
-                self::assertSame($hash, hash_file('sha256', $root . '/' . $path));
+                self::assertSame($hash, hash_file('xxh3', $root . '/' . $path));
             }
         } finally {
             $executor->close();

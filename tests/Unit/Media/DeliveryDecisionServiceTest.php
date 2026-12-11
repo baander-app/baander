@@ -192,7 +192,7 @@ final class DeliveryDecisionServiceTest extends TestCase
             'BDMV',
             0,
             'application/octet-stream',
-            str_repeat('a', 64),
+            str_repeat('a', 32),
             'mpegts',
             $videoCodec,
             0,

@@ -28,7 +28,7 @@ final class OAuthKeyRotationKernel extends ProductionOAuthKernel
 
     protected function getContainerClass(): string
     {
-        return parent::getContainerClass() . '_' . hash('sha256', $this->runtimeDirectory);
+        return parent::getContainerClass() . '_' . hash('xxh128', $this->runtimeDirectory);
     }
 
     protected function build(ContainerBuilder $container): void

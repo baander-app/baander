@@ -33,8 +33,8 @@ final class VideoDeleteUnlinkedTest extends TestCase
 
         $container = self::getContainer();
         $videos = $container->get(VideoRepositoryInterface::class);
-        $feature = Video::create('/media/films/Film/film.mkv', hash('sha256', 'feature-' . $suffix));
-        $extra = Video::create('/media/films/Film/trailer.mkv', hash('sha256', 'extra-' . $suffix));
+        $feature = Video::create('/media/films/Film/film.mkv', hash('xxh3', 'feature-' . $suffix));
+        $extra = Video::create('/media/films/Film/trailer.mkv', hash('xxh3', 'extra-' . $suffix));
         $videos->save($feature);
         $videos->save($extra);
 

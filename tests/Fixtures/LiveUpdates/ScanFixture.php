@@ -276,7 +276,7 @@ final readonly class ScanFixture
                     throw new RuntimeException('Redis delay observation failed; state retained.');
                 }
                 foreach ($rows === false ? [] : $rows as $body => $score) {
-                    $inspect(hash('sha256', $body), 'delay', $body);
+                    $inspect(hash('xxh128', $body), 'delay', $body);
                 }
             } while ($cursor !== 0);
             return $owned;

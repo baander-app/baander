@@ -950,7 +950,7 @@ final class ScriptedNativeExecution implements NativeExecutionClientInterface
     public function submit(array $argv, float $executionTimeoutSeconds = 600, ?int $attempt = null): NativeExecutionHandle
     {
         $this->submitted[] = [$argv, $executionTimeoutSeconds];
-        $handle = new NativeExecutionHandle(hash('sha256', (string) count($this->submitted)), 1);
+        $handle = new NativeExecutionHandle(sprintf('%064x', count($this->submitted)), 1);
         if (preg_grep('/psnr=/', $argv) !== []) {
             $output = explode("\n", $this->decodes[$this->clipEncoder] ?? self::decodedClip());
             $frames = preg_grep('/^n:/', $output) ?: [];

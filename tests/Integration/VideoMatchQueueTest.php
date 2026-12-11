@@ -219,7 +219,7 @@ final class VideoMatchQueueTest extends TestCase
         self::assertInstanceOf(Movie::class, $movie);
         $movie->edit(title: 'My Heat');
         $movies->save($movie);
-        $video = new VideoEntity(new PublicId(), '/media/movies/Heat.mp4', hash('sha256', $this->queue->schema));
+        $video = new VideoEntity(new PublicId(), '/media/movies/Heat.mp4', hash('xxh3', $this->queue->schema));
         $this->queue->manager->persist($video);
         $this->queue->manager->persist(new MovieVideoEntity(
             $this->queue->manager->getReference(MovieEntity::class, $movie->getId()),

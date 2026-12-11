@@ -156,7 +156,7 @@ final class EpisodeIntroAccessTest extends TestCase
     {
         $directory = '/media/intro-' . bin2hex(random_bytes(8));
         $library = new LibraryEntity('Intro TV', 'intro-' . bin2hex(random_bytes(8)), $directory, 'tv_show', 'local');
-        $video ??= new VideoEntity(new PublicId(), $directory . '/episode.mkv', hash('sha256', $directory));
+        $video ??= new VideoEntity(new PublicId(), $directory . '/episode.mkv', hash('xxh3', $directory));
         $video->setProbe(['duration' => 2400]);
         $this->entityManager->persist($library);
         $this->entityManager->persist($video);
@@ -186,7 +186,7 @@ final class EpisodeIntroAccessTest extends TestCase
      */
     private function edition(array $fixture, string $name): array
     {
-        $video = new VideoEntity(new PublicId(), $fixture['library']->getPath() . '/' . $name, hash('sha256', $name));
+        $video = new VideoEntity(new PublicId(), $fixture['library']->getPath() . '/' . $name, hash('xxh3', $name));
         $video->setProbe(['duration' => 2400]);
         $domain = VideoPlacement::create($fixture['library']->getId(), $video->getId(), $name, [], seriesId: $fixture['episode']->series->id);
         $domain->assignEpisodes([$fixture['episode']->id]);

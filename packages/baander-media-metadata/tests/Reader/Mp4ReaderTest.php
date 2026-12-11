@@ -101,7 +101,7 @@ final class Mp4ReaderTest extends TestCase
     {
         foreach (['aac' => 0.12133333333333333, 'alac' => 0.1] as $codec => $duration) {
             $path = __DIR__ . '/../Fixtures/tagged-' . $codec . '.m4a';
-            $hash = hash_file('sha256', $path);
+            $hash = hash_file('xxh3', $path);
             $metadata = (new Mp4Reader(new NullLogger()))->read($path);
 
             self::assertSame('Encoded ' . strtoupper($codec), $metadata->getTitle());
@@ -110,7 +110,7 @@ final class Mp4ReaderTest extends TestCase
             self::assertSame(1, $metadata->getChannels());
             self::assertEqualsWithDelta($duration, $metadata->getDuration(), 0.00001);
             self::assertGreaterThan(0, $metadata->getBitrate());
-            self::assertSame($hash, hash_file('sha256', $path));
+            self::assertSame($hash, hash_file('xxh3', $path));
         }
     }
 

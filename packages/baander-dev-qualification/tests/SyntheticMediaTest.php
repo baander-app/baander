@@ -50,7 +50,7 @@ final class SyntheticMediaTest extends TestCase
         // The committed tests/Fixtures/Transcode/Subtitles/qualification.ttf, pinned by hash so the test needs no fixture files.
         $font = QualificationFont::definition()->compile();
         self::assertSame(1116, strlen($font));
-        self::assertSame('3092eda399e64a862fd78fb67f750447fee703506b7469d12d3a6878b2621002', hash('sha256', $font));
+        self::assertSame('769ebe3fc4e1160e', hash('xxh3', $font));
     }
 
     public function testMelodyHelpersReverseAndOverwriteWholeSamples(): void

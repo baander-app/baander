@@ -256,7 +256,7 @@ final class TvCatalogPersistenceTest extends TestCase
 
     private function placement(LibraryEntity $library, TvSeries $series, string $path): VideoPlacement
     {
-        $video = new VideoEntity(new PublicId(), '/media/' . $path, hash('sha256', $path), Uuid::v7());
+        $video = new VideoEntity(new PublicId(), '/media/' . $path, hash('xxh3', $path), Uuid::v7());
         $this->manager->persist($video);
         $this->manager->flush();
 

@@ -371,7 +371,7 @@ final class DiscMenuControllerTest extends TestCase
     {
         $directory = '/media/disc-menu-test/' . bin2hex(random_bytes(8));
         $library = new LibraryEntity('Disc menus', 'disc-menus-' . bin2hex(random_bytes(8)), $directory, 'tv_show', 'local');
-        $video = new VideoEntity(new PublicId(), $directory . '/Film/VIDEO_TS', hash('sha256', $directory));
+        $video = new VideoEntity(new PublicId(), $directory . '/Film/VIDEO_TS', hash('xxh3', $directory));
         $this->entityManager->persist($library);
         $this->entityManager->persist($video);
         foreach (TvPlaybackPlacement::entities($library, $video, 'extra', 'Film/VIDEO_TS') as $entity) {

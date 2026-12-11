@@ -11,7 +11,7 @@ final class QoLPublicIds implements QoLJobIdentityInterface
 {
     public static function forId(string $id): string
     {
-        return substr(hash('sha256', $id), 0, 21);
+        return substr(hash('xxh128', $id), 0, 21);
     }
 
     public function publicIds(array $internalIds): array

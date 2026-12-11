@@ -814,7 +814,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $folder = $this->useDiscSource($title, 12.0);
         $this->subtitleStreams = [['index' => 3, 'codec_type' => 'subtitle', 'codec_name' => 'dvd_subtitle', 'tags' => ['language' => 'eng']]];
         $this->sourceProbeOutput = $this->dvdTitleProbe(6.0);
-        $this->selectEncode(str_repeat('e', 64));
+        $this->selectEncode(str_repeat('e', 32));
 
         $this->worker->run($this->current, static fn(): bool => false);
 
@@ -830,10 +830,10 @@ final class TranscodeWorkerExecutionTest extends TestCase
         self::assertSame([], $this->subtitleCommands, 'A bitmap disc subtitle is never extracted and never holds readiness.');
         $metadata = json_decode(file_get_contents($this->job->getOutputDirectory() . '/generation.json'), true, flags: JSON_THROW_ON_ERROR);
         self::assertSame(12.0, (float) $metadata['duration'], 'The title is timed by the disc metadata, not the runtime probe.');
-        self::assertSame(str_repeat('e', 64), $metadata['presentationSelection']['sourceHash']);
+        self::assertSame(str_repeat('e', 32), $metadata['presentationSelection']['sourceHash']);
         $expected = EncodePresentationIdentity::derive(
             VideoSourceInput::disc('/stored/elsewhere', $title),
-            str_repeat('e', 64),
+            str_repeat('e', 32),
             VideoProbeResult::fromProbeOutput($this->dvdTitleProbe(6.0))->withSelectedAudioStream(1),
             QualityTier::p720(),
             AudioProfile::streamingStereo(),
@@ -934,7 +934,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     {
         $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Bluray, 1), 12.012);
         $state = get_object_vars($this->job->getState());
-        $state['presentationSelection'] = new PresentationSelection('copy', str_repeat('e', 64), 0, 1, 'mp4');
+        $state['presentationSelection'] = new PresentationSelection('copy', str_repeat('e', 32), 0, 1, 'mp4');
         $this->job = TranscodeJob::reconstitute(new TranscodeJobState(...$state));
         $this->current = $this->claim(1, 1);
         $this->sourceProbeOutput = [
@@ -955,9 +955,9 @@ final class TranscodeWorkerExecutionTest extends TestCase
         $folder = $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 12.0);
         $this->subtitleStreams = [['index' => 3, 'codec_type' => 'subtitle', 'codec_name' => 'dvd_subtitle', 'tags' => ['language' => 'eng']]];
         $this->sourceProbeOutput = $this->dvdTitleProbe(6.0);
-        $this->selectEncode(str_repeat('e', 64), 's3', 'v1');
+        $this->selectEncode(str_repeat('e', 32), 's3', 'v1');
         $source = new VideoSourceMetadata(new Uuid(), (string) new PublicId(), $folder, 'VIDEO_TS', 0, 'application/octet-stream',
-            str_repeat('e', 64), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 12.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
+            str_repeat('e', 32), 'dvdvideo', 'mpeg2video', 0, [], 720, 480, 29.97, 12.0, discTitle: new DiscTitle(DiscFormat::Dvd, 1));
         $inventory = $this->createStub(VideoSubtitleInventoryPort::class);
         $inventory->method('resolve')->willReturnCallback(static fn(PublicId $video, LibraryReadScope $scope, string $key): ?VideoSubtitleAsset => $key === 's3'
             ? new VideoSubtitleAsset($source, 's3', 'dvd_subtitle', 'embedded', 'v1', 3)
@@ -991,7 +991,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             filename: basename($path),
             size: 0,
             mimeType: 'application/octet-stream',
-            hash: str_repeat('e', 64),
+            hash: str_repeat('e', 32),
             containerFormat: $title->format === DiscFormat::Dvd ? 'dvdvideo' : 'mpegts',
             videoCodec: 'mpeg2video',
             videoStreamIndex: 0,
@@ -1016,7 +1016,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
             0,
             1,
             'mp4',
-            str_repeat('f', 64),
+            str_repeat('f', 32),
             selectedSubtitleKey: $subtitleKey,
             subtitleRevision: $subtitleRevision,
         );
@@ -1565,7 +1565,7 @@ final class TranscodeWorkerExecutionTest extends TestCase
     {
         $this->useDiscSource(new DiscTitle(DiscFormat::Dvd, 1), 300.0);
         $this->sourceProbeOutput = $this->dvdTitleProbe(300.0);
-        $this->selectEncode(str_repeat('e', 64));
+        $this->selectEncode(str_repeat('e', 32));
         $this->localVideoPackets = $coverage === 'dense'
             ? array_map(static fn(int $tick): array => ['pts_time' => sprintf('%.6f', $tick * 1001 / 30000)], range(5210, 5530))
             : [['pts_time' => '172.000000'], ['pts_time' => '183.000000']];

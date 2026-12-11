@@ -49,7 +49,7 @@ final class EpisodePlaybackAccessTest extends TestCase
     public function testOriginalDeliveryAndPublicRecommendationRequireAnAccessibleTitleLink(string $kind, bool $grant): void
     {
         $library = new LibraryEntity('TV access', 'tv-access-' . bin2hex(random_bytes(8)), $this->directory, 'tv_show', 'local');
-        $video = new VideoEntity(new PublicId(), $this->directory . '/episode.mp4', hash('sha256', $this->directory));
+        $video = new VideoEntity(new PublicId(), $this->directory . '/episode.mp4', hash('xxh3', $this->directory));
         $video->setProbe(['containerFormat' => 'mov,mp4,m4a,3gp,3g2,mj2', 'videoCodec' => 'h264']);
         $this->entityManager->persist($library);
         $this->entityManager->persist($video);

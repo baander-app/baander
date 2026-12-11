@@ -269,7 +269,7 @@ final class VideoMatchRefreshTest extends TestCase
         $this->catalog->saveEpisode($episode);
         $this->catalog->flush();
         $path = 'Show/Show S01E01.mkv';
-        $video = Video::create('/media/video/' . $path, hash('sha256', $path));
+        $video = Video::create('/media/video/' . $path, hash('xxh3', $path));
         new VideoRepository($this->manager)->save($video);
         $parse = new EpisodeNameParser()->parse($path)->jsonSerialize();
         $placement = VideoPlacement::create($library, $video->getId(), $path, $parse, seriesId: $series->getId());

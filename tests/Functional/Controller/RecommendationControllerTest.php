@@ -531,7 +531,7 @@ final class RecommendationControllerTest extends TestCase
         $db->insert('libraries', ['id' => $library, 'public_id' => new PublicId()->toString(), 'slug' => 'recommendation-' . (random_bytes(6) |> bin2hex(...)), 'name' => 'Recommendation fixture', 'path' => '/tmp/recommendation-' . (random_bytes(6) |> bin2hex(...)), 'type' => 'music', 'sort_order' => 0, 'created_at' => $now, 'updated_at' => $now]);
         $db->insert('user_library_access', ['user_id' => $user->getId()->toString(), 'library_id' => $library, 'granted_at' => $now]);
         $db->insert('albums', ['id' => $album, 'public_id' => new PublicId()->toString(), 'library_id' => $library, 'title' => 'Recommendation album', 'type' => 'studio', 'locked_fields' => '{}', 'merged_from' => '[]', 'created_at' => $now, 'updated_at' => $now]);
-        $db->insert('songs', ['id' => $song, 'public_id' => $public, 'album_id' => $album, 'path' => '/tmp/' . $public . '.mp3', 'hash' => hash('sha256', $song), 'title' => 'Recommendation song', 'size' => 1000, 'mime_type' => 'audio/mpeg', 'created_at' => $now, 'updated_at' => $now]);
+        $db->insert('songs', ['id' => $song, 'public_id' => $public, 'album_id' => $album, 'path' => '/tmp/' . $public . '.mp3', 'hash' => hash('xxh3', $song), 'title' => 'Recommendation song', 'size' => 1000, 'mime_type' => 'audio/mpeg', 'created_at' => $now, 'updated_at' => $now]);
         return [$song, $public];
     }
 }

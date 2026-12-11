@@ -320,7 +320,7 @@ final class WatchableTitleLookupTest extends TestCase
     private function video(string $path, bool $available = true): VideoEntity
     {
         $absolute = $this->library->getPath() . '/' . $path;
-        $video = new VideoEntity(new PublicId(), $absolute, hash('sha256', $path));
+        $video = new VideoEntity(new PublicId(), $absolute, hash('xxh3', $path));
         $video->setDuration(1000);
         $this->manager->persist($video);
         $this->manager->flush();

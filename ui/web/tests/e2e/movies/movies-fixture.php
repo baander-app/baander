@@ -40,7 +40,7 @@ try {
             $command = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
             $receipt = $fixture->execute($command);
             if (($command['op'] ?? '') === 'create') {
-                $franchiseId = (int) hexdec(substr(hash('sha256', $receipt['run']), 0, 7)) + 1;
+                $franchiseId = (int) hexdec(substr(hash('xxh128', $receipt['run']), 0, 7)) + 1;
                 $franchiseName = 'Owned movie series ' . $receipt['run'];
                 $connection->transactional(static function () use ($connection, $receipt, $poster, $franchiseId, $franchiseName): void {
                     foreach ([$receipt, $receipt['successor']] as $index => $movie) {

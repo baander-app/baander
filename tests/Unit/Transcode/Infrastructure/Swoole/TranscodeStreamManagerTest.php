@@ -150,7 +150,7 @@ final class TranscodeStreamManagerTest extends TestCase
                 VideoSourceInput::disc('/videos/Heat/VIDEO_TS', new DiscTitle(DiscFormat::Dvd, 1)),
                 'copy',
                 '',
-                presentationSelection: new PresentationSelection('copy', str_repeat('d', 64), 0, 1, 'mp4'),
+                presentationSelection: new PresentationSelection('copy', str_repeat('d', 32), 0, 1, 'mp4'),
             );
             self::fail('A DVD title started a stream copy.');
         } catch (\InvalidArgumentException) {
@@ -166,7 +166,7 @@ final class TranscodeStreamManagerTest extends TestCase
             VideoSourceInput::disc('/videos/Heat', new DiscTitle(DiscFormat::Bluray, 800)),
             'copy',
             '',
-            presentationSelection: new PresentationSelection('copy', str_repeat('d', 64), 0, 1, 'mp4'),
+            presentationSelection: new PresentationSelection('copy', str_repeat('d', 32), 0, 1, 'mp4'),
             sourceBoundary: 600.0,
             copyVideoCodec: 'hevc',
             copyAudioConversion: new CopyAudioConversion(AudioProfile::streamingStereo(), AacImplementation::FdkAac, ''),

@@ -45,7 +45,7 @@ final class AudioMetadataImportTest extends TestCase
         $path = $directory . '/unrelated-filename.' . $extension;
         copy(dirname(__DIR__, 4) . '/Fixtures/AudioMetadata/tagged.' . $fixture, $path);
         try {
-            $before = hash_file('sha256', $path);
+            $before = hash_file('xxh3', $path);
             $scanned = new DirectoryScanner(new NullLogger())->scan(new LibraryPath($directory));
             self::assertCount(1, $scanned);
             self::assertTrue($scanned[0]->isAudio());
@@ -104,7 +104,7 @@ final class AudioMetadataImportTest extends TestCase
                 videoMatches: $this->createStub(VideoMatchRequestInterface::class),
             );
             $handler(new FilesDiscovered($library, 'music', $directory, [$file]));
-            self::assertSame($before, hash_file('sha256', $path));
+            self::assertSame($before, hash_file('xxh3', $path));
         } finally {
             unlink($path);
             rmdir($directory);

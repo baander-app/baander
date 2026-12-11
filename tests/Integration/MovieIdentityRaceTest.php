@@ -135,7 +135,7 @@ final class MovieIdentityRaceTest extends TestCase
             'mp4',
             100,
             1,
-            $hash ?? hash('sha256', $this->schema . $relativePath),
+            $hash ?? hash('xxh3', $this->schema . $relativePath),
         );
         (new Filesystem())->mkdir(dirname($file->absolutePath));
         self::assertNotFalse(file_put_contents($file->absolutePath, $file->hash));

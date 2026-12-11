@@ -151,13 +151,13 @@ final class EncodePresentationAdapterTest extends TestCase
             AudioProfile::streamingStereo(),
         );
         $title = new DiscTitle(DiscFormat::Dvd, 2);
-        $revision = str_repeat('a', 64);
+        $revision = str_repeat('a', 32);
 
         $selection = $this->adapter($video, $snapshots, hash: $revision, title: $title)->select($command);
 
         self::assertSame($revision, $selection->sourceHash);
-        $changedRevision = $this->adapter($video, $snapshots, hash: str_repeat('b', 64), title: $title)->select($command);
-        self::assertSame(str_repeat('b', 64), $changedRevision->sourceHash);
+        $changedRevision = $this->adapter($video, $snapshots, hash: str_repeat('b', 32), title: $title)->select($command);
+        self::assertSame(str_repeat('b', 32), $changedRevision->sourceHash);
         self::assertNotSame($selection->canonicalKey(), $changedRevision->canonicalKey());
         $otherTitle = $this->adapter($video, $snapshots, hash: $revision, title: new DiscTitle(DiscFormat::Dvd, 3))->select($command);
         self::assertNotSame($selection->encodingFingerprint, $otherTitle->encodingFingerprint);
