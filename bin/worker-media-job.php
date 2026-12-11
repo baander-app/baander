@@ -66,7 +66,7 @@ try {
     $key = $arguments[2];
     if ($kind === 'video' || $kind === 'disc-menu') {
         $jobId = Uuid::fromString($key);
-    } elseif (preg_match('/\A[a-f0-9]{64}\z/D', $key) !== 1) {
+    } elseif (preg_match('/\A[a-f0-9]{32}\z/D', $key) !== 1) {
         throw new RuntimeException('Media job requires a canonical runtime key.');
     }
     ini_set('memory_limit', $profile->phpHeapMiB() . 'M');

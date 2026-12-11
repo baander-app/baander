@@ -99,7 +99,7 @@ final class AudioRenditionWorkerHandoffTest extends TestCase
         $roundtrip = $this->root . '/roundtrip.aac';
         new Process(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', $copy->path,
             '-map', '0:a:0', '-c:a', 'copy', '-f', 'adts', $roundtrip])->mustRun();
-        self::assertSame(hash_file('sha256', $reference), hash_file('sha256', $roundtrip));
+        self::assertSame(hash_file('xxh3', $reference), hash_file('xxh3', $roundtrip));
         $probe = new Process(['/usr/bin/ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', $copy->path]);
         $probe->mustRun();
         $streams = json_decode($probe->getOutput(), true, 32, JSON_THROW_ON_ERROR)['streams'];

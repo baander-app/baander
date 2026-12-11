@@ -35,11 +35,11 @@ final readonly class AudioRenditionInput
 
     public static function copySourceSignature(string $sourcePath, string $sourceHash, int $streamIndex, int $modified, int $size): string
     {
-        return 'copy-aac-mp4-' . $streamIndex . '-' . hash('sha256', json_encode([$sourcePath, $sourceHash, $streamIndex, $modified, $size], JSON_THROW_ON_ERROR)) . '.m4a';
+        return 'copy-aac-mp4-' . $streamIndex . '-' . hash('xxh128', json_encode([$sourcePath, $sourceHash, $streamIndex, $modified, $size], JSON_THROW_ON_ERROR)) . '.m4a';
     }
 
     public function key(): string
     {
-        return hash('sha256', json_encode([$this->trackKey, $this->sourceSignature, $this->mode, $this->format->value, $this->bitrate, $this->streamIndex, $this->outputContainer, $this->sourceHash], JSON_THROW_ON_ERROR));
+        return hash('xxh128', json_encode([$this->trackKey, $this->sourceSignature, $this->mode, $this->format->value, $this->bitrate, $this->streamIndex, $this->outputContainer, $this->sourceHash], JSON_THROW_ON_ERROR));
     }
 }

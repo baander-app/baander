@@ -318,7 +318,7 @@ final class CpuProcessPool implements Bootable, CpuProcessPoolInterface
     {
         // Colons and other special characters are valid in most filesystems,
         // but keep the filename bounded by hashing the key.
-        return $this->resultDir . '/' . sha1($key) . '.json';
+        return $this->resultDir . '/' . hash('xxh128', $key) . '.json';
     }
 
     /**

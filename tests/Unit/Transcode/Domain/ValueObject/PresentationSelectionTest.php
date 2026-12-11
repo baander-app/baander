@@ -15,6 +15,7 @@ final class PresentationSelectionTest extends TestCase
     public function testIdentityIncludesSourceStreamsContainerAndEncodingConfiguration(): void
     {
         $copy = new PresentationSelection('copy', 'source-hash', 2, 4, 'mp4');
+        self::assertMatchesRegularExpression('/\A[a-f0-9]{32}\z/D', $copy->canonicalKey());
         self::assertSame(
             $copy->canonicalKey(),
             PresentationSelection::fromArray($copy->jsonSerialize())->canonicalKey(),

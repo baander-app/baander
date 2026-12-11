@@ -49,7 +49,7 @@ final class PlaybackRejectionTest extends TestCase
         $attempt = new Uuid()->toString();
         $command = new Uuid()->toString();
         $transfer = ['id' => $attempt, 'session_id' => $session->getId()->toString(), 'user_id' => $owner->toString(),
-            'request_id' => new Uuid()->toString(), 'request_digest' => hash('sha256', 'digest'),
+            'request_id' => new Uuid()->toString(), 'request_digest' => hash('xxh128', 'digest'),
             'source_incarnation_id' => $source->toString(), 'target_incarnation_id' => new Uuid()->toString(),
             'desired_state' => 'playing', 'state' => 'quiescing', 'position' => 12.5, 'revision' => 0,
             'expires_at' => (new \DateTimeImmutable('+5 seconds'))->format('Y-m-d H:i:s.uP')];

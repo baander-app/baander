@@ -39,7 +39,7 @@ final readonly class PresentationSelection implements \JsonSerializable
     public function canonicalKey(): string
     {
         return json_encode($this->jsonSerialize(), JSON_THROW_ON_ERROR)
-            |> (static fn(string $json): string => hash('sha256', $json));
+            |> (static fn(string $json): string => hash('xxh128', $json));
     }
 
     /** @return array{mode: string, sourceHash: string, videoStreamIndex: ?int, audioStreamIndex: ?int, outputContainer: string, encodingFingerprint: ?string, audioOffsetMs: int} */

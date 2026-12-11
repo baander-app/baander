@@ -199,7 +199,7 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
 
     public static function removeCachedSource(string $cacheDirectory, string $identity): void
     {
-        if (preg_match('/^[a-f0-9]{64}$/D', $identity) !== 1 || !is_dir($cacheDirectory)) {
+        if (preg_match('/^[a-f0-9]{32}$/D', $identity) !== 1 || !is_dir($cacheDirectory)) {
             return;
         }
         touch($cacheDirectory . '/' . $identity . '.cancelled');
@@ -233,7 +233,7 @@ final readonly class VideoTimelinePreview implements VideoTimelinePreviewPort
         $stat = @stat($path);
 
         return hash(
-            'sha256',
+            'xxh128',
             json_encode(
                 [
                     $path,

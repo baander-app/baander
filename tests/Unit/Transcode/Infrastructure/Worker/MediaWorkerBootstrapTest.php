@@ -169,6 +169,25 @@ PHP);
     #[DataProvider('launchFenceClients')]
     public function testLaunchFenceAdmitsOnlyTheProfilesSlotClients(string $kind, string $clientId, bool $admitted): void
     {
+        $key = $kind === 'audio' ? str_repeat('a', 32) : '019a9e53-8192-72dd-a50a-9f15553cecaf';
+        $report = $this->runMediaJob($kind, $clientId, $key);
+        // An admitted client passes the fence and fails only at the absent native socket.
+        self::assertSame($admitted ? NativeExecutionException::class : \RuntimeException::class, $report['exceptionClass']);
+    }
+
+    public function testAnAudioKeyOfAnotherLengthIsRefusedBeforeAnyNativeCall(): void
+    {
+        $accepted = $this->runMediaJob('audio', 'media-audio-0', str_repeat('a', 32));
+        self::assertSame(NativeExecutionException::class, $accepted['exceptionClass']);
+        foreach ([str_repeat('a', 64), str_repeat('a', 16), str_repeat('A', 32)] as $key) {
+            $refused = $this->runMediaJob('audio', 'media-audio-0', $key);
+            self::assertSame(\RuntimeException::class, $refused['exceptionClass'], $key);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function runMediaJob(string $kind, string $clientId, string $key): array
+    {
         $profile = new DeploymentProfile(videoEncoderSlots: 8, audioEncoderSlots: 1);
         $environment = [
             'BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson(),
@@ -186,16 +205,14 @@ PHP);
             'DATABASE_URL' => 'postgresql://baander@baander.app/database',
             'DATABASE_CONTROL_URL' => 'postgresql://baander_control@baander.app/database',
         ];
-        $key = $kind === 'audio' ? str_repeat('a', 64) : '019a9e53-8192-72dd-a50a-9f15553cecaf';
         $process = proc_open([PHP_BINARY, dirname(__DIR__, 5) . '/bin/worker-media-job.php', $kind, $key],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'], 3 => ['pipe', 'w']], $pipes, env_vars: $environment);
         self::assertIsResource($process);
         $diagnostic = stream_get_contents($pipes[3]);
         fclose($pipes[3]);
         self::assertSame(1, proc_close($process));
-        $report = json_decode($diagnostic, true, flags: JSON_THROW_ON_ERROR);
-        // An admitted client passes the fence and fails only at the absent native socket.
-        self::assertSame($admitted ? NativeExecutionException::class : \RuntimeException::class, $report['exceptionClass']);
+
+        return json_decode($diagnostic, true, flags: JSON_THROW_ON_ERROR);
     }
 
     /** @return iterable<string, array{string, string, bool}> */
@@ -217,7 +234,7 @@ PHP);
         foreach ([true, false] as $diagnosticChannel) {
             $suffix = $diagnosticChannel ? ' with diagnostics' : ' without diagnostics';
             yield 'manager' . $suffix => ['worker-media.php', [], $diagnosticChannel];
-            yield 'audio job' . $suffix => ['worker-media-job.php', ['audio', str_repeat('a', 64)], $diagnosticChannel];
+            yield 'audio job' . $suffix => ['worker-media-job.php', ['audio', str_repeat('a', 32)], $diagnosticChannel];
             yield 'video job' . $suffix => ['worker-media-job.php', ['video', '019a9e53-8192-72dd-a50a-9f15553cecaf'], $diagnosticChannel];
             yield 'disc menu job' . $suffix => ['worker-media-job.php', ['disc-menu', '019a9e53-8192-72dd-a50a-9f15553cecaf'], $diagnosticChannel];
         }

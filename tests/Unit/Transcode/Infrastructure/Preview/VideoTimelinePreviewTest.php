@@ -69,6 +69,25 @@ final class VideoTimelinePreviewTest extends TestCase
         self::assertNull($previews->image($title));
         self::assertSame([], glob($this->directory . '/*.pending') ?: []);
     }
+    public function testRemovingACachedSourceDeletesItsFilesUnderTheCurrentNameAndRefusesAnotherLength(): void
+    {
+        $source = $this->source();
+        $identity = VideoTimelinePreview::cacheIdentity($source);
+        self::assertMatchesRegularExpression('/\A[a-f0-9]{32}\z/D', $identity);
+        $other = str_repeat('c', 32);
+        $oldLength = str_repeat('b', 64);
+        foreach ([$identity, $other, $oldLength] as $name) {
+            file_put_contents($this->directory . '/' . $name . '.jpg', 'image');
+        }
+
+        VideoTimelinePreview::removeCachedSource($this->directory, $identity);
+        self::assertFileDoesNotExist($this->directory . '/' . $identity . '.jpg');
+        self::assertFileExists($this->directory . '/' . $other . '.jpg');
+
+        VideoTimelinePreview::removeCachedSource($this->directory, $oldLength);
+        self::assertFileExists($this->directory . '/' . $oldLength . '.jpg');
+        self::assertFileDoesNotExist($this->directory . '/' . $oldLength . '.cancelled');
+    }
     public function testRequestsShareOneQueuedPreparationAndNeverExposePartialFiles(): void
     {
         $command = null;

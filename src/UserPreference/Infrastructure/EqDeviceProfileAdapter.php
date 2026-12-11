@@ -120,7 +120,7 @@ final class EqDeviceProfileAdapter implements EqDeviceProfilePortInterface
 
         $json = json_encode($normalize($value), JSON_THROW_ON_ERROR);
 
-        return hash('sha256', $json);
+        return hash('xxh3', $json);
     }
 
     /** @param list<EqDeviceProfile> $profiles */

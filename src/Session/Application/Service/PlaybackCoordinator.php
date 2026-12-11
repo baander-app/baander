@@ -517,7 +517,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                 $session->restoreSelection(Uuid::fromString($sourceEndpoint['destination_id']));
                 if (!$sourceStopped) {
                     $obligation = (new Uuid())->toString();
-                    $this->enqueue($session, $obligation, $obligation, $sourceId, 'stop', hash('sha256', $obligation));
+                    $this->enqueue($session, $obligation, $obligation, $sourceId, 'stop', hash('xxh128', $obligation));
                 }
             }
         }

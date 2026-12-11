@@ -64,7 +64,7 @@ final class EncodePresentationIdentity
             'arguments' => $arguments,
             'audioProfile' => $audioProfile->jsonSerialize(),
             'audioLanguages' => $audioLanguages,
-        ], JSON_THROW_ON_ERROR) |> (static fn(string $json): string => hash('sha256', $json));
+        ], JSON_THROW_ON_ERROR) |> (static fn(string $json): string => hash('xxh128', $json));
         return new PresentationSelection(
             'encode',
             $sourceHash,

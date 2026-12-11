@@ -57,6 +57,24 @@ final class TranscodeFileStorageDeletionTest extends TestCase
         self::assertSame(['video'], $this->storage->getVideoDirectories());
     }
 
+    public function testTwoSourcesKeepSeparateRetentionRecordsNamedByThirtyTwoHexDigests(): void
+    {
+        foreach (['video-one' => time() - 1, 'video-two' => time() + 3600] as $name => $deadline) {
+            mkdir($this->root . '/' . $name);
+            self::assertTrue($this->storage->retainUntil($this->root . '/' . $name, $deadline));
+        }
+        $records = glob($this->root . '/.retention-*.lease') ?: [];
+        self::assertCount(2, $records);
+        foreach ($records as $record) {
+            self::assertMatchesRegularExpression('/\.retention-[a-f0-9]{32}\.lease\z/D', $record);
+        }
+
+        self::assertTrue($this->storage->deleteIfUnretained($this->root . '/video-one'));
+        self::assertDirectoryDoesNotExist($this->root . '/video-one');
+        self::assertDirectoryExists($this->root . '/video-two');
+        self::assertFalse($this->storage->deleteIfUnretained($this->root . '/video-two'));
+    }
+
     public function testExpiredRetentionAllowsCleanupAndCannotResurrectDeletedOutput(): void
     {
         $directory = $this->root . '/video';
@@ -87,7 +105,7 @@ final class TranscodeFileStorageDeletionTest extends TestCase
     {
         $directory = $this->root . '/video';
         mkdir($directory);
-        $record = $this->root . '/.retention-' . hash('sha256', 'video');
+        $record = $this->root . '/.retention-' . hash('xxh128', 'video');
         $lock = fopen($record . '.lock', 'x+b');
         self::assertNotFalse($lock);
         self::assertTrue(flock($lock, LOCK_EX));

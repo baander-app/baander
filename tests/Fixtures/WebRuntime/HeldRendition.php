@@ -86,7 +86,7 @@ final class HeldRendition
     {
         $bytes = '';
         for ($block = 0; strlen($bytes) < $length; ++$block) {
-            $bytes .= hash('sha256', $seed . ':' . $block, true);
+            $bytes .= hash('xxh128', $seed . ':' . $block, true);
         }
 
         return substr($bytes, 0, $length);

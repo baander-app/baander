@@ -154,7 +154,7 @@ final class TranscodeFileStorage implements TranscodeStoragePortInterface
         }
         $scope = $components[0] === SegmentFileResolver::AUDIO_RENDITION_DIRECTORY
             ? implode('/', array_slice($components, 0, 2)) : $components[0];
-        $record = $root . '/.retention-' . hash('sha256', $scope);
+        $record = $root . '/.retention-' . hash('xxh128', $scope);
         $lockPath = $record . '.lock';
         if (is_link($lockPath)) {
             throw new InvalidArgumentException('A retention lock must not be a symbolic link.');

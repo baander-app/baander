@@ -103,7 +103,7 @@ final class PlaybackCommandRelay implements EventSubscriberInterface, WorkerTime
                     if (!$this->isCurrentBinding($fd, $connection['generation'])) {
                         continue;
                     }
-                    $digest = hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR));
+                    $digest = hash('xxh3', json_encode($snapshot, JSON_THROW_ON_ERROR));
                     if ($connection['digest'] !== $digest || $snapshot['commands'] !== []) {
                         if (!$this->pusher->pushToConnection($fd, ['type' => 'session.snapshot', 'data' => $snapshot])) {
                             continue;

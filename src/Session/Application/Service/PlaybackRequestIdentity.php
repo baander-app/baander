@@ -17,6 +17,6 @@ final class PlaybackRequestIdentity
             unset($input['incarnationId']);
         }
         ksort($input);
-        return hash('sha256', json_encode(['operation' => $operation->value, 'input' => $input], JSON_THROW_ON_ERROR));
+        return hash('xxh128', json_encode(['operation' => $operation->value, 'input' => $input], JSON_THROW_ON_ERROR));
     }
 }
