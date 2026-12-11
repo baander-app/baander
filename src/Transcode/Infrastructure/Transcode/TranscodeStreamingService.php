@@ -130,7 +130,7 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             'position' => $runtime->desired->position, 'status' => $runtime->desired->status,
             'startTime' => $canonical['metadata']['startTime'] ?? null,
             'duration' => $canonical['metadata']['duration'] ?? null,
-            'renditionSet' => $pairs === [] ? '' : TranscodeRenditionSet::encode($pairs),
+            'renditionSet' => $ready ? TranscodeRenditionSet::encode($pairs) : '',
             'preparationStage' => $ready ? null : $this->preparationStage($primary, $runtime, $canonical !== null)?->value,
         ];
     }
@@ -149,8 +149,6 @@ final class TranscodeStreamingService implements TranscodeStreamingPortInterface
             return null;
         }
         if (!$runtime->ownershipLive) {
-            // A pending start, a dead worker's execution and a finished one a seek reactivated are
-            // all claimed through the media worker's admission to a free video slot.
             return PreparationStage::AwaitingVideoSlot;
         }
 

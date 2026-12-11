@@ -33,7 +33,6 @@ final class TranscodeStartupUnavailableListener
             return;
         }
 
-        // Players retry the subtitle answer by its reason; the stage names what the start waits for.
         $error = $exception instanceof SubtitleAssetPending
             ? new ApiError('Subtitle preparation is in progress.', Response::HTTP_SERVICE_UNAVAILABLE, [
                 'reason' => 'subtitle_preparation_pending',
