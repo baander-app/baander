@@ -2196,16 +2196,56 @@ The three qualification guests moved in place from Debian 12 to Debian 13
 reach the internet only through the host, so apt ran through a reverse SOCKS
 tunnel over SSH.
 
+**The 4 and 16 GB baselines on Debian 13, 2026-12-10.** The first attempt
+(18:57, images `e217e6edf`, harness `2dec74c7d`) completed `start` in 48 min
+at both sizes, against 46 min on 8 December, but both playback scenarios
+failed at once: the harness worktree had no `node_modules`, so the browser
+driver could not load `playwright-core`. The rerun, with the main checkout's
+`node_modules` linked in (lockfiles identical at `2dec74c7d`), returned 0 at
+every step at both sizes: `start` (46 min, 19:56-20:42), `original-overlap`,
+`fresh-copy-overlap`, `stop --cleanup`, `report` and the fixture's
+`stop --cleanup`. In both playback scenarios two players ran for 1,800 s and
+the browser summary reads `passed`; no container was OOM-killed and swap did
+not grow. Kernel `memory.peak` per container over the run, in MiB, 4 GB /
+16 GB, with 8 December in parentheses: web 1,251 (1,310) / 1,464 (1,449),
+PostgreSQL 507 (470) / 548 (601), Redis 28 (36) / 26 (33), gateway 10 (11) /
+7 (9), control unit 665 (684) / 674 (674), execution unit 711 (775) / 653
+(647). Host memory in use peaked at 2,664 and 3,231 (2,638 and 3,151),
+leaving at least 1,258 and 12,768 available. Memory pressure (`some`,
+avg10) peaked at 0.77 and 0.80 during the cold start (2.32 and 1.39), and at
+0.18-0.32 and 0 under playback (1.26-1.28 and 0).
+
+Every run report still reads `failed`, now with two evidence failures in
+each scenario at both sizes instead of six; none is a workload failure.
+Kernel 6.12 has `memory.swap.peak`, which removes the four failures its
+absence caused, and the `--cleanup` stop sets `fixturesRemoved`. The two
+left:
+
+- **Required telemetry is missing.** 3.6-4.7 % of samples list a
+  `process:<pid>/exe` entry as missing (4 GB: 114 of 2,764 in the cold
+  start, 94 of 2,043 and 95 of 2,056 under playback; 16 GB: 104 of 2,753,
+  73 of 2,041 and 96 of 2,049).
+- **Shutdown evidence.** `normalExit` is false: on `stop` the 4 GB control
+  unit exited 1 in the second the execution unit took SIGTERM and exited 0;
+  at 16 GB both worker units exited 1; the log agent exited 255 at both
+  sizes.
+
+Causes, found on 2026-12-11. The missing entries are runc init processes.
+The 16 GB guest's kernel log holds 38 denials of the observer's reads
+between 20:00 and 20:10 on 2026-12-10, each `apparmor="DENIED"
+operation="ptrace" profile="docker-default"` with `peer="runc"`, so
+`a488d3dd9` runs the observer unconfined. In the 16 GB U8 rerun on that
+harness, none of the first 2,004 samples listed a missing entry. U3b's
+retirement drain removes the worker units' status 1. The log agent's 255 is
+plan unit U3c, fixed in `b1cfa33f7`.
+
 Open:
 
 - U4-U8.
-- The 4 and 16 GB baselines again on Debian 13. The first attempt (18:57,
-  images `e217e6edf`, harness `2dec74c7d`) completed `start` in 48 min at
-  both sizes, against 46 min on 8 December, but both playback scenarios
-  failed at once: the harness worktree had no `node_modules`, so the browser
-  driver could not load `playwright-core`. The rerun with the main checkout's
-  `node_modules` linked in (lockfiles identical at `2dec74c7d`) started at
-  19:53.
+- Every run report reads `failed` on Debian 13 too, with the two evidence
+  failures below in every scenario at both sizes. Both have fixes on
+  `feat/u5-integration`; the U8 legs on images `b1cfa33f7` are the first
+  runs that can show them gone.
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
   `postgres-socket` and `kernel-cache` volumes in the guest: it removes only
   the configuration's volume list and the configuration volumes.
