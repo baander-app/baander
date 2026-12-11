@@ -6,6 +6,7 @@ import {
   type VideoPresentationCommands
 } from '../hooks/video-presentation'
 import {
+  abandonPlayWait,
   abandonUnjoinedWait,
   requestWait,
   type PlaybackWaiting
@@ -35,7 +36,14 @@ export interface VideoPresentation extends VideoPresentationSettings {
     values: Partial<
       Omit<
         VideoPresentation,
-        'select' | 'publish' | 'reportError' | 'dismissError' | 'waiting' | 'beginWaiting' | 'updateWaiting'
+        | 'select'
+        | 'publish'
+        | 'reportError'
+        | 'dismissError'
+        | 'waiting'
+        | 'beginWaiting'
+        | 'abandonWaiting'
+        | 'updateWaiting'
       >
     >
   ) => void
@@ -50,6 +58,8 @@ export interface VideoPresentation extends VideoPresentationSettings {
    * `performance.now()` time.
    */
   beginWaiting: (cause: 'skip' | 'start', target: number | null, at?: number) => void
+  /** Ends the wait begun at `startedAt` while no player has taken it over: its Play was left. */
+  abandonWaiting: (startedAt: number) => void
   /** Applies a player transition to the waiting value. */
   updateWaiting: (transition: WaitingTransition) => void
 }
@@ -121,6 +131,7 @@ export const useVideoPresentation = create<VideoPresentation>()(
           set((state) => (state.error === message ? { error: null } : state)),
         beginWaiting: (cause, target, at = performance.now()) =>
           replaceWaiting({}, requestWait(get().waiting, cause, target, at)),
+        abandonWaiting: (startedAt) => replaceWaiting({}, abandonPlayWait(get().waiting, startedAt)),
         updateWaiting: (transition) => replaceWaiting({}, transition(get().waiting))
       }
     })

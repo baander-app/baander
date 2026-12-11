@@ -113,7 +113,7 @@ export function joinWait(
   return freshWait(targetCause(current, cause), target, current.startedAt, true)
 }
 
-/** A quality or subtitle change; an audio change names neither. A wait in progress keeps its start time. */
+/** A quality, subtitle or audio change. A wait in progress keeps its start time. */
 export function beginChangeWait(
   current: PlaybackWaiting | null,
   change: 'quality' | 'subtitles' | 'audio' | undefined,
@@ -203,4 +203,12 @@ export function endWait(
 /** A failed request: an input the player never took over has nothing left to wait for. */
 export function abandonUnjoinedWait(current: PlaybackWaiting | null): PlaybackWaiting | null {
   return current?.joined === false ? null : current
+}
+
+/**
+ * A Play the viewer left before the player took it over. `startedAt` names the Play's wait, which
+ * a skip moves without renaming it, so a wait another Play began stays.
+ */
+export function abandonPlayWait(current: PlaybackWaiting | null, startedAt: number): PlaybackWaiting | null {
+  return current?.startedAt === startedAt ? abandonUnjoinedWait(current) : current
 }

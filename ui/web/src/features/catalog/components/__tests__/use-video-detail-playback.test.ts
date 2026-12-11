@@ -198,6 +198,48 @@ describe('detail playback', () => {
     expect(options?.abandon?.aborted).toBe(true)
   })
 
+  it('ends the wait of a Play the viewer leaves before the player takes it over', () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    pendingLoad()
+    const { result } = render()
+    act(() => result.current.play(movie))
+    expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'start', joined: false })
+
+    act(() => result.current.leave())
+
+    expect(useVideoPresentation.getState().waiting).toBeNull()
+  })
+
+  it('keeps the wait the player took over when the viewer leaves', () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    pendingLoad()
+    const { result } = render()
+    act(() => result.current.play(movie))
+    act(() => useVideoPresentation.getState().updateWaiting(current => current && { ...current, joined: true }))
+
+    act(() => result.current.close())
+
+    expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'start', joined: true })
+  })
+
+  it('ends only its own Play\'s wait when the page unmounts', () => {
+    session.snapshot = { ...pausedSession(), media: null }
+    pendingLoad()
+    pendingLoad()
+    const left = render()
+    act(() => left.result.current.play(movie))
+    left.unmount()
+    expect(useVideoPresentation.getState().waiting).toBeNull()
+
+    const other = render()
+    const leaving = render()
+    act(() => other.result.current.play(movie))
+    const waiting = useVideoPresentation.getState().waiting
+    leaving.unmount()
+
+    expect(useVideoPresentation.getState().waiting).toBe(waiting)
+  })
+
   it('reopens the paused title the registration answer brings for a Play clicked before it', async () => {
     const registration = pendingRegistration()
     const { client, result } = render()
