@@ -419,8 +419,10 @@ asked in this order. The first question answered yes decides.
    checksum pins of downloaded build inputs ([`Dockerfile`](../../../Dockerfile),
    `sha256sum -c`), lock-file and patch digests, and the Redis ACL format. So does
    code in another language or a shell tool that writes or checks the same value,
-   and a committed record whose inputs cannot be recomputed. The digest stays SHA-256,
-   or whatever the protocol names.
+   such as the website's `captures.json`, which the JavaScript capture script writes
+   and [`FeaturePages`](../../../packages/baander-dev-website/src/Content/FeaturePages.php)
+   checks, and a committed record whose inputs cannot be recomputed. The digest stays
+   SHA-256, or whatever the protocol names.
 2. **Is the input, or part of it, a secret or a token?** xxh3 has no preimage
    resistance, so its digest of a secret can give the secret away. Stored token
    digests, the refresh limiter subject
@@ -433,7 +435,11 @@ asked in this order. The first question answered yes decides.
 3. **Can an outside party shape the input, and would a collision let one item stand
    in for another or mix up two parties' data?** xxh3 has no collision resistance
    against a chosen input, so such a digest stays SHA-256. This includes digests
-   checked against committed values for content fetched from outside. The question
+   checked against committed values for content fetched from outside, and the rate
+   limiter's bucket name
+   ([`RedisRateLimiterFactory`](../../../packages/baander-redis-rate-limiter/src/Limiter/RedisRateLimiterFactory.php)),
+   whose key a client supplies: a colliding key would spend another client's limit.
+   The question
    applies only when that party can also know or choose every other input the digest
    binds: a digest that also binds a value no outside party can know or choose, such
    as a file's inode and change time or a server-assigned id, falls outside it.
@@ -490,21 +496,33 @@ Four cases sit on a boundary:
   binaries built from downloaded sources, committed review digests pin the result
   across builds, and `fileHash` also serves a download pin check.
 
-Everything else uses xxh3. Values that name or key an item among others use xxh128:
-intro and outro analysis windows, disc title bindings, video match review cursors,
-person credit and identity keys, managed artwork names, the TVDB cache key without its
-API key, transcode storage names, presentation and encode identities, timeline preview
-names, audio rendition keys, playback request identities and relay keys, the CPU
-process pool's result names, EQ device profile keys, subtitle track keys (`x` and 32
-hex characters), the webhook `Idempotency-Key`, the OAuth client key set cache key, the
-rate limiter's storage keys, log index digests, worker readiness and supervisor
-digests, worker container names, published website asset names, and the development
-tooling's release source identity, receipts and log names. Values compared only with
-the same item's earlier digest use 64-bit xxh3: deployment profile fingerprints,
-operator manifest hashes, the admission ledger's profile hash, outro evidence, disc
-title source revisions, the playlist revision, the live authorization fingerprint, the
-rate limiter's state check, and the development tooling's migration hashes and
-database checkpoint.
+Everything else uses xxh3. In the server, values that name or key an item among others
+use xxh128: intro and outro analysis windows, disc title bindings, video match review
+cursors, person credit and identity keys, managed artwork names, the TVDB cache key
+without its API key, transcode storage names, presentation and encode identities,
+timeline preview names, audio rendition keys, playback request identities and relay
+keys, the CPU process pool's result names, subtitle track keys (`x` and 32 hex
+characters), subtitle asset and segment names, the webhook `Idempotency-Key`, the OAuth
+client key set cache key, the rate limiter's storage keys, log index digests, the log
+agent's archive generations and replay fingerprints, worker readiness and supervisor
+digests, and worker container names. Values compared only with the same item's earlier
+digest use 64-bit xxh3: deployment profile fingerprints, operator manifest hashes, the
+admission ledger's profile hash, the native execution submit fingerprint, outro
+evidence, disc title source revisions, subtitle revisions and sidecar content digests,
+the playlist revision, the live authorization fingerprint, the playback relay's
+snapshot digest, the EQ device profile fingerprint, the log query fingerprint, the log
+reader's file prefix check, and the rate limiter's state check.
+
+The development and test tooling follows the same split. It uses xxh128 for the
+development environment's release source identity, receipt and log names, the worker
+lifecycle's operator receipt and log names, the CI database image tag, the image
+build's source identity, preset configuration volume names, published website asset
+names and block ids, and the qualification fixture's image manifest, dataset, metadata
+query and container names. It uses 64-bit xxh3 for migration hashes and the database
+checkpoint, the Docker proxy configuration label, Compose project receipts, the backend
+test runner's artifact and runtime configuration digests, image profile fingerprints,
+and the qualification fixture's wrapper, journal, run contract, capacity identity and
+acceptance media digests.
 
 Two uses are not security primitives. The WebSocket handshake answers with the SHA-1
 that RFC 6455 fixes
