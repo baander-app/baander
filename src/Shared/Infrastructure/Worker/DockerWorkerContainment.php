@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure\Worker;
 
 use App\Shared\Application\DTO\DeploymentUnit;
+use Baander\Core\PhpRole;
 use Closure;
 use InvalidArgumentException;
 use RuntimeException;
@@ -93,7 +94,7 @@ final readonly class DockerWorkerContainment
             if (preg_match('/\A[0-9a-f]{64}\z/D', $agent) !== 1) {
                 throw new RuntimeException('No unique collection agent is running.');
             }
-            ($this->execute)(['container', 'exec', $agent, 'php', $this->recipe->appHome . '/bin/log-agent.php', '--checkpoint', $containerId, '--timeout=5']);
+            ($this->execute)(['container', 'exec', $agent, 'php', ...PhpRole::LogAgent->arguments(), $this->recipe->appHome . '/bin/log-agent.php', '--checkpoint', $containerId, '--timeout=5']);
         } catch (\Throwable) {
             $directory = $this->recipe->logDirectory();
             if (!is_dir($directory) && !@mkdir($directory, 0770, true) && !is_dir($directory)) {

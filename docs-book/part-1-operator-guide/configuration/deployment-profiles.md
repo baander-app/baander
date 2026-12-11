@@ -314,11 +314,12 @@ finite thread limits apply independently of the host CPU count.
 
 The production image sets `memory_limit` to `512M` in
 `/usr/local/etc/php/conf.d/zz-baander-production-memory.ini`. Processes use that
-image default unless their launch command supplies an override, and the
-`app:health:check` HEALTHCHECK reads it too. To change the image default,
-override the file or add a later one in `conf.d`; explicit launch limits still take
-precedence. The managed preset starts web with the selected profile's PHP heap
-limit, and the [worker supervisor](../workers/worker-supervisor.md) sets its children's limits with
+image default unless their launch command supplies an override. To change the image
+default, override the file or add a later one in `conf.d`; explicit launch limits
+still take precedence. The log agent does not read `conf.d`: it starts from a role
+ini that the image build writes from `php.ini` and `conf.d`, so a file added later
+does not change its limit. The managed preset starts web with the selected profile's
+PHP heap limit, and the [worker supervisor](../workers/worker-supervisor.md) sets its children's limits with
 `-d`. Every capability and size uses a 256 MiB PHP heap while reserving
 additional native and management memory. The web server's
 [memory check](../operations/health-and-metrics.md#what-is-checked) measures each HTTP worker against its

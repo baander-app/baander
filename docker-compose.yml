@@ -76,8 +76,9 @@ services:
             - ./docker/dev/swoole.ini:/usr/local/etc/php/conf.d/docker-php-ext-swoole.ini:ro
             - /home/martin/Music:/home/martin/Music
             - /home/martin/Videos:/home/martin/Videos:ro
+        # Asks the running server, as the production image's check does.
         healthcheck:
-            test: [ "CMD", "php", "bin/console", "app:health:check" ]
+            test: [ "CMD", "curl", "--fail", "--silent", "--show-error", "--noproxy", "*", "--max-time", "4", "http://127.0.0.1:9501/ready" ]
             interval: 30s
             timeout: 5s
             retries: 3
@@ -92,7 +93,7 @@ services:
         init: true
         entrypoint: ["sh", "-ec"]
         command:
-            - 'export BAANDER_LOG_AGENT_CONFIG="$$(cat /etc/baander-log-agent/config.json)"; exec php "$$APP_HOME/bin/log-agent.php"'
+            - 'export BAANDER_LOG_AGENT_CONFIG="$$(cat /etc/baander-log-agent/config.json)"; exec php -n -c /usr/local/etc/php/roles/log-agent.ini "$$APP_HOME/bin/log-agent.php"'
         environment:
             APP_HOME: ${APP_HOME:?Use the generated build --compose-env file}
         labels:

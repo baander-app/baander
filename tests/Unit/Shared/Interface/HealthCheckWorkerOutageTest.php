@@ -21,8 +21,10 @@ use Doctrine\DBAL\Result;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Monolog\LogRecord;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Redis;
+use RedisException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -33,6 +35,7 @@ final class HealthCheckWorkerOutageTest extends TestCase
     private ArrayRedis $redis;
     private MockClock $clock;
     private bool $databaseUp = true;
+    private bool $redisUp = true;
     private int $databaseQueries = 0;
 
     protected function setUp(): void
@@ -125,7 +128,7 @@ final class HealthCheckWorkerOutageTest extends TestCase
         }
     }
 
-    public function testTheContainerHealthcheckPassesWhenOnlyTheWorkerIsUnhealthy(): void
+    public function testTheConsoleCheckPassesWhenOnlyTheWorkerIsUnhealthy(): void
     {
         $tester = new CommandTester(new HealthCheckCommand($this->service($this->staleWorker())));
 
@@ -133,12 +136,50 @@ final class HealthCheckWorkerOutageTest extends TestCase
         self::assertMatchesRegularExpression('/messenger\s+FAIL/', $tester->getDisplay());
     }
 
-    public function testTheContainerHealthcheckFailsWhenADependencyIsDown(): void
+    public function testTheConsoleCheckFailsWhenADependencyIsDown(): void
     {
         $this->databaseUp = false;
         $tester = new CommandTester(new HealthCheckCommand($this->service($this->staleWorker())));
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
+    }
+
+    /** @return iterable<string, array{bool, bool, string, int}> PostgreSQL up, Redis up, the consumer heartbeat, and /ready's status. */
+    public static function dependencyStates(): iterable
+    {
+        yield 'every dependency up' => [true, true, 'fresh', 200];
+        yield 'PostgreSQL down' => [false, true, 'fresh', 503];
+        yield 'Redis down' => [true, false, 'missing', 503];
+        yield 'no consumer heartbeat yet' => [true, true, 'missing', 200];
+        yield 'a stale consumer heartbeat' => [true, true, 'stale', 200];
+    }
+
+    /** The image's health check reads /ready from the running server; the console check stays the diagnostic, so both decide alike. */
+    #[DataProvider('dependencyStates')]
+    public function testReadyAnswers200ExactlyWhenTheConsoleCheckPasses(bool $databaseUp, bool $redisUp, string $heartbeat, int $status): void
+    {
+        $this->redisUp = $redisUp;
+        $worker = match ($heartbeat) {
+            'fresh' => $this->freshWorker(),
+            'stale' => $this->staleWorker(),
+            default => new MessengerWorkerHealth($this->redisFactory(), $this->clock, new HealthAlertTable()),
+        };
+        $this->databaseUp = $databaseUp;
+        $service = $this->service($worker);
+
+        $ready = (new HealthCheckController($service, $this->drain(false)))->ready()->getStatusCode();
+        $exit = (new CommandTester(new HealthCheckCommand($service)))->execute([]);
+
+        self::assertSame($status, $ready);
+        self::assertSame($ready === 200 ? Command::SUCCESS : Command::FAILURE, $exit);
+    }
+
+    private function freshWorker(): MessengerWorkerHealth
+    {
+        $health = new MessengerWorkerHealth($this->redisFactory(), $this->clock, new HealthAlertTable());
+        $health->record('idle');
+
+        return $health;
     }
 
     private function staleWorker(): MessengerWorkerHealth
@@ -152,9 +193,7 @@ final class HealthCheckWorkerOutageTest extends TestCase
 
     private function redisFactory(): RedisClientFactory
     {
-        $redis = $this->redis;
-
-        return new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: static fn (): Redis => $redis);
+        return new RedisClientFactory('redis://127.0.0.1:6379', connectionFactory: fn (): Redis => $this->redisUp ? $this->redis : throw new RedisException('Connection refused'));
     }
 
     private function drain(bool $draining): ServerDrainStateInterface

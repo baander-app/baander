@@ -84,6 +84,7 @@ final class PresetDeploymentTest extends TestCase
             'target' => $target->toArray(), 'credentials' => '/private/log-credentials', 'boot' => 'fresh-web-boot',
         ]);
         $agent = $compose['services']['log-agent'];
+        self::assertSame(['-n', '-c', '/usr/local/etc/php/roles/log-agent.ini', '/srv/baander/bin/log-agent.php'], $agent['command']);
         $config = json_decode($agent['environment']['BAANDER_LOG_AGENT_CONFIG'], true, flags: JSON_THROW_ON_ERROR);
         self::assertSame('captured-daemon', $config['expectedDaemonId']);
         self::assertSame('owner', $config['containerGroups'][0]['labels']['org.baander.preset.owner']);
@@ -1615,6 +1616,47 @@ final class PresetDeploymentTest extends TestCase
             $executor->close();
             Collector::remove($root);
         }
+    }
+
+    /**
+     * The application image's health check asks a web server, which no one-shot helper runs; web,
+     * which sets no check of its own, keeps it, and the gateway waits for it.
+     */
+    public function testEveryApplicationImageHelperStartsWithoutTheImageHealthCheck(): void
+    {
+        $directory = sys_get_temp_dir() . '/baander.app-preset-' . (random_bytes(8) |> bin2hex(...));
+        $store = new StateStore($directory);
+        copy(dirname(__DIR__, 3) . '/tests/Support/Tooling/Fixtures/development-lifecycle-docker.php', $directory . '/docker');
+        chmod($directory . '/docker', 0700);
+        AtomicFile::writeJson($directory . '/daemon.json', ['daemonId' => 'owned-daemon']);
+        // Four disposable runs through the fake Docker take about 20 s on a developer host.
+        $executor = new EngineExecutor(ExecutionContext::bounded(60, getenv()));
+        $target = new Target($directory . '/docker', 'unix:///run/baander.app-docker.sock', 'owned-daemon', null, null);
+        $configuration = Configuration::fromArray(self::configuration());
+        $preset = new Preset($store, new Client($executor, $target, getenv()), $executor, getenv());
+        $image = 'sha256:' . str_repeat('a', 64);
+        $state = ['owner' => 'fixture-owner', 'images' => ['application' => ['id' => $image]]];
+        $layout = ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']);
+        try {
+            new \ReflectionMethod(Preset::class, 'seedVolume')->invoke($preset, $configuration, $state, 'storage', 'baander-preset-storage', 'exit(0);');
+            foreach (['compileKernelCache', 'migrate', 'initializeSecrets'] as $helper) {
+                new \ReflectionMethod(Preset::class, $helper)->invoke($preset, $configuration, $state, $layout, $this->profile());
+            }
+            $creates = (file($directory . '/calls.jsonl', FILE_IGNORE_NEW_LINES) ?: [])
+                |> (static fn(array $lines): array => array_map(static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR), $lines))
+                |> (static fn(array $calls): array => array_filter($calls, static fn(array $call): bool => $call[0] === 'create'));
+            self::assertCount(4, $creates);
+            foreach ($creates as $create) {
+                // Docker reads options only before the image.
+                self::assertContains('--no-healthcheck', array_slice($create, 0, (int) array_search($image, $create, true)));
+            }
+        } finally {
+            $executor->close();
+            Collector::remove($directory);
+        }
+        $compose = $this->compose(self::configuration());
+        self::assertArrayNotHasKey('healthcheck', $compose['services']['web']);
+        self::assertSame(['condition' => 'service_healthy'], $compose['services']['gateway']['depends_on']['web']);
     }
 
     /** The program start runs in the application image to initialise the secrets volume. */

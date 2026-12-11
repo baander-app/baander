@@ -7,6 +7,7 @@ namespace Baander\Images\Tests;
 use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
+use Baander\Core\PhpRole;
 use Baander\Images\Build\ApplicationImage;
 use Baander\Images\Build\BuildOptions;
 use Baander\Images\Tests\Support\ApplicationImageExecutor;
@@ -100,6 +101,56 @@ final class ApplicationBuildContractTest extends TestCase
         self::assertContains('libbluray2', $packages);
         self::assertContains('libaacs0', $packages);
         self::assertContains('libbdplus0', $packages);
+    }
+
+    public function testEveryPhpRoleTheCodeStartsIsOneEntryOfTheRoleList(): void
+    {
+        $roles = require dirname(__DIR__, 3) . '/docker/php/roles.php';
+
+        self::assertEqualsCanonicalizing(array_column(PhpRole::cases(), 'value'), array_keys($roles));
+        foreach ($roles as $name => $role) {
+            self::assertSame(['extensions', 'opcache'], array_keys($role), $name);
+            self::assertTrue(array_is_list($role['extensions']) && array_all($role['extensions'], static fn(mixed $extension): bool => is_string($extension)), $name);
+            self::assertIsBool($role['opcache'], $name);
+        }
+        self::assertSame(['extensions' => ['sockets', 'swoole', 'zip'], 'opcache' => false], $roles[PhpRole::LogAgent->value]);
+    }
+
+    /**
+     * A role's process reads its role ini alone, so every stage of a deployed image that changes
+     * php.ini or conf.d writes the role inis again afterwards.
+     */
+    public function testDeployedImagesWriteTheRoleInisAfterTheirLastPhpConfigurationChange(): void
+    {
+        $stages = self::stages(dirname(__DIR__, 3) . '/Dockerfile');
+        $generator = 'RUN php /opt/baander/php/role-inis.php ' . PhpRole::DIRECTORY . "\n";
+        self::assertStringContainsString('COPY docker/php/roles.php docker/php/role-inis.php /opt/baander/php/', $stages['runtime']['body']);
+        foreach (['worker', 'dev-operator'] as $target) {
+            for ($stage = $target; isset($stages[$stage]); $stage = $stages[$stage]['parent']) {
+                preg_match_all('#(?:^COPY\s.*\s|\scp\s.*\s|>\s*)/usr/local/etc/php/(?:conf\.d/|php\.ini\b)#m', $stages[$stage]['body'], $writes, PREG_OFFSET_CAPTURE);
+                $written = array_column($writes[0], 1);
+                if ($written !== []) {
+                    self::assertGreaterThan(max($written), strrpos($stages[$stage]['body'], $generator), $target . ' changes its PHP configuration in ' . $stage . ' after the role inis');
+                }
+            }
+        }
+        $generating = array_filter($stages, static fn(array $stage): bool => str_contains($stage['body'], $generator)) |> array_keys(...);
+        self::assertSame(['runtime', 'production'], $generating);
+        self::assertStringContainsString("for options in '' '" . implode(' ', PhpRole::LogAgent->arguments()) . "'; do", $stages['runtime']['body'], 'The log viewer gate runs under the log agent role ini too.');
+    }
+
+    public function testTheApplicationImageAsksTheRunningServerWhetherItIsReady(): void
+    {
+        $stages = self::stages(dirname(__DIR__, 3) . '/Dockerfile');
+        self::assertSame(1, preg_match('/^HEALTHCHECK (.+) \\\\\n\s+CMD (\[.+\])$/m', $stages['production']['body'], $healthcheck));
+        self::assertSame('--interval=30s --timeout=5s --start-period=60s --retries=3', $healthcheck[1]);
+        $probe = json_decode($healthcheck[2], true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(['curl', '--fail', '--silent', '--show-error', '--noproxy', '*', '--max-time', '4', 'http://127.0.0.1:9501/ready'], $probe);
+        // curl gives up before Docker's 5 s timeout kills it, so a hung server reads as a failed probe.
+        self::assertLessThan(5, (int) $probe[array_search('--max-time', $probe, true) + 1]);
+        foreach (['worker', 'dev-operator'] as $target) {
+            self::assertStringContainsString("\nHEALTHCHECK NONE\n", $stages[$target]['body'], $target);
+        }
     }
 
     /** @return array<string, array{parent: string, body: string}> */

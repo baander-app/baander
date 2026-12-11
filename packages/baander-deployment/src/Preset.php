@@ -40,6 +40,9 @@ final readonly class Preset
     /** A helper's `php -r` tail that runs the script named by its first argument as if PHP had been started on it. */
     private const string REQUIRE_SCRIPT = 'array_shift($argv); $_SERVER["argv"] = $argv; $_SERVER["argc"] = count($argv); $_SERVER["SCRIPT_FILENAME"] = $_SERVER["SCRIPT_NAME"] = $_SERVER["PHP_SELF"] = $argv[0]; require $argv[0];';
 
+    /** The application image's health check asks a web server; a one-shot helper from that image runs none, so it starts without the check. */
+    private const string NO_HEALTHCHECK = '--no-healthcheck';
+
     /**
      * @param array<string,string> $environment
      * @param (\Closure(string): void)|null $notice Takes a line for the operator; standard error when null, so standard output stays the JSON report.
@@ -501,7 +504,7 @@ final readonly class Preset
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'seed-' . str_replace('_', '-', $role), $state['images']['application']['id']);
         DisposableContainer::run($this->docker, $this->store->directory . '/seed-' . $role . '.json', [
-            '--cgroupns', 'private', '--network', 'none', '--user', '0:0', '--entrypoint', 'php', '--mount', 'type=volume,src=' . $volume . ',dst=/seed',
+            '--cgroupns', 'private', self::NO_HEALTHCHECK, '--network', 'none', '--user', '0:0', '--entrypoint', 'php', '--mount', 'type=volume,src=' . $volume . ',dst=/seed',
             $state['images']['application']['id'], '-r', $measurement['bootstrap'] . "\n" . $program, ...$arguments,
         ], $this->environment, $this->cleanupSeconds, input: $input, onCompletion: $measurement['onCompletion']);
     }
@@ -557,7 +560,7 @@ final readonly class Preset
     {
         $measurement = $this->measurement($configuration->name, $state['owner'], 'kernel-cache', $state['images']['application']['id']);
         $environment = Renderer::environment($configuration, $profile);
-        $arguments = ['--cgroupns', 'private', '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        $arguments = ['--cgroupns', 'private', self::NO_HEALTHCHECK, '--network', 'none', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
             '--mount', 'type=volume,src=' . self::kernelCacheVolume($configuration) . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
         foreach ($environment as $key => $_) {
             array_push($arguments, '--env', $key);
@@ -642,7 +645,7 @@ PHP;
      */
     private static function privateHelperArguments(PresetConfiguration $configuration, ApplicationLayout $layout, array $environment): array
     {
-        $arguments = ['--cgroupns', 'private', '--network', $configuration->name . '-private', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+        $arguments = ['--cgroupns', 'private', self::NO_HEALTHCHECK, '--network', $configuration->name . '-private', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
             '--mount', 'type=volume,src=' . $configuration->volumes['secrets'] . ',dst=' . $layout->path('config/secrets'),
             '--mount', 'type=volume,src=' . self::kernelCacheVolume($configuration) . ',dst=' . $layout->path('var/cache'), '--entrypoint', 'php'];
         foreach ($environment as $key => $_) {

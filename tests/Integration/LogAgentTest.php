@@ -16,6 +16,7 @@ use App\Shared\Infrastructure\LogViewer\LogNormalizer;
 use App\Shared\Infrastructure\LogViewer\LogStorageLimitException;
 use Baander\Containers\Docker\Target;
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\PhpRole;
 use Baander\Deployment\Observability\LogCollection;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
@@ -258,9 +259,15 @@ final class LogAgentTest extends TestCase
 
     public function testIndependentAgentServesAuthenticatedReadsAndBoundedLocalCheckpointThenStopsOnSigterm(): void
     {
-        if (!extension_loaded('swoole')) {
-            self::markTestSkipped('Swoole runtime required.');
+        if (!extension_loaded('swoole') || !extension_loaded('zip')) {
+            self::markTestSkipped('Swoole and ZIP runtimes required.');
         }
+        $written = gmdate('c', time() - 1);
+        file_put_contents($this->directory.'/logs/app.log', "[$written] app.INFO: collected from a file\n");
+        $zip = new \ZipArchive();
+        $zip->open($this->directory.'/logs/rotated.zip', \ZipArchive::CREATE);
+        $zip->addFromString('rotated.log', "[$written] app.INFO: collected from a ZIP archive\n");
+        $zip->close();
         $reservation = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
         $address = stream_socket_get_name($reservation, false);
         $port = (int) substr(strrchr($address, ':'), 1);
@@ -268,23 +275,37 @@ final class LogAgentTest extends TestCase
         $configuration = array_replace($this->config()->values, ['listenHost' => '127.0.0.1', 'listenPort' => $port]);
         $target = new Target('/usr/bin/docker', 'unix:///var/run/docker.sock', 'fixture-daemon', null, null);
         $service = LogCollection::service('baander:fixture', dirname(__DIR__, 2), $target, $this->directory, $configuration);
-        $process = proc_open([PHP_BINARY, dirname(__DIR__, 2).'/bin/log-agent.php'], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->directory.'/stdout', 'w'], 2 => ['file', $this->directory.'/stderr', 'w']], $pipes, null, array_replace(getenv(), $service['environment']));
+        // The rendered service's command, so the agent starts from its role ini as deployed.
+        $process = proc_open([PHP_BINARY, ...$service['command']], [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->directory.'/stdout', 'w'], 2 => ['file', $this->directory.'/stderr', 'w']], $pipes, null, array_replace(getenv(), $service['environment']));
         self::assertIsResource($process);
         try {
             $curl = curl_init('http://127.0.0.1:'.$port.'/health');
             curl_setopt_array($curl, [CURLOPT_HTTPHEADER => ['Authorization: Bearer '.str_repeat('a', 40)], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT_MS => 200]);
+            // A request the listener accepts before the worker has built its index and protocol
+            // gets a 503.
             $health = false;
             $deadline = microtime(true) + 5;
-            while (microtime(true) < $deadline && false === $health) {
+            while (microtime(true) < $deadline && (false === $health || 200 !== curl_getinfo($curl, CURLINFO_RESPONSE_CODE))) {
                 $health = curl_exec($curl);
-                if (false === $health) {
+                if (false === $health || 200 !== curl_getinfo($curl, CURLINFO_RESPONSE_CODE)) {
                     usleep(50000);
                 }
             }
             self::assertIsString($health, (string) file_get_contents($this->directory.'/stderr'));
-            self::assertSame('local', json_decode($health, true)['node']);
+            self::assertSame('local', json_decode($health, true)['node'] ?? null, $health);
+            // The agent's own process reads both, so its role ini loads what collection needs.
+            curl_setopt($curl, CURLOPT_URL, 'http://127.0.0.1:'.$port.'/entries');
+            $collected = [];
+            $deadline = microtime(true) + 10;
+            while (microtime(true) < $deadline && count($collected) < 2) {
+                $entries = curl_exec($curl);
+                $collected = is_string($entries) ? array_column(json_decode($entries, true)['items'] ?? [], 'raw') : [];
+                usleep(100000);
+            }
+            self::assertCount(2, $collected, (string) file_get_contents($this->directory.'/stderr'));
+            self::assertStringContainsString('collected from a ZIP archive', implode('', $collected));
             // The command a retiring worker's containment runs inside the agent's container.
-            $checkpoint = new Process([PHP_BINARY, dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=2'], env: $service['environment'], timeout: 10);
+            $checkpoint = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=2'], env: $service['environment'], timeout: 10);
             $checkpoint->run();
             self::assertSame(0, $checkpoint->getExitCode(), $checkpoint->getErrorOutput());
             self::assertTrue(json_decode($checkpoint->getOutput(), true)['complete']);
@@ -315,7 +336,7 @@ final class LogAgentTest extends TestCase
         $port = (int) substr(strrchr($address, ':'), 1);
         fclose($reservation);
         $configuration = json_encode(array_replace($this->config()->values, ['listenPort' => $port]), JSON_THROW_ON_ERROR);
-        $checkpoint = new Process([PHP_BINARY, dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=1'], env: [EnvironmentVariable::BAANDER_LOG_AGENT_CONFIG => $configuration], timeout: 10);
+        $checkpoint = new Process([PHP_BINARY, ...PhpRole::LogAgent->arguments(), dirname(__DIR__, 2).'/bin/log-agent.php', '--checkpoint', 'abcdef123456', '--timeout=1'], env: [EnvironmentVariable::BAANDER_LOG_AGENT_CONFIG => $configuration], timeout: 10);
         $checkpoint->run();
         self::assertSame(1, $checkpoint->getExitCode());
         self::assertStringContainsString('Final log collection incomplete.', $checkpoint->getErrorOutput());

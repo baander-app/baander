@@ -38,7 +38,7 @@ The exit status describes this container, so it leaves out the background worker
 
 The command runs in its own PHP process, so the `memory` row measures that process against its `memory_limit`, not the web server's workers. `GET /api/debug/health`, answered by a web server worker, reports the largest worker's memory against its limit; `/health` shows only that row's status.
 
-This is the same check used by the Docker healthcheck, which the web image defines in `Dockerfile` and the development stack in `docker-compose.yml`.
+The Docker health check of the web image, and of the development stack's `app` service, does not run this command. It asks the running web server for [`GET /ready`](../operations/health-and-metrics.md#health-checks), which decides on the same components as this command's exit code: PostgreSQL and Redis. The probe reports only pass or fail; when the container turns unhealthy, run this command to see each component's latency and error.
 
 ## Exit codes
 
@@ -50,6 +50,6 @@ This is the same check used by the Docker healthcheck, which the web image defin
 ## Tips
 
 - Use this as a first diagnostic when something seems wrong: it checks the database and Redis connections in seconds.
-- The Docker container healthcheck runs this command every 30 seconds.
+- The container health check reads `/ready` every 30 seconds and does not say why it failed; this command does.
 - Use [app:config:validate](app-config-validate.md) for additional configuration
   checks; neither command establishes complete background delivery.

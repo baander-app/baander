@@ -36,6 +36,15 @@ final class LogCollectionTest extends TestCase
         self::assertNotSame($config['tokenFile'], $config['checkpointTokenFile']);
     }
 
+    public function testTheAgentStartsFromItsRoleIni(): void
+    {
+        $target = new Target('/usr/bin/docker', 'unix:///run/user/1000/docker.sock', 'captured-daemon', null, null);
+        $service = LogCollection::service('sha256:' . str_repeat('a', 64), '/srv/baander', $target, '/private/credentials', LogCollection::configuration('preview-baander-app', $target, []));
+
+        self::assertSame(['php'], $service['entrypoint']);
+        self::assertSame(['-n', '-c', '/usr/local/etc/php/roles/log-agent.ini', '/srv/baander/bin/log-agent.php'], $service['command']);
+    }
+
     public function testGeneratedCredentialsRemainStableAndOnlyQueryFileIsReadableByWeb(): void
     {
         $directory = sys_get_temp_dir() . '/baander-log-credentials-' . (random_bytes(8) |> bin2hex(...));

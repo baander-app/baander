@@ -18,12 +18,18 @@ Each entry of a probe's `checks` list holds only `component` and `status`, and `
 
 While the web server [drains before it stops](../maintenance/web-server-restarts.md#stopping-and-restarting-the-web-server), `/ready` answers `503` with `"draining": true` without checking any dependency. Its `checks` list holds a single unhealthy `server` entry. The server accepts no new connections once the drain starts, so only a client that holds a kept-alive connection from before the stop sees this answer, and the answer carries `Connection: close`. `/live` still answers `200` during the drain, so liveness probes do not restart the container, and its body says `"draining": true`. The web player reads that answer as "server not back yet".
 
-These endpoints are meant for orchestrator probes. The Docker healthcheck does not call one; it runs the `app:health:check` command. The web image's `Dockerfile` defines it as below, and the deployment's web service, which sets no healthcheck of its own, uses that definition. The development stack's `docker-compose.yml` defines the same check with a 15-second start period:
+These endpoints are meant for orchestrator probes, and the Docker health check uses `/ready`: curl asks the running web server over loopback, so the check starts no PHP process. The web image's `Dockerfile` defines it as below, and the deployment's web service, which sets no health check of its own, uses that definition. The development stack's `docker-compose.yml` defines the same probe for its `app` service with a 15-second start period:
 
 ```dockerfile
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["php", "bin/console", "app:health:check"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["curl", "--fail", "--silent", "--show-error", "--noproxy", "*", "--max-time", "4", "http://127.0.0.1:9501/ready"]
 ```
+
+`/ready` answers `200` when PostgreSQL and Redis answer, the same components that decide the exit code of [`app:health:check`](../commands/app-health-check.md), so the probe passes only while web serves and both dependencies are up. It fails before web listens, and it fails when web stops answering although PostgreSQL and Redis are up; after the start period, three failed probes in a row mark the container unhealthy. `127.0.0.1` reaches web whether it listens on all IPv4 addresses or, on a dual-stack edge network, on `::`. `--noproxy '*'` keeps a proxy set in the container's environment out of the request, and `--max-time 4` ends a probe before Docker's 5-second timeout.
+
+A failed probe within the start period does not count. Docker Engine 25 and later probe every 5 seconds within it, their default start interval, so the container turns healthy within about 5 seconds of web's first `200`; an older engine probes every 30 seconds throughout. Each probe adds a line to web's access log.
+
+Because the check starts no PHP process, a fault that only a newly booting process meets, such as a refused production secret or a compiled container from another image, does not turn a running web container unhealthy; web itself refuses to start with either fault. Run `app:health:check` by hand to see each component's latency and error.
 
 ### CLI health check
 

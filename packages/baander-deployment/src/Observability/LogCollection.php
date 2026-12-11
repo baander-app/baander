@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\Deployment\Observability;
 
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\PhpRole;
 use Baander\Containers\Docker\Target;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
@@ -162,13 +163,16 @@ NGINX;
         ];
     }
 
-    /** @param array<string,mixed> $configuration
+    /**
+     * The agent starts from its role ini, without OPcache and with only the extensions it uses.
+     *
+     * @param array<string,mixed> $configuration
      * @return array<string,mixed>
      */
     public static function service(string $image, string $home, Target $target, string $credentials, array $configuration): array
     {
         return [
-            'image' => $image, 'entrypoint' => ['php'], 'command' => [$home . '/bin/log-agent.php'],
+            'image' => $image, 'entrypoint' => ['php'], 'command' => [...PhpRole::LogAgent->arguments(), $home . '/bin/log-agent.php'],
             'user' => '0:0', 'restart' => 'unless-stopped', 'init' => true,
             'labels' => ['io.baander.log-agent' => 'true', 'io.baander.log-namespace' => $configuration['nodeId']],
             'environment' => [EnvironmentVariable::BAANDER_LOG_AGENT_CONFIG => json_encode($configuration, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)],

@@ -99,7 +99,7 @@ final class HealthCheckMemoryPressureTest extends TestCase
         self::assertSame(['workerId' => 1, 'usageMb' => 972.8, 'limitMb' => 1024, 'usagePercent' => 95], $memory[0]['details']);
     }
 
-    public function testTheContainerHealthcheckPassesAndNamesMemory(): void
+    public function testTheConsoleCheckPassesAndNamesMemory(): void
     {
         $tester = new CommandTester(new HealthCheckCommand($this->service));
 

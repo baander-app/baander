@@ -76,6 +76,7 @@ final class DevelopmentRuntimeTest extends TestCase
         $collector = $config['services']['log-agent'];
         self::assertSame('sha256:fresh-collector-runtime', $collector['image']);
         $home = ApplicationLayout::fromArray($this->release['layout'])->root;
+        self::assertSame(['-n', '-c', '/usr/local/etc/php/roles/log-agent.ini', $home . '/bin/log-agent.php'], $collector['command']);
         self::assertNull(array_find($collector['volumes'], static fn(array $mount): bool => $mount['target'] === $home));
         self::assertNull(array_find($collector['volumes'], static fn(array $mount): bool => $mount['target'] === $home . '/vendor'));
     }

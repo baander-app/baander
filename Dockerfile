@@ -665,8 +665,20 @@ COPY --from=builder /usr/bin/ts* /usr/bin/
 # Update linker cache for copied libraries
 RUN ldconfig
 
-# The log agent indexes retained records and reads gzip/ZIP archives.
-RUN php -r 'foreach (["curl", "mbstring", "sqlite3", "xml", "zip", "zlib"] as $name) { if (!extension_loaded($name)) { throw new RuntimeException("Missing log viewer extension: " . $name); } } $db = new SQLite3(":memory:"); $db->exec("CREATE VIRTUAL TABLE logs USING fts5(message, tokenize=trigram)");'
+# A process role that loads less than the default configuration (docker/php/roles.php)
+# starts with `php -n -c` and reads only its role ini. The generator writes each one from
+# this stage's php.ini, its settings files and the role's extension loaders, then gates it:
+# the file loads without a diagnostic, with exactly the static extensions and the role's,
+# OPcache as the role sets it, the URL wrappers off and the default memory limit. A later
+# stage that changes php.ini or conf.d runs the generator again.
+COPY docker/php/roles.php docker/php/role-inis.php /opt/baander/php/
+RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
+
+# The log agent indexes retained records and reads gzip/ZIP archives, under the default
+# configuration and under its role ini.
+RUN for options in '' '-n -c /usr/local/etc/php/roles/log-agent.ini'; do \
+        php $options -r 'foreach (["curl", "mbstring", "sqlite3", "xml", "zip", "zlib"] as $name) { if (!extension_loaded($name)) { throw new RuntimeException("Missing log viewer extension: " . $name); } } $db = new SQLite3(":memory:"); $db->exec("CREATE VIRTUAL TABLE logs USING fts5(message, tokenize=trigram)");' || exit 1; \
+    done
 
 # Set up user permissions
 RUN set -xe && \
@@ -796,15 +808,19 @@ COPY --chown=www-data:www-data .env.example ${APP_HOME}/.env
 
 # Standalone production must not inherit development error-display settings.
 # Never ship a cache generated in the build context's environment.
-# Every PHP process in the image reads the same memory_limit from conf.d: the web server's
-# memory check measures each worker against it, and the HEALTHCHECK CLI reports against it
-# too. php.ini-production's default of 128M is too small for a web worker. The worker
-# supervisor passes its own limits to its children with -d.
+# Every PHP process in the image reads the same memory_limit from conf.d, or from a role ini
+# written from it: the web server's memory check measures each worker against it.
+# php.ini-production's default of 128M is too small for a web worker. The worker supervisor
+# passes its own limits to its children with -d.
 RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini && \
     printf 'memory_limit=512M\n' > /usr/local/etc/php/conf.d/zz-baander-production-memory.ini && \
     rm -rf var/cache && \
     mkdir -p var/cache var/log && \
     chown www-data:www-data var var/cache var/log
+
+# The role inis repeat php.ini and conf.d, so they are written and gated again from this
+# stage's.
+RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
 
 # Dependency files and any later cache/assets generation belong to the app user.
 USER www-data
@@ -827,8 +843,13 @@ RUN mkdir -p /usr/share/baander && \
         > /usr/share/baander/application-build
 USER www-data
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["php", "bin/console", "app:health:check"]
+# Docker asks the running web server whether it is ready: /ready answers 200 when PostgreSQL
+# and Redis do, the predicate app:health:check's exit code applies, and the probe starts no
+# PHP process. 127.0.0.1 reaches the server listening on 0.0.0.0 or on ::. The probe passes
+# only once the server answers, so the start period covers web's start, and Docker's start
+# interval, 5 s by default, polls within it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["curl", "--fail", "--silent", "--show-error", "--noproxy", "*", "--max-time", "4", "http://127.0.0.1:9501/ready"]
 
 CMD ["/usr/local/bin/start-web.sh"]
 

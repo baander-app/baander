@@ -13,7 +13,9 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * The CLI counterpart of GET /api/debug/health, and the web image's container healthcheck.
+ * The CLI counterpart of GET /api/debug/health. Its exit code decides on the components GET /ready
+ * checks, PostgreSQL and Redis; the web image's container health check asks the running server's
+ * /ready instead of starting this command.
  */
 #[AsCommand(
     name: 'app:health:check',

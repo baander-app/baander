@@ -52,7 +52,8 @@ final class DockerWorkerContainmentTest extends TestCase
         $containment->retire(self::ID, $this->lease(), DeploymentUnit::Control);
         $containerCalls = array_values(array_filter($calls, static fn(array $arguments): bool => $arguments[0] === 'container'));
         self::assertSame(['inspect', 'stop', 'ls', 'exec', 'rm'], array_column($containerCalls, 1));
-        self::assertSame(['container', 'exec', $agentId, 'php', '/app/bin/log-agent.php', '--checkpoint', self::ID, '--timeout=5'], $containerCalls[3]);
+        // The checkpoint client starts from the agent's role ini, as the agent does.
+        self::assertSame(['container', 'exec', $agentId, 'php', '-n', '-c', '/usr/local/etc/php/roles/log-agent.ini', '/app/bin/log-agent.php', '--checkpoint', self::ID, '--timeout=5'], $containerCalls[3]);
         self::assertContains('label=io.baander.log-namespace=worker.baander.app', $containerCalls[2]);
     }
 
