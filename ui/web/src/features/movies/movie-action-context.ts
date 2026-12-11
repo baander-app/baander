@@ -3,7 +3,7 @@ import type { MovieResource } from '@/shared/api-client/gen/endpoints'
 
 export type MovieCardData = Pick<MovieResource,
   'publicId' | 'title' | 'year' | 'runtime' | 'rating' | 'posterUrl' |
-  'originalLanguage' | 'watched' | 'progress' | 'defaultVideoPublicId'
+  'originalLanguage' | 'watched' | 'progress' | 'defaultVideoPublicId' | 'backdropUrl'
 > & {
   videos?: readonly {
     publicId: string

@@ -345,6 +345,22 @@ describe('video resume choice', () => {
     expect(screen.queryByRole('button', { name: 'Start Over' })).not.toBeInTheDocument()
   })
 
+  it('shows the restart from zero at once while this tab plays, and not for a remote destination', async () => {
+    const user = userEvent.setup()
+    request.mockReturnValue(new Promise(() => {}))
+    renderOverlay(vi.fn(), 83)
+    await user.click(screen.getByRole('button', { name: 'Start Over' }))
+    expect(playback.beginWaiting).toHaveBeenCalledExactlyOnceWith('skip', 0)
+    expect(playback.waiting).toMatchObject({ cause: 'skip', target: 0, joined: false })
+    cleanup()
+
+    playback.beginWaiting.mockClear()
+    session.snapshot.activeIncarnationId = 'remote'
+    renderOverlay(vi.fn(), 83)
+    await user.click(screen.getByRole('button', { name: 'Start Over' }))
+    expect(playback.beginWaiting).not.toHaveBeenCalled()
+  })
+
   it('dismisses the resume notice without changing playback', async () => {
     const user = userEvent.setup()
     renderOverlay(vi.fn(), 83)

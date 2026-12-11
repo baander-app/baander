@@ -500,6 +500,7 @@ export function MoviePlayerOverlay({
 
   const showResume = resumedAt > 0 && dismissedResume !== resumeScope
   const startOver = () => {
+    if (playsHere) useVideoPresentation.getState().beginWaiting('skip', 0)
     requestPlayback({ action: 'seek', position: 0 })
       .then(() => setDismissedResume(resumeScope))
       .catch(useVideoPresentation.getState().reportError)
