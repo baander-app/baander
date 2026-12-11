@@ -171,7 +171,7 @@ final class DevelopmentRuntimeTest extends TestCase
         self::assertSame(0755, fileperms($mount['source']) & 0777);
         self::assertSame(hash_file('sha256', $file), $instance['generated_inputs']['files'][$file]);
         self::assertSame(
-            hash('sha256', LogCollection::proxyConfiguration()),
+            hash('xxh3', LogCollection::proxyConfiguration()),
             $compose['services'][LogCollection::PROXY_SERVICE]['labels']['io.baander.docker-proxy.configuration'],
             'a changed configuration changes the service, so Compose recreates the proxy',
         );
@@ -447,6 +447,16 @@ final class DevelopmentRuntimeTest extends TestCase
         $createCalls = array_filter($this->runner->calls, static fn(array $args): bool => in_array('create', $args, true));
         self::assertSame([], array_values($createCalls));
         self::assertDirectoryDoesNotExist($this->root . '/outside-preview');
+    }
+
+    public function testAnUnresolvedMediaProbeOfTheSameTargetBlocksTheProbe(): void
+    {
+        mkdir($this->root . '/library');
+        $instance = array_replace($this->instance, ['media' => [['source' => $this->root . '/library', 'target' => '/storage/media']]]);
+        $receipt = $this->store->directory('persistent') . '/runtime-media-probe-' . hash('xxh128', '/storage/media') . '.json';
+        AtomicFile::write($receipt, 'retained unresolved receipt');
+        $this->expectExceptionMessage('must be recovered before retrying: ' . $receipt);
+        $this->runtime->ensureNetworks($instance, $this->release);
     }
 
     public function testPreviewDaemonSourceMismatchPreventsStart(): void

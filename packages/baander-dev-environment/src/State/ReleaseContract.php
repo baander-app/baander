@@ -67,7 +67,7 @@ final readonly class ReleaseContract
             if (!is_string($relative) || $relative === '' || str_starts_with($relative, '/') || in_array('..', explode('/', $relative), true)
                 || !is_array($identity) || !in_array($identity['type'] ?? null, ['file', 'link'], true)
                 || !is_int($identity['mode'] ?? null) || !is_string($identity['digest'] ?? null)
-                || preg_match('/^[a-f0-9]{64}$/D', $identity['digest']) !== 1) {
+                || preg_match('/^[a-f0-9]{32}$/D', $identity['digest']) !== 1) {
                 throw new WorkflowError('Invalid materialized source inventory.');
             }
         }
@@ -123,7 +123,7 @@ final readonly class ReleaseContract
         ];
         $release['environmentFile'] = $store->directory($instance['id']) . '/env.json';
         $release['sourceIdentity'] = self::sourceIdentity($release['source']);
-        $release['sourceDigest'] = hash('sha256', json_encode($release['sourceIdentity'], JSON_THROW_ON_ERROR));
+        $release['sourceDigest'] = self::sourceDigest($release['sourceIdentity']);
         $release['inputs'] = self::inputIdentities($release['source'], $store->directory($instance['id']) . '/env.json');
         return self::fromArray($release);
     }
@@ -141,12 +141,12 @@ final readonly class ReleaseContract
             $path = $file->getPathname();
             $relative = substr($path, strlen(rtrim($source, '/')) + 1);
             $link = is_link($path);
-            $digest = $link ? readlink($path) : hash_file('sha256', $path);
+            $digest = $link ? readlink($path) : hash_file('xxh128', $path);
             $mode = lstat($path);
             if ($digest === false || $mode === false || (!$link && !is_file($path))) {
                 throw new WorkflowError('Cannot identify materialized source entry: ' . $relative);
             }
-            $result[$relative] = ['digest' => $link ? hash('sha256', $digest) : $digest, 'mode' => $mode['mode'] & 0777, 'type' => $link ? 'link' : 'file'];
+            $result[$relative] = ['digest' => $link ? hash('xxh128', $digest) : $digest, 'mode' => $mode['mode'] & 0777, 'type' => $link ? 'link' : 'file'];
         }
         ksort($result, SORT_STRING);
         return $result;
@@ -235,6 +235,6 @@ final readonly class ReleaseContract
     /** @param array<mixed> $sourceIdentity */
     private static function sourceDigest(array $sourceIdentity): string
     {
-        return hash('sha256', json_encode($sourceIdentity, JSON_THROW_ON_ERROR));
+        return hash('xxh128', json_encode($sourceIdentity, JSON_THROW_ON_ERROR));
     }
 }

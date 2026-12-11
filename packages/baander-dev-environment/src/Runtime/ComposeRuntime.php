@@ -381,7 +381,7 @@ class ComposeRuntime
             static fn(array $mount): array => $mount['source'] === 'docker_proxy_configuration' ? self::bind($directory, $mount['target']) : $mount,
             $proxy['volumes'],
         );
-        $proxy['labels'] = ['io.baander.docker-proxy.configuration' => hash('sha256', LogCollection::proxyConfiguration())];
+        $proxy['labels'] = ['io.baander.docker-proxy.configuration' => hash('xxh3', LogCollection::proxyConfiguration())];
 
         return $proxy;
     }
@@ -559,7 +559,7 @@ class ComposeRuntime
             if (!str_starts_with($source, '/') || !is_dir($source)) {
                 throw new WorkflowError('Configure an existing absolute media directory.');
             }
-            DisposableContainer::run($docker, $this->store->directory($instance['id']) . '/runtime-media-probe-' . hash('sha256', $media['target']) . '.json', [
+            DisposableContainer::run($docker, $this->store->directory($instance['id']) . '/runtime-media-probe-' . hash('xxh128', $media['target']) . '.json', [
                 '--network',
                 'none',
                 '--entrypoint',

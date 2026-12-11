@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Baander\DevEnvironment\Tests;
 
+use Baander\Containers\Docker\Client;
+use Baander\Containers\Docker\Target;
 use Baander\Tests\Tooling\Support\DevDataRunner;
 use Baander\Tests\Tooling\Support\DevDataTestCase;
 use Baander\DevEnvironment\Runtime\InstanceBootstrap;
@@ -396,6 +398,17 @@ final class DevelopmentBootstrapTest extends DevDataTestCase
         if ($kind === 'volume') {
             self::assertSame('original-transcode', $transferred['volumes']['transcode_state']);
         }
+    }
+
+    public function testAnUnresolvedRestoreIntoTheSameVolumeBlocksTheRestore(): void
+    {
+        $runner = $this->inventoryRunner();
+        $docker = new Client($runner, Target::fromArray($this->instance['docker']), []);
+        mkdir($this->root . '/checkpoint');
+        $receipt = $this->root . '/checkpoint/restore-' . hash('xxh128', 'fixture-project-adopted-var') . '-resources.json';
+        AtomicFile::write($receipt, 'retained unresolved receipt');
+        $this->expectExceptionMessage('Recover the unresolved adoption helper before retrying: ' . $receipt);
+        new InstanceBootstrap($this->store, $runner)->restoreArchive($docker, $this->release, 'fixture-project-adopted-var', $this->root . '/checkpoint/var.tar');
     }
 
     public function testInterruptedAdoptionCopyPreservesPartialVolumeAndRejectsAutomaticRetry(): void

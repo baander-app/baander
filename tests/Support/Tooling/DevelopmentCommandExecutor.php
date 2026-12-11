@@ -127,7 +127,7 @@ class DevelopmentCommandExecutor implements CommandExecutor
         $release['inputs'][$environment] = hash_file('sha256', $environment);
         $identity = ReleaseContract::sourceIdentity($source);
         $release['sourceIdentity'] = $identity;
-        $release['sourceDigest'] = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
+        $release['sourceDigest'] = hash('xxh128', json_encode($identity, JSON_THROW_ON_ERROR));
         $existingImages = $release['images'] ?? [];
         $release['images'] = [];
         foreach (ReleaseContract::IMAGE_KEYS as $key) {

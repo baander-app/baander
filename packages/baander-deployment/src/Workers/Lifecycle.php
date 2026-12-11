@@ -372,7 +372,7 @@ CODE;
         if (strlen($payload) > 32768) {
             throw new \RuntimeException('Worker operator input exceeds its bounded transfer size.');
         }
-        $result = DisposableContainer::run($docker, $record['directory'] . '/operator-' . hash('sha256', $action) . '-resources.json', $arguments, $this->environment, $record['cleanup_budget'] ?? 120.0, input: $payload, timeout: 240, check: false, onCompletion: $measurement['onCompletion']);
+        $result = DisposableContainer::run($docker, $record['directory'] . '/operator-' . hash('xxh128', $action) . '-resources.json', $arguments, $this->environment, $record['cleanup_budget'] ?? 120.0, input: $payload, timeout: 240, check: false, onCompletion: $measurement['onCompletion']);
         try {
             $response = ($result->stdout
                 |> (static fn(string $output): mixed => json_decode($output, true, flags: JSON_THROW_ON_ERROR)));
@@ -387,7 +387,7 @@ CODE;
             }
             return $response['result'];
         } catch (\Throwable $error) {
-            $log = $record['directory'] . '/operator-' . hash('sha256', $action) . '.log';
+            $log = $record['directory'] . '/operator-' . hash('xxh128', $action) . '.log';
             $recorded = $this->writeDiagnostic($log, $result, $documents['credentials']);
             throw new OperatorOutcomeUnconfirmed(
                 'Worker ' . $action . ' was not confirmed; inspect ' . ($recorded ? $log : 'status') . ' and use explicit recovery.',

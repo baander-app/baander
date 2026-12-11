@@ -493,6 +493,16 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         self::assertSame([], glob($instance['workers']['directory'] . '/*-resources.json'));
     }
 
+    public function testAnUnresolvedOperatorRunOfTheSameActionBlocksTheNextRun(): void
+    {
+        $instance = $this->workerInstance();
+        $receipt = $instance['workers']['directory'] . '/operator-' . hash('xxh128', 'status') . '-resources.json';
+        AtomicFile::write($receipt, 'retained unresolved receipt');
+        $runner = $this->runner(static fn(array $arguments): string => in_array('info', $arguments, true) ? '{"ID":"daemon"}' : '{"success":true,"action":"status","result":{"state":"retired"}}');
+        $this->expectExceptionMessage('must be recovered before retrying: ' . $receipt);
+        new WorkerDeployment($this->store, $runner)->invoke($instance, 'status');
+    }
+
     /** @return iterable<string,array{bool}> */
     public static function operatorDiagnosticDestinations(): iterable
     {
@@ -509,7 +519,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             'controllerDatabaseUrl' => $database,
             'runtimeEnvironment' => ['APP_SECRET' => 'runtime-private', 'DATABASE_URL' => $database],
         ]);
-        $log = $instance['workers']['directory'] . '/operator-' . hash('sha256', 'status') . '.log';
+        $log = $instance['workers']['directory'] . '/operator-' . hash('xxh128', 'status') . '.log';
         if (!$writable) {
             mkdir($log);
         }

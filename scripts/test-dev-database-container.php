@@ -421,7 +421,7 @@ try {
             }
             drillCheck(hash_file('sha256', $directory . '/env.json') === $identityDigest);
             $originalSize = filesize($directory . '/database.dump');
-            drillCheck(hash_file('sha256', $directory . '/database.dump') === $checkpoint['archive_sha256']);
+            drillCheck(hash_file('xxh3', $directory . '/database.dump') === $checkpoint['archive_xxh3']);
             file_put_contents($directory . '/database.dump', 'corrupt', FILE_APPEND);
             try {
                 $database->rehearse($instance, $release, $checkpoint);

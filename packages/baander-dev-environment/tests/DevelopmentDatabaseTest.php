@@ -84,16 +84,16 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
 
     public function testValidPrefixReportsPendingAndAppliedHashes(): void
     {
-        $result = new Database(
-            $this->store,
-            $this->catalogRunner(['versions' => ['DoctrineMigrations\\Version20261017000000'], 'objects' => ['public.users']]),
-        )->inspect($this->instance, $this->release);
+        $catalog = ['versions' => ['DoctrineMigrations\\Version20261017000000'], 'objects' => ['public.users']];
+        $result = new Database($this->store, $this->catalogRunner($catalog))->inspect($this->instance, $this->release);
         self::assertFalse($result['fresh']);
         self::assertSame(['DoctrineMigrations\\Version20261017130000'], $result['pending']);
-        self::assertSame(['Version20261017000000.php' => hash('sha256', '<?php')], $result['migration_hashes']);
-        $this->instance['migration_hashes'] = ['Version20261017000000.php' => 'changed'];
-        $this->expectExceptionMessage('applied migration changed');
-        new Database($this->store, $this->catalogRunner(['versions' => ['DoctrineMigrations\\Version20261017000000']]))->inspect($this->instance, $this->release);
+        self::assertSame(['Version20261017000000.php' => hash('xxh3', '<?php')], $result['migration_hashes']);
+        $this->instance['migration_hashes'] = $result['migration_hashes'];
+        new Database($this->store, $this->catalogRunner($catalog))->inspect($this->instance, $this->release);
+        file_put_contents($this->release['source'] . '/migrations/Version20261017000000.php', '<?php // edited after it was applied');
+        $this->expectExceptionMessage('An applied migration changed');
+        new Database($this->store, $this->catalogRunner($catalog))->inspect($this->instance, $this->release);
     }
 
     public function testMalformedInventoryFailsBeforeDocker(): void
@@ -146,7 +146,7 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
         $checkpoint = $database->checkpoint($this->instance, $this->release);
         self::assertFalse($checkpoint['verified']);
         self::assertCount(6, $checkpoint['state']);
-        self::assertSame(hash('sha256', 'archive'), $checkpoint['archive_sha256']);
+        self::assertSame(hash('xxh3', 'archive'), $checkpoint['archive_xxh3']);
         $stopped = false;
         foreach ($this->resourceCommands() as $arguments) {
             if (in_array('stop', $arguments, true)) {
@@ -220,8 +220,32 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
         new Database($this->store, $runner)->rehearse(
             $this->instance,
             $this->release,
-            ['directory' => $this->root, 'archive_sha256' => hash('sha256', 'original')],
+            ['directory' => $this->root, 'archive_xxh3' => hash('xxh3', 'original')],
         );
+    }
+
+    /** @param array<string,mixed> $checkpoint */
+    private function rehearsalRefusal(Database $database, array $checkpoint): string
+    {
+        try {
+            $database->rehearse($this->instance, array_replace($this->release, ['revision' => 'another-target']), $checkpoint);
+        } catch (WorkflowError $error) {
+            return $error->getMessage();
+        }
+        self::fail('The rehearsal ran a checkpoint of another target release.');
+    }
+
+    public function testTheRehearsalAcceptsOnlyTheArchiveItsCheckpointRecorded(): void
+    {
+        $this->instance['writers_stopped'] = true;
+        $database = $this->resourceDatabase(['versions' => [], 'objects' => []]);
+        $checkpoint = $database->checkpoint($this->instance, $this->release);
+        $archive = $checkpoint['directory'] . '/database.dump';
+        self::assertSame('Checkpoint belongs to a different target release.', $this->rehearsalRefusal($database, $checkpoint));
+        $withoutDigest = array_diff_key($checkpoint, ['archive_xxh3' => true]);
+        self::assertSame('Database archive changed after checkpoint creation.', $this->rehearsalRefusal($database, $withoutDigest));
+        file_put_contents($archive, 'changed', FILE_APPEND);
+        self::assertSame('Database archive changed after checkpoint creation.', $this->rehearsalRefusal($database, $checkpoint));
     }
 
     public function testUnresolvedCheckpointReceiptBlocksBeforeAnotherCheckpoint(): void
@@ -263,7 +287,7 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
         touch($this->root . '/deny-removal');
         try {
             $database->rehearse($this->instance, $this->release, ['directory' => $this->root,
-                'archive_sha256' => hash('sha256', 'retained-database-archive'), 'target_revision' => 'target',
+                'archive_xxh3' => hash('xxh3', 'retained-database-archive'), 'target_revision' => 'target',
                 'postgres_image' => 'saved-postgres', 'catalog' => $catalog]);
             self::fail('Unresolved cleanup was accepted as verified rehearsal.');
         } catch (\RuntimeException $error) {
@@ -301,7 +325,7 @@ final class DevelopmentDatabaseTest extends DevDataTestCase
         $catalog = ['versions' => [], 'objects' => [], 'extensions' => ['plpgsql' => '1.0'], 'owner' => 'baander'];
         $checkpoint = [
             'directory' => $this->root,
-            'archive_sha256' => hash('sha256', 'database-archive'),
+            'archive_xxh3' => hash('xxh3', 'database-archive'),
             'target_revision' => 'target',
             'postgres_image' => 'recorded-postgres',
             'catalog' => $catalog,

@@ -149,7 +149,7 @@ SQL;
         }
         $hashes = [];
         foreach ($files as $file) {
-            $hashes[basename($file)] = hash_file('sha256', $file);
+            $hashes[basename($file)] = hash_file('xxh3', $file);
         }
         foreach ($instance['migration_hashes'] ?? [] as $name => $digest) {
             if (isset($hashes[$name]) && $hashes[$name] !== $digest) {
@@ -376,7 +376,7 @@ SQL;
             'verified' => false,
             'postgres_image' => $instance['postgres_image'] ?? $release['images']['postgres_image']['resolvedId'],
             'target_revision' => $release['revision'],
-            'archive_sha256' => hash_file('sha256', $directory . '/database.dump'),
+            'archive_xxh3' => hash_file('xxh3', $directory . '/database.dump'),
         ];
         AtomicFile::writeJson($directory . '/checkpoint.json', $checkpoint);
         return $checkpoint;
@@ -395,7 +395,7 @@ SQL;
             throw new WorkflowError('Recover unresolved rehearsal resources before retrying: ' . $receipt);
         }
         $docker = $this->docker($instance);
-        if (hash_file('sha256', $directory . '/database.dump') !== $checkpoint['archive_sha256']) {
+        if (hash_file('xxh3', $directory . '/database.dump') !== ($checkpoint['archive_xxh3'] ?? null)) {
             throw new WorkflowError('Database archive changed after checkpoint creation.');
         }
         if ($checkpoint['target_revision'] !== $release['revision']) {

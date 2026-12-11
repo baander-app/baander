@@ -52,7 +52,7 @@ final readonly class ComposeProject
             }
             $frozen = $this->receipt . '.compose.json';
             AtomicFile::writeJson($frozen, (array) $configuration);
-            AtomicFile::writeJson($this->receipt, ['version' => 1, 'project' => $project, 'target' => $this->docker->target->toArray(), 'file' => $frozen, 'hash' => hash_file('sha256', $frozen), 'token' => $token, 'resources' => [], 'mountedVolumes' => []]);
+            AtomicFile::writeJson($this->receipt, ['version' => 1, 'project' => $project, 'target' => $this->docker->target->toArray(), 'file' => $frozen, 'hash' => hash_file('xxh3', $frozen), 'token' => $token, 'resources' => [], 'mountedVolumes' => []]);
         } finally {
             $lock->release();
         }
@@ -93,7 +93,7 @@ final readonly class ComposeProject
         if (($state['version'] ?? null) !== 1 || !is_string($state['project'] ?? null)
             || !is_string($state['token'] ?? null) || preg_match('/^[a-f0-9]{32}$/D', $state['token']) !== 1
             || ($state['file'] ?? null) !== $this->receipt . '.compose.json' || !is_file($state['file']) || !is_string($state['hash'] ?? null)
-            || hash_file('sha256', $state['file']) !== $state['hash'] || !is_array($state['resources'] ?? null) || !array_is_list($state['resources'])
+            || hash_file('xxh3', $state['file']) !== $state['hash'] || !is_array($state['resources'] ?? null) || !array_is_list($state['resources'])
             || !is_array($state['mountedVolumes'] ?? null) || !array_is_list($state['mountedVolumes'])) {
             throw new \RuntimeException('Invalid Compose ownership; preserve the receipt.');
         }

@@ -73,10 +73,10 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
         $data = $contract->toArray();
         self::assertSame($environment, $data['environmentFile']);
         self::assertSame(hash_file('sha256', $environment), $data['inputs'][$environment]);
-        self::assertEquals(['type' => 'file', 'digest' => hash('sha256', '<?php // original migration'), 'mode' => 0600], $data['sourceIdentity']['migrations/Version20261029000000.php']);
-        self::assertEquals(['type' => 'link', 'digest' => hash('sha256', '../bin/console'), 'mode' => 0777], $data['sourceIdentity']['src/console-link']);
+        self::assertEquals(['type' => 'file', 'digest' => hash('xxh128', '<?php // original migration'), 'mode' => 0600], $data['sourceIdentity']['migrations/Version20261029000000.php']);
+        self::assertEquals(['type' => 'link', 'digest' => hash('xxh128', '../bin/console'), 'mode' => 0777], $data['sourceIdentity']['src/console-link']);
         $identityJson = json_encode($data['sourceIdentity'], JSON_THROW_ON_ERROR);
-        self::assertSame(hash('sha256', $identityJson), $data['sourceDigest']);
+        self::assertSame(hash('xxh128', $identityJson), $data['sourceDigest']);
         $contract->validateInputs($this->instance);
         self::assertDirectoryDoesNotExist($this->root . '/missing-media');
     }
@@ -103,7 +103,13 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
     {
         $path = $this->root . '/saved-release.json';
         AtomicFile::writeJson($path, $this->prepared()->toArray());
-        $contract = ReleaseContract::fromArray(AtomicFile::readJson($path));
+        $saved = AtomicFile::readJson($path);
+        $digestLengths = static fn(array $digests): array => array_map(strlen(...), $digests) |> array_unique(...) |> array_values(...);
+        $identityDigests = array_column($saved['sourceIdentity'], 'digest');
+        self::assertSame([32], $digestLengths($identityDigests));
+        self::assertSame(32, strlen($saved['sourceDigest']));
+        self::assertSame([64], $digestLengths($saved['inputs']));
+        $contract = ReleaseContract::fromArray($saved);
         $contract->validateInputs($this->instance);
         self::assertSame('materialized-revision', $contract->toArray()['revision']);
     }
@@ -198,11 +204,20 @@ final class DevelopmentReleaseInputIntegrityTest extends TestCase
             unset($data['sourceIdentity']['src/Entry.php']);
         } elseif ($missing === 'empty-source') {
             $data['sourceIdentity'] = [];
-            $data['sourceDigest'] = hash('sha256', json_encode([], JSON_THROW_ON_ERROR));
+            $data['sourceDigest'] = hash('xxh128', json_encode([], JSON_THROW_ON_ERROR));
         } else {
             unset($data['inputs'][$data['environmentFile']]);
         }
         $this->expectException(WorkflowError::class);
+        ReleaseContract::fromArray($data);
+    }
+
+    public function testASourceIdentityDigestOfAnotherLengthIsRefused(): void
+    {
+        $data = $this->prepared()->toArray();
+        $data['sourceIdentity']['src/Entry.php']['digest'] = str_repeat('0', 64);
+        $data['sourceDigest'] = hash('xxh128', json_encode($data['sourceIdentity'], JSON_THROW_ON_ERROR));
+        $this->expectExceptionMessage('Invalid materialized source inventory.');
         ReleaseContract::fromArray($data);
     }
 

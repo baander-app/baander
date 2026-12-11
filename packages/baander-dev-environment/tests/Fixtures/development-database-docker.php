@@ -9,7 +9,7 @@ file_put_contents($root . '/database-calls.jsonl', json_encode($arguments, JSON_
 $command = $arguments[0] ?? '';
 $resources = $root . '/docker-resources';
 is_dir($resources) || mkdir($resources, 0700);
-$path = static fn(string $name): string => $resources . '/' . hash('sha256', $name) . '.json';
+$path = static fn(string $name): string => $resources . '/' . hash('xxh128', $name) . '.json';
 $lookup = static function (string $identity) use ($resources): ?array {
     foreach (glob($resources . '/*.json') as $file) {
         $resource = json_decode(file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);

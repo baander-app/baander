@@ -542,7 +542,7 @@ CODE;
     public function restoreArchive(Client $docker, array $release, string $destination, string $archive): void
     {
         $helper = 'baander-adoption-copy-' . bin2hex(random_bytes(8));
-        $receipt = dirname($archive) . '/restore-' . hash('sha256', $destination) . '-resources.json';
+        $receipt = dirname($archive) . '/restore-' . hash('xxh128', $destination) . '-resources.json';
         if (file_exists($receipt) || is_link($receipt)) {
             throw new WorkflowError('Recover the unresolved adoption helper before retrying: ' . $receipt);
         }

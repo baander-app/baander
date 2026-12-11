@@ -53,6 +53,7 @@ final class ComposeProjectTest extends TestCase
         self::assertSame($receipt['token'], $frozen['services']['app']['labels']['org.baander.tooling.run']);
         self::assertSame($receipt['token'], $frozen['volumes']['postgres_data']['labels']['org.baander.tooling.run']);
         self::assertSame(0600, fileperms($receipt['file']) & 0777);
+        self::assertSame(hash_file('xxh3', $receipt['file']), $receipt['hash']);
         $owner->run(['up', '--detach', 'app']);
         $saved = json_decode(file_get_contents($owner->receipt), true, flags: JSON_THROW_ON_ERROR);
         self::assertNotEmpty($saved['resources']);
