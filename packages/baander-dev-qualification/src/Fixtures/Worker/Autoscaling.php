@@ -8,6 +8,9 @@ use Baander\DevQualification\Fixtures\Runtime;
 
 final class Autoscaling
 {
+    /** The verifier decodes each unit's whole sample stream; a maximum-4 profile's pair needs about 140 MiB. */
+    private const string VERIFIER_MEMORY_LIMIT = '512M';
+
     /** @param list<string> $arguments */
     public static function main(array $arguments, string $root): int
     {
@@ -32,7 +35,7 @@ final class Autoscaling
                     );
                 }
                 $runtime->run(
-                    [PHP_BINARY, 'tests/Fixtures/Worker/autoscaling-verify.php', 'compare', $artifacts],
+                    [PHP_BINARY, '-d', 'memory_limit=' . self::VERIFIER_MEMORY_LIMIT, 'tests/Fixtures/Worker/autoscaling-verify.php', 'compare', $artifacts],
                     interactive: true,
                 );
                 echo 'Autoscaling evidence: ', $artifacts, "\n";
