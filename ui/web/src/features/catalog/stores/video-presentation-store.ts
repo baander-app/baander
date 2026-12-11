@@ -9,12 +9,12 @@ import {
   abandonPlayWait,
   abandonUnjoinedWait,
   requestWait,
-  type PlaybackWaiting
+  type PlaybackWaiting,
+  type WaitingTransition
 } from '../hooks/playback-waiting'
 import { withStoreDebug } from '@/shared/stores/debug'
 import { withNoopGuard } from '@/shared/stores/with-noop-guard'
 
-type WaitingTransition = (current: PlaybackWaiting | null) => PlaybackWaiting | null
 
 export interface VideoPresentation extends VideoPresentationSettings {
   commands: VideoPresentationCommands | null
@@ -118,7 +118,6 @@ export const useVideoPresentation = create<VideoPresentation>()(
           const failed = values.state === 'error' && state.state !== 'error'
           replaceWaiting(values, failed ? null : state.waiting)
         },
-        // A request that failed before the player took its wait over leaves nothing to wait for.
         reportError: (error) =>
           replaceWaiting(
             {

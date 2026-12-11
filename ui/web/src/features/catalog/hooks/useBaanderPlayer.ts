@@ -42,7 +42,8 @@ import { getPlaybackClientRequestId } from '@/features/session/services/playback
 import { TranscodeSessionRelease } from '../services/transcode-session-release'
 import {
   WAITING_SPINNER_DELAY_MS,
-  type PreparationStageName
+  type PreparationStageName,
+  type WaitingChange
 } from '../components/playback-waiting-text'
 import {
   acceptWaitGeneration,
@@ -55,6 +56,7 @@ import {
   joinWait,
   waitReached,
   type PlaybackWaiting,
+  type WaitingTransition,
   type PlaybackWaitingPort
 } from './playback-waiting'
 
@@ -166,8 +168,7 @@ const SOURCE_END_DWELL_MS = 250
 // presentation shorter than its tail has no landing that decodes.
 const SOURCE_END_SEEK_GRACE_MS = 1000
 const RECOVERY_BUFFER_SECONDS = 6
-// The quality of the frame a presentation change keeps on screen while it waits.
-const CAPTURED_FRAME_QUALITY = 0.85
+const CAPTURED_FRAME_JPEG_QUALITY = 0.85
 
 function isTransientControlFailure(error: unknown): boolean {
   if (!isAxiosError(error) || isCancel(error)) return false
@@ -578,9 +579,7 @@ export function useBaanderPlayer({
     let stallTimer: number | null = null
     // The playhead where the element ran dry; null while it plays.
     let stalledAt: number | null = null
-    const updateWaiting = (
-      transition: (current: PlaybackWaiting | null) => PlaybackWaiting | null
-    ) => {
+    const updateWaiting = (transition: WaitingTransition) => {
       const port = callbacks.current.waiting
       if (!port) return null
       port.update(transition)
@@ -589,7 +588,6 @@ export function useBaanderPlayer({
     const holdWait = (wait: PlaybackWaiting | null) => {
       heldWait = wait?.joined ? wait.request : null
     }
-    // A command takes over the wait its input began, or begins one.
     const joinWaiting = (cause: 'skip' | 'start', target: number | null) => {
       holdWait(
         updateWaiting((current) =>
@@ -644,8 +642,7 @@ export function useBaanderPlayer({
         endWaiting(request)
       })
     }
-    // A presentation change clears the picture; its wait keeps the frame it replaces.
-    const beginChangeWaiting = (change: 'quality' | 'subtitles' | 'audio' | undefined) => {
+    const beginChangeWaiting = (change: WaitingChange | undefined) => {
       if (!callbacks.current.waiting) return
       const frame = captureDisplayedFrame(video)
       holdWait(
@@ -662,7 +659,7 @@ export function useBaanderPlayer({
           URL.revokeObjectURL(picture)
       }
       try {
-        frame?.toBlob(keep, 'image/jpeg', CAPTURED_FRAME_QUALITY)
+        frame?.toBlob(keep, 'image/jpeg', CAPTURED_FRAME_JPEG_QUALITY)
       } catch {
         // A canvas holding media from another origin cannot be encoded; the wait shows no frame.
       }
@@ -693,7 +690,6 @@ export function useBaanderPlayer({
       if (!active() || (terminal && next !== 'error')) return
       setState(next)
       callbacks.current.onStateChange?.(next)
-      // At the end of the video, or of its session, nothing is left to wait for.
       if (next === 'ended') endWaiting()
     }
     const releaseAttachment = () => {
@@ -963,7 +959,6 @@ export function useBaanderPlayer({
           starting =
             signingDelivery.kind === 'encoded' &&
             (initial || snapshot === null || snapshot.sessionId === null)
-          // A busy answer names the stage the request waits in, before it is asked again.
           const observeStage = (stage: PreparationStageName | null) => {
             if (!superseded())
               updateWaiting((current) => acceptWaitStage(current, heldWait, stage, null))
@@ -1480,7 +1475,6 @@ export function useBaanderPlayer({
       return { pending, state }
     }
 
-    // The wait for a skip shows only what the session reports for the generation it accepted.
     const acceptSeekGeneration = (generation: number | null) => {
       if (generation !== null)
         updateWaiting((current) => acceptWaitGeneration(current, heldWait, generation))

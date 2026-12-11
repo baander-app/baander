@@ -18,7 +18,7 @@ export interface DetailPlaybackOptions extends PlayIntent {
 }
 
 /** Ends the wait of the hook's latest Play unless the player has taken it over. */
-function abandonPlayWait(playWait: { current: number | null }) {
+function releasePlayWait(playWait: { current: number | null }) {
   if (playWait.current !== null) useVideoPresentation.getState().abandonWaiting(playWait.current)
   playWait.current = null
 }
@@ -38,7 +38,7 @@ export function useVideoDetailPlayback() {
 
   useEffect(() => () => {
     ++sequence.current
-    abandonPlayWait(playWait)
+    releasePlayWait(playWait)
   }, [])
 
   function play(options: DetailPlaybackOptions) {
@@ -78,8 +78,7 @@ export function useVideoDetailPlayback() {
     const left = (leaving.current ??= new AbortController()).signal
     // The player opens at Play on the start's placeholder; the load's answer can take as long as
     // the server needs to free a video slot and start the stream.
-    const presentation = useVideoPresentation.getState()
-    presentation.beginWaiting('start', startSeconds > 0 ? startSeconds : null)
+    useVideoPresentation.getState().beginWaiting('start', startSeconds > 0 ? startSeconds : null)
     playWait.current = useVideoPresentation.getState().waiting?.startedAt ?? null
     setActive(opened)
     requestVideoPlayback(
@@ -105,7 +104,7 @@ export function useVideoDetailPlayback() {
     ++sequence.current
     leaving.current?.abort()
     leaving.current = null
-    abandonPlayWait(playWait)
+    releasePlayWait(playWait)
   }
 
   function close() {

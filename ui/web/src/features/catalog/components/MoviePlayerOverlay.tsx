@@ -381,7 +381,6 @@ export function MoviePlayerOverlay({
   // then transfers playback to this tab.
   const startsHere = !!endpoint && waiting?.cause === 'start' && !waiting.joined &&
     !snapshot?.activeIncarnationId && !snapshot?.transfer
-  // An error replaces the waiting screen; the screen never stands in for one.
   const shownWait = waiting && (playsHere || startsHere) && !error ? waiting : null
   const waitingShown = shownWait !== null
   const selected =
@@ -400,7 +399,6 @@ export function MoviePlayerOverlay({
     ? localDuration
     : videoId === initialVideoId ? initialSourceDuration : (advancedDuration?.videoId === videoId ? advancedDuration.seconds : 0)
   const intro = activeIntroSegment(intros.data, currentTime, duration)
-  // A skip or a start shows where playback is going for as long as it waits.
   const displayedTime = shownWait?.target ?? (local ? pendingSeekPosition : null) ?? currentTime
   const sprite = information.data?.preview
   const preview = sprite && sprite.count > 0 && information.previewUrl
@@ -427,12 +425,13 @@ export function MoviePlayerOverlay({
   const disabled = !connected || !selected
   const submit = (intent: PlaybackIntent) =>
     requestPlayback(intent).catch(useVideoPresentation.getState().reportError)
-  const seekTo = (position: number) => {
-    const target = Math.max(0, Math.min(duration, position))
-    // The skip shows at once; its control reaches the player only after the session's answer.
+  // The skip shows at once; its control reaches the player only after the session's answer.
+  const skipTo = (target: number) => {
     if (playsHere) useVideoPresentation.getState().beginWaiting('skip', target)
-    submit({ action: 'seek', position: target })
+    return requestPlayback({ action: 'seek', position: target })
   }
+  const seekTo = (position: number) =>
+    skipTo(Math.max(0, Math.min(duration, position))).catch(useVideoPresentation.getState().reportError)
   const wake = () => {
     setIdle(false)
     setActivity((value) => value + 1)
@@ -500,8 +499,7 @@ export function MoviePlayerOverlay({
 
   const showResume = resumedAt > 0 && dismissedResume !== resumeScope
   const startOver = () => {
-    if (playsHere) useVideoPresentation.getState().beginWaiting('skip', 0)
-    requestPlayback({ action: 'seek', position: 0 })
+    skipTo(0)
       .then(() => setDismissedResume(resumeScope))
       .catch(useVideoPresentation.getState().reportError)
   }

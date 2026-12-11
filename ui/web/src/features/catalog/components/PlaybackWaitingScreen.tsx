@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import styled, { keyframes } from 'styled-components'
+import styled, { css, keyframes } from 'styled-components'
 import { Spinner } from '@/shared/components/ui/spinner'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { useTranslation } from '@/shared/i18n'
@@ -22,39 +22,44 @@ const appear = keyframes`
   }
 `
 
-const Plane = styled.div<{ $covered: boolean }>`
+const fill = css`
   position: absolute;
   inset: 0;
+`
+
+const fadeIn = css`
+  animation: ${appear} 120ms ease-out;
+`
+
+const Plane = styled.div<{ $covered: boolean }>`
+  ${fill}
   z-index: 1;
   display: grid;
   place-items: center;
   overflow: hidden;
   pointer-events: none;
   background: ${({ $covered }) => ($covered ? 'black' : 'transparent')};
-  animation: ${appear} 120ms ease-out;
+  ${fadeIn}
 `
 
 const Picture = styled.img`
-  position: absolute;
-  inset: 0;
+  ${fill}
   width: 100%;
   height: 100%;
   object-fit: contain;
-  animation: ${appear} 120ms ease-out;
+  ${fadeIn}
 `
 
 const PreviewFrame = styled.svg`
-  position: absolute;
-  inset: 0;
+  ${fill}
   width: 100%;
   height: 100%;
   filter: blur(8px);
-  animation: ${appear} 120ms ease-out;
+  ${fadeIn}
 `
 
 const Scrim = styled.div`
-  position: absolute;
-  inset: 0;
+  ${fill}
   background: rgb(0 0 0 / 0.4);
 `
 

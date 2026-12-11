@@ -1,8 +1,10 @@
 import { isAxiosError, isCancel } from 'axios'
 import i18n from 'i18next'
 import { retryAfterSeconds } from '@/features/auth/lib/retry-after'
-import type { PreparationStageName } from '@/features/catalog/components/playback-waiting-text'
+import type { PostStreamSigningSign200PreparationStage } from '@/shared/api-client/gen/endpoints'
 import translations from '@/shared/i18n/locales/en/translation.json'
+
+export type PreparationStageName = NonNullable<PostStreamSigningSign200PreparationStage>
 
 /** What the viewer reads when a start's retries ran out. */
 export function playbackStartUnavailableMessage(): string {

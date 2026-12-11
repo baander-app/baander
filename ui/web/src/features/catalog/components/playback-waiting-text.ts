@@ -1,13 +1,15 @@
-import type { PostStreamSigningSign200PreparationStage } from '@/shared/api-client/gen/endpoints';
+import type { PreparationStageName } from '@/features/player/services/playback-start';
 import { formatVideoTime } from '../utils/video-time';
 
-export type PreparationStageName = NonNullable<PostStreamSigningSign200PreparationStage>;
+export type { PreparationStageName };
 
 export type WaitingCause = 'skip' | 'start' | 'change' | 'stall';
 
+export type WaitingChange = 'quality' | 'subtitles' | 'audio';
+
 export interface WaitingLineInput {
   cause: WaitingCause;
-  change?: 'quality' | 'subtitles' | 'audio';
+  change?: WaitingChange;
   /** Seconds into the title; null is a start from the beginning. */
   target: number | null;
   stage: PreparationStageName | null;

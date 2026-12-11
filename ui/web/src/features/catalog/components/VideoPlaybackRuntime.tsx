@@ -21,7 +21,6 @@ import { initialVideoSettings } from '../hooks/video-presentation'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
 
-// The player keeps its wait for the picture in the presentation store, where the screen reads it.
 const presentationWaiting: PlaybackWaitingPort = {
   read: () => useVideoPresentation.getState().waiting,
   update: (transition) => useVideoPresentation.getState().updateWaiting(transition)

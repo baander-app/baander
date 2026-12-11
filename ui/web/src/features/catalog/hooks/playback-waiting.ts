@@ -1,5 +1,6 @@
 import type {
   PreparationStageName,
+  WaitingChange,
   WaitingLineInput
 } from '../components/playback-waiting-text'
 
@@ -29,9 +30,11 @@ export interface PlaybackWaiting extends WaitingLineInput {
 }
 
 /** Where the player keeps the waiting value: the video presentation store in the application. */
+export type WaitingTransition = (current: PlaybackWaiting | null) => PlaybackWaiting | null
+
 export interface PlaybackWaitingPort {
   read(): PlaybackWaiting | null
-  update(transition: (current: PlaybackWaiting | null) => PlaybackWaiting | null): void
+  update(transition: WaitingTransition): void
 }
 
 type TargetCause = 'skip' | 'start'
@@ -116,7 +119,7 @@ export function joinWait(
 /** A quality, subtitle or audio change. A wait in progress keeps its start time. */
 export function beginChangeWait(
   current: PlaybackWaiting | null,
-  change: 'quality' | 'subtitles' | 'audio' | undefined,
+  change: WaitingChange | undefined,
   at: number
 ): PlaybackWaiting {
   return {
