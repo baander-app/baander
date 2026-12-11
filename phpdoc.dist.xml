@@ -23,7 +23,6 @@
                 <path>**/.git/**/*</path>
                 <path>**/.idea/**/*</path>
                 <path>**/.phpdoc/**/*</path>
-                <path>**/.reli/**/*</path>
                 <path>**/.yarn/**/*</path>
                 <path>**/vendor/**/*</path>
                 <path>**/node_modules/**/*</path>

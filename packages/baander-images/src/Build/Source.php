@@ -22,7 +22,6 @@ final class Source
         '.codex',
         '.claude',
         '.idea',
-        '.reli',
         'vendor',
         'node_modules',
         'var',

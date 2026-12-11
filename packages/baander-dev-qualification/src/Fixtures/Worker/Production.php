@@ -193,7 +193,7 @@ final class Production
         }
         if (!is_file('vendor/autoload_runtime.php') || Composer\InstalledVersions::isInstalled('phpunit/phpunit')
             || Composer\InstalledVersions::isInstalled('symfony/web-profiler-bundle') || is_dir('config/secrets')
-            || is_file('docker/dev/juul.localdomain.key') || is_dir('.reli')) {
+            || is_file('docker/dev/juul.localdomain.key')) {
             throw new RuntimeException('Production image contains development artifacts or lacks runtime autoloader');
         }
         if (!is_readable('/opt/baander/java/lib/server/libjvm.so')

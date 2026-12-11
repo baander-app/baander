@@ -14,7 +14,6 @@ final class DockerContext
         '.agents/sentinel',
         '.codex/sentinel',
         '.rpiv/sentinel',
-        '.reli/sentinel',
         '.idea/sentinel',
         'ui/rn/android/.idea/sentinel',
         'ui/rn/android/.claude/sentinel',
