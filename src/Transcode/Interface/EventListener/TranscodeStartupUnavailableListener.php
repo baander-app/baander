@@ -36,7 +36,7 @@ final class TranscodeStartupUnavailableListener
         $error = $exception instanceof SubtitleAssetPending
             ? new ApiError('Subtitle preparation is in progress.', Response::HTTP_SERVICE_UNAVAILABLE, [
                 'reason' => 'subtitle_preparation_pending',
-                'preparationStage' => 'preparing_subtitles',
+                'preparationStage' => $exception->preparationStage()->value,
             ])
             : new ApiError(
                 'Transcode startup is temporarily unavailable. Please retry.',
