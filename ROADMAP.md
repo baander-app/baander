@@ -4403,6 +4403,17 @@ manual source links name `093fd98c2`, and the social card answers 200 as
 `image/png`. [Live site](https://baander.app) ·
 [Vercel deployment](https://vercel.com/martin-juuls-projects/baander/6XpYD4s7iUfNok6ryVQZtsvzhT4j)
 
+Two more commits that change website sources reached `master` during the release:
+`7ed7a446a` defines the preparation stage in `CONCEPTS.md` and adds it to the
+`app:transcode-session-show` page, and `d656cfba8` extends the developer guide's
+video playback controls page. The owner chose a second deploy with the build alone,
+so the render tests, the typecheck and the Chromium suite did not run on it. Vercel
+published `7bc70f22f`, the head of `master` on both remotes at the time, as deployment
+`7kWLGPbde3aLTV5QnTzHJxKgBkjA`; the build produced 316 manual pages. The live checks
+returned the same answers as after the first deploy, and the manual source links
+name `7bc70f22f`.
+[Vercel deployment](https://vercel.com/martin-juuls-projects/baander/7kWLGPbde3aLTV5QnTzHJxKgBkjA)
+
 Open: the `/features/console/` fallback-wrapping failure at 390 px, recorded in
 the 2026-12-10 release, still fails.
 
