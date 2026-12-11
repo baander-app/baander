@@ -6,11 +6,58 @@ namespace Baander\DevQualification\Fixtures\Qualification;
 
 use Baander\Configuration\ApplicationLayout;
 use Baander\Deployment\Presets\Configuration;
+use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Containers\Docker\Client;
 use RuntimeException;
 
 final class Application
 {
+    /** Each queue's stream and the Messenger transport's delayed set beside it, as the deployment configures them. */
+    private const array QUEUE_STREAMS = ['async' => 'messages', 'scheduler' => 'scheduler_occurrences'];
+    private const array QUEUE_KEYS = ['messages', 'messages__queue', 'scheduler_occurrences', 'scheduler_occurrences__queue'];
+    private const string QUEUE_GROUP = 'baander';
+    /**
+     * Per stream: the delayed set's due and future counts and its oldest due score; the group's lag,
+     * pending count and first unread entry; XINFO STREAM's group count bounds the walk. The application's
+     * queue sampler runs the same reads.
+     */
+    private const string QUEUE_SCRIPT = <<<'LUA'
+        local time = redis.call('TIME')
+        local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+        local queues = {}
+        for index = 1, #KEYS, 2 do
+            local stream, delayed = KEYS[index], KEYS[index + 1]
+            local sample = {state = 'uninitialized', due = redis.call('ZCOUNT', delayed, '-inf', now), future = redis.call('ZCOUNT', delayed, '(' .. now, '+inf')}
+            sample.dueScore = redis.call('ZRANGEBYSCORE', delayed, '-inf', now, 'WITHSCORES', 'LIMIT', 0, 1)[2]
+            if redis.call('EXISTS', stream) == 1 then
+                local info = redis.call('XINFO', 'STREAM', stream)
+                local groups = 0
+                for i = 1, #info, 2 do
+                    if info[i] == 'groups' then groups = info[i + 1] end
+                end
+                if groups > 16 then
+                    sample = {state = 'unavailable', fault = 'group_limit'}
+                else
+                    for _, details in ipairs(redis.call('XINFO', 'GROUPS', stream)) do
+                        local group = {}
+                        for i = 1, #details, 2 do group[details[i]] = details[i + 1] end
+                        if group['name'] == ARGV[1] then
+                            sample.pending = group['pending']
+                            sample.state = 'unknown_lag'
+                            if type(group['lag']) == 'number' and group['lag'] >= 0 then
+                                sample.state = 'known'
+                                sample.lag = group['lag']
+                            end
+                            local unread = redis.call('XRANGE', stream, '(' .. group['last-delivered-id'], '+', 'COUNT', 1)
+                            if #unread > 0 then sample.firstUnread = unread[1][1] end
+                        end
+                    end
+                end
+            end
+            queues[stream] = sample
+        end
+        return cjson.encode({now = now, queues = queues})
+        LUA;
     private readonly Configuration $configuration;
     private readonly ApplicationLayout $layout;
     /** @var array<string, string> */
@@ -234,11 +281,11 @@ final class Application
         $root = var_export($this->layout->root, true);
         $dotenv = var_export($this->layout->path('.env'), true);
         $probe = '<?php $root = ' . $root . '; require $root . "/vendor/autoload.php"; (new Symfony\\Component\\Dotenv\\Dotenv())->bootEnv(' . $dotenv . '); echo json_encode(["clientId" => $_SERVER["AUTH_SPA_CLIENT_ID"] ?? $_ENV["AUTH_SPA_CLIENT_ID"] ?? getenv("AUTH_SPA_CLIENT_ID")], JSON_THROW_ON_ERROR);';
-        $effective = $this->json($this->execute(['exec', '-i', $this->container('web'), 'php'], $probe, 15), 'login client configuration');
+        $effective = $this->json($this->execute(['exec', '-i', ...HostSampler::harnessLabel('probe'), $this->container('web'), 'php'], $probe, 15), 'login client configuration');
         if (($effective['clientId'] ?? null) !== 'baander_dev_spa_00001') {
             throw new RuntimeException('Qualification fixture requires the default AUTH_SPA_CLIENT_ID=baander_dev_spa_00001 for app:auth:setup-clients');
         }
-        $this->execute(['exec', $this->container('web'), 'php', $this->layout->path('bin/console'), 'app:auth:setup-clients', '--origin=' . $this->configuration->origin, '--no-interaction'], null, 60);
+        $this->execute(['exec', ...HostSampler::harnessLabel('workload'), $this->container('web'), 'php', $this->layout->path('bin/console'), 'app:auth:setup-clients', '--origin=' . $this->configuration->origin, '--no-interaction'], null, 60);
         $rows = $this->query("SELECT coalesce(jsonb_agg(jsonb_build_object('clientId', public_id, 'firstParty', first_party, 'passwordClient', password_client, 'revoked', revoked)), '[]'::jsonb) FROM oauth_clients WHERE public_id = 'baander_dev_spa_00001'");
         if (count($rows) !== 1 || ($rows[0]['firstParty'] ?? null) !== true || ($rows[0]['passwordClient'] ?? null) !== true || ($rows[0]['revoked'] ?? null) !== false) {
             throw new RuntimeException('Fixture login client is missing, revoked or not first-party');
@@ -246,36 +293,48 @@ final class Application
         return ['clientId' => 'baander_dev_spa_00001', 'type' => 'first_party'];
     }
 
-    /** @return array<array-key, mixed> */
+    /**
+     * The Messenger and scheduler queue depths, read as the application's queue sampler reads them: stream
+     * and group metadata and the delayed set's counts, never a scan. One Redis client in the Redis
+     * container answers for both queues, timed by the server's clock.
+     *
+     * @return array<string,array<string,mixed>>
+     */
     public function queues(): array
     {
-        $root = var_export($this->layout->root, true);
-        $program = <<<PHP
-            <?php
-            \$root = {$root};
-            require \$root . '/vendor/autoload.php';
-            \$class = 'App\\Shared\\Infrastructure\\Worker\\Autoscaling\\RedisQueueSampler';
-            \$options = ['group' => 'baander', 'stream' => 'messages'];
-            echo json_encode([
-                'async' => (new \$class(getenv('MESSENGER_TRANSPORT_DSN'), \$options))->sample(),
-                'scheduler' => (new \$class(getenv('REDIS_URL') . '/scheduler_occurrences/baander', ['group' => 'baander', 'stream' => 'scheduler_occurrences']))->sample(),
-            ], JSON_THROW_ON_ERROR);
-            PHP;
-        $observations = $this->json($this->execute(['exec', '-i', $this->container('web'), 'php'], $program, 10), 'queue observation');
-        foreach (['async', 'scheduler'] as $transport) {
-            $sample = $observations[$transport] ?? null;
-            if (!is_array($sample) || !in_array($sample['state'] ?? null, ['known', 'unknown_lag', 'uninitialized', 'unavailable'], true)
-                || !is_numeric($sample['sampledAt'] ?? null)) {
-                throw new RuntimeException('Invalid fixture queue observation');
-            }
-            foreach (['unreadCount', 'pendingCount', 'dueCount', 'futureCount'] as $field) {
-                $value = $sample[$field] ?? null;
-                if (($value !== null && (!is_int($value) || $value < 0)) || ($sample['state'] === 'known' && $value === null)) {
-                    throw new RuntimeException('Invalid fixture queue observation count');
-                }
-            }
+        $output = $this->execute(
+            ['exec', ...HostSampler::harnessLabel('probe'), '--env', 'REDISCLI_AUTH', $this->container(RedisCredentials::SERVICE), 'redis-cli', '--user', RedisCredentials::USER,
+                '--no-auth-warning', '--raw', 'EVAL', self::QUEUE_SCRIPT, (string) count(self::QUEUE_KEYS), ...self::QUEUE_KEYS, self::QUEUE_GROUP],
+            null,
+            10,
+            ['REDISCLI_AUTH' => $this->configuration->environment['REDIS_PASSWORD']],
+        );
+        $document = $this->json($output, 'queue observation');
+        $observations = [];
+        foreach (self::QUEUE_STREAMS as $transport => $stream) {
+            $observations[$transport] = self::queueObservation($document['queues'][$stream] ?? null, $document['now'] ?? null);
         }
         return $observations;
+    }
+
+    /** @return array<string,mixed> */
+    private static function queueObservation(mixed $sample, mixed $now): array
+    {
+        if (!is_array($sample) || !is_int($now) || $now <= 0 || !in_array($sample['state'] ?? null, ['known', 'unknown_lag', 'uninitialized', 'unavailable'], true)) {
+            throw new RuntimeException('Invalid fixture queue observation');
+        }
+        $observation = ['state' => $sample['state'], 'sampledAt' => $now / 1e3, 'unreadCount' => $sample['lag'] ?? null, 'pendingCount' => $sample['pending'] ?? null,
+            'dueCount' => $sample['due'] ?? null, 'futureCount' => $sample['future'] ?? null,
+            'oldestUnreadAgeSeconds' => is_string($sample['firstUnread'] ?? null) ? max(0, $now - (int) explode('-', $sample['firstUnread'], 2)[0]) / 1e3 : null,
+            'oldestDueAgeSeconds' => is_numeric($sample['dueScore'] ?? null) ? max(0, $now - (float) $sample['dueScore']) / 1e3 : null,
+            'fault' => $sample['fault'] ?? null];
+        foreach (['unreadCount', 'pendingCount', 'dueCount', 'futureCount'] as $field) {
+            $value = $observation[$field];
+            if (($value !== null && (!is_int($value) || $value < 0)) || ($observation['state'] === 'known' && $value === null)) {
+                throw new RuntimeException('Invalid fixture queue observation count');
+            }
+        }
+        return $observation;
     }
 
     /**
@@ -288,14 +347,14 @@ final class Application
      */
     private function console(string $command, array $arguments = [], array $options = [], #[\SensitiveParameter] ?string $input = null, float $timeout = 60): array
     {
-        return $this->json($this->execute(['exec', '-i', $this->container('web'), 'php', $this->layout->path('bin/console'), $command, ...$options, '--json', '--no-interaction', '--', ...$arguments], $input, $timeout), 'application command');
+        return $this->json($this->execute(['exec', '-i', ...HostSampler::harnessLabel('workload'), $this->container('web'), 'php', $this->layout->path('bin/console'), $command, ...$options, '--json', '--no-interaction', '--', ...$arguments], $input, $timeout), 'application command');
     }
 
     /** @return list<array<string,mixed>> */
     private function query(string $sql): array
     {
         $env = $this->configuration->environment;
-        $output = $this->execute(['exec', '-i', $this->container('postgres'), 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $env['DB_USERNAME'], '-d', $env['DB_DATABASE']], "BEGIN READ ONLY; SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '1s'; SET LOCAL standard_conforming_strings = on;\n" . $sql . ";\nCOMMIT;", 15);
+        $output = $this->execute(['exec', '-i', ...HostSampler::harnessLabel('probe'), $this->container('postgres'), 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', $env['DB_USERNAME'], '-d', $env['DB_DATABASE']], "BEGIN READ ONLY; SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '1s'; SET LOCAL standard_conforming_strings = on;\n" . $sql . ";\nCOMMIT;", 15);
         $rows = $this->json($output, 'catalog lookup');
         if (!array_is_list($rows) || count($rows) > 17) {
             throw new RuntimeException('Invalid or unbounded fixture catalog lookup');
@@ -334,10 +393,12 @@ final class Application
         return $this->containers[$service] = $id;
     }
 
-    /** @param list<string> $arguments */
-    private function execute(array $arguments, #[\SensitiveParameter] ?string $input, float $timeout): string
+    /** @param list<string> $arguments
+     * @param array<string,string>|null $env
+     */
+    private function execute(array $arguments, #[\SensitiveParameter] ?string $input, float $timeout, #[\SensitiveParameter] ?array $env = null): string
     {
-        $result = $this->docker->run($arguments, input: $input, timeout: $timeout, check: false);
+        $result = $this->docker->run($arguments, env: $env, input: $input, timeout: $timeout, check: false);
         if ($result->exitCode !== 0 || $result->timedOut || $result->cancelled) {
             throw new RuntimeException('Qualification application operation failed; sensitive command output was withheld');
         }

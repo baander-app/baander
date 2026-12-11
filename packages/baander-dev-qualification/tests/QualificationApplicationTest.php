@@ -145,10 +145,31 @@ final class QualificationApplicationTest extends TestCase
         $queues = $app->queues();
         self::assertSame('known', $queues['async']['state']);
         self::assertSame(0, $queues['async']['pendingCount']);
+        self::assertSame(2.0, $queues['async']['oldestUnreadAgeSeconds']);
         self::assertSame('uninitialized', $queues['scheduler']['state']);
+        self::assertNull($queues['scheduler']['unreadCount']);
+        self::assertSame(1, $queues['scheduler']['dueCount']);
+        self::assertSame(3.0, $queues['scheduler']['oldestDueAgeSeconds']);
+        self::assertSame(1796980223.123, $queues['async']['sampledAt']);
         $runner->missingQueues = true;
         $this->expectExceptionMessage('queue observation');
         $app->queues();
+    }
+
+    public function testQueueDepthsComeFromOneRedisClientWithThePasswordOffItsArguments(): void
+    {
+        [$app, $runner] = $this->application();
+        $app->queues();
+        $probes = array_values(array_filter($runner->calls, static fn(ProcessSpec $call): bool => in_array('EVAL', $call->argv, true)));
+        self::assertCount(1, $probes);
+        $probe = $probes[0];
+        self::assertNotContains('php', $probe->argv);
+        $client = array_search('redis-cli', $probe->argv, true);
+        self::assertSame(['redis-cli', '--user', 'baander'], array_slice($probe->argv, $client, 3));
+        self::assertSame(['4', 'messages', 'messages__queue', 'scheduler_occurrences', 'scheduler_occurrences__queue', 'baander'], array_slice($probe->argv, -6));
+        self::assertContains('BAANDER_QUALIFICATION_HARNESS=probe', $probe->argv);
+        self::assertSame('private-redis-secret', $probe->environment['REDISCLI_AUTH'] ?? null);
+        self::assertFalse(array_any($probe->argv, static fn(string $argument): bool => str_contains($argument, 'private-redis')));
     }
 
     /** @return list<array{email:string,name:string,password:string}> */
@@ -172,7 +193,7 @@ final class QualificationApplicationTest extends TestCase
             'environment' => ['APP_SECRET' => 'private-app-secret', 'STREAM_URL_HMAC_SECRET' => 'private-stream-secret', 'AUTH_TOTP_ENCRYPTION_KEY' => 'cHJpdmF0ZS10b3RwLWVuY3J5cHRpb24ta2V5LTMyYiE=', 'DB_USERNAME' => 'baander', 'DB_PASSWORD' => 'private-database-secret', 'DB_DATABASE' => 'baander', 'REDIS_PASSWORD' => 'private-redis-secret'],
         ];
         $configuration['volumes'] = ['media' => 'fixture-media'];
-        $state = ['version' => 1, 'phase' => 'running', 'owner' => 'fixture-owner', 'configuration' => $configuration, 'layout' => ['version' => 1, 'root' => '/srv/baander'], 'composeFile' => '/tmp/fixture-compose.json', 'target' => $docker->target->toArray(), 'images' => ['application' => ['id' => 'sha256:' . str_repeat('a', 64)], 'postgres' => ['id' => 'sha256:' . str_repeat('b', 64)]]];
+        $state = ['version' => 1, 'phase' => 'running', 'owner' => 'fixture-owner', 'configuration' => $configuration, 'layout' => ['version' => 1, 'root' => '/srv/baander'], 'composeFile' => '/tmp/fixture-compose.json', 'target' => $docker->target->toArray(), 'images' => ['application' => ['id' => 'sha256:' . str_repeat('a', 64)], 'postgres' => ['id' => 'sha256:' . str_repeat('b', 64)], 'redis' => ['id' => 'sha256:' . str_repeat('b', 64)]]];
         return [new Application($docker, $state, $libraries), $runner];
     }
 }

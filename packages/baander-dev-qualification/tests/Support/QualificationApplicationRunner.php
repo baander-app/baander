@@ -80,8 +80,11 @@ final class QualificationApplicationRunner implements CommandExecutor
         if (str_contains($command->stdin ?? '', 'AUTH_SPA_CLIENT_ID')) {
             $output = json_encode(['clientId' => $this->customClient ? 'different-client' : 'baander_dev_spa_00001'], JSON_THROW_ON_ERROR);
         }
-        if (str_contains($command->stdin ?? '', 'RedisQueueSampler')) {
-            $output = $this->missingQueues ? '{}' : '{"async":{"state":"known","sampledAt":1.5,"unreadCount":0,"pendingCount":0,"dueCount":0,"futureCount":0},"scheduler":{"state":"uninitialized","sampledAt":1.5,"unreadCount":null,"pendingCount":null,"dueCount":0,"futureCount":0}}';
+        if (in_array('EVAL', $args, true)) {
+            $output = $this->missingQueues ? '{"now":1796980223123,"queues":{}}' : json_encode(['now' => 1_796_980_223_123, 'queues' => [
+                'messages' => ['state' => 'known', 'lag' => 0, 'pending' => 0, 'due' => 0, 'future' => 0, 'firstUnread' => '1796980221123-0'],
+                'scheduler_occurrences' => ['state' => 'uninitialized', 'due' => 1, 'future' => 0, 'dueScore' => '1796980220123'],
+            ]], JSON_THROW_ON_ERROR);
         }
         return new ProcessResult($this->fail ? 1 : 0, null, false, false, $output, $this->fail ? 'private-secret' : '', .01);
     }

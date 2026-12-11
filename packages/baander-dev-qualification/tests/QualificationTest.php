@@ -773,7 +773,10 @@ final class QualificationTest extends TestCase
     public function testObserverBootstrapIsExecutablePhpWithTheResolvedImageLayout(): void
     {
         $program = Observer::bootstrap(ApplicationLayout::fromArray(['version' => 1, 'root' => '/srv/baander']));
-        self::assertStringContainsString("'/srv/baander/vendor/autoload.php'", $program);
+        foreach (['HostSampler', 'Observer'] as $class) {
+            self::assertStringContainsString("require '/srv/baander/packages/baander-dev-qualification/src/Fixtures/Qualification/" . $class . ".php';", $program);
+        }
+        self::assertStringNotContainsString('autoload', $program);
         self::assertStringContainsString('\\Baander\\DevQualification\\Fixtures\\Qualification\\Observer::serve', $program);
         self::assertNotEmpty(token_get_all('<?php ' . $program, TOKEN_PARSE));
     }

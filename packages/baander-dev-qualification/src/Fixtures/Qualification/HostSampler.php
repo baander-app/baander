@@ -4,17 +4,52 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Fixtures\Qualification;
 
-/** Host and cgroup counters share one sampling clock; process RSS is never added to cgroup memory. */
+/**
+ * Host and cgroup counters share one sampling clock; process memory is never added to cgroup memory.
+ * Every userland process is recorded with its proportional set size and its current command line:
+ * those in the mapped roles' cgroups under `processes`, every other one under `hostProcesses`.
+ */
 final class HostSampler
 {
     public const int MAX_LINE_BYTES = 1048576;
+    /** Environment variable that marks a process the harness started; its value names the purpose. */
+    public const string HARNESS_VARIABLE = 'BAANDER_QUALIFICATION_HARNESS';
+    private const array HARNESS_PURPOSES = ['observer', 'probe', 'workload'];
     private const int MAX_PROCESSES = 4096;
+    private const int MAX_FILE_BYTES = 131072;
+    private const int MAX_MAPS_BYTES = 1048576;
+    private const int MAX_COMMAND_BYTES = 4096;
     /** Kernel task flag set once a process has entered exit and released its memory map. */
     private const int PF_EXITING = 0x4;
+    private const array NATIVE_EXECUTABLES = ['ffmpeg', 'ffprobe', 'ffmpeg.qualification-real', 'ffprobe.qualification-real'];
+    /** Mapped objects that show a PostgreSQL process has loaded PGroonga's library or the JIT provider. */
+    private const array POSTGRES_LIBRARIES = ['groonga' => 'libgroonga', 'llvmjit' => 'llvmjit'];
     /** @var list<string> */
     private array $missing = [];
+    /**
+     * Facts read once per process image, keyed by PID, start time and executable, so an exec reads them again.
+     *
+     * @var array<string,array{harness:?string,cgroup:?string,libraries:array<string,bool>}>
+     */
+    private array $images = [];
+    /** @var array<string,true> */
+    private array $seen = [];
 
     public function __construct(private readonly string $procRoot = '/proc', private readonly string $cgroupRoot = '/sys/fs/cgroup') {}
+
+    /**
+     * Docker arguments that mark an exec or a container as the harness's own: the observer, a read-only
+     * probe, or a workload command that drives the application.
+     *
+     * @return list<string>
+     */
+    public static function harnessLabel(string $purpose): array
+    {
+        if (!in_array($purpose, self::HARNESS_PURPOSES, true)) {
+            throw new \InvalidArgumentException('Unknown harness process purpose.');
+        }
+        return ['--env', self::HARNESS_VARIABLE . '=' . $purpose];
+    }
 
     /** @param array<string,array{pid:int,cgroup:string}> $roles
      * @return array<string,mixed>
@@ -29,6 +64,7 @@ final class HostSampler
             throw new \InvalidArgumentException('Role mapping exceeds its bounded capacity.');
         }
         $this->missing = [];
+        $this->seen = [];
         $meminfo = $this->keyValues($this->read($this->procRoot . '/meminfo', 'host:meminfo'), true);
         $vmstat = $this->keyValues($this->read($this->procRoot . '/vmstat', 'host:vmstat'));
         $host = [
@@ -137,12 +173,14 @@ final class HostSampler
             $processes[$pid . ':' . $process['startTicks']] = $process;
             if ($process['native']) {
                 ++$nativeCount;
-                $nativeThreads += $process['threads'] ?? 0;
+                $nativeThreads += $process['threads'];
             }
         }
+        $hostProcesses = $this->hostProcesses($processRoles, count($processes));
+        $this->images = array_intersect_key($this->images, $this->seen);
         return ['version' => 1, 'sequence' => $sequence, 'monotonic' => $monotonic, 'host' => $host,
             'captureWindowSeconds' => (hrtime(true) - $started) / 1e9, 'exitedDuringCapture' => $exitedDuringCapture,
-            'cgroups' => $groups, 'processes' => $processes, 'nativeProcessCount' => $nativeCount, 'nativeThreadCount' => $nativeThreads,
+            'cgroups' => $groups, 'processes' => $processes, 'hostProcesses' => $hostProcesses, 'nativeProcessCount' => $nativeCount, 'nativeThreadCount' => $nativeThreads,
             'missing' => array_values(array_unique($this->missing))];
     }
 
@@ -185,11 +223,14 @@ final class HostSampler
         }
     }
 
-    private function read(string $path, string $label): ?string
+    /** A read failure is missing telemetry only when it carries a label. */
+    private function read(string $path, ?string $label, int $limit = self::MAX_FILE_BYTES): ?string
     {
-        $raw = @file_get_contents($path, length: 131073);
-        if ($raw === false || strlen($raw) > 131072) {
-            $this->missing[] = $label;
+        $raw = @file_get_contents($path, length: $limit + 1);
+        if ($raw === false || strlen($raw) > $limit) {
+            if ($label !== null) {
+                $this->missing[] = $label;
+            }
             return null;
         }
         return $raw;
@@ -238,45 +279,152 @@ final class HostSampler
         return $result;
     }
 
+    /**
+     * Every process outside the mapped roles. Telemetry of these is evidence only, never missing; a
+     * process without a readable executable, such as a kernel thread, is not sampled.
+     *
+     * @param array<int,list<string>> $mapped
+     * @return array<string,array<string,mixed>>
+     */
+    private function hostProcesses(array $mapped, int $recorded): array
+    {
+        $processes = [];
+        foreach (scandir($this->procRoot) ?: [] as $entry) {
+            if (!ctype_digit($entry) || isset($mapped[(int) $entry])) {
+                continue;
+            }
+            $process = $this->process((int) $entry, [], false);
+            if ($process === null) {
+                continue;
+            }
+            if ($recorded + count($processes) >= self::MAX_PROCESSES) {
+                throw new \RuntimeException('Process observation exceeds its bounded capacity.');
+            }
+            $processes[$entry . ':' . $process['startTicks']] = $process;
+        }
+        return $processes;
+    }
+
     /** @param list<string> $roles
      * @return array<string,mixed>|null
      */
-    private function process(int $pid, array $roles): ?array
+    private function process(int $pid, array $roles, bool $required = true): ?array
     {
         $directory = rtrim($this->procRoot, '/') . '/' . $pid;
-        // Read the executable before the state. The kernel drops the executable link when exit begins, so a
-        // failed read is classified by the state read afterwards: an exiting, zombie or vanished process is
-        // exited during capture; a running process without an executable is missing telemetry.
+        $label = $required ? 'process:' . $pid : null;
+        // Read the state last. The kernel drops the executable link and the memory map when exit begins, so
+        // a failed read is classified by the state read afterwards: an exiting, zombie or vanished process is
+        // exited during capture; a running process without them is missing telemetry.
         $executable = @readlink($directory . '/exe');
-        $raw = $this->read($directory . '/stat', 'process:' . $pid . '/stat');
-        $boundary = $raw === null ? false : strrpos($raw, ') ');
-        $fields = $boundary === false ? [] : self::statFields($raw, $boundary);
-        if (!isset($fields[19]) || !ctype_digit($fields[19])) {
-            $this->missing[] = 'process:' . $pid . '/stat:malformed';
+        if ($executable === false && !$required) {
             return null;
         }
-        $status = $this->read($directory . '/status', 'process:' . $pid . '/status');
-        $name = preg_match('/^Name:\s+(.+)$/m', $status ?? '', $match) === 1 ? $match[1] : null;
-        $threads = preg_match('/^Threads:\s+([0-9]+)$/m', $status ?? '', $match) === 1 ? (int) $match[1] : null;
-        $rss = preg_match('/^VmRSS:\s+([0-9]+) kB$/m', $status ?? '', $match) === 1 ? (int) $match[1] * 1024 : null;
-        if ($name === null || $threads === null) {
-            $this->missing[] = 'process:' . $pid . '/status:malformed';
+        $memory = $this->rollup($this->read($directory . '/smaps_rollup', $label === null ? null : $label . '/smaps_rollup'), $label);
+        $command = $this->read($directory . '/cmdline', $label === null ? null : $label . '/cmdline');
+        $raw = $this->read($directory . '/stat', $label === null ? null : $label . '/stat');
+        $stat = $raw === null ? null : self::processStat($raw);
+        if ($stat === null) {
+            if ($required) {
+                $this->missing[] = 'process:' . $pid . '/stat:malformed';
+            }
+            return null;
+        }
+        $exiting = $stat['state'] === 'Z' || ($stat['flags'] & self::PF_EXITING) !== 0;
+        if (!$required && ($exiting || $memory === null)) {
+            return null;
         }
         if ($executable === false) {
             $this->missing[] = 'process:' . $pid . '/exe';
         }
-        $native = in_array(basename($executable ?: (string) $name), ['ffmpeg', 'ffprobe', 'ffmpeg.qualification-real', 'ffprobe.qualification-real'], true);
-        $command = $native ? $this->read($directory . '/cmdline', 'process:' . $pid . '/cmdline') : null;
-        $exiting = $fields[0] === 'Z' || (ctype_digit($fields[6]) && ((int) $fields[6] & self::PF_EXITING) !== 0);
-        return ['pid' => $pid, 'startTicks' => (int) $fields[19], 'state' => $fields[0], 'exiting' => $exiting, 'roles' => $roles, 'name' => $name,
-            'executable' => $executable ?: null, 'threads' => $threads, 'rssBytes' => $rss, 'native' => $native,
-            'command' => $command === null ? null : str_replace("\0", ' ', rtrim($command, "\0"))];
+        $image = $this->image($directory, $pid . ':' . $stat['startTicks'] . ':' . ($executable ?: ''));
+        $native = in_array(basename($executable ?: $stat['name']), self::NATIVE_EXECUTABLES, true);
+        if ($command !== null) {
+            $command = str_replace("\0", ' ', rtrim($command, "\0"));
+            // FFmpeg's arguments classify its work, so they stay whole.
+            $command = $native ? $command : substr($command, 0, self::MAX_COMMAND_BYTES);
+        }
+        return ['pid' => $pid, 'ppid' => $stat['ppid'], 'startTicks' => $stat['startTicks'], 'state' => $stat['state'], 'exiting' => $exiting,
+            'roles' => $roles, 'cgroup' => $image['cgroup'], 'harness' => $image['harness'], 'name' => $stat['name'], 'executable' => $executable ?: null,
+            'threads' => $stat['threads'], 'rssBytes' => $memory['rssBytes'] ?? null, 'pssBytes' => $memory['pssBytes'] ?? null,
+            'pssAnonBytes' => $memory['pssAnonBytes'] ?? null, 'pssShmemBytes' => $memory['pssShmemBytes'] ?? null, 'native' => $native, 'command' => $command,
+            'libraries' => basename($executable ?: '') === 'postgres' ? $this->libraries($directory, $pid . ':' . $stat['startTicks'] . ':' . $executable) : null];
     }
 
-    /** @return list<string>|false */
-    private static function statFields(string $raw, int $boundary): array|false
+    /** @return array{rssBytes:int,pssBytes:int,pssAnonBytes:int,pssShmemBytes:int}|null */
+    private function rollup(?string $raw, ?string $label): ?array
     {
-        $afterCommand = substr($raw, $boundary + 2);
-        return preg_split('/\s+/', trim($afterCommand));
+        $values = $this->keyValues($raw, true);
+        if (!isset($values['Rss'], $values['Pss'], $values['Pss_Anon'], $values['Pss_Shmem'])) {
+            if ($raw !== null && $label !== null) {
+                $this->missing[] = $label . '/smaps_rollup:malformed';
+            }
+            return null;
+        }
+        return ['rssBytes' => $values['Rss'], 'pssBytes' => $values['Pss'], 'pssAnonBytes' => $values['Pss_Anon'], 'pssShmemBytes' => $values['Pss_Shmem']];
+    }
+
+    /**
+     * The harness label from the environment and the cgroup, read at first sight of each process image.
+     *
+     * @return array{harness:?string,cgroup:?string,libraries:array<string,bool>}
+     */
+    private function image(string $directory, string $key): array
+    {
+        $this->seen[$key] = true;
+        if (!isset($this->images[$key])) {
+            $environment = $this->read($directory . '/environ', null) ?? '';
+            $cgroup = $this->read($directory . '/cgroup', null) ?? '';
+            $label = '/(?:^|\0)' . self::HARNESS_VARIABLE . '=(' . implode('|', self::HARNESS_PURPOSES) . ')(?:\0|$)/';
+            $this->images[$key] = [
+                'harness' => preg_match($label, $environment, $match) === 1 ? $match[1] : null,
+                'cgroup' => preg_match('/^0::(\/\S*)$/m', $cgroup, $match) === 1 ? $match[1] : null,
+                'libraries' => array_fill_keys(array_keys(self::POSTGRES_LIBRARIES), false),
+            ];
+        }
+        return $this->images[$key];
+    }
+
+    /**
+     * Whether the memory map names each library. A loaded library stays mapped until the process exits,
+     * so the map is read again only while one of them is still absent.
+     *
+     * @return array<string,bool>|null
+     */
+    private function libraries(string $directory, string $key): ?array
+    {
+        $found = $this->images[$key]['libraries'];
+        if (!in_array(false, $found, true)) {
+            return $found;
+        }
+        $maps = $this->read($directory . '/maps', null, self::MAX_MAPS_BYTES);
+        if ($maps === null) {
+            return null;
+        }
+        foreach (self::POSTGRES_LIBRARIES as $library => $name) {
+            $found[$library] = $found[$library] || str_contains($maps, $name);
+        }
+        return $this->images[$key]['libraries'] = $found;
+    }
+
+    /** @return array{name:string,state:string,ppid:int,flags:int,threads:int,startTicks:int}|null */
+    private static function processStat(string $raw): ?array
+    {
+        $open = strpos($raw, ' (');
+        $close = strrpos($raw, ') ');
+        if ($open === false || $close === false || $close < $open) {
+            return null;
+        }
+        $afterCommand = substr($raw, $close + 2);
+        $fields = preg_split('/\s+/', trim($afterCommand));
+        if ($fields === false || !isset($fields[19])) {
+            return null;
+        }
+        foreach ([1, 6, 17, 19] as $index) {
+            if (!ctype_digit($fields[$index])) {
+                return null;
+            }
+        }
+        return ['name' => substr($raw, $open + 2, $close - $open - 2), 'state' => $fields[0], 'ppid' => (int) $fields[1],
+            'flags' => (int) $fields[6], 'threads' => (int) $fields[17], 'startTicks' => (int) $fields[19]];
     }
 }
