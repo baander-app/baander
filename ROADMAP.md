@@ -4490,6 +4490,22 @@ Unit and StaticAnalysisRules suites (11,650 and 1,030 tests) and Deptrac clean o
 its base `7a0ae1bd7`; not rerun. No stage has been observed against a running
 media worker yet; the browser checks cover that.
 
+The player's waiting state followed in `d656cfba8` and `e6eacd5ff`. One waiting
+value in the video presentation store covers skips, starts, quality, audio and
+subtitle changes and stalls, from the input to the first frame at the target. The
+player carries the server's preparation stage into that value. In a transcode
+session, a seek command now answers once the session has accepted it and the player
+has read the accepted generation back. A transfer's prepare step still answers only
+once the target can play. On the integrated tree, the full `yarn vitest run` in
+`ui/web` passed 4,524 tests and failed 1, `yarn typecheck` exited 0, and `yarn lint`
+reported 0 errors. The failing test is the `MoviePlayerOverlay` test "keeps labels
+and disabled states on the bounded controls while volume is unsupported"; the
+worker reported the same failure on its parent commit, and GitHub's frontend test
+job passed at `5346a612e`, so it is open as a host-specific failure for the
+waiting-screen work to resolve. The worker reported 549 passing tests in the 15
+touched test files and mutation runs on each wiring point of the hook; not rerun.
+No browser has run the waiting state yet.
+
 ### Play-to-picture baseline (2026-12-11)
 
 Measured before any waiting-screen code, on revision `ed0997089` plus the
