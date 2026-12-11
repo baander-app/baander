@@ -15,8 +15,8 @@ require dirname(__DIR__, 3) . '/vendor/autoload.php';
 require dirname(__DIR__, 3) . '/scripts/vendor/autoload.php';
 
 $unit = $argv[1] ?? '';
-$seconds = (int) ($argv[2] ?? 480);
-if (!in_array($unit, ['control', 'execution'], true) || $seconds < 1 || $seconds > 500) {
+$seconds = (int) ($argv[2] ?? 565);
+if (!in_array($unit, ['control', 'execution'], true) || $seconds < 1 || $seconds > 570) {
     throw new InvalidArgumentException('Invalid bounded sampler.');
 }
 $db = $unit === 'control' ? DriverManager::getConnection((new DsnParser(['postgresql' => 'pdo_pgsql']))->parse((string) getenv('DATABASE_URL'))) : null;
