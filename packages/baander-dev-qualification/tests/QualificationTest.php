@@ -388,6 +388,34 @@ final class QualificationTest extends TestCase
         }
     }
 
+    public function testFrontendBuildProgramRefusesAPublicDirectoryWhoseShellWouldLoadNoApplicationScript(): void
+    {
+        $public = sys_get_temp_dir() . '/baander.app-frontend-build-' . (random_bytes(8) |> bin2hex(...));
+        mkdir($public . '/assets', 0700, true);
+        $executor = new EngineExecutor(ExecutionContext::bounded(5, getenv()));
+        $failures = static fn(): array => json_decode($executor->run(new ProcessSpec([PHP_BINARY, '-r', Qualification::frontendBuildProgram(), $public]))->stdout, true, flags: JSON_THROW_ON_ERROR)['failures'];
+        $entrypoints = static fn(array $document): bool => (bool) file_put_contents($public . '/.vite/entrypoints.json', json_encode($document, JSON_THROW_ON_ERROR));
+        try {
+            self::assertSame(['.vite/entrypoints.json is missing or invalid'], $failures());
+            mkdir($public . '/.vite', 0700);
+            $entrypoints(['base' => '/', 'viteServer' => 'http://localhost:5174', 'entryPoints' => ['app' => ['js' => ['/src/main.tsx']]]]);
+            self::assertSame(['.vite/entrypoints.json names a Vite development server', '/src/main.tsx is missing or empty'], $failures());
+            $entrypoints(['base' => '/', 'viteServer' => null, 'entryPoints' => ['app' => ['css' => [], 'js' => [], 'legacy' => false]]]);
+            self::assertSame(['the app entry point lists no script'], $failures());
+            file_put_contents($public . '/assets/app-a1.js', 'export {};');
+            file_put_contents($public . '/assets/app-a1.css', 'body{}');
+            $entrypoints(['base' => '/', 'viteServer' => null, 'entryPoints' => ['app' => [
+                'css' => ['/assets/app-a1.css'], 'dynamic' => ['/assets/hls-b2.js'], 'js' => ['/assets/app-a1.js'], 'legacy' => false, 'preload' => [],
+            ]]]);
+            self::assertSame(['/assets/hls-b2.js is missing or empty'], $failures());
+            file_put_contents($public . '/assets/hls-b2.js', 'export {};');
+            self::assertSame([], $failures());
+        } finally {
+            $executor->close();
+            Collector::remove($public);
+        }
+    }
+
     public function testPreparedMediaCopyVerifiesHashesAndDoesNotShareMutableFiles(): void
     {
         $directory = sys_get_temp_dir() . '/baander.app-copy-prepared-' . (random_bytes(8) |> bin2hex(...));

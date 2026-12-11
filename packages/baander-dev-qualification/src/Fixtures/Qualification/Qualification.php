@@ -200,6 +200,7 @@ final class Qualification
         $preset = $this->preset();
         $preset->render($deployment);
         $deploymentState = $this->deploymentState();
+        $this->requireFrontendBuild($deploymentState);
         $volume = $deployment->volumes['media'];
         if ($this->docker->run(['volume', 'inspect', $volume], check: false)->exitCode === 0) {
             throw new \RuntimeException('Source volume already exists; use a fresh qualification deployment name.');
@@ -953,6 +954,41 @@ PHP;
     }
 
     /**
+     * Lists what keeps the SPA shell from loading the web frontend, for the public directory argv[1]. The shell
+     * takes its script and style tags from .vite/entrypoints.json, and the Symfony Vite bundle renders none when
+     * that file is absent, so an image built from a checkout without a frontend build answers every page with
+     * an empty root element.
+     */
+    public static function frontendBuildProgram(): string
+    {
+        return <<<'PHP'
+$public = rtrim($argv[1], '/');
+$failures = [];
+$entrypoints = json_decode((string) @file_get_contents($public . '/.vite/entrypoints.json'), true);
+if (!is_array($entrypoints) || !is_array($entrypoints['entryPoints'] ?? null)) {
+    $failures[] = '.vite/entrypoints.json is missing or invalid';
+} else {
+    if (($entrypoints['viteServer'] ?? null) !== null) {
+        $failures[] = '.vite/entrypoints.json names a Vite development server';
+    }
+    if (($entrypoints['entryPoints']['app']['js'] ?? []) === []) {
+        $failures[] = 'the app entry point lists no script';
+    }
+    foreach ($entrypoints['entryPoints'] as $entry) {
+        foreach (['js', 'css', 'preload', 'dynamic'] as $kind) {
+            foreach ($entry[$kind] ?? [] as $file) {
+                if (!is_string($file) || (int) @filesize($public . '/' . ltrim($file, '/')) === 0) {
+                    $failures[] = (is_string($file) ? $file : 'an entry') . ' is missing or empty';
+                }
+            }
+        }
+    }
+}
+echo json_encode(['failures' => $failures], JSON_THROW_ON_ERROR);
+PHP;
+    }
+
+    /**
      * Prints the client address of web's access log line for one probe path, waiting up to ten seconds
      * for the line: argv[1] the probe path's token, which no other request carries.
      */
@@ -1099,6 +1135,29 @@ PHP;
         }
         if (($memory['swapTotalBytes'] ?? null) !== 0) {
             throw new \RuntimeException('Docker host has swap; turn swap off before qualification.');
+        }
+    }
+
+    /**
+     * Refuses an application image whose SPA shell would load no web frontend, before preparation spends the
+     * dataset generation and a cold start on a deployment the browser driver cannot log in to.
+     *
+     * @param array<string,mixed> $deploymentState
+     */
+    private function requireFrontendBuild(array $deploymentState): void
+    {
+        $public = ApplicationLayout::fromArray($deploymentState['layout'])->path('public');
+        $output = DisposableContainer::run($this->docker, $this->directory . '/frontend-build-resources.json', [
+            '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--entrypoint', 'php',
+            $deploymentState['images']['application']['id'], '-d', 'memory_limit=32M', '-r', self::frontendBuildProgram(), $public,
+        ], $this->runtime->environment, $this->runtime->configuration->budgets->seconds('cleanup'), timeout: 30)->stdout;
+        $failures = json_decode($output, true, flags: JSON_THROW_ON_ERROR)['failures'] ?? null;
+        if (!is_array($failures)) {
+            throw new \RuntimeException('The web frontend build check returned no result.');
+        }
+        if ($failures !== []) {
+            throw new \RuntimeException('The application image carries no complete web frontend build (' . implode('; ', $failures)
+                . '); build ui/web into public/ before building the images.');
         }
     }
 
