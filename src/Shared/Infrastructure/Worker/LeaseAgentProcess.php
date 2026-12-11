@@ -89,29 +89,31 @@ final class LeaseAgentProcess
         return ['action' => $request['action'], 'sequence' => $request['sequence'], 'namespace' => $request['namespace'], 'bootId' => $request['bootId'], 'epoch' => $request['epoch'], 'ttlSeconds' => $request['ttlSeconds']];
     }
 
-    /** True until the child is reaped. A completed reply first observed at/after the deadline is rejected. */
+    /**
+     * True until the child is reaped. A child that has exited by the poll gives its reply even
+     * when the poll comes after the deadline, as it does when the caller's loop stalls: the lease
+     * authority dates a grant from the request's start, so a late poll cannot extend authority.
+     * A child still running at the deadline is stopped, and its reply reads as a timeout.
+     */
     public function poll(float $now): bool
     {
         $this->checkTime($now);
         if ($this->complete) {
             return false;
         }
-        if ($this->failure === null && $now >= $this->deadline) {
-            $this->failure = 'timeout';
+        $running = $this->child->poll($now);
+        if ($running && $now >= $this->deadline) {
+            $this->failure ??= 'timeout';
         }
+        // After the status check, so a reaped child's output is final when it is measured.
         if ($this->outputExceedsLimit()) {
             $this->failure ??= 'output_limit';
         }
-        if ($this->failure !== null) {
-            $this->child->requestStop($now, 0.1);
-        }
-        if ($this->child->poll($now)) {
+        if ($running) {
+            if ($this->failure !== null) {
+                $this->child->requestStop($now, 0.1);
+            }
             return true;
-        }
-        // The child may append its final bytes between the earlier check and
-        // reaping. Validate both files again after no further writes are possible.
-        if ($this->outputExceedsLimit()) {
-            $this->failure ??= 'output_limit';
         }
         $this->complete = true;
         if ($this->failure !== null) {

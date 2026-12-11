@@ -189,21 +189,25 @@ PHP);
         self::assertSame($expiry, $this->connection->fetchOne('SELECT expires_at FROM worker_deployment_leases'));
     }
 
-    public function testCompletedButUnobservedReplyAfterDeadlineIsRejected(): void
+    /**
+     * A parent whose loop stalls past the helper's deadline still takes a reply the helper
+     * committed and exited with before it. The lease authority dates the grant from the request's
+     * start, so the late poll extends nothing.
+     */
+    public function testAReplyFinishedBeforeTheDeadlineCountsWhenTheFirstPollComesAfterIt(): void
     {
-        $agent = $this->start($this->request(), timeout: 0.5);
-        // An independent observer establishes real commit before any parent poll.
-        $deadline = microtime(true) + 0.4;
-        while ((int) $this->connection->fetchOne('SELECT count(*) FROM worker_deployment_leases') !== 1) {
+        $agent = $this->start($this->request(), timeout: 2.0);
+        $pid = (new \ReflectionProperty(LeaseAgentProcess::class, 'child'))->getValue($agent)->pid();
+        // An independent observer establishes the commit, and /proc the helper's exit, before any parent poll.
+        $deadline = microtime(true) + 1.5;
+        while ((int) $this->connection->fetchOne('SELECT count(*) FROM worker_deployment_leases') !== 1 || !self::exited($pid)) {
             if (microtime(true) > $deadline) {
-                self::fail('Real helper did not commit within the fixture observation window.');
+                self::fail('Real helper did not commit and exit within the fixture observation window.');
             }
             usleep(1000);
         }
-        $result = $this->finish($agent, hrtime(true) / 1e9 + 0.6);
-        self::assertSame('timeout', $result['category']);
-        self::assertFalse($result['success']);
-        self::assertNotNull((new DoctrineDeploymentLease($this->connection))->findForContainment('baander.app:workers'), 'A late committed claim remains reserved for trusted-controller reconciliation.');
+        $result = $this->finish($agent, hrtime(true) / 1e9 + 2.1);
+        self::assertSame(['action' => 'acquire', 'sequence' => 1, 'success' => true, 'category' => 'acquired', 'lease' => ['namespace' => 'baander.app:workers', 'bootId' => str_repeat('a', 32), 'epoch' => 1]], $result);
     }
 
     public function testCancellationReapsTermIgnoringFreshExecChild(): void
@@ -319,6 +323,13 @@ PHP;
         $result = $agent->takeResult();
         self::assertNotNull($result);
         return $result;
+    }
+
+    /** Whether the process has exited; the parent has not reaped it, so it stays a zombie until then. */
+    private static function exited(int $pid): bool
+    {
+        $stat = @file_get_contents('/proc/' . $pid . '/stat');
+        return $stat === false || preg_match('/\) [ZX] /', $stat) === 1;
     }
 
     private function fixture(string $code): string

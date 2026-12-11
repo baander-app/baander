@@ -2413,6 +2413,20 @@ claim of the preset-ladder plan lapses. U15, U17 and U18 do not start;
 U16, the harness provisioning over HTTP, proceeds for the 4 and 16 GB
 legs.
 
+**The lease agent's late reply.** By the owner's choice at about 20:00
+(11 December), `LeaseAgentProcess::poll` now counts a helper reply that
+finished before its deadline but was first polled after it, as when the
+supervisor's loop stalls; only a helper still running at the deadline is
+stopped and read as a timeout. `LeaseAuthority` dates a grant from the
+request's start, so a late poll cannot extend authority. This reverses
+the rule `WorkerLeaseAgentTest` pinned since `c8bdedeeb`. Checks on
+`8e76def62` plus the change, before the merge of `origin/master` (web
+and plan files only): `make phpstan` on the three files OK; import
+check 0 of 3; backend lanes on `tests/Unit/Shared/Infrastructure/Worker/`
+and `WorkerLeaseAgentTest` in a CI image built from the branch: ordinary
+OK (826 tests, 5992 assertions), native OK (94, 369), stack-1 OK (18,
+111), with both new tests among them.
+
 Open:
 
 - U16 (the harness provisions over HTTP), then U8's 4 and 16 GB legs on its

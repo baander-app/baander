@@ -154,6 +154,40 @@ PHP);
         yield 'helper timeout' => ['hang-once'];
     }
 
+    /**
+     * A stall in the supervisor's loop, such as a readiness observation waiting on Redis, can
+     * delay the tick that reaps a renewal helper past the helper's own deadline. A helper that
+     * had already answered still renews: the next tick, past the first grant's deadline, keeps
+     * authority with no retry in between.
+     */
+    public function testARenewalAnsweredBeforeTheHelperDeadlineCountsWhenTheTickThatReapsItIsLate(): void
+    {
+        $runtime = $this->createRuntime(helperTimeout: 0.5);
+        $this->await($this->hasLaunchedWorker(...));
+        $worker = $runtime->snapshot()['first']['pid'];
+        $this->now = 3.0; // Past renewal threshold 2.9, before effective deadline 4.9.
+        $runtime->tick();
+        $helpers = array_values(array_diff($this->children(), [$worker]));
+        self::assertCount(1, $helpers, 'The tick started one renewal helper.');
+        $deadline = microtime(true) + 5;
+        while (!$this->hasProcessExited($helpers[0])) {
+            if (microtime(true) > $deadline) {
+                self::fail('The renewal helper did not answer within five seconds.');
+            }
+            usleep(1000);
+        }
+        self::assertFileExists($this->directory . '/bin/renew.answered');
+        $this->now = 3.6; // The first tick after the helper's deadline of 3.5.
+        $runtime->tick();
+        self::assertSame([$worker], $this->children(), 'That tick reaped the helper.');
+        self::assertNull($runtime->failureCode());
+        $this->now = 5.0; // Past the first grant's deadline 4.9, with no tick in between that could have retried.
+        $runtime->tick();
+        self::assertNull($runtime->failureCode());
+        $row = $runtime->snapshot()['first'];
+        self::assertTrue($runtime->isReady(['first' => ['pid' => $row['pid'], 'identity' => $row['identity']]]));
+    }
+
     public function testDeniedRenewalStillDrainsAtOnce(): void
     {
         $runtime = $this->createRuntime('deny-renewal');
