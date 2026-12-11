@@ -154,6 +154,17 @@
     "sessionLimit_other": "This account already holds the {{count}} video sessions the server allows, and they are in use. Stop playback on another device and try again.",
     "qualityUnavailable": "The chosen quality is not available for this video, so it plays in Auto quality.",
     "startUnavailable": "The server could not start this video. Try again in a moment.",
+    "waiting": {
+      "awaitingVideoSlot": "Waiting for a free video slot…",
+      "preparingSubtitles": "Preparing subtitles…",
+      "starting": "Starting the video…",
+      "startingAt": "Starting the video at {{time}}…",
+      "producing": "Preparing the video…",
+      "producingFrom": "Preparing the video from {{time}}…",
+      "switchingQuality": "Switching quality…",
+      "waitingForServer": "Waiting for the server…",
+      "longer": "This is taking longer than usual…"
+    },
     "compatibility": {
       "unknown": "This item cannot play on this device with the server’s current playback settings.",
       "requested_quality_unavailable": "The chosen quality is not available for this video.",
