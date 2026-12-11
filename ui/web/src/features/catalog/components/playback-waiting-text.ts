@@ -1,6 +1,7 @@
+import type { PostStreamSigningSign200PreparationStage } from '@/shared/api-client/gen/endpoints';
 import { formatVideoTime } from '../utils/video-time';
 
-export type PreparationStageName = 'awaiting_video_slot' | 'starting' | 'producing' | 'preparing_subtitles';
+export type PreparationStageName = NonNullable<PostStreamSigningSign200PreparationStage>;
 
 export type WaitingCause = 'skip' | 'start' | 'change' | 'stall';
 

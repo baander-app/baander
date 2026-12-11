@@ -12200,6 +12200,20 @@ export type PostStreamSigningSignBody = {
   attachedSet?: string;
 };
 
+/**
+ * What the media of the returned generation waits for while `ready` is false: a free video slot, the start of its production, or production that does not cover the position yet. Null once ready and after the execution has ended; `preparing_subtitles` appears only on a 503 answer
+ * @nullable
+ */
+export type PostStreamSigningSign200PreparationStage = typeof PostStreamSigningSign200PreparationStage[keyof typeof PostStreamSigningSign200PreparationStage] | null;
+
+
+export const PostStreamSigningSign200PreparationStage = {
+  awaiting_video_slot: 'awaiting_video_slot',
+  starting: 'starting',
+  producing: 'producing',
+  preparing_subtitles: 'preparing_subtitles',
+} as const;
+
 export type PostStreamSigningSign200 = {
   jobIds?: string[];
   requestId?: string;
@@ -12220,6 +12234,11 @@ export type PostStreamSigningSign200 = {
   /** @nullable */
   duration?: number | null;
   renditionSet?: string;
+  /**
+     * What the media of the returned generation waits for while `ready` is false: a free video slot, the start of its production, or production that does not cover the position yet. Null once ready and after the execution has ended; `preparing_subtitles` appears only on a 503 answer
+     * @nullable
+     */
+  preparationStage?: PostStreamSigningSign200PreparationStage;
 };
 
 export type PostStreamSigningSign410Reason = typeof PostStreamSigningSign410Reason[keyof typeof PostStreamSigningSign410Reason];
