@@ -13,16 +13,16 @@ execution: code
 ## Goal Capsule
 
 - **Objective:** An operator with a 1 GB host can run Baander from the 1 GB remux starting point: the deployment starts, plays one original file while it copies one stream, and finishes library maintenance with swap off, so the 1 GB claim on the requirements page holds.
-- **Means:** One compiled Symfony container per deployment start instead of one per container (KTD1), a kernel-free worker supervisor and autoscaler (KTD2, KTD6), no autoscaler where the consumer count is fixed (KTD7), and on the 1 and 2 GB presets a compact layout: the control unit's relay, scheduler and media coordinator share one process (KTD3, KTD4) and the execution unit's one consumer drains both queues (KTD8). Around the pair, start-up starts no PHP process inside the worker units to confirm readiness and runs the operator's check once (KTD9), the pair's resident processes trim their PHP heaps (KTD10), web's health check probes the running server (KTD11), the migrations reach PostgreSQL directly, so their session leaves no pooled server behind (KTD12), and the log agent runs without OPcache (KTD13).
-- **Product authority:** The owner decided on 2026-12-08, after the 1 GB leg failed: improve the code so 1 GB runs, planning both levers, with the compiled container produced once per start at runtime. On 2026-12-10, after the 1 GB leg on the U1-U3 images still failed and the pair measured 513 MiB PSS mid-start at 4 GB against the 300 MiB budget, the owner chose three further cuts: no autoscaler at a fixed consumer count, one consumer for both queues in the compact layout, and the media coordinator inside `control-loops`. On 2026-12-11, after the 1 GB leg on images built from b1cfa33f7 (every unit through U6, U3b and U3c) still failed readiness and a per-process measurement traced the collapse to transient PHP processes stacked on a settled pair (Problem Frame), the owner lifted the sizing boundary for five levers and only these: readiness without PHP spawns, trimmed PHP heaps in the pair, web's health check over HTTP, PostgreSQL backends checked and then trimmed as the evidence supports, and the log agent without OPcache and with fewer extensions. The owner did not choose OPcache off in the supervisors, the native manager or the lease agent. This plan supersedes one non-goal of `docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md` ("no change to the worker pair's shape"), and only for the 1 and 2 GB sizes.
+- **Means:** One compiled Symfony container per deployment start instead of one per container (KTD1), a kernel-free worker supervisor and autoscaler (KTD2, KTD6), no autoscaler where the consumer count is fixed (KTD7), and on the 1 and 2 GB presets a compact layout: the control unit's relay, scheduler and media coordinator share one process (KTD3, KTD4) and the execution unit's one consumer drains both queues (KTD8). Around the pair, start-up starts no PHP process inside the worker units to confirm readiness and runs the operator's check once (KTD9), the pair's resident processes trim their PHP heaps (KTD10), web's health check probes the running server (KTD11), the migrations reach PostgreSQL directly, so their session leaves no pooled server behind (KTD12), and the log agent runs without OPcache (KTD13). Beside the pair at 1 GB, a measured round follows. The harness provisions over HTTP after the operator's two documented bootstrap consoles (KTD15, scope per OD4), then records the preset's demand with headroom (KTD14). Web serves from one Swoole process where OD5 and U17's measurement allow it (KTD16), and PostgreSQL holds fewer idle server connections where OD6 allows it (KTD17).
+- **Product authority:** The owner decided on 2026-12-08, after the 1 GB leg failed: improve the code so 1 GB runs, planning both levers, with the compiled container produced once per start at runtime. On 2026-12-10, after the 1 GB leg on the U1-U3 images still failed and the pair measured 513 MiB PSS mid-start at 4 GB against the 300 MiB budget, the owner chose three further cuts: no autoscaler at a fixed consumer count, one consumer for both queues in the compact layout, and the media coordinator inside `control-loops`. On 2026-12-11, after the 1 GB leg on images built from b1cfa33f7 (every unit through U6, U3b and U3c) still failed readiness and a per-process measurement traced the collapse to transient PHP processes stacked on a settled pair (Problem Frame), the owner lifted the sizing boundary for five levers and only these: readiness without PHP spawns, trimmed PHP heaps in the pair, web's health check over HTTP, PostgreSQL backends checked and then trimmed as the evidence supports, and the log agent without OPcache and with fewer extensions. The owner did not choose OPcache off in the supervisors, the native manager or the lease agent. This plan supersedes one non-goal of `docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md` ("no change to the worker pair's shape"), and only for the 1 and 2 GB sizes. On 2026-12-11 at about 20:00 CET, after the 1 GB leg on images from 3568ccd37 (U9-U14) still failed at start while the pair fitted its allowance, the owner chose to trim what runs beside the pair: web's Swoole process count, PostgreSQL's per-backend memory, and the harness creating its users over HTTP instead of a console in web, then a 1 GB rerun (Open Questions, owner decisions of 2026-12-11 evening).
 - **Execution profile:** One delivery on `master` as local commits, one per unit, pushed to both remotes at verified checkpoints. Gates per unit are in the Verification Contract. Measurement units run the qualification harness in the libvirt guests and record raw numbers in `ROADMAP.md`. The lead agent finishes and ships.
 - **Stop conditions:**
   - Stop and ask before adding any container CPU, memory or PID limit (standing decision: capacity is bounded by transcode slots).
   - Stop and ask before removing or narrowing a capability beyond the three cuts the owner chose on 2026-12-10; every other role keeps running at every size.
   - Stop and ask if the compiled container turns out to depend on per-container runtime values, which would make a shared cache wrong.
   - Stop and ask before changing an API or protocol contract beyond OD1 and OD2 as decided below.
-  - Stop and ask if U8 still fails at 1 GB after U9-U14 have landed; further levers, such as OPcache off in the supervisors, the native manager or the lease agent, or sizing changes beyond U9-U13, need the owner.
-- **Open blockers:** None. OD1-OD3 are decided (Open Questions); U10 follows U13.
+  - Stop and ask once U15 has recorded the 1 GB preset's demand (OD7 and OD8), and again if U8 still fails at 1 GB after U16-U18 have landed. Further levers, such as OPcache off in the supervisors, the native manager or the lease agent, or sizing changes beyond U9-U13 and U16-U18, need the owner.
+- **Open blockers:** OD4-OD8 (Open Questions). OD4 decides U16's scope beyond fixture accounts and what the 1 GB claim says about console administration, OD5 gates U17's code, OD6 gates U18's code, OD7 decides after U15 whether the 1 GB rerun goes ahead, and OD8 how many passing runs the claim needs. OD1-OD3 are decided and confirmed.
 
 ---
 
@@ -30,7 +30,7 @@ execution: code
 
 ### Summary
 
-The plan cuts the worker pair's fixed memory so the 1 GB remux starting point starts and serves its claim. Every size gains a single compile per start and lighter supervisors, and a size with a fixed consumer count runs no autoscaler. The 1 and 2 GB sizes also run the control unit's relay, scheduler and media coordinator in one process and drain both queues with one consumer. Around the pair, at every size, start-up confirms readiness without starting PHP in the units, web's health check asks the running server, the migrations leave no pooled PostgreSQL session behind, and the pair's kernel-free processes and the log agent load less PHP.
+The plan cuts the worker pair's fixed memory so the 1 GB remux starting point starts and serves its claim. Every size gains a single compile per start and lighter supervisors, and a size with a fixed consumer count runs no autoscaler. The 1 and 2 GB sizes also run the control unit's relay, scheduler and media coordinator in one process and drain both queues with one consumer. Around the pair, at every size, start-up confirms readiness without starting PHP in the units, web's health check asks the running server, the migrations leave no pooled PostgreSQL session behind, and the pair's kernel-free processes and the log agent load less PHP. At 1 GB, a measured round then trims what runs beside the pair. The qualification harness provisions its fixtures over HTTP, keeping only the operator's two bootstrap consoles in web. Where the owner's answers and the measurements allow, web runs as one process and PostgreSQL keeps fewer server connections open.
 
 ### Problem Frame
 
@@ -61,6 +61,38 @@ Pooled PostgreSQL backends held 21.6-24.7 anonymous each, and the migration's 33
 - JIT starts only above a plan cost of 100000, and no probe without forced costs loaded it. The run recorded no memory maps, so its absence there is inferred. Forced, it added 8.5-25 anonymous and about 54 MB of `libLLVM` mappings, which `SET jit = off` does not release.
 - What multiplies the cost is the number of open server connections, up to 9 in the 1 GB pools, at about 20 each.
 
+**After U9-U14.** The 1 GB leg on images from 3568ccd37 failed at start again (`ROADMAP.md`, "The five 1 GB levers"). The pair fitted: its five processes held about 190 MiB PSS. What ran beside it did not. Read from the run's `host-raw.jsonl` (0.5 s per-process samples), in MiB:
+
+| Group | 15:39:29.43, pair settled | 15:39:36.23, low point |
+|---|---|---|
+| MemAvailable | 79.5 | 5.7 |
+| Docker: dockerd, containerd, docker-proxy | 125.3 | 130.7 (dockerd 81.6, containerd 46.0) |
+| Docker: ten containerd shims | 52.2 | 53.9 |
+| Guest OS | 17.1 | 16.9 |
+| The harness's SSH session | 8.0 | 7.3 |
+| Worker pair | 190.6 | 177.1 (the native manager was exiting) |
+| Web: Swoole master, manager, one worker | 109.3 | 107.8 (51.8 + 13.0 + 42.7) |
+| PostgreSQL: three client backends | 92.1 | 90.2 (72.8 anonymous) |
+| PostgreSQL: postmaster and auxiliaries | 14.6 | 13.7 |
+| Log agent, pooler, Redis, gateway, docker-proxy service | 48.2 | 43.8 |
+| Harness: observer | 8.2 | 8.5 |
+| Harness: `app:user:create` console in web | 0 | 56.1 |
+| Total PSS | 665.7 | 706.0 |
+
+- The guest holds 966.5 MiB. Process PSS and MemAvailable leave 221.3 MiB unaccounted at the settled point and 254.8 at the low point: kernel memory, page tables and file cache that MemAvailable does not count. From 15:39:13 to the low point this remainder ranged from 175.6 to 254.8 MiB, with a median of 206.3.
+- The pair settled by 15:39:08; its anonymous memory did not change after that. The operator's readiness run started at 15:39:12, and `Preset::start` returned before the harness's next step at 15:39:19. From 15:39:07 to 15:39:29 MemAvailable stayed between 55.9 and 105.9 MiB, with `full` pressure at most 0.90 (avg10).
+- The harness then provisioned its fixtures, one console in web at a time: `app:auth:setup-clients` (peak 69.3), then `app:user:create` (63.7), which ran with 57.0-61.1 MiB available and finished. The second `app:user:create` started at 15:39:31.93 and held 61.4 PSS at 15:39:32.43, with 62.2 available. The observer then missed samples for 3.8 s and read 5.7 MiB available and `full` pressure 33.61 (avg10). Over that gap total PSS fell by 14 MiB while the unaccounted remainder rose by about 71 (184.0 to 254.8): what took the memory is not in the samples. The console's 64 MiB Argon2id allocation falls in that window and is the likeliest candidate. Both worker units exited with status 1 at 15:39:38, the execution unit's supervisor on a lost peer heartbeat; neither was OOM-killed.
+- Each console holds its own OPcache segment (27.3 of the 56.1 at the low point). Account creation also hashes a password with Argon2id at 65,536 KiB of memory (`config/packages/security.yaml`), a 64 MiB allocation per hash that the 0.5 s samples do not show. Signing in costs the same.
+- Provisioning and the cold start's maintenance boot 32 consoles in web (`Application::provision`, `startScan`, `startMetadataSync`): the login client, six accounts, three libraries, 18 library grants, three scans and one metadata sync. Each overlap scenario boots four more (`Qualification::startMaintenance`: three scans and a metadata sync). Single samples of those that ran after the pair drained read 67.0-70.0 (accounts), 68.1 (a library) and 74.9-83.9 (grants). A console scan (`app:library:scan`) runs the whole scan inside its web console; the web app's scan route queues it for the execution unit's consumer instead, which runs with a 128 MiB heap at the compact sizes.
+- None of these consoles, and none of the harness's `php -r` probes in web (up to 43.9 PSS), carries the harness label in the samples; nor do the PostgreSQL backends the harness's `psql` probes open over the local socket (316 sample entries in the 4 GB cold start).
+- Web runs three Swoole processes at 1 GB. The master's 39.0 MiB of shared memory is the OPcache and Swoole segments the three processes share. Master and manager hold 12.8 and 12.9 anonymous; the 4 GB leg shows the same pairing (10.9 and 10.9).
+- The three PostgreSQL servers were an application server opened before the pair (15:38:37), a control server opened at the pair's start (15:39:04) and a second application server opened at 15:39:12. Each held 23.0-25.7 anonymous.
+
+No 1 GB run has reached library maintenance or playback. The passing 4 GB leg on images from cddbfdea4 shows what those phases add:
+- The pooler held up to 4 application and 2 control servers in the cold start and in `original-overlap`, and 5 and 3 in `fresh-copy-overlap`; that size's pools allow 10 and 4. The application servers' anonymous memory summed to at most 188.3 MiB in the cold start and 219.1 in `original-overlap`, the control servers' to 49.5 and 73.7. The cold start's 188.3 came with three application servers open, averaging about 63 MiB each; the moments with four open held at most 179.2.
+- One application server reached 75.4 MiB anonymous (69.6 at 16 GB), though work memory is 4 MB at 4 GB and 16 MB at 16 GB.
+- FFmpeg held 28.2-40.4 MiB PSS in the overlap scenarios at 4 and 16 GB. Autovacuum ran one worker at a time, at most 26.2 anonymous.
+
 ### Requirements
 
 **Start-up**
@@ -84,20 +116,24 @@ Pooled PostgreSQL backends held 21.6-24.7 anonymous each, and the migration's 33
 - R13. Web's container health check boots no PHP process: at every size it asks the running web server over HTTP.
 - R14. The migrations' PostgreSQL session ends with the migrations instead of staying in the pool, and JIT is off wherever U12's evidence or the owner's answer to OD3 supports it.
 - R15. The log agent runs without OPcache and loads only the PHP extensions it uses.
+- R16. A compact profile with one web worker serves from one Swoole process, where OD5's answer and U17's measurement allow it, and its stop keeps every guarantee of a drain (`CONCEPTS.md`, "Drain").
+- R17. At the compact sizes the pooler keeps no more PostgreSQL server connections open than OD6's answer allows; the control pool keeps its room for the lease agents.
 
 **Claim**
 
 - R7. The 1 GB remux leg passes in the libvirt guest: cold start, original-overlap and fresh-copy-overlap with one player, swap off.
 - R8. The 4 GB and 16 GB legs show no regression against their 2026-12-10 baseline runs, the first on the guests' Debian 13 platform.
+- R18. The qualification harness creates its fixture accounts through the admin API as a household administrator would, and boots a console in the deployment only for the documented operator bootstrap and for the steps OD4 leaves as consoles.
 
 ### Success Criteria
 
-- The 1 GB leg's report shows `status: passed` for all three scenarios, with its memory peaks recorded in `ROADMAP.md`.
+- The 1 GB leg's report shows `status: passed` for all three scenarios, with its memory peaks recorded in `ROADMAP.md`, as many times as the owner's answer to OD8 requires, unless the answer to OD7 narrows or withdraws the 1 GB claim.
 - The lowest MemAvailable during the 1 GB start and during each scenario is recorded with the image digest and the processes present at that moment, with their PSS, beside the idle worker pair's PSS.
+- Before the 1 GB leg runs again, `ROADMAP.md` records the 1 GB preset's demand per phase, measured with headroom (U15), and the owner's answer to OD7.
 
 ### Scope Boundaries
 
-- No change to Redis, gateway or proxy sizing, and no change to web, PostgreSQL, pooler or log-agent sizing beyond U11-U13, the levers the owner chose on 2026-12-11. Web keeps its worker count and heap, and PostgreSQL its shared buffers and work memory. If U8 still fails, the plan stops (stop condition).
+- No change to Redis, gateway or proxy sizing. Web, PostgreSQL, the pooler and the log agent change only through U11-U13 and U16-U18, the levers the owner chose on 2026-12-11. Web keeps its event-worker count and heap; PostgreSQL keeps its shared buffers, work memory and maintenance memory (KTD17). If U8 still fails, the plan stops (stop condition).
 - OPcache stays on in both supervisors, the native manager and the lease agent: the owner did not choose that lever on 2026-12-11.
 - The nine installed PHP extensions no code references (excimer, exif, gettext, imagick, mailparse, shmop, sysvmsg, uv, yaml) stay in the images. Per-process configurations leave them out where they apply (U10, U13); removing them from the images would narrow a capability, which needs the owner.
 - No container memory, CPU or PID limits.
@@ -107,20 +143,34 @@ Pooled PostgreSQL backends held 21.6-24.7 anonymous each, and the migration's 33
 - No per-size OPcache reservation changes: a smaller `opcache.memory_consumption` saves nothing unless the cache fills, which the measurements do not show.
 - No ARM64 or Raspberry Pi work.
 
+Considered for the 2026-12-11 evening round and not built (KTD16, KTD17), each with the evidence that would change the call:
+- PGroonga in `shared_preload_libraries`, to share its per-backend memory: the extension inventory records that preloading does not work (PGroonga GH-336; `CREATE INDEX USING pgroonga` fails) and that its tunables moved the per-backend figure by at most 0.5 MiB.
+- Lower shared buffers, work memory or maintenance memory at 1 GB: shared buffers are not per-backend and sit at the preset's lower bound of 32 MiB (`Configuration::POSTGRES_BOUNDS`); the largest application server grew to 75.4 MiB at 4 MB of work memory and 69.6 at 16 MB, so its growth does not follow work memory. U15's memory-context dump of that backend would change this if PostgreSQL's own contexts turned out to dominate.
+- A smaller control pool: the control role's 1 s queue wait sits against the lease agent's 1.5 s deadline, and the 4 and 16 GB legs used up to 3 and 4 of its 4 servers.
+- An application pool of one server: it would have spared the second application server at the start (25.7 MiB anonymous) but queues every application transaction behind web's and the scan's.
+- Fewer autovacuum workers: the 4 and 16 GB legs never ran two at once.
+- One Swoole process at the split sizes: they have room, and with several workers a worker reload keeps connections a single process cannot.
+- A longer wait before provisioning: the pair's anonymous memory was flat from 15:39:08, readiness ran at 15:39:12 and the first console started at 15:39:27.93, so the harness already provisions on a settled pair.
+- Running the two bootstrap consoles before the pair starts: the harness provisions after `Preset::start` returns, and an earlier slot needs a step in `Preset::start`, which operators run too. On 3568ccd37 the same command shape both finished (the first `app:user:create`, at 57.0-61.1 MiB available) and collapsed the guest (the second, from 62.2), so after U16 the bootstrap `app:user:create` is the start's largest transient. OD7 Option B names this lever.
+
 #### Deferred to Follow-Up Work
 
 - The Raspberry Pi 3 B+ claim, with the ARM64 image workstream.
 - Re-running the household memory table (U5 of the preset-ladder plan) at 1 GB once U8 passes.
-- Fewer open PostgreSQL server connections at the small sizes, through smaller pools or a shorter PgBouncer `server_idle_timeout`. Each open server holds about 20 MiB of PGroonga (Problem Frame), and the 1 GB pools allow 9. The owner did not choose this lever on 2026-12-11; U8's re-run shows whether it is needed (stop condition). The control pool has the least room: its 1 s queue wait sits against the lease agent's 1.5 s deadline.
 - A report to PGroonga: initialising Groonga at a backend's first real use of PGroonga, not at library load, would spare backends that never search. Upstream work.
 - The live projector's `SET LOCAL transaction_timeout` ends the whole session when it fires, so behind transaction pooling each firing destroys a shared server connection, and its replacement reloads PGroonga (about 51 ms and 20 MiB). In the 2026-12-11 stall it most likely ended the migration's server; that match rests on timing. Separate work on live updates, not a memory lever, and not verified as a defect.
-- Starting the operator's one readiness run from a role ini without OPcache, as the log agent runs (KTD13). After U9 that run, about 49 MiB with its shim, still starts on the settled pair. It is a sizing lever outside the five the owner chose on 2026-12-11; U8's re-run shows whether it is needed (stop condition).
+- Starting the operator's one readiness run from a role ini without OPcache, as the log agent runs (KTD13). After U9 that run, about 49 MiB with its shim, still starts on the settled pair. It is a sizing lever outside those the owner chose on 2026-12-11; OD7 Option B names it.
 
 ### Open Questions
 
-AGENTS.md requires the owner's consent before an API or protocol contract changes. The owner chose the levers on 2026-12-11. OD1 and OD2 ask for consent to the contract changes the planned designs make; OD3 asks about a step the evidence leaves open.
+AGENTS.md requires the owner's consent before an API or protocol contract changes or a capability narrows, and this plan treats a preset contract the same way. The owner chose the levers on 2026-12-11. OD1 and OD2 ask for consent to the contract changes the planned designs make; OD3 asks about a step the evidence leaves open.
 
-**Decided on 2026-12-11 under the owner's delegation.** The owner asked the lead to finish the session autonomously, taking the recommended option at each decision and listing contract changes for review. The lead took Option A for OD1, OD2 and OD3. The owner reviews these three choices in the session's final report; a different answer reshapes U9, U11 or U12's JIT step.
+**Decided on 2026-12-11 under the owner's delegation, confirmed the same evening.** The owner asked the lead to finish the session autonomously, taking the recommended option at each decision and listing contract changes for review. The lead took Option A for OD1, OD2 and OD3, and the owner confirmed all three at about 20:00 CET.
+
+**Owner decisions, 2026-12-11, about 20:00 CET.** Taken after the 1 GB leg on images from 3568ccd37 failed at start (Problem Frame, "After U9-U14"):
+1. 1 GB direction, "Trim what runs beside it": a measured round for the 1 GB preset covering web's Swoole process count, PostgreSQL's per-backend memory, and the qualification harness creating its users over HTTP instead of a console process in the web container; then rerun the 1 GB leg. U15-U18 and U8 step 5 carry it; OD4-OD8 ask what the evidence leaves open.
+2. OD1, OD2 and OD3 stand at Option A.
+3. The lease agent counts a helper reply that finished before its deadline but was first polled after it; `LeaseAuthority` dates authority from the request's start, so a late observation cannot extend a grant. This came from the U9-U14 review and reverses the rule `WorkerLeaseAgentTest` pins since `c8bdedeeb`. The lead implements it separately; this plan has no unit for it.
 
 - OD1. Blocks U9. May the operator's `readiness` action confirm readiness from each supervisor's published record (KTD9) instead of an observation the operator starts inside each unit at the moment of the check, and may `Lifecycle::ready` wait for both records before its first check? The action's output, exit codes and checks stay; what changes is who observes and when: the supervisor, at most `WorkerPeerHandshake::STALE_AFTER_SECONDS` (6 s) before the check, cross-checked against its launch records.
   - **Option A (recommended):** the record, as KTD9 plans it. It keeps every check the action makes today. At the measured low point it removes the in-unit observation, about 33 MiB, and it ends the operator runs every 2 s while the pair boots. The one operator run that confirms readiness, about 49 MiB with its shim, still starts on the settled pair; with U11 that run is the only transient left of the three that stacked to 121.
@@ -139,6 +189,45 @@ AGENTS.md requires the owner's consent before an API or protocol contract change
   - **Option B:** turn JIT off at every size as a guard. It is one rendered line, and a job that measures a gain can `SET LOCAL jit = on`, which is safe behind the pooler.
   - **Option C:** turn it off at the 1 and 2 GB sizes only.
 
+**Open since 2026-12-11 evening.** OD4-OD6 ask about the levers the owner chose that evening; OD7 asks what follows if they cannot close the gap, and OD8 how many passing runs the 1 GB claim needs.
+
+- OD4. Decides U16's scope, in two parts. The owner named the harness's account creation. Over HTTP, the six accounts need a seventh, a super administrator from the documented console (`docs-book/part-1-operator-guide/getting-started/installation.md`). After the accounts, the next provisioning console, a library at 68.1 MiB and then 18 grants at up to 83.9, would start on the same settled pair (Problem Frame).
+  - **Option A (recommended):** every provisioning and maintenance step with an HTTP counterpart goes over HTTP, in the cold start and in each scenario: accounts, libraries, grants, scans and the metadata sync, whose controllers name each command in `#[CliCounterpart]`. The login-client setup and the bootstrap super administrator stay consoles, the operator's documented bootstrap. The cold start boots 2 consoles in web instead of 32, and a scenario none instead of four. The scans then run in the execution unit's one consumer, within its 128 MiB heap at the compact sizes, instead of each inside a web console. Queued work, playback helpers among it, then waits behind a scan in hand at every size with one ordinary consumer, as it does whenever a household starts a scan from the web app.
+  - **Option B:** accounts only. They boot 27 consoles in the cold start and four in each scenario, the first library console right after the accounts.
+  - **The claim's administration path.** Under Option A the leg qualifies the web app's queued scan, while the installation guide's step 7 adds and scans a library with `app:library:create` and `app:library:scan`, consoles that run the scan inside web beside the pair. Does the 1 GB claim cover console administration beside a running deployment? **Recommendation: no.** Under Option A, U16 also changes installation step 7 and the 1 GB claim to name the web app's library page as the path at 1 GB. The consoles stay as CLI counterparts, outside that claim. Answering yes keeps the guide's console steps in the 1 GB leg, which then carries a library console of about 68 MiB and an in-process scan beside the pair.
+- OD5. Gates U17's code. May a compact profile with one web worker run web as one Swoole process (KTD16)? One process cannot keep three things the three-process server does:
+  - A worker reload (`CONCEPTS.md`) and the error-rate reload (`ErrorRateWorkerReloader`) replace the worker while the master keeps every connection. One process has no worker to replace, so at that size U17 makes the error-rate reload exit the process, which drops every connection.
+  - A PHP fatal in the worker, such as its 128 MiB heap running out, restarts only the worker today. In one process it ends the server, and `restart: unless-stopped` restarts the container, dropping WebSocket sessions and streams.
+  - In process mode the master's reactor threads keep writing buffered responses while the worker runs PHP. In one process, network I/O waits whenever PHP blocks the event loop, so a long synchronous step delays every stream's next send. U17 step 1 checks this on the image.
+  The drain keeps its guarantees (R16) but is rebuilt for one process.
+  - **Option A (recommended):** adopt it if U17's measurement shows at least 15 MiB less PSS at idle than three processes, otherwise keep three. The upper bound is 25.7 MiB (KTD16); below about 15 the lost restarts cost more than the memory buys.
+  - **Option B:** adopt it whatever the measurement shows.
+  - **Option C:** keep three processes; U17 ends with its measurement.
+- OD6. Gates U18's code. Configuration cannot lower a backend's memory (KTD17), so this lever works through how many server connections stay open. It changes the compact presets' rendered pooler configuration, a preset contract.
+  - **Option A (recommended):** at the compact sizes the application pool holds web's Doctrine slots plus one (3 at 1 GB and 4 at 2 GB, against 5 today), and PgBouncer closes a server idle for 30 s (`server_idle_timeout`, 600 s by default, which the split sizes keep). The control pool keeps 4. PgBouncer's idle timeout is global, so it also closes control servers idle for 30 s; U18 checks that the lease agent still renews within its deadline after that. U15's peak of application servers busy at once confirms the cap before code. The 4 GB cold start's memory peak came with three application servers open, grown to about 63 MiB each, so the idle timeout, which retires grown servers, may carry more of this lever than the cap. The cost: web, the ordinary consumer and media jobs share the application pool (`deployment-topology.md`), so at 1 GB web's two slots, the consumer and a copy job can want four servers at once (five with the transcode preset's two audio jobs), and a transaction beyond three waits for a free server within PgBouncer's default 120 s queue wait. A server opened after an idle gap pays PGroonga's load, about 51 ms, on its first planned statement.
+  - **Option B:** the idle timeout only.
+  - **Option C:** no pooler change; U18 ends with U15's record.
+- OD7. Answered after U15. The evidence suggests the three levers cannot carry the whole leg, and may not carry the start:
+  - After U16 the start's worst moment is the bootstrap `app:user:create` console with its Argon2id hash. On 3568ccd37 that command shape finished once, at 57.0-61.1 MiB available, and once collapsed the guest from 62.2, when about 71 MiB appeared outside the samples (Problem Frame). U16 removes the six fixture-account consoles, not this one; only U17, at most 25.7 MiB, eases it.
+  - Each account created and each sign-in over HTTP still allocates 64 MiB for a moment, now in web. So does any sign-in attempt, including one for an unknown address, which is checked against a dummy hash; the login limit allows 20 attempts per IP address in 5 minutes. The 0.5 s samples cannot show these allocations.
+  - Settled, the guest had 79.5 MiB available, about 24 above the lowest reading it survived (55.9), and up to about 50 with U17.
+  - Library maintenance at the 4 GB cold start's figures adds about 165 MiB of PostgreSQL anonymous memory: three application servers held 188.3 MiB there and two control servers 49.5, against 48.7 and 24.1 at the 1 GB start's low point. OD6 Option A's cap of three leaves that figure unchanged, since the peak came with three servers open. The consumer's heap growth during the scan comes on top, unmeasured at 1 GB.
+  - Playback adds FFmpeg (28.2-40.4 MiB PSS at 4 and 16 GB) and a sign-in per player.
+  - Docker's daemons and shims held 184.6 MiB at the low point, which Baander does not control.
+  - Options A and C reverse two decisions of the preset-ladder plan (`docs/plans/2026-12-05-2145-preset-ladder-and-requirements-plan.md`): 1 GB as the Raspberry Pi 3 B+ floor, and its rule that a 1 GB deployment that cannot hold its workload "gets smaller values, not a softer claim". Under Option A the deferred Raspberry Pi 3 B+ claim lapses with the floor.
+  - **Option A:** withdraw the 1 GB claim. The requirements page keeps 1 GB under "Not yet established", the 1 and 2 GB presets stay as unqualified examples, and the 1 GB rerun does not run. No page names 2 GB the smallest supported size until a 2 GB leg passes, which U8 would then add.
+  - **Option B:** allow levers the evidence names outside the owner's choices, each in a unit of its own before U8 step 5:
+    - OPcache off in both supervisors and the native manager, which the owner did not choose that morning, would save up to about 40 MiB (their 13.9, 13.9 and 12.3 MiB of shared memory once the pair had settled, nearly all OPcache); the same change cut the log agent by about 23 MiB (KTD13).
+    - The operator's readiness run could also go without OPcache (Deferred to Follow-Up Work).
+    - A step in `Preset::start` could run the operator bootstrap before the pair starts, when the guest had about 270 MiB available (15:39:02), taking the start's largest transient off the settled pair. It changes what `start` does for every operator.
+    - A lower Argon2id memory cost at the compact sizes would shrink the 64 MiB allocation per sign-in and account creation, and weaken stored passwords against offline guessing.
+  - **Option C:** narrow the 1 GB claim to the phases U15 shows fitting.
+  - **Recommendation:** choose on U15's numbers. Add one 64 MiB Argon2id allocation to every phase's growth from the settled start, and compare that with what the levers free: the settled start's 24 MiB of headroom, U17's measured saving (at most about 26) and about 40 from OPcache off. That leaves about 26 MiB of growth at best. Take Option B without the Argon2id change if U15's growth fits it; otherwise take Option A. On the 4 GB figures above, PostgreSQL alone exceeds it, so Option A is the likely outcome.
+- OD8. Decides how many passing runs state the 1 GB claim. R7 asks for one passing leg. The requirements page's own standard for a claim, applied to the 4 GB starting point, is passing evidence, three repetitions, and the recovery, replacement and insufficient-memory runs. On 3568ccd37 the same command, run twice at about 60 MiB available, finished once and collapsed the guest once, so one pass at 1 GB could be luck.
+  - **Option A (recommended):** the requirements page's standard. Until it is met, the page lists a passing 1 GB leg as evidence, not as a claim.
+  - **Option B:** three consecutive passing cold starts on the same images and one pass of each overlap scenario.
+  - **Option C:** one passing leg, as R7 states today.
+
 ---
 
 ## Planning Contract
@@ -156,8 +245,12 @@ AGENTS.md requires the owner's consent before an API or protocol contract change
 - KTD9. Each worker supervisor observes its own unit and publishes a readiness record; the operator reads the record instead of starting PHP in the unit. The supervisor already owns the evidence: it is PID 1 of the unit's namespace, it holds every child's launch identity, and `LeasedWorkerRuntime::isReady` already checks external evidence against those identities, though nothing in production calls it. Running `WorkerReadinessObservation::observe` in the supervisor keeps the kernel's process table, Redis connectivity and the consumer registrations as the evidence and adds the cross-check against launch records. The operator accepts a record only if its namespace, boot, unit, lease epoch and both profiles match, its worker map equals what `WorkerReadinessObservation::layout` gives for the manifest, `ready` is true, and its time lies within `WorkerPeerHandshake::STALE_AFTER_SECONDS` of a host-monotonic reading the operator takes after the read (`docs/solutions/runtime-errors/heartbeat-checked-against-an-earlier-clock-reading-looks-future.md`). The comparison is sound because the operator's Docker endpoint is a local Unix socket (`DockerWorkerCommand`), so operator and units share one kernel clock. It reads the record with `docker cp`, which starts no process in the unit and needs no volume mount, so the documented host-run `readiness` keeps working: a process on the host cannot read the tmpfs-backed IPC volume directly. `Lifecycle::ready` reads the same records first, so the operator container no longer starts while the pair boots; it starts once, on the settled pair, where at about 49 MiB with its shim it is the one readiness transient left (OD1). An observation holds the supervisor's loop at most 1.5 s, whatever the Redis endpoints do: its calls share one deadline, each call's timeout set to the time left, so the heartbeat, which the peer reads as stale after 6 s, and the lease-agent poll keep their cadence. Today's per-call 1 s timeouts alone, over a connect and up to four commands on each of two endpoints, would let a slow endpoint hold the loop for several seconds. This changes the readiness protocol: the evidence comes from the supervisor's own observation at most one staleness bound old, not from a process the operator starts at the moment of the check (OD1). (session-settled: user-directed — readiness without PHP spawns, polling once the units settle, chosen on 2026-12-11 over keeping the `docker exec php` observation, on an estimate of 33-81 MiB at the critical moment. The record design is this plan's proposal and waits on OD1.)
 - KTD10. Each PHP process of the pair that runs without the kernel loads a role ini with only the extensions its code uses, and each resident process calls `gc_mem_caches()` once between its bootstrap and its loop. A role ini is generated at image build from the stage's `php.ini`, the Baander inis and the role's `extension=` lines in load order (igbinary before redis, sockets before swoole), and a process loads it with `php -n -c <ini>`; U13 adds the build step. The sets: the supervisor pcntl and pdo_pgsql, plus igbinary and redis once it runs the readiness observation (KTD9); the native manager pcntl; the autoscaler pcntl, igbinary and redis; the lease agent pdo_pgsql. The flags travel in argv, not in the environment: `WorkerSupervisorRunner::environment` copies the supervisor's environment into every child, so a `PHP_INI_SCAN_DIR` there would reach the consumers, media jobs and scheduled console children, which need the full set. A child started as `PHP_BINARY` without flags reads the default configuration. The processes that boot the kernel (control-loops, the consumer, and the split relay, scheduler and media) keep the default set: a consumer runs arbitrary handlers, the nine unreferenced extensions are worth 1.5 MiB per process, and the CI lane that runs without Swoole switches it off in the default scan. They still trim with `gc_mem_caches()`. The estimate for the compact pair is 28-32 MiB anonymous: about 8.7 per supervisor, 6.5-10.5 for the native manager, and about 2 each for control-loops and the consumer, with about 6 less in each lease-agent spawn. It comes from single-process measurements, not a deployment. (session-settled: user-directed — trim PHP heaps with `gc_mem_caches()` after bootstrap and load only the extensions each process needs, chosen on 2026-12-11. Role inis passed in argv, and the default set for kernel processes, are this plan's proposals.)
 - KTD11. The production image's `HEALTHCHECK` asks the running server with curl on loopback: `GET http://127.0.0.1:9501/ready` with `--fail`, `--noproxy '*'` and a `--max-time` under Docker's 5 s timeout. In the application image curl measured about 4 MiB PSS against the console's 39.7. `127.0.0.1` reaches the server in both listener modes `Renderer::webListener` produces, because a Swoole socket on `::` also accepts IPv4 peers. `/ready` decides on the predicate the console's exit code uses, PostgreSQL and Redis healthy (`HealthCheckService::containerHealthy`), with half of `/health`'s database work; its drain answer never reaches a new connection, because a draining server leaves new connections unanswered. The probe can pass only once the server listens, so the start period must cover web's time to its first answer at 1 GB, which U11 measures, and a short start interval polls inside it so the gateway's `service_healthy` gate opens soon after the server answers rather than at the next 30 s tick. The preset's one-shot helpers built from the application image (`Preset::seedVolume`, `compileKernelCache`, `migrate`, `initializeSecrets`) start with `--no-healthcheck`, as the observer does since 446de2499: today a helper that lives past 5 s gets a console probe, and inside `compileKernelCache` that probe would boot a kernel against the cache being compiled. This changes what a healthy web container means (OD2). (session-settled: user-directed — a probe of the running server over HTTP at every size, chosen on 2026-12-11 over keeping the console boot: about 35 MiB transient every 30 s. The endpoint, curl and the helper exemption are this plan's proposals and wait on OD2.)
-- KTD12. The migrations connect to PostgreSQL directly instead of through the pooler. `Preset::migrate` gets a `DATABASE_URL` for `postgres:5432` with the application role, its password and the database. No secret is new: `pg_hba` allows `host all all all scram-sha-256`, and the pooler's own server login takes the same route with the same role. The migration's session then ends with its helper, taking its 8-11 MiB of schema-building caches along, and no migration session state can reach a shared server connection. Development's rehearsal already migrates over a direct connection (`packages/baander-dev-environment/src/Runtime/Database.php`). The migration takes one of the direct slots `Pooler::pools` budgets, at a moment when the pools hold almost nothing because web and the workers start after it. JIT goes off at every size if `pg_stat_statements` shows any statement compiled during the 1 GB leg's library maintenance, since the same statements run at every size; if none did, OD3 decides. Neither remedy touches the larger cost: PGroonga loads in nearly every backend on PostgreSQL 18 (Problem Frame), so every open server connection holds about 20 MiB, and fewer open servers is a lever the owner did not choose (Deferred to Follow-Up Work). (session-settled: user-directed — check the backends first, then direct-connection migrations and JIT off as the evidence supports, chosen on 2026-12-11. The research probe named PGroonga as the cause and put the direct route's saving at 8-11 MiB, against the 20-60 estimated.)
+- KTD12. The migrations connect to PostgreSQL directly instead of through the pooler. `Preset::migrate` gets a `DATABASE_URL` for `postgres:5432` with the application role, its password and the database. No secret is new: `pg_hba` allows `host all all all scram-sha-256`, and the pooler's own server login takes the same route with the same role. The migration's session then ends with its helper, taking its 8-11 MiB of schema-building caches along, and no migration session state can reach a shared server connection. Development's rehearsal already migrates over a direct connection (`packages/baander-dev-environment/src/Runtime/Database.php`). The migration takes one of the direct slots `Pooler::pools` budgets, at a moment when the pools hold almost nothing because web and the workers start after it. JIT goes off at every size if `pg_stat_statements` shows any statement compiled during the 1 GB leg's library maintenance, since the same statements run at every size; if none did, OD3 decides. Neither remedy touches the larger cost: PGroonga loads in nearly every backend on PostgreSQL 18 (Problem Frame), so every open server connection holds about 20 MiB. The owner did not choose fewer open servers as a lever that morning; the evening's decision took it up (KTD17). (session-settled: user-directed — check the backends first, then direct-connection migrations and JIT off as the evidence supports, chosen on 2026-12-11. The research probe named PGroonga as the cause and put the direct route's saving at 8-11 MiB, against the 20-60 estimated.)
 - KTD13. The log agent runs `php -n -c <log-agent ini> bin/log-agent.php`, with OPcache off and, beyond PHP's static extensions, only sockets, swoole and zip; its ini keeps the URL-wrapper and memory settings. CLI OPcache is per process, and the agent is one process with no preload and no file cache, so nothing shares its 12.8 MiB segment. On the real agent at idle in the operator image, PSS fell from 55.6-56.6 to 32.5 MiB; the agent answered HTTP, exited 0 on SIGTERM, and still answered its first request 9-11 ms after start. The checkpoint client that `DockerWorkerContainment` runs inside the agent's container takes the same flags. This unit adds the build step that generates role inis, with a gate that loads each one and checks its settings, which KTD10 reuses. (session-settled: user-directed — the log agent without OPcache and with fewer extensions, chosen on 2026-12-11: about 23 MiB PSS at idle, about 15 of it anonymous and shared memory, which pressure cannot reclaim. The role-ini mechanism is this plan's proposal.)
+- KTD14. The round measures before it builds. No 1 GB run has passed provisioning, so the 1 GB preset's demand through maintenance and playback is unknown, and OD6 and OD7 depend on it. U15 runs the qualification leg with `deploy/preset/example-1gb-remux.json` in the 4 GB guest, where nothing stalls, once U16 has landed, so it measures the provisioning and maintenance the 1 GB rerun will run (under OD4 Option A the scans run in the consumer, not in web consoles). The harness admits a preset smaller than its guest, since `Qualification::assertHostMemory` checks only that the guest does not exceed the declared constraint. The run records per phase what the preset's processes hold and how many server connections the pooler opens, and states the 1 GB guest's headroom from the 3568ccd37 sample's fixed costs. The sampler labels only some of the harness's processes, such as the observer, so U15 separates the harness's unlabelled processes by command line. A larger guest keeps more file cache and stalls less, so U15 measures resident demand, not behaviour under pressure. U17's first step likewise measures one process against three before any code changes.
+- KTD15. The harness provisions as a household does (R18). It runs the operator's documented bootstrap, `app:auth:setup-clients` and `app:user:create --role super-admin`, as consoles in web, signs in as that super administrator the way the web app does, and creates the six fixture accounts with `POST /api/admin/users`. Under OD4 Option A it also creates the libraries and grants, and starts the scans and metadata syncs of the cold start and of each scenario, through their HTTP counterparts (`LibraryController`, `AdminUserLibraryAccessController`, `MetadataAdminController`). The HTTP client runs in the harness process and reaches the deployment at the origin the browser driver uses (`Qualification::browserConfiguration`'s `baseURL`), so a request starts no process in the guest. Web pays each request's working set and the Argon2id hash of each account and sign-in, which the console paid before on top of its own 54-64 MiB. Readiness needs no extra wait: `Preset::start` returns only after `Lifecycle::ready`, and the pair is settled by then (Problem Frame). (session-settled: user-directed — the owner chose on 2026-12-11 that the harness creates its users over HTTP instead of a console in web. The bootstrap administrator, the client route and the wider scope are this plan's proposals; the scope waits on OD4.)
+- KTD16. A compact profile with one web worker runs web in Swoole's base mode with one event worker, no task worker, no `max_request` and no user process. Swoole then runs the event loop in the starting process and forks no manager (`Server::is_single_worker()`, `start_reactor_processes()` in `src/server/reactor_process.cc`, read on swoole-src master on 2026-12-11, not yet on the image's 6.2.4). The saving is at most the master's and manager's anonymous memory, 12.8 + 12.9 = 25.7 MiB at the low point; their shared memory (39.0 and 0.1) stays mapped in the one process. How much of the 25.7 is a duplicate of the worker's pages is unknown, so U17 measures first. The bundle reads and validates `running_mode` at compile time (`SwooleExtension`), where a runtime environment processor such as `baander_web_workers` cannot reach it. The profile's value reaches it either through KTD1's compile, which runs with the deployment's runtime configuration, or by choosing the mode where the server is constructed. In base mode the bundle registers no server start handler (`WithServerStartHandler` returns early), so `ServerStartedEvent` listeners, among them the recommendation-job cleanup and the SIGINT shutdown handler, stop running unless one-process mode dispatches that event itself. The split sizes keep process mode. (session-settled: user-directed — the owner chose web's Swoole process count as a 1 GB lever on 2026-12-11. Base mode, the threshold and the compact-only scope are this plan's proposals and wait on OD5.)
+- KTD17. PostgreSQL's per-backend memory is cut by opening fewer server connections, not by configuration. At the low point each server held 23.0-25.7 MiB anonymous, about 20 of it PGroonga's library load, which PostgreSQL 18 triggers in nearly every backend. Preloading PGroonga does not work, and its tunables moved the figure by at most 0.5 MiB (`.agents/skills/postgres-remediation/references/extensions.md`). Shared buffers are shared and at the preset's minimum, and work memory does not drive the growth (Scope Boundaries). What multiplies the cost is the count and how far each server grows: 3 servers at the start's low point, and up to 4 application and 2-3 control servers in the 4 GB leg, whose cold start peaked with three application servers at about 63 MiB each. U18 changes the compact pools and the idle timeout as OD6 decides; `max_connections` keeps following the pools (`Pooler::maxConnections`). (session-settled: user-directed — the owner chose PostgreSQL's per-backend memory as a 1 GB lever on 2026-12-11. Server connections as the means, and the pool and timeout values, are this plan's proposals and wait on OD6.)
 
 ### High-Level Technical Design
 
@@ -227,6 +320,46 @@ PHP configuration per process after U10 and U13 (KTD10, KTD13). "Default" is tod
 | Media jobs, scheduled console children | default | all | on | no |
 | Log agent and its checkpoint client | role ini | sockets, swoole, zip | off | no |
 
+Web's Swoole processes per size. `config/packages/swoole.yaml` sets `running_mode: process`, `worker_count` from the profile's `webWorkers` (the preset size, `deploy/preset/example-*.json`), `reactor_count: 2` and 4 AIO threads inside a process, and no task workers. `Renderer` starts `php -d memory_limit=<phpHeapMiB>M bin/console app:serve`.
+
+| Size | `webWorkers` | Processes today | After U17 (OD5 Option A) |
+|---|---|---|---|
+| 1 and 2 GB (compact) | 1 | master (2 reactor threads), manager, 1 event worker | 1, if U17 measures at least 15 MiB less |
+| 4 and 8 GB | 2 | master, manager, 2 event workers | unchanged |
+| 16 GB | 4 | master, manager, 4 event workers | unchanged |
+| 32 and 64 GB | 8 and 12 | master, manager, 8 or 12 event workers | unchanged |
+
+The 1 GB start's low point and what each lever removes, in MiB (Problem Frame and OD7 carry the arithmetic):
+
+| Lever | At the low point (5.7 available) | After the start |
+|---|---|---|
+| U16, provisioning over HTTP | the fixture-account console, 56.1 PSS, and its successors; each account's 64 MiB Argon2id hash moves into web, and the bootstrap `app:user:create` console, the same shape, still runs once | under OD4 Option A, 30 of the cold start's 32 console boots, each 54-84 PSS, and each scenario's four; the scans move into the consumer |
+| U17, one web process | at most 25.7 anonymous; the master's 39.0 shared stays | the same, for as long as web runs |
+| U18, fewer server connections | nothing: 2 application and 1 control server were open | under OD6 Option A, any application server beyond 3, and each server once idle for 30 s, at 24-75 anonymous each; the 4 GB cold start's memory peak came with three open, so the cap alone removes nothing there |
+| Together | at the bootstrap console's moment, only U17's at most 25.7 against a collapse from 62.2 available | maintenance and playback are U15's to measure (OD7) |
+
+Provisioning after U16 (KTD15), under OD4 Option A:
+
+```mermaid
+sequenceDiagram
+    participant H as Harness (host)
+    participant W as web
+    participant C as console in web
+    H->>H: Preset::start returns after Lifecycle::ready
+    H->>C: app:auth:setup-clients (documented bootstrap)
+    H->>C: app:user:create --role super-admin (documented bootstrap)
+    H->>W: sign in as the super administrator
+    loop six fixture accounts
+        H->>W: POST /api/admin/users
+    end
+    loop three libraries
+        H->>W: create the library, then grant each account
+    end
+    H->>W: start the three scans (queued for the consumer)
+    H->>W: after catalog ingestion, start the metadata sync
+    Note over H,W: each overlap scenario starts its scans and metadata sync the same way
+```
+
 ### Assumptions
 
 - The compiled container holds no per-container values; `%env()%` placeholders resolve at runtime. U1 verifies this before anything mounts the cache (stop condition).
@@ -234,6 +367,10 @@ PHP configuration per process after U10 and U13 (KTD10, KTD13). "Default" is tod
 - `docker cp` reads a file from a running unit's tmpfs-backed IPC volume without starting a process in the unit. U9 confirms this first and otherwise reads with `docker exec ... cat`.
 - What `gc_mem_caches()` returns after bootstrap stays returned only while a resident loop's working set stays below its bootstrap peak. U10 measures each process once after a start and U8's per-process sample shows whether it holds.
 - The static extension scan bounds what a process needs only from below, because DI-built services and dynamically named classes escape it. The role inis cover only processes that run without the kernel, whose code the scan reads in full, and the drill exercises each one.
+- The 1 GB preset run in the 4 GB guest shows the preset's resident demand and server-connection peaks closely enough to answer OD6 and OD7 (U15). Under memory pressure transactions run longer and may overlap more, so the 1 GB guest can open more servers than U15 sees.
+- Swoole 6.2.4, the image's version (`Dockerfile`, `SWOOLE_VERSION`), has the single-worker path read on swoole-src master. U17 step 1 confirms it on the image before anything depends on it.
+- The admin API accepts a request from the harness on the host, signed in as the web app signs in, through the same origin the browser driver uses. U16 confirms this first.
+- Under OD4 Option A the compact consumer completes the fixture scans within its 128 MiB heap; today those scans run in web consoles. U16's verification checks it.
 
 ### Sequencing
 
@@ -246,7 +383,12 @@ U9-U14 follow U6 and all land before U8's re-run:
 - U12 (PostgreSQL) changes the migrations' route at once; its JIT step follows its measurement and OD3 Option A.
 - U14 (harness) depends on nothing new.
 
-If OD1 or OD2 is still open once U10, U12, U13 and U14 have landed, one 1 GB cold start measures the gap the landed levers leave (U8 step 3). U8 accepts.
+U9-U14 landed on 2026-12-11, and the 1 GB leg on their images failed at start (Problem Frame). U15-U18 follow, in this order:
+- U16 goes first, in the scope OD4 sets. It changes provisioning at every size, so it lands whatever OD7 decides.
+- U15 then measures on images with U16, so its figures describe the provisioning and maintenance the 1 GB rerun will run. U17's step 1 measures beside it; neither changes code. With the 3568ccd37 sample they put numbers on OD5, OD6, OD7 and OD8.
+- OD7 is answered after U15. Under Option A or C, U17's code, U18's code and the 1 GB rerun do not start, and U15's and U17 step 1's records are their deliverable.
+- U17's code follows OD5 and its own measurement; U18's code follows U15 and OD6.
+- U8 step 5 runs the 4 and 16 GB legs once U16 has landed, and the 1 GB leg once U17 and U18 have landed as decided, if OD7 keeps the claim. U8 accepts.
 
 ---
 
@@ -758,22 +900,151 @@ If OD1 or OD2 is still open once U10, U12, U13 and U14 have landed, one 1 GB col
 
 **Verification:** The qualification package suite passes; U8's re-run carries the per-process samples and labels the harness's processes.
 
+### U15. The 1 GB preset's demand, measured with headroom
+
+**Goal:** Record what the 1 GB preset's own processes hold in every phase of the leg, and how many PostgreSQL servers each pool opens, so OD6, OD7 and OD8 are answered against numbers (KTD14).
+
+**Requirements:** R7
+
+**Dependencies:** U14 (landed) and U16, so the run provisions and starts maintenance the way the 1 GB rerun will. Runs before U17 and U18 change anything.
+
+**Files:** `ROADMAP.md`
+
+**Approach:**
+1. Run the qualification leg (cold start, original-overlap, fresh-copy-overlap, one player) with `deploy/preset/example-1gb-remux.json` in the 4 GB guest with swap off, the host constraint set to that guest, and U14's per-process sample.
+2. Per phase (the pair settled, provisioning, the cold start's maintenance, each scenario), record the peak PSS of the preset's processes as one group and by service (the pair, web, PostgreSQL, the pooler, Redis, the gateway, the proxy, the log agent, FFmpeg), apart from the harness, Docker and the guest OS. The sampler labels only some of the harness's processes, such as the observer, so count as harness, by command line, the harness's `php -r` probes in web and every PostgreSQL backend whose title shows `[local]`. Count the operator's bootstrap consoles, and any provisioning or maintenance console OD4 leaves, as the preset's demand in their phase, since an operator runs the same commands.
+3. Record the peak number of pooled servers per role and their anonymous memory, when each opened and closed, the application servers' summed anonymous memory at each open-server count, and, from the backends' process titles, the peak number of application servers busy in a statement or transaction at once.
+4. After the cold start's maintenance, have the application server with the most anonymous memory log its memory contexts (`pg_log_backend_memory_contexts`, as `postgres` over the local socket), and record the largest contexts.
+5. Against the 1 GB guest, state the headroom per phase: 966.5 MiB less Docker's daemons and shims, the guest OS, and the unaccounted remainder's median over 3568ccd37's settled window (206.3 MiB, range 175.6-254.8), less the preset's peak and one 64 MiB Argon2id allocation, which any sign-in attempt can add at any moment and the samples cannot show.
+6. Record the figures, the image digest and the guest in `ROADMAP.md`, and put OD7 and OD8 to the owner with them.
+
+**Test expectation:** none -- measurement unit.
+
+**Verification:** The `ROADMAP.md` entry gives the preset's per-phase peaks, the per-role server peaks and the resulting 1 GB headroom, with the digest; OD7 and OD8 are answered.
+
+### U16. Harness provisioning over HTTP
+
+**Goal:** The qualification harness creates its fixture accounts through the admin API, signed in as a super administrator from the operator's documented bootstrap, and under OD4 Option A provisions its libraries, grants, scans and metadata sync over HTTP too (R18; KTD15).
+
+**Requirements:** R18, R7
+
+**Dependencies:** None for the accounts; OD4 for the other steps.
+
+**Files:**
+- `packages/baander-dev-qualification/src/Fixtures/Qualification/Application.php` (`provision`, `setupClient`, `startScan`, `startMetadataSync`, `console`)
+- `packages/baander-dev-qualification/src/Fixtures/Qualification/Qualification.php` (`start`, which passes the origin and the bootstrap administrator; under OD4 Option A also `startMaintenance`, which each scenario runs, and the receipts it feeds: `parseMaintenanceLog`, `metadataSyncJob` and the `maintenanceCommandExit` field)
+- `packages/baander-dev-qualification/src/Acceptance/MediaClient.php` and `MediaProbe.php` (the existing DPoP sign-in through `/api/auth/login`), reused or moved where both harnesses reach it
+- Under OD4 Option A and its recommended answer on the claim's administration path: `docs-book/part-1-operator-guide/getting-started/installation.md` (step 7 names the web app's library page at 1 GB)
+- Tests: `packages/baander-dev-qualification/tests/QualificationApplicationTest.php` and the maintenance receipt tests in `packages/baander-dev-qualification/tests/`
+
+**Approach:**
+1. Confirm, against a preview, that a process on the harness host reaches the deployment's origin with the certificate authority the browser driver trusts, and that `/api/auth/login` signs in an account `app:user:create --role super-admin` created.
+2. Keep two consoles: `app:auth:setup-clients --origin=<origin>` as today, then `app:user:create` for a bootstrap super administrator with a `baander.app` address and a generated password, as `installation.md` documents for an operator's first account.
+3. Sign in as that administrator. Create each fixture account with `POST /api/admin/users` and role user, sending the password in the body. Keep each response's public ID where later steps need it.
+4. Under OD4 Option A, create the libraries, grant each account its libraries, start the three scans and later the metadata sync through the routes that name those commands in `#[CliCounterpart]`, in the cold start and in each scenario's `startMaintenance`. Take scan and metadata completion from the database sampler, as `waitMaintenance` already does. The metadata route answers with `jobsDispatched` and no job ID, so identify the metadata job without the console's `jobId`. Under Option B, those steps stay consoles.
+5. Keep the order `Qualification::start` has: provisioning follows `Preset::start`, which returns after `Lifecycle::ready`; add no wait.
+6. A failed request stops provisioning with the step, the status and the response body, as a failed console does today.
+
+**Patterns to follow:** `Acceptance/MediaProbe.php` for the sign-in and DPoP-bound requests; the controllers' request bodies and their functional tests for each payload.
+
+**Test scenarios:**
+- Provisioning runs exactly two consoles in web, `app:auth:setup-clients` and the bootstrap `app:user:create --role super-admin`; under OD4 Option A every other step is an HTTP request.
+- Each fixture account is created with its email, name and the user role; no password appears in a command line, a log or a receipt.
+- Each request after sign-in carries the access token and a DPoP proof for its method and URL.
+- A non-2xx response stops provisioning with a message naming the step, the status and the body.
+- No provisioning request precedes `Preset::start`'s return.
+- The deployment holds the six fixture accounts and the bootstrap administrator, and nothing later in the leg counts accounts.
+- Under OD4 Option A, a scenario's maintenance starts its scans and metadata sync over HTTP, and its receipt records their completion and the metadata job without a console exit code.
+
+**Verification:** The qualification package suite passes. Under OD4 Option A, a compact preview's consumer completes the cold start's three fixture scans within its 128 MiB heap. In U8's 1 GB rerun the sampler shows two consoles in web during provisioning, and none after them except the maintenance poll's diagnostics (U14).
+
+### U17. Web as one Swoole process at the compact sizes
+
+**Goal:** Measure web as one Swoole process against three at a compact size and, if OD5 and the measurement allow, run it that way at the compact sizes with every guarantee of a drain intact (R16; KTD16).
+
+**Requirements:** R16
+
+**Dependencies:** Step 1 none; steps 2-6 OD5, step 1's figure and an OD7 answer that keeps the 1 GB claim.
+
+**Files:**
+- `config/packages/swoole.yaml` (`running_mode`) and `packages/swoole-bundle/src/` (`SwooleExtension`, the server construction in `Swoole.php`), so the profile selects the mode through KTD1's compile or at construction; a runtime environment processor cannot reach it (KTD16)
+- `packages/swoole-bundle/src/Server/Configurator/WithServerStartHandler.php` and the `ServerStartedEvent` listeners (`src/Recommendation/Infrastructure/Swoole/RecommendationJobCleanupService.php`, `src/Shared/Infrastructure/Swoole/SwooleWorkerEventSubscriber.php`)
+- `src/Shared/Infrastructure/Swoole/Drain/` (`DrainCoordinator`, `DrainShutdownHandler`, `DrainWatchdog`, `WorkerDrain`), `src/Shared/Infrastructure/Swoole/ErrorRateWorkerReloader.php`, `src/Shared/Infrastructure/Swoole/Control/` (`SwooleServerWorkers`, `ControlPipeMessageHandler`, the stats operations)
+- Docs: `docs-book/part-1-operator-guide/configuration/deployment-profiles.md` (web at the compact sizes), `CONCEPTS.md` ("Worker reload": none in a one-process web)
+- Tests: `tests/Unit/Shared/Infrastructure/Swoole/Drain/`, `tests/Unit/Shared/Infrastructure/Swoole/ErrorRateWorkerReloaderTest.php`, `tests/Unit/Shared/Infrastructure/Swoole/Control/`, `packages/baander-deployment/tests/PresetDeploymentTest.php`; drills `scripts/test-web-shutdown-container.sh` and `scripts/test-web-runtime-container.sh`
+
+**Execution note:** Read `docs/solutions/runtime-errors/swoole-sigterm-waits-for-master-timers-and-closes-connections-before-workers-stop.md` and `swoole-master-pid-property-reads-zero-in-early-workers.md` first; the drain's design rests on both.
+
+**Approach:**
+1. Measure without changing the tree. On a compact preview, run web with `running_mode: reactor` and one worker from a local override, and confirm on the image's Swoole 6.2.4 that it runs one process with no manager. Record what `master_pid`, `manager_pid`, `stats()` and `reload()` report there, and whether a blocking PHP step in one request delays another connection's stream. Measure web's PSS and anonymous memory idle and under a scan's requests in both modes, and record the difference in `ROADMAP.md`. Below OD5's threshold, the unit ends here.
+2. Select the mode from the profile: base mode for a compact profile with one web worker, process mode otherwise and for an unset profile, through KTD1's compile or the server's construction (KTD16).
+3. Rebuild the drain for one process. Today the master holds client connections while workers drain (`holdWindow`) and the watchdog kills `manager_pid`. In one process the drain stops accepting, finishes in-flight requests and streams within the drain budget, closes connections, and the watchdog targets the process itself.
+4. With one process, the error-rate reload exits the process for Docker's `unless-stopped` to restart; `SwooleServerWorkers` handles control messages locally instead of `sendMessage`; the stats operations report one process.
+5. Base mode registers no server start handler, so dispatch `ServerStartedEvent` once from the one process's first worker start, and keep every listener of that event running.
+6. Document web's shape at the compact sizes and the loss of a worker reload there.
+
+**Patterns to follow:** the drain's existing step order in `DrainCoordinator`; how `Presets/Configuration::profileSettings()` derives `workerLayout` for the compact sizes (KTD3).
+
+**Test scenarios:**
+- A compact profile with one web worker selects base mode; a split profile, a compact profile with more web workers and an unset profile select process mode.
+- In one process, SIGTERM finishes an in-flight request and an in-flight stream within the drain budget, refuses new requests with the draining response, and exits 0.
+- In one process, the watchdog ends a drain that overruns its budget.
+- An error spiral in one process exits it rather than calling `reload()`.
+- A control operation answers with one worker's figures.
+- In one process, the server start event fires once: orphaned recommendation jobs are marked failed at start, and SIGINT starts the shutdown.
+- The shutdown and runtime drills pass in both modes.
+
+**Verification:** The drain and control suites pass in the CI image, and both drills pass on a compact and a split preview. U8's 1 GB rerun shows web as one process, with its PSS against step 1's figure.
+
+### U18. Fewer PostgreSQL server connections at the compact sizes
+
+**Goal:** At the compact sizes the pooler opens fewer application servers and closes idle ones sooner, as OD6 decides, so fewer backends carry PGroonga's per-backend cost (R17; KTD17).
+
+**Requirements:** R17
+
+**Dependencies:** U15 (the per-role server peaks), OD6, and an OD7 answer that keeps the 1 GB claim.
+
+**Files:**
+- `packages/baander-deployment/src/Database/Pooler.php` (`pools`, `maxConnections` and the values the pooler container receives), `packages/baander-core/src/EnvironmentVariable.php` if the idle timeout becomes a variable
+- `docker/postgres/pooler/pgbouncer.ini` and `docker/postgres/pooler/baander-pooler` (`server_idle_timeout`)
+- Docs: `docs-book/part-1-operator-guide/configuration/deployment-profiles.md` and `docs-book/part-1-operator-guide/getting-started/deployment-topology.md` (pool sizes), `CONCEPTS.md` ("Connection pooler")
+- Tests: `packages/baander-deployment/tests/PresetDeploymentTest.php`, `packages/baander-dev-environment/tests/DevelopmentRuntimeTest.php`
+
+**Execution note:** Run this unit through the postgres specialist (`.agents/agents/postgres.md`) and follow the postgres-remediation skill: audit the touched connection and pooler configuration against Don't Do This, remedy, verify, and state any exception. Any extension-inventory update goes through the specialist.
+
+**Approach:**
+1. Check OD6's numbers against U15: the peak of application servers busy at once at 1 GB, how long servers sat idle, and the application servers' summed anonymous memory at each open-server count. Take the numbers back to the owner before code if more than three were busy at once, if servers rarely sat idle for 30 s, or if the leg's memory peak came with three or fewer servers open, so that the cap removes nothing there.
+2. Size the compact application pool from the profile's Doctrine slots plus one; the split sizes keep 5 per web worker, and the control pool keeps its formula.
+3. Render a 30 s `server_idle_timeout` at the compact sizes; the split sizes keep PgBouncer's default. The setting is global, so it also closes idle control servers. If the lease agent then misses its deadline (test scenarios), keep one control server open at the compact sizes with a `min_pool_size` on the control alias.
+4. Keep `max_connections` derived from the pools, and update the pages and the concept entry that state the pool sizes.
+
+**Patterns to follow:** how `Pooler` passes the pool sizes to `baander-pooler` today.
+
+**Test scenarios:**
+- Under OD6 Option A, the 1 GB preset renders an application pool of 3, a control pool of 4 and `max_connections` 14 (with 4 direct and 3 superuser slots); the 2 GB presets 4, 4 and 15; the 4 GB and larger presets render what they do today.
+- The compact presets' pooler configuration carries `server_idle_timeout = 30`; the split ones carry no override.
+- On a disposable deployment of the 1 GB preset, a server idle past the timeout closes, and the next transaction opens a new one and succeeds.
+- The lease agent acquires and renews within its 1.5 s deadline while the application pool is saturated, and after every control server has sat idle past the timeout.
+
+**Verification:** `PresetDeploymentTest` and `DevelopmentRuntimeTest` pass in the CI image, with the postgres-remediation verification on a disposable deployment. U8's 1 GB rerun shows at most the new pool's application servers, and fewer open servers once idle.
+
 ### U8. Acceptance in the guests
 
 **Goal:** The 1 GB leg passes and the 4 GB and 16 GB legs hold (R7, R8).
 
 **Requirements:** R7, R8
 
-**Dependencies:** U1-U6, U3b, U3c, U9-U14 (a first 1 GB run after U3 records the supervisor and cache levers alone)
+**Dependencies:** U1-U6, U3b, U3c, U9-U16 (a first 1 GB run after U3 records the supervisor and cache levers alone). Step 5's 1 GB rerun also waits on an OD7 answer that keeps the claim and on U17 and U18 as OD5 and OD6 decide.
 
 **Files:** `ROADMAP.md`
 
 **Approach:**
 1. After U3, run the 1 GB leg once and record the idle worker pair's PSS against the Problem Frame's allowance, with the remaining gap, in `ROADMAP.md` before U4-U6 start.
 2. After U6, U3b and U3c, run the 1 GB leg on images built from the landed tree. Done on 2026-12-11 on images from b1cfa33f7: it failed readiness, and the Problem Frame records the per-process measurement. Record that run and its measurement in `ROADMAP.md`.
-3. If OD1 or OD2 is still open once U10, U12, U13 and U14 have landed, run the 1 GB cold start once on images from the landed tree. Record each landed lever's saving at the start's low point and the remaining gap against the Problem Frame's shortfall of about 105-120 MiB in `ROADMAP.md`, so the owner answers against a measured gap.
-4. After U9-U14 land, rebuild the qualification images from the landed tree and re-run the 1 GB leg (cold start, original-overlap, fresh-copy-overlap, one player) in the 1 GB guest with swap off, with U14's per-process sample. Then run the 4 GB and 16 GB legs against their 2026-12-10 baselines on Debian 13, which `ROADMAP.md` records.
-5. Record each leg's peaks, PSI and image digest; for the 1 GB start and each 1 GB scenario, the lowest MemAvailable and the processes present at that moment with their PSS; and after the leg's maintenance, the statements JIT compiled, if any.
+3. If OD1 or OD2 is still open once U10, U12, U13 and U14 have landed, run the 1 GB cold start once on images from the landed tree. Record each landed lever's saving at the start's low point and the remaining gap against the Problem Frame's shortfall of about 105-120 MiB in `ROADMAP.md`, so the owner answers against a measured gap. OD1 and OD2 were decided before those units landed, so this step did not run.
+4. After U9-U14 land, rebuild the qualification images from the landed tree and re-run the 1 GB leg (cold start, original-overlap, fresh-copy-overlap, one player) in the 1 GB guest with swap off, with U14's per-process sample. Then run the 4 GB and 16 GB legs against their 2026-12-10 baselines on Debian 13, which `ROADMAP.md` records. Done on 2026-12-11: the 1 GB leg on images from 3568ccd37 failed during provisioning (Problem Frame, "After U9-U14"), and the 4 and 16 GB legs on images from cddbfdea4 passed.
+5. Once U16 lands, rebuild the images and run the 4 GB and 16 GB legs against their baselines, whatever OD7 decides: U16 changes provisioning at every size. If OD7's answer keeps the 1 GB claim, rerun the 1 GB leg as in step 4 once U17 and U18 have landed as OD5 and OD6 decide, as many times as OD8 requires. Under OD7 Option A with a 2 GB claim wanted, run the 2 GB remux leg the same way in a 2,048 MiB guest.
+6. Record each leg's peaks, PSI and image digest; for the 1 GB start and each 1 GB scenario, the lowest MemAvailable and the processes present at that moment with their PSS, including the lowest MemAvailable while the bootstrap `app:user:create` console runs; and after the leg's maintenance, the statements JIT compiled, if any.
 
 Three harness defects found in the 2026-12-11 legs are fixed in `packages/baander-dev-qualification`; the re-run uses them, with U14:
 - 34c0113c1: a generated library public ID that began with a dash reached the console as an option; console arguments now follow the end-of-options marker.
@@ -796,13 +1067,18 @@ Three harness defects found in the 2026-12-11 legs are fixed in `packages/baande
 - U11: the image build, `ApplicationBuildContractTest`, `PresetDeploymentTest`, `HealthCheckControllerTest` and the health-check command tests; a preview start with web healthy and the gateway up.
 - U12: the postgres-remediation skill's verification on a disposable PostgreSQL from the project's database image, with its extensions; `PresetDeploymentTest` and `PresetPostgresSettingsTest`.
 - U14: the qualification package suite in the CI image.
+- U15: none in code; the measured leg in the 4 GB guest and its `ROADMAP.md` entry.
+- U16: the qualification package suite in the CI image; a preview on which the harness provisions over HTTP and, under OD4 Option A, the compact consumer completes the fixture scans.
+- U17: step 1's measurement on a compact preview; then the drain, error-rate reload and control suites in the CI image, `PresetDeploymentTest`, and `scripts/test-web-shutdown-container.sh` and `scripts/test-web-runtime-container.sh` on a compact and a split preview.
+- U18: the postgres-remediation skill's verification on a disposable deployment of the 1 GB preset; `PresetDeploymentTest` and `DevelopmentRuntimeTest`.
 - `make phpstan PHPSTAN_OPTIONS='--no-progress <paths>'` under both configurations on changed PHP, `composer check:imports`, and `.php-cs-fixer.tooling.php` on package and `scripts` files.
 - `prose-fix` on every changed documentation page.
 - Measurement: the qualification harness in the libvirt guests (U8).
 
 ## Definition of Done
 
-- U1-U14 landed with their gates green and recorded in `ROADMAP.md` with suite counts. U9 and U11 take the shape of the owner's answers to OD1 and OD2, and drop out if an answer keeps today's contract; U12's JIT step follows OD3 if its measurement leaves it open.
-- The 1 GB leg passes all three scenarios; the 4 GB and 16 GB legs show no regression against their 2026-12-10 baselines on Debian 13.
+- U1-U16 landed with their gates green and recorded in `ROADMAP.md` with suite counts. U9 and U11 take the shape of the owner's answers to OD1 and OD2, and drop out if an answer keeps today's contract; U12's JIT step follows OD3 if its measurement leaves it open. U16's scope follows OD4.
+- U15's demand record, U17 step 1's measurement and the owner's answers to OD7 and OD8 are in `ROADMAP.md`. U17 and U18 land with their gates green where OD5, OD6 and OD7 let their code start; otherwise those records are their deliverable.
+- After U16 the 4 GB and 16 GB legs show no regression against their 2026-12-10 baselines on Debian 13. Unless OD7's answer narrows or withdraws the 1 GB claim, the 1 GB leg passes all three scenarios as many times as OD8 requires.
 - No code from abandoned approaches remains in the diff.
-- The requirements page and `CONCEPTS.md` state the 1 GB claim with host, image and date.
+- The requirements page and `CONCEPTS.md` state the 1 GB claim as OD7 and OD8 leave it (qualified, narrowed or withdrawn), with U15's figures, host, image and date.
