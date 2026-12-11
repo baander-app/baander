@@ -410,26 +410,118 @@ Go TLS.
 
 ### Integrity digests
 
-Unkeyed SHA-256 digests compare a file or document with a value kept beside it, or
-name content by what it holds. Representative sites are the downloaded build inputs
-checked against committed digests ([`Dockerfile`](../../../Dockerfile),
-`sha256sum -c`), the rendered Compose file checked against saved state
-([`Preset`](../../../packages/baander-deployment/src/Preset.php), `composeHash`), the
-fingerprints of a deployment profile and a container recipe
-([`DeploymentProfile`](../../../src/Shared/Application/DTO/DeploymentProfile.php),
-[`DeploymentContainerRecipe`](../../../src/Shared/Infrastructure/Worker/DeploymentContainerRecipe.php)),
-and cache keys and revisions throughout the contexts. They are checks against change,
-not secrets, and SHA-256 stays.
+An unkeyed digest compares a file or a document with a value kept beside it, or names
+content by what it holds. Baander's PHP picks the algorithm for one by four questions,
+asked in this order. The first question answered yes decides.
 
-Four uses are not security primitives. The WebSocket handshake answers with the SHA-1
+1. **Does something outside Baander's PHP fix the algorithm?** A protocol or an
+   outside format does: PKCE, DPoP and JWK thumbprints, OCI image digests, the
+   checksum pins of downloaded build inputs ([`Dockerfile`](../../../Dockerfile),
+   `sha256sum -c`), lock-file and patch digests, and the Redis ACL format. So does
+   code in another language or a shell tool that writes or checks the same value,
+   and a committed record whose inputs cannot be recomputed. The digest stays SHA-256,
+   or whatever the protocol names.
+2. **Is the input, or part of it, a secret or a token?** xxh3 has no preimage
+   resistance, so its digest of a secret can give the secret away. Stored token
+   digests, the refresh limiter subject
+   ([`RateLimitListener`](../../../src/Auth/Infrastructure/Security/RateLimitListener.php)),
+   the TVDB API key inside a cache key
+   ([`TvdbAdapter`](../../../src/Metadata/Infrastructure/Api/Tvdb/TvdbAdapter.php)),
+   the container recipe fingerprint over the worker environment
+   ([`DeploymentContainerRecipe`](../../../src/Shared/Infrastructure/Worker/DeploymentContainerRecipe.php))
+   and rendered configuration that embeds credentials stay SHA-256.
+3. **Can an outside party shape the input, and would a collision let one item stand
+   in for another or mix up two parties' data?** xxh3 has no collision resistance
+   against a chosen input, so such a digest stays SHA-256. This includes digests
+   checked against committed values for content fetched from outside. The question
+   applies only when that party can also know or choose every other input the digest
+   binds: a digest that also binds a value no outside party can know or choose, such
+   as a file's inode and change time or a server-assigned id, falls outside it.
+4. **Otherwise the digest uses xxh3**: change checks, fingerprints, cache keys,
+   revisions, identities and generated names. A digest that names or keys an item
+   among others uses xxh128, 32 hex characters. A digest compared only with the same
+   item's earlier digest may use 64-bit xxh3, 16 hex characters. Validators, database
+   checks, OpenAPI patterns and route requirements pin the exact length.
+
+The fourth answer buys speed. On 2026-12-11, PHP 8.5.13 on a Ryzen 7 5800X3D with the
+SHA extensions hashed 64 KiB in memory at 1.5 GB/s with SHA-256 and at 23.8 GB/s with
+xxh3, and a 512 MiB file in 0.50 s against 0.14 s, one run each.
+[`SourceFileDigest`](../../../src/Transcode/Infrastructure/Swoole/SourceFileDigest.php)
+shows an xxh3 call.
+
+Four cases sit on a boundary:
+
+- **A record that mixes secret-bearing and plain inputs keeps SHA-256 for every
+  entry.** A writer and a checker that split one record by a per-path rule would
+  refuse every start and stop the moment they disagreed. This covers the
+  generated-input map that
+  [`ComposeRuntime`](../../../packages/baander-dev-environment/src/Runtime/ComposeRuntime.php)
+  writes and
+  [`ReleaseContract`](../../../packages/baander-dev-environment/src/State/ReleaseContract.php)
+  checks, the prepared release inputs, which include `env.json`, the worker
+  preparation map that
+  [`Lifecycle`](../../../packages/baander-deployment/src/Workers/Lifecycle.php) writes
+  and checks, and the deployment preset's `composeHash` in
+  [`Preset`](../../../packages/baander-deployment/src/Preset.php). The rendered Compose
+  file behind `composeHash` embeds credentials, so that digest falls under the second
+  question, not the fourth.
+- **The disc menu encode cache keeps SHA-256 under the third question.** One cache
+  serves every library, and the key
+  ([`DiscMenuPresentationEncoder`](../../../src/Transcode/Infrastructure/DiscMenu/DiscMenuPresentationEncoder.php))
+  binds only the encode arguments, the FFmpeg binary's size and modification time, and
+  the cell contents. Every copy of a commercial disc and every installation of one
+  image share those, so a crafted disc backup could make one library's menu serve
+  another library's disc. The timeline preview cache
+  ([`VideoTimelinePreview`](../../../src/Transcode/Infrastructure/Preview/VideoTimelinePreview.php))
+  and the subtitle asset cache
+  ([`SubtitleAssetPreparation`](../../../src/Transcode/Infrastructure/Subtitle/SubtitleAssetPreparation.php))
+  also serve every library but use xxh3: their keys also bind the source file's inode
+  and change time, and the subtitle key binds the server-assigned video id.
+- **Benchmark evidence keeps SHA-256.** The intro and outro benchmarks
+  ([`scripts/intro/benchmark.php`](../../../scripts/intro/benchmark.php),
+  [`scripts/outro/benchmark.php`](../../../scripts/outro/benchmark.php)) compare
+  `manifestSha256` and `detectorSourceSha256` with committed records, some over private
+  manifests that cannot be recomputed. Their `fileHash` checks, and the generators that
+  write those values, cover downloaded media.
+- **The packaged inventory and the build evidence keep SHA-256 under the third
+  question.** `fileHash` in
+  [`ApplicationInventory`](../../../packages/baander-images/src/Inventory/ApplicationInventory.php)
+  and [`retain-build-evidence.php`](../../../scripts/retain-build-evidence.php) hash
+  binaries built from downloaded sources, committed review digests pin the result
+  across builds, and `fileHash` also serves a download pin check.
+
+Everything else uses xxh3. Values that name or key an item among others use xxh128:
+intro and outro analysis windows, disc title bindings, video match review cursors,
+person credit and identity keys, managed artwork names, the TVDB cache key without its
+API key, transcode storage names, presentation and encode identities, timeline preview
+names, audio rendition keys, playback request identities and relay keys, the CPU
+process pool's result names, EQ device profile keys, subtitle track keys (`x` and 32
+hex characters), the webhook `Idempotency-Key`, the OAuth client key set cache key, the
+rate limiter's storage keys, log index digests, worker readiness and supervisor
+digests, worker container names, published website asset names, and the development
+tooling's release source identity, receipts and log names. Values compared only with
+the same item's earlier digest use 64-bit xxh3: deployment profile fingerprints,
+operator manifest hashes, the admission ledger's profile hash, outro evidence, disc
+title source revisions, the playlist revision, the live authorization fingerprint, the
+rate limiter's state check, and the development tooling's migration hashes and
+database checkpoint.
+
+Two uses are not security primitives. The WebSocket handshake answers with the SHA-1
 that RFC 6455 fixes
-([`WithWebSocketHandler`](../../../packages/swoole-bundle/src/Server/Configurator/WithWebSocketHandler.php)).
-An MD5 of a backtrace groups repeated watchdog reports
-([`CoroutineWatchdog`](../../../packages/swoole-bundle/src/Coroutine/Watchdog/CoroutineWatchdog.php)),
-a SHA-1 names a result file
-([`CpuProcessPool`](../../../src/Shared/Infrastructure/Swoole/ProcessPool/CpuProcessPool.php)),
-and the library scanners fingerprint files with xxHash
-([`MusicScanner`](../../../src/Library/Application/MusicScanner.php)).
+([`WithWebSocketHandler`](../../../packages/swoole-bundle/src/Server/Configurator/WithWebSocketHandler.php),
+and the qualification
+[`EchoServer`](../../../packages/baander-dev-qualification/src/Fixtures/Http/EchoServer.php)),
+and an MD5 of a backtrace groups repeated watchdog reports
+([`CoroutineWatchdog`](../../../packages/swoole-bundle/src/Coroutine/Watchdog/CoroutineWatchdog.php)).
+
+The library file identity is **Open**.
+[`MusicScanner`](../../../src/Library/Application/MusicScanner.php) and
+[`MovieScanner`](../../../src/Library/Application/MovieScanner.php) name every track
+and video with a 64-bit xxh3 of the file, a value unique across libraries, over bytes
+that anyone who can write to a library controls. By the third question and the width
+rule that value needs a stronger digest. It is also the identity key of every catalog
+item, so changing it needs its own design for deduplication and rescans; no change is
+decided, and the roadmap lists the follow-up as an open item.
 
 Identifiers such as correlation IDs, boot IDs, request IDs and temporary names use
 `random_bytes` or `randomUUID` and grant nothing.
@@ -438,7 +530,9 @@ A reverse search on 2026-12-02 listed every file outside tests that calls a hash
 random-value, OpenSSL, libsodium or WebCrypto function. In the server and the packages
 it ships, each call in a file this page does not link was read and belongs to one of
 the classes in this section. In the tooling packages, the scripts and the clients, the
-unlinked files were classed by the function they call and were not read one by one.
+unlinked files were classed by the function they call and were not read one by one. A
+search that checks this section looks for `hash`, `hash_file` and `hash_init` calls
+with `sha256`, `sha1`, `xxh3` and `xxh128` as well.
 
 ## The registry
 

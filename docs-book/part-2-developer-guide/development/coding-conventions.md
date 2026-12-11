@@ -235,6 +235,14 @@ Every action on the admin pages has a console command counterpart, and CLI execu
 - **JSON columns**: Always `JSONB`
 - **Foreign keys and indexes**: Index every foreign key column and follow [Database Naming](database-naming.md)
 
+## Hashing
+
+The [integrity digests](../architecture/cryptographic-inventory.md#integrity-digests) section of the cryptographic inventory owns the rule for choosing a digest algorithm, with its borderline cases. For new code:
+
+- **SHA-256** where a protocol, an outside format, code in another language or a committed record fixes the algorithm; where the input is or contains a secret or a token; and where an outside party who can shape the input, and know or choose every other input of the digest, could make one item stand in for another.
+- **xxh3** everywhere else: `hash('xxh128', ...)` for a value that names or keys an item among others, and `hash('xxh3', ...)` for a value compared only with the same item's earlier digest.
+- **Exact lengths**: a validator, database check, OpenAPI pattern or route requirement for the value pins 32 hex characters for xxh128 and 16 for xxh3.
+
 ## Pipe Operator
 
 Two project rules make PHPStan report what PhpStorm 2026.3's pipe-operator inspection reports, so `make phpstan`, `composer analyse:tooling`, `make ci` and CI fail on the code the IDE highlights:
