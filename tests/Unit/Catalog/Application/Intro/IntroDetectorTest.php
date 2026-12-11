@@ -193,6 +193,28 @@ final class IntroDetectorTest extends TestCase
         ], $this->detect([$a, $b]));
     }
 
+    public function testAWindowKeyIsA128BitDigestOfTheFileWindow(): void
+    {
+        $a = [...self::source('a'), 'audioStreamIndex' => 1];
+        $sameFile = [...$a, 'linkId' => 'same-file', 'episodeId' => 'same-file'];
+        $other = [...self::source('other'), 'audioStreamIndex' => 1];
+        $extractor = $this->createStub(IntroAudioExtractorInterface::class);
+        $extractor->method('extract')->willReturn(new AudioFingerprint([], 123.8, 2200, 'test'));
+        $detector = new IntroDetector($extractor);
+        $state = [];
+        for ($turn = 0; $turn < 3; ++$turn) {
+            $state = $detector->advance([$a, $sameFile, $other], $state)['state'];
+        }
+
+        $keys = array_column($state['windows'], 'key');
+        self::assertCount(3, $keys);
+        foreach ($keys as $key) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/D', $key);
+        }
+        self::assertSame($keys[0], $keys[1]);
+        self::assertNotSame($keys[0], $keys[2]);
+    }
+
     public function testAllChapterCohortCompletesWithoutNativeWork(): void
     {
         $source = self::source('episode');

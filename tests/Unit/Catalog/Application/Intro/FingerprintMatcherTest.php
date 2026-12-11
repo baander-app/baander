@@ -67,7 +67,7 @@ final class FingerprintMatcherTest extends TestCase
     {
         $words = [];
         for ($i = 0; $i < $count; ++$i) {
-            $digest = hash('sha256', $seed . ':' . $i);
+            $digest = hash('xxh3', $seed . ':' . $i);
             $prefix = substr($digest, 0, 8);
             $words[] = (int) hexdec($prefix);
         }

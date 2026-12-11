@@ -163,6 +163,26 @@ final class OutroDetectorTest extends TestCase
         self::assertSame(['bad' => null, 'good' => ['source' => 'chapter', 'startMs' => 250_000]], $complete['results']);
     }
 
+    public function testLinksToOneFileShareTheWindowThatItsKeyNames(): void
+    {
+        $a = [...self::source('a'), 'durationMs' => 180_000, 'audioStreamIndex' => 0];
+        $sameFile = [...$a, 'linkId' => 'same-file', 'episodeId' => 'same-file'];
+        $other = [...self::source('other'), 'durationMs' => 180_000, 'audioStreamIndex' => 0];
+        $extractor = $this->createMock(IntroAudioExtractorInterface::class);
+        $extractor->expects(self::exactly(2))->method('extract')->willReturn(new AudioFingerprint([1, 2, 3], 125.0, 0.0, 'test'));
+        $detector = new OutroDetector($extractor);
+        $state = [];
+        for ($turn = 0; $turn < 3; ++$turn) {
+            $state = $detector->advance([$a, $sameFile, $other], $state)['state'];
+        }
+
+        self::assertSame([[0, 1], [2]], array_column($state['windows'], 'sources'));
+        foreach ($state['windows'] as $window) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/D', $window['key']);
+        }
+        self::assertNotSame($state['windows'][0]['key'], $state['windows'][1]['key']);
+    }
+
     public function testTransientAudioFailureStillPropagatesForRetry(): void
     {
         $source = self::source('temporary');

@@ -223,8 +223,8 @@ final class OutroAnalysisRunsTest extends TestCase
         self::assertNotNull($claim);
         $state = $this->state();
         $state['windows'] = [
-            ['key' => str_repeat('a', 64), 'words' => [1]],
-            ['key' => str_repeat('b', 64), 'words' => [2]],
+            ['key' => str_repeat('a', 32), 'words' => [1]],
+            ['key' => str_repeat('b', 32), 'words' => [2]],
         ];
         try {
             $this->runs->finish($claim, $state, true, []);
@@ -241,7 +241,7 @@ final class OutroAnalysisRunsTest extends TestCase
         return [
             'version' => 'outro-test-v1',
             'hashes' => [$this->link->toString() => 'first-hash'],
-            'evidenceHashes' => [$this->link->toString() => str_repeat('c', 64)],
+            'evidenceHashes' => [$this->link->toString() => str_repeat('c', 16)],
         ];
     }
 }

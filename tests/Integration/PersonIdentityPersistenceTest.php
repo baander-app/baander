@@ -151,8 +151,9 @@ final class PersonIdentityPersistenceTest extends TestCase
         $owners = [$this->identities->owner('tmdb_person', '701'), $this->identities->owner('imdb_name', 'nm0000702')];
         self::assertNotSame($owners[0], $owners[1]);
         self::assertNull($this->identities->owner('tvdb_person', '703'));
-        $conflict = $this->connection->fetchAssociative('SELECT claims, owners FROM person_identity_conflicts');
+        $conflict = $this->connection->fetchAssociative('SELECT claim_key, claims, owners FROM person_identity_conflicts');
         self::assertIsArray($conflict);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/D', $conflict['claim_key']);
         self::assertEqualsCanonicalizing($owners, json_decode($conflict['owners'], true, flags: JSON_THROW_ON_ERROR));
         self::assertSame(['imdb_name' => 'nm0000702', 'tmdb_person' => '701', 'tvdb_person' => '703'], json_decode($conflict['claims'], true, flags: JSON_THROW_ON_ERROR));
     }
@@ -185,6 +186,26 @@ final class PersonIdentityPersistenceTest extends TestCase
         self::assertTrue($this->transaction->run(fn() => $this->credits->syncMovieCredits($movie, [], null, true)));
         self::assertSame(['director'], $this->connection->fetchFirstColumn('SELECT role FROM movie_person_credits'));
         self::assertFalse($this->transaction->run(fn() => $this->credits->syncMovieCredits($movie, $cast, $crew)));
+    }
+
+    public function testCreditsWithoutProviderIdsAreKeyedByCharacterAndAReimportUpdatesTheSameRow(): void
+    {
+        $movie = $this->movie();
+        $navigator = new PersonCreditInput(['tmdb_person' => '23'], 'Sam Reyes', 'cast', 'actor', 'Actor', 'Navigator', billingOrder: 2);
+        $pilot = static fn (int $billingOrder): PersonCreditInput => new PersonCreditInput(['tmdb_person' => '23'], 'Sam Reyes', 'cast', 'actor', 'Actor', 'Pilot', billingOrder: $billingOrder);
+        self::assertTrue($this->transaction->run(fn() => $this->credits->syncMovieCredits($movie, [$pilot(1), $navigator], null)));
+        $keys = $this->connection->fetchAllKeyValue('SELECT character_name, credit_key FROM movie_person_credits ORDER BY character_name');
+        self::assertSame(['Navigator', 'Pilot'], array_keys($keys));
+        self::assertNotSame($keys['Navigator'], $keys['Pilot']);
+        foreach ($keys as $key) {
+            self::assertMatchesRegularExpression('/^cast:semantic:[0-9a-f]{32}$/D', $key);
+        }
+        $ids = $this->connection->fetchAllKeyValue('SELECT character_name, id FROM movie_person_credits ORDER BY character_name');
+
+        self::assertTrue($this->transaction->run(fn() => $this->credits->syncMovieCredits($movie, [$pilot(3), $navigator], null, true)));
+
+        self::assertSame($ids, $this->connection->fetchAllKeyValue('SELECT character_name, id FROM movie_person_credits ORDER BY character_name'));
+        self::assertSame(3, (int) $this->connection->fetchOne("SELECT billing_order FROM movie_person_credits WHERE character_name = 'Pilot'"));
     }
 
     public function testProviderEvidenceAndOperatorCorrectionConvergeOnOneIdentity(): void

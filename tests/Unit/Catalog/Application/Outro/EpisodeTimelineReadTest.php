@@ -14,6 +14,7 @@ use App\Catalog\Application\Port\OutroDecisionStoreInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class EpisodeTimelineReadTest extends TestCase
@@ -47,9 +48,21 @@ final class EpisodeTimelineReadTest extends TestCase
         self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000), false)['creditsStartMs']);
         $oldDetector = new OutroDecision($placement->linkId, $placement->fileHash, 'outro-chapter-reference-v1', 'fingerprint', 250_000, OutroEvidence::hash($placement), 1);
         self::assertNull($this->read($placement, $oldDetector)['creditsStartMs']);
-        $stale = new OutroDecision($placement->linkId, $placement->fileHash, OutroDetector::VERSION, 'chapter', 250_000, str_repeat('0', 64), 1);
+        $stale = new OutroDecision($placement->linkId, $placement->fileHash, OutroDetector::VERSION, 'chapter', 250_000, str_repeat('0', 16), 1);
         self::assertNull($this->read($placement, $stale)['creditsStartMs']);
         self::assertSame(250_000, $this->read($placement, self::decision($placement, 'chapter', 250_000))['creditsStartMs']);
+    }
+
+    public function testADecisionCarriesThe64BitEvidenceDigestAndRefusesALongerOne(): void
+    {
+        $id = Uuid::v7();
+        $placement = self::placement($id, new PublicId(), [['episodeId' => $id->toString(), 'seasonNumber' => 1, 'episodeNumber' => 1]]);
+        $evidence = OutroEvidence::hash($placement);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', $evidence);
+        self::assertSame($evidence, self::decision($placement, 'chapter', 250_000)->evidenceHash);
+
+        $this->expectException(InvalidArgumentException::class);
+        new OutroDecision($placement->linkId, $placement->fileHash, OutroDetector::VERSION, 'chapter', 250_000, str_repeat('a', 64), 1);
     }
 
     public function testUnqualifiedVersionUsesChapterEvidenceOnly(): void

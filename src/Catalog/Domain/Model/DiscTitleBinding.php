@@ -21,8 +21,8 @@ final readonly class DiscTitleBinding
         public DiscTitle $title,
         public string $sourceRevision,
     ) {
-        if (preg_match('/^[0-9a-f]{64}$/D', $sourceRevision) !== 1) {
-            throw new InvalidArgumentException('A disc source revision is a SHA-256 digest.');
+        if (preg_match('/^[0-9a-f]{16}$/D', $sourceRevision) !== 1) {
+            throw new InvalidArgumentException('A disc source revision is a 64-bit xxh3 digest.');
         }
     }
 
@@ -43,6 +43,6 @@ final readonly class DiscTitleBinding
     /** The identity a presentation of this title is derived from; it changes with the revision. */
     public function sourceIdentity(): string
     {
-        return hash('sha256', self::videoHash($this->discBackupId, $this->title) . "\n" . $this->sourceRevision);
+        return hash('xxh128', self::videoHash($this->discBackupId, $this->title) . "\n" . $this->sourceRevision);
     }
 }

@@ -25,7 +25,7 @@ final class Version20261201200000 extends AbstractMigration
                 source_revision TEXT NOT NULL,
                 PRIMARY KEY (video_id),
                 CONSTRAINT chk_video_disc_titles_title_key CHECK (title_key ~ '^(dvd:title:[1-9][0-9]{0,4}|bluray:playlist:[0-9]{5})$'),
-                CONSTRAINT chk_video_disc_titles_source_revision CHECK (source_revision ~ '^[0-9a-f]{64}$')
+                CONSTRAINT chk_video_disc_titles_source_revision CHECK (source_revision ~ '^[0-9a-f]{16}$')
             )
             SQL);
         $this->addSql('CREATE UNIQUE INDEX uniq_video_disc_titles_disc_backup_id_title_key ON video_disc_titles (disc_backup_id, title_key)');

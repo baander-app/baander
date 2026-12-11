@@ -316,7 +316,7 @@ final readonly class PersonIdentityRepository implements PersonIdentityPortInter
     {
         $claims = json_encode($ids, JSON_THROW_ON_ERROR);
         $people = json_encode($owners, JSON_THROW_ON_ERROR);
-        $key = hash('sha256', $claims . $people);
+        $key = hash('xxh128', $claims . $people);
         // The same rejected claim can be observed by several workers or retried.
         $this->connection->executeStatement(
             <<<'SQL'

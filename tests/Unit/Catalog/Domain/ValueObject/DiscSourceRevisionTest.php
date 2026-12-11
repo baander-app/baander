@@ -20,7 +20,7 @@ final class DiscSourceRevisionTest extends TestCase
             ['duration' => 60, 'number' => 1, 'key' => 'dvd:title:1', 'chapters' => [['end' => 60, 'start' => 0, 'number' => 1]]],
         ], 'format' => 'dvd'];
 
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/D', DiscSourceRevision::of($read));
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', DiscSourceRevision::of($read));
         self::assertSame(DiscSourceRevision::of($read), DiscSourceRevision::of($stored));
     }
 

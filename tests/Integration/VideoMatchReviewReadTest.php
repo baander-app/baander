@@ -158,6 +158,9 @@ final class VideoMatchReviewReadTest extends TestCase
             'assigned' => true, 'episodePublicIds' => [], 'extraKind' => 'trailer',
         ]], 'total' => 1], $this->reads->placementChoices($movieTarget, 1, 100));
         self::assertNotNull($filtered->nextCursor);
+        $decoded = new CursorCodec(new JsonEncoder())->decode($filtered->nextCursor);
+        self::assertNotNull($decoded);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/D', $decoded->getValues()['binding']);
         $next = $this->reads->page($filtered->nextCursor, 1, 'file', $this->tvLibrary, 'no_candidates');
         self::assertSame($this->firstFile->getPublicId()->toString(), $next->items[0]->publicId);
         self::assertFalse($next->hasNextPage);

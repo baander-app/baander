@@ -54,6 +54,7 @@ use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
 use Doctrine\DBAL\Driver\Middleware\AbstractStatementMiddleware;
 use Doctrine\DBAL\Driver\Result as DriverResult;
 use Doctrine\DBAL\Driver\Statement as DriverStatement;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -283,17 +284,39 @@ final class DiscTitleBindingTest extends TestCase
         $bindings = $this->service(DiscTitleBindingRepositoryInterface::class);
 
         try {
-            $bindings->saveAll([new DiscTitleBinding(Uuid::fromString($videos['dvd:title:1']), $backup, DiscTitle::fromKey('dvd:title:9'), str_repeat('c', 64))]);
+            $bindings->saveAll([new DiscTitleBinding(Uuid::fromString($videos['dvd:title:1']), $backup, DiscTitle::fromKey('dvd:title:9'), str_repeat('c', 16))]);
             self::fail('A Video bound to another title was bound again.');
         } catch (\InvalidArgumentException) {
             $this->addToAssertionCount(1);
         }
 
         self::assertSame($videos, $this->boundVideos($backup));
-        self::assertNotSame(str_repeat('c', 64), $this->connection()->fetchOne(
+        self::assertNotSame(str_repeat('c', 16), $this->connection()->fetchOne(
             'SELECT source_revision FROM video_disc_titles WHERE video_id = ?',
             [$videos['dvd:title:1']],
         ));
+    }
+
+    public function testTheStoredSourceRevisionIsA16HexDigestAndTheTableRefusesA64HexOne(): void
+    {
+        $backup = $this->observe($this->metadata());
+        $this->ingest($backup);
+        $video = $this->boundVideos($backup)['dvd:title:1'];
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/D', (string) $this->connection()->fetchOne(
+            'SELECT source_revision FROM video_disc_titles WHERE video_id = ?',
+            [$video],
+        ));
+
+        try {
+            $this->connection()->executeStatement(
+                'UPDATE video_disc_titles SET source_revision = ? WHERE video_id = ?',
+                [str_repeat('a', 64), $video],
+            );
+            self::fail('The table stored a 64-hex source revision.');
+        } catch (DriverException $error) {
+            self::assertSame('23514', $error->getSQLState());
+            self::assertStringContainsString('chk_video_disc_titles_source_revision', $error->getMessage());
+        }
     }
 
     /** @return iterable<string, array{bool}> */
@@ -500,7 +523,7 @@ final class DiscTitleBindingTest extends TestCase
         self::assertSame(realpath($this->root . '/' . self::BACKUP), $source->filePath);
         self::assertSame('Heat.iso', $source->filename);
         self::assertSame('application/octet-stream', $source->mimeType);
-        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/D', $source->hash);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/D', $source->hash);
         self::assertSame(600.0, $source->duration);
         self::assertSame([0.0, 120.5], $source->chapterStarts);
         self::assertSame([['search' => 0.0, 'start' => 0.1], ['search' => 118.0, 'start' => 120.5]], $source->entryPoints);

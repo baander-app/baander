@@ -118,7 +118,7 @@ final class DiscCaptureAudienceTest extends TestCase
         $video = $this->video();
         $this->project();
         $bindings = new DiscTitleBindingRepository($this->manager);
-        $binding = new DiscTitleBinding($video, $backup, DiscTitle::fromKey('dvd:title:1'), str_repeat('a', 64));
+        $binding = new DiscTitleBinding($video, $backup, DiscTitle::fromKey('dvd:title:1'), str_repeat('a', 16));
 
         $bindings->save($binding);
         self::assertSame([$this->libraryScope()], $this->scopes());
@@ -129,7 +129,7 @@ final class DiscCaptureAudienceTest extends TestCase
         $bindings->save($binding);
         self::assertSame([], $this->scopes(), 'Saving an unchanged binding publishes nothing.');
 
-        $revised = $binding->withRevision(str_repeat('b', 64));
+        $revised = $binding->withRevision(str_repeat('b', 16));
         $bindings->save($revised);
         self::assertSame([$this->libraryScope()], $this->scopes());
         $this->project();
@@ -144,7 +144,7 @@ final class DiscCaptureAudienceTest extends TestCase
         self::assertSame([$this->libraryKey() => '4'], $this->revisions($this->member));
 
         // The backup's bindings go with it; their own capture finds no backup row by then.
-        $bindings->save(new DiscTitleBinding($this->video(), $backup, DiscTitle::fromKey('dvd:title:2'), str_repeat('b', 64)));
+        $bindings->save(new DiscTitleBinding($this->video(), $backup, DiscTitle::fromKey('dvd:title:2'), str_repeat('b', 16)));
         $this->clearInbox();
         $this->writer->delete('library_disc_backups', ['id' => $backup->toString()]);
         self::assertSame(0, (int) $this->observer->fetchOne('SELECT count(*) FROM video_disc_titles'));

@@ -37,7 +37,7 @@ CREATE TABLE catalog_outro_windows (
  library_id UUID NOT NULL, season_id UUID NOT NULL, generation BIGINT NOT NULL, window_key TEXT NOT NULL, words BYTEA NOT NULL,
  CONSTRAINT catalog_outro_windows_pkey PRIMARY KEY (library_id, season_id, generation, window_key),
  CONSTRAINT fk_catalog_outro_windows_library_id_season_id FOREIGN KEY (library_id, season_id) REFERENCES catalog_outro_runs(library_id, season_id) ON DELETE CASCADE,
- CONSTRAINT chk_catalog_outro_windows_key CHECK (window_key ~ '^[0-9a-f]{64}$'),
+ CONSTRAINT chk_catalog_outro_windows_key CHECK (window_key ~ '^[0-9a-f]{32}$'),
  CONSTRAINT chk_catalog_outro_windows_words CHECK (octet_length(words) <= 6000 AND octet_length(words) % 4 = 0)
 )
 SQL);
@@ -114,7 +114,7 @@ CREATE TABLE catalog_outro_decisions (
  CONSTRAINT fk_catalog_outro_decisions_link_id FOREIGN KEY (link_id) REFERENCES video_placement_episode(id) ON DELETE CASCADE,
  CONSTRAINT fk_catalog_outro_decisions_library_id_season_id FOREIGN KEY (library_id, season_id) REFERENCES catalog_outro_runs(library_id, season_id) ON DELETE CASCADE,
  CONSTRAINT chk_catalog_outro_decisions_source CHECK (source IN ('chapter', 'fingerprint')),
- CONSTRAINT chk_catalog_outro_decisions_evidence CHECK (file_hash <> '' AND evidence_version <> '' AND evidence_hash ~ '^[0-9a-f]{64}$'),
+ CONSTRAINT chk_catalog_outro_decisions_evidence CHECK (file_hash <> '' AND evidence_version <> '' AND evidence_hash ~ '^[0-9a-f]{16}$'),
  CONSTRAINT chk_catalog_outro_decisions_boundary CHECK (start_ms IS NULL OR start_ms >= 0),
  CONSTRAINT chk_catalog_outro_decisions_generation CHECK (generation > 0)
 )

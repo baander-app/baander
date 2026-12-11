@@ -101,7 +101,7 @@ final readonly class IntroDetector
                         $continue,
                     );
                     $state['windows'][] = [
-                        'key' => hash('sha256', implode('|', [$source['fileHash'], $source['audioStreamIndex'], $source['sourceTimestampOrigin'], $offset, min(self::WINDOW_MS, $source['durationMs'] - $offset), $fingerprint->version])),
+                        'key' => hash('xxh128', implode('|', [$source['fileHash'], $source['audioStreamIndex'], $source['sourceTimestampOrigin'], $offset, min(self::WINDOW_MS, $source['durationMs'] - $offset), $fingerprint->version])),
                         'anchors' => self::anchors($fingerprint->words),
                         'source' => $sourceIndex,
                         'offset' => $offset,

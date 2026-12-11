@@ -72,7 +72,7 @@ final readonly class TvdbAdapter
         }
 
         $this->requireUsable();
-        $key = $this->cacheKey('episode.' . $id . '.' . hash('sha256', $revision));
+        $key = $this->cacheKey('episode.' . $id . '.' . hash('xxh128', $revision));
 
         return $this->cache->get($key, function (CacheItemInterface $item, bool &$save) use ($endpoint, $id, $revision): array {
             $episode = $this->extended($endpoint, $id);

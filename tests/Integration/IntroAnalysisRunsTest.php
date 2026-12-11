@@ -239,7 +239,7 @@ final class IntroAnalysisRunsTest extends TestCase
         $claim = $this->runs->claim();
         self::assertNotNull($claim);
         $words = array_fill(0, 1500, 0xffffffff);
-        $key = hash('sha256', 'shared-file-window');
+        $key = hash('xxh128', 'shared-file-window');
         $window = ['source' => 0, 'offset' => 0, 'step' => 123.0, 'context' => 2000.0, 'version' => 'test', 'key' => $key, 'words' => $words];
         self::assertTrue($this->runs->finish($claim, ['windows' => [$window]], false, []));
         self::assertSame(6000, (int) $this->connection->fetchOne('SELECT scratch_bytes FROM catalog_intro_runs'));
@@ -270,13 +270,13 @@ final class IntroAnalysisRunsTest extends TestCase
         $bytes = str_repeat("\xff", 6000);
         $this->connection->executeStatement(<<<'SQL'
 INSERT INTO catalog_intro_windows (library_id, season_id, generation, window_key, words)
-SELECT :library, :season, :generation, lpad(to_hex(number), 64, '0'), :words
+SELECT :library, :season, :generation, lpad(to_hex(number), 32, '0'), :words
 FROM generate_series(0, CAST(:last AS integer)) number
 SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation' => $claim['generation'], 'words' => $bytes, 'last' => $windowCount - 1], ['words' => ParameterType::BINARY]);
         $this->connection->executeStatement('UPDATE catalog_intro_runs SET scratch_bytes = ?', [$windowCount * 6000]);
         $windows = [];
         for ($index = 0; $index < $windowCount; ++$index) {
-            $windows[] = ['source' => intdiv($index, 43), 'offset' => ($index % 43) * 60000, 'step' => 123.0, 'context' => 2000.0, 'version' => 'test', 'anchors' => base64_encode(str_repeat('a', 256)), 'key' => str_pad(dechex($index), 64, '0', STR_PAD_LEFT)];
+            $windows[] = ['source' => intdiv($index, 43), 'offset' => ($index % 43) * 60000, 'step' => 123.0, 'context' => 2000.0, 'version' => 'test', 'anchors' => base64_encode(str_repeat('a', 256)), 'key' => str_pad(dechex($index), 32, '0', STR_PAD_LEFT)];
         }
         $versionBefore = $this->connection->fetchOne('SELECT min(xmin::text) FROM catalog_intro_windows');
         self::assertTrue($this->runs->finish($claim, ['windows' => $windows, 'left' => 0, 'right' => 1], false, []));
@@ -295,7 +295,7 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
         self::assertNotNull($claim);
         $this->connection->executeStatement('UPDATE catalog_intro_runs SET scratch_bytes = 268435455');
         try {
-            $this->runs->finish($claim, ['windows' => [['key' => hash('sha256', 'over-budget'), 'words' => [1]]]], false, []);
+            $this->runs->finish($claim, ['windows' => [['key' => hash('xxh128', 'over-budget'), 'words' => [1]]]], false, []);
             self::fail('The scratch budget must refuse the next word.');
         } catch (IntroAnalysisCapacityExceeded $error) {
             self::assertStringContainsString('256 MiB', $error->getMessage());
@@ -310,7 +310,7 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
     {
         $claim = $this->runs->claim();
         self::assertNotNull($claim);
-        $this->runs->finish($claim, ['windows' => [['key' => hash('sha256', 'superseded'), 'words' => [1, 2, 3]]]], false, []);
+        $this->runs->finish($claim, ['windows' => [['key' => hash('xxh128', 'superseded'), 'words' => [1, 2, 3]]]], false, []);
         $this->runs->requestSeason($this->library, $this->season);
         $replacement = $this->runs->claim();
         self::assertNotNull($replacement);
@@ -323,7 +323,7 @@ SQL, ['library' => $claim['library'], 'season' => $claim['season'], 'generation'
     {
         $claim = $this->runs->claim();
         self::assertNotNull($claim);
-        $key = hash('sha256', 'lost-window');
+        $key = hash('xxh128', 'lost-window');
         $this->runs->finish($claim, ['windows' => [['key' => $key, 'words' => [1, 2, 3]]]], false, []);
         $this->connection->executeStatement('DELETE FROM catalog_intro_windows');
         $resumed = $this->runs->claim();

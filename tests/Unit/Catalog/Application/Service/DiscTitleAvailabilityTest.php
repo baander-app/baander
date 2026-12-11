@@ -35,7 +35,7 @@ final class DiscTitleAvailabilityTest extends TestCase
         $metadata = self::metadata();
         $playable = $this->bound('dvd:title:1', DiscSourceRevision::of($metadata));
         $unprobed = $this->bound('dvd:title:2', DiscSourceRevision::of($metadata), []);
-        $stale = $this->bound('dvd:title:1', hash('sha256', 'earlier disc'));
+        $stale = $this->bound('dvd:title:1', hash('xxh3', 'earlier disc'));
         $dropped = $this->bound('dvd:title:9', DiscSourceRevision::of($metadata));
         $titles = $this->availability($metadata);
         $bound = [

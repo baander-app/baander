@@ -61,7 +61,7 @@ final readonly class OutroDetector
             }
             $offset = $range['startMs'] + $state['offset'];
             $duration = min(self::WINDOW_MS, $range['endMs'] - $offset);
-            $key = hash('sha256', json_encode([$source['fileHash'], $source['audioStreamIndex'],
+            $key = hash('xxh128', json_encode([$source['fileHash'], $source['audioStreamIndex'],
                 $source['sourceTimestampOrigin'], $offset, $duration, self::VERSION], JSON_THROW_ON_ERROR));
             $existing = array_find_key($state['windows'], static fn (array $window): bool => $window['key'] === $key);
             if ($existing === null) {

@@ -154,6 +154,12 @@ final class TvdbAdapterTest extends TestCase
 
         self::assertSame($updated, $secondAdapter->episodeExtended(42, $updated['lastUpdated']));
         self::assertSame(3, $http->getRequestsCount());
+        $keys = array_keys($cache->getValues());
+        $episodeKeys = preg_grep('/\.episode\./', $keys);
+        self::assertCount(2, $episodeKeys);
+        foreach ($episodeKeys as $key) {
+            self::assertMatchesRegularExpression('/^tvdb\.[0-9a-f]{64}\.episode\.42\.[0-9a-f]{32}$/D', $key);
+        }
         $clock->sleep(86401);
         self::assertSame($updated, $adapter->episodeExtended(42, $updated['lastUpdated']));
         self::assertSame(4, $http->getRequestsCount());

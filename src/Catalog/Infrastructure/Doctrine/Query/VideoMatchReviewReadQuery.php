@@ -96,7 +96,7 @@ final readonly class VideoMatchReviewReadQuery implements VideoMatchReviewReadIn
             throw new InvalidInputException('Review kind must be series, movie or file.');
         }
         $binding = json_encode([$kind, $libraryId?->toString(), $reason], JSON_THROW_ON_ERROR)
-            |> (static fn (string $filters): string => hash('sha256', $filters));
+            |> (static fn (string $filters): string => hash('xxh128', $filters));
         $after = $cursor === null ? null : $this->position($cursor, $binding);
         $parameters = ['kind' => $kind, 'library' => $libraryId, 'reason' => $reason, 'rows' => $limit + 1];
         $types = ['library' => 'uuid', 'rows' => ParameterType::INTEGER];

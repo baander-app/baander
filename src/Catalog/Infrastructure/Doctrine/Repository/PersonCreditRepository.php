@@ -221,7 +221,7 @@ final readonly class PersonCreditRepository implements PersonCreditPortInterface
             return $credit->category . ':' . $credit->source . ':' . $credit->providerCreditId;
         }
 
-        return $credit->category . ':semantic:' . hash('sha256', json_encode([
+        return $credit->category . ':semantic:' . hash('xxh128', json_encode([
             $personId,
             $credit->role,
             $credit->job,

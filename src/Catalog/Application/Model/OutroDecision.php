@@ -18,7 +18,7 @@ final readonly class OutroDecision
         public string $evidenceHash,
         public int $generation,
     ) {
-        if ($fileHash === '' || $evidenceVersion === '' || preg_match('/^[a-f0-9]{64}$/D', $evidenceHash) !== 1 || $generation < 1) {
+        if ($fileHash === '' || $evidenceVersion === '' || preg_match('/^[a-f0-9]{16}$/D', $evidenceHash) !== 1 || $generation < 1) {
             throw new InvalidArgumentException('Outro evidence requires a current file, generation and evidence hash.');
         }
         if (!in_array($source, ['chapter', 'fingerprint'], true) || ($startMs !== null && ($startMs < 0 || $startMs > 2147483647))) {

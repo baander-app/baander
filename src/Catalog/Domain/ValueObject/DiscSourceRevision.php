@@ -29,7 +29,7 @@ final class DiscSourceRevision
         );
         usort($titles, static fn (array $left, array $right): int => strcmp($left[0], $right[0]));
 
-        return hash('sha256', json_encode([$metadata['format'], $titles], JSON_THROW_ON_ERROR));
+        return hash('xxh3', json_encode([$metadata['format'], $titles], JSON_THROW_ON_ERROR));
     }
 
     private static function seconds(float|int $seconds): string

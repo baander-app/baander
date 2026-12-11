@@ -36,7 +36,7 @@ CREATE TABLE catalog_intro_windows (
  library_id UUID NOT NULL, season_id UUID NOT NULL, generation BIGINT NOT NULL, window_key TEXT NOT NULL, words BYTEA NOT NULL,
  CONSTRAINT catalog_intro_windows_pkey PRIMARY KEY (library_id, season_id, generation, window_key),
  CONSTRAINT fk_catalog_intro_windows_library_id_season_id FOREIGN KEY (library_id, season_id) REFERENCES catalog_intro_runs(library_id, season_id) ON DELETE CASCADE,
- CONSTRAINT chk_catalog_intro_windows_key CHECK (window_key ~ '^[0-9a-f]{64}$'),
+ CONSTRAINT chk_catalog_intro_windows_key CHECK (window_key ~ '^[0-9a-f]{32}$'),
  CONSTRAINT chk_catalog_intro_windows_words CHECK (octet_length(words) <= 6000 AND octet_length(words) % 4 = 0)
 )
 SQL);
