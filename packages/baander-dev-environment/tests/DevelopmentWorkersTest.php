@@ -33,6 +33,7 @@ use Baander\Process\Execution\RunningProcess;
 use Baander\Tests\Tooling\Support\DevDataTestCase;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerCommandExecutor;
+use Baander\Tests\Tooling\Support\WorkerReadinessArchive;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DevelopmentWorkersTest extends DevDataTestCase
@@ -114,14 +115,14 @@ final class DevelopmentWorkersTest extends DevDataTestCase
         };
     }
     /** @return array<string,mixed> */
-    private function workerInstance(): array
+    private function workerInstance(string $bootId = 'saved-boot'): array
     {
         $directory = $this->root . '/workers';
         AtomicFile::writeJson(
             $directory . '/manifest.json',
             [
                 'namespace' => 'fixture-project',
-                'bootId' => 'saved-boot',
+                'bootId' => $bootId,
                 'mediaMounts' => [],
                 'imageId' => 'worker-image',
             ],
@@ -132,7 +133,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             'workers' => [
                 'directory' => $directory,
                 'operator_image' => 'sha256:saved',
-                'boot_id' => 'saved-boot',
+                'boot_id' => $bootId,
                 'layout' => ['version' => 1, 'root' => '/var/www/html'],
                 'socket' => '/var/run/docker.sock',
             ],
@@ -428,12 +429,13 @@ final class DevelopmentWorkersTest extends DevDataTestCase
 
     public function testStartWaitsForBothUnitsReadinessRecordsBeforeItsOneOperatorRun(): void
     {
-        $instance = $this->workerInstance();
+        $boot = str_repeat('a', 32);
+        $instance = $this->workerInstance($boot);
         $events = [];
         $ids = ['control' => str_repeat('c', 64), 'execution' => str_repeat('e', 64)];
         // The execution unit's record reads not ready twice before both read ready.
         $pending = 2;
-        $runner = $this->runner(static function (array $arguments) use (&$events, &$pending, $ids): string {
+        $runner = $this->runner(static function (array $arguments) use (&$events, &$pending, $ids, $boot): string {
             self::assertNotContains('exec', $arguments);
             if (in_array('info', $arguments, true)) {
                 return '{"ID":"daemon"}';
@@ -444,7 +446,7 @@ final class DevelopmentWorkersTest extends DevDataTestCase
             if (in_array('inspect', $arguments, true)) {
                 return json_encode(array_map(
                     static fn(string $unit): array => ['Id' => $ids[$unit], 'Image' => 'worker-image', 'State' => ['Running' => true],
-                        'Config' => ['Labels' => ['app.baander.worker.namespace' => 'fixture-project', 'app.baander.worker.boot-id' => 'saved-boot', 'app.baander.worker.role' => $unit]]],
+                        'Config' => ['Labels' => ['app.baander.worker.namespace' => 'fixture-project', 'app.baander.worker.boot-id' => $boot, 'app.baander.worker.role' => $unit]]],
                     ['control', 'execution'],
                 ), JSON_THROW_ON_ERROR);
             }
@@ -452,9 +454,8 @@ final class DevelopmentWorkersTest extends DevDataTestCase
                 $unit = array_search(strstr($arguments[count($arguments) - 2], ':', true), $ids, true);
                 $ready = $unit === 'control' || $pending-- <= 0;
                 $events[] = $unit . ($ready ? ' ready' : ' not ready');
-                $json = json_encode(['namespace' => 'fixture-project', 'bootId' => 'saved-boot', 'unit' => $unit, 'ready' => $ready], JSON_THROW_ON_ERROR);
-                $header = str_pad($unit . '-readiness.json', 124, "\0") . sprintf("%011o\0", strlen($json)) . str_repeat("\0", 20) . '0';
-                return str_pad($header, 512, "\0") . str_pad($json, 512, "\0") . str_repeat("\0", 1024);
+                $json = json_encode(['namespace' => 'fixture-project', 'bootId' => $boot, 'unit' => $unit, 'ready' => $ready], JSON_THROW_ON_ERROR);
+                return WorkerReadinessArchive::of($unit, $json);
             }
             return '';
         });

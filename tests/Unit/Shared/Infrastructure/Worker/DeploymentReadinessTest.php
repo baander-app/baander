@@ -11,6 +11,7 @@ use App\Shared\Infrastructure\Worker\DeploymentReadiness;
 use App\Shared\Infrastructure\Worker\WorkerPeerHandshake;
 use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
 use App\Shared\Infrastructure\Worker\WorkerReadinessRecord;
+use Baander\Core\WorkerReadinessFile;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -83,10 +84,22 @@ final class DeploymentReadinessTest extends TestCase
         yield 'split workers missing one' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->published('control', $manifest, workers: ['relay' => 1, 'scheduler' => 1]), 'differs from the unit layout'];
         yield 'compact workers in a split unit' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->published('control', $manifest, workers: ['control-loops' => 1]), 'differs from the unit layout'];
         yield 'an autoscaler at a fixed count' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->published('control', $manifest, workers: ['relay' => 1, 'scheduler' => 1, 'media' => 1, 'autoscaler' => 1]), 'differs from the unit layout'];
-        yield 'oversized record' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('control', str_pad($test->recordJson('control', $manifest), WorkerReadinessRecord::MAX_BYTES + 1)), 'oversized'];
+        yield 'oversized record' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('control', str_pad($test->recordJson('control', $manifest), WorkerReadinessFile::MAX_BYTES + 1)), 'oversized'];
         yield 'record open to other users' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('control', $test->recordJson('control', $manifest), mode: 0644), 'open to other users'];
         yield 'another file' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => self::archive('execution', $test->recordJson('control', $manifest)), 'regular file'];
         yield 'a second file' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => substr(self::archive('control', $test->recordJson('control', $manifest)), 0, -1024) . self::archive('control', '{}'), 'more than the record'];
+        yield 'time as a string' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'time' => '100.0']), 'malformed'];
+        yield 'ready as 1' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'ready' => 1]), 'malformed'];
+        yield 'workers as a string' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'workers' => 'relay']), 'malformed'];
+        yield 'an extra field' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'host' => 'control']), 'another unit'];
+        yield 'a missing field' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => array_diff_key($record, ['cause' => null])), 'another unit'];
+        yield 'a reordered field' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => ['bootId' => $record['bootId'], ...$record]), 'another unit'];
+        yield 'a not-ready record with workers' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'ready' => false, 'cause' => ['reason' => 'awaiting_observation']]), 'malformed'];
+        yield 'a not-ready record without a cause' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'workers' => [], 'ready' => false]), 'malformed'];
+        yield 'a not-ready record whose cause is not text' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'workers' => [], 'ready' => false, 'cause' => ['reason' => 1]]), 'malformed'];
+        yield 'a ready record with a cause' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => [...$record, 'cause' => ['reason' => 'awaiting_observation']]), 'differs from the unit layout'];
+        yield 'a generation of 0' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => array_replace_recursive($record, ['workers' => ['relay' => 0]])), 'differs from the unit layout'];
+        yield 'a generation of "1"' => [static fn (self $test, DeploymentOperatorManifest $manifest): string => $test->edited($manifest, static fn (array $record): array => array_replace_recursive($record, ['workers' => ['relay' => '1']])), 'differs from the unit layout'];
     }
 
     /** @param \Closure(DeploymentReadinessTest, DeploymentOperatorManifest): string $archive */
@@ -171,7 +184,7 @@ final class DeploymentReadinessTest extends TestCase
         $workers ??= array_map(static fn (): int => 1, WorkerReadinessObservation::layout($unit, $manifest->autoscaling, $manifest->deploymentProfile));
         (new WorkerReadinessRecord($this->directory, $namespace ?? $manifest->namespace, $bootId, $unit, $autoscaling ?? $manifest->autoscaling, $deployment ?? $manifest->deploymentProfile))
             ->publish($epoch, $workers, $cause, $time ?? $this->now);
-        $path = WorkerReadinessRecord::path($this->directory, $bootId, $unit);
+        $path = WorkerReadinessFile::path($this->directory, $bootId, $unit);
         $json = file_get_contents($path);
         self::assertIsString($json);
         unlink($path);
@@ -179,6 +192,19 @@ final class DeploymentReadinessTest extends TestCase
             rmdir($this->directory . '/' . $bootId);
         }
         return $json;
+    }
+
+    /**
+     * The control unit's ready record for this boot with its decoded fields changed, encoded again
+     * as a writer that skipped the record's own checks would.
+     *
+     * @param \Closure(array<string,mixed>): array<string,mixed> $edit
+     */
+    public function edited(DeploymentOperatorManifest $manifest, \Closure $edit): string
+    {
+        $record = json_decode($this->recordJson('control', $manifest), true, flags: JSON_THROW_ON_ERROR);
+        $json = json_encode($edit($record), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+        return self::archive('control', $json);
     }
 
     /** A tar stream as `docker cp` writes one file: a ustar header, the padded content and two zero blocks. */

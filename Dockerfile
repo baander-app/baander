@@ -669,8 +669,10 @@ RUN ldconfig
 # starts with `php -n -c` and reads only its role ini. The generator writes each one from
 # this stage's php.ini, its settings files and the role's extension loaders, then gates it:
 # the file loads without a diagnostic, with exactly the static extensions and the role's,
-# OPcache as the role sets it, the URL wrappers off and the default memory limit. A later
-# stage that changes php.ini or conf.d runs the generator again.
+# OPcache as the role sets it, the URL wrappers off and the default memory limit. Every
+# later stage that changes php.ini or conf.d (dev, production, ci and dev-runtime) runs the
+# generator again after its last such change; worker and dev-operator change neither and
+# keep production's role inis.
 COPY docker/php/roles.php docker/php/role-inis.php /opt/baander/php/
 RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
 
@@ -774,6 +776,10 @@ RUN echo 'alias sf="php ${APP_HOME}/bin/console"' >> /home/www-data/.bashrc && \
 # Make xdebug conf.d directory and ini files writable by www-data (for entrypoint sed toggle)
 RUN chown www-data:www-data /usr/local/etc/php/conf.d && \
     chown www-data:www-data /usr/local/etc/php/conf.d/xdebug.ini /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini
+
+# The role inis repeat php.ini and conf.d, so they are written and gated again with this
+# stage's settings files. No role loads Xdebug, so the entrypoint's toggle does not reach them.
+RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
 
 # Switch back to app user
 USER www-data
@@ -912,6 +918,10 @@ RUN COMPOSER_MEMORY_LIMIT=-1 composer install --optimize-autoloader --no-interac
     && printf 'memory_limit=512M\n' > /usr/local/etc/php/conf.d/zzzz-baander-ci-memory.ini \
     && chown -R www-data:www-data ${APP_HOME}/var ${APP_HOME}/coverage
 
+# The role inis repeat php.ini and conf.d, so they are written and gated again from this
+# stage's, with its memory limit.
+RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
+
 USER www-data
 
 FROM node-dist AS dev-tools
@@ -921,6 +931,9 @@ WORKDIR /work
 FROM dev AS dev-runtime
 USER root
 RUN printf 'memory_limit=512M\n' > /usr/local/etc/php/conf.d/zz-baander-development-memory.ini
+# The role inis repeat php.ini and conf.d, so they are written and gated again with this
+# stage's memory limit.
+RUN php /opt/baander/php/role-inis.php /usr/local/etc/php/roles
 COPY --chown=www-data:www-data . ${APP_HOME}/
 COPY --chown=www-data:www-data .env.example ${APP_HOME}/.env
 USER www-data

@@ -27,6 +27,7 @@ use App\Shared\Infrastructure\Worker\WorkerRoles;
 use App\Shared\Infrastructure\Worker\WorkerSupervisorRunner;
 use App\Tests\Fixtures\Messaging\MessengerConfiguration;
 use App\Tests\Support\StalledRedisServer;
+use Baander\Core\WorkerReadinessFile;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -1024,7 +1025,7 @@ PHP;
                 return $now;
             },
         );
-        $path = WorkerReadinessRecord::path($directory, str_repeat('a', 32), 'control');
+        $path = WorkerReadinessFile::path($directory, str_repeat('a', 32), 'control');
         $record = static function () use ($path): array {
             $json = file_get_contents($path);
             self::assertIsString($json);

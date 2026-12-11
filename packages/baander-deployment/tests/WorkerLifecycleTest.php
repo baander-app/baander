@@ -7,9 +7,13 @@ namespace Baander\Deployment\Tests;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Application\DTO\HardwareEncoder;
+use App\Shared\Application\DTO\WorkerAutoscalingProfile;
 use App\Shared\Infrastructure\Worker\DeploymentOperatorManifest;
 use App\Shared\Infrastructure\Worker\DeploymentRuntimeEnvironment;
+use App\Shared\Infrastructure\Worker\WorkerReadinessObservation;
+use App\Shared\Infrastructure\Worker\WorkerReadinessRecord;
 use Baander\Configuration\ApplicationLayout;
+use Baander\Core\WorkerReadinessFile;
 use Baander\Deployment\Profiles\ImageProfile;
 use Baander\Deployment\Workers\Configuration;
 use Baander\Deployment\Workers\Lifecycle;
@@ -22,6 +26,7 @@ use Baander\Process\Execution\ProcessResult;
 use Baander\Tests\Tooling\Support\DevDataRunner;
 use Baander\Tests\Tooling\Support\DevelopmentCommandExecutor;
 use Baander\Tests\Tooling\Support\WorkerCommandExecutor;
+use Baander\Tests\Tooling\Support\WorkerReadinessArchive;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -593,6 +598,68 @@ final class WorkerLifecycleTest extends TestCase
         self::assertSame('started', $record['phase']);
     }
 
+    /** While both records read ready and the operator rejects, each pass runs it again; the run at the final window has the last word. */
+    public function testAnOperatorThatRejectsSettledRecordsRunsAgainOnEachPass(): void
+    {
+        $events = [];
+        $calls = [];
+        $failure = new OperatorOutcomeUnconfirmed('Worker readiness was not confirmed; inspect status and use explicit recovery.');
+        $lifecycle = $this->readinessLifecycle(['control' => [true], 'execution' => [true]], $failure, $events, $calls);
+        $record = $this->startedRecord();
+        try {
+            $lifecycle->ready($record, Lifecycle::READINESS_RUN_SECONDS + 0.2);
+            self::fail('A pair the operator rejected was reported ready.');
+        } catch (OperatorOutcomeUnconfirmed $error) {
+            self::assertSame($failure, $error);
+        }
+        $passes = intdiv(count($events) - 1, 3);
+        self::assertGreaterThanOrEqual(1, $passes);
+        $expected = [...array_merge(...array_fill(0, $passes, ['read', 'read', 'readiness'])), 'readiness'];
+        self::assertSame($expected, $events);
+        self::assertSame('started', $record['phase']);
+    }
+
+    /** @return iterable<string,array{ProcessResult|\Throwable}> */
+    public static function interruptedReads(): iterable
+    {
+        yield 'a copy cancelled by an interrupt' => [new ProcessResult(130, null, false, true, '', '', 0.1, requestedSignal: 2)];
+        yield 'a copy ended by a signal' => [new ProcessResult(143, 15, false, false, '', '', 0.1)];
+        yield 'a copy that timed out' => [new ProcessResult(124, null, true, false, '', '', 10.0)];
+        yield 'the executor refusing work after an interrupt' => [new CommandFailure('Execution interrupted.', 130)];
+        yield 'the executor budget running out' => [new CommandFailure('Execution budget expired.', 124)];
+    }
+
+    /** An interrupt or a timeout while the records are read ends the wait at once instead of reading as a record that is not ready yet. */
+    #[DataProvider('interruptedReads')]
+    public function testAnInterruptedRecordReadEndsTheWait(ProcessResult|\Throwable $read): void
+    {
+        $events = [];
+        $calls = [];
+        $lifecycle = $this->readinessLifecycle(['control' => [false, $read, true], 'execution' => [false]], null, $events, $calls);
+        $record = $this->startedRecord();
+        try {
+            $lifecycle->ready($record);
+            self::fail('An interrupted readiness wait went on.');
+        } catch (CommandFailure $error) {
+            self::assertTrue($error->getCode() === 124 || $error->getCode() >= 128, $error->getMessage());
+        }
+        self::assertSame(['read', 'read', 'read'], $events, 'Nothing ran after the interrupted read.');
+        self::assertSame('started', $record['phase']);
+    }
+
+    /** A command that failed with its own exit status, however high, leaves the record unread, not the wait interrupted. */
+    public function testACommandsOwnHighExitStatusIsNotAnInterrupt(): void
+    {
+        $events = [];
+        $calls = [];
+        $failed = new CommandFailure('docker exited with status 137.', 137, new ProcessResult(137, null, false, false, '', 'Error response from daemon: container stopped', 0.1));
+        $lifecycle = $this->readinessLifecycle(['control' => [$failed, true], 'execution' => [true]], null, $events, $calls);
+        $record = $this->startedRecord();
+        $lifecycle->ready($record);
+        self::assertSame(['read', 'read', 'read', 'readiness'], $events);
+        self::assertSame('ready', $record['phase']);
+    }
+
     /** @return array<string,mixed> */
     private function startedRecord(): array
     {
@@ -605,17 +672,25 @@ final class WorkerLifecycleTest extends TestCase
 
     /**
      * A lifecycle whose unit containers serve readiness records in the given order, one per read,
-     * the last repeating; null is a missing record. The operator confirms readiness unless a
-     * failure is given.
+     * the last repeating. True and false are the records the supervisor's writer publishes for a
+     * ready and a not-ready unit, null is a missing record, and a process result or a throwable
+     * is what the copy returns or throws. The operator confirms readiness unless a failure is
+     * given.
      *
-     * @param array<string,list<bool|null>> $records
+     * @param array<string,list<bool|null|ProcessResult|\Throwable>> $records
      * @param list<string> $events Each record read and each operator run, in order.
      * @param list<list<string>> $calls Each Docker command.
      */
     private function readinessLifecycle(array $records, ?\Throwable $failure, array &$events, array &$calls): Lifecycle
     {
         $ids = ['control' => str_repeat('c', 64), 'execution' => str_repeat('e', 64)];
-        $runner = new DevDataRunner(static function (array $arguments) use (&$events, &$calls, &$records, $ids): string|ProcessResult {
+        $archives = [];
+        foreach (['control', 'execution'] as $unit) {
+            foreach ([true, false] as $ready) {
+                $archives[$unit][(int) $ready] = $this->publishedRecord($unit, $ready);
+            }
+        }
+        $runner = new DevDataRunner(static function (array $arguments) use (&$events, &$calls, &$records, $ids, $archives): string|ProcessResult {
             $calls[] = $arguments;
             if (in_array('info', $arguments, true)) {
                 return '{"ID":"daemon"}';
@@ -633,13 +708,15 @@ final class WorkerLifecycleTest extends TestCase
             if (in_array('cp', $arguments, true)) {
                 $events[] = 'read';
                 $unit = array_search(strstr($arguments[count($arguments) - 2], ':', true), $ids, true);
-                $ready = count($records[$unit]) > 1 ? array_shift($records[$unit]) : $records[$unit][0];
-                if ($ready === null) {
-                    return new ProcessResult(1, null, false, false, '', 'Error response from daemon: Could not find the file', 0);
+                $read = count($records[$unit]) > 1 ? array_shift($records[$unit]) : $records[$unit][0];
+                if ($read instanceof \Throwable) {
+                    throw $read;
                 }
-                $json = json_encode(['namespace' => 'preset-proof', 'bootId' => str_repeat('a', 32), 'unit' => $unit, 'ready' => $ready], JSON_THROW_ON_ERROR);
-                $header = str_pad($unit . '-readiness.json', 124, "\0") . sprintf("%011o\0", strlen($json)) . str_repeat("\0", 20) . '0';
-                return str_pad($header, 512, "\0") . str_pad($json, 512, "\0") . str_repeat("\0", 1024);
+                return match ($read) {
+                    null => new ProcessResult(1, null, false, false, '', 'Error response from daemon: Could not find the file', 0),
+                    true, false => $archives[$unit][(int) $read],
+                    default => $read,
+                };
             }
             return '';
         });
@@ -670,6 +747,25 @@ final class WorkerLifecycleTest extends TestCase
                 usleep(20_000);
             }
         };
+    }
+
+    /** The unit's record as the supervisor's writer publishes it for this boot, in the tar stream `docker container cp` writes. */
+    private function publishedRecord(string $unit, bool $ready): string
+    {
+        $directory = $this->directory . '/ipc';
+        $boot = $directory . '/' . str_repeat('a', 32);
+        if (!is_dir($boot)) {
+            mkdir($boot, 0700, true);
+        }
+        $autoscaling = new WorkerAutoscalingProfile();
+        $deployment = new DeploymentProfile();
+        $workers = array_map(static fn(): int => 1, WorkerReadinessObservation::layout($unit, $autoscaling, $deployment));
+        new WorkerReadinessRecord($directory, 'preset-proof', str_repeat('a', 32), $unit, $autoscaling, $deployment)
+            ->publish(1, $ready ? $workers : [], $ready ? null : ['reason' => 'awaiting_observation'], 0.0);
+        $path = WorkerReadinessFile::path($directory, str_repeat('a', 32), $unit);
+        $json = file_get_contents($path);
+        self::assertIsString($json);
+        return WorkerReadinessArchive::of($unit, $json);
     }
 
     public function testUncertainCreationIsSavedWithoutDevelopmentInstanceState(): void

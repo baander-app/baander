@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Worker;
 
+use Baander\Core\WorkerReadinessFile;
 use Closure;
 use Doctrine\DBAL\Connection;
 use RuntimeException;
@@ -17,8 +18,6 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class DeploymentReadiness
 {
-    /** Where the unit recipe mounts the pair's IPC volume. */
-    private const string IPC_DIRECTORY = '/run/baander-worker';
     /**
      * How long a record that reads not ready may take to turn ready: three observation cycles, so
      * a check made just after the pair settled sees the supervisors' next observations.
@@ -88,8 +87,8 @@ final readonly class DeploymentReadiness
         $deadline = $clock() + $this->settleSeconds;
         while (true) {
             foreach ($containers as $unit => $container) {
-                $source = $container . ':' . WorkerReadinessRecord::path(self::IPC_DIRECTORY, $manifest->bootId, $unit);
-                $record = WorkerReadinessRecord::fromArchive($execute(['container', 'cp', $source, '-']), $unit);
+                $source = $container . ':' . WorkerReadinessFile::path(WorkerReadinessFile::IPC_DIRECTORY, $manifest->bootId, $unit);
+                $record = WorkerReadinessFile::fromArchive($execute(['container', 'cp', $source, '-']), $unit);
                 if (WorkerReadinessRecord::accept($record, $lease, $unit, $manifest->autoscaling, $manifest->deploymentProfile, $clock) !== null) {
                     unset($containers[$unit]);
                 }

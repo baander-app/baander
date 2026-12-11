@@ -112,6 +112,9 @@ The image build writes the role inis into `/usr/local/etc/php/roles/` from
 A role ini repeats the image's `php.ini` and settings files, so OPcache stays on,
 the URL wrappers stay off and the memory limit matches the default. The build starts
 PHP from each one and checks its extensions, OPcache, URL wrappers and memory limit.
+The runtime stage writes the role inis first. The dev, production, ci and dev-runtime
+stages change `php.ini` or `conf.d`, so each writes and checks them again after its
+last change, and every image's role inis match its own default configuration.
 The extensions cover what each process's code and Composer's autoload files call;
 phpredis is built against igbinary and refuses to load without it, so the roles that
 reach Redis list both. A call into an extension missing from the list fails when it
@@ -173,6 +176,10 @@ Each supervisor publishes its unit's readiness as a record on the IPC volume,
 The record carries the namespace, boot, unit, lease epoch, both profiles, the
 observed workers with their launch generations, and a monotonic timestamp. It is
 written atomically with mode 0600.
+[WorkerReadinessFile](../../../packages/baander-core/src/WorkerReadinessFile.php)
+in `baander-core` holds the file's path, its 4096-byte bound and the reader that
+takes the record out of the tar stream `docker container cp` writes. The host's
+`readiness` action and the deployment lifecycle both read the record through it.
 
 While the unit holds admission,
 [WorkerReadinessReporter](../../../src/Shared/Infrastructure/Worker/WorkerReadinessReporter.php)
@@ -196,8 +203,11 @@ layout and profiles. By a monotonic clock read after the copy returns, the recor
 must be less than 6 seconds old and not dated ahead; the host and the containers
 read the same kernel's clock. A not-ready record is read again for up to 6 seconds,
 three observation intervals. `Lifecycle::ready()` runs the operator's `readiness`
-action once, as soon as both records read ready, or 10 seconds before its deadline
-if they never do; that run then reports the failure.
+action as soon as both records read ready. If the action rejects while both records
+still read ready, the next pass, 2 seconds later, runs it again. When 10 seconds
+remain before its deadline, it runs the action whatever the records say, and that
+run's verdict stands, so a pair that never settles fails with the operator's
+diagnostic. An interrupt or a timeout ends the wait at once.
 
 ### Ordinary admission
 

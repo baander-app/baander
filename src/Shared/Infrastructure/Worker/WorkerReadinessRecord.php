@@ -7,21 +7,22 @@ namespace App\Shared\Infrastructure\Worker;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\DTO\DeploymentUnit;
 use App\Shared\Application\DTO\WorkerAutoscalingProfile;
+use Baander\Core\WorkerReadinessFile;
 use Closure;
 use InvalidArgumentException;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
- * A worker unit's readiness as its supervisor last observed it, kept on the pair's IPC volume. The
- * supervisor replaces it atomically; a reader accepts it only for the admitted identity, lease
- * epoch, profiles and layout, and only while it is fresh against a monotonic clock read after
- * the read. Both sides read the same host kernel's monotonic clock.
+ * A worker unit's readiness as its supervisor last observed it, kept on the pair's IPC volume at
+ * the place and within the bound WorkerReadinessFile sets. The supervisor replaces it atomically;
+ * a reader accepts it only for the admitted identity, lease epoch, profiles and layout, and only
+ * while it is fresh against a monotonic clock read after the read. Both sides read the same host
+ * kernel's monotonic clock.
  */
 #[Exclude]
 final class WorkerReadinessRecord
 {
-    public const int MAX_BYTES = 4096;
     /** A record this old means its supervisor stopped observing. */
     public const float STALE_AFTER_SECONDS = WorkerPeerHandshake::STALE_AFTER_SECONDS;
     private const array FIELDS = ['namespace', 'bootId', 'unit', 'epoch', 'autoscalingProfile', 'deploymentProfile', 'workers', 'ready', 'cause', 'time'];
@@ -32,19 +33,14 @@ final class WorkerReadinessRecord
         private readonly WorkerAutoscalingProfile $autoscaling, private readonly DeploymentProfile $deploymentProfile)
     {
         DeploymentLease::validateIdentity($namespace, $bootId);
-        $this->path = self::path($ipcDirectory, $bootId, $unit);
+        if (DeploymentUnit::tryFrom($unit) === null) {
+            throw new InvalidArgumentException('Worker readiness requires an absolute IPC directory, a boot identity and a unit.');
+        }
+        $this->path = WorkerReadinessFile::path($ipcDirectory, $bootId, $unit);
         $directory = dirname($this->path);
         if (is_link($directory) || !is_dir($directory) || realpath($directory) !== $directory) {
             throw new InvalidArgumentException('Worker readiness requires the canonical boot directory on the IPC volume.');
         }
-    }
-
-    public static function path(string $ipcDirectory, string $bootId, string $unit): string
-    {
-        if (!str_starts_with($ipcDirectory, '/') || preg_match('/\A[0-9a-f]{32}\z/D', $bootId) !== 1 || DeploymentUnit::tryFrom($unit) === null) {
-            throw new InvalidArgumentException('Worker readiness requires an absolute IPC directory, a boot identity and a unit.');
-        }
-        return rtrim($ipcDirectory, '/') . '/' . $bootId . '/' . self::fileName($unit);
     }
 
     /**
@@ -59,7 +55,7 @@ final class WorkerReadinessRecord
         $written = json_encode(['namespace' => $this->namespace, 'bootId' => $this->bootId, 'unit' => $this->unit, 'epoch' => $epoch,
             'autoscalingProfile' => $this->autoscaling->toJson(), 'deploymentProfile' => $this->deploymentProfile->toJson(),
             'workers' => (object) $workers, 'ready' => $cause === null, 'cause' => $cause, 'time' => $now], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
-        if (strlen($written) > self::MAX_BYTES) {
+        if (strlen($written) > WorkerReadinessFile::MAX_BYTES) {
             throw new RuntimeException('Worker readiness record exceeds its bound.');
         }
         $temporary = tempnam(dirname($this->path), '.readiness-');
@@ -78,34 +74,6 @@ final class WorkerReadinessRecord
     }
 
     /**
-     * The record's bytes from the tar stream `docker cp <container>:<record> -` writes: one
-     * regular file, owner-only, within the record's bound. Anything else is rejected.
-     */
-    public static function fromArchive(string $archive, string $unit): string
-    {
-        $length = strlen($archive);
-        if ($length < 1024 || $length % 512 !== 0 || $length > 512 * (4 + intdiv(self::MAX_BYTES, 512))) {
-            throw new RuntimeException('Worker readiness archive is not one bounded file.');
-        }
-        $header = substr($archive, 0, 512);
-        // The checksum sums the header with its own field read as eight spaces.
-        $bytes = unpack('C*', substr_replace($header, '        ', 148, 8));
-        if (self::octal($header, 148, 8) !== array_sum($bytes ?: []) || !in_array($header[156], ['0', "\0"], true)
-            || rtrim(substr($header, 0, 100), "\0") !== self::fileName($unit) || trim(substr($header, 345, 155), "\0") !== '') {
-            throw new RuntimeException('Worker readiness archive does not hold the record as a regular file.');
-        }
-        $size = self::octal($header, 124, 12);
-        if ($size > self::MAX_BYTES || (self::octal($header, 100, 8) & 0077) !== 0) {
-            throw new RuntimeException('Worker readiness record is oversized or open to other users.');
-        }
-        $end = 512 + 512 * intdiv($size + 511, 512);
-        if ($length < $end + 1024 || trim(substr($archive, 512 + $size), "\0") !== '') {
-            throw new RuntimeException('Worker readiness archive holds more than the record.');
-        }
-        return substr($archive, 512, $size);
-    }
-
-    /**
      * The worker-to-generation map of a fresh ready record, or null while the record is valid
      * but not ready. A record of another identity, epoch, profile or layout, a stale one, one
      * dated ahead of the reader and a malformed one are rejected.
@@ -116,7 +84,7 @@ final class WorkerReadinessRecord
     public static function accept(string $json, DeploymentLease $lease, string $unit, WorkerAutoscalingProfile $autoscaling, DeploymentProfile $deploymentProfile, Closure $clock): ?array
     {
         $now = $clock();
-        if (strlen($json) > self::MAX_BYTES) {
+        if (strlen($json) > WorkerReadinessFile::MAX_BYTES) {
             throw new RuntimeException('Worker readiness record exceeds its bound.');
         }
         $value = json_decode($json, true, 4, JSON_THROW_ON_ERROR);
@@ -157,19 +125,5 @@ final class WorkerReadinessRecord
         }
         /** @var array<string,int> $workers */
         return $workers;
-    }
-
-    private static function fileName(string $unit): string
-    {
-        return $unit . '-readiness.json';
-    }
-
-    private static function octal(string $header, int $offset, int $length): int
-    {
-        $field = trim(substr($header, $offset, $length), " \0");
-        if (preg_match('/\A[0-7]{1,11}\z/D', $field) !== 1) {
-            throw new RuntimeException('Worker readiness archive header is malformed.');
-        }
-        return (int) octdec($field);
     }
 }

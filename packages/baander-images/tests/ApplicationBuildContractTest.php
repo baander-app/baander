@@ -122,15 +122,15 @@ final class ApplicationBuildContractTest extends TestCase
     }
 
     /**
-     * A role's process reads its role ini alone, so every stage of a deployed image that changes
+     * A role's process reads its role ini alone, so every stage of an image with PHP that changes
      * php.ini or conf.d writes the role inis again afterwards.
      */
-    public function testDeployedImagesWriteTheRoleInisAfterTheirLastPhpConfigurationChange(): void
+    public function testEveryImageWritesTheRoleInisAfterItsLastPhpConfigurationChange(): void
     {
         $stages = self::stages(dirname(__DIR__, 3) . '/Dockerfile');
         $generator = 'RUN php /opt/baander/php/role-inis.php ' . PhpRole::DIRECTORY . "\n";
         self::assertStringContainsString('COPY docker/php/roles.php docker/php/role-inis.php /opt/baander/php/', $stages['runtime']['body']);
-        foreach (['worker', 'dev-operator'] as $target) {
+        foreach (['worker', 'dev-operator', 'dev', 'ci', 'dev-runtime'] as $target) {
             for ($stage = $target; isset($stages[$stage]); $stage = $stages[$stage]['parent']) {
                 preg_match_all('#(?:^COPY\s.*\s|\scp\s.*\s|>\s*)/usr/local/etc/php/(?:conf\.d/|php\.ini\b)#m', $stages[$stage]['body'], $writes, PREG_OFFSET_CAPTURE);
                 $written = array_column($writes[0], 1);
@@ -140,7 +140,7 @@ final class ApplicationBuildContractTest extends TestCase
             }
         }
         $generating = array_filter($stages, static fn(array $stage): bool => str_contains($stage['body'], $generator)) |> array_keys(...);
-        self::assertSame(['runtime', 'production'], $generating);
+        self::assertSame(['runtime', 'dev', 'production', 'ci', 'dev-runtime'], $generating);
         self::assertStringContainsString("for options in '' '" . implode(' ', PhpRole::LogAgent->arguments()) . "'; do", $stages['runtime']['body'], 'The log viewer gate runs under the log agent role ini too.');
     }
 

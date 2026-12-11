@@ -633,7 +633,7 @@ require $launcher;',
         [
             'path' => 'packages/baander-dev-environment/tests/DevelopmentWorkersTest.php',
             'rule' => 'application-root',
-            'anchor' => '                \'boot_id\' => \'saved-boot\',
+            'anchor' => '                \'boot_id\' => $bootId,
                 \'layout\' => [\'version\' => 1, \'root\' => \'/var/www/html\'],',
             'count' => 1,
             'reason' => 'Explicit canonical-layout assertion or fixture response tests the configured layout contract.',

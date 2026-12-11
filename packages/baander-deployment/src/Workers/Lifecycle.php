@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\Deployment\Workers;
 
 use Baander\Core\EnvironmentVariable;
+use Baander\Core\WorkerReadinessFile;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
@@ -24,9 +25,6 @@ class Lifecycle
     private const int RECONCILE_ATTEMPTS = 3;
     /** Room the readiness deadline leaves for the operator run that reports a pair that never settled. */
     public const float READINESS_RUN_SECONDS = 10.0;
-    /** Where the unit recipe mounts the pair's IPC volume, which holds each supervisor's readiness record. */
-    private const string IPC_DIRECTORY = '/run/baander-worker';
-    private const int READINESS_RECORD_BYTES = 4096;
 
     /** @param array<string,string> $environment */
     public function __construct(private readonly StateStore $store, private readonly CommandExecutor $runner, private readonly array $environment) {}
@@ -548,9 +546,11 @@ CODE;
 
     /**
      * Waits until both supervisors' readiness records read ready, then runs the operator's
-     * readiness check once on the settled pair. A record that has not turned ready by the time
-     * the deadline leaves room for one operator run gets that run anyway, so a pair that never
-     * settles still fails with the operator's verdict and diagnostic.
+     * readiness check on the pair. When the check rejects while both records read ready, each
+     * later pass reads the records again and, if both still read ready, runs the check again.
+     * Once the deadline leaves room for only one more operator run, that run starts whatever the
+     * records say and its verdict stands, so a pair that never settles still fails with the
+     * operator's verdict and diagnostic. An interrupt or a timeout ends the wait at once.
      *
      * @param array<string,mixed> $record
      */
@@ -569,10 +569,7 @@ CODE;
                     $this->phase($record, 'ready');
                     return;
                 } catch (\RuntimeException $error) {
-                    if ($error instanceof CommandFailure && ($error->getCode() === 124 || $error->result?->cancelled || $error->result?->signal !== null)) {
-                        throw $error;
-                    }
-                    if ($final || hrtime(true) / 1e9 >= $deadline) {
+                    if (self::interrupted($error) || $final || hrtime(true) / 1e9 >= $deadline) {
                         throw $error;
                     }
                 }
@@ -582,9 +579,26 @@ CODE;
     }
 
     /**
+     * Whether a failure stops the wait instead of counting as a failed check: the executor's
+     * refusal to start a command once a signal arrived or its budget ran out, which carries no
+     * result, or a command the executor timed out or cancelled or that a signal ended. A
+     * command's own exit status, at any value, is a failed check.
+     */
+    private static function interrupted(\Throwable $error): bool
+    {
+        if (!$error instanceof CommandFailure) {
+            return false;
+        }
+        $result = $error->result;
+        return $result === null
+            ? $error->getCode() === 124 || $error->getCode() >= 128
+            : $result->timedOut || $result->cancelled || $result->signal !== null;
+    }
+
+    /**
      * Whether both units' readiness records name this boot's units and read ready. Each read is a
-     * `docker cp` of the record, which starts no process in a unit; the operator's readiness check
-     * validates the records in full.
+     * `docker container cp` of the record, which starts no process in a unit, through the same
+     * archive reader as the operator's readiness check, which validates the records in full.
      *
      * @param array<string,mixed> $record
      * @return \Closure(): bool
@@ -602,32 +616,25 @@ CODE;
                 }
                 $ready = count($containers) === 2;
                 foreach ($containers as $unit => $container) {
-                    $path = self::IPC_DIRECTORY . '/' . $manifest['bootId'] . '/' . $unit . '-readiness.json';
+                    $path = WorkerReadinessFile::path(WorkerReadinessFile::IPC_DIRECTORY, $manifest['bootId'], $unit);
                     $read = $docker->run(['container', 'cp', $container['Id'] . ':' . $path, '-'], timeout: 10, check: false);
                     $ready = $ready && $read->exitCode === 0 && self::readyRecord($read->stdout, $manifest, $unit);
                 }
                 return $ready;
-            } catch (\Throwable) {
+            } catch (\Throwable $error) {
+                if (self::interrupted($error)) {
+                    throw $error;
+                }
                 // An unreadable record is not ready yet; the operator run at the deadline reports why.
                 return false;
             }
         };
     }
 
-    /**
-     * The record inside the single-file tar stream `docker cp` writes: a 512-byte header with
-     * the file's octal size at offset 124, then the file.
-     *
-     * @param array<string,mixed> $manifest
-     */
+    /** @param array<string,mixed> $manifest */
     private static function readyRecord(string $archive, array $manifest, string $unit): bool
     {
-        $size = trim(substr($archive, 124, 12), " \0");
-        if (strlen($archive) < 1024 || !in_array($archive[156], ['0', "\0"], true) || preg_match('/\A[0-7]{1,11}\z/D', $size) !== 1
-            || (int) octdec($size) > self::READINESS_RECORD_BYTES) {
-            return false;
-        }
-        $value = json_decode(substr($archive, 512, (int) octdec($size)), true, 4);
+        $value = json_decode(WorkerReadinessFile::fromArchive($archive, $unit), true, 4);
         return is_array($value) && ($value['namespace'] ?? null) === $manifest['namespace'] && ($value['bootId'] ?? null) === $manifest['bootId']
             && ($value['unit'] ?? null) === $unit && ($value['ready'] ?? null) === true;
     }
