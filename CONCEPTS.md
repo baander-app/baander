@@ -678,7 +678,9 @@ now plays. An old episode keeps its mark while it still has another file.
 
 ### Waiting screen
 
-In the [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md), what the web video player shows between a skip, a start, a quality or subtitle change, or a stall and the picture that follows it: a placeholder at once, then a spinner, then a line naming the **preparation stage** once the wait runs long. The placeholder is the timeline preview of the target for a skip or a start at a saved position, the title's artwork for a start from the beginning, and the dimmed current frame for a quality or subtitle change or a stall.
+What the web video player shows from a skip, a start, a quality, audio or subtitle change, or a stall until the element presents a frame at the target, playing or paused. A placeholder shows at once, a spinner after 0.5 s, and after 3 s a line naming the **preparation stage**, or the cause while the server has reported none; after 30 s the line says the wait is taking longer than usual and offers nothing further. The placeholder is the timeline preview frame of the target for a skip or a start at a saved position, the title's artwork for a start from the beginning (black without one), the frame captured before a change, and otherwise the dimmed live frame. An error replaces the screen.
+
+The screen covers the player on the tab that plays and takes no input, so the controls under it stay usable. One waiting value in the video presentation store holds it: the overlay's seek and the detail page's Play begin it at the input, and the player takes it over when the command reaches it. A burst of skips moves one wait and keeps its start time. The [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md) records the design.
 
 ## Recommendations
 

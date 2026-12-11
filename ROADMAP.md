@@ -4517,6 +4517,35 @@ waiting-screen work to resolve. The worker reported 549 passing tests in the 15
 touched test files and mutation runs on each wiring point of the hook; not rerun.
 No browser has run the waiting state yet.
 
+The player now opens at Play with the title's artwork (`57270bf6b`), and the
+waiting screen covers it until the picture plays (`9c5995a3f`). Integration added
+three commits. A Play the viewer leaves before the player takes it over now ends its
+wait (`5088cb5b8`). The page and overlay tests follow the player opening at Play
+(`1e109cc48`). Start Over begins its wait at once, and the movie card type carries
+the backdrop (`435cf75af`). On the integrated tree, the full `yarn vitest run`
+passed 4,565 tests and failed 1, `yarn typecheck` exited 0, and `yarn lint` reported
+0 errors. The failure is the `MoviePlayerOverlay` volume test named above. Its cause
+is this host's shared `node_modules`, which holds `@radix-ui/react-slider` 1.6.1
+while `yarn.lock` pins 1.6.3; GitHub's frontend test job passed at `ff1114b69` and
+`e6eacd5ff`. The implementing worker reported its failing-first runs and a mutation
+run on the screen's endpoint condition; not rerun.
+
+Integration also settled three behaviours the plan does not state:
+
+- On a tab with a playback endpoint, the screen also shows a Play's start wait that
+  no player has taken over while the session names no active destination and no
+  transfer. Before the load reaches the session no transfer exists, so the plan's
+  rule (the active destination or the transfer target) would show nothing at Play.
+- A Play clicked before the page's registration answer begins its wait when that
+  answer arrives.
+- During a skip or start wait, the disc menu and pop-up menu read the wait's target
+  as the position.
+
+Open: Skip Intro begins no wait at input, because its target is unknown until the
+server answers. An episode the player advances to on its own shows black, because
+the successor answer carries no still. Series extras have no backdrop to show. The
+host's `node_modules` needs a `yarn install` to match `yarn.lock`.
+
 ### Play-to-picture baseline (2026-12-11)
 
 Measured before any waiting-screen code, on revision `ed0997089` plus the
