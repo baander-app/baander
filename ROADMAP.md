@@ -4428,3 +4428,42 @@ Docker refused (`must be forced`). A second tag,
 `baander-operator:persistent-f0b866fd6`, let the deletion untag instead; the
 next recovery reached `phase = ready` at `f0b866fd6` with the updater enabled.
 The retirement path should not depend on that extra tag; that defect is open.
+
+## Playback waiting feedback
+
+The [playback waiting feedback plan](docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md)
+adds a waiting screen and a server-reported preparation stage to the web video
+player. Delivered so far: the shared spinner and the waiting-line text
+(`ed0997089`).
+
+### Play-to-picture baseline (2026-12-11)
+
+Measured before any waiting-screen code, on revision `ed0997089` plus the
+uncommitted timing spec, against this worktree's preview
+(`preview-1c2a177426c96a0d`), with
+`ui/web/tests/e2e/playback-destinations/playback-timing.spec.ts`, three repeats
+per browser (`--repeat-each=3 --retries=0`); all six tests passed in Chromium and
+in Firefox. Play to picture is the Play click to the first `playing` event; skip to
+picture is the `pointerup` of a timeline drag to the first presented frame at the
+target, from `requestVideoFrameCallback` in both browsers.
+
+| Browser | Delivery and fixture | Play to picture (ms) | Skip to picture (ms) |
+|---|---|---|---|
+| Chromium | copy, 180 s H.264 Matroska (`departure`), 180p | 5033, 4611, 4498 | 1307, 1360, 1215 (2 s to 150 s) |
+| Chromium | encoded, 960 s 4K HEVC (`movieTranscodeRecovery`), Auto quality, 360p | 7122, 8226, 7351 | 8406, 7803, 7074 (3 s to 603 s) |
+| Firefox | copy, as above | 4357, 4431, 4845 | 1301, 1317, 1292 (3 s to 150 s) |
+| Firefox | encoded, as above | 6510, 7123, 7278 | 7352, 7626, 7109 (2 s to 602 s) |
+
+Every skip painted its first frame at the target (within 0.42 s in Firefox's copy
+runs). The copy skip covers about 148 s rather than the plan's 10 minutes, because
+the longest copy fixture is 180 s, and it takes about 1.3 s, above the 0.5 s spinner
+threshold the plan calibrates in its browser-check unit.
+
+The first `make preview-up` failed with "The shared gateway belongs to another
+Docker target": the gateway record named the Rancher Desktop CLI
+(`/opt/rancher-desktop/resources/resources/linux/bin/docker`), which no longer
+exists, while Docker now runs from `/usr/bin/docker` against the same daemon (same
+daemon ID). The owner chose to repoint only the gateway record; its previous
+contents are kept as `state.json.bak-20261211-rancher-path` beside it. Open: the
+persistent instance's record still names the removed CLI, so its lifecycle commands
+may refuse until that record is repointed too.

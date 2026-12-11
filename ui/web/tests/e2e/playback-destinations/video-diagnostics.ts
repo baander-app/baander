@@ -79,7 +79,7 @@ export class VideoDiagnostics {
           seeking: video.seeking, ended: video.ended, errorCode: video.error?.code ?? null, connected: video.isConnected,
         }))
         const record = (method: string, phase: string, detail: object) => {
-          events.push({ at: Date.now(), method, phase, ...detail,
+          events.push({ at: Date.now(), performanceAt: performance.now(), method, phase, ...detail,
             adapterCurrent: getPlaybackAdapter('video') === adapter, native: native() })
           if (events.length > 500) events.shift()
         }
