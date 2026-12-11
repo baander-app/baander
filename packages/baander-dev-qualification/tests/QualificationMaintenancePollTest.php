@@ -9,6 +9,7 @@ use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
 use Baander\Deployment\Presets\StateStore;
+use Baander\DevQualification\Acceptance\MediaClient;
 use Baander\DevQualification\Fixtures\Qualification\Application;
 use Baander\DevQualification\Fixtures\Qualification\HostSampler;
 use Baander\DevQualification\Fixtures\Qualification\Observer;
@@ -156,7 +157,8 @@ final class QualificationMaintenancePollTest extends TestCase
         $observer->start(60);
         $marker = $observer->update([], 'measured');
         unlink($this->root . '/commands.jsonl');
-        return [new Qualification($this->runtime, $this->docker, $this->root . '/state', $configuration), new Application($this->docker, $deployment), $state, $marker];
+        $http = new MediaClient('http://baander.app:8080', null, $this->runtime->executor->context, static fn(string $method, string $url, array $headers, ?string $body): ?array => throw new \LogicException('A maintenance wait sends no HTTP request.'));
+        return [new Qualification($this->runtime, $this->docker, $this->root . '/state', $configuration), new Application($this->docker, $deployment, $http), $state, $marker];
     }
 
     /**

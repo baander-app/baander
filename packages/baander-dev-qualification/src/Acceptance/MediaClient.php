@@ -6,6 +6,10 @@ namespace Baander\DevQualification\Acceptance;
 
 use Baander\Process\Execution\ExecutionContext;
 
+/**
+ * A deployment's API as the web app reaches it: a password sign-in whose access token is bound to
+ * this client's DPoP key, then each request with the token and a proof for its method and URL.
+ */
 final class MediaClient
 {
     private \OpenSSLAsymmetricKey $key;
@@ -14,10 +18,19 @@ final class MediaClient
     public ?string $token = null;
     private ?string $nonce = null;
     public readonly string $origin;
+    /** @var \Closure(string, string, list<string>, ?string): (array{resource, list<string>}|null) */
+    private readonly \Closure $transport;
 
-    public function __construct(string $origin, private readonly string $ca, private readonly ExecutionContext $context)
+    /**
+     * @param string|null $ca the certificate authority an HTTPS origin's certificate must chain to; null trusts the system's store
+     * @param (\Closure(string, string, list<string>, ?string): (array{resource, list<string>}|null))|null $transport sends one request and returns the stream at the start of its body and the lines of its head, or null when no complete head arrived; the default speaks HTTP/1.1 over a socket
+     */
+    public function __construct(string $origin, private readonly ?string $ca, private readonly ExecutionContext $context, ?\Closure $transport = null)
     {
         $this->origin = rtrim($origin, '/');
+        $scheme = parse_url($this->origin, PHP_URL_SCHEME);
+        Support::check(in_array($scheme, ['http', 'https'], true), 'The deployment origin must be an HTTP or HTTPS origin.');
+        $this->transport = $transport ?? $this->exchange(...);
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
         Support::check($key !== false, 'Cannot generate DPoP signing key.');
         $this->key = $key;
@@ -80,12 +93,29 @@ final class MediaClient
         return $message . '.' . self::b64($raw);
     }
 
+    /**
+     * Signs in through `/api/auth/login` as the web app does and keeps the access token for the
+     * requests that follow.
+     *
+     * @return array<array-key,mixed> the signed-in user
+     */
+    public function signIn(string $email, #[\SensitiveParameter] string $password): array
+    {
+        $this->token = null;
+        [, $login] = $this->request('/api/auth/login', 'POST', ['email' => $email, 'password' => $password, 'totpCode' => '']);
+        $token = $login['data']['accessToken'] ?? null;
+        Support::check(is_string($token) && $token !== '', 'The sign-in returned no access token.');
+        $this->token = $token;
+        return is_array($login['data']['user'] ?? null) ? $login['data']['user'] : [];
+    }
+
     /** @param array<string,mixed>|null $payload
      * @return array<mixed>
      */
     public function request(
         string $path,
         string $method = 'GET',
+        #[\SensitiveParameter]
         ?array $payload = null,
         ?string $destination = null,
     ): array {
@@ -98,13 +128,13 @@ final class MediaClient
             if ($this->token !== null) {
                 $headers[] = 'Authorization: DPoP ' . $this->token;
             }
-            $exchange = $this->exchange($method, $url, $headers, $payload === null ? null : json_encode(
+            $exchange = ($this->transport)($method, $url, $headers, $payload === null ? null : json_encode(
                 $payload === [] ? new \stdClass() : $payload,
                 JSON_THROW_ON_ERROR,
             ));
             Support::check(
                 $exchange !== null,
-                $method . ' ' . $path . ' did not complete a verified HTTPS connection.',
+                $method . ' ' . $path . ' received no complete response from ' . $this->origin . '.',
             );
             [$response, $responseHeaders] = $exchange;
             try {
@@ -118,10 +148,11 @@ final class MediaClient
                     }
                 }
                 $this->nonce = $parsed['dpop-nonce'] ?? $this->nonce;
-                if ($status >= 400) {
-                    $detail = (string) fread($response, 4096);
+                if ($status < 200 || $status >= 300) {
+                    $detail = (string) stream_get_contents($response, 4096);
                     if (
-                        isset($parsed['dpop-nonce'])
+                        $status >= 400
+                        && isset($parsed['dpop-nonce'])
                         && $attempt < 2
                         && (str_contains($detail, 'use_dpop_nonce') || str_contains($detail, 'invalid_dpop_proof'))
                     ) {
@@ -129,7 +160,6 @@ final class MediaClient
                     }
                     throw new \RuntimeException($method . ' ' . $path . ' returned HTTP ' . $status . ': ' . $detail);
                 }
-                Support::check($status >= 200 && $status < 300, 'Unexpected HTTP status ' . $status . '.');
                 if ($destination === null) {
                     return [
                         $status,
@@ -186,9 +216,10 @@ final class MediaClient
     }
 
     /**
-     * Sends one HTTP/1.1 request over a TLS socket verified against the CA file and reads the
-     * response head. The socket transport stays open to PHP where allow_url_fopen is off, and it
-     * needs no cURL extension, which the tooling runtime does not have.
+     * Sends one HTTP/1.1 request and reads the response head: over TLS verified against the
+     * certificate authority for an https origin, over plain TCP for an http one. The socket
+     * transport stays open to PHP where allow_url_fopen is off, and it needs no cURL extension,
+     * which the tooling runtime does not have.
      *
      * @param list<string> $headers
      * @return array{resource,list<string>}|null the stream at the start of the body and the lines of the head; null when no verified connection returned a complete head
@@ -196,12 +227,13 @@ final class MediaClient
     private function exchange(string $method, string $url, array $headers, ?string $body): ?array
     {
         $target = parse_url($url);
+        $secure = ($target['scheme'] ?? null) === 'https';
         $timeout = min(180, $this->context->remaining() ?? 180);
         $stream = @stream_socket_client(
-            'tls://' . $target['host'] . ':' . ($target['port'] ?? 443),
+            ($secure ? 'tls://' : 'tcp://') . $target['host'] . ':' . ($target['port'] ?? ($secure ? 443 : 80)),
             timeout: $timeout,
             context: stream_context_create([
-                'ssl' => ['cafile' => $this->ca, 'verify_peer' => true, 'verify_peer_name' => true],
+                'ssl' => ['verify_peer' => true, 'verify_peer_name' => true] + ($this->ca === null ? [] : ['cafile' => $this->ca]),
             ]),
         );
         if ($stream === false) {

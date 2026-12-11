@@ -21,8 +21,8 @@ use Baander\Containers\Docker\TargetResolver;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\FileLock;
 use Baander\Filesystem\PrivateDirectory;
+use Baander\DevQualification\Acceptance\MediaClient;
 use Baander\DevQualification\Fixtures\Runtime;
-use Baander\Process\Execution\RunningProcess;
 use Baander\Containers\Resources\DisposableContainer;
 use Baander\Containers\Resources\ImageLedger;
 use Baander\Containers\Resources\ResourceKind;
@@ -465,13 +465,16 @@ CODE;
                 $users[] = ['email' => $this->configuration['name'] . '-' . $index . '@baander.app', 'name' => 'Qualification ' . $index, 'password' => random_bytes(24) |> bin2hex(...)];
             }
             AtomicFile::writeJson($this->directory . '/users.json', $users);
-            $application = new Application($this->docker, $this->deploymentState());
-            $state['provision'] = $application->provision($this->dataset(), $users);
+            $administrator = ['email' => $this->configuration['name'] . '-administrator@baander.app', 'name' => 'Qualification administrator', 'password' => random_bytes(24) |> bin2hex(...)];
+            AtomicFile::writeJson(self::administratorPath($this->directory), $administrator);
+            $application = new Application($this->docker, $this->deploymentState(), $this->http($state));
+            $state['provision'] = $application->provision($this->dataset(), $users, $administrator);
             $this->save($state);
             $receipt['scanDispatch'] = $application->startScan(array_column($state['provision']['libraries'], 'id'));
-            $receipt['catalogIngestion'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, 0, null, false);
+            $receipt['catalogIngestion'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, 0, false);
             $receipt['metadataDispatch'] = $application->startMetadataSync();
             $receipt['maintenance'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, self::COLD_MINIMUM_SECONDS);
+            $receipt['metadataJobs'] = self::metadataSyncJobs($receipt['metadataDispatch'], $application->metadataSyncJobs($receipt['metadataDispatch']['requestedAtEpochSeconds']), count($state['provision']['libraries']));
             $receipt['jitStatements'] = $this->jitStatements();
             $receipt['nativeAfter'] = $this->verifyNativeWrappers($state);
             $state['playbackSlots'] = $application->playbackSlots($this->dataset());
@@ -535,7 +538,6 @@ CODE;
         }
         $this->save($state);
         $observer = null;
-        $maintenance = null;
         $browser = null;
         $browserConfiguration = null;
         $contract = null;
@@ -558,7 +560,9 @@ CODE;
             $receipt['nativeBefore'] = $this->verifyNativeWrappers($state);
             $receipt['fileChange'] = $this->renameSource($state, $scenario, $repeat, $directory);
             $receipt['changedFileDiscoveryExercised'] = false;
-            $maintenance = $this->startMaintenance($state, $directory);
+            $application = new Application($this->docker, $this->deploymentState(), $this->http($state), $state['provision']['libraries']);
+            $application->signIn(AtomicFile::readJson(self::administratorPath($this->directory)));
+            $receipt['scanDispatch'] = $application->startScan(array_column($state['provision']['libraries'], 'id'));
             $receipt['maintenanceStartedBeforeBrowser'] = true;
             $browserConfiguration = $this->browserConfiguration($state, $scenario, $directory, $players);
             AtomicFile::writeJson($directory . '/browser.json', $browserConfiguration);
@@ -576,10 +580,12 @@ CODE;
                 return is_file($browserConfiguration['readyPath']);
             }, 300, .1, $playerLabel . ' did not become ready.');
             $receipt['browserReady'] = AtomicFile::readJson($browserConfiguration['readyPath']);
-            $application = new Application($this->docker, $this->deploymentState(), $state['provision']['libraries']);
             $readyMarker = $observer->update($this->roles(), 'measured');
+            $receipt['catalogIngestion'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, 0, false);
+            $receipt['metadataDispatch'] = $application->startMetadataSync();
             if ($scenario === 'recovery') {
-                $receipt['recovery'] = $this->interruptPostgres($observer, $maintenance);
+                // The metadata sync's work is queued, so the outage interrupts that work rather than refusing its request.
+                $receipt['recovery'] = $this->interruptPostgres($observer);
             }
             $receipt['maintenance'] = $this->waitMaintenance(
                 $state,
@@ -588,18 +594,10 @@ CODE;
                 $directory,
                 $marker,
                 $readyMarker['monotonic'] - $marker['monotonic'] + $this->configuration['durationSeconds'] + 3,
-                $maintenance,
             );
+            $receipt['metadataJobs'] = self::metadataSyncJobs($receipt['metadataDispatch'], $application->metadataSyncJobs($receipt['metadataDispatch']['requestedAtEpochSeconds']), count($state['provision']['libraries']));
             $receipt['jitStatements'] = $this->jitStatements();
             $receipt['changedFileDiscoveryExercised'] = $this->verifyRenamedSource($receipt['fileChange']);
-            $receipt['maintenanceCommandExit'] = $this->runtime->wait($maintenance, false)->exitCode;
-            if ($receipt['maintenanceCommandExit'] === 0) {
-                $receipt['maintenanceCommandResults'] = self::parseMaintenanceLog($directory . '/maintenance.stdout');
-                self::metadataSyncJob($receipt['maintenanceCommandResults'], count($state['provision']['libraries']));
-            }
-            if ($receipt['maintenanceCommandExit'] !== 0) {
-                throw new \RuntimeException('Normal maintenance commands did not exit successfully.');
-            }
             $until = Runtime::now() + max(0, $this->configuration['durationSeconds'] - $receipt['maintenance']['scan']['completedAtSeconds']) + 3;
             while (Runtime::now() < $until) {
                 $observer->update($this->roles(), 'measured');
@@ -614,9 +612,6 @@ CODE;
         } catch (\Throwable $error) {
             $receipt['failure'] = $error->getMessage();
             $state['phase'] = 'scenario-failed';
-            if ($maintenance !== null && $this->runtime->alive($maintenance)) {
-                $receipt['maintenanceCommandExit'] = $this->runtime->stop($maintenance)->exitCode;
-            }
             if ($browser !== null && $browserConfiguration !== null && $this->runtime->alive($browser)) {
                 AtomicFile::write($browserConfiguration['stopPath'], "stop\n");
                 $this->runtime->wait($browser, false);
@@ -630,7 +625,13 @@ CODE;
                 $receipt = $this->finishObservation($state, $observer, $directory, $receipt);
             }
             if ($scenario === 'fresh-copy-overlap' && $receipt['failure'] === null) {
-                $receipt['copyMaintenanceOverlap'] = self::copyOverlapProof($directory, (float) ($receipt['maintenance']['metadata']['completedAtEpochSeconds'] ?? 0), $players);
+                $receipt['copyMaintenanceOverlap'] = self::copyOverlapProof(
+                    $directory,
+                    (float) ($receipt['scanDispatch']['requestedAtEpochSeconds'] ?? 0),
+                    (float) ($receipt['metadataDispatch']['answeredAtEpochSeconds'] ?? 0),
+                    (float) ($receipt['maintenance']['metadata']['completedAtEpochSeconds'] ?? 0),
+                    $players,
+                );
             }
             AtomicFile::writeJson($directory . '/receipt.json', $receipt);
             $state['runs'][$key] = $directory;
@@ -652,16 +653,8 @@ CODE;
      *
      * @return array<string,mixed>
      */
-    private function interruptPostgres(Observer $observer, RunningProcess $maintenance): array
+    private function interruptPostgres(Observer $observer): array
     {
-        // The maintenance commands only dispatch; their work must be queued before the outage, not refused by it.
-        while ($this->runtime->alive($maintenance)) {
-            $observer->update($this->roles(), 'measured');
-            $this->runtime->pause(1);
-        }
-        if (($maintenance->result()->exitCode ?? 1) !== 0) {
-            throw new \RuntimeException('Normal maintenance commands failed before PostgreSQL stopped.');
-        }
         $deployment = $this->deploymentState();
         $name = $deployment['configuration']['name'];
         $file = $deployment['composeFile'];
@@ -1442,18 +1435,19 @@ CODE;
         return $rows[0];
     }
 
-    /** @return array<string,mixed> */
-    public static function copyOverlapProof(string $directory, float $metadataCompletedEpoch, int $players): array
+    /**
+     * Whether each player's copy started while metadata work was pending, between the scans' request
+     * and the last observation of pending metadata work. The times are the target host's.
+     *
+     * @return array<string,mixed>
+     */
+    public static function copyOverlapProof(string $directory, float $from, float $requestsFinished, float $metadataCompletedEpoch, int $players): array
     {
-        $output = @file_get_contents($directory . '/maintenance.stdout');
-        if (!is_string($output) || preg_match('/^BAANDER_MAINTENANCE_START:([0-9.]+)$/m', $output, $start) !== 1
-            || preg_match('/^BAANDER_MAINTENANCE_FINISH:([0-9.]+)$/m', $output, $end) !== 1) {
-            return ['observed' => false, 'reason' => 'Maintenance command timestamps are missing.'];
+        if (!is_finite($from) || $from <= 0 || !is_finite($requestsFinished) || $requestsFinished <= 0) {
+            return ['observed' => false, 'reason' => 'Maintenance request timestamps are missing.'];
         }
-        $from = (float) $start[1];
-        $commandFinished = (float) $end[1];
-        if (!is_finite($metadataCompletedEpoch) || $metadataCompletedEpoch < $commandFinished || $commandFinished < $from) {
-            return ['observed' => false, 'reason' => 'Observed metadata completion is missing or precedes command dispatch.'];
+        if (!is_finite($metadataCompletedEpoch) || $metadataCompletedEpoch < $requestsFinished || $requestsFinished < $from) {
+            return ['observed' => false, 'reason' => 'Observed metadata completion is missing or precedes the metadata request.'];
         }
         $lastPending = null;
         $database = @fopen($directory . '/database.jsonl', 'rb');
@@ -1513,69 +1507,29 @@ CODE;
         }
         return ['observed' => $launches >= $players, 'copyLaunchesDuringMaintenance' => $launches,
             'sampledSimultaneousCopyProcessesLowerBound' => $peak, 'maintenanceStartedEpoch' => $from,
-            'maintenanceCommandFinishedEpoch' => $commandFinished, 'maintenanceFinishedEpoch' => $metadataCompletedEpoch,
+            'maintenanceRequestsFinishedEpoch' => $requestsFinished, 'maintenanceFinishedEpoch' => $metadataCompletedEpoch,
             'lastPendingMetadataEpoch' => $lastPending];
     }
 
     /**
-     * The job the metadata sync queued after the library scans. `app:metadata:sync` without a
-     * source queues one job per library plus one for the artist sync and one for the person sync.
+     * The jobs the metadata sync queued. A sync without a source queues one job per library plus one
+     * for the artist sync and one for the person sync; the library syncs identify it, each finished
+     * once maintenance completed.
      *
-     * @param list<array<string,mixed>> $results The maintenance documents: one per library scan, then the sync.
+     * @param array<string,mixed> $dispatch the metadata request's receipt
+     * @param list<array<string,mixed>> $libraryJobs the library syncs started since the request
+     * @return list<string> the library syncs' job IDs
      */
-    public static function metadataSyncJob(array $results, int $libraries): string
+    public static function metadataSyncJobs(array $dispatch, array $libraryJobs, int $libraries): array
     {
-        $dispatch = $results[$libraries] ?? [];
-        if (($dispatch['jobsDispatched'] ?? null) !== $libraries + 2 || !is_string($dispatch['jobId'] ?? null) || $dispatch['jobId'] === '') {
+        if (($dispatch['jobsDispatched'] ?? null) !== $libraries + 2) {
             throw new \RuntimeException('Normal metadata synchronization did not dispatch one job per fixture library plus the artist and person syncs.');
         }
-        return $dispatch['jobId'];
-    }
-
-    /** @return list<array<string,mixed>> */
-    public static function parseMaintenanceLog(string $path): array
-    {
-        $content = file_get_contents($path, length: 1048577);
-        if ($content === false || strlen($content) > 1048576) {
-            throw new \RuntimeException('Normal maintenance output is missing or exceeds its bounded receipt.');
+        $ids = array_map(static fn(array $job): mixed => ($job['status'] ?? null) === 'finished' ? $job['jobId'] ?? null : null, $libraryJobs);
+        if (count($ids) !== $libraries || array_any($ids, static fn(mixed $id): bool => !is_string($id) || $id === '') || count(array_unique($ids)) !== $libraries) {
+            throw new \RuntimeException('Normal metadata synchronization did not finish one library sync per fixture library.');
         }
-        $content = preg_replace('/^BAANDER_MAINTENANCE_(?:START|FINISH):[0-9.]+\R/m', '', $content);
-        $documents = explode('BAANDER_MAINTENANCE_RESULT_END', $content);
-        if (count($documents) !== 5 || array_pop($documents) |> trim(...) !== '') {
-            throw new \RuntimeException('Normal maintenance output did not contain all four command receipts.');
-        }
-        return array_map(static function (string $document): array {
-            $value = json_decode(trim($document), true, flags: JSON_THROW_ON_ERROR);
-            if (!is_array($value)) {
-                throw new \RuntimeException('Invalid maintenance command JSON.');
-            }
-            return $value;
-        }, $documents);
-    }
-
-    /** @param array<string,mixed> $state */
-    private function startMaintenance(array $state, string $directory): RunningProcess
-    {
-        $deployment = $this->deploymentState();
-        $home = ApplicationLayout::fromArray($deployment['layout']);
-        $commands = ['set -eu', "printf 'BAANDER_MAINTENANCE_START:%s\\n' \"$(date +%s.%N)\""];
-        foreach ($state['provision']['libraries'] as $library) {
-            $id = $library['publicId'];
-            if (!is_string($id) || preg_match('/^[A-Za-z0-9_-]+$/D', $id) !== 1) {
-                throw new \RuntimeException('Invalid owned library identifier.');
-            }
-            $commands[] = 'php ' . escapeshellarg($home->path('bin/console')) . ' app:library:scan ' . escapeshellarg($id) . ' --json --no-interaction';
-            $commands[] = "printf '\\nBAANDER_MAINTENANCE_RESULT_END\\n'";
-        }
-        $commands[] = 'php ' . escapeshellarg($home->path('bin/console')) . ' app:metadata:sync --json --no-interaction';
-        $commands[] = "printf '\\nBAANDER_MAINTENANCE_RESULT_END\\n'";
-        $commands[] = "printf 'BAANDER_MAINTENANCE_FINISH:%s\\n' \"$(date +%s.%N)\"";
-        return $this->docker->start(
-            ['compose', '--project-name', $deployment['configuration']['name'], '--file', $deployment['composeFile'], 'exec', '-T', ...HostSampler::harnessLabel('workload'), 'web', 'timeout', '--signal=TERM', '--kill-after=10s', (string) $this->configuration['maintenanceDeadlineSeconds'], 'sh', '-ec', implode("\n", $commands)],
-            timeout: $this->configuration['maintenanceDeadlineSeconds'],
-            logPath: $directory . '/maintenance.stdout',
-            stderrLogPath: $directory . '/maintenance.stderr',
-        );
+        return $ids;
     }
 
     /** @param array<string,mixed> $state
@@ -2123,7 +2077,7 @@ CODE;
      * @param array{monotonic:float,epochSeconds:float} $marker
      * @return array<string,mixed>
      */
-    private function waitMaintenance(array $state, Application $application, Observer $observer, string $directory, array $marker, float $minimumDuration = 0, ?RunningProcess $maintenance = null, bool $requireMetadata = true): array
+    private function waitMaintenance(array $state, Application $application, Observer $observer, string $directory, array $marker, float $minimumDuration = 0, bool $requireMetadata = true): array
     {
         $from = gmdate('Y-m-d\TH:i:s', (int) $marker['epochSeconds']) . 'Z';
         $sampler = new DatabaseSampler(array_map(static fn(array $library): string => $library['id'], $state['provision']['libraries']), $from);
@@ -2132,9 +2086,6 @@ CODE;
         $webRead = false;
         try {
             while (Runtime::now() < $until) {
-                if ($maintenance !== null && !$this->runtime->alive($maintenance) && ($maintenance->result()->exitCode ?? 1) !== 0) {
-                    throw new \RuntimeException('Normal maintenance command failed during playback.');
-                }
                 if (!$observer->alive()) {
                     throw new \RuntimeException('Host observer exited before workload completion.');
                 }
@@ -2149,10 +2100,7 @@ CODE;
                 $diagnostics = ['redis' => $this->redisDiagnostics()];
                 foreach ($evidence as $role => $completion) {
                     if ($completion['completed']) {
-                        $completed[$role] ??= $completion;
-                        if ($maintenance === null || !$this->runtime->alive($maintenance)) {
-                            $completed[$role]['completedAtEpochSeconds'] ??= $clock['epochSeconds'];
-                        }
+                        $completed[$role] ??= $completion + ['completedAtEpochSeconds' => $clock['epochSeconds']];
                     }
                 }
                 $finished = $evidence['scan']['completed'] && (!$requireMetadata || $evidence['metadata']['completed']) && $clock['monotonic'] - $marker['monotonic'] >= $minimumDuration;
@@ -2337,6 +2285,23 @@ CODE;
         }
         $this->observedRoles = $roles;
         return $roles;
+    }
+
+    /**
+     * A client for the deployment's origin, the one the browser driver plays at. An HTTPS origin's
+     * certificate must chain to the system's trust store.
+     *
+     * @param array<string,mixed> $state
+     */
+    private function http(array $state): MediaClient
+    {
+        return new MediaClient($state['effectiveDeployment']['origin'], null, $this->runtime->executor->context);
+    }
+
+    /** The bootstrap super administrator's account, private beside the fixture accounts. */
+    private static function administratorPath(string $directory): string
+    {
+        return $directory . '/administrator.json';
     }
 
     /** @param array<string,mixed> $state */

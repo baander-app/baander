@@ -3,9 +3,11 @@
 
 declare(strict_types=1);
 
+// Serves TLS with the certificate in the root directory, or plain TCP when the second argument is `plain`.
 [$script, $root] = $argv ?? [];
-$context = stream_context_create(['ssl' => ['local_cert' => $root . '/certificate.pem', 'local_pk' => $root . '/key.pem', 'verify_peer' => false]]);
-$server = stream_socket_server('tls://127.0.0.1:0', $error, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
+$plain = ($argv[2] ?? null) === 'plain';
+$context = stream_context_create($plain ? [] : ['ssl' => ['local_cert' => $root . '/certificate.pem', 'local_pk' => $root . '/key.pem', 'verify_peer' => false]]);
+$server = stream_socket_server(($plain ? 'tcp' : 'tls') . '://127.0.0.1:0', $error, $message, STREAM_SERVER_BIND | STREAM_SERVER_LISTEN, $context);
 if ($server === false) {
     throw new RuntimeException($message);
 }

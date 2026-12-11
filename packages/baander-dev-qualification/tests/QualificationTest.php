@@ -629,43 +629,41 @@ final class QualificationTest extends TestCase
     {
         $directory = sys_get_temp_dir() . '/baander.app-copy-' . (random_bytes(8) |> bin2hex(...));
         mkdir($directory, 0700);
-        file_put_contents($directory . '/maintenance.stdout', "BAANDER_MAINTENANCE_START:10.0\nBAANDER_MAINTENANCE_FINISH:20.0\n");
         $launch = ['executable' => 'ffmpeg', 'arguments' => ['-c:v', 'copy', '-c:a', 'copy']];
         file_put_contents($directory . '/native.jsonl', json_encode($launch + ['at' => 11], JSON_THROW_ON_ERROR) . "\n" . json_encode($launch + ['at' => 12], JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($directory . '/samples.jsonl', json_encode(['epochSeconds' => 13, 'processes' => []], JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($directory . '/database.jsonl', json_encode(['epochSeconds' => 15, 'snapshot' => ['jobs' => ['groups' => [['name' => 'SyncSongMessage', 'status' => 'running', 'count' => 1]]]]], JSON_THROW_ON_ERROR) . "\n");
         try {
-            $proof = Qualification::copyOverlapProof($directory, 30, 2);
+            $proof = Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2);
             self::assertTrue($proof['observed']);
             self::assertSame(2, $proof['copyLaunchesDuringMaintenance']);
             self::assertSame(0, $proof['sampledSimultaneousCopyProcessesLowerBound']);
-            self::assertTrue(Qualification::copyOverlapProof($directory, 30, 1)['observed']);
+            self::assertTrue(Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 1)['observed']);
         } finally {
             Collector::remove($directory);
         }
     }
 
-    public function testCopyStartsAfterCommandDispatchWhileMetadataStillRuns(): void
+    public function testCopyStartsAfterTheMetadataRequestWhileMetadataStillRuns(): void
     {
         $directory = sys_get_temp_dir() . '/baander.app-copy-async-' . (random_bytes(8) |> bin2hex(...));
         mkdir($directory, 0700);
-        file_put_contents($directory . '/maintenance.stdout', "BAANDER_MAINTENANCE_START:10.0\nBAANDER_MAINTENANCE_FINISH:20.0\n");
         $launch = ['executable' => 'ffmpeg', 'arguments' => ['-c:v', 'copy', '-c:a', 'copy']];
         file_put_contents($directory . '/native.jsonl', json_encode($launch + ['at' => 21], JSON_THROW_ON_ERROR) . "\n" . json_encode($launch + ['at' => 22], JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($directory . '/samples.jsonl', json_encode(['epochSeconds' => 23, 'processes' => []], JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($directory . '/database.jsonl', json_encode(['epochSeconds' => 25, 'snapshot' => ['jobs' => ['groups' => [['name' => 'SyncSongMessage', 'status' => 'running', 'count' => 1]]]]], JSON_THROW_ON_ERROR) . "\n");
         try {
-            $proof = Qualification::copyOverlapProof($directory, 30, 2);
+            $proof = Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2);
             self::assertTrue($proof['observed']);
             self::assertSame(2, $proof['copyLaunchesDuringMaintenance']);
-            self::assertSame(20.0, $proof['maintenanceCommandFinishedEpoch']);
+            self::assertSame(20.0, $proof['maintenanceRequestsFinishedEpoch']);
             self::assertSame(30.0, $proof['maintenanceFinishedEpoch']);
             self::assertSame(25.0, $proof['lastPendingMetadataEpoch']);
-            self::assertFalse(Qualification::copyOverlapProof($directory, 21, 2)['observed']);
+            self::assertFalse(Qualification::copyOverlapProof($directory, 10.0, 20.0, 21, 2)['observed']);
             file_put_contents($directory . '/native.jsonl', json_encode($launch + ['at' => 26], JSON_THROW_ON_ERROR) . "\n" . json_encode($launch + ['at' => 27], JSON_THROW_ON_ERROR) . "\n");
-            self::assertFalse(Qualification::copyOverlapProof($directory, 30, 2)['observed']);
+            self::assertFalse(Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2)['observed']);
             file_put_contents($directory . '/database.jsonl', json_encode(['epochSeconds' => 25, 'snapshot' => ['jobs' => ['groups' => [['name' => 'SyncSongMessage', 'status' => 'completed', 'count' => 1]]]]], JSON_THROW_ON_ERROR) . "\n");
-            self::assertFalse(Qualification::copyOverlapProof($directory, 30, 2)['observed']);
+            self::assertFalse(Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2)['observed']);
         } finally {
             Collector::remove($directory);
         }
@@ -675,19 +673,18 @@ final class QualificationTest extends TestCase
     {
         $directory = sys_get_temp_dir() . '/baander.app-copy-match-queue-' . (random_bytes(8) |> bin2hex(...));
         mkdir($directory, 0700);
-        file_put_contents($directory . '/maintenance.stdout', "BAANDER_MAINTENANCE_START:10.0\nBAANDER_MAINTENANCE_FINISH:20.0\n");
         $launch = ['executable' => 'ffmpeg', 'arguments' => ['-c:v', 'copy', '-c:a', 'copy']];
         file_put_contents($directory . '/native.jsonl', json_encode($launch + ['at' => 21], JSON_THROW_ON_ERROR) . "\n" . json_encode($launch + ['at' => 22], JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($directory . '/samples.jsonl', json_encode(['epochSeconds' => 23, 'processes' => []], JSON_THROW_ON_ERROR) . "\n");
         $songSync = self::jobObservation(15, 'SyncSongMessage', 'running');
         try {
             file_put_contents($directory . '/database.jsonl', $songSync . self::jobObservation(25, 'DrainAlbumMatchesMessage', 'queued'));
-            $proof = Qualification::copyOverlapProof($directory, 30, 2);
+            $proof = Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2);
             self::assertSame(25.0, $proof['lastPendingMetadataEpoch']);
             self::assertSame(2, $proof['copyLaunchesDuringMaintenance']);
             self::assertTrue($proof['observed']);
             file_put_contents($directory . '/database.jsonl', $songSync . self::jobObservation(25, 'DrainAlbumMatchesMessage', 'finished'));
-            $proof = Qualification::copyOverlapProof($directory, 30, 2);
+            $proof = Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2);
             self::assertSame(15.0, $proof['lastPendingMetadataEpoch']);
             self::assertSame(0, $proof['copyLaunchesDuringMaintenance']);
             self::assertFalse($proof['observed']);
@@ -708,19 +705,18 @@ final class QualificationTest extends TestCase
     {
         $directory = sys_get_temp_dir() . '/baander.app-copy-artist-sync-' . (random_bytes(8) |> bin2hex(...));
         mkdir($directory, 0700);
-        file_put_contents($directory . '/maintenance.stdout', "BAANDER_MAINTENANCE_START:10.0\nBAANDER_MAINTENANCE_FINISH:20.0\n");
         $launch = ['executable' => 'ffmpeg', 'arguments' => ['-c:v', 'copy', '-c:a', 'copy']];
         file_put_contents($directory . '/native.jsonl', json_encode($launch + ['at' => 21], JSON_THROW_ON_ERROR) . "\n" . json_encode($launch + ['at' => 22], JSON_THROW_ON_ERROR) . "\n");
         file_put_contents($directory . '/samples.jsonl', json_encode(['epochSeconds' => 23, 'processes' => []], JSON_THROW_ON_ERROR) . "\n");
         $songSync = self::jobObservation(15, 'SyncSongMessage', 'running');
         try {
             file_put_contents($directory . '/database.jsonl', $songSync . self::jobObservation(25, $job, 'queued'));
-            $proof = Qualification::copyOverlapProof($directory, 30, 2);
+            $proof = Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2);
             self::assertSame(25.0, $proof['lastPendingMetadataEpoch']);
             self::assertSame(2, $proof['copyLaunchesDuringMaintenance']);
             self::assertTrue($proof['observed']);
             file_put_contents($directory . '/database.jsonl', $songSync . self::jobObservation(25, $job, 'finished'));
-            $proof = Qualification::copyOverlapProof($directory, 30, 2);
+            $proof = Qualification::copyOverlapProof($directory, 10.0, 20.0, 30, 2);
             self::assertSame(15.0, $proof['lastPendingMetadataEpoch']);
             self::assertSame(0, $proof['copyLaunchesDuringMaintenance']);
             self::assertFalse($proof['observed']);
@@ -729,35 +725,44 @@ final class QualificationTest extends TestCase
         }
     }
 
-    public function testMaintenanceLogParsesTheRetainedPrettyPrintedCommandDocuments(): void
+    public function testCopyOverlapNeedsTheMaintenanceRequestTimes(): void
     {
-        $path = tempnam(sys_get_temp_dir(), 'baander.app-maintenance-');
+        $directory = sys_get_temp_dir() . '/baander.app-copy-times-' . (random_bytes(8) |> bin2hex(...));
+        mkdir($directory, 0700);
         try {
-            $document = json_encode(['jobId' => 'fixture'], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
-            file_put_contents($path, str_repeat($document . "\nBAANDER_MAINTENANCE_RESULT_END\n", 4));
-            self::assertCount(4, Qualification::parseMaintenanceLog($path));
-            file_put_contents($path, $document);
-            $this->expectException(\RuntimeException::class);
-            Qualification::parseMaintenanceLog($path);
+            self::assertSame('Maintenance request timestamps are missing.', Qualification::copyOverlapProof($directory, 0, 20.0, 30, 2)['reason']);
+            self::assertSame('Maintenance request timestamps are missing.', Qualification::copyOverlapProof($directory, 10.0, 0, 30, 2)['reason']);
+            self::assertSame('Observed metadata completion is missing or precedes the metadata request.', Qualification::copyOverlapProof($directory, 10.0, 20.0, 19, 2)['reason']);
+            self::assertSame('Observed metadata completion is missing or precedes the metadata request.', Qualification::copyOverlapProof($directory, 21.0, 20.0, 30, 2)['reason']);
         } finally {
-            unlink($path);
+            Collector::remove($directory);
         }
     }
 
     public function testTheMetadataSyncQueuesOneJobPerLibraryPlusTheArtistAndPersonSyncs(): void
     {
-        $scans = array_fill(0, 3, ['scanStatus' => 'completed']);
-        self::assertSame('metadata-job', Qualification::metadataSyncJob([...$scans, ['jobsDispatched' => 5, 'jobId' => 'metadata-job']], 3));
+        $jobs = array_map(static fn(int $index): array => ['jobId' => 'library-sync-' . $index, 'status' => 'finished'], range(1, 3));
+        self::assertSame(['library-sync-1', 'library-sync-2', 'library-sync-3'], Qualification::metadataSyncJobs(['jobsDispatched' => 5], $jobs, 3));
         foreach ([3, 4, 6] as $dispatched) {
             try {
-                Qualification::metadataSyncJob([...$scans, ['jobsDispatched' => $dispatched, 'jobId' => 'metadata-job']], 3);
+                Qualification::metadataSyncJobs(['jobsDispatched' => $dispatched], $jobs, 3);
                 self::fail('Accepted ' . $dispatched . ' metadata jobs for three libraries.');
             } catch (\RuntimeException $refusal) {
                 self::assertSame('Normal metadata synchronization did not dispatch one job per fixture library plus the artist and person syncs.', $refusal->getMessage());
             }
         }
-        $this->expectException(\RuntimeException::class);
-        Qualification::metadataSyncJob([...$scans, ['jobsDispatched' => 5, 'jobId' => '']], 3);
+        $unfinished = $jobs;
+        $unfinished[1]['status'] = 'running';
+        $repeated = $jobs;
+        $repeated[2]['jobId'] = 'library-sync-1';
+        foreach (['a missing library sync' => array_slice($jobs, 0, 2), 'an unfinished library sync' => $unfinished, 'one library sync counted twice' => $repeated, 'a library sync without a job ID' => [...array_slice($jobs, 0, 2), ['jobId' => '', 'status' => 'finished']]] as $case => $libraryJobs) {
+            try {
+                Qualification::metadataSyncJobs(['jobsDispatched' => 5], $libraryJobs, 3);
+                self::fail('Accepted ' . $case . '.');
+            } catch (\RuntimeException $refusal) {
+                self::assertSame('Normal metadata synchronization did not finish one library sync per fixture library.', $refusal->getMessage());
+            }
+        }
     }
 
     public function testFailedOrRetryingWorkCannotBecomeSuccessfulMaintenance(): void

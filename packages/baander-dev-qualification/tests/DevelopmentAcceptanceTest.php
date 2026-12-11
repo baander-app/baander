@@ -96,7 +96,7 @@ final class DevelopmentAcceptanceTest extends TestCase
         openssl_pkey_export_to_file($key, $this->root . '/key.pem');
         $runner = new ProcessRunner();
         $server = $runner->start(new ProcessSpec(
-            [PHP_BINARY, dirname(__DIR__, 3) . '/packages/baander-dev-qualification/tests/Fixtures/media-https.php', $this->root],
+            [PHP_BINARY, dirname(__DIR__, 3) . '/packages/baander-dev-qualification/tests/Fixtures/media-server.php', $this->root],
             environment: getenv(),
             timeout: 20,
             processGroup: true,
@@ -130,6 +130,40 @@ final class DevelopmentAcceptanceTest extends TestCase
         } finally {
             $server->dispose();
         }
+    }
+
+    public function testAPlainHttpOriginExchangesOverTcpAndBindsTheProofToItsUrl(): void
+    {
+        $server = $this->executor->start(new ProcessSpec(
+            [PHP_BINARY, dirname(__DIR__, 3) . '/packages/baander-dev-qualification/tests/Fixtures/media-server.php', $this->root, 'plain'],
+            environment: getenv(),
+            timeout: 20,
+            processGroup: true,
+        ));
+        try {
+            $deadline = Support::now() + 5;
+            while (!is_file($this->root . '/port') && Support::now() < $deadline) {
+                $server->pump();
+                usleep(10000);
+            }
+            self::assertFileExists($this->root . '/port');
+            $port = trim((string) file_get_contents($this->root . '/port'));
+            $client = new MediaClient('http://127.0.0.1:' . $port, null, $this->executor->context);
+            self::assertSame([200, ['authenticated' => true]], $client->request('/nonce?private=query', 'POST', []));
+            $requestText = (string) file_get_contents($this->root . '/request-1');
+            self::assertStringStartsWith("POST /nonce?private=query HTTP/1.1\r\nHost: 127.0.0.1:" . $port . "\r\n", $requestText);
+            preg_match('/^DPoP: (.+)$/m', $requestText, $proof);
+            $claims = json_decode($this->decode(explode('.', trim($proof[1]))[1]), true, flags: JSON_THROW_ON_ERROR);
+            self::assertSame(['POST', 'http://127.0.0.1:' . $port . '/nonce', 'qualified-nonce'], [$claims['htm'], $claims['htu'], $claims['nonce']]);
+        } finally {
+            $this->executor->stop($server);
+        }
+    }
+
+    public function testAnOriginMustBeHttpOrHttps(): void
+    {
+        $this->expectExceptionMessage('The deployment origin must be an HTTP or HTTPS origin.');
+        new MediaClient('ftp://media.baander.app', null, $this->executor->context);
     }
 
     public function testAudioOracleRequiresTheCompleteNonSilentEightSecondTone(): void

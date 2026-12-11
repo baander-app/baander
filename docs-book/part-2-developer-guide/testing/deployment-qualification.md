@@ -34,7 +34,17 @@ Keep the selected base images available by a verified tag or repository digest.
 Temporary build aliases must not become their only references. Configure the
 Docker target through the normal tooling settings; subsequent stages use the
 captured target. The target needs usable host `/proc` and cgroup v2 mounts, and
-the browser needs access to the configured application origin.
+the invoking machine needs access to the configured application origin: the
+browser plays through it, and the harness provisions the deployment through it.
+
+Provisioning follows the operator's own first steps. After `start` has brought
+the deployment up, the harness runs two consoles in the web container,
+`app:auth:setup-clients` and `app:user:create --role super-admin` for a bootstrap
+administrator. Everything else goes through the admin API, signed in as that
+administrator from the invoking machine: the fixture accounts, the libraries and
+their grants, and each scan and metadata sync, in `start` and in every scenario.
+An HTTPS origin must present a certificate that the invoking machine's system
+trust store accepts; the harness has no certificate authority setting.
 
 The application image build copies `public/` and compiles no web assets. An
 image built from a checkout without a frontend build serves every application
@@ -84,7 +94,7 @@ The scenarios are:
 | Scenario | What it does | It passes when |
 | --- | --- | --- |
 | `original-overlap`, `fresh-copy-overlap`, `mixed-overlap` | Plays original or freshly copied media while a normal scan and metadata sync run. | Every player progresses for the whole window, background work completes, and no OOM kill, prohibited launch or unexpected exit occurs. |
-| `recovery` | Plays original media, waits until the maintenance commands have queued their work, stops PostgreSQL for 30 seconds, starts it again and waits up to 300 seconds for worker readiness and web statistics. | The deployment recovers and all background work completes. Playback is recorded but may stall during the outage. |
+| `recovery` | Plays original media, waits until the scans have finished and the metadata sync has queued its work, stops PostgreSQL for 30 seconds, starts it again and waits up to 300 seconds for worker readiness and web statistics. | The deployment recovers and all background work completes. Playback is recorded but may stall during the outage. |
 | `deployment-replacement` | Restarts the deployment with `replacementSize`; a second replacement switches back to `deployment.size`. | The new boot has a different deployment fingerprint, size and worker boot, its workers report ready, `/health` answers healthy through the gateway, and the imported catalog is intact. |
 | `insufficient-memory` | Runs the `original-overlap` workload on a host smaller than the claimed size. | The run records an OOM kill of a deployment process or a stalled player. It fails when the deployment completes cleanly. |
 

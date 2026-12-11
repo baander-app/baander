@@ -146,12 +146,7 @@ final class MediaProbe
             (string) ($args['ca-file'] ?: $store->root . '/host-setup/ca/rootCA.pem'),
             $this->context,
         );
-        [, $login] = $client->request(
-            '/api/auth/login',
-            'POST',
-            ['email' => 'admin@baander.test', 'password' => 'admin', 'totpCode' => ''],
-        );
-        $client->token = $login['data']['accessToken'];
+        $client->signIn('admin@baander.test', 'admin');
         [$settingStatus, $settings] = $client->request(
             '/api/admin/settings',
             'PATCH',

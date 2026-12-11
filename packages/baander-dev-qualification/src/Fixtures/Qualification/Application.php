@@ -8,10 +8,19 @@ use Baander\Configuration\ApplicationLayout;
 use Baander\Deployment\Presets\Configuration;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Containers\Docker\Client;
+use Baander\DevQualification\Acceptance\MediaClient;
 use RuntimeException;
 
+/**
+ * The qualification's hold on a running deployment. Provisioning starts two consoles in web, the
+ * operator's documented bootstrap of the login client and a super administrator; as that administrator
+ * it then creates the accounts and libraries, grants access and starts the scans and the metadata sync
+ * over HTTP, as the web app does. Catalog and queue reads go to PostgreSQL and Redis directly.
+ */
 final class Application
 {
+    /** The login client `app:auth:setup-clients` creates; sign-in issues tokens to the client AUTH_SPA_CLIENT_ID names. */
+    private const string LOGIN_CLIENT = 'baander_dev_spa_00001';
     /** Each queue's stream and the Messenger transport's delayed set beside it, as the deployment configures them. */
     private const array QUEUE_STREAMS = ['async' => 'messages', 'scheduler' => 'scheduler_occurrences'];
     private const array QUEUE_KEYS = ['messages', 'messages__queue', 'scheduler_occurrences', 'scheduler_occurrences__queue'];
@@ -67,9 +76,10 @@ final class Application
 
     /**
      * @param array<string, mixed> $deploymentState
+     * @param MediaClient $http a client for the deployment's origin, where the browser driver plays
      * @param array<string, array<string,mixed>> $provisionedLibraries
      */
-    public function __construct(private readonly Client $docker, private readonly array $deploymentState, array $provisionedLibraries = [])
+    public function __construct(private readonly Client $docker, private readonly array $deploymentState, private readonly MediaClient $http, array $provisionedLibraries = [])
     {
         if (($deploymentState['version'] ?? null) !== 1 || ($deploymentState['phase'] ?? null) !== 'running'
             || !is_string($deploymentState['owner'] ?? null) || $deploymentState['owner'] === ''
@@ -80,6 +90,9 @@ final class Application
         }
         $this->configuration = Configuration::fromArray($deploymentState['configuration']);
         $this->layout = ApplicationLayout::fromArray($deploymentState['layout']);
+        if ($http->origin !== $this->configuration->origin) {
+            throw new RuntimeException('The HTTP client must reach the deployment at its configured origin');
+        }
         foreach ($provisionedLibraries as $role => $library) {
             self::uuid($library['id'] ?? null);
             self::publicId($library['publicId'] ?? null);
@@ -93,37 +106,40 @@ final class Application
     }
 
     /**
+     * Runs the operator's bootstrap, signs in as its super administrator and provisions the fixture
+     * accounts and libraries over HTTP.
+     *
      * @param array<string, mixed> $dataset
      * @param array<array<string,mixed>> $users
+     * @param array<string,mixed> $administrator
      * @return array<string, mixed>
      */
-    public function provision(array $dataset, #[\SensitiveParameter] array $users): array
+    public function provision(array $dataset, #[\SensitiveParameter] array $users, #[\SensitiveParameter] array $administrator): array
     {
         $run = self::datasetRun($dataset);
         if (count($users) !== 6 || !array_is_list($users)) {
             throw new RuntimeException('Provision six distinct fixture accounts, two for each overlap scenario');
         }
-        $emails = [];
-        foreach ($users as $user) {
-            if (!is_string($user['email'] ?? null) || filter_var($user['email'], FILTER_VALIDATE_EMAIL) === false
-                || !preg_match('/@(?:[a-z0-9-]+\.)*baander\.app$/iD', $user['email'])
-                || !is_string($user['name'] ?? null) || trim($user['name']) === ''
-                || !is_string($user['password'] ?? null) || mb_strlen($user['password']) < 8 || mb_strlen($user['password']) > 255
-                || preg_match('/[\x00-\x1f\x7f]/', $user['password']) || trim($user['password']) !== $user['password']) {
-                throw new RuntimeException('Invalid fixture account; use baander.app addresses and valid passwords');
-            }
-            $emails[] = strtolower($user['email']);
+        foreach ([...$users, $administrator] as $account) {
+            self::account($account);
         }
-        if (count(array_unique($emails)) !== 6) {
-            throw new RuntimeException('Fixture accounts must be distinct across overlap scenarios');
+        $emails = array_map(static fn(array $user): string => strtolower($user['email']), [...$users, $administrator]);
+        if (count(array_unique($emails)) !== 7) {
+            throw new RuntimeException('Fixture accounts must be distinct across overlap scenarios and from the administrator');
         }
         $this->container('web');
         $oauth = $this->setupClient();
+        $bootstrap = $this->console('app:user:create', [$administrator['email'], $administrator['name']], ['--password', '--role=super-admin', '--force'], $administrator['password'] . "\n");
+        self::publicId($bootstrap['publicId'] ?? null);
+        if (($bootstrap['email'] ?? null) !== $administrator['email'] || !in_array('ROLE_SUPER_ADMIN', (array) ($bootstrap['roles'] ?? []), true)) {
+            throw new RuntimeException('The bootstrap console returned a different super administrator');
+        }
+        $this->signIn($administrator);
         $createdUsers = [];
-        foreach ($users as $user) {
-            $created = $this->console('app:user:create', [$user['email'], $user['name']], ['--password'], $user['password'] . "\n");
+        foreach ($users as $index => $user) {
+            $created = $this->send('create fixture account ' . $index, 'POST', '/api/admin/users', 201, ['email' => $user['email'], 'password' => $user['password'], 'name' => $user['name'], 'roles' => ['ROLE_USER']], [$user['password']]);
             self::publicId($created['publicId'] ?? null);
-            if (($created['email'] ?? null) !== $user['email']) {
+            if (($created['email'] ?? null) !== $user['email'] || ($created['roles'] ?? null) !== ['ROLE_USER']) {
                 throw new RuntimeException('User creation returned a different fixture account');
             }
             $createdUsers[] = ['publicId' => $created['publicId'], 'email' => $user['email'], 'name' => $user['name']];
@@ -132,15 +148,15 @@ final class Application
         foreach (['music', 'movies', 'episodes'] as $role) {
             $spec = $dataset['libraries'][$role];
             $path = '/storage/media/' . $spec['path'];
-            $library = $this->console('app:library:create', ['Qualification ' . $run . ' ' . $role, $path, $spec['type']], ['--slug=qualification-' . $run . '-' . $role]);
+            $library = $this->send('create the ' . $role . ' library', 'POST', '/api/libraries', 201, ['name' => 'Qualification ' . $run . ' ' . $role, 'path' => $path, 'type' => $spec['type'], 'filesystemType' => 'local', 'slug' => 'qualification-' . $run . '-' . $role]);
             self::publicId($library['publicId'] ?? null);
             if (($library['path'] ?? null) !== $path || ($library['type'] ?? null) !== $spec['type']) {
                 throw new RuntimeException('Library creation returned different fixture storage');
             }
             $libraries[$role] = ['publicId' => $library['publicId'], 'path' => $path, 'type' => $spec['type']];
-            foreach ($createdUsers as $user) {
-                $grant = $this->console('app:library:member:grant', [$user['email'], $library['publicId']]);
-                if (($grant['granted'] ?? null) !== true) {
+            foreach ($createdUsers as $index => $user) {
+                $grant = $this->send('grant fixture account ' . $index . ' the ' . $role . ' library', 'PUT', '/api/admin/users/' . $user['publicId'] . '/libraries/' . $library['publicId'], 200);
+                if (($grant['granted'] ?? null) !== true || ($grant['libraryId'] ?? null) !== $library['publicId']) {
                     throw new RuntimeException('Fixture library access was not granted');
                 }
             }
@@ -158,11 +174,25 @@ final class Application
             $this->librariesById[$library['id']] = $library;
         }
         unset($library);
-        return ['libraries' => $libraries, 'users' => $createdUsers, 'oauth' => $oauth];
+        return ['libraries' => $libraries, 'users' => $createdUsers, 'administrator' => ['publicId' => $bootstrap['publicId'], 'email' => $administrator['email']], 'oauth' => $oauth];
     }
 
-    /** @param list<string> $libraryUuids
-     * @return list<array<array-key,mixed>>
+    /**
+     * Signs in as the bootstrap super administrator through the login the web app uses.
+     *
+     * @param array<string,mixed> $administrator
+     */
+    public function signIn(#[\SensitiveParameter] array $administrator): void
+    {
+        self::account($administrator);
+        self::step('sign in as the bootstrap administrator', fn(): array => $this->http->signIn($administrator['email'], $administrator['password']), [$administrator['password']]);
+    }
+
+    /**
+     * Starts each library's scan as the web app's library page does; the deployment's consumer runs it.
+     *
+     * @param list<string> $libraryUuids
+     * @return array{requestedAtEpochSeconds:float,libraries:list<array<string,mixed>>}
      */
     public function startScan(array $libraryUuids): array
     {
@@ -186,21 +216,50 @@ final class Application
                 throw new RuntimeException('Saved fixture library catalog identity changed');
             }
         }
-        $receipts = [];
+        $requestedAt = $this->databaseClock();
+        $scans = [];
         foreach ($libraryUuids as $id) {
-            $receipts[] = $this->console('app:library:scan', [$this->librariesById[$id]['publicId']], timeout: 1800);
+            $publicId = $this->librariesById[$id]['publicId'];
+            $library = $this->send('start the scan of library ' . $publicId, 'POST', '/api/libraries/' . $publicId . '/scan', 202, []);
+            if (($library['publicId'] ?? null) !== $publicId) {
+                throw new RuntimeException('The scan request answered for another library');
+            }
+            $scans[] = ['publicId' => $publicId, 'scanStatus' => $library['scanStatus'] ?? null];
         }
-        return $receipts;
+        return ['requestedAtEpochSeconds' => $requestedAt, 'libraries' => $scans];
     }
 
-    /** @return array<array-key, mixed> */
+    /**
+     * Starts the metadata sync of every library as the web app's admin page does. The route answers
+     * with the number of jobs it queued and no job ID; `metadataSyncJobs` finds them afterwards.
+     *
+     * @return array{scope:string,jobsDispatched:int,requestedAtEpochSeconds:float,answeredAtEpochSeconds:float}
+     */
     public function startMetadataSync(): array
     {
-        $receipt = $this->console('app:metadata:sync');
-        if (!is_int($receipt['jobsDispatched'] ?? null) || $receipt['jobsDispatched'] < 0 || !is_string($receipt['jobId'] ?? null) || $receipt['jobId'] === '') {
+        $requestedAt = $this->databaseClock();
+        $sync = $this->send('start the metadata sync', 'POST', '/api/admin/metadata/trigger-sync', 200, []);
+        $answeredAt = $this->databaseClock();
+        if (!is_int($sync['jobsDispatched'] ?? null) || $sync['jobsDispatched'] < 0) {
             throw new RuntimeException('Invalid fixture metadata dispatch receipt');
         }
-        return ['scope' => 'all-libraries'] + $receipt;
+        return ['scope' => 'all-libraries', 'jobsDispatched' => $sync['jobsDispatched'], 'requestedAtEpochSeconds' => $requestedAt, 'answeredAtEpochSeconds' => $answeredAt];
+    }
+
+    /**
+     * The library syncs of a metadata sync: the job monitor's rows for each `SyncLibraryMessage` a worker
+     * started at or after the sync was requested. Only an administrator's metadata sync queues a library
+     * sync, while artist and person syncs can come from other work.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function metadataSyncJobs(float $requestedAtEpochSeconds): array
+    {
+        if (!is_finite($requestedAtEpochSeconds) || $requestedAtEpochSeconds <= 0) {
+            throw new RuntimeException('Invalid metadata sync request time');
+        }
+        $since = sprintf('%.6F', $requestedAtEpochSeconds);
+        return $this->query("SELECT coalesce(jsonb_agg(jsonb_build_object('jobId', job_id, 'status', status) ORDER BY created_at, id), '[]'::jsonb) FROM job_monitors WHERE name = 'SyncLibraryMessage' AND created_at >= to_timestamp({$since})");
     }
 
     /** @param array<string, mixed> $dataset
@@ -275,22 +334,24 @@ final class Application
         return $result;
     }
 
-    /** @return array{clientId:string,type:string} */
+    /**
+     * Creates the first-party login client with the deployment's origin, the operator's first bootstrap
+     * step. The console creates the client the default AUTH_SPA_CLIENT_ID names, so a deployment that
+     * names another cannot sign in.
+     *
+     * @return array{clientId:string,type:string}
+     */
     private function setupClient(): array
     {
-        $root = var_export($this->layout->root, true);
-        $dotenv = var_export($this->layout->path('.env'), true);
-        $probe = '<?php $root = ' . $root . '; require $root . "/vendor/autoload.php"; (new Symfony\\Component\\Dotenv\\Dotenv())->bootEnv(' . $dotenv . '); echo json_encode(["clientId" => $_SERVER["AUTH_SPA_CLIENT_ID"] ?? $_ENV["AUTH_SPA_CLIENT_ID"] ?? getenv("AUTH_SPA_CLIENT_ID")], JSON_THROW_ON_ERROR);';
-        $effective = $this->json($this->execute(['exec', '-i', ...HostSampler::harnessLabel('probe'), $this->container('web'), 'php'], $probe, 15), 'login client configuration');
-        if (($effective['clientId'] ?? null) !== 'baander_dev_spa_00001') {
-            throw new RuntimeException('Qualification fixture requires the default AUTH_SPA_CLIENT_ID=baander_dev_spa_00001 for app:auth:setup-clients');
+        if (($this->configuration->environment['AUTH_SPA_CLIENT_ID'] ?? self::LOGIN_CLIENT) !== self::LOGIN_CLIENT) {
+            throw new RuntimeException('Qualification fixture requires the default AUTH_SPA_CLIENT_ID=' . self::LOGIN_CLIENT . ' for app:auth:setup-clients');
         }
         $this->execute(['exec', ...HostSampler::harnessLabel('workload'), $this->container('web'), 'php', $this->layout->path('bin/console'), 'app:auth:setup-clients', '--origin=' . $this->configuration->origin, '--no-interaction'], null, 60);
-        $rows = $this->query("SELECT coalesce(jsonb_agg(jsonb_build_object('clientId', public_id, 'firstParty', first_party, 'passwordClient', password_client, 'revoked', revoked)), '[]'::jsonb) FROM oauth_clients WHERE public_id = 'baander_dev_spa_00001'");
+        $rows = $this->query("SELECT coalesce(jsonb_agg(jsonb_build_object('clientId', public_id, 'firstParty', first_party, 'passwordClient', password_client, 'revoked', revoked)), '[]'::jsonb) FROM oauth_clients WHERE public_id = '" . self::LOGIN_CLIENT . "'");
         if (count($rows) !== 1 || ($rows[0]['firstParty'] ?? null) !== true || ($rows[0]['passwordClient'] ?? null) !== true || ($rows[0]['revoked'] ?? null) !== false) {
             throw new RuntimeException('Fixture login client is missing, revoked or not first-party');
         }
-        return ['clientId' => 'baander_dev_spa_00001', 'type' => 'first_party'];
+        return ['clientId' => self::LOGIN_CLIENT, 'type' => 'first_party'];
     }
 
     /**
@@ -345,9 +406,55 @@ final class Application
      * @param list<string> $options
      * @return array<array-key,mixed>
      */
-    private function console(string $command, array $arguments = [], array $options = [], #[\SensitiveParameter] ?string $input = null, float $timeout = 60): array
+    private function console(string $command, array $arguments = [], array $options = [], #[\SensitiveParameter] ?string $input = null): array
     {
-        return $this->json($this->execute(['exec', '-i', ...HostSampler::harnessLabel('workload'), $this->container('web'), 'php', $this->layout->path('bin/console'), $command, ...$options, '--json', '--no-interaction', '--', ...$arguments], $input, $timeout), 'application command');
+        return $this->json($this->execute(['exec', '-i', ...HostSampler::harnessLabel('workload'), $this->container('web'), 'php', $this->layout->path('bin/console'), $command, ...$options, '--json', '--no-interaction', '--', ...$arguments], $input, 60), 'application command');
+    }
+
+    /**
+     * One request as the signed-in administrator; any answer but the expected status stops provisioning.
+     *
+     * @param array<string,mixed>|null $payload
+     * @param list<string> $withheld values the failure message must not carry
+     * @return array<array-key,mixed> the response's data
+     */
+    private function send(string $step, string $method, string $path, int $expected, #[\SensitiveParameter] ?array $payload = null, #[\SensitiveParameter] array $withheld = []): array
+    {
+        return self::step($step, function () use ($method, $path, $expected, $payload): array {
+            [$status, $document] = $this->http->request($path, $method, $payload);
+            if ($status !== $expected || !is_array($document) || !is_array($document['data'] ?? null)) {
+                throw new RuntimeException($method . ' ' . $path . ' returned HTTP ' . $status . ' where ' . $expected . ' was expected: ' . substr(json_encode($document, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES) ?: '', 0, 4096));
+            }
+            return $document['data'];
+        }, $withheld);
+    }
+
+    /**
+     * Runs one provisioning step and names it in a failure, with the values the step sent withheld.
+     * The failure carries no previous exception, whose message would still hold them.
+     *
+     * @template T
+     * @param \Closure(): T $action
+     * @param list<string> $withheld
+     * @return T
+     */
+    private static function step(string $step, \Closure $action, #[\SensitiveParameter] array $withheld = []): mixed
+    {
+        try {
+            return $action();
+        } catch (\Throwable $error) {
+            throw new RuntimeException('Provisioning step "' . $step . '" failed: ' . str_replace($withheld, '[withheld]', $error->getMessage()));
+        }
+    }
+
+    /** The database server's clock, the target host's, in seconds since the epoch. */
+    private function databaseClock(): float
+    {
+        $epoch = $this->query("SELECT jsonb_build_array(jsonb_build_object('epochSeconds', extract(epoch FROM statement_timestamp())))")[0]['epochSeconds'] ?? null;
+        if (!is_int($epoch) && !is_float($epoch)) {
+            throw new RuntimeException('Invalid database clock reading');
+        }
+        return (float) $epoch;
     }
 
     /** @return list<array<string,mixed>> */
@@ -420,6 +527,18 @@ final class Application
             throw new RuntimeException('Invalid fixture ' . $operation . ' response');
         }
         return $data;
+    }
+
+    /** @param array<array-key,mixed> $account */
+    private static function account(#[\SensitiveParameter] array $account): void
+    {
+        if (!is_string($account['email'] ?? null) || filter_var($account['email'], FILTER_VALIDATE_EMAIL) === false
+            || !preg_match('/@(?:[a-z0-9-]+\.)*baander\.app$/iD', $account['email'])
+            || !is_string($account['name'] ?? null) || trim($account['name']) === ''
+            || !is_string($account['password'] ?? null) || mb_strlen($account['password']) < 8 || mb_strlen($account['password']) > 255
+            || preg_match('/[\x00-\x1f\x7f]/', $account['password']) || trim($account['password']) !== $account['password']) {
+            throw new RuntimeException('Invalid fixture account; use baander.app addresses and valid passwords');
+        }
     }
 
     /** @param array<string,mixed> $dataset */
