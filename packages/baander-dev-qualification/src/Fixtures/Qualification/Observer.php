@@ -44,11 +44,12 @@ final class Observer
         $name = 'baander-qualification-observer-' . bin2hex(random_bytes(12));
         // Docker's default AppArmor profile admits ptrace reads only of peers under the same profile,
         // so it hides /proc/<pid>/exe of each runc init still carrying runc's label; unconfined, the
-        // SYS_PTRACE capability alone governs those reads.
+        // SYS_PTRACE capability alone governs those reads. The application image's HEALTHCHECK would
+        // boot a console inside the observer every 30 s and charge its memory to the measured host.
         $this->id = $this->ledger->create(ResourceKind::Container, $name, [
             '--pid=host', '--cgroupns=host', '--network', 'none', '--read-only', '--user', '0:0',
             '--cap-drop', 'ALL', '--cap-add', 'SYS_PTRACE', '--security-opt', 'no-new-privileges', '--security-opt', 'label=disable',
-            '--security-opt', 'apparmor=unconfined',
+            '--security-opt', 'apparmor=unconfined', '--no-healthcheck',
             '--mount', 'type=bind,src=/proc,dst=/host/proc,readonly',
             '--mount', 'type=bind,src=/sys/fs/cgroup,dst=/host/cgroup,readonly',
             '--tmpfs', '/state:rw,noexec,nosuid,nodev,size=8m,mode=0700',
