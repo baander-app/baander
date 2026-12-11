@@ -100,7 +100,7 @@ final class MetadataTransport
                 }
             }
             self::audit($auditPath, ['at' => microtime(true), 'method' => $method, 'host' => $host, 'path' => substr($path, 0, 180),
-                'queryHash' => hash('sha256', $parts['query'] ?? ''), 'identity' => $identity, 'outcome' => $body === null ? 'unmatched' : 'matched']);
+                'queryHash' => hash('xxh128', $parts['query'] ?? ''), 'identity' => $identity, 'outcome' => $body === null ? 'unmatched' : 'matched']);
             if ($body === null) {
                 throw new RuntimeException('Unmatched qualification metadata request.');
             }
@@ -182,7 +182,7 @@ final class MetadataTransport
     /** An ID of MusicBrainz's shape for an entity the dataset does not name, derived from the ID of one it names. */
     private static function derivedId(string $kind, string $id): string
     {
-        $hex = hash('sha256', $kind . ':' . $id);
+        $hex = hash('xxh128', $kind . ':' . $id);
         return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-5' . substr($hex, 13, 3) . '-a' . substr($hex, 17, 3) . '-' . substr($hex, 20, 12);
     }
 

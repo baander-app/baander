@@ -344,7 +344,7 @@ class Runtime
         return trim($this->docker(['image', 'inspect', '--format', '{{.Id}}', $tag])->stdout);
     }
 
-    /** SHA-256 over every file's relative path and content digest, in path order. */
+    /** xxh128 over every file's relative path and content digest, in path order. */
     private static function sourceDigest(string $directory): string
     {
         $files = [];
@@ -352,9 +352,9 @@ class Runtime
             $files[substr($file->getPathname(), strlen($directory) + 1)] = $file->getPathname();
         }
         ksort($files, SORT_STRING);
-        $digest = hash_init('sha256');
+        $digest = hash_init('xxh128');
         foreach ($files as $relative => $path) {
-            hash_update($digest, $relative . "\0" . hash_file('sha256', $path) . "\n");
+            hash_update($digest, $relative . "\0" . hash_file('xxh128', $path) . "\n");
         }
         return hash_final($digest);
     }
@@ -701,7 +701,7 @@ $scanned = array_values(array_filter(array_map('trim', explode(',', php_ini_scan
 $configuration = [];
 foreach (array_merge([php_ini_loaded_file()], $scanned) as $file) {
     if ($file !== false) {
-        $configuration[$file] = hash_file('sha256', $file);
+        $configuration[$file] = hash_file('xxh3', $file);
     }
 }
 $extensions = get_loaded_extensions();

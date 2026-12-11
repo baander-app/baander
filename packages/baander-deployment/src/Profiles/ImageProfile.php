@@ -199,6 +199,6 @@ PHP;
 
     public function fingerprint(): string
     {
-        return json_encode($this->toArray(), JSON_THROW_ON_ERROR) |> (static fn(string $json): string => hash('sha256', $json));
+        return hash('xxh3', json_encode($this->toArray(), JSON_THROW_ON_ERROR));
     }
 }

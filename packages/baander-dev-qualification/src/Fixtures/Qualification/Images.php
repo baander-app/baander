@@ -26,7 +26,7 @@ final readonly class Images
                 throw new \InvalidArgumentException('Qualification overlays require immutable base image IDs.');
             }
         }
-        if (preg_match('/^[a-f0-9]{40,64}$/D', $sourceRevision) !== 1) {
+        if (preg_match('/^(?:[a-f0-9]{32}|[a-f0-9]{40})$/D', $sourceRevision) !== 1) {
             throw new \InvalidArgumentException('Qualification overlays require the original source revision.');
         }
         PrivateDirectory::assertNoSymlinks($datasetManifest);
@@ -50,25 +50,25 @@ final readonly class Images
         foreach (['ffmpeg', 'ffprobe'] as $executable) {
             $wrapper = NativeAudit::wrapper($executable, $this->layout);
             $files['wrappers/' . $executable] = $wrapper;
-            $wrapperHashes[$executable] = hash('sha256', $wrapper);
+            $wrapperHashes[$executable] = hash('xxh3', $wrapper);
         }
         ksort($files);
         $hashes = [];
         foreach ($files as $path => $contents) {
             AtomicFile::write($context . '/' . $path, $contents, str_starts_with($path, 'wrappers/') ? 0755 : 0600);
-            $hashes[$path] = hash('sha256', $contents);
+            $hashes[$path] = hash('xxh128', $contents);
         }
         $this->imageFilePermissions($context . '/files');
         $template = $this->dockerfile();
         $manifest = ['version' => 1, 'appBase' => $appBaseId, 'operatorBase' => $operatorBaseId,
             'sourceRevision' => $sourceRevision, 'layout' => $this->layout->toArray(), 'files' => $hashes,
-            'dockerfileTemplateSha256' => hash('sha256', $template)];
-        $digest = hash('sha256', json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            'dockerfileTemplateXxh128' => hash('xxh128', $template)];
+        $digest = hash('xxh128', json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         $dockerfile = str_replace('__OVERLAY_DIGEST__', $digest, $template);
         AtomicFile::write($context . '/Dockerfile', $dockerfile);
         AtomicFile::writeJson($context . '/overlay-manifest.json', $manifest);
         return ['context' => $context, 'manifest' => $manifest, 'manifestDigest' => $digest,
-            'dockerfileSha256' => hash('sha256', $dockerfile), 'wrapperHashes' => $wrapperHashes,
+            'dockerfileXxh128' => hash('xxh128', $dockerfile), 'wrapperHashes' => $wrapperHashes,
             'metadataManifestPath' => $this->layout->path('var/qualification/dataset.json'),
             'metadataAuditPath' => $this->layout->path('storage/qualification-audit/metadata.jsonl'),
             'nativeAuditPath' => $this->layout->path('storage/qualification-audit/native.jsonl')];

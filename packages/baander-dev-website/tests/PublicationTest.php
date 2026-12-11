@@ -115,7 +115,7 @@ final class PublicationTest extends TestCase
         $fonts = $this->directory . '/assets/site/fonts';
         $files = array_map(basename(...), glob($fonts . '/*') ?: []);
         sort($files);
-        $hash = static fn(string $content): string => substr(hash('sha256', $content), 0, 16);
+        $hash = static fn(string $content): string => substr(hash('xxh128', $content), 0, 16);
         self::assertSame([
             'geist-LICENSE-' . $hash('SIL OPEN FONT LICENSE for geist') . '.txt',
             'geist-latin-wght-normal-' . $hash('geist-latin-wght-normal fixture') . '.woff2',
@@ -134,6 +134,15 @@ final class PublicationTest extends TestCase
         self::assertStringContainsString('@media (prefers-color-scheme: light)', $css);
         self::assertStringContainsString(':root:not([data-theme])', $css);
         self::assertStringEndsWith(':root[data-theme="dark"] { --color-foreground: #e6e6e9; }', $css, 'The site tone follows the shared tokens');
+    }
+
+    public function testIdenticalAssetContentPublishesUnderOneNameInEveryBuild(): void
+    {
+        $root = $this->directory . '/source';
+        $this->writeSources($root);
+        $first = AssetPublication::assets($root, $this->directory . '/first');
+        self::assertSame($first, AssetPublication::assets($root, $this->directory . '/second'));
+        self::assertSame(scandir($this->directory . '/first/assets/site/fonts'), scandir($this->directory . '/second/assets/site/fonts'));
     }
 
     public function testSharedAssetsPublishTheThreeCassetteMarksByteIdenticalToTheWebClient(): void
@@ -320,7 +329,7 @@ final class PublicationTest extends TestCase
     public function testPageFontsShipUnderContentHashedNamesWithLicensesAndTheirLinkPrecedesTheTheme(): void
     {
         $published = $this->publishPageFonts('<p>直 ไทย</p>');
-        $hash = static fn(string $content): string => substr(hash('sha256', $content), 0, 16);
+        $hash = static fn(string $content): string => substr(hash('xxh128', $content), 0, 16);
         $stylesheet = (string) $published['stylesheet'];
         self::assertSame([
             'noto-sans-sc-50-wght-normal-' . $hash('noto-sans-sc-50-wght-normal fixture') . '.woff2',

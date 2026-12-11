@@ -609,6 +609,19 @@ final class PresetDeploymentTest extends TestCase
         }
     }
 
+    public function testConfigurationVolumesAreNamedAfterTheirContent(): void
+    {
+        $configuration = Configuration::fromArray(self::configuration());
+        $files = Renderer::configurationFiles($configuration, 'max_connections = 21');
+        self::assertSame($files, Renderer::configurationFiles($configuration, 'max_connections = 21'));
+        foreach ($files as $role => $file) {
+            self::assertSame($configuration->name . '-' . str_replace('_', '-', $role) . '-' . substr(hash('xxh128', $file['content']), 0, 16), $file['volume']);
+        }
+        $changed = Renderer::configurationFiles($configuration, 'max_connections = 22');
+        self::assertNotSame($files['postgres_configuration']['volume'], $changed['postgres_configuration']['volume']);
+        self::assertSame($files['gateway_configuration']['volume'], $changed['gateway_configuration']['volume']);
+    }
+
     public function testPostgresMemoryIsDerivedFromSharedBuffers(): void
     {
         foreach ([128 => ['64MB', '32MB', '512MB'], 1024 => ['256MB', '128MB', '4096MB']] as $sharedBuffers => [$maintenance, $autovacuum, $cache]) {

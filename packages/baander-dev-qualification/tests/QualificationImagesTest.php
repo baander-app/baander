@@ -12,6 +12,7 @@ use Baander\Containers\Docker\Target;
 use Baander\Filesystem\AtomicFile;
 use Baander\DevQualification\Fixtures\Qualification\Images;
 use Baander\DevQualification\Fixtures\Qualification\NativeAudit;
+use Baander\DevQualification\Fixtures\Qualification\Qualification;
 use Baander\DevQualification\Fixtures\Runtime;
 use Baander\Images\Inventory\Collector;
 use Baander\Process\Execution\ProcessResult;
@@ -53,6 +54,11 @@ final class QualificationImagesTest extends TestCase
         $prepared = $this->images()->prepare($this->app, $this->operator, $this->revision, $this->root . '/dataset.json');
         self::assertSame(0700, fileperms($prepared['context']) & 0777);
         $dockerfile = file_get_contents($prepared['context'] . '/Dockerfile');
+        self::assertSame(hash('xxh128', $dockerfile), $prepared['dockerfileXxh128']);
+        $template = str_replace($prepared['manifestDigest'], '__OVERLAY_DIGEST__', $dockerfile);
+        self::assertSame(hash('xxh128', $template), $prepared['manifest']['dockerfileTemplateXxh128']);
+        $manifest = json_encode($prepared['manifest'], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        self::assertSame(hash('xxh128', $manifest), $prepared['manifestDigest']);
         self::assertStringContainsString('FROM ${APP_BASE} AS app', $dockerfile);
         self::assertStringContainsString('FROM app AS worker', $dockerfile);
         self::assertStringContainsString('FROM app AS operator', $dockerfile);
@@ -68,10 +74,40 @@ final class QualificationImagesTest extends TestCase
         self::assertSame($this->layout->path('storage/qualification-audit/native.jsonl'), $prepared['nativeAuditPath']);
         foreach (['ffmpeg', 'ffprobe'] as $executable) {
             self::assertSame(NativeAudit::wrapper($executable, $this->layout), file_get_contents($prepared['context'] . '/wrappers/' . $executable));
-            self::assertSame(hash('sha256', NativeAudit::wrapper($executable, $this->layout)), $prepared['wrapperHashes'][$executable]);
+            self::assertSame(hash('xxh3', NativeAudit::wrapper($executable, $this->layout)), $prepared['wrapperHashes'][$executable]);
         }
         self::assertFileExists($prepared['context'] . '/files/packages/baander-dev-qualification/src/Fixtures/Qualification/HostSampler.php');
-        self::assertSame(hash_file('sha256', $this->root . '/dataset.json'), $prepared['manifest']['files']['files/var/qualification/dataset.json']);
+        self::assertSame(hash_file('xxh128', $this->root . '/dataset.json'), $prepared['manifest']['files']['files/var/qualification/dataset.json']);
+    }
+
+    public function testFixtureQualificationAcceptsTheDatasetAndWrapperDigestsTheOverlayRecords(): void
+    {
+        $prepared = $this->images()->prepare($this->app, $this->operator, $this->revision, $this->root . '/dataset.json');
+        self::assertTrue(Qualification::overlayHoldsDataset($prepared, (string) file_get_contents($this->root . '/dataset.json')));
+        self::assertFalse(Qualification::overlayHoldsDataset($prepared, '{"version":1,"files":[]}'));
+        mkdir($this->root . '/bin', 0700);
+        foreach (['ffmpeg', 'ffprobe'] as $executable) {
+            copy($prepared['context'] . '/wrappers/' . $executable, $this->root . '/bin/' . $executable);
+        }
+        $runtime = new Runtime(dirname(__DIR__, 3), 30);
+        try {
+            $digests = $runtime->run([PHP_BINARY, '-r', str_replace('/usr/bin/', $this->root . '/bin/', Qualification::WRAPPER_DIGESTS)])->stdout;
+        } finally {
+            $runtime->close();
+        }
+        self::assertEquals($prepared['wrapperHashes'], json_decode($digests, true, flags: JSON_THROW_ON_ERROR));
+    }
+
+    public function testOverlayTakesTheWorktreeSnapshotIdentityAsItsSourceRevision(): void
+    {
+        $prepared = $this->images()->prepare($this->app, $this->operator, str_repeat('c', 32), $this->root . '/dataset.json');
+        self::assertSame(str_repeat('c', 32), $prepared['manifest']['sourceRevision']);
+    }
+
+    public function testOverlayRefusesASourceRevisionThatIsNeitherASnapshotIdentityNorACommit(): void
+    {
+        $this->expectExceptionMessage('Qualification overlays require the original source revision.');
+        $this->images()->prepare($this->app, $this->operator, str_repeat('c', 64), $this->root . '/dataset.json');
     }
 
     public function testCopiedImageFilesAreReadableWithoutElevatedFilesystemCapabilities(): void
@@ -206,6 +242,7 @@ final class QualificationImagesTest extends TestCase
         }
         self::assertFileExists($result['ownershipReceipt']);
         self::assertSame('ready', AtomicFile::readJson($result['receipt'])['phase']);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', AtomicFile::readJson($result['receipt'])['dockerfileXxh128']);
         self::assertSame($this->app, AtomicFile::readJson($result['receipt'])['manifest']['appBase']);
         self::assertDirectoryDoesNotExist($result['context']);
     }

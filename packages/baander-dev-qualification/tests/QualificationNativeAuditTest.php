@@ -68,6 +68,7 @@ final class QualificationNativeAuditTest extends TestCase
             file_put_contents($path, json_encode(['event' => 'start', 'at' => 1.0, 'pid' => 10, 'executable' => 'ffmpeg', 'arguments' => ['-i', 'source', 'output']], JSON_THROW_ON_ERROR) . "\n");
             $result = NativeAudit::read($path, true, true, 'remux');
             self::assertFalse($result['complete']);
+            self::assertSame(hash_file('xxh3', $path), $result['journalXxh3']);
             self::assertSame(1, $result['unclassifiedLaunches']);
             self::assertSame(0, $result['forbiddenLaunches']);
         } finally {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\DevQualification\Tests;
 
 use Baander\DevQualification\Fixtures\Qualification\NativeAudit;
+use Baander\DevQualification\Fixtures\Qualification\Qualification;
 use Baander\DevQualification\Fixtures\Qualification\RunContract;
 use Baander\DevQualification\Fixtures\Qualification\RunReport;
 use Baander\Deployment\Preset;
@@ -34,9 +35,15 @@ final class QualificationRunReportTest extends TestCase
             'startedMonotonic' => 100.0, 'sampleIntervalSeconds' => 1.0, 'maxSampleGapSeconds' => 3.0,
             'durationSeconds' => 1800.0, 'maintenanceDeadlineSeconds' => 2400.0,
             'requiredRoles' => ['web', 'observer'], 'configuredLimits' => ['web' => ['memoryMaxBytes' => 'max'], 'observer' => ['memoryMaxBytes' => 1024]],
-            'dataset' => ['songs' => 2000, 'movies' => 50, 'episodes' => 250, 'fixtureDigest' => str_repeat('b', 64), 'preparedBeforeRun' => true],
+            'dataset' => ['songs' => 2000, 'movies' => 50, 'episodes' => 250, 'fixtureDigest' => Qualification::datasetDigest(['files' => [['path' => 'song.flac', 'hash' => '0123456789abcdef', 'size' => 1, 'duration' => 30.0]]]), 'preparedBeforeRun' => true],
             'schedule' => [['atSeconds' => 0, 'action' => 'two-original-streams-and-maintenance']],
         ]);
+    }
+
+    public function testTheContractTakesTheDatasetDigestOfItsFixtureAndFingerprintsItselfWithXxh3(): void
+    {
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $this->contract()->toArray()['dataset']['fixtureDigest']);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $this->contract()->fingerprint());
     }
 
     /** @return array<string,mixed> */
@@ -443,7 +450,7 @@ final class QualificationRunReportTest extends TestCase
         self::assertSame(1, $sampled['insufficientMemory']['oomKills']);
 
         $evidence = $this->evidence($contract);
-        $evidence['contractFingerprint'] = str_repeat('0', 64);
+        $evidence['contractFingerprint'] = str_repeat('0', 16);
         self::assertSame('failed', RunReport::evaluate($contract, $this->path, $evidence)['status']);
     }
 

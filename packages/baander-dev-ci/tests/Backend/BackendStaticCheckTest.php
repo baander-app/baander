@@ -103,7 +103,7 @@ final class BackendStaticCheckTest extends TestCase
         $workspace = $this->root . '/.git/check';
         mkdir($workspace, 0700);
         [, $revision, $archive] = StaticCheck::prepareCheckout($this->executor, $this->root, $workspace);
-        self::assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $revision);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $revision);
         rename($this->root . '/packages', $workspace . '/original-packages');
         rename($this->root . '/relay', $workspace . '/original-relay');
         $extracted = $workspace . '/extracted';

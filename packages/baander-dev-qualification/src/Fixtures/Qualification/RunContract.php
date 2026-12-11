@@ -49,7 +49,7 @@ final readonly class RunContract
         }
         $dataset = $document['dataset'];
         self::require(is_array($dataset) && ($dataset['songs'] ?? null) === 2000 && ($dataset['movies'] ?? null) === 50 && ($dataset['episodes'] ?? null) === 250, 'Dataset must contain 2000 songs, 50 movies and 250 episodes.');
-        self::require(($dataset['preparedBeforeRun'] ?? null) === true && is_string($dataset['fixtureDigest'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $dataset['fixtureDigest']) === 1, 'Dataset preparation must precede the measured run and have a digest.');
+        self::require(($dataset['preparedBeforeRun'] ?? null) === true && is_string($dataset['fixtureDigest'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $dataset['fixtureDigest']) === 1, 'Dataset preparation must precede the measured run and have a digest.');
         self::require(is_array($document['schedule']) && array_is_list($document['schedule']) && $document['schedule'] !== [], 'Traffic schedule must be declared before the run.');
         $previous = -1;
         foreach ($document['schedule'] as $action) {
@@ -79,7 +79,7 @@ final readonly class RunContract
 
     public function fingerprint(): string
     {
-        return hash('sha256', json_encode(self::canonical($this->document), JSON_THROW_ON_ERROR));
+        return hash('xxh3', json_encode(self::canonical($this->document), JSON_THROW_ON_ERROR));
     }
 
     /** @param array<array-key,mixed> $value

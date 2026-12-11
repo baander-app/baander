@@ -189,7 +189,7 @@ final class Renderer
         $files = [];
         foreach (['postgres_configuration' => ['postgresql.conf', $postgresConfiguration], 'gateway_configuration' => ['default.conf', self::gateway($configuration)],
             'docker_proxy_configuration' => [basename(LogCollection::PROXY_CONFIGURATION), LogCollection::proxyConfiguration()]] as $role => [$name, $content]) {
-            $files[$role] = ['volume' => $configuration->name . '-' . str_replace('_', '-', $role) . '-' . substr(hash('sha256', $content), 0, 16), 'name' => $name, 'content' => $content];
+            $files[$role] = ['volume' => $configuration->name . '-' . str_replace('_', '-', $role) . '-' . substr(hash('xxh128', $content), 0, 16), 'name' => $name, 'content' => $content];
         }
         return $files;
     }

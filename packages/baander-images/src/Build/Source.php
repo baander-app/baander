@@ -39,7 +39,7 @@ final class Source
             |> (static fn(string $output): array => explode("\0", $output))
             |> array_unique(...);
         sort($names, SORT_STRING);
-        $digest = hash_init('sha256');
+        $digest = hash_init('xxh128');
         foreach ($names as $name) {
             $base = basename($name);
             $excluded = array_intersect(self::EXCLUDED, explode('/', $name));

@@ -244,7 +244,7 @@ final class WebsiteBuilder
                 }
                 ++$ordinal;
                 $language = self::language($node);
-                $id = 'block-' . substr(hash('sha256', $source . ':' . $ordinal), 0, 16);
+                $id = 'block-' . substr(hash('xxh128', $source . ':' . $ordinal), 0, 16);
                 if ($language === 'php') {
                     try {
                         $html = new CodeHighlighter()->highlight($node->getLiteral());

@@ -13,6 +13,20 @@ use Baander\Process\Execution\ProcessResult;
 
 final class CapacityWorkflow
 {
+    /** Runs in the application container's checkout and prints the runtime identity that verifyIdentity checks against the host checkout. */
+    public const string IDENTITY_PROGRAM = <<<'PHP'
+echo json_encode([
+    'php' => PHP_VERSION,
+    'swoole' => phpversion('swoole'),
+    'environment' => getenv('APP_ENV'),
+    'debug' => getenv('APP_DEBUG'),
+    'memoryLimit' => ini_get('memory_limit'),
+    'frontendManifestXxh3' => hash_file('xxh3', 'public/.vite/manifest.json'),
+    'fixtureXxh3' => hash_file('xxh3', 'tests/Fixtures/LiveUpdates/capacity-fixture.php'),
+    'entrypoints' => json_decode(file_get_contents('public/.vite/entrypoints.json'), true, flags: JSON_THROW_ON_ERROR),
+], JSON_THROW_ON_ERROR);
+PHP;
+
     public static function main(string $root, string $frontend): int
     {
         Runtime::require((getenv('BAANDER_TEST_CHECKOUT_IN_IMAGE') ?: '') === '1', 'Capacity requires a CI image containing its exact checkout.');
@@ -23,25 +37,8 @@ final class CapacityWorkflow
             $inspection = json_decode($web->docker(['inspect', $web->id . '-app'])->stdout, true, flags: JSON_THROW_ON_ERROR)[0];
             $identityPath = $web->artifacts . '/capacity-runtime-identity.json';
             $manifestPath = $web->artifacts . '/capacity-manifest.json';
-            $identity = json_decode($web->app(['php', '-r', <<<'PHP'
-echo json_encode([
-    'php' => PHP_VERSION,
-    'swoole' => phpversion('swoole'),
-    'environment' => getenv('APP_ENV'),
-    'debug' => getenv('APP_DEBUG'),
-    'memoryLimit' => ini_get('memory_limit'),
-    'frontendManifestSha256' => hash_file('sha256', 'public/.vite/manifest.json'),
-    'fixtureSha256' => hash_file('sha256', 'tests/Fixtures/LiveUpdates/capacity-fixture.php'),
-    'entrypoints' => json_decode(file_get_contents('public/.vite/entrypoints.json'), true, flags: JSON_THROW_ON_ERROR),
-], JSON_THROW_ON_ERROR);
-PHP])->stdout, true, flags: JSON_THROW_ON_ERROR);
-            Runtime::require($identity['environment'] === 'prod' && $identity['debug'] === '0', 'Capacity must use production mode with debugging disabled.');
-            Runtime::require(is_string($identity['frontendManifestSha256']) && strlen($identity['frontendManifestSha256']) === 64, 'The CI image must contain the built frontend manifest.');
-            Runtime::require(array_key_exists('viteServer', $identity['entrypoints']) && $identity['entrypoints']['viteServer'] === null, 'Capacity must serve the built frontend without Vite.');
-            $fixtureHash = hash_file('sha256', $root . '/tests/Fixtures/LiveUpdates/capacity-fixture.php');
-            Runtime::require(hash_equals($fixtureHash, $identity['fixtureSha256']), 'The CI image contains a different capacity fixture; rebuild it.');
-            $manifestHash = hash_file('sha256', $root . '/public/.vite/manifest.json');
-            Runtime::require(hash_equals($manifestHash, $identity['frontendManifestSha256']), 'The CI image contains a different frontend build; rebuild it.');
+            $identity = json_decode($web->app(['php', '-r', self::IDENTITY_PROGRAM])->stdout, true, flags: JSON_THROW_ON_ERROR);
+            self::verifyIdentity($identity, $root);
             $sourceDigest = $web->app(['php', '-r', 'require "scripts/bootstrap.php"; echo Baander\\DevQualification\\Fixtures\\Web\\CapacityWorkflow::sourceDigest(getcwd());'])->stdout;
             Runtime::require(hash_equals(self::sourceDigest($root), $sourceDigest), 'The CI image contains different backend sources or configuration; rebuild it.');
             $image = $web->runtime->image('application');
@@ -56,7 +53,7 @@ PHP])->stdout, true, flags: JSON_THROW_ON_ERROR);
                 'dockerDaemonId' => $web->docker->target->daemonId,
                 'containerId' => $inspection['Id'],
                 'checkoutHead' => $source,
-                'backendSourceSha256' => $sourceDigest,
+                'backendSourceXxh3' => $sourceDigest,
                 'baseUrl' => $web->capacityOrigin(),
             ]);
             AtomicFile::writeJson($manifestPath, [
@@ -83,6 +80,23 @@ PHP])->stdout, true, flags: JSON_THROW_ON_ERROR);
         });
     }
 
+    /**
+     * Refuses a runtime identity whose container is not in production mode without debugging, serves
+     * no built frontend, or holds a capacity fixture or frontend build that differs from the checkout.
+     *
+     * @param array<string,mixed> $identity
+     */
+    public static function verifyIdentity(array $identity, string $root): void
+    {
+        Runtime::require($identity['environment'] === 'prod' && $identity['debug'] === '0', 'Capacity must use production mode with debugging disabled.');
+        Runtime::require(is_string($identity['frontendManifestXxh3']) && strlen($identity['frontendManifestXxh3']) === 16, 'The CI image must contain the built frontend manifest.');
+        Runtime::require(array_key_exists('viteServer', $identity['entrypoints']) && $identity['entrypoints']['viteServer'] === null, 'Capacity must serve the built frontend without Vite.');
+        $fixtureHash = hash_file('xxh3', $root . '/tests/Fixtures/LiveUpdates/capacity-fixture.php');
+        Runtime::require(hash_equals($fixtureHash, $identity['fixtureXxh3']), 'The CI image contains a different capacity fixture; rebuild it.');
+        $manifestHash = hash_file('xxh3', $root . '/public/.vite/manifest.json');
+        Runtime::require(hash_equals($manifestHash, $identity['frontendManifestXxh3']), 'The CI image contains a different frontend build; rebuild it.');
+    }
+
     public static function sourceDigest(string $root): string
     {
         $paths = ['src', 'config', 'migrations'];
@@ -104,13 +118,13 @@ PHP])->stdout, true, flags: JSON_THROW_ON_ERROR);
                     if ($relative === 'config/reference.php') {
                         continue;
                     }
-                    $inventory[$relative] = hash_file('sha256', $entry->getPathname());
+                    $inventory[$relative] = hash_file('xxh3', $entry->getPathname());
                 }
             }
         }
-        $inventory['composer.lock'] = hash_file('sha256', $root . '/composer.lock');
+        $inventory['composer.lock'] = hash_file('xxh3', $root . '/composer.lock');
         ksort($inventory);
-        return json_encode($inventory, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) |> (static fn(string $json): string => hash('sha256', $json));
+        return hash('xxh3', json_encode($inventory, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
     }
 
     private static function startIngress(RuntimeWorkflow $web): void

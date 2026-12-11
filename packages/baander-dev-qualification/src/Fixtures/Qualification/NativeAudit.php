@@ -123,7 +123,7 @@ final class NativeAudit
         } finally {
             fclose($input);
         }
-        $result['journalSha256'] = hash_file('sha256', $path);
+        $result['journalXxh3'] = hash_file('xxh3', $path);
         $result['complete'] = $result['errors'] === [] && $result['unclassifiedLaunches'] === 0;
         return $result;
     }

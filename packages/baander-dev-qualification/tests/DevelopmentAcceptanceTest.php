@@ -148,7 +148,7 @@ final class DevelopmentAcceptanceTest extends TestCase
             self::assertSame('qualified-nonce', $claims['nonce']);
             $result = $client->request('/audio', destination: $this->root . '/audio.flac');
             self::assertSame(strlen("audio\0bytes"), $result['bytes']);
-            self::assertSame(hash('sha256', "audio\0bytes"), $result['sha256']);
+            self::assertSame(hash('xxh3', "audio\0bytes"), $result['xxh3']);
             self::assertTrue($result['readToEof']);
             try {
                 $client->request('/truncated', destination: $this->root . '/truncated.flac');

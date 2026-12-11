@@ -234,10 +234,10 @@ final class BackendTestRunner
             $status = self::process($command);
             $observed = self::observed($prefix . '.junit.xml');
             self::equalIdentities($expected, $observed);
-            $hashes = ['junit' => hash_file('sha256', $prefix . '.junit.xml')];
+            $hashes = ['junit' => self::artifactDigest($prefix . '.junit.xml')];
             if ($discovery['coverage']) {
                 (new Unserializer())->unserialize($prefix . '.cov');
-                $hashes['coverage'] = hash_file('sha256', $prefix . '.cov');
+                $hashes['coverage'] = self::artifactDigest($prefix . '.cov');
             }
             self::writeJson($prefix . '.result.json', ['status' => $status, 'identities' => $observed, 'count' => count($observed), 'runId' => $discovery['runId'], 'hashes' => $hashes]);
             if ($status !== 0) {
@@ -246,6 +246,12 @@ final class BackendTestRunner
         } finally {
             unlink($config);
         }
+    }
+
+    /** The digest a lane result records for its JUnit report and serialized coverage, which finalization and the run comparison check. */
+    public static function artifactDigest(string $path): string|false
+    {
+        return hash_file('xxh3', $path);
     }
 
     private static function validLane(string $lane): void
@@ -292,14 +298,14 @@ final class BackendTestRunner
                 throw new RuntimeException('Failed or stale lane: ' . $lane);
             }
             $prefix = $directory . '/' . $lane;
-            if (!is_file($prefix . '.junit.xml') || !isset($result['hashes']['junit']) || hash_file('sha256', $prefix . '.junit.xml') !== $result['hashes']['junit']) {
+            if (!is_file($prefix . '.junit.xml') || !isset($result['hashes']['junit']) || self::artifactDigest($prefix . '.junit.xml') !== $result['hashes']['junit']) {
                 throw new RuntimeException('Changed JUnit artifact: ' . $lane);
             }
             $identities = self::observed($prefix . '.junit.xml');
             self::equalIdentities($selected, $identities);
             array_push($observed, ...$identities);
             if ($discovery['coverage']) {
-                if (!is_file($prefix . '.cov') || !isset($result['hashes']['coverage']) || hash_file('sha256', $prefix . '.cov') !== $result['hashes']['coverage']) {
+                if (!is_file($prefix . '.cov') || !isset($result['hashes']['coverage']) || self::artifactDigest($prefix . '.cov') !== $result['hashes']['coverage']) {
                     throw new RuntimeException('Missing or changed coverage artifact: ' . $lane);
                 }
                 $data = (new Unserializer())->unserialize($prefix . '.cov');

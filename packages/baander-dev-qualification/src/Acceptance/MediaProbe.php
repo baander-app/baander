@@ -111,7 +111,7 @@ final class MediaProbe
                 $fixture,
             ], timeout: 60);
         }
-        $sourceHash = hash_file('sha256', $fixture);
+        $sourceHash = hash_file('xxh3', $fixture);
         $store = new InstanceStateStore((string) $args['state-root']);
         $instance = $store->load((string) $args['instance']);
         Support::check($instance !== null, 'The acceptance instance does not exist.');
@@ -258,7 +258,7 @@ final class MediaProbe
             $responses[$name] = $result;
         }
         Support::check(
-            $responses['original']['sha256'] === $sourceHash,
+            $responses['original']['xxh3'] === $sourceHash,
             'Original playback bytes differ from the read-only source.',
         );
         Support::check(
@@ -266,7 +266,7 @@ final class MediaProbe
             'The requested Opus conversion was not served.',
         );
         Support::check(
-            hash_file('sha256', $fixture) === $sourceHash,
+            hash_file('xxh3', $fixture) === $sourceHash,
             'The source fixture changed during qualification.',
         );
         return [

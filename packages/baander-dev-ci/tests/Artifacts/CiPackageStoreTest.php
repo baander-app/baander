@@ -278,7 +278,7 @@ final class CiPackageStoreTest extends TestCase
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
         foreach ($iterator as $entry) {
             $relative = substr($entry->getPathname(), strlen($directory) + 1);
-            $files[$relative] = $entry->isDir() ? 'directory' : hash_file('sha256', $entry->getPathname());
+            $files[$relative] = $entry->isDir() ? 'directory' : hash_file('xxh3', $entry->getPathname());
         }
         ksort($files);
         return $files;

@@ -7,6 +7,7 @@ namespace Baander\DevQualification\Tests;
 use Baander\Configuration\ApplicationLayout;
 use Baander\Containers\Docker\Target;
 use Baander\Filesystem\AtomicFile;
+use Baander\DevQualification\Fixtures\Runtime;
 use Baander\DevQualification\Fixtures\Web\CapacityWorkflow;
 use Baander\Images\Inventory\Collector;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,6 +57,7 @@ final class LiveCapacityWorkflowTest extends TestCase
         file_put_contents($this->directory . '/config/app.yaml', 'debug: false');
         file_put_contents($this->directory . '/packages/example/src/Runtime.php', '<?php // runtime');
         $initial = CapacityWorkflow::sourceDigest($this->directory);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $initial);
         file_put_contents($this->directory . '/config/secrets/private.key', 'test-only-secret');
         self::assertSame($initial, CapacityWorkflow::sourceDigest($this->directory));
         file_put_contents($this->directory . '/config/app.yaml', 'debug: true');
@@ -63,6 +65,26 @@ final class LiveCapacityWorkflowTest extends TestCase
         self::assertNotSame($initial, $configurationChanged);
         file_put_contents($this->directory . '/packages/example/src/Runtime.php', '<?php // changed runtime');
         self::assertNotSame($configurationChanged, CapacityWorkflow::sourceDigest($this->directory));
+    }
+
+    public function testRuntimeIdentityAcceptsItsOwnFixtureAndFrontendManifestDigests(): void
+    {
+        foreach (['public/.vite', 'tests/Fixtures/LiveUpdates'] as $path) {
+            mkdir($this->directory . '/' . $path, 0700, true);
+        }
+        file_put_contents($this->directory . '/public/.vite/manifest.json', '{"src/main.tsx":{"file":"assets/main.js"}}');
+        file_put_contents($this->directory . '/public/.vite/entrypoints.json', '{"viteServer":null}');
+        file_put_contents($this->directory . '/tests/Fixtures/LiveUpdates/capacity-fixture.php', '<?php // capacity fixture');
+        $runtime = new Runtime(dirname(__DIR__, 3), 30);
+        try {
+            $output = $runtime->run([PHP_BINARY, '-r', CapacityWorkflow::IDENTITY_PROGRAM], cwd: $this->directory, env: array_replace(getenv(), ['APP_ENV' => 'prod', 'APP_DEBUG' => '0']))->stdout;
+        } finally {
+            $runtime->close();
+        }
+        $identity = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $identity['frontendManifestXxh3']);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $identity['fixtureXxh3']);
+        CapacityWorkflow::verifyIdentity($identity, $this->directory);
     }
 
     public function testSymfonyGeneratedReferenceIsExcludedWithoutExcludingAuthoredReferences(): void

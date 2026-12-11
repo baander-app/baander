@@ -156,8 +156,8 @@ final class QualificationTest extends TestCase
 
     public function testDeploymentReplacementFailsWhenTheNewBootKeepsTheOldFingerprint(): void
     {
-        $before = ['profileFingerprint' => str_repeat('a', 64), 'composeHash' => str_repeat('b', 64), 'size' => self::SIZE, 'workerBootId' => str_repeat('c', 32)];
-        $after = ['profileFingerprint' => str_repeat('d', 64), 'composeHash' => str_repeat('e', 64), 'size' => array_replace(self::SIZE, ['webWorkers' => 1]), 'workerBootId' => str_repeat('f', 32)];
+        $before = ['profileFingerprint' => str_repeat('a', 16), 'composeHash' => str_repeat('b', 64), 'size' => self::SIZE, 'workerBootId' => str_repeat('c', 32)];
+        $after = ['profileFingerprint' => str_repeat('d', 16), 'composeHash' => str_repeat('e', 64), 'size' => array_replace(self::SIZE, ['webWorkers' => 1]), 'workerBootId' => str_repeat('f', 32)];
         $serving = ['workersReady' => true, 'healthy' => true, 'catalogIntact' => true, 'proxyTrust' => ['status' => 'passed', 'failures' => []]];
         $receipt = ['failure' => null, 'before' => $before, 'after' => $after, 'serving' => $serving];
         self::assertSame('passed', Qualification::replacementCheck($receipt)['status']);
@@ -462,6 +462,7 @@ final class QualificationTest extends TestCase
             self::assertSame([], $coverage['missingIdentities']);
             self::assertSame(2, $coverage['requiredIdentities']);
             self::assertTrue($coverage['complete']);
+            self::assertSame(hash_file('xxh3', $path), $coverage['journalXxh3']);
         } finally {
             unlink($path);
         }
@@ -493,6 +494,7 @@ final class QualificationTest extends TestCase
             ['path' => 'second.mp4', 'hash' => 'def', 'size' => 456, 'duration' => 30.0],
         ]];
         $identity = Qualification::datasetDigest($dataset);
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $identity);
         $persisted = json_decode(json_encode($dataset, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
         $persisted['files'] = array_map(static function (array $file): array {
             ksort($file);
@@ -885,8 +887,8 @@ final class QualificationTest extends TestCase
                 'autoscaling' => ['minimumConcurrency' => 1, 'maximumConcurrency' => 1], 'runtime' => ['phpHeapMiB' => 256, 'scheduledConsoleMiB' => 320]],
             'layout' => ['version' => 1, 'root' => '/srv/baander'], 'owner' => 'fixture-owner']);
         $state = ['version' => 1, 'phase' => 'prepared', 'target' => $target->toArray(), 'configuration' => $configuration,
-            'effectiveDeployment' => $configuration['deployment'], 'runs' => [], 'freshCopyConsumed' => false, 'datasetDigest' => str_repeat('d', 64),
-            'images' => ['operator' => 'sha256:' . str_repeat('e', 64), 'worker' => 'sha256:' . str_repeat('f', 64), 'app' => 'sha256:' . str_repeat('a', 64), 'manifestDigest' => str_repeat('b', 64), 'manifest' => ['sourceRevision' => str_repeat('c', 64)]]];
+            'effectiveDeployment' => $configuration['deployment'], 'runs' => [], 'freshCopyConsumed' => false, 'datasetDigest' => str_repeat('d', 32),
+            'images' => ['operator' => 'sha256:' . str_repeat('e', 64), 'worker' => 'sha256:' . str_repeat('f', 64), 'app' => 'sha256:' . str_repeat('a', 64), 'manifestDigest' => str_repeat('b', 32), 'manifest' => ['sourceRevision' => str_repeat('c', 64)]]];
         AtomicFile::writeJson($directory . '/qualification.json', $state);
         try {
             $test(new Qualification($runtime, new Client($executor, $target, getenv()), $directory, $configuration), $state, $directory);

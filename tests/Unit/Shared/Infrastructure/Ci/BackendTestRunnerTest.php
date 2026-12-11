@@ -71,6 +71,7 @@ final class BackendTestRunnerTest extends TestCase
         self::assertContains('--fail-on-skipped', $discovery['arguments']);
         \BackendTestRunner::writeJson($this->directory . '/ordinary.json', ['files' => [$fixture], 'processes' => 1, 'batch' => 1]);
         $this->runHelper(['run', $this->directory, 'ordinary']);
+        self::assertSame(['junit' => hash_file('xxh3', $this->directory . '/ordinary.junit.xml')], \BackendTestRunner::readJson($this->directory . '/ordinary.result.json')['hashes']);
         $this->runHelper(['finalize', $this->directory]);
         self::assertSame(1, \BackendTestRunner::readJson($this->directory . '/finalize.json')['count']);
     }
@@ -148,7 +149,7 @@ final class BackendTestRunnerTest extends TestCase
         \BackendTestRunner::writeJson($this->directory . '/ordinary.json', $manifest);
         $report = $this->directory . '/ordinary.junit.xml';
         file_put_contents($report, '<testsuite><testcase classname="A" name="test"/></testsuite>');
-        $result = ['status' => 0, 'runId' => $case === 'stale result' ? 'stale' : 'current', 'hashes' => ['junit' => hash_file('sha256', $report)]];
+        $result = ['status' => 0, 'runId' => $case === 'stale result' ? 'stale' : 'current', 'hashes' => ['junit' => hash_file('xxh3', $report)]];
         if ($case === 'coverage hash') {
             file_put_contents($this->directory . '/ordinary.cov', 'corrupt');
             $result['hashes']['coverage'] = 'obsolete';
@@ -178,7 +179,7 @@ final class BackendTestRunnerTest extends TestCase
         \BackendTestRunner::writeJson($this->directory . '/ordinary.json', ['files' => [$fixture], 'processes' => 1, 'batch' => 1]);
         file_put_contents($this->directory . '/ordinary.junit.xml', '<testsuite><testcase classname="A" name="test"/></testsuite>');
         file_put_contents($this->directory . '/ordinary.cov', 'corrupt');
-        \BackendTestRunner::writeJson($this->directory . '/ordinary.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('sha256', $this->directory . '/ordinary.junit.xml'), 'coverage' => hash_file('sha256', $this->directory . '/ordinary.cov')]]);
+        \BackendTestRunner::writeJson($this->directory . '/ordinary.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('xxh3', $this->directory . '/ordinary.junit.xml'), 'coverage' => hash_file('xxh3', $this->directory . '/ordinary.cov')]]);
         $this->expectException(FileCouldNotBeReadException::class);
         \BackendTestRunner::finalize($this->directory);
     }
@@ -247,7 +248,7 @@ PHP_SOURCE;
             $data->setLineCoverage(['included.php' => $lines]);
             $coverage = $this->directory . '/' . $lane . '.cov';
             $this->writeCoverage($coverage, $data, $identity);
-            \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('sha256', $report), 'coverage' => hash_file('sha256', $coverage)]]);
+            \BackendTestRunner::writeJson($this->directory . '/' . $lane . '.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('xxh3', $report), 'coverage' => hash_file('xxh3', $coverage)]]);
         }
         \BackendTestRunner::finalize($this->directory);
         self::assertMatchesRegularExpression('/Lines:\s+66\.66% \(2\/3\)/', (string) file_get_contents($text));
@@ -298,7 +299,7 @@ PHP_SOURCE;
         $data->setLineCoverage(['included.php' => [4 => [0 => 1]]]);
         $coverage = $this->directory . '/ordinary.cov';
         $this->writeCoverage($coverage, $data, 'A::test');
-        \BackendTestRunner::writeJson($this->directory . '/ordinary.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('sha256', $report), 'coverage' => hash_file('sha256', $coverage)]]);
+        \BackendTestRunner::writeJson($this->directory . '/ordinary.result.json', ['status' => 0, 'runId' => 'current', 'hashes' => ['junit' => hash_file('xxh3', $report), 'coverage' => hash_file('xxh3', $coverage)]]);
         $process = new Process([PHP_BINARY, dirname(__DIR__, 5) . '/scripts/backend-test-runner.php', 'finalize', $this->directory]);
         $process->setTimeout(120);
         $process->run();

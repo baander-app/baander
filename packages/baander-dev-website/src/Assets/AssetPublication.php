@@ -247,7 +247,7 @@ final class AssetPublication
         foreach ($packages as $package => $directory) {
             self::copyHashed($directory . '/LICENSE', $staging, $package . '-LICENSE', 'txt');
         }
-        $path = self::FONT_DIRECTORY . $name . '-' . substr(hash('sha256', $rules), 0, 16) . '.css';
+        $path = self::FONT_DIRECTORY . $name . '-' . substr(hash('xxh128', $rules), 0, 16) . '.css';
         $directory = dirname($staging . $path);
         if ((!is_dir($directory) && !mkdir($directory, 0755, true)) || file_put_contents($staging . $path, $rules) === false) {
             throw new RuntimeException('Cannot write website asset: ' . $staging . $path);
@@ -357,7 +357,7 @@ final class AssetPublication
     /** @return string the published path of the copy */
     private static function copyHashed(string $source, string $staging, string $name, string $extension): string
     {
-        $digest = is_file($source) ? hash_file('sha256', $source) : false;
+        $digest = is_file($source) ? hash_file('xxh128', $source) : false;
         if ($digest === false) {
             throw self::missing($source);
         }

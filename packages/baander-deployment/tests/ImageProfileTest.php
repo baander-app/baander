@@ -75,6 +75,8 @@ final class ImageProfileTest extends TestCase
     {
         $document = $this->document();
         $fingerprint = ImageProfile::fromArray($document)->fingerprint();
+        $profile = json_encode(ImageProfile::fromArray($document)->toArray(), JSON_THROW_ON_ERROR);
+        self::assertSame(hash('xxh3', $profile), $fingerprint);
         $document['runtime'] = array_reverse($document['runtime'], true);
         self::assertSame($fingerprint, ImageProfile::fromArray($document)->fingerprint());
         $document['runtime']['nativeCommandLimit'] = 4;

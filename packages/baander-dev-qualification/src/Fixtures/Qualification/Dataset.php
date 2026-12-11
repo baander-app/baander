@@ -59,7 +59,7 @@ final class Dataset
                 'path' => sprintf('%s/%s/%s/source.%s', $run, $episode ? 'episodes' : 'movies', $title, $extension),
                 'template' => $template, 'duration' => $index <= 4 ? $playbackSeconds : 60,
                 'videoCodec' => 'h264', 'audioCodec' => $index === 5 ? null : ($index === 8 ? 'ac3' : 'aac'),
-                'metadata' => ['id' => self::identifier($run . ':video:' . $index), 'tmdbId' => 700000000 + ((substr(hash('sha256', $run), 0, 5) |> hexdec(...)) % 1000000) * 1000 + $index],
+                'metadata' => ['id' => self::identifier($run . ':video:' . $index), 'tmdbId' => 700000000 + ((substr(hash('xxh128', $run), 0, 5) |> hexdec(...)) % 1000000) * 1000 + $index],
             ];
         }
         return [
@@ -90,7 +90,7 @@ final class Dataset
 
     private static function identifier(string $value): string
     {
-        $hex = hash('sha256', $value);
+        $hex = hash('xxh128', $value);
         return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-5' . substr($hex, 13, 3) . '-a' . substr($hex, 17, 3) . '-' . substr($hex, 20, 12);
     }
 

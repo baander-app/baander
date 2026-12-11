@@ -172,7 +172,7 @@ final class MediaClient
                 }
                 $output = fopen($destination, 'wb');
                 self::check($output !== false, 'Cannot write playback evidence.');
-                $digest = hash_init('sha256');
+                $digest = hash_init('xxh3');
                 $length = 0;
                 try {
                     while (!feof($response)) {
@@ -203,7 +203,7 @@ final class MediaClient
                 return [
                     'status' => $status,
                     'bytes' => $length,
-                    'sha256' => hash_final($digest),
+                    'xxh3' => hash_final($digest),
                     'contentType' => $parsed['content-type'] ?? null,
                     'contentLength' => $declared,
                     'readToEof' => true,

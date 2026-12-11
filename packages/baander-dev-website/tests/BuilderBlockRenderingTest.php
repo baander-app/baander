@@ -58,6 +58,7 @@ final class BuilderBlockRenderingTest extends TestCase
         self::assertSame([2, 3], array_column($observed, 'ordinal'));
         self::assertSame("true\n", $observed[0]['source']);
         self::assertSame('README.md', $observed[0]['page']);
+        self::assertSame('block-' . substr(hash('xxh128', 'README.md:2'), 0, 16), $observed[0]['id']);
         $html = file_get_contents($this->root . '/var/website/docs/index.html');
         self::assertStringContainsString('<span class="tok-operator">|&gt;</span>', $html);
         self::assertStringContainsString('<span class="tok-keyword">true</span>', $html);

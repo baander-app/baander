@@ -42,6 +42,8 @@ final class Qualification
     private const array EDGE_FAMILIES = ['ipv4' => ['IPv4', 'IPAddress'], 'ipv6' => ['IPv6', 'GlobalIPv6Address']];
     /** Player failures that show playback stopped advancing, as opposed to a run that never measured. */
     private const array STALL_FAILURES = ['continuous-stall', 'post-ready-waiting-or-stalled'];
+    /** Prints the digests of the native executable wrappers a container runs, which must equal the wrapper digests the overlay records. */
+    public const string WRAPPER_DIGESTS = 'echo json_encode(["ffmpeg"=>hash_file("xxh3","/usr/bin/ffmpeg"),"ffprobe"=>hash_file("xxh3","/usr/bin/ffprobe")],JSON_THROW_ON_ERROR);';
     /**
      * Monitored jobs that are metadata work while queued or running: the sync jobs, and the runs of
      * the album match queue, which write the albums' MusicBrainz IDs.
@@ -308,8 +310,7 @@ final class Qualification
         self::validateSeed($seed, $this->configuration, $this->docker->target->toArray());
         $seedDeployment = new StateStore($from . '/deployment')->load() ?? throw new \RuntimeException('Fixture seed deployment is missing.');
         $manifestText = file_get_contents($from . '/dataset-manifest.json');
-        if ($manifestText === false || strlen($manifestText) > 16777216
-            || hash('sha256', $manifestText) !== ($seed['images']['manifest']['files']['files/var/qualification/dataset.json'] ?? null)) {
+        if ($manifestText === false || strlen($manifestText) > 16777216 || !self::overlayHoldsDataset($seed['images'], $manifestText)) {
             throw new \RuntimeException('Seed dataset manifest differs from the immutable image input.');
         }
         $manifest = json_decode($manifestText, true, flags: JSON_THROW_ON_ERROR);
@@ -411,7 +412,7 @@ foreach ($files as $file) {
     if (++$copied > 10000 || $file->isLink()) { throw new RuntimeException('Fixture source contains excessive entries or a link.'); }
     $target = $destination . substr($file->getPathname(), strlen($source));
     if ($file->isDir()) { if (!mkdir($target, 0755)) { throw new RuntimeException('Cannot create fixture directory.'); } }
-    elseif ($file->isFile()) { if (!copy($file->getPathname(), $target) || !chmod($target, 0644) || hash_file('sha256',$target) !== hash_file('sha256',$file->getPathname())) { throw new RuntimeException('Fixture copy differs.'); } $bytes += $file->getSize(); }
+    elseif ($file->isFile()) { if (!copy($file->getPathname(), $target) || !chmod($target, 0644) || hash_file('xxh3',$target) !== hash_file('xxh3',$file->getPathname())) { throw new RuntimeException('Fixture copy differs.'); } $bytes += $file->getSize(); }
     else { throw new RuntimeException('Fixture source contains a special file.'); }
 }
 $after = $verify($destination);
@@ -1664,7 +1665,7 @@ CODE;
         $files = [];
         foreach (glob($this->directory . ($helpers ? '/deployment/helper-measurements/*/*.json' : '/deployment/workers/*/operator-measurements/*.json')) ?: [] as $path) {
             PrivateDirectory::assertNoSymlinks($path);
-            $hash = hash_file('sha256', $path);
+            $hash = hash_file('xxh3', $path);
             if ($hash === false) {
                 throw new \RuntimeException('Cannot identify operator measurement receipt.');
             }
@@ -1707,7 +1708,7 @@ CODE;
                 $errors[] = 'Operator receipt path does not bind its invocation identity.';
             }
             $document['receiptPath'] = $relative;
-            $document['receiptSha256'] = $hash;
+            $document['receiptXxh3'] = $hash;
             $receipts[] = $document;
         }
         $worker = new StateStore($this->directory . '/deployment')->workers()->load();
@@ -1885,7 +1886,7 @@ CODE;
         $missing = array_diff_key($required, $seen);
         return ['complete' => $missing === [] && $errors === [], 'fromEpochSeconds' => $from, 'untilEpochSeconds' => $until,
             'requests' => $requests, 'requiredIdentities' => count($required), 'matchedIdentities' => count($seen),
-            'missingIdentities' => array_keys($missing), 'errors' => array_unique($errors) |> array_values(...), 'journalSha256' => hash_file('sha256', $path)];
+            'missingIdentities' => array_keys($missing), 'errors' => array_unique($errors) |> array_values(...), 'journalXxh3' => hash_file('xxh3', $path)];
     }
 
     /**
@@ -1905,13 +1906,12 @@ CODE;
     /** @param array<string,mixed> $state */
     private function verifyImageWrappers(array $state, string $directory): bool
     {
-        $program = 'echo json_encode(["ffmpeg"=>hash_file("sha256","/usr/bin/ffmpeg"),"ffprobe"=>hash_file("sha256","/usr/bin/ffprobe")],JSON_THROW_ON_ERROR);';
         foreach (['app', 'worker', 'operator'] as $role) {
             $measurement = $this->helperMeasurement('verify-wrappers-' . ($role === 'app' ? 'application' : $role), $state['images'][$role]);
             $output = DisposableContainer::run(
                 $this->docker,
                 $directory . '/wrapper-' . $role . '.json',
-                ['--network', 'none', '--read-only', '--cgroupns', 'private', '--entrypoint', 'php', $state['images'][$role], '-r', $measurement['bootstrap'] . "\n" . $program],
+                ['--network', 'none', '--read-only', '--cgroupns', 'private', '--entrypoint', 'php', $state['images'][$role], '-r', $measurement['bootstrap'] . "\n" . self::WRAPPER_DIGESTS],
                 $this->runtime->environment,
                 $this->runtime->configuration->budgets->seconds('cleanup'),
                 timeout: 30,
@@ -1934,8 +1934,7 @@ CODE;
                 continue;
             }
             $seen[] = $labels['com.docker.compose.service'] ?? $labels['app.baander.worker.role'];
-            $program = 'echo json_encode(["ffmpeg"=>hash_file("sha256","/usr/bin/ffmpeg"),"ffprobe"=>hash_file("sha256","/usr/bin/ffprobe")],JSON_THROW_ON_ERROR);';
-            $hashes = json_decode($this->docker->run(['exec', ...HostSampler::harnessLabel('probe'), $container['Id'], 'php', '-r', $program])->stdout, true, flags: JSON_THROW_ON_ERROR);
+            $hashes = json_decode($this->docker->run(['exec', ...HostSampler::harnessLabel('probe'), $container['Id'], 'php', '-r', self::WRAPPER_DIGESTS])->stdout, true, flags: JSON_THROW_ON_ERROR);
             if ($hashes != $state['images']['wrapperHashes']) {
                 return false;
             }
@@ -2056,6 +2055,16 @@ CODE;
         return true;
     }
 
+    /**
+     * Whether these bytes are the dataset manifest the overlay images were built with.
+     *
+     * @param array<string,mixed> $images the overlay record Images::build returns
+     */
+    public static function overlayHoldsDataset(array $images, string $manifestText): bool
+    {
+        return hash('xxh128', $manifestText) === ($images['manifest']['files']['files/var/qualification/dataset.json'] ?? null);
+    }
+
     /** @param array<string,mixed> $dataset */
     public static function datasetDigest(array $dataset): string
     {
@@ -2065,7 +2074,7 @@ CODE;
             return $identity;
         }, $dataset['files']);
         usort($files, static fn(array $left, array $right): int => strcmp($left['path'], $right['path']));
-        return hash('sha256', json_encode($files, JSON_THROW_ON_ERROR));
+        return hash('xxh128', json_encode($files, JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string,mixed> $snapshot

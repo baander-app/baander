@@ -118,7 +118,7 @@ a database image, the backend coordinator (`make phpunit`, `make ci`) and the st
 isolation probe build the database image from the checkout's
 `docker/postgres/Dockerfile` before the first service stack starts. The stacks use that
 build's image ID. Compose resolves only tagged images, so the runner tags the build
-`baander-database:build-` followed by 12 hex digits of a SHA-256 digest over
+`baander-database:build-` followed by 12 hex digits of an xxh128 digest over
 `docker/postgres/`. Checkouts with different database sources get different tags, and
 the default tag, which the other runners read, stays where it was. When those sources
 have not changed, the build comes from Docker's cache in a few seconds and keeps its

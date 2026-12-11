@@ -58,6 +58,7 @@ final class DevelopmentBuildTest extends TestCase
         mkdir($this->repo . '/var');
         file_put_contents($this->repo . '/var/state', 'state');
         $first = Source::snapshotWorktree($this->runner, $this->repo, $this->root . '/snapshot');
+        self::assertMatchesRegularExpression('/\A[0-9a-f]{32}\z/', $first);
         self::assertSame('edited', file_get_contents($this->root . '/snapshot/src/code.php'));
         self::assertFileDoesNotExist($this->root . '/snapshot/.env');
         self::assertSame('APP_SECRET=template', file_get_contents($this->root . '/snapshot/.env.example'));

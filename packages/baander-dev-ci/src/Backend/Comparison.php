@@ -117,7 +117,7 @@ final readonly class Comparison
             if (($result['status'] ?? null) !== 0 || ($result['runId'] ?? null) !== ($discovery['runId'] ?? null)) {
                 throw new RuntimeException('Failed or stale coverage result: ' . $resultPath);
             }
-            if (!is_file($path) || hash_file('sha256', $path) !== ($result['hashes']['coverage'] ?? null)) {
+            if (!is_file($path) || hash_file('xxh3', $path) !== ($result['hashes']['coverage'] ?? null)) {
                 throw new RuntimeException('Missing or changed serialized coverage: ' . $path);
             }
             $resolved = realpath($path);

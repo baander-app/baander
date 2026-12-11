@@ -185,7 +185,7 @@ final class Qualification
             \FilesystemIterator::SKIP_DOTS,
         )) as $path) {
             if ($path->isFile()) {
-                $hashes[substr($path->getPathname(), strlen($this->media) + 1)] = hash_file('sha256', $path->getPathname());
+                $hashes[substr($path->getPathname(), strlen($this->media) + 1)] = hash_file('xxh3', $path->getPathname());
             }
         }
         ksort($hashes);

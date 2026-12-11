@@ -20,6 +20,8 @@ use SebastianBergmann\CodeCoverage\Driver\Granularity;
 use SebastianBergmann\CodeCoverage\Filter;
 use SebastianBergmann\CodeCoverage\Serialization\Serializer;
 
+require_once dirname(__DIR__, 4) . '/scripts/backend-test-runner.php';
+
 final class BackendComparisonTest extends TestCase
 {
     private const string SOURCE = '/var/www/html/src/Probe.php';
@@ -84,7 +86,7 @@ final class BackendComparisonTest extends TestCase
                 'status' => 0,
                 'runId' => 'current',
                 'identities' => ['ProbeTest::testProbe'],
-                'hashes' => ['coverage' => hash_file('sha256', $path)],
+                'hashes' => ['coverage' => \BackendTestRunner::artifactDigest($path)],
             ],
         );
     }
@@ -108,6 +110,14 @@ final class BackendComparisonTest extends TestCase
         self::assertSame(1, $metrics['statements']);
         self::assertSame([json_encode([self::SOURCE, 5])], $lines);
         self::assertSame($lines, $covered);
+    }
+
+    public function testCoverageAcceptsTheXxh3DigestTheTestRunnerWrites(): void
+    {
+        $directory = $this->directory . '/reference/run';
+        $result = json_decode((string) file_get_contents($directory . '/ordinary.result.json'), true, flags: JSON_THROW_ON_ERROR);
+        self::assertSame(hash_file('xxh3', $directory . '/ordinary.cov'), $result['hashes']['coverage']);
+        self::assertSame(1, $this->comparison->coverage($this->directory . '/reference')[0]['statements']);
     }
 
     public function testNonexecutableHeaderIsExcludedFromRealSerializedCoverage(): void
@@ -164,7 +174,7 @@ final class BackendComparisonTest extends TestCase
                 file_put_contents($path, 'invalid serialization');
                 $this->json(
                     $directory . '/run/ordinary.result.json',
-                    ['status' => 0, 'runId' => 'current', 'hashes' => ['coverage' => hash_file('sha256', $path)]],
+                    ['status' => 0, 'runId' => 'current', 'hashes' => ['coverage' => \BackendTestRunner::artifactDigest($path)]],
                 );
                 break;
             case 'stale': $this->json($directory . '/run/ordinary.result.json', ['status' => 0, 'runId' => 'previous']);
