@@ -117,3 +117,4 @@ export {
 export { SortSelect, type SortOption } from "./sort-select"
 export { FilterBar, type FilterOption } from "./filter-bar"
 export { Toaster } from "./sonner"
+export { Spinner } from "./spinner"
