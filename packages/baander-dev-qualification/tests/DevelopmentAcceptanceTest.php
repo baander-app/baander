@@ -12,6 +12,7 @@ use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessRunner;
 use Baander\Process\Execution\ProcessSpec;
+use Baander\Process\Execution\RunningProcess;
 use PHPUnit\Framework\TestCase;
 
 final class DevelopmentAcceptanceTest extends TestCase
@@ -33,6 +34,43 @@ final class DevelopmentAcceptanceTest extends TestCase
     private function decode(string $value): string
     {
         return (string) base64_decode(strtr($value, '-_', '+/'), true);
+    }
+
+    /** Writes a self-signed certificate for 127.0.0.1 to the test root and returns its private key. */
+    private function selfSignedCertificate(): \OpenSSLAsymmetricKey
+    {
+        $configuration = $this->root . '/openssl.cnf';
+        file_put_contents($configuration, "[req]\ndistinguished_name=dn\n[dn]\n[v3]\nsubjectAltName=IP:127.0.0.1\n");
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        self::assertNotFalse($key);
+        $request = openssl_csr_new(['commonName' => '127.0.0.1'], $key, ['config' => $configuration]);
+        self::assertNotFalse($request);
+        $certificate = openssl_csr_sign($request, null, $key, 1, ['config' => $configuration, 'x509_extensions' => 'v3']);
+        self::assertNotFalse($certificate);
+        openssl_x509_export_to_file($certificate, $this->root . '/certificate.pem');
+        return $key;
+    }
+
+    /**
+     * Starts the media server fixture, over TLS with the test root's certificate or over plain TCP.
+     *
+     * @return array{RunningProcess, string} the server and its port
+     */
+    private function mediaServer(string ...$mode): array
+    {
+        $server = $this->executor->start(new ProcessSpec(
+            [PHP_BINARY, dirname(__DIR__, 3) . '/packages/baander-dev-qualification/tests/Fixtures/media-server.php', $this->root, ...$mode],
+            environment: getenv(),
+            timeout: 20,
+            processGroup: true,
+        ));
+        $deadline = Support::now() + 5;
+        while (!is_file($this->root . '/port') && Support::now() < $deadline) {
+            $server->pump();
+            usleep(10000);
+        }
+        self::assertFileExists($this->root . '/port');
+        return [$server, trim((string) file_get_contents($this->root . '/port'))];
     }
 
     public function testDpopProofHasVerifiableEs256SignatureAndBoundClaims(): void
@@ -84,15 +122,7 @@ final class DevelopmentAcceptanceTest extends TestCase
 
     public function testVerifiedHttpsNegotiatesNonceAndReadsAudioToEof(): void
     {
-        $configuration = $this->root . '/openssl.cnf';
-        file_put_contents($configuration, "[req]\ndistinguished_name=dn\n[dn]\n[v3]\nsubjectAltName=IP:127.0.0.1\n");
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        self::assertNotFalse($key);
-        $request = openssl_csr_new(['commonName' => '127.0.0.1'], $key, ['config' => $configuration]);
-        self::assertNotFalse($request);
-        $certificate = openssl_csr_sign($request, null, $key, 1, ['config' => $configuration, 'x509_extensions' => 'v3']);
-        self::assertNotFalse($certificate);
-        openssl_x509_export_to_file($certificate, $this->root . '/certificate.pem');
+        $key = $this->selfSignedCertificate();
         openssl_pkey_export_to_file($key, $this->root . '/key.pem');
         $runner = new ProcessRunner();
         $server = $runner->start(new ProcessSpec(
@@ -134,20 +164,8 @@ final class DevelopmentAcceptanceTest extends TestCase
 
     public function testAPlainHttpOriginExchangesOverTcpAndBindsTheProofToItsUrl(): void
     {
-        $server = $this->executor->start(new ProcessSpec(
-            [PHP_BINARY, dirname(__DIR__, 3) . '/packages/baander-dev-qualification/tests/Fixtures/media-server.php', $this->root, 'plain'],
-            environment: getenv(),
-            timeout: 20,
-            processGroup: true,
-        ));
+        [$server, $port] = $this->mediaServer('plain');
         try {
-            $deadline = Support::now() + 5;
-            while (!is_file($this->root . '/port') && Support::now() < $deadline) {
-                $server->pump();
-                usleep(10000);
-            }
-            self::assertFileExists($this->root . '/port');
-            $port = trim((string) file_get_contents($this->root . '/port'));
             $client = new MediaClient('http://127.0.0.1:' . $port, null, $this->executor->context);
             self::assertSame([200, ['authenticated' => true]], $client->request('/nonce?private=query', 'POST', []));
             $requestText = (string) file_get_contents($this->root . '/request-1');
@@ -155,6 +173,27 @@ final class DevelopmentAcceptanceTest extends TestCase
             preg_match('/^DPoP: (.+)$/m', $requestText, $proof);
             $claims = json_decode($this->decode(explode('.', trim($proof[1]))[1]), true, flags: JSON_THROW_ON_ERROR);
             self::assertSame(['POST', 'http://127.0.0.1:' . $port . '/nonce', 'qualified-nonce'], [$claims['htm'], $claims['htu'], $claims['nonce']]);
+        } finally {
+            $this->executor->stop($server);
+        }
+    }
+
+    public function testAnHttpsOriginWithoutACertificateAuthorityVerifiesThePeerAgainstTheSystemStore(): void
+    {
+        openssl_pkey_export_to_file($this->selfSignedCertificate(), $this->root . '/key.pem');
+        [$server, $port] = $this->mediaServer();
+        try {
+            $origin = 'https://127.0.0.1:' . $port;
+            $trusting = new MediaClient($origin, $this->root . '/certificate.pem', $this->executor->context);
+            self::assertSame([200, ['authenticated' => true]], $trusting->request('/nonce', 'POST', []), 'The server answers a client that trusts its certificate.');
+            $system = new MediaClient($origin, null, $this->executor->context);
+            try {
+                $system->request('/nonce', 'POST', []);
+                self::fail('A self-signed certificate passed the system trust store.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('POST /nonce received no complete response from ' . $origin . '.', $error->getMessage());
+            }
+            self::assertFileDoesNotExist($this->root . '/request-2', 'The refused handshake carried no request.');
         } finally {
             $this->executor->stop($server);
         }

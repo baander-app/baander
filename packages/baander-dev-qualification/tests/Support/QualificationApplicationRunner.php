@@ -30,6 +30,8 @@ final class QualificationApplicationRunner implements CommandExecutor
     public bool $fail = false;
     public bool $changedLibrary = false;
     public bool $missingQueues = false;
+    /** Whether answers carry the server's DPoP nonce, without which a refused proof cannot be retried. */
+    public bool $nonceHeader = true;
     private int $user = 0;
     /** @var list<array<string,string>> */
     private array $libraries = [];
@@ -88,7 +90,7 @@ final class QualificationApplicationRunner implements CommandExecutor
         }
         fwrite($stream, $content);
         rewind($stream);
-        return [$stream, ['HTTP/1.1 ' . $status . ' Fixture', 'Content-Type: application/json', 'DPoP-Nonce: ' . self::NONCE]];
+        return [$stream, ['HTTP/1.1 ' . $status . ' Fixture', 'Content-Type: application/json', ...($this->nonceHeader ? ['DPoP-Nonce: ' . self::NONCE] : [])]];
     }
 
     /** @return list<string> the HTTP requests as method and path, in the order sent */

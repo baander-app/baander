@@ -470,11 +470,7 @@ CODE;
             $application = new Application($this->docker, $this->deploymentState(), $this->http($state));
             $state['provision'] = $application->provision($this->dataset(), $users, $administrator);
             $this->save($state);
-            $receipt['scanDispatch'] = $application->startScan(array_column($state['provision']['libraries'], 'id'));
-            $receipt['catalogIngestion'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, 0, false);
-            $receipt['metadataDispatch'] = $application->startMetadataSync();
-            $receipt['maintenance'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, self::COLD_MINIMUM_SECONDS);
-            $receipt['metadataJobs'] = self::metadataSyncJobs($receipt['metadataDispatch'], $application->metadataSyncJobs($receipt['metadataDispatch']['requestedAtEpochSeconds']), count($state['provision']['libraries']));
+            $this->firstImport($receipt, $state, $application, $observer, $directory, $marker);
             $receipt['jitStatements'] = $this->jitStatements();
             $receipt['nativeAfter'] = $this->verifyNativeWrappers($state);
             $state['playbackSlots'] = $application->playbackSlots($this->dataset());
@@ -561,8 +557,7 @@ CODE;
             $receipt['fileChange'] = $this->renameSource($state, $scenario, $repeat, $directory);
             $receipt['changedFileDiscoveryExercised'] = false;
             $application = new Application($this->docker, $this->deploymentState(), $this->http($state), $state['provision']['libraries']);
-            $application->signIn(AtomicFile::readJson(self::administratorPath($this->directory)));
-            $receipt['scanDispatch'] = $application->startScan(array_column($state['provision']['libraries'], 'id'));
+            $this->requestMaintenance($receipt, $application, $state);
             $receipt['maintenanceStartedBeforeBrowser'] = true;
             $browserConfiguration = $this->browserConfiguration($state, $scenario, $directory, $players);
             AtomicFile::writeJson($directory . '/browser.json', $browserConfiguration);
@@ -581,10 +576,8 @@ CODE;
             }, 300, .1, $playerLabel . ' did not become ready.');
             $receipt['browserReady'] = AtomicFile::readJson($browserConfiguration['readyPath']);
             $readyMarker = $observer->update($this->roles(), 'measured');
-            $receipt['catalogIngestion'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, 0, false);
-            $receipt['metadataDispatch'] = $application->startMetadataSync();
             if ($scenario === 'recovery') {
-                // The metadata sync's work is queued, so the outage interrupts that work rather than refusing its request.
+                // The outage meets the queued scan, catalog ingestion and metadata work.
                 $receipt['recovery'] = $this->interruptPostgres($observer);
             }
             $receipt['maintenance'] = $this->waitMaintenance(
@@ -595,7 +588,7 @@ CODE;
                 $marker,
                 $readyMarker['monotonic'] - $marker['monotonic'] + $this->configuration['durationSeconds'] + 3,
             );
-            $receipt['metadataJobs'] = self::metadataSyncJobs($receipt['metadataDispatch'], $application->metadataSyncJobs($receipt['metadataDispatch']['requestedAtEpochSeconds']), count($state['provision']['libraries']));
+            $receipt['metadataJobs'] = $this->metadataJobs($application, $receipt['metadataDispatch'], $state);
             $receipt['jitStatements'] = $this->jitStatements();
             $receipt['changedFileDiscoveryExercised'] = $this->verifyRenamedSource($receipt['fileChange']);
             $until = Runtime::now() + max(0, $this->configuration['durationSeconds'] - $receipt['maintenance']['scan']['completedAtSeconds']) + 3;
@@ -645,6 +638,54 @@ CODE;
             }
         }
         return ['scenario' => $key, 'directory' => $directory, 'failure' => $receipt['failure'], 'qualificationClaim' => false];
+    }
+
+    /**
+     * The cold start's first import, recorded in the receipt step by step: the scans, their catalog
+     * ingestion, then the metadata sync, which would find nothing to do on an empty catalog, then the
+     * wait until all maintenance has completed. The ingestion wait can outlast an access token, so the
+     * sync signs in again first.
+     *
+     * @param array<string,mixed> $receipt
+     * @param array<string,mixed> $state
+     * @param array{monotonic:float,epochSeconds:float} $marker
+     */
+    private function firstImport(array &$receipt, array $state, Application $application, Observer $observer, string $directory, array $marker): void
+    {
+        $receipt['scanDispatch'] = $application->startScan(array_column($state['provision']['libraries'], 'id'));
+        $receipt['catalogIngestion'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, 0, false);
+        $application->signIn($this->administrator());
+        $receipt['metadataDispatch'] = $application->startMetadataSync();
+        $receipt['maintenance'] = $this->waitMaintenance($state, $application, $observer, $directory, $marker, self::COLD_MINIMUM_SECONDS);
+        $receipt['metadataJobs'] = $this->metadataJobs($application, $receipt['metadataDispatch'], $state);
+    }
+
+    /**
+     * Signs in and requests the scans and the metadata sync together, as a scenario does before its
+     * players start, recording each request in the receipt; the deployment's consumers run that work
+     * while the players stream.
+     *
+     * @param array<string,mixed> $receipt
+     * @param array<string,mixed> $state
+     */
+    private function requestMaintenance(array &$receipt, Application $application, array $state): void
+    {
+        $application->signIn($this->administrator());
+        $receipt['scanDispatch'] = $application->startScan(array_column($state['provision']['libraries'], 'id'));
+        $receipt['metadataDispatch'] = $application->startMetadataSync();
+    }
+
+    /**
+     * The metadata sync's library jobs once maintenance has completed.
+     *
+     * @param array<string,mixed> $dispatch the metadata request's receipt
+     * @param array<string,mixed> $state
+     * @return list<string>
+     */
+    private function metadataJobs(Application $application, array $dispatch, array $state): array
+    {
+        $libraryJobs = $application->metadataSyncJobs($dispatch['requestedAtEpochSeconds']);
+        return self::finishedLibrarySyncJobs($dispatch, $libraryJobs, count($state['provision']['libraries']));
     }
 
     /**
@@ -1512,15 +1553,15 @@ CODE;
     }
 
     /**
-     * The jobs the metadata sync queued. A sync without a source queues one job per library plus one
-     * for the artist sync and one for the person sync; the library syncs identify it, each finished
-     * once maintenance completed.
+     * Verifies the jobs the metadata sync queued and returns its library syncs. A sync without a source
+     * queues one job per library plus one for the artist sync and one for the person sync; each library
+     * sync must have finished once maintenance completed.
      *
      * @param array<string,mixed> $dispatch the metadata request's receipt
      * @param list<array<string,mixed>> $libraryJobs the library syncs started since the request
      * @return list<string> the library syncs' job IDs
      */
-    public static function metadataSyncJobs(array $dispatch, array $libraryJobs, int $libraries): array
+    public static function finishedLibrarySyncJobs(array $dispatch, array $libraryJobs, int $libraries): array
     {
         if (($dispatch['jobsDispatched'] ?? null) !== $libraries + 2) {
             throw new \RuntimeException('Normal metadata synchronization did not dispatch one job per fixture library plus the artist and person syncs.');
@@ -2302,6 +2343,12 @@ CODE;
     private static function administratorPath(string $directory): string
     {
         return $directory . '/administrator.json';
+    }
+
+    /** @return array<array-key,mixed> */
+    private function administrator(): array
+    {
+        return AtomicFile::readJson(self::administratorPath($this->directory));
     }
 
     /** @param array<string,mixed> $state */

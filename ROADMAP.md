@@ -2427,13 +2427,33 @@ and `WorkerLeaseAgentTest` in a CI image built from the branch: ordinary
 OK (826 tests, 5992 assertions), native OK (94, 369), stack-1 OK (18,
 111), with both new tests among them.
 
+**U16, the harness provisions over HTTP.** The qualification harness runs
+only the operator's two bootstrap consoles in web (`app:auth:setup-clients`,
+and `app:user:create --role super-admin` with the password on stdin), then
+signs in with DPoP and creates the fixture accounts, libraries and grants and
+requests the scans and the metadata sync through the admin API (OD4 Option
+A). The cold start waits for catalog ingestion and signs in again before the
+sync; a scenario requests the scans and the sync together before its players
+start, and the recovery outage follows the players' readiness, so it meets
+queued scan, ingestion and metadata work, as the console path's did (owner's
+choice on 11 December, after the review). HTTPS origins are checked against the
+invoking machine's system trust store, with no certificate authority setting
+(owner's choice, the same day). A ce-code-review (correctness, security, testing,
+maintainability, reliability, project standards) found no P0 or P1; its
+ordering-test gap, the access token outliving the ingestion wait, the
+null-CA TLS path and two smaller tests were fixed. Checks on the branch:
+QualificationMaintenancePollTest OK (5 tests, 53 assertions),
+QualificationApplicationTest OK (18, 285), DevelopmentAcceptanceTest OK (9,
+2041), tooling PHPStan OK, source policy exit 0, tooling format 0 of 589,
+imports 0 of 5797; the whole package suite before the fixes OK (648 tests, 2
+skipped), and after them, as the implementing worker reported, OK (653, 2
+skipped). The worker's live check against a preview signed in and ran each
+admin request with the expected answers; no leg has run on it yet.
+
 Open:
 
-- U16 (the harness provisions over HTTP), then U8's 4 and 16 GB legs on its
-  images.
-- The qualification harness creates its users with a console process in the web
-  container while the worker pair starts; at 1 GB that 54-64 MiB process
-  overlapped the pair's start.
+- U8's 4 and 16 GB legs with the HTTP-provisioning harness, on images from the
+  current head.
 - GitHub's Public website job fails one font-stability test, 390 px on
   `/features/console/` (lines in the fallback faces differ from Geist), in runs on
   `1f46277b1` and `6e31f9995`. Frontend CI on `1f46277b1` failed one timing

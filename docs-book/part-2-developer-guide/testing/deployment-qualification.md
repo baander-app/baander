@@ -94,7 +94,7 @@ The scenarios are:
 | Scenario | What it does | It passes when |
 | --- | --- | --- |
 | `original-overlap`, `fresh-copy-overlap`, `mixed-overlap` | Plays original or freshly copied media while a normal scan and metadata sync run. | Every player progresses for the whole window, background work completes, and no OOM kill, prohibited launch or unexpected exit occurs. |
-| `recovery` | Plays original media, waits until the scans have finished and the metadata sync has queued its work, stops PostgreSQL for 30 seconds, starts it again and waits up to 300 seconds for worker readiness and web statistics. | The deployment recovers and all background work completes. Playback is recorded but may stall during the outage. |
+| `recovery` | Plays original media after requesting the scans and the metadata sync, stops PostgreSQL for 30 seconds once the players are ready, starts it again and waits up to 300 seconds for worker readiness and web statistics. | The deployment recovers and all background work completes. Playback is recorded but may stall during the outage. |
 | `deployment-replacement` | Restarts the deployment with `replacementSize`; a second replacement switches back to `deployment.size`. | The new boot has a different deployment fingerprint, size and worker boot, its workers report ready, `/health` answers healthy through the gateway, and the imported catalog is intact. |
 | `insufficient-memory` | Runs the `original-overlap` workload on a host smaller than the claimed size. | The run records an OOM kill of a deployment process or a stalled player. It fails when the deployment completes cleanly. |
 

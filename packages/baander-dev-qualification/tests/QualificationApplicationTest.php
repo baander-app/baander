@@ -21,7 +21,6 @@ final class QualificationApplicationTest extends TestCase
     public function testProvisioningBootsTheTwoBootstrapConsolesAndSendsEveryOtherStepOverHttp(): void
     {
         [$app, $runner] = $this->application();
-        self::assertSame([], $runner->routes(), 'Nothing reaches the deployment before provisioning starts.');
         $users = $this->users();
         $result = $app->provision(Dataset::plan('fixture-run'), $users, $this->administrator());
         $consoles = array_values(array_filter($runner->calls, static fn(ProcessSpec $call): bool => in_array('php', $call->argv, true)));
@@ -132,6 +131,30 @@ final class QualificationApplicationTest extends TestCase
         self::assertSame(['POST /api/auth/login'], $runner->routes());
     }
 
+    public function testASignInAnswerWithoutAnAccessTokenStopsProvisioning(): void
+    {
+        [$app, $runner] = $this->application();
+        $runner->responses['POST /api/auth/login'] = [200, '{"data":{"user":{"email":"qualification-administrator@baander.app"}}}'];
+        $this->expectExceptionMessage('Provisioning step "sign in as the bootstrap administrator" failed: The sign-in returned no access token.');
+        try {
+            $app->provision(Dataset::plan('fixture-run'), $this->users(), $this->administrator());
+        } finally {
+            self::assertSame(['POST /api/auth/login'], $runner->routes());
+        }
+    }
+
+    public function testARefusalWithoutADpopNonceIsNotRetried(): void
+    {
+        [$app, $runner] = $this->application();
+        $runner->nonceHeader = false;
+        $this->expectExceptionMessage('Provisioning step "sign in as the bootstrap administrator" failed: POST /api/auth/login returned HTTP 401: {"error":"use_dpop_nonce"}');
+        try {
+            $app->provision(Dataset::plan('fixture-run'), $this->users(), $this->administrator());
+        } finally {
+            self::assertSame(['POST /api/auth/login'], $runner->routes());
+        }
+    }
+
     public function testRejectsReusedAccountsAndEscapingDatasetPathsBeforeMutation(): void
     {
         foreach (['users', 'administrator', 'path'] as $case) {
@@ -210,7 +233,7 @@ final class QualificationApplicationTest extends TestCase
         self::assertCount($consoles, array_filter($runner->calls, static fn(ProcessSpec $call): bool => in_array('php', $call->argv, true)), 'Maintenance starts no console.');
         $jobs = $restored->metadataSyncJobs($sync['requestedAtEpochSeconds']);
         self::assertStringContainsString("WHERE name = 'SyncLibraryMessage' AND created_at >= to_timestamp(1796980223.500000)", (string) $runner->calls[array_key_last($runner->calls)]->stdin);
-        self::assertSame(['library-sync-1', 'library-sync-2', 'library-sync-3'], Qualification::metadataSyncJobs($sync, $jobs, 3));
+        self::assertSame(['library-sync-1', 'library-sync-2', 'library-sync-3'], Qualification::finishedLibrarySyncJobs($sync, $jobs, 3));
     }
 
     public function testStagedScanRejectsChangedCatalogPathBeforeScanning(): void

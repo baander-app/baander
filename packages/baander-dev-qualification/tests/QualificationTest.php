@@ -742,10 +742,10 @@ final class QualificationTest extends TestCase
     public function testTheMetadataSyncQueuesOneJobPerLibraryPlusTheArtistAndPersonSyncs(): void
     {
         $jobs = array_map(static fn(int $index): array => ['jobId' => 'library-sync-' . $index, 'status' => 'finished'], range(1, 3));
-        self::assertSame(['library-sync-1', 'library-sync-2', 'library-sync-3'], Qualification::metadataSyncJobs(['jobsDispatched' => 5], $jobs, 3));
+        self::assertSame(['library-sync-1', 'library-sync-2', 'library-sync-3'], Qualification::finishedLibrarySyncJobs(['jobsDispatched' => 5], $jobs, 3));
         foreach ([3, 4, 6] as $dispatched) {
             try {
-                Qualification::metadataSyncJobs(['jobsDispatched' => $dispatched], $jobs, 3);
+                Qualification::finishedLibrarySyncJobs(['jobsDispatched' => $dispatched], $jobs, 3);
                 self::fail('Accepted ' . $dispatched . ' metadata jobs for three libraries.');
             } catch (\RuntimeException $refusal) {
                 self::assertSame('Normal metadata synchronization did not dispatch one job per fixture library plus the artist and person syncs.', $refusal->getMessage());
@@ -757,7 +757,7 @@ final class QualificationTest extends TestCase
         $repeated[2]['jobId'] = 'library-sync-1';
         foreach (['a missing library sync' => array_slice($jobs, 0, 2), 'an unfinished library sync' => $unfinished, 'one library sync counted twice' => $repeated, 'a library sync without a job ID' => [...array_slice($jobs, 0, 2), ['jobId' => '', 'status' => 'finished']]] as $case => $libraryJobs) {
             try {
-                Qualification::metadataSyncJobs(['jobsDispatched' => 5], $libraryJobs, 3);
+                Qualification::finishedLibrarySyncJobs(['jobsDispatched' => 5], $libraryJobs, 3);
                 self::fail('Accepted ' . $case . '.');
             } catch (\RuntimeException $refusal) {
                 self::assertSame('Normal metadata synchronization did not finish one library sync per fixture library.', $refusal->getMessage());
