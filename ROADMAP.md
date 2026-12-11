@@ -2274,6 +2274,29 @@ both sizes before any playback: the browser driver met a blank page where
 the login form should be and timed out after 180 s, and `fresh-copy-overlap`
 then refused to start.
 
+**The 4 and 16 GB legs on images `344bef533`, 2026-12-11.** The blank page
+had one cause: the `b1cfa33f7` images carried no web frontend. They were
+built from a clean worktree without building `ui/web`, and the application
+image copies the compiled frontend from `public/` and compiles none, so
+every page served an empty shell that loaded no script. The 10 December
+baseline image had a frontend only because its build context held a stale
+one. `6bb3090e2` makes `prepare` refuse an application image without a
+complete frontend build. `344bef533` builds the frontend in the CI job that
+publishes the production image, which had the same gap. The `344bef533`
+images were built after a fresh `yarn install --immutable` and build in the
+source worktree.
+
+Both legs passed (12:10-14:09 CET). At each size the cold start,
+`original-overlap` and `fresh-copy-overlap`, each with two players, read
+`passed` with no failures and no OOM kill. Kernel `memory.peak` per
+container over the whole leg, in MiB, 4 GB / 16 GB: web 952 / 1,226,
+PostgreSQL 538 / 592, control unit 428 / 394, execution unit 620 / 422,
+observer 60 / 60, Redis 27 / 28, gateway 9 / 10. The control and execution
+peaks came in `fresh-copy-overlap`; at the end of the cold start the
+control unit read 240 / 240 and the execution unit 522 / 324. Host memory
+in use peaked in `fresh-copy-overlap` at 2,107 of 3,921 MiB and 3,029 of
+15,999 MiB; the lowest available memory was 1,814 and 12,971 MiB.
+
 Earlier the same day, on images `246150b71`: the 16 GB `start` failed when a
 library's generated public ID began with a dash and the console read it as
 an option (`34c0113c1` puts positional arguments after `--`), and the 4 GB
@@ -2284,8 +2307,6 @@ Open:
 
 - U4-U8.
 - The 1 GB leg, after the five levers the owner chose on 2026-12-11.
-- The 4 and 16 GB playback scenarios on images `b1cfa33f7`: the blank page
-  the browser driver met is under investigation.
 - `stop --cleanup` leaves each run's `docker-proxy`, `log-index`, `logs`,
   `postgres-socket` and `kernel-cache` volumes in the guest: it removes only
   the configuration's volume list and the configuration volumes.
