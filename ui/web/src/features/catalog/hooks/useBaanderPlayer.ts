@@ -40,6 +40,23 @@ import {
 } from '@/features/player/services/media-delivery'
 import { getPlaybackClientRequestId } from '@/features/session/services/playback-session-coordinator'
 import { TranscodeSessionRelease } from '../services/transcode-session-release'
+import {
+  WAITING_SPINNER_DELAY_MS,
+  type PreparationStageName
+} from '../components/playback-waiting-text'
+import {
+  acceptWaitGeneration,
+  acceptWaitStage,
+  attachWaitPicture,
+  awaitSeekAcceptance,
+  beginChangeWait,
+  beginStallWait,
+  endWait,
+  joinWait,
+  waitReached,
+  type PlaybackWaiting,
+  type PlaybackWaitingPort
+} from './playback-waiting'
 
 type QualityPreference = 'auto' | NonNullable<DeliveryRequest['qualityTier']>
 
@@ -62,6 +79,8 @@ interface UseBaanderPlayerOptions {
   onCompleted?: () => void
   onSubtitleSelection?: (id: string, persist: boolean) => void
   canControlPresentation?: () => boolean
+  /** Where the player keeps the wait the viewer sees for the picture; without it the player keeps none. */
+  waiting?: PlaybackWaitingPort
 }
 
 type VideoExecutionAction = 'play' | 'pause' | 'seek' | 'volume' | 'stop'
@@ -107,6 +126,7 @@ interface PlaybackSnapshot {
   status: string
   startTime: number | null
   duration: number | null
+  preparationStage: PreparationStageName | null
 }
 
 interface PlaybackSeekChain {
@@ -146,6 +166,8 @@ const SOURCE_END_DWELL_MS = 250
 // presentation shorter than its tail has no landing that decodes.
 const SOURCE_END_SEEK_GRACE_MS = 1000
 const RECOVERY_BUFFER_SECONDS = 6
+// The quality of the frame a presentation change keeps on screen while it waits.
+const CAPTURED_FRAME_QUALITY = 0.85
 
 function isTransientControlFailure(error: unknown): boolean {
   if (!isAxiosError(error) || isCancel(error)) return false
@@ -191,6 +213,38 @@ function playbackCapability(url: string): PlaybackCapability | null {
   }
 }
 
+/**
+ * Draws the frame on screen to a canvas at the size it is displayed, before a presentation change
+ * clears the element. Null when the element has no frame to show or the canvas refuses it.
+ */
+function captureDisplayedFrame(video: HTMLVideoElement): HTMLCanvasElement | null {
+  const { videoWidth, videoHeight, clientWidth, clientHeight } = video
+  if (
+    video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+    !videoWidth ||
+    !videoHeight ||
+    !clientWidth ||
+    !clientHeight
+  )
+    return null
+  const scale = Math.min(
+    1,
+    (clientWidth * window.devicePixelRatio) / videoWidth,
+    (clientHeight * window.devicePixelRatio) / videoHeight
+  )
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(videoWidth * scale)
+  canvas.height = Math.round(videoHeight * scale)
+  try {
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.drawImage(video, 0, 0, canvas.width, canvas.height)
+    return canvas
+  } catch {
+    return null
+  }
+}
+
 function supportsLocalVideoRecovery(): boolean {
   const video = document.createElement('video')
   return (
@@ -216,7 +270,8 @@ export function useBaanderPlayer({
   onError,
   onCompleted,
   onSubtitleSelection,
-  canControlPresentation
+  canControlPresentation,
+  waiting
 }: UseBaanderPlayerOptions) {
   const information = useVideoPlaybackInformation(videoId)
   const informationRef = useRef(information.data)
@@ -239,7 +294,8 @@ export function useBaanderPlayer({
     onError,
     onCompleted,
     onSubtitleSelection,
-    canControlPresentation
+    canControlPresentation,
+    waiting
   })
   useEffect(() => {
     callbacks.current = {
@@ -250,7 +306,8 @@ export function useBaanderPlayer({
       onError,
       onCompleted,
       onSubtitleSelection,
-      canControlPresentation
+      canControlPresentation,
+      waiting
     }
   }, [
     onTimeUpdate,
@@ -260,7 +317,8 @@ export function useBaanderPlayer({
     onError,
     onCompleted,
     onSubtitleSelection,
-    canControlPresentation
+    canControlPresentation,
+    waiting
   ])
   const hydrateSubtitlesRef = useRef<(() => Promise<void>) | null>(null)
   const subtitleCommandRef = useRef<((
@@ -513,6 +571,102 @@ export function useBaanderPlayer({
       setPendingSeekPosition(null)
     }
     const active = () => !abort.signal.aborted && videoRef.current === video
+    // The request of the wait for the picture this player holds; null while it holds none.
+    let heldWait: number | null = null
+    // The request a frame callback is registered for.
+    let framedWait: number | null = null
+    let stallTimer: number | null = null
+    // The playhead where the element ran dry; null while it plays.
+    let stalledAt: number | null = null
+    const updateWaiting = (
+      transition: (current: PlaybackWaiting | null) => PlaybackWaiting | null
+    ) => {
+      const port = callbacks.current.waiting
+      if (!port) return null
+      port.update(transition)
+      return port.read()
+    }
+    const holdWait = (wait: PlaybackWaiting | null) => {
+      heldWait = wait?.joined ? wait.request : null
+    }
+    // A command takes over the wait its input began, or begins one.
+    const joinWaiting = (cause: 'skip' | 'start', target: number | null) => {
+      holdWait(
+        updateWaiting((current) =>
+          joinWait(current, cause, target, performance.now())
+        )
+      )
+    }
+    const endWaiting = (request = heldWait) => {
+      updateWaiting((current) => endWait(current, request))
+    }
+    const endStall = () => {
+      stalledAt = null
+      if (stallTimer !== null) window.clearTimeout(stallTimer)
+      stallTimer = null
+      updateWaiting((current) =>
+        current?.cause === 'stall' ? endWait(current, heldWait) : current
+      )
+    }
+    // The held wait ends once its target is on screen: the first frame the element presents
+    // there, or the decoded frame of an element that stands still or reports no frames.
+    const settleWaiting = () => {
+      const request = heldWait
+      if (
+        request === null ||
+        !active() ||
+        terminal ||
+        !snapshot ||
+        !attachmentReady ||
+        !attachmentRestored ||
+        pendingLoad ||
+        seekChain ||
+        sourceSeekPosition !== null ||
+        (video.seeking && !settledWhileSeeking) ||
+        loadedIdentity !==
+          `${snapshot.jobId}:${snapshot.generation}:${snapshot.renditionSet}` ||
+        !waitReached(
+          callbacks.current.waiting?.read() ?? null,
+          request,
+          snapshot.generation
+        )
+      )
+        return
+      if (video.paused || !('requestVideoFrameCallback' in video)) {
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)
+          endWaiting(request)
+        return
+      }
+      if (framedWait === request) return
+      framedWait = request
+      video.requestVideoFrameCallback(() => {
+        if (framedWait === request) framedWait = null
+        endWaiting(request)
+      })
+    }
+    // A presentation change clears the picture; its wait keeps the frame it replaces.
+    const beginChangeWaiting = (change: 'quality' | 'subtitles' | undefined) => {
+      if (!callbacks.current.waiting) return
+      const frame = captureDisplayedFrame(video)
+      holdWait(
+        updateWaiting((current) =>
+          beginChangeWait(current, change, performance.now())
+        )
+      )
+      const request = heldWait
+      const keep = (blob: Blob | null) => {
+        if (!blob) return
+        const picture = URL.createObjectURL(blob)
+        updateWaiting((current) => attachWaitPicture(current, request, picture))
+        if (callbacks.current.waiting?.read()?.picture !== picture)
+          URL.revokeObjectURL(picture)
+      }
+      try {
+        frame?.toBlob(keep, 'image/jpeg', CAPTURED_FRAME_QUALITY)
+      } catch {
+        // A canvas holding media from another origin cannot be encoded; the wait shows no frame.
+      }
+    }
     // The quality menu offers the source quality only where this destination plays it. A decision
     // that ended before judging it, such as for an unavailable track, keeps the last answer.
     const rememberSourceQuality = (decision: NegotiatedDelivery) => {
@@ -539,6 +693,8 @@ export function useBaanderPlayer({
       if (!active() || (terminal && next !== 'error')) return
       setState(next)
       callbacks.current.onStateChange?.(next)
+      // At the end of the video, or of its session, nothing is left to wait for.
+      if (next === 'ended') endWaiting()
     }
     const releaseAttachment = () => {
       pendingLoad = null
@@ -799,13 +955,19 @@ export function useBaanderPlayer({
             position: restart?.position ?? (snapshot ? playbackPosition() : 0),
             status: playbackStarted ? 'running' : 'paused',
             startTime: 0,
-            duration: sourceDuration || video.duration || 0
+            duration: sourceDuration || video.duration || 0,
+            preparationStage: null
           }
         } else {
           const signingDelivery = delivery
           starting =
             signingDelivery.kind === 'encoded' &&
             (initial || snapshot === null || snapshot.sessionId === null)
+          // A busy answer names the stage the request waits in, before it is asked again.
+          const observeStage = (stage: PreparationStageName | null) => {
+            if (!superseded())
+              updateWaiting((current) => acceptWaitStage(current, heldWait, stage, null))
+          }
           const sign = () => retrySubtitlePreparation(() => AXIOS_INSTANCE.post<PlaybackSnapshot>(
             '/api/stream/sign',
             {
@@ -836,10 +998,15 @@ export function useBaanderPlayer({
             },
             // A start waits on the server for media workers to accept it; a refresh only reads.
             { signal: requestSignal, timeout: starting ? PLAYBACK_START_TIMEOUT_MS : 5000 }
-          ), requestSignal, () => !superseded())
+          ), requestSignal, () => !superseded(), observeStage)
           // A fenced tab stops trying; rearming it after registration starts again.
           const result = starting
-            ? await retryPlaybackStart(sign, requestSignal, () => !superseded() && !recoveryFenced.current)
+            ? await retryPlaybackStart(
+                sign,
+                requestSignal,
+                () => !superseded() && !recoveryFenced.current,
+                observeStage
+              )
             : await sign()
           data = result.data
         }
@@ -853,6 +1020,9 @@ export function useBaanderPlayer({
             data.revision < previous.revision)
         )
           return
+        updateWaiting((current) =>
+          acceptWaitStage(current, heldWait, data.preparationStage ?? null, data.generation)
+        )
         // A session that answers a signing after its first one is held: a later expiry is a new one.
         if (previous?.sessionId && previous.sessionId === data.sessionId)
           restartUnproven = false
@@ -1156,6 +1326,7 @@ export function useBaanderPlayer({
                   if (active() && attachment === attachmentRevision) setError(String(error))
                 })
                 applyPlayback()
+                settleWaiting()
               }
             },
             onError: (failure) => {
@@ -1309,6 +1480,12 @@ export function useBaanderPlayer({
       return { pending, state }
     }
 
+    // The wait for a skip shows only what the session reports for the generation it accepted.
+    const acceptSeekGeneration = (generation: number | null) => {
+      if (generation !== null)
+        updateWaiting((current) => acceptWaitGeneration(current, heldWait, generation))
+    }
+
     const control = (
       action: 'seek' | 'pause' | 'resume' | 'progress',
       globalPosition = sourceSeekPosition ??
@@ -1432,6 +1609,7 @@ export function useBaanderPlayer({
                 const canonical = await waiting.state
                 if (!canonical || !owned()) return
                 if (waiting.pending.intentRevision === seekIntentRevision) {
+                  acceptSeekGeneration(canonical.generation)
                   canonicalSeekRecovery = seekIntentRevision
                   restoredPosition = null
                   appliedRequest = requestRevision + 1
@@ -1488,6 +1666,8 @@ export function useBaanderPlayer({
                   canonicalSeekRecovery = seekIntentRevision
                   restoredPosition = null
                 }
+                if (seekChain === chain || seekChain === null)
+                  acceptSeekGeneration(chain.generation)
                 appliedRequest = requestRevision + 1
                 await refresh()
               }
@@ -1734,6 +1914,7 @@ export function useBaanderPlayer({
         clearSourceSeek()
         setCurrentTime(playbackPosition())
         applyPlayback()
+        settleWaiting()
       }
     }
     const enqueueSeek = (position: number) => {
@@ -1749,6 +1930,7 @@ export function useBaanderPlayer({
       })
       completion = null
       seekIntentRevision++
+      updateWaiting((current) => awaitSeekAcceptance(current, heldWait))
       if (canonicalSeekRecovery !== null) {
         canonicalSeekRecovery = null
         pendingLoad = null
@@ -1993,6 +2175,7 @@ export function useBaanderPlayer({
       )
         return
       const position = Math.max(0, Math.min(sourceDuration, time))
+      joinWaiting('skip', position)
       if (!snapshot && presentationRestore) {
         presentationRestore.position = position
         if (restart) restart.position = position
@@ -2032,12 +2215,44 @@ export function useBaanderPlayer({
       playbackStarted = false
       if (presentationRestore) presentationRestore.paused = true
       if (restart) restart.paused = true
-      if (canControlStatus() && desiredStatus() === 'running') control('pause')
+      // A session that accepted a skip takes the pause while the media at its target is produced.
+      const skipping = Boolean(snapshot?.sessionId) && sourceSeekPosition !== null
+      if ((canControlStatus() || skipping) && desiredStatus() === 'running')
+        control('pause')
       video.pause()
     }
     seekRef.current = seek
     playRef.current = requestPlay
     pauseRef.current = requestPause
+    for (const event of ['loadeddata', 'canplay', 'seeked', 'pause', 'playing']) {
+      video.addEventListener(event, settleWaiting)
+    }
+    // A stall is the element running dry outside any other wait, for longer than a blink, with
+    // less media ahead of the playhead than a recovery needs.
+    video.addEventListener('waiting', () => {
+      if (!callbacks.current.waiting) return
+      if (stallTimer !== null) window.clearTimeout(stallTimer)
+      const at = performance.now()
+      stalledAt = video.currentTime
+      stallTimer = window.setTimeout(() => {
+        stallTimer = null
+        if (
+          !active() ||
+          terminal ||
+          stalledAt === null ||
+          video.paused ||
+          callbacks.current.waiting?.read() ||
+          hasRecoveryRunway()
+        )
+          return
+        holdWait(updateWaiting((current) => beginStallWait(current, at)))
+      }, WAITING_SPINNER_DELAY_MS)
+    })
+    video.addEventListener('playing', endStall)
+    video.addEventListener('pause', endStall)
+    video.addEventListener('timeupdate', () => {
+      if (stalledAt !== null && video.currentTime > stalledAt + 0.05) endStall()
+    })
     video.addEventListener('ended', () => {
       if (finish()) return
       if (
@@ -2237,6 +2452,7 @@ export function useBaanderPlayer({
       observe,
       prepare: async (position, playing, signal) => {
         signal.throwIfAborted()
+        joinWaiting('start', position > 0 ? position : null)
         preparingPlayback++
         try {
           startAt(position)
@@ -2264,11 +2480,14 @@ export function useBaanderPlayer({
           cleanup()
           return { ...observation, observedState: 'stopped' }
         }
+        // A pause during a skip applies before the skip's target is attached, so the target
+        // arrives paused instead of playing first.
+        const pausesSkip = action === 'pause' && sourceSeekPosition !== null
         // A seek names a new target, so it does not wait for a restore of the old one to settle;
         // it needs the session's duration, which arrives with the first prepared snapshot.
         if (action === 'seek') await readyToSeek(signal)
         else if (
-          (!presentationRestore && !waitingForRecoveryBuffer) ||
+          (!presentationRestore && !waitingForRecoveryBuffer && !pausesSkip) ||
           (action !== 'play' && action !== 'pause')
         )
           await ready(signal)
@@ -2308,7 +2527,13 @@ export function useBaanderPlayer({
             signal,
             epoch
           )
-          if (action === 'seek') await ready(signal)
+          // A transcode session confirms a seek once it accepted it and the player read back the
+          // generation it accepted; the media at the target may still be produced. Without a
+          // session the element seeks the file itself, so the seek holds until it stands there.
+          if (action === 'seek') {
+            if (snapshot?.sessionId) await waitFor(() => !seekChain, signal, epoch)
+            else await ready(signal)
+          }
           await waitFor(() => !nativePlayPending, signal, epoch)
           await nativePlay
           await waitFor(
@@ -2455,6 +2680,13 @@ export function useBaanderPlayer({
           presentationRestore = restoring
           recoveringPresentation = false
           const sessionId = presentationSessionId ?? snapshot?.sessionId
+          beginChangeWaiting(
+            subtitleIntentRevision !== undefined
+              ? 'subtitles'
+              : patch.quality !== undefined
+                ? 'quality'
+                : undefined
+          )
           preparePresentationReplacement(position, paused)
           if (sessionId) {
             await retirePresentationSession(sessionId)
@@ -2534,6 +2766,7 @@ export function useBaanderPlayer({
           }))
         } catch (error) {
           if (active() && revision === presentationRevision) {
+            endWaiting()
             requestedPresentation = { ...acceptedAudio, quality: acceptedQuality }
             audioSelection = acceptedAudio
             qualityPreference = acceptedQuality
@@ -2761,6 +2994,7 @@ export function useBaanderPlayer({
       release.track(presentationSessionId ?? snapshot?.sessionId ?? null)
       if (recoveryFenced.current || stopping) return
       viewingTick()
+      settleWaiting()
       if (retryPresentationRecovery && pendingPresentationMutations === 0) {
         const recover = retryPresentationRecovery
         retryPresentationRecovery = null
@@ -2811,6 +3045,8 @@ export function useBaanderPlayer({
       hydrateSubtitlesRef.current = null
       subtitleCommandRef.current = null
       presentationRef.current = null
+      endStall()
+      endWaiting()
       abort.abort()
       attachmentRevision++
       disposeAttachment?.()

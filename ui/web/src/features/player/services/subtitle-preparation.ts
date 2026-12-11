@@ -1,11 +1,16 @@
 import { isAxiosError } from 'axios'
 import { retryAfterSeconds } from '@/features/auth/lib/retry-after'
+import { preparationStageOf, type PreparationStageObserver } from './playback-start'
 
-/** Only the preparation response is retryable; admission and capacity errors stay terminal. */
+/**
+ * Only the preparation response is retryable; admission and capacity errors stay terminal. Each
+ * attempt it repeats reports its stage to onStage first.
+ */
 export async function retrySubtitlePreparation<T>(
   operation: () => Promise<T>,
   signal: AbortSignal,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  onStage?: PreparationStageObserver
 ): Promise<T> {
   const deadline = Date.now() + 30000
   const assertCurrent = () => {
@@ -23,6 +28,7 @@ export async function retrySubtitlePreparation<T>(
         || error.response.data?.error?.details?.reason !== 'subtitle_preparation_pending') throw error
       const retryMs = (retryAfterSeconds(error, { status: 503 }) ?? 1) * 1000
       if (Date.now() + retryMs > deadline) throw error
+      onStage?.(preparationStageOf(error))
       const nextAttempt = Date.now() + retryMs
       while (Date.now() < nextAttempt) {
         assertCurrent()

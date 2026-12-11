@@ -1,6 +1,7 @@
 import { isAxiosError, isCancel } from 'axios'
 import i18n from 'i18next'
 import { retryAfterSeconds } from '@/features/auth/lib/retry-after'
+import type { PreparationStageName } from '@/features/catalog/components/playback-waiting-text'
 import translations from '@/shared/i18n/locales/en/translation.json'
 
 /** What the viewer reads when a start's retries ran out. */
@@ -56,6 +57,24 @@ export function isTransientPlaybackStartFailure(error: unknown): boolean {
   return status === 502 || status === 504
 }
 
+const PREPARATION_STAGES: ReadonlySet<unknown> = new Set<PreparationStageName>([
+  'awaiting_video_slot',
+  'starting',
+  'producing',
+  'preparing_subtitles'
+])
+
+/** Receives the preparation stage a busy answer names, or null for one that names none. */
+export type PreparationStageObserver = (stage: PreparationStageName | null) => void
+
+/** The preparation stage a busy answer names in its error details, as a slot wait or a subtitle preparation. */
+export function preparationStageOf(error: unknown): PreparationStageName | null {
+  if (!isAxiosError(error)) return null
+  const stage: unknown = (error.response?.data as { error?: { details?: { preparationStage?: unknown } } } | undefined)
+    ?.error?.details?.preparationStage
+  return PREPARATION_STAGES.has(stage) ? stage as PreparationStageName : null
+}
+
 /**
  * The pause before the next attempt: the Retry-After of a 503 when the page can read it, which
  * a separate API origin hides because CORS does not expose the header, and one second otherwise.
@@ -69,12 +88,13 @@ function retryDelayMs(error: unknown): number {
 /**
  * Repeats a start whose answer did not arrive or was a temporary refusal. A start names the
  * playback's stable client request, so a repeat hands back the sessions an earlier attempt
- * admitted instead of admitting more.
+ * admitted instead of admitting more. Each attempt it repeats reports its stage to onStage first.
  */
 export async function retryPlaybackStart<T>(
   operation: () => Promise<T>,
   signal: AbortSignal,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  onStage?: PreparationStageObserver
 ): Promise<T> {
   const deadline = Date.now() + PLAYBACK_START_RETRY_MS
   const assertCurrent = () => {
@@ -90,6 +110,7 @@ export async function retryPlaybackStart<T>(
       if (!isTransientPlaybackStartFailure(error)) throw error
       const delayMs = retryDelayMs(error)
       if (Date.now() + delayMs > deadline) throw error
+      onStage?.(preparationStageOf(error))
       await pause(delayMs, signal, assertCurrent)
     }
   }

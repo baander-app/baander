@@ -6,6 +6,7 @@ import type {
   PlaybackObservation
 } from '@/features/session/services/playback-execution'
 import { useVideoPresentation } from '../../stores/video-presentation-store'
+import { joinWait, type PlaybackWaitingPort } from '../../hooks/playback-waiting'
 import { VideoPlaybackRuntime } from '../VideoPlaybackRuntime'
 
 const {
@@ -29,10 +30,20 @@ const {
     inParty: false,
     successor: undefined as EpisodeSuccessorResource | undefined
   },
-  playerState: { duration: 0, currentTime: 0, pendingSeekPosition: null, state: null as string | null, error: null },
+  playerState: {
+    duration: 0,
+    currentTime: 0,
+    pendingSeekPosition: null,
+    state: null as string | null,
+    error: null as string | null
+  },
   reports: { tick: vi.fn(), action: vi.fn(), flush: vi.fn(async () => {}) },
   adapters: [] as PlaybackExecutionAdapter[],
-  playerOptions: [] as Array<{ onCompleted?: () => void; onViewingTick?: (position: number, playing: boolean, videoId: string) => void }>,
+  playerOptions: [] as Array<{
+    onCompleted?: () => void
+    onViewingTick?: (position: number, playing: boolean, videoId: string) => void
+    waiting?: PlaybackWaitingPort
+  }>,
   request: vi.fn(),
   presentationCommands: {
     setQuality: vi.fn(),
@@ -141,7 +152,7 @@ describe('VideoPlaybackRuntime', () => {
     autoplayState.inParty = false
     autoplayState.successor = undefined
     window.sessionStorage.clear()
-    Object.assign(playerState, { duration: 0, currentTime: 0, state: null })
+    Object.assign(playerState, { duration: 0, currentTime: 0, state: null, error: null })
     useVideoPresentation.getState().select('')
     playerOptions.length = 0
     reports.flush.mockReset().mockResolvedValue(undefined)
@@ -794,5 +805,27 @@ describe('VideoPlaybackRuntime', () => {
     const commands = useVideoPresentation.getState().commands!
     act(() => useVideoPresentation.getState().select('video-2'))
     await expect(commands.setQuality('auto')).rejects.toThrow('local video destination')
+  })
+
+  it('keeps the player\'s wait in the presentation store and ends it in the update that shows its failure', async () => {
+    const port = playerOptions.at(-1)!.waiting!
+    act(() => port.update((current) => joinWait(current, 'skip', 40, 1000)))
+    expect(useVideoPresentation.getState().waiting).toMatchObject({ cause: 'skip', target: 40, joined: true })
+    expect(port.read()).toBe(useVideoPresentation.getState().waiting)
+
+    const seen: Array<{ waiting: boolean; error: string | null }> = []
+    const unsubscribe = useVideoPresentation.subscribe((state) => {
+      seen.push({ waiting: state.waiting !== null, error: state.error })
+    })
+    Object.assign(playerState, { state: 'error', error: 'The video could not be played.' })
+    // Selecting the video renders the runtime again, which publishes the failed player.
+    await act(async () => {
+      useVideoPresentation.getState().select('video-1')
+    })
+    unsubscribe()
+
+    expect(useVideoPresentation.getState()).toMatchObject({ state: 'error', waiting: null })
+    expect(seen).toContainEqual({ waiting: false, error: 'The video could not be played.' })
+    expect(seen).not.toContainEqual({ waiting: true, error: 'The video could not be played.' })
   })
 })

@@ -9,6 +9,9 @@ import { useBaanderPlayer } from '../useBaanderPlayer'
 import { SubtitleRevisionError } from '../subtitle-renderer'
 import { readSubtitlePreferences, saveSeriesSubtitlePreference } from '@/features/settings/api/subtitle-preferences-api'
 import type { VideoPlaybackInformation } from '../use-video-playback-information'
+import type { PlaybackWaiting, PlaybackWaitingPort } from '../playback-waiting'
+import { useVideoPresentation } from '../../stores/video-presentation-store'
+import type { PlaybackObservation } from '@/features/session/services/playback-execution'
 
 let subtitleInformation: VideoPlaybackInformation | undefined
 const subtitleRuntime = vi.hoisted(() => ({
@@ -98,6 +101,7 @@ interface SignSnapshot {
   duration: number
   position: number
   status: string
+  preparationStage: string | null
 }
 
 const signSnapshot: SignSnapshot = {
@@ -111,7 +115,8 @@ const signSnapshot: SignSnapshot = {
   startTime: 0,
   duration: 223,
   position: 0,
-  status: 'running'
+  status: 'running',
+  preparationStage: null
 }
 
 const positionPosts: Array<{
@@ -243,6 +248,18 @@ function gone(reason: string) {
   })
 }
 
+// A start the server could not get accepted before its admission deadline, naming its stage.
+function busy(preparationStage: string) {
+  return Object.assign(new Error('Request failed with status code 503'), {
+    isAxiosError: true,
+    response: {
+      status: 503,
+      headers: { 'retry-after': '1' },
+      data: { error: { message: 'No video slot is free.', code: 503, details: { preparationStage } } }
+    }
+  })
+}
+
 function unavailable(retryAfter?: string) {
   return Object.assign(new Error('Unavailable'), {
     isAxiosError: true,
@@ -316,7 +333,8 @@ describe('useBaanderPlayer sessions and source end', () => {
     startTime: 0,
     duration: 223.59,
     position: 0,
-    status: 'running'
+    status: 'running',
+    preparationStage: null
   }
 
   beforeEach(() => {
@@ -392,6 +410,7 @@ describe('useBaanderPlayer sessions and source end', () => {
       canControlPresentation?: () => boolean
       onViewingTick?: (position: number, playing: boolean, videoId: string) => void
       onViewingAction?: (action: 'progress' | 'pause' | 'seek' | 'end', position: number, videoId: string) => void
+      waiting?: PlaybackWaitingPort
     } = {}
   ) => {
     // One ref object for the hook's lifetime: a new one on every render would remount the player.
@@ -406,7 +425,8 @@ describe('useBaanderPlayer sessions and source end', () => {
         onCompleted: completed,
         onViewingTick: element.onViewingTick,
         onViewingAction: element.onViewingAction,
-        canControlPresentation: element.canControlPresentation
+        canControlPresentation: element.canControlPresentation,
+        waiting: element.waiting
       })
     )
     mounted.push(rendered)
@@ -1801,10 +1821,11 @@ describe('useBaanderPlayer sessions and source end', () => {
     await act(async () => {
       await prepared
     })
+    // The seek is confirmed once the session accepted it; the new generation attaches when ready.
+    await waitFor(() => expect(attachments()).toBe(2), { timeout: 3000 })
 
     expect(rendered.result.current.error).toBeNull()
     expect(rendered.result.current.state).not.toBe('error')
-    expect(attachments()).toBe(2)
     expect(execution.observe().position).toBe(40)
   })
 
@@ -3686,4 +3707,500 @@ describe('useBaanderPlayer sessions and source end', () => {
       ).toBe(true)
     }
   )
+
+  describe('waiting for the picture', () => {
+    const presentation = () => useVideoPresentation.getState()
+    const waitingPort: PlaybackWaitingPort = {
+      read: () => useVideoPresentation.getState().waiting,
+      update: (transition) => useVideoPresentation.getState().updateWaiting(transition)
+    }
+    // While set, the session answers for a generation a seek started without its media.
+    let producing = false
+    const canplay = (video: HTMLVideoElement) => act(async () => {
+      video.dispatchEvent(new Event('canplay'))
+    })
+    const recordWaiting = () => {
+      const seen: Array<PlaybackWaiting | null> = []
+      const unsubscribe = useVideoPresentation.subscribe((state, previous) => {
+        if (state.waiting !== previous.waiting) seen.push(state.waiting)
+      })
+      return { seen, unsubscribe }
+    }
+    const pauseFor = (ms: number) => act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms))
+    })
+
+    beforeEach(() => {
+      presentation().select('')
+      producing = false
+      sign = () => producing && server.generation > 1
+        ? {
+            ...server,
+            ready: false,
+            url: null as never,
+            startTime: null as never,
+            preparationStage: 'producing'
+          }
+        : server
+    })
+
+    it('shows a burst of skips as one wait from its first input, and plays only the last target', async () => {
+      const { execution, video } = await mount({ seekable: 60, waiting: waitingPort })
+      const { seen, unsubscribe } = recordWaiting()
+      for (const at of [1000, 1100, 1200]) {
+        presentation().beginWaiting('skip', (presentation().waiting?.target ?? 100) + 10, at)
+      }
+
+      // The session collapsed the queued seeks, so only the last one reaches the player.
+      await act(async () => {
+        await execution.execute('seek', 130, signal())
+      })
+      await canplay(video)
+      unsubscribe()
+
+      expect(seeks()).toEqual([130])
+      expect(seen.at(-1)).toBeNull()
+      const shown = seen.slice(0, -1)
+      expect(shown.every((wait) => wait?.startedAt === 1000)).toBe(true)
+      expect([...new Set(shown.map((wait) => wait?.target))]).toEqual([110, 120, 130])
+      expect(execution.observe().position).toBe(130)
+    })
+
+    it('keeps the newest target when the command for an earlier skip reaches the player first', async () => {
+      const { execution, video } = await mount({ seekable: 60, waiting: waitingPort })
+      const { seen, unsubscribe } = recordWaiting()
+      let earlier!: Promise<PlaybackObservation>
+      act(() => {
+        presentation().beginWaiting('skip', 100, 1000)
+        earlier = execution.execute('seek', 100, signal())
+        presentation().beginWaiting('skip', 110, 1100)
+        presentation().beginWaiting('skip', 120, 1200)
+      })
+      await act(async () => {
+        await earlier
+      })
+      await canplay(video)
+
+      // The earlier target stands ready on screen, but the viewer asked for a later one.
+      expect(execution.observe().position).toBe(100)
+      expect(presentation().waiting).toMatchObject({ target: 120, startedAt: 1000, joined: false })
+
+      await act(async () => {
+        await execution.execute('seek', 120, signal())
+      })
+      await canplay(video)
+      unsubscribe()
+
+      expect(seeks()).toEqual([100, 120])
+      const targets = seen.map((wait) => wait?.target ?? null)
+      expect(targets.at(-1)).toBeNull()
+      expect(targets.slice(targets.indexOf(120), -1).every((target) => target === 120)).toBe(true)
+    })
+
+    it('confirms a seek once the session accepted it, while the media for its target is still produced', async () => {
+      producing = true
+      const { execution } = await mount({ seekable: 60, waiting: waitingPort })
+      let observation!: PlaybackObservation
+
+      await act(async () => {
+        observation = await execution.execute('seek', 150, signal())
+      })
+
+      expect(observation.position).toBe(150)
+      expect(seeks()).toEqual([150])
+      expect(attachments()).toBe(1)
+      // No input on this tab announced the seek, so the player begins the wait itself.
+      expect(presentation().waiting).toMatchObject({ cause: 'skip', target: 150, generation: 2, joined: true })
+    })
+
+    it('never shows the stage of a superseded skip for the newer target', async () => {
+      producing = true
+      const { execution } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        presentation().beginWaiting('skip', 150, 1000)
+        await execution.execute('seek', 150, signal())
+      })
+      expect(presentation().waiting).toMatchObject({ target: 150, stage: 'producing' })
+
+      act(() => presentation().beginWaiting('skip', 40, 1500))
+      const polled = signs.length
+      // The session still answers for the generation of the skip to 150.
+      await waitFor(() => expect(signs.length).toBeGreaterThan(polled), { timeout: 3000 })
+      await act(async () => {})
+      expect(presentation().waiting).toMatchObject({ target: 40, stage: null, startedAt: 1000 })
+
+      await act(async () => {
+        await execution.execute('seek', 40, signal())
+      })
+      expect(presentation().waiting).toMatchObject({ target: 40, stage: 'producing', generation: 3 })
+    })
+
+    it('does not end a skip on an answer for the generation it leaves', async () => {
+      const { execution, video } = await mount({ seekable: 60, waiting: waitingPort })
+      const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      let accept: (() => void) | undefined
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, payload?: unknown) => {
+        if (path.includes('/position') && (payload as PositionBody).action === 'seek') {
+          await new Promise<void>((resolve) => {
+            accept = resolve
+          })
+        }
+        return post(path, payload)
+      })
+      let seek!: Promise<PlaybackObservation>
+      act(() => {
+        presentation().beginWaiting('skip', 150, 1000)
+        seek = execution.execute('seek', 150, signal())
+      })
+      await waitFor(() => expect(accept).toBeDefined())
+      const polled = signs.length
+
+      await waitFor(() => expect(signs.length).toBeGreaterThan(polled), { timeout: 3000 })
+      await act(async () => {})
+      expect(server).toMatchObject({ generation: 1, ready: true })
+      expect(presentation().waiting).toMatchObject({ target: 150, joined: true })
+
+      await act(async () => {
+        accept!()
+        await seek
+      })
+      await canplay(video)
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('answers a pause during a skip before the target plays, and shows the target paused', async () => {
+      producing = true
+      const { execution, state } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        await execution.execute('play', undefined, signal())
+      })
+      await act(async () => {
+        presentation().beginWaiting('skip', 150, 1000)
+        await execution.execute('seek', 150, signal())
+      })
+
+      await act(async () => {
+        await execution.execute('pause', undefined, signal())
+      })
+      expect(attachments()).toBe(1)
+      expect(presentation().waiting).toMatchObject({ target: 150 })
+      state.log.length = 0
+
+      producing = false
+      await waitFor(() => expect(presentation().waiting).toBeNull(), { timeout: 3000 })
+      expect(attachments()).toBe(2)
+      expect(state.paused).toBe(true)
+      expect(state.log).not.toContain('play')
+      expect(execution.observe()).toMatchObject({ observedState: 'paused', position: 150 })
+      // The session holds the pause at the target, as every other device sees it.
+      expect(server).toMatchObject({ status: 'paused', position: 150 })
+    })
+
+    it('takes a second seek during a skip, and names no stage for it until the session accepted it', async () => {
+      producing = true
+      const { execution } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        presentation().beginWaiting('skip', 150, 1000)
+        await execution.execute('seek', 150, signal())
+      })
+      expect(presentation().waiting).toMatchObject({ target: 150, stage: 'producing' })
+      const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      let accept: (() => void) | undefined
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, payload?: unknown) => {
+        if (path.includes('/position') && (payload as PositionBody).position === 200) {
+          await new Promise<void>((resolve) => {
+            accept = resolve
+          })
+        }
+        return post(path, payload)
+      })
+
+      // Another device skips again; no input on this tab announced it.
+      let seek!: Promise<PlaybackObservation>
+      act(() => {
+        seek = execution.execute('seek', 200, signal())
+      })
+      await waitFor(() => expect(accept).toBeDefined())
+      const polled = signs.length
+      // The session still answers for the generation of the skip to 150.
+      await waitFor(() => expect(signs.length).toBeGreaterThan(polled), { timeout: 3000 })
+      await act(async () => {})
+      expect(presentation().waiting).toMatchObject({ target: 200, stage: null, startedAt: 1000, joined: true })
+
+      await act(async () => {
+        accept!()
+        await seek
+      })
+      expect(seeks()).toEqual([150, 200])
+      expect(attachments()).toBe(1)
+      expect(presentation().waiting).toMatchObject({ target: 200, stage: 'producing', generation: 3 })
+
+      producing = false
+      await waitFor(() => expect(presentation().waiting).toBeNull(), { timeout: 3000 })
+      expect(execution.observe().position).toBe(200)
+    })
+
+    it('ends a skip on the first frame painted at its target', async () => {
+      const { execution, video } = await mount({ seekable: 60, waiting: waitingPort })
+      const frames: Array<() => void> = []
+      Object.defineProperty(video, 'requestVideoFrameCallback', {
+        configurable: true,
+        value: vi.fn((callback: () => void) => frames.push(callback))
+      })
+      await act(async () => {
+        await execution.execute('play', undefined, signal())
+      })
+      const input = performance.now()
+      await act(async () => {
+        presentation().beginWaiting('skip', 150, input)
+        await execution.execute('seek', 150, signal())
+      })
+      await canplay(video)
+
+      // The target is attached and plays; its first frame is still on its way to the screen.
+      expect(execution.observe()).toMatchObject({ observedState: 'playing', position: 150 })
+      expect(presentation().waiting).toMatchObject({ target: 150, startedAt: input })
+      expect(frames).toHaveLength(1)
+
+      act(() => frames[0]!())
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('confirms a seek in a file without a transcode session only once the element stands there', async () => {
+      vi.mocked(negotiateMediaDelivery).mockResolvedValue({
+        kind: 'original',
+        url: 'https://media.baander.app/signed/original.mp4?exp=99999999999',
+        sessionId: null,
+        jobId: null,
+        selection: null,
+        requestId: 'client-request',
+        reason: null
+      } as never)
+      const { execution, state, video } = await mount({ seekable: 200, staysSeeking: true, waiting: waitingPort })
+      let confirmed = false
+      act(() => {
+        presentation().beginWaiting('skip', 40, 1000)
+        execution.execute('seek', 40, signal()).then(() => {
+          confirmed = true
+        }).catch(() => {})
+      })
+      await waitFor(() => expect(state.sought).toContain(40))
+      await pauseFor(200)
+      expect(confirmed).toBe(false)
+      expect(presentation().waiting).toMatchObject({ target: 40, joined: true })
+
+      state.seeking = false
+      await act(async () => {
+        video.dispatchEvent(new Event('seeked'))
+      })
+      await waitFor(() => expect(confirmed).toBe(true))
+      expect(presentation().waiting).toBeNull()
+      expect(controls).toEqual([])
+    })
+
+    it('ends a skip to the end of the video once the video stands at its end', async () => {
+      const { execution, rendered, video } = await mount({ seekable: 19.59, waiting: waitingPort })
+      await act(async () => {
+        await execution.execute('pause', undefined, signal())
+      })
+      expect(server.status).toBe('paused')
+
+      await act(async () => {
+        presentation().beginWaiting('skip', first.duration, 1000)
+        await execution.execute('seek', first.duration, signal())
+      })
+      await canplay(video)
+
+      await waitFor(() => expect(rendered.result.current.state).toBe('ended'), { timeout: 3000 })
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('ends a skip when the session it waits on is cancelled', async () => {
+      producing = true
+      const { execution, rendered } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        presentation().beginWaiting('skip', 150, 1000)
+        await execution.execute('seek', 150, signal())
+      })
+      expect(presentation().waiting).toMatchObject({ target: 150 })
+
+      server = { ...server, status: 'cancelled' }
+      await waitFor(() => expect(rendered.result.current.state).toBe('ended'), { timeout: 3000 })
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('shows the frame it captured while a quality change waits, and no frame when the capture fails', async () => {
+      const { rendered, video } = await mount({ seekable: 223.59, waiting: waitingPort })
+      Object.defineProperties(video, {
+        videoWidth: { configurable: true, value: 1920 },
+        videoHeight: { configurable: true, value: 1080 },
+        clientWidth: { configurable: true, value: 960 },
+        clientHeight: { configurable: true, value: 540 }
+      })
+      const drawImage = vi.fn()
+      const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+        .mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D)
+      const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+        .mockImplementation((callback) => callback(new Blob(['frame'], { type: 'image/jpeg' })))
+      const publish = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:https://baander.app/frame')
+      const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+      const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      // The replacement's start is held, so the change keeps waiting.
+      let admit: (() => void) | undefined
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, payload?: unknown) => {
+        if (path === '/api/stream/sign' && (payload as SignBody).refresh !== true) {
+          await new Promise<void>((resolve) => {
+            admit = resolve
+          })
+        }
+        return post(path, payload)
+      })
+      try {
+        let change!: Promise<void>
+        act(() => {
+          change = rendered.result.current.presentationCommands.setQuality('480p')
+        })
+        await waitFor(() => expect(admit).toBeDefined())
+        expect(presentation().waiting).toMatchObject({
+          cause: 'change',
+          change: 'quality',
+          picture: 'blob:https://baander.app/frame'
+        })
+        expect(drawImage).toHaveBeenCalledWith(video, 0, 0, 960, 540)
+        await act(async () => {
+          admit!()
+          await change
+        })
+        expect(presentation().waiting).toBeNull()
+        expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:https://baander.app/frame')
+
+        admit = undefined
+        drawImage.mockImplementation(() => {
+          throw new DOMException('The video is not same-origin.', 'SecurityError')
+        })
+        act(() => {
+          change = rendered.result.current.presentationCommands.setQuality('720p')
+        })
+        await waitFor(() => expect(admit).toBeDefined())
+        expect(presentation().waiting).toMatchObject({ cause: 'change', picture: null })
+        await act(async () => {
+          admit!()
+          await change
+        })
+        expect(presentation().waiting).toBeNull()
+      } finally {
+        context.mockRestore()
+        encode.mockRestore()
+        publish.mockRestore()
+        revoke.mockRestore()
+      }
+    })
+
+    it('ends the wait of a presentation change that fails', async () => {
+      const { rendered } = await mount({ seekable: 223.59, waiting: waitingPort })
+      vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(new Error('The quality could not be negotiated.'))
+      const { seen, unsubscribe } = recordWaiting()
+
+      await act(async () => {
+        await rendered.result.current.presentationCommands.setQuality('480p').catch(() => {})
+      })
+      unsubscribe()
+
+      expect(seen[0]).toMatchObject({ cause: 'change', change: 'quality' })
+      expect(rendered.result.current.error).toBe('The quality could not be negotiated.')
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('holds the slot stage of a start that waits for a free video slot, and keeps its start time across the retry', async () => {
+      const post = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      let answerFirst: (() => void) | undefined
+      let starts = 0
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path: string, payload?: unknown) => {
+        if (path === '/api/stream/sign' && (payload as SignBody).refresh !== true && ++starts === 1) {
+          signs.push(payload as SignBody)
+          await new Promise<void>((resolve) => {
+            answerFirst = resolve
+          })
+          throw busy('awaiting_video_slot')
+        }
+        return post(path, payload)
+      })
+      // Play on the detail page shows the start before its request leaves.
+      presentation().beginWaiting('start', null, 1000)
+      const { execution } = await mount({ waiting: waitingPort })
+      let prepared!: Promise<void>
+      act(() => {
+        prepared = execution.prepare(0, false, signal())
+      })
+
+      await act(async () => {
+        answerFirst!()
+      })
+      await waitFor(() => expect(presentation().waiting).toMatchObject({
+        cause: 'start',
+        stage: 'awaiting_video_slot',
+        startedAt: 1000
+      }))
+
+      await act(async () => {
+        await prepared
+      })
+      expect(starts).toBe(2)
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('shows a stall only outside another wait, once it lasts half a second short of the recovery runway', async () => {
+      const { execution, video, state } = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        await execution.execute('play', undefined, signal())
+      })
+      // The element waits on its own source swap during a skip: that is the skip's wait.
+      act(() => {
+        presentation().beginWaiting('skip', 150, 1000)
+        video.dispatchEvent(new Event('waiting'))
+      })
+      await pauseFor(600)
+      expect(presentation().waiting).toMatchObject({ cause: 'skip' })
+      await act(async () => {
+        await execution.execute('seek', 150, signal())
+      })
+      await canplay(video)
+      expect(presentation().waiting).toBeNull()
+
+      // Playback runs dry with a second of media buffered ahead of the playhead.
+      state.buffered = [[0, state.time + 1]]
+      act(() => {
+        video.dispatchEvent(new Event('waiting'))
+      })
+      await pauseFor(300)
+      expect(presentation().waiting).toBeNull()
+      await waitFor(() => expect(presentation().waiting).toMatchObject({ cause: 'stall' }), { timeout: 1000 })
+
+      act(() => {
+        video.dispatchEvent(new Event('playing'))
+      })
+      expect(presentation().waiting).toBeNull()
+    })
+
+    it('ends the wait it holds when it goes away, and leaves the wait a Play began for the next video', async () => {
+      producing = true
+      const held = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        await held.execution.execute('seek', 150, signal())
+      })
+      expect(presentation().waiting).toMatchObject({ target: 150 })
+      act(() => held.rendered.unmount())
+      expect(presentation().waiting).toBeNull()
+
+      server = { ...first }
+      const next = await mount({ seekable: 60, waiting: waitingPort })
+      await act(async () => {
+        await next.execution.execute('seek', 150, signal())
+      })
+      act(() => presentation().beginWaiting('start', null, 5000))
+      const play = presentation().waiting
+      act(() => next.rendered.unmount())
+      expect(presentation().waiting).toBe(play)
+    })
+  })
 })

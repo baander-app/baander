@@ -15,10 +15,17 @@ import { episodeAutoplayOffer, useEpisodeSuccessor } from '../hooks/use-episode-
 import { useVideoIntroSegments } from '../hooks/use-video-intro-segments'
 import { useAutoSkipIntro } from '../hooks/use-auto-skip-intro'
 import { useBaanderPlayer } from '../hooks/useBaanderPlayer'
+import type { PlaybackWaitingPort } from '../hooks/playback-waiting'
 import { useVideoViewingReporter } from '../hooks/use-video-viewing-reporter'
 import { initialVideoSettings } from '../hooks/video-presentation'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { EpisodeAutoplayNotice } from './EpisodeAutoplayNotice'
+
+// The player keeps its wait for the picture in the presentation store, where the screen reads it.
+const presentationWaiting: PlaybackWaitingPort = {
+  read: () => useVideoPresentation.getState().waiting,
+  update: (transition) => useVideoPresentation.getState().updateWaiting(transition)
+}
 
 export function VideoPlaybackRuntime() {
   const videoId = useVideoPresentation((state) => state.videoId)
@@ -130,6 +137,7 @@ export function VideoPlaybackRuntime() {
     onViewingTick: reportViewingTick,
     onViewingAction: reports.action,
     canControlPresentation,
+    waiting: presentationWaiting,
     onSubtitleSelection: (id, persist) => {
       if (!persist) resolvedSubtitle.current = { videoId, key: id }
       selectSessionSubtitle(id, persist).catch(useVideoPresentation.getState().reportError)

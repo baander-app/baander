@@ -31,6 +31,21 @@ This resend policy applies only to transient seek failures; pause, resume and pr
 Replacing the source, session or player component invalidates pending intent;
 generation checks and the latest pause/resume intent still apply.
 
+### When a seek is answered
+
+In a transcode session, the player answers a seek command once the session has accepted
+the seek and the player has read back the generation it accepted. The media at the
+target may still be in production at that point. The answer reports the target as the
+position, and the player attaches the new generation when signing reports it ready;
+until the first frame at the target is on screen, the viewer sees the
+[waiting screen](../../../CONCEPTS.md#waiting-screen). Without a transcode session the
+media element seeks the file itself, so the player answers the seek only once the
+element stands at the target.
+
+A pause that arrives while the media at a seek's target is still in production goes to
+the session with the target as its position and stops the media element at once. The
+new generation then attaches paused instead of playing first.
+
 ### Progress, pause and resume after temporary failures
 
 If a progress report fails because of a temporary network, timeout or server error,

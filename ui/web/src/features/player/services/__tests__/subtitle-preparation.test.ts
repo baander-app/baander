@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { retrySubtitlePreparation } from '../subtitle-preparation'
 
-function pending(reason = 'subtitle_preparation_pending') {
+function pending(reason = 'subtitle_preparation_pending', preparationStage?: string) {
+  const details = { reason, ...(preparationStage ? { preparationStage } : {}) }
   return Object.assign(new Error(reason), {
     isAxiosError: true,
-    response: { status: 503, headers: { 'retry-after': '2' }, data: { error: { details: { reason } } } }
+    response: { status: 503, headers: { 'retry-after': '2' }, data: { error: { details } } }
   })
 }
 
@@ -22,6 +23,22 @@ describe('subtitle preparation retries', () => {
     expect(operation).toHaveBeenCalledTimes(2)
   })
 
+  it('reports the subtitle stage of a selection still being prepared before it asks again', async () => {
+    vi.useFakeTimers()
+    const stages: Array<string | null> = []
+    const operation = vi.fn()
+      .mockRejectedValueOnce(pending('subtitle_preparation_pending', 'preparing_subtitles'))
+      .mockResolvedValue('ready')
+    const result = retrySubtitlePreparation(operation, new AbortController().signal, () => true, (stage) => {
+      stages.push(stage)
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stages).toEqual(['preparing_subtitles'])
+    expect(operation).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2000)
+    await expect(result).resolves.toBe('ready')
+  })
+
   it('abandons pending admission when Off or a new owner replaces the selection', async () => {
     vi.useFakeTimers()
     let current = true
@@ -36,10 +53,12 @@ describe('subtitle preparation retries', () => {
   })
 
   it('does not retry capacity or unrelated service failures', async () => {
-    const operation = vi.fn().mockRejectedValue(pending('transcode_session_limit'))
-    await expect(retrySubtitlePreparation(operation, new AbortController().signal))
+    const observer = vi.fn()
+    const operation = vi.fn().mockRejectedValue(pending('transcode_session_limit', 'awaiting_video_slot'))
+    await expect(retrySubtitlePreparation(operation, new AbortController().signal, () => true, observer))
       .rejects.toThrow('transcode_session_limit')
     expect(operation).toHaveBeenCalledTimes(1)
+    expect(observer).not.toHaveBeenCalled()
   })
 
   it('bounds a preparation that never becomes ready', async () => {

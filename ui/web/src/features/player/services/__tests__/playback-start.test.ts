@@ -5,13 +5,20 @@ function timedOut() {
   return Object.assign(new Error('timeout of 15000ms exceeded'), { isAxiosError: true, code: 'ECONNABORTED' })
 }
 
-function answered(status: number, { retryAfter, reason }: { retryAfter?: string, reason?: string } = {}) {
+function answered(
+  status: number,
+  { retryAfter, reason, stage }: { retryAfter?: string, reason?: string, stage?: string } = {}
+) {
+  const details = {
+    ...(reason ? { reason } : {}),
+    ...(stage ? { preparationStage: stage } : {})
+  }
   return Object.assign(new Error(`Request failed with status code ${status}`), {
     isAxiosError: true,
     response: {
       status,
       headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter },
-      data: { error: { message: 'refused', code: status, ...(reason ? { details: { reason } } : {}) } }
+      data: { error: { message: 'refused', code: status, ...(reason || stage ? { details } : {}) } }
     }
   })
 }
@@ -80,6 +87,44 @@ describe('playback start retries', () => {
     await vi.advanceTimersByTimeAsync(90_001)
     await rejection
     expect(operation.mock.calls.length).toBeLessThanOrEqual(46)
+  })
+
+  it('reports the stage of a start that waits for a free video slot before it signs again', async () => {
+    vi.useFakeTimers()
+    const stages: Array<string | null> = []
+    const operation = vi.fn()
+      .mockRejectedValueOnce(answered(503, { retryAfter: '2', stage: 'awaiting_video_slot' }))
+      .mockResolvedValue('started')
+    const result = retryPlaybackStart(operation, new AbortController().signal, () => true, (stage) => {
+      stages.push(stage)
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stages).toEqual(['awaiting_video_slot'])
+    expect(operation).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2000)
+    await expect(result).resolves.toBe('started')
+    expect(operation).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports no stage for a busy answer that names none, as when a slot was free', async () => {
+    vi.useFakeTimers()
+    const stages: Array<string | null> = []
+    const operation = vi.fn().mockRejectedValueOnce(answered(503)).mockResolvedValue('started')
+    const result = retryPlaybackStart(operation, new AbortController().signal, () => true, (stage) => {
+      stages.push(stage)
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(result).resolves.toBe('started')
+    expect(stages).toEqual([null])
+  })
+
+  it('reports no stage for a refusal it does not repeat', async () => {
+    const observer = vi.fn()
+    const refusal = answered(409, { reason: 'transcode_session_limit', stage: 'awaiting_video_slot' })
+    const operation = vi.fn().mockRejectedValue(refusal)
+    await expect(retryPlaybackStart(operation, new AbortController().signal, () => true, observer))
+      .rejects.toBe(refusal)
+    expect(observer).not.toHaveBeenCalled()
   })
 
   it('stops retrying once the start is replaced', async () => {
