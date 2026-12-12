@@ -281,6 +281,10 @@
       <excludeFolder url="file://$MODULE_DIR$/vendor/baander/images" />
       <excludeFolder url="file://$MODULE_DIR$/vendor/baander/process" />
       <excludeFolder url="file://$MODULE_DIR$/vendor/ergebnis/differ" />
+      <excludeFolder url="file://$MODULE_DIR$/vendor/sebastian/version-requirement" />
+      <excludeFolder url="file://$MODULE_DIR$/vendor/spomky-labs/aes-key-wrap" />
+      <excludeFolder url="file://$MODULE_DIR$/vendor/web-token/jwt-rsa15" />
+      <excludeFolder url="file://$MODULE_DIR$/vendor/web-token/jwt-unsecured" />
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
