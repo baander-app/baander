@@ -2318,6 +2318,22 @@ Open:
   and `MoviePlayerOverlay.test.tsx` then passed there (33 tests). Yarn's install first
   failed on a root-owned `node_modules/.vite/deps` that a container had written on
   2026-11-04; it was moved out and deleted.
+- After a Docker restart, the development gateway can fail to start with "failed to
+  set up container networking: Address already in use". `Gateway::configure()` pins
+  the gateway to its network's base+2 address, but `Gateway::ownedNetwork()` creates
+  that network without `--subnet` or `--ip-range`, so Docker hands the same address
+  to the first other container that joins it. The gateway's restart policy is `no`,
+  so it does not come back with Docker, and an instance nginx started before it takes
+  base+2. It happened on 2026-12-12 when containers were restarted by hand after
+  Docker's data root moved to `/mnt/fast/docker`. Stopping nginx, starting the gateway
+  and starting nginx again recovered it. The gateway cannot move to another address,
+  because `docker/dev/frontend.conf.template` admits only `${GATEWAY_ADDRESS}`.
+  Proposed fix, not built, at the owner's choice:
+  create the network with an explicit `--subnet` and an `--ip-range` that leaves the
+  pinned address outside Docker's dynamic pool, as the deployment presets do through
+  `EdgeSubnet::dynamicRange`, and recreate existing gateway networks. Not checked:
+  whether the development environment's own start order can hit this without a
+  manual restart.
 
 ## Test-suite running time, 2026-12-12
 
