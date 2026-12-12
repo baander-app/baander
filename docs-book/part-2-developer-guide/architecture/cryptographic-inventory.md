@@ -555,7 +555,7 @@ production protocol.
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| Acceptance and outage-probe DPoP clients | ES256 on P-256, a second implementation of the client protocol | One test run's own session | Follows [DPoP proofs](#dpop-proofs) | [`MediaClient`](../../../packages/baander-dev-qualification/src/Acceptance/MediaClient.php), [`redis-outage.php`](../../../scripts/web-runtime/redis-outage.php) |
+| Acceptance and outage-probe DPoP clients | ES256 on P-256, a second implementation of the client protocol | One test run's own session | Follows [DPoP proofs](#dpop-proofs) | [`MediaClient`](../../../packages/baander-dev-qualification/src/Fixtures/MediaClient.php), [`redis-outage.php`](../../../scripts/web-runtime/redis-outage.php) |
 | Registry backup contract | Creates its age keys with `age-keygen -pq` and encrypts a second capture to a hardware-type `age1tagpq1` recipient | The contract's own backup | Follows [Registry backups](#registry-backups) | [`EncryptedBackupContract`](../../../relay/tests/Support/EncryptedBackupContract.php) |
 
 No workflow or tooling package signs an image. CI's integrity checks are the digests

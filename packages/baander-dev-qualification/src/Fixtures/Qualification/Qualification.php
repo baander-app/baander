@@ -21,7 +21,7 @@ use Baander\Containers\Docker\TargetResolver;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\FileLock;
 use Baander\Filesystem\PrivateDirectory;
-use Baander\DevQualification\Acceptance\MediaClient;
+use Baander\DevQualification\Fixtures\MediaClient;
 use Baander\DevQualification\Fixtures\Runtime;
 use Baander\Containers\Resources\DisposableContainer;
 use Baander\Containers\Resources\ImageLedger;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Baander\DevQualification\Acceptance;
+namespace Baander\DevQualification\Fixtures;
 
 use Baander\Process\Execution\ExecutionContext;
 
@@ -29,13 +29,13 @@ final class MediaClient
     {
         $this->origin = rtrim($origin, '/');
         $scheme = parse_url($this->origin, PHP_URL_SCHEME);
-        Support::check(in_array($scheme, ['http', 'https'], true), 'The deployment origin must be an HTTP or HTTPS origin.');
+        self::check(in_array($scheme, ['http', 'https'], true), 'The deployment origin must be an HTTP or HTTPS origin.');
         $this->transport = $transport ?? $this->exchange(...);
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
-        Support::check($key !== false, 'Cannot generate DPoP signing key.');
+        self::check($key !== false, 'Cannot generate DPoP signing key.');
         $this->key = $key;
         $details = openssl_pkey_get_details($key);
-        Support::check(
+        self::check(
             is_array($details) && isset($details['ec']['x'], $details['ec']['y']),
             'Cannot read DPoP public key.',
         );
@@ -73,23 +73,23 @@ final class MediaClient
         $header = ['typ' => 'dpop+jwt', 'alg' => 'ES256', 'jwk' => $this->jwk];
         $message = self::b64(json_encode($header, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) . '.'
             . self::b64(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-        Support::check(
+        self::check(
             openssl_sign($message, $signature, $this->key, OPENSSL_ALGO_SHA256),
             'Cannot sign DPoP proof.',
         );
         // OpenSSL returns a DER sequence of two integers; JWT ES256 needs two 32-byte values.
-        Support::check(
+        self::check(
             ord($signature[0]) === 0x30 && ord($signature[2]) === 0x02,
             'Invalid ECDSA signature.',
         );
         $rLength = ord($signature[3]);
         $r = substr($signature, 4, $rLength);
         $sOffset = 4 + $rLength;
-        Support::check(ord($signature[$sOffset]) === 0x02, 'Invalid ECDSA signature.');
+        self::check(ord($signature[$sOffset]) === 0x02, 'Invalid ECDSA signature.');
         $s = substr($signature, $sOffset + 2, ord($signature[$sOffset + 1]));
         $raw = str_pad(ltrim($r, "\0"), 32, "\0", STR_PAD_LEFT)
             . str_pad(ltrim($s, "\0"), 32, "\0", STR_PAD_LEFT);
-        Support::check(strlen($raw) === 64, 'Invalid ES256 signature size.');
+        self::check(strlen($raw) === 64, 'Invalid ES256 signature size.');
         return $message . '.' . self::b64($raw);
     }
 
@@ -104,7 +104,7 @@ final class MediaClient
         $this->token = null;
         [, $login] = $this->request('/api/auth/login', 'POST', ['email' => $email, 'password' => $password, 'totpCode' => '']);
         $token = $login['data']['accessToken'] ?? null;
-        Support::check(is_string($token) && $token !== '', 'The sign-in returned no access token.');
+        self::check(is_string($token) && $token !== '', 'The sign-in returned no access token.');
         $this->token = $token;
         return is_array($login['data']['user'] ?? null) ? $login['data']['user'] : [];
     }
@@ -132,7 +132,7 @@ final class MediaClient
                 $payload === [] ? new \stdClass() : $payload,
                 JSON_THROW_ON_ERROR,
             ));
-            Support::check(
+            self::check(
                 $exchange !== null,
                 $method . ' ' . $path . ' received no complete response from ' . $this->origin . '.',
             );
@@ -171,7 +171,7 @@ final class MediaClient
                     ];
                 }
                 $output = fopen($destination, 'wb');
-                Support::check($output !== false, 'Cannot write playback evidence.');
+                self::check($output !== false, 'Cannot write playback evidence.');
                 $digest = hash_init('sha256');
                 $length = 0;
                 try {
@@ -181,11 +181,11 @@ final class MediaClient
                             stream_set_timeout($response, (int) $remaining, (int) (($remaining - (int) $remaining) * 1_000_000));
                         }
                         $chunk = fread($response, 65536);
-                        Support::check(
+                        self::check(
                             $chunk !== false && !stream_get_meta_data($response)['timed_out'],
                             'Audio response timed out.',
                         );
-                        Support::check(
+                        self::check(
                             fwrite($output, $chunk) === strlen($chunk),
                             'Cannot write complete playback evidence.',
                         );
@@ -196,7 +196,7 @@ final class MediaClient
                     fclose($output);
                 }
                 $declared = $parsed['content-length'] ?? null;
-                Support::check(
+                self::check(
                     $declared === null || $length === (int) $declared,
                     'Audio response ended before Content-Length.',
                 );
@@ -263,5 +263,12 @@ final class MediaClient
             stream_filter_append($stream, 'dechunk', STREAM_FILTER_READ);
         }
         return [$stream, $head];
+    }
+
+    private static function check(bool $condition, string $message): void
+    {
+        if (!$condition) {
+            throw new \RuntimeException($message);
+        }
     }
 }

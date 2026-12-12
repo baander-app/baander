@@ -2450,6 +2450,12 @@ skipped), and after them, as the implementing worker reported, OK (653, 2
 skipped). The worker's live check against a preview signed in and ran each
 admin request with the expected answers.
 
+U16 also broke `composer check:tooling-architecture`, which I did not run on
+it: the qualification fixtures' `Application` and `Qualification` depended on
+`Acceptance\MediaClient`, six violations. `MediaClient` now lives in the
+shared fixtures layer as `Fixtures\MediaClient`, which the qualification
+fixtures may use, and `Acceptance` may depend on that layer.
+
 **The 4 and 16 GB legs on images `bb3865d4e`, 23:13-01:18 CET (11-12
 December).** The first legs with the harness provisioning over HTTP; both
 passed. At each size the cold start, `original-overlap` and

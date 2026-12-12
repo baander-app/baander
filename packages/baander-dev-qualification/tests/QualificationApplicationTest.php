@@ -6,7 +6,7 @@ namespace Baander\DevQualification\Tests;
 
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
-use Baander\DevQualification\Acceptance\MediaClient;
+use Baander\DevQualification\Fixtures\MediaClient;
 use Baander\DevQualification\Fixtures\Qualification\Application;
 use Baander\DevQualification\Fixtures\Qualification\Dataset;
 use Baander\DevQualification\Fixtures\Qualification\Qualification;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\DevQualification\Acceptance;
 
 use Baander\DevEnvironment\State\InstanceStateStore;
+use Baander\DevQualification\Fixtures\MediaClient;
 use Baander\Filesystem\AtomicFile;
 use Baander\Filesystem\PrivateDirectory;
 use Baander\Process\Execution\CommandExecutor;

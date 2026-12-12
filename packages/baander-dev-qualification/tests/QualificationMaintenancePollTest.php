@@ -9,7 +9,7 @@ use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
 use Baander\Deployment\Presets\StateStore;
-use Baander\DevQualification\Acceptance\MediaClient;
+use Baander\DevQualification\Fixtures\MediaClient;
 use Baander\DevQualification\Fixtures\Qualification\Application;
 use Baander\DevQualification\Fixtures\Qualification\HostSampler;
 use Baander\DevQualification\Fixtures\Qualification\Observer;

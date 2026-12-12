@@ -8,7 +8,7 @@ use Baander\Configuration\ApplicationLayout;
 use Baander\Deployment\Presets\Configuration;
 use Baander\Deployment\Presets\RedisCredentials;
 use Baander\Containers\Docker\Client;
-use Baander\DevQualification\Acceptance\MediaClient;
+use Baander\DevQualification\Fixtures\MediaClient;
 use RuntimeException;
 
 /**

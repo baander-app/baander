@@ -410,6 +410,7 @@ deptrac:
       - Development
       - Docker
       - Filesystem
+      - Fixtures
       - Process
       - Resources
     Backend:

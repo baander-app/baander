@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\DevQualification\Tests;
 
-use Baander\DevQualification\Acceptance\MediaClient;
+use Baander\DevQualification\Fixtures\MediaClient;
 use Baander\DevQualification\Acceptance\MediaProbe;
 use Baander\DevQualification\Acceptance\Support;
 use Baander\Process\Execution\CompletionPolicy;
