@@ -15,7 +15,6 @@ store. The workflows select them at run time; nothing is edited per forge.
 | File | Name | Trigger | Does |
 | --- | --- | --- | --- |
 | `ci.yaml` | CI | Pushes to `master` and pull requests | Backend, frontend, DSP and Registry gates, then builds the production application image and pushes it from `master` |
-| `frontend.yaml` | Frontend CI | Pushes to `master` and pull requests that touch the frontend paths | Quality checks, tests with coverage, browser suites and the production build |
 | `website.yaml` | Public website | Pushes to `master` and pull requests that touch the website paths | Builds, validates and browser-checks the static website, then keeps the archive |
 | `dsp-analysis.yaml` | DSP analysis qualification | Pushes to `master` and pull requests that touch the DSP paths | Builds and qualifies the analysis modules with the pinned Emscripten |
 | `registry-nightly.yaml` | Registry nightly qualification | `17 2 * * *` (02:17 UTC) and manual dispatch | Five-voter Registry qualification and parser fuzzing |
@@ -27,9 +26,9 @@ store. The workflows select them at run time; nothing is edited per forge.
 | `audio-core.yml` | Audio Core binding | Pushes to `master`, `audio-core-v*` tags and pull requests that touch `packages/baander-audio-core/**` or the desktop app's `package.json` and `yarn.lock`, and dispatch | GitHub only; builds the prebuilt binding and tests the codec, see below |
 
 A workflow with path filters lists its own file among them, so editing the
-workflow runs it. The README's badges show GitHub's status for CI, Frontend CI,
-Public website, DSP analysis qualification and Registry nightly qualification. The
-image workflows run rarely or only on dispatch, so they have no badge.
+workflow runs it. The README's badges show GitHub's status for CI, Public website,
+DSP analysis qualification and Registry nightly qualification. The image workflows
+run rarely or only on dispatch, so they have no badge.
 
 ### Dependency advisories
 
@@ -161,10 +160,10 @@ job.
 The desktop app depends on `packages/baander-audio-core` through a `file:` dependency, and
 Yarn records a hash of that whole folder in `ui/electron/yarn.lock`. Any change under
 `packages/baander-audio-core`, a documentation edit included, moves the hash, and the
-immutable install in Frontend CI's desktop checks then refuses the stale lockfile.
-Commit such a change together with the lockfile it produces: run
-`corepack yarn install --mode=update-lockfile` in `ui/electron`. Frontend CI runs on
-changes to `packages/baander-audio-core/**` so a missed refresh fails on the commit that
+immutable install in the desktop checks of CI's `frontend-quality` job then refuses
+the stale lockfile. Commit such a change together with the lockfile it produces: run
+`corepack yarn install --mode=update-lockfile` in `ui/electron`. CI runs on every push
+to `master` and every pull request, so a missed refresh fails on the commit that
 caused it.
 
 ### What differs per forge
@@ -297,9 +296,9 @@ what `master` saved. Each forge keeps its own copy:
 | Data | Workflow | Forgejo package and file | GitHub cache key |
 | --- | --- | --- | --- |
 | BuildKit cache for the CI image | `ci.yaml` | `buildkit-cache-backend`, `buildkit-cache.tar.zst` | `buildkit-cache-backend-<sha>` |
-| Yarn cache | `frontend.yaml` | `yarn-cache-frontend`, `yarn-cache.tar.zst` | `yarn-cache-frontend-<sha>` |
+| Yarn cache | `ci.yaml` | `yarn-cache-frontend`, `yarn-cache.tar.zst` | `yarn-cache-frontend-<sha>` |
 | Backend coverage baseline | `ci.yaml` | `coverage-backend`, `metrics.json` | `coverage-backend-<sha>` |
-| Frontend coverage baseline | `frontend.yaml` | `coverage-frontend`, `metrics.json` | `coverage-frontend-<sha>` |
+| Frontend coverage baseline | `ci.yaml` | `coverage-frontend`, `metrics.json` | `coverage-frontend-<sha>` |
 
 On GitHub every save creates a new key that ends in the commit SHA, and a restore
 asks for the current commit's key with the key prefix (`buildkit-cache-backend-`

@@ -227,7 +227,6 @@ for current runners and runtime checks. The
 explains how Forgejo and GitHub run the same workflows.
 
 [![CI](https://github.com/baander-app/baander/actions/workflows/ci.yaml/badge.svg)](https://github.com/baander-app/baander/actions/workflows/ci.yaml)
-[![Frontend CI](https://github.com/baander-app/baander/actions/workflows/frontend.yaml/badge.svg)](https://github.com/baander-app/baander/actions/workflows/frontend.yaml)
 [![Public website](https://github.com/baander-app/baander/actions/workflows/website.yaml/badge.svg)](https://github.com/baander-app/baander/actions/workflows/website.yaml)
 [![DSP analysis qualification](https://github.com/baander-app/baander/actions/workflows/dsp-analysis.yaml/badge.svg)](https://github.com/baander-app/baander/actions/workflows/dsp-analysis.yaml)
 [![Registry nightly qualification](https://github.com/baander-app/baander/actions/workflows/registry-nightly.yaml/badge.svg)](https://github.com/baander-app/baander/actions/workflows/registry-nightly.yaml)

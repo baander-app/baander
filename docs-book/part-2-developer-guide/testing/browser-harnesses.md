@@ -3,8 +3,8 @@
 ## Browser authentication transport
 
 `yarn --cwd ui/web test:browser-auth` runs `ui/web/tests/e2e/browser-auth/`
-against a scripted server on the loopback; it runs as a blocking step in the
-frontend workflow. The Chromium project runs every scenario except the ones
+against a scripted server on the loopback; it runs as a blocking step in CI's
+`frontend-quality` job. The Chromium project runs every scenario except the ones
 tagged `@webkit`, with the named hosts `web.baander.app`, `api.baander.app` and
 `foreign.baander.app` resolved to the loopback through a browser flag. The WebKit
 project runs only the tagged scenarios, which check what WebKit's storage gives
@@ -59,8 +59,8 @@ labels. It checks that Thai, Burmese, Hangul and CJK text has no letter-spacing,
 that script line-heights and the Burmese size apply, that glyph ink stays inside
 fixed rows, that the element's language picks the Han glyph family, and that every
 character renders from a bundled Geist or Noto face. A Latin-only page checks that
-no Thai, Burmese, Korean or CJK font file is requested. The frontend workflow runs
-this gate. WebKit needs its Playwright system libraries; on hosts without them, run
+no Thai, Burmese, Korean or CJK font file is requested. CI's `frontend-quality` job
+runs this gate. WebKit needs its Playwright system libraries; on hosts without them, run
 the harness in the `mcr.microsoft.com/playwright` image. Port 5188 must be free.
 
 `ui/web/tests/typography/census.test.ts` runs with the unit suite. It fails on

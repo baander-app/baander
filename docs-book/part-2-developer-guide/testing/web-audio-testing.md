@@ -56,7 +56,7 @@ Rebuild timing and worklet graph attachment also have unit regressions in
 replacement, and React StrictMode cleanup have processor, service, and playback-hook
 regressions. Native browser lifecycle tests use small fixture worklets to verify
 readiness and teardown; they do not replace tests of the production WASM
-algorithms. The browser suite runs as a blocking step in the frontend workflow.
+algorithms. The browser suite runs as a blocking step in CI's `frontend-quality` job.
 
 Run `bash scripts/test-dsp-analysis.sh` with Emscripten 6.0.3 to test the actual
 WASM analysis modules and production worklet code against reference signals.

@@ -31,7 +31,7 @@ final class PublicationWorkflowTest extends TestCase
     private const string RUNS_ON = "\${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}";
     private const string UPLOAD_ARTIFACT = 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9';
     private const string FORGEJO_UPLOAD_ARTIFACT = './.github/actions/forgejo-upload-artifact';
-    private const array GATE_WORKFLOWS = ['ci.yaml', 'frontend.yaml', 'website.yaml', 'dsp-analysis.yaml', 'registry-nightly.yaml', 'dependency-advisories.yaml'];
+    private const array GATE_WORKFLOWS = ['ci.yaml', 'website.yaml', 'dsp-analysis.yaml', 'registry-nightly.yaml', 'dependency-advisories.yaml'];
 
     private string $directory;
 
@@ -682,7 +682,7 @@ SH;
     {
         $projectDir = dirname(__DIR__, 5);
         $pullRequestWorkflows = array_filter(self::documents($projectDir), static fn(array $entry, string $path): bool => str_starts_with($path, '.github/workflows/') && isset($entry['document']['on']['pull_request']), ARRAY_FILTER_USE_BOTH) |> array_keys(...);
-        self::assertSame(['.github/workflows/audio-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/frontend.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
+        self::assertSame(['.github/workflows/audio-core.yml', '.github/workflows/ci.yaml', '.github/workflows/dsp-analysis.yaml', '.github/workflows/website.yaml'], $pullRequestWorkflows);
         foreach ($pullRequestWorkflows as $path) {
             foreach ($this->workflow(basename($path))['jobs'] as $jobName => $job) {
                 $matrix = $job['strategy']['matrix']['include'][0] ?? [];
@@ -766,8 +766,8 @@ SH;
         self::assertSame($package . '-${{ github.sha }}', $githubRestore['with']['key']);
         self::assertSame($package . '-', $githubRestore['with']['restore-keys']);
 
-        $forgejoRestore = self::packageStoreCall($this->step($workflow['jobs'][$job], $restore . ' on Forgejo'), $workflow);
-        $forgejoSave = self::packageStoreCall($this->step($workflow['jobs'][$job], $save . ' on Forgejo'), $workflow);
+        $forgejoRestore = self::packageStoreCall($this->step($workflow['jobs'][$job], $restore . ' on Forgejo'), $workflow, $job);
+        $forgejoSave = self::packageStoreCall($this->step($workflow['jobs'][$job], $save . ' on Forgejo'), $workflow, $job);
         self::assertSame($baseline ? ['fetch', 'store'] : ['restore', 'save'], [$forgejoRestore[0], $forgejoSave[0]]);
         self::assertSame([$package, $package], [$forgejoRestore[1], $forgejoSave[1]]);
         self::assertSame($forgejoRestore[2], $forgejoSave[2]);
@@ -857,18 +857,24 @@ SH;
     {
         yield 'backend BuildKit cache' => ['ci.yaml', 'quality-gate', 'Restore BuildKit cache', 'Save BuildKit cache (master only)', 'buildkit-cache-backend', false];
         yield 'backend coverage baseline' => ['ci.yaml', 'quality-gate', 'Restore coverage baseline (PR only)', 'Store baseline (master only)', 'coverage-backend', true];
-        yield 'frontend Yarn cache' => ['frontend.yaml', 'test', 'Restore yarn cache', 'Update yarn cache (master only)', 'yarn-cache-frontend', false];
-        yield 'frontend coverage baseline' => ['frontend.yaml', 'test', 'Restore coverage baseline (PR only)', 'Store baseline (master only)', 'coverage-frontend', true];
+        yield 'frontend Yarn cache' => ['ci.yaml', 'frontend-quality', 'Restore yarn cache', 'Update yarn cache (master only)', 'yarn-cache-frontend', false];
+        yield 'frontend coverage baseline' => ['ci.yaml', 'frontend-quality', 'Restore coverage baseline (PR only)', 'Store baseline (master only)', 'coverage-frontend', true];
     }
 
-    public function testYarnCacheRestoresIntoTheJobUsersYarnCacheInEveryFrontendJob(): void
+    public function testYarnCacheRestoresIntoTheJobUsersYarnCacheBeforeTheFirstInstall(): void
     {
-        foreach ($this->workflow('frontend.yaml')['jobs'] as $jobName => $job) {
-            $github = $this->step($job, 'Restore yarn cache on GitHub');
-            self::assertSame('~/.yarn/berry/cache', $github['with']['path'], $jobName);
-            self::assertSame(['restore', 'yarn-cache-frontend', 'yarn-cache.tar.zst', '$HOME/.yarn/berry/cache'], self::packageStoreCall($this->step($job, 'Restore yarn cache on Forgejo'), $this->workflow('frontend.yaml')), $jobName);
-            $names = array_column($job['steps'], 'name');
-            self::assertLessThan(array_search('Install dependencies', $names, true), array_search('Restore yarn cache on GitHub', $names, true), $jobName);
+        $workflow = $this->workflow('ci.yaml');
+        $job = $workflow['jobs']['frontend-quality'];
+        self::assertSame('~/.yarn/berry/cache', $this->step($job, 'Restore yarn cache on GitHub')['with']['path']);
+        self::assertSame(
+            ['restore', 'yarn-cache-frontend', 'yarn-cache.tar.zst', '$HOME/.yarn/berry/cache'],
+            self::packageStoreCall($this->step($job, 'Restore yarn cache on Forgejo'), $workflow, 'frontend-quality'),
+        );
+        $names = array_column($job['steps'], 'name');
+        $firstInstall = array_find_key($job['steps'], static fn(array $step): bool => str_contains($step['run'] ?? '', 'yarn install'));
+        self::assertIsInt($firstInstall);
+        foreach (['Restore yarn cache on GitHub', 'Restore yarn cache on Forgejo'] as $restore) {
+            self::assertLessThan($firstInstall, array_search($restore, $names, true), $restore);
         }
     }
 
@@ -962,12 +968,17 @@ SH;
             'backend isolation' => ['quality-gate', 'Backend stack isolation', 'php scripts/test-backend-stack-isolation.php'],
             'Messenger without Swoole' => ['quality-gate', 'Messenger without Swoole', 'scripts/test-backend-container.sh'],
             'coverage integrity' => ['quality-gate', 'Extract coverage metrics', 'php scripts/validate-backend-coverage.php'],
-            'web unit' => ['frontend-quality', 'Web checks', 'yarn test'],
+            'web unit' => ['frontend-quality', 'Web checks', 'yarn test:coverage'],
             'browser auth' => ['frontend-quality', 'Native browser authentication transport', 'yarn test:browser-auth'],
             'browser audio' => ['frontend-quality', 'Native browser audio graph', 'yarn test:audio-graph'],
             'browser debug' => ['frontend-quality', 'Store isolation and debugger browser workflow', 'yarn test:store-debug'],
             'embedded typecheck' => ['frontend-quality', 'Embedded player checks', 'corepack yarn typecheck'],
             'embedded unit' => ['frontend-quality', 'Embedded player checks', 'corepack yarn test'],
+            'design token build' => ['frontend-quality', 'Web design token checks', 'node build.mjs --check'],
+            'design token unit' => ['frontend-quality', 'Web design token checks', 'node --test tests/*.test.mjs'],
+            'desktop typecheck' => ['frontend-quality', 'Desktop security checks', 'corepack yarn tsc'],
+            'desktop unit' => ['frontend-quality', 'Desktop security checks', 'corepack yarn test'],
+            'typography' => ['frontend-quality', 'Typography in Chromium, Firefox and WebKit', 'yarn test:typography'],
             'DSP' => ['dsp-quality', 'Build and qualify analysis modules', 'bash scripts/test-dsp-analysis.sh'],
             'registry' => ['registry-quality', 'Build and qualify registry', 'bash scripts/test-registry.sh'],
             'registry thread' => ['registry-thread-quality', 'Build and qualify registry threads', 'bash scripts/test-registry.sh thread'],
@@ -1325,12 +1336,12 @@ SH;
      * @param array<string, mixed> $workflow
      * @return list<string> operation, package, file and path of the package store call
      */
-    private static function packageStoreCall(array $step, array $workflow): array
+    private static function packageStoreCall(array $step, array $workflow, string $job): array
     {
         self::assertMatchesRegularExpression('~^php scripts/ci-package-store\.php (\w+) "\$(\w+)" (\S+) "?([^"\s]+)"?$~', trim($step['run']));
         preg_match('~^php scripts/ci-package-store\.php (\w+) "\$(\w+)" (\S+) "?([^"\s]+)"?$~', trim($step['run']), $call);
         self::assertSame('${{ secrets.GITHUB_TOKEN }}', $step['env']['FORGEJO_TOKEN'] ?? null);
-        return [$call[1], $workflow['env'][$call[2]], $call[3], $call[4]];
+        return [$call[1], $workflow['jobs'][$job]['env'][$call[2]] ?? $workflow['env'][$call[2]], $call[3], $call[4]];
     }
 
     /** @param array<string, mixed> $subject

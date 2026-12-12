@@ -1,7 +1,7 @@
 ---
 title: Run one workflow tree on Forgejo and GitHub without silent skips
 date: "2026-11-05"
-last_updated: "2026-11-25"
+last_updated: "2026-12-12"
 category: developer-experience
 module: CI workflows shared by Forgejo and GitHub
 problem_type: developer_experience
@@ -94,10 +94,9 @@ current user". Chromium and WebKit start, so the website job passed while the tw
 jobs that start Firefox inside the job container failed; the backend gate's Firefox
 step is unaffected because it runs its browser in the Playwright image. A job-level
 `env` sets `HOME: /root`
-(`.github/workflows/ci.yaml:542`, `.github/workflows/frontend.yaml:136`,
-`.github/workflows/website.yaml:61`), and the contract test requires it on every
-container job that installs Playwright browsers
-(`tests/Unit/Shared/Infrastructure/Ci/PublicationWorkflowTest.php:1071`), so the
+(`.github/workflows/ci.yaml:591`, `.github/workflows/website.yaml:69`), and the
+contract test requires it on every container job that installs Playwright browsers
+(`tests/Unit/Shared/Infrastructure/Ci/PublicationWorkflowTest.php:1205`), so the
 exposure does not depend on which browsers a job happens to use today.
 
 **Expect the first image push to fail, and make the runner package public by hand.**

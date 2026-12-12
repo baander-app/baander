@@ -369,9 +369,11 @@ otherwise the container reports "Permission denied".
 The application publisher in `.github/workflows/ci.yaml` requires backend quality,
 frontend quality, DSP qualification and every Registry qualification job (release
 and sanitize builds, containers, threads, fuzzing and static analysis). Frontend
-qualification runs `ui/shared` checks, the embedded player checks, web checks,
+qualification runs the design-token checks, the `ui/shared` checks, the desktop and
+embedded player checks, web checks that run the unit tests with coverage,
 `yarn test:browser-auth` (Chromium and WebKit), `yarn test:audio-graph` (Chromium,
-Firefox and WebKit), and `yarn test:store-debug` (Chromium). Forgejo and GitHub both run this workflow; see
+Firefox and WebKit), `yarn test:store-debug` (Chromium) and `yarn test:typography`
+(Chromium, Firefox and WebKit). Forgejo and GitHub both run this workflow; see
 [Continuous Integration](../contributing/continuous-integration.md). Checkout steps in the gate
 workflows fetch and verify the pull request's head commit, or the event SHA for
 other events, so a later branch update cannot replace the source under
