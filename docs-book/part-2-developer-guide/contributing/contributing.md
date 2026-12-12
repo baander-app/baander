@@ -6,7 +6,7 @@ Contributions are welcome. This page covers the workflow and conventions for con
 
 1. Set up the [development environment](../getting-started/development-environment.md) and install standalone tooling loaders with `composer tooling:autoload`
 2. Select a local CI test container (`BAANDER_TEST_IMAGE`) and run the test suite: `make phpunit`
-3. Run static analysis (`make phpstan`) or the full local gate (`make ci`, which runs `composer validate --no-check-version`, `composer normalize --dry-run`, `phpstan`, `deptrac`, `composer check:imports`, the tooling architecture, format and PHPStan checks, and `phpunit`)
+3. Run static analysis (`make phpstan`) or the full local gate (`make ci`, which runs `composer validate --no-check-version`, `composer normalize --dry-run`, `phpstan`, `deptrac`, `composer check:imports` and the tooling architecture, format and PHPStan checks in one container, then `phpunit` on the same image)
 
 ## Branch Naming
 
@@ -47,7 +47,7 @@ chore(infra): update Docker build, supervisord, FFmpeg, and email templates
 
 1. Create a feature branch from the default branch
 2. Make your changes with tests
-3. Run `make ci` (or `make phpunit` and `make phpstan` in the `BAANDER_TEST_IMAGE` container) — all gates must pass
+3. Run `make ci`, which builds its CI image from your worktree unless `BAANDER_TEST_IMAGE` names one (or run `make phpunit` and `make phpstan` with `BAANDER_TEST_IMAGE` set) — all gates must pass
 4. Push and open a pull request
 5. Address review feedback
 

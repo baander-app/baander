@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Baander\DevCi\Tests\Backend;
 
 use Baander\Configuration\ApplicationLayout;
+use Baander\Configuration\ToolingConfiguration;
 use Baander\Containers\Docker\Client;
 use Baander\Containers\Docker\Target;
+use Baander\Containers\Resources\ImageLedger;
 use Baander\Containers\Resources\ResourceLedger;
 use Baander\DevCi\Backend\StaticCheck;
 use Baander\Images\Inventory\Collector;
@@ -228,7 +230,7 @@ final class BackendStaticCheckTest extends TestCase
     public function testCachedRuntimeGetsCurrentArchiveAndUnprivilegedCommandWithExitStatus(): void
     {
         [$client, $ledger] = $this->resourceClient();
-        self::assertSame(7, StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', ['php', 'current.php', 'literal $x; space'], ApplicationLayout::load(), $ledger, 10));
+        self::assertSame(7, StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [['php', 'current.php', 'literal $x; space']], ApplicationLayout::load(), $ledger, 10));
         self::assertFileDoesNotExist($this->root . '/resource.json');
         self::assertFileDoesNotExist($this->root . '/receipt.json');
         $calls = array_map(static fn(string $line): array => json_decode($line, true), file($this->root . '/calls.jsonl', FILE_IGNORE_NEW_LINES));
@@ -246,12 +248,74 @@ final class BackendStaticCheckTest extends TestCase
         self::assertSame(['php', 'current.php', 'literal $x; space'], array_slice($exec[1], -3));
     }
 
+    /** @return list<list<string>> */
+    private function calls(string $command): array
+    {
+        $calls = array_map(static fn(string $line): array => json_decode($line, true), file($this->root . '/calls.jsonl', FILE_IGNORE_NEW_LINES));
+        return array_values(array_filter($calls, static fn(array $call): bool => $call[0] === $command));
+    }
+
+    /** The fake runs each check on the host in workdir, under the umask 0000 that docker exec gives it. */
+    private function executeChecks(): void
+    {
+        touch($this->root . '/execute');
+        mkdir($this->root . '/workdir', 0700);
+    }
+
+    public function testCommandsRunInOrderInOneContainerAndTheFirstFailureStopsTheList(): void
+    {
+        [$client, $ledger] = $this->resourceClient();
+        $this->executeChecks();
+        $status = StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [
+            ['sh', '-c', 'echo first >> order'],
+            ['sh', '-c', 'echo second >> order; exit 3'],
+            ['sh', '-c', 'echo third >> order'],
+        ], ApplicationLayout::load(), $ledger, 10);
+        self::assertSame(3, $status);
+        self::assertSame("first\nsecond\n", file_get_contents($this->root . '/workdir/order'));
+        self::assertCount(1, $this->calls('create'));
+        $checks = array_values(array_filter($this->calls('exec'), static fn(array $call): bool => $call[1] === '--user'));
+        self::assertCount(2, $checks);
+        $containers = array_column($checks, 3) |> array_unique(...) |> array_values(...);
+        self::assertSame([$checks[0][3]], $containers);
+        self::assertFileDoesNotExist($this->root . '/resource.json');
+    }
+
+    public function testFilesACheckCreatesGetTheModesOfUmask022(): void
+    {
+        [$client, $ledger] = $this->resourceClient();
+        $this->executeChecks();
+        self::assertSame(0, StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [['sh', '-c', 'mkdir created && touch created/file']], ApplicationLayout::load(), $ledger, 10));
+        clearstatcache();
+        self::assertSame('0755', sprintf('%04o', fileperms($this->root . '/workdir/created') & 0777));
+        self::assertSame('0644', sprintf('%04o', fileperms($this->root . '/workdir/created/file') & 0777));
+    }
+
+    public function testSecondCallOnAnUnchangedSnapshotReusesTheImageTag(): void
+    {
+        [$client] = $this->resourceClient();
+        $this->write('source/packages/baander-configuration/resources/application-layout.json', (string) file_get_contents(dirname(__DIR__, 4) . '/packages/baander-configuration/resources/application-layout.json'));
+        $images = new ImageLedger($this->root . '/image-receipt.json', $client);
+        $catalog = ToolingConfiguration::forRepository(dirname(__DIR__, 4), getenv())->images;
+        $revision = str_repeat('c', 32);
+        $first = StaticCheck::checkImage($client, $catalog, $images, $this->root . '/source', $revision);
+        $second = StaticCheck::checkImage($client, $catalog, $images, $this->root . '/source', $revision);
+        self::assertSame('baander-check:' . $revision . '-' . $images->token, $first);
+        self::assertSame($first, $second);
+        $builds = $this->calls('build');
+        self::assertCount(1, $builds);
+        self::assertContains('--provenance=false', $builds[0]);
+        self::assertContains('org.baander.tooling.run=' . $images->token, $builds[0]);
+        self::assertTrue($images->cleanup($client)->successful());
+        self::assertSame('[]', file_get_contents($this->root . '/images.json'));
+    }
+
     public function testContainerIsRemovedWhenProvisioningFails(): void
     {
         [$client, $ledger] = $this->resourceClient();
         touch($this->root . '/fail-copy');
         try {
-            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', ['php', 'current.php'], ApplicationLayout::load(), $ledger, 10);
+            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [['php', 'current.php']], ApplicationLayout::load(), $ledger, 10);
             self::fail('Expected provisioning failure.');
         } catch (RuntimeException $error) {
             self::assertSame(19, $error->getCode());
@@ -266,7 +330,7 @@ final class BackendStaticCheckTest extends TestCase
         [$client, $ledger] = $this->resourceClient();
         touch($this->root . '/wrong-layout');
         try {
-            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', ['php', 'current.php'], ApplicationLayout::load(), $ledger, 10);
+            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [['php', 'current.php']], ApplicationLayout::load(), $ledger, 10);
             self::fail('Expected image layout rejection.');
         } catch (RuntimeException $error) {
             self::assertStringContainsString('layout', $error->getMessage());
@@ -282,7 +346,7 @@ final class BackendStaticCheckTest extends TestCase
         touch($this->root . '/fail-remove');
         touch($this->root . '/check-success');
         try {
-            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', ['php', 'current.php'], ApplicationLayout::load(), $ledger, 10);
+            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [['php', 'current.php']], ApplicationLayout::load(), $ledger, 10);
             self::fail('Expected cleanup failure.');
         } catch (RuntimeException $error) {
             self::assertSame(1, $error->getCode());
@@ -297,7 +361,7 @@ final class BackendStaticCheckTest extends TestCase
         unlink($this->root . '/check-success');
         touch($this->root . '/fail-remove');
         try {
-            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', ['php', 'current.php'], ApplicationLayout::load(), $ledger, 10);
+            StaticCheck::runCheck($client, 'cached-runtime', '/tmp/current.tar', [['php', 'current.php']], ApplicationLayout::load(), $ledger, 10);
             self::fail('Expected cleanup failure alongside failed check.');
         } catch (RuntimeException $error) {
             self::assertSame(7, $error->getCode());

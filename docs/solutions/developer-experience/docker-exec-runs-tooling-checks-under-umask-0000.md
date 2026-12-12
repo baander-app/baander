@@ -49,13 +49,9 @@ The same test passes in CI, where the directory gets 0755.
 - Create every directory a test hands to `AtomicFile`, `PrivateDirectory` or
   `FileLock` with an explicit private mode: `mkdir($path, 0700)` or
   `mkdir($path, 0700, true)`. Never rely on the process umask.
-- To reproduce CI's umask through the local check, wrap the command:
-
-  ```bash
-  php scripts/check-backend-container.php --image <ci-image> -- \
-    sh -c 'umask 022 && exec env XDEBUG_MODE=off php vendor/bin/phpunit --configuration phpunit-tooling.xml.dist <paths>'
-  ```
-
+- A new `docker exec` path that runs a check or a test as `www-data` takes the
+  `StaticCheck::UMASK` prefix, `sh -c 'umask 022 && exec "$@"' sh`, as the existing
+  paths do (see Prevention).
 - When a local tooling run fails with "permits writes by another user", check the
   umask before suspecting the change under test.
 
@@ -77,11 +73,17 @@ local run through the exec path. It was fixed with `mkdir(..., 0700)`.
 
 ## Prevention
 
-The lasting fix is one umask for both paths: make the `docker exec` calls in
-`StaticCheck`, `Runtime` and `StackIsolation` run their command under umask 022, for
-example through `sh -c 'umask 022 && exec "$@"' sh <command...>`, so local checks
-match CI. This is a change to the tooling packages and has not been made. Until it
-lands, the explicit-mode rule above keeps new tests independent of the exec path.
+Both paths now use one umask. Every `docker exec --user www-data` call in
+`StaticCheck`, `Runtime` and `StackIsolation` starts its command through
+`StaticCheck::UMASK`, `sh -c 'umask 022 && exec "$@"' sh <command...>`, so local
+checks, backend lanes and the stack isolation drill run under 0022, as CI does.
+`BackendStaticCheckTest::testFilesACheckCreatesGetTheModesOfUmask022` runs a check
+under an emulated umask 0000 and expects a created directory at 0755 and a file at
+0644. On 2026-12-12, in the CI image `baander-ci-perf:local`, a one-test probe
+asserting `umask()` failed in a backend lane with `0000` before the change and passed
+in an ordinary lane and in a service lane after it, and the stack isolation drill
+passed its 20 checks. The explicit-mode rule above still keeps tests independent of
+any other exec path.
 
 ## When to Apply
 

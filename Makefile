@@ -101,14 +101,18 @@ info:
 config-check:
 	@$(MAKE) exec cmd="php bin/console app:config:validate"
 
+PHPUNIT = BAANDER_TEST_TIMEOUT=$${BAANDER_TEST_TIMEOUT:-5400} bash scripts/test-backend-container.sh $(PHPUNIT_OPTIONS) --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
+
 phpunit: ## Runs isolated backend tests with coverage (default budget 5400 s)
-	@BAANDER_TEST_TIMEOUT=$${BAANDER_TEST_TIMEOUT:-5400} bash scripts/test-backend-container.sh $(PHPUNIT_OPTIONS) --coverage-text=coverage/report.txt --coverage-clover=coverage/clover.xml
+	@$(PHPUNIT)
 
 paratest: ## Runs isolated backend tests with ParaTest
 	@bash scripts/test-backend-container.sh $(PARATEST_OPTIONS)
 
+PHPSTAN = php ./vendor/bin/phpstan analyse --memory-limit=1G $(PHPSTAN_OPTIONS)
+
 phpstan: ## Runs PHPStan static analysis
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- php ./vendor/bin/phpstan analyse --memory-limit=1G $(PHPSTAN_OPTIONS)
+	@$(STATIC_CHECK) $(STATIC_IMAGE) -- $(PHPSTAN)
 
 phpstan-baseline: ## Generates PHPStan baseline for existing errors
 	@make exec-bash cmd="XDEBUG_MODE=off php ./vendor/bin/phpstan analyse --memory-limit=1G --generate-baseline phpstan-baseline.neon"
@@ -141,15 +145,25 @@ website-preview: ## Serve the built public site locally (WEBSITE_PORT=4177)
 
 .PHONY: website-build website-preview
 
+CI_STATIC_CHECKS = \
+	--command 'composer validate --no-check-version' \
+	--command 'composer normalize --dry-run' \
+	--command '$(PHPSTAN)' \
+	--command 'vendor/bin/deptrac analyse --no-cache --no-progress' \
+	--command 'composer check:imports' \
+	--command 'composer check:tooling-architecture' \
+	--command 'composer check:tooling-format' \
+	--command 'php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon --memory-limit=1G --no-progress'
+
+# The static checks share one container and one image, and the backend suite reuses that
+# image. The suite runs in this shell rather than through $(MAKE), so that after Ctrl-C the
+# shell outlives it and still removes the image.
 ci: ## Run static and backend checks in disposable CI containers
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- composer validate --no-check-version
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- composer normalize --dry-run
-	@$(MAKE) phpstan
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- vendor/bin/deptrac analyse --no-cache --no-progress
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- composer check:imports
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- composer check:tooling-architecture
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- composer check:tooling-format
-	@$(STATIC_CHECK) $(STATIC_IMAGE) -- php vendor/bin/phpstan analyse --configuration phpstan-tooling.neon --memory-limit=1G --no-progress
-	@$(MAKE) phpunit
+	@kept="$$(mktemp -d)" || exit 1; \
+	$(STATIC_CHECK) $(STATIC_IMAGE) --keep-image "$$kept" $(CI_STATIC_CHECKS) \
+		&& BAANDER_TEST_IMAGE="$$(cat "$$kept/image")" $(PHPUNIT); \
+	status=$$?; \
+	$(STATIC_CHECK) --remove-image "$$kept" || { [ $$status -ne 0 ] || status=1; }; \
+	exit $$status
 
 .PHONY: help dev-host-setup dev-up dev-down dev-status dev-update dev-recover preview-up preview-down preview-remove preview-status preview-url start stop down restart restart-app exec exec-bash exec-by-root ssh ssh-root ssh-nginx logs logs-nginx migrate migrate-dev migrate-no-test phpunit phpstan ci

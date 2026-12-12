@@ -24,6 +24,12 @@ final readonly class BuildRequest
                 array_push($arguments, $flag, $value);
             }
         }
+        foreach ($options->labels as $name => $value) {
+            array_push($arguments, '--label', $name . '=' . $value);
+        }
+        if (!$options->provenance) {
+            $arguments[] = '--provenance=false';
+        }
         $arguments = [
             ...$arguments, '--target', $target,
             '--build-arg', 'OPERATOR_HELPER_IMAGE=' . $operatorHelper->reference,

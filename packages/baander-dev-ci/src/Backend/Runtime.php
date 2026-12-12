@@ -363,7 +363,7 @@ class Runtime
     public function helper(string $app, array $arguments, ?string $log = null, bool $check = true): ProcessResult
     {
         $this->docker(['exec', $app, 'chown', '-R', 'www-data:www-data', self::RUN_DIRECTORY]);
-        return $this->docker(['exec', '--user', 'www-data', $app, 'php', '-d', 'memory_limit=2G',
+        return $this->docker(['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, 'php', '-d', 'memory_limit=2G',
             'scripts/backend-test-runner.php', ...$arguments], $log, $check);
     }
 
@@ -382,7 +382,7 @@ class Runtime
             if ($spec['services']) {
                 // The test environment's default HMAC mode reads the committed test secret; a run
                 // with OAUTH_ACCESS_TOKEN_SIGNING=rsa signs with a key pair the application creates.
-                $this->docker(['exec', '--user', 'www-data', $app, 'sh', '-ec', <<<'SH'
+                $this->docker(['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, 'sh', '-ec', <<<'SH'
                     php -d memory_limit=512M bin/console cache:clear --env=test --no-debug
                     if [ "${OAUTH_ACCESS_TOKEN_SIGNING:-hmac}" = rsa ]; then
                         php -d memory_limit=512M bin/console app:oauth:generate-keys --no-interaction --env=test
@@ -393,7 +393,7 @@ class Runtime
             }
             $this->docker(['exec', $app, 'chown', '-R', 'www-data:www-data', self::RUN_DIRECTORY]);
             $process = ($this->dockerAdapter ?? throw new RuntimeException('Docker target is not connected'))->start(
-                ['exec', '--user', 'www-data', $app, 'php', '-d', 'memory_limit=2G', 'scripts/backend-test-runner.php', 'run', self::RUN_DIRECTORY, $lane],
+                ['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, 'php', '-d', 'memory_limit=2G', 'scripts/backend-test-runner.php', 'run', self::RUN_DIRECTORY, $lane],
                 logPath: $log,
                 appendLog: true,
             );
@@ -691,7 +691,7 @@ class Runtime
     private function runtimeEvidence(string $app, string $lane, string $phase): array
     {
         $path = $this->artifacts . '/' . $lane . '.runtime-' . $phase . '.json';
-        $this->docker(['exec', '--user', 'www-data', $app, 'php', '-r', self::RUNTIME_PROBE, $phase, $this->layout->root], $path);
+        $this->docker(['exec', '--user', 'www-data', $app, ...StaticCheck::UMASK, 'php', '-r', self::RUNTIME_PROBE, $phase, $this->layout->root], $path);
         return json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
     }
 

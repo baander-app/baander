@@ -59,7 +59,7 @@ PHP_CODE;
     private function php(string $stack, string $code): string
     {
         return $this->command([
-            'exec', '--user', 'www-data', $this->apps[$stack],
+            'exec', '--user', 'www-data', $this->apps[$stack], ...StaticCheck::UMASK,
             'php', '-d', 'memory_limit=512M', '-r', $code,
         ])->stdout |> trim(...);
     }
@@ -86,7 +86,7 @@ PHP_CODE;
 if (!is_dir(dirname($cache))) { mkdir(dirname($cache), 0777, true); }
 file_put_contents($cache, $marker);
 PHP_CODE);
-        $this->command(['exec', '-d', '--user', 'www-data', $this->apps[$stack], 'php', '-d', 'memory_limit=512M', '-r', <<<PHP_CODE
+        $this->command(['exec', '-d', '--user', 'www-data', $this->apps[$stack], ...StaticCheck::UMASK, 'php', '-d', 'memory_limit=512M', '-r', <<<PHP_CODE
 \$server = stream_socket_server('unix://' . $socket, \$error, \$message);
 if (!\$server) { throw new RuntimeException(\$message); }
 while (\$connection = stream_socket_accept(\$server, -1)) { fwrite(\$connection, $marker); fclose(\$connection); }
@@ -151,7 +151,7 @@ PHP_CODE]);
         $this->expect('peer survives database truncate', $this->probe('right'), 'right:right');
         $postgres = $this->runtime->serviceContainer($this->projects['left'], 'postgres');
         $this->command(['stop', '--time', '1', $postgres]);
-        $failed = $this->command(['exec', '--user', 'www-data', $this->apps['left'], 'php', '-d', 'memory_limit=512M', '-r', self::CONNECT], false);
+        $failed = $this->command(['exec', '--user', 'www-data', $this->apps['left'], ...StaticCheck::UMASK, 'php', '-d', 'memory_limit=512M', '-r', self::CONNECT], false);
         $this->expect('left database outage observed', $failed->exitCode !== 0, true);
         $this->expect('peer survives database outage', $this->probe('right'), 'right:right');
         // FLUSHALL and CLIENT PAUSE are outside the application user's ACL.

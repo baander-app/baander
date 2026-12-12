@@ -314,7 +314,8 @@ for an existing database; a reset needs explicit owner approval for that target.
 `coverage/report.txt` and `coverage/clover.xml`. Per-lane JUnit and serialized
 coverage remain under the printed `var/test-runs/<run>/` artifact directory.
 `make paratest` runs the same suites without coverage unless report options are
-supplied. `make ci` uses `make phpunit` for its backend test step.
+supplied. `make ci` runs the same backend step as `make phpunit`, with
+`BAANDER_TEST_IMAGE` set to the image its static checks used.
 
 ## Static Analysis
 
@@ -337,12 +338,28 @@ publisher requires both analyses to pass, in addition to its test gates.
 `scripts/check-backend-container.php`. The script copies a snapshot of the
 worktree, uncommitted changes included, and the installed `vendor`,
 `scripts/vendor` and `relay/vendor` directories into a fresh application root in a
-disposable container without network access. It then runs the given command there
-as `www-data` with `APP_ENV=test`. The installed dependencies must match
-`composer.lock`. `--image` selects the image, and the Make targets pass
-`BAANDER_TEST_IMAGE` as `--image`; without it, the script first builds a CI image
-from the snapshot. The same script runs the other static gates for the current
-tree, which are Deptrac, the container lint and the OpenAPI drift check:
+disposable container without network access. It then runs the given commands there
+as `www-data` with `APP_ENV=test` and umask 022, the umask of CI's `docker run`. The
+installed dependencies must match `composer.lock`.
+
+The script takes one command after `--`, or several as repeated `--command` options,
+each a shell command line. It runs them in order in the same container and stops at
+the first failure, returning that command's status. `make ci` passes its static
+checks this way, so they share one container and one image.
+
+`--image` selects the image, and the Make targets pass `BAANDER_TEST_IMAGE` as
+`--image`. Without it, the script builds a CI image from the snapshot, tagged
+`baander-check:<snapshot digest>-<owner token>` and recorded in an ownership receipt,
+and removes it when the commands finish, whether they pass or fail. `--keep-image
+DIRECTORY` keeps the image and its receipt in that directory and writes the image name
+to `DIRECTORY/image`; a later call with the same directory reuses the image while the
+snapshot is unchanged. `--remove-image DIRECTORY` then removes the image, the files
+the script created in the directory and the directory itself. `make ci` keeps its
+image this way for the backend suite and removes it at the end, also after a failed
+check.
+
+The same script runs the other static gates for the current tree, which are
+Deptrac, the container lint and the OpenAPI drift check:
 
 ```bash
 export BAANDER_TEST_IMAGE=baander-ci:local

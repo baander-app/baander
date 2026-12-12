@@ -2455,7 +2455,7 @@ Open:
 - `docker exec` runs local tooling checks under umask 0000, unlike CI's `docker run`
   ([solution](docs/solutions/developer-experience/docker-exec-runs-tooling-checks-under-umask-0000.md)).
   The exec paths in `StaticCheck`, `Runtime` and `StackIsolation` should run under
-  umask 022.
+  umask 022. Resolved by U11 of the test-suite running-time plan: they now do.
 - `bin/worker-media-job.php` has two PHPStan errors (an `is_string` that always holds
   and an `if` that is always false); `bin/` is outside the configured paths, and the
   errors predate this change.
