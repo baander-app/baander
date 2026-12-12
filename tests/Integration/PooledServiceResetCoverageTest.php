@@ -59,9 +59,11 @@ final class PooledServiceResetCoverageTest extends TestCase
     {
         $pools = self::$kernel->pools;
 
+        // UsageTrackingTokenStorage delegates to the untracked storage through that service's
+        // pool proxy, so the untracked storage's reset() is what clears the token between requests.
         self::assertSame(
             [
-                'security.token_storage' => ['disableUsageTracking', 'setToken'],
+                'security.token_storage' => ['disableUsageTracking'],
                 'security.untracked_token_storage' => ['reset'],
                 'security.authorization_checker' => [],
             ],
