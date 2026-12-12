@@ -150,6 +150,8 @@ final class Qualification
             $environment = $mode === 'messaging'
                 ? [
                     'MESSENGER_TEST_REDIS_DSN=redis://redis:6379',
+                    // Without requirepass the default user holds every ACL permission.
+                    'REDIS_TEST_ADMIN_DSN=redis://redis:6379',
                     'OUTBOX_TEST_DATABASE_URL=postgresql://baander:013fea06e80783d46de8a1782c1e6d0a@postgres:5432/' . $database,
                 ]
                 : [
