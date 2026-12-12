@@ -2140,6 +2140,28 @@ Open until later units land: creating or joining a party while live in another a
 HTTP 500 until joining asks the user to leave first; socket frames still name the
 position `wallClockPosition`; the party documentation describes the old model.
 
+### Party settings and refusal codes checkpoint (U2)
+
+Parties have six settings in the "Parties" group: the switch, the largest party size
+(default 50), the number of parties that may run at once (default 10) and the transcode
+slots per party (default 4) for super admins; "count party playback in history" for
+each user; and "May host parties", which only super admins change. Creating a party
+checks the switch, the hosting permission and, under an advisory lock, the running
+count. Joining checks the switch and the size limit. Every refusal carries one stable
+code in the HTTP error body (`details.reason`, status 409) and in the socket's `error`
+frame.
+
+- Unit and static-rule suites: 11694 and 1046 tests passed. The 12 changed or
+  affected functional and integration files, including the creation race test, passed
+  59 and 117 tests.
+- PHPStan reported no errors on the changed PHP files; the import check, Deptrac
+  and the OpenAPI check passed; the regenerated client was identical and the web
+  typecheck passed.
+
+Open: the guest rule waits for guest accounts, and the switch check for join requests
+and queue additions waits for those commands. The capture coverage test was fixed in
+`28949f9b0` after the party migration's `down()` repeated the baseline's party keys.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
