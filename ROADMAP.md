@@ -2455,7 +2455,7 @@ Open:
 - `docker exec` runs local tooling checks under umask 0000, unlike CI's `docker run`
   ([solution](docs/solutions/developer-experience/docker-exec-runs-tooling-checks-under-umask-0000.md)).
   The exec paths in `StaticCheck`, `Runtime` and `StackIsolation` should run under
-  umask 022. Resolved by U11 of the test-suite running-time plan: they now do.
+  umask 022. Resolved by `ffd946c66` (2026-12-12): they now do.
 - `bin/worker-media-job.php` has two PHPStan errors (an `is_string` that always holds
   and an `if` that is always false); `bin/` is outside the configured paths, and the
   errors predate this change.
@@ -2593,6 +2593,62 @@ Open:
   (`.github/workflows/runner.yaml:27`), `nginx:alpine` and `nginx:alpine3.24`
   (`docker/nginx/Dockerfile` and `Dockerfile.test`). Each needs its new image
   reviewed before its pin moves; the next Dependency advisories run reports them.
+
+### Phase C: duplicate runs and the slow tooling suite (`84c5f3be2`..`88133daa3`)
+
+- **Descendant grace** (`84c5f3be2`). `RunningProcess::pump()` waited its 250 ms
+  descendant grace after every process-group child exited, even with no member of
+  the group left. It now scans `/proc/*/stat` for a live member and skips the wait
+  when there is none; without procfs the grace applies as before. The serial PHP
+  tooling suite took 19:08 on the phase C tree, against 59:08 in the phase A check
+  (both local, under different host load).
+- **Production image probes** (`9bc053848`). The four worker-image steps ran the
+  same five probes. With `BAANDER_TEST_PRODUCTION_PROBE_RECEIPT`, which CI sets, the
+  first step records the probed image id and later steps with that image skip them.
+  On this host the probes took about 9 s.
+- **Frontend checks once** (`cad801908`). `frontend.yaml` repeated the frontend
+  checks of `ci.yaml`. Its other steps moved into `frontend-quality`, and the
+  workflow is removed.
+- **`make ci`** (`ffd946c66`). Its eight static checks run in one container on one
+  check image, which the backend suite then reuses, and the image is removed
+  afterwards. `docker exec` in the backend runtime and stack isolation runs under
+  umask 022.
+- **Duplicate tooling runs** (`5b2e65d39`). The development step's `--filter
+  Development` rerun and the "Backend runner regressions" step are removed: the
+  tooling suite's 2,208 tests include all 437 that the filter selected and both
+  files that step ran.
+- **Database drill readiness** (`88133daa3`). The drill's `pg_isready` used the Unix
+  socket, which the image entrypoint's socket-only initialisation server also
+  answers; once here the next `psql` met "the database system is shutting down". It
+  now probes 127.0.0.1, like the repository's other readiness waits.
+
+Checks before the rebase onto `061032c09`, in `baander-ci-perf-a:local` (built from
+`d478f0f52`) with the tree mounted: the PHP tooling suite passed (2,208 tests, 18,849
+assertions, 7 skipped, in 19:08), its `registry-python-subject` group passed (2
+tests), and tooling PHPStan, architecture, format and `check:imports` passed;
+`PublicationWorkflowTest` OK (129 tests, 2,969 assertions); `make phpstan` on the two
+changed tests outside the tooling configuration: no errors. The production worker
+lifecycle drill, against a worker image built from `d478f0f52`, exited 0 twice with
+one receipt; the second run printed "Production image probes skipped". The
+development step (`--components-only`, `BAANDER_TEST_DOCKER_SOCKET_PATH` set as in
+CI) exited 0 once after the readiness fix; one pass does not show the race is gone.
+`BAANDER_TEST_PROCESSES=4 make ci PHPUNIT_OPTIONS='--random-seed 1'` ran end to end
+on these commits before the rebase, in 42:46: every static check passed in one
+container, and the backend suite selected 18,029 tests in 1,607 files and exited 0
+in 2,404.8 s, with line coverage 89.38% (70,245/78,587). No check image from that
+run remained afterwards. This run is phase B's reference.
+After the rebase onto `061032c09`, in a CI image built from the rebased tree
+(`baander-ci-perf-c:local`): the drain drill exited 0 with 29 PASS lines;
+`PublicationWorkflowTest` OK (129 tests); the process tests (60), `WorkerDrillTest`
+(33), `BackendStaticCheckTest` (14), `StaticCheckStagingStatusTest` (4) and
+`ToolingInitializationCleanupTest` (4) passed. The full tooling suite and `make ci`
+were not rerun after the rebase.
+
+Open:
+
+- Record the first forge run of the merged `frontend-quality` job; no forge has run
+  it yet.
+- The other three worker-image steps have not run locally with the receipt.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
