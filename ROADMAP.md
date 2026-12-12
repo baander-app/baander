@@ -2253,8 +2253,8 @@ latency instead of subtracting it, because a sample leaves the element that long
 before it is heard (`1848d759b`, the web party clock and sync engine: 45 tests, the
 typecheck and ESLint passed). It still needs a measurement in a browser.
 
-Open: the revisioned room broadcast and the reconciler that settles deadlines without a
-request; until then the next turn settles what fell due.
+Resolved by `43e0dd0a7`: the revisioned room broadcast and the reconciler that settles
+deadlines without a request.
 
 ### Guest accounts checkpoint (U12, `b7692499e`)
 
@@ -2280,6 +2280,27 @@ Open:
 - The TOTP label is the user ID for a guest without an email.
 - A passkey-only guest cannot step up, because step-up checks a password.
 - Expired guests leave their parties only once account departure lands.
+
+### Live party delivery checkpoint (U4, `43e0dd0a7`)
+
+Every socket in a party's room receives `party.state`, with the party's revision, after
+each turn that changes what members see; it replaces `party.playback_state`, which carried
+no revision. A member taken out of a party gets a `party.notice` naming the reason before
+their sockets leave, and members get `party_ended` before an ended party's room empties.
+`PartyRoomReconciler` runs every second in HTTP worker 0: it removes the sockets of users
+who are no longer live members, settles parties whose deadline has passed, and sends
+revisions it has not sent, so console commands, scheduler jobs and deadlines reach members
+without a request.
+
+- The unit and static-rule suites passed 11747 and 1055 tests. The party functional tests
+  passed 28 and 114 tests, and the other tests that drive the changed party code 44 and 19.
+  PHPStan, the import check and Deptrac passed.
+- The reconciler has not run inside a running Swoole server; unit tests drive its timer
+  and the functional test drives its ticks and wiring.
+
+Open: host transfer and the revoke of a live member bypass the party timeline, so they
+advance no revision and the room never gets their `party.state`. The member-management
+unit takes it; the plan's step for it was added with this checkpoint.
 
 ## Non-security digests on xxh3, 2026-12-12
 

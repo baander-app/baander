@@ -862,6 +862,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 6. Invitation and admission create Party notifications; the category defaults to in-app and push.
 7. Fix the invitee insert race by locking the invitee's user row `FOR KEY SHARE` before the insert, so a concurrent deletion answers 404.
 8. A read of the caller's pending invitations on live parties (host name, kind, party public ID) feeds the invitations view that guest setup lands on (R43, U17).
+9. Host transfer, removal and the revoke of a live member take a timeline turn, so the revision advances and the room receives the new host and member list. Found while integrating U4: `TransferHostHandler` and `RevokePartyInvitationHandler` bypass `PartyTimelines`, so neither the listener nor the reconciler pushes their change.
 
 **Patterns to follow:** `JoinPartySessionHandler`, `PartyFixtures` in `tests/Functional/Party/`.
 
