@@ -12,8 +12,7 @@ The [post-quantum secret safety checkpoint](#post-quantum-secret-safety-checkpoi
 records HMAC access tokens, the 256-bit secret floor and the registry's post-quantum
 changes on `feat/post-quantum-secret-safety`, with the checks still owed.
 The [xxh3 digest checkpoint](#non-security-digests-on-xxh3-2026-12-12) of 2026-12-12
-leaves the persistent development instance to recreate and four older checkouts to
-move onto `master` before their next preview.
+leaves three older checkouts to move onto `master` before their next preview.
 The [watch parties and jams checkpoints](#watch-parties-and-jams-2026-12-12) track
 the party plan's units as they land on `master`.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
@@ -2249,6 +2248,15 @@ bundles, 14 GB, none left. A seed written before the change would have failed
 `prepare --from` at its overlay manifest or dataset digest check (read from
 `prepareFrom`, not run), so the next qualification run prepares a new seed.
 
+`make dev-up` from `3a3d77f18` recreated the persistent instance under the new scope
+`40208d80a03b` in eight minutes: web and workers ready, the update timer enabled,
+and the Movies and Music libraries created and mounted read-only from the owner's
+Videos and Music folders, not yet scanned. Its updater has since followed `master`
+to `28949f9b0`. With the owner's approval, the old scope's 5 containers, 14 volumes,
+private network, 76 release image tags, 2 systemd unit files and the 5.7 GB
+moved-aside state were then deleted, and none remain. The two archives of the 1 and
+3 December resets under `development-reset-archive/` (15 GB) were left in place.
+
 Open:
 
 - The library file identity (`MusicScanner`, `MovieScanner`) is a 64-bit xxh3 of the
@@ -2269,16 +2277,11 @@ Open:
   errors predate this change.
 - The next baander.app deploy needs the screenshot check for diagrams: website block
   ids seed the Mermaid renderer and changed with xxh128.
-- The persistent instance has not been recreated. Next: `make dev-up` from `master`
-  with the recorded media mounts, read-only; after the owner confirms the fresh
-  instance, delete the old scope's volumes and networks (`baander-persistent-f6182cb8db6c*`),
-  its release image tags, the `baander-development-f6182cb8db6c` unit files and the
-  moved-aside state, which holds the old `env.json` secrets.
-- Four checkouts predate this checkpoint and must move onto `master` before their
+- Three checkouts predate this checkpoint and must move onto `master` before their
   next `make preview-up`, because pre-change code rewrites the shared gateway record
   to the old scope and competes for `127.0.0.1:443`: the main checkout (`master` at
-  `c1eb77f59`), `baander-audit` (detached at `e4383d044`), and the
-  `brainstorm-playback-waiting-feedback` and `party-ui-brainstorm` worktrees.
+  `c1eb77f59`), `baander-audit` (detached at `e4383d044`) and the
+  `brainstorm-playback-waiting-feedback` worktree (`1772c21d8`).
 
 ## One-gigabyte worker footprint, 2026-12-10
 
