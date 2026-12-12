@@ -57,7 +57,7 @@ The listener reaches sockets only from an HTTP worker of the web server. `PartyR
 ## Interactions
 
 - **Auth** — `PartyAccountDeparture` implements Shared's `AccountDepartureParticipantInterface`. When Auth deletes or disables a user, it takes the user out of their party inside Auth's transaction, after Auth locked the user's row, with the reason `account_deleted` or `access_ended`. The leave is a turn through `PartyTimelines::takeWithinTransaction()`, which sends none of a turn's after-commit events because the transaction can still roll back; `PartyRoomReconciler` delivers the change once it commits
-- **Catalog** — `CatalogPartyMedia` resolves queued media through Catalog's `PlayableMediaReadInterface`, and an episode's followers through `MemberViewingReadInterface::successor`, under the member's scope from Library's `LibraryReadScopeProviderInterface`; `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
+- **Catalog** — `CatalogPartyMedia` resolves queued media through Catalog's `PlayableMediaReadInterface`, and the series' following episodes through `MemberViewingReadInterface::followingEpisodes`, under the member's scope from Library's `LibraryReadScopeProviderInterface`; `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
 
 ---
 

@@ -20,7 +20,7 @@ POST /api/party/sessions/
 
 The host names the party's kind, a watch party for videos and episodes or a jam for songs and albums, and an optional member limit. The limit defaults to 10 and accepts 2 through 50. The party starts from one of these:
 
-- **An item**: a video, an episode, a song or an album. The party stays stopped on it until a member with control starts it. An album queues its songs in track order. An episode queues the series' following episodes after it, once, when the party is created.
+- **An item**: a video, an episode, a song or an album. The party stays stopped on it until a member with control starts it. An album queues its songs in track order. An episode queues the series' following episodes after it, once, when the party is created, including episodes the host has already watched.
 - **The host's current playback**: the item they play, the position they are at and the queue after it. The party plays at once from that position.
 
 A successful creation returns `201` and the whole session, with its public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join.

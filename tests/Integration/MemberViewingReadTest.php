@@ -304,6 +304,35 @@ final class MemberViewingReadTest extends TestCase
         self::assertNull($this->query->successor($member, $episodes[0]->getPublicId(), $videos[0]->getPublicId(), LibraryReadScope::none()));
     }
 
+    public function testFollowingEpisodesKeepSeriesOrderAndLeaveOutWhatTheFileBeforeThemPlays(): void
+    {
+        [$library, $series, $episodes, $videos] = $this->series();
+        $double = $this->video('double');
+        $this->place($library, $double, $series, [$episodes[1], $episodes[2]]);
+        $scope = LibraryReadScope::restricted([$library->getId()]);
+        $following = fn (TvEpisode $start, Video $playing, int $limit = 10): array => array_map(
+            static fn (array $episode): array => [$episode['episodeId']->toString(), $episode['videoId']->toString()],
+            $this->query->followingEpisodes($start->getPublicId(), $playing->getPublicId(), $scope, $limit),
+        );
+        $item = static fn (TvEpisode $episode, Video $video): array => [$episode->getPublicId()->toString(), $video->getPublicId()->toString()];
+
+        self::assertSame(
+            [$item($episodes[1], $videos[1]), $item($episodes[2], $videos[2]), $item($episodes[3], $videos[3])],
+            $following($episodes[0], $videos[0]),
+        );
+        self::assertSame([$item($episodes[3], $videos[3])], $following($episodes[1], $double));
+        $this->connection->update('tv_series', ['poster_url' => 'https://baander.app/poster.jpg'], ['id' => $series->getId()->toString()]);
+        $this->connection->update('tv_episodes', ['still_url' => 'https://baander.app/still.jpg'], ['id' => $episodes[3]->getId()->toString()]);
+        self::assertSame(
+            ['https://baander.app/poster.jpg', 'https://baander.app/poster.jpg', 'https://baander.app/still.jpg'],
+            array_column($this->query->followingEpisodes($episodes[0]->getPublicId(), $videos[0]->getPublicId(), $scope, 10), 'artwork'),
+        );
+        $this->available[$videos[1]->getId()->toString()] = false;
+        self::assertSame([$item($episodes[1], $double), $item($episodes[3], $videos[3])], $following($episodes[0], $videos[0]));
+        self::assertSame([$item($episodes[1], $double)], $following($episodes[0], $videos[0], 1));
+        self::assertSame([], $this->query->followingEpisodes($episodes[0]->getPublicId(), $videos[0]->getPublicId(), LibraryReadScope::none(), 10));
+    }
+
     private function library(string $type = 'tv'): LibraryEntity
     {
         $library = new LibraryEntity('TV', 'tv', '/tmp/baander.app/viewing', $type, 'local');

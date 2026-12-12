@@ -23,6 +23,7 @@ use Doctrine\DBAL\ParameterType;
  * @phpstan-import-type ResumeHistory from ViewingHistoryReadInterface
  * @phpstan-import-type ViewingRow from MemberViewingReadInterface
  * @phpstan-import-type ViewingPage from MemberViewingReadInterface
+ * @phpstan-import-type FileLink from VideoWorkAvailability
  * @phpstan-type TitleRow array{id:string,public_id:string,name:string,poster_url:?string,library_id:string,series_id:?string,season_id:?string,series_name:?string,season_number:?int,episode_number:?int,absolute_number:?int,air_date:?string,placement_public_id?:string,video_id?:string,video_public_id?:string}
  */
 final readonly class MemberViewingReadQuery implements MemberViewingReadInterface
@@ -207,6 +208,38 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
         ];
     }
 
+    /** @phpstan-impure */
+    public function followingEpisodes(PublicId $episodeId, PublicId $videoId, LibraryReadScope $scope, int $limit): array
+    {
+        $source = $limit < 1 ? null : $this->episodeByPublicId($episodeId, $scope);
+        if ($source === null) {
+            return [];
+        }
+        $seriesPoster = $this->connection->fetchOne('SELECT poster_url FROM tv_series WHERE id = :series', ['series' => $source['series_id']]);
+        $following = [];
+        $playing = $videoId->toString();
+        foreach ($this->episodesAfter($scope, $source) as $batch) {
+            foreach ($batch as ['episode' => $episode, 'versions' => $versions]) {
+                if (array_any($versions, static fn (array $file): bool => $file['public_id'] === $playing)) {
+                    continue;
+                }
+                $playing = $versions[0]['public_id'];
+                $following[] = [
+                    'episodeId' => PublicId::fromString($episode['public_id']),
+                    'videoId' => PublicId::fromString($playing),
+                    'videoUuid' => Uuid::fromString($versions[0]['video_id']),
+                    'title' => $episode['name'],
+                    'seriesTitle' => $episode['series_name'],
+                    'artwork' => $episode['poster_url'] ?? (is_string($seriesPoster) ? $seriesPoster : null),
+                ];
+                if (count($following) === $limit) {
+                    return $following;
+                }
+            }
+        }
+        return $following;
+    }
+
     /** @return iterable<array{row:ViewingRow,seriesId:?string}> */
     private function resumeRows(Uuid $memberId, LibraryReadScope $scope, ?string $kind, int $batchSize = self::BATCH_SIZE): iterable
     {
@@ -300,8 +333,41 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
      */
     private function nextEpisode(Uuid $memberId, LibraryReadScope $scope, array $anchor, bool $inclusive = false, ?string $preferredVideo = null): ?array
     {
+        foreach ($this->episodesAfter($scope, $anchor, $inclusive) as $batch) {
+            $state = $this->viewing->forMember($memberId, array_map(static fn (array $entry): Uuid => Uuid::fromString($entry['episode']['id']), $batch));
+            $watched = array_fill_keys(array_map(static fn (Uuid $id): string => $id->toString(), $state->watchedEpisodeIds), true);
+            foreach ($batch as ['episode' => $episode, 'versions' => $versions]) {
+                if (isset($watched[$episode['id']])) {
+                    continue;
+                }
+                $videoState = $this->viewing->forMember($memberId, videoIds: array_map(static fn (array $file): Uuid => Uuid::fromString($file['video_id']), $versions));
+                usort($versions, static function (array $left, array $right) use ($videoState, $preferredVideo): int {
+                    if ($preferredVideo !== null && ($left['public_id'] === $preferredVideo || $right['public_id'] === $preferredVideo)) {
+                        return ($right['public_id'] === $preferredVideo) <=> ($left['public_id'] === $preferredVideo);
+                    }
+                    return ($videoState->resumes[$right['video_id']]->lastPlayedAt ?? null) <=> ($videoState->resumes[$left['video_id']]->lastPlayedAt ?? null);
+                });
+
+                $position = $videoState->resumes[$versions[0]['video_id']]->positionSeconds ?? 0;
+                return ['row' => self::row($episode, 'episode', $versions[0]['public_id'], $position), 'seriesId' => $episode['series_id']];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The series' episodes after the anchor, or from it when inclusive, that the scope can see with
+     * an available file, in batches in series order: the anchor's season, the later seasons by
+     * number, then the episodes without a season. Specials and retired episodes are never among
+     * them, and none follow a special.
+     *
+     * @param TitleRow $anchor
+     * @return iterable<non-empty-list<array{episode:TitleRow,versions:non-empty-list<FileLink>}>>
+     */
+    private function episodesAfter(LibraryReadScope $scope, array $anchor, bool $inclusive = false): iterable
+    {
         if ($anchor['season_number'] !== null && (int) $anchor['season_number'] === 0) {
-            return null;
+            return;
         }
         foreach ($this->episodeSeasons($anchor) as $seasonId) {
             $cursor = $seasonId === $anchor['season_id'] ? $anchor : null;
@@ -334,26 +400,15 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
                     ['limit' => ParameterType::INTEGER],
                 );
                 $files = $this->availability->files('episode', array_column($episodes, 'library_id', 'id'));
-                $state = $this->viewing->forMember($memberId, array_map(static fn (array $episode): Uuid => Uuid::fromString($episode['id']), $episodes));
-                $watched = array_fill_keys(array_map(static fn (Uuid $id): string => $id->toString(), $state->watchedEpisodeIds), true);
+                $batch = [];
                 foreach ($episodes as $episode) {
-                    if (isset($watched[$episode['id']]) || !$scope->allows(Uuid::fromString($episode['library_id']))) {
-                        continue;
-                    }
                     $versions = $files[$episode['id']] ?? [];
-                    if ($versions === []) {
-                        continue;
+                    if ($versions !== [] && $scope->allows(Uuid::fromString($episode['library_id']))) {
+                        $batch[] = ['episode' => $episode, 'versions' => $versions];
                     }
-                    $videoState = $this->viewing->forMember($memberId, videoIds: array_map(static fn (array $file): Uuid => Uuid::fromString($file['video_id']), $versions));
-                    usort($versions, static function (array $left, array $right) use ($videoState, $preferredVideo): int {
-                        if ($preferredVideo !== null && ($left['public_id'] === $preferredVideo || $right['public_id'] === $preferredVideo)) {
-                            return ($right['public_id'] === $preferredVideo) <=> ($left['public_id'] === $preferredVideo);
-                        }
-                        return ($videoState->resumes[$right['video_id']]->lastPlayedAt ?? null) <=> ($videoState->resumes[$left['video_id']]->lastPlayedAt ?? null);
-                    });
-
-                    $position = $videoState->resumes[$versions[0]['video_id']]->positionSeconds ?? 0;
-                    return ['row' => self::row($episode, 'episode', $versions[0]['public_id'], $position), 'seriesId' => $episode['series_id']];
+                }
+                if ($batch !== []) {
+                    yield $batch;
                 }
                 if (count($episodes) < self::BATCH_SIZE) {
                     break;
@@ -362,7 +417,6 @@ final readonly class MemberViewingReadQuery implements MemberViewingReadInterfac
                 $includeCursor = false;
             }
         }
-        return null;
     }
 
     /**

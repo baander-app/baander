@@ -27,7 +27,8 @@ interface PartyMediaPortInterface
 
     /**
      * The episodes of the series that follow the episode the video plays as, each in its own
-     * file, in series order, as the user sees them; at most $limit.
+     * file, in series order, as the user sees them and whether or not the user has watched them;
+     * at most $limit.
      *
      * @return list<PartyMedia>
      */

@@ -14,13 +14,14 @@ use App\Party\Application\DTO\PartyMediaType;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyMediaPortInterface;
 use App\Party\Domain\ValueObject\MediaKind;
-use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
 /**
  * Reads the media through the catalogue's contracts under the member's own library scope. The
- * episodes after one are the catalogue's successor after the end of each file in turn: an
- * episode that shares the file before it plays with that file and is not queued again.
+ * episodes after one are the series' following episodes whatever the member has watched, not the
+ * member's next unwatched one.
+ *
+ * @phpstan-import-type FollowingEpisode from MemberViewingReadInterface
  */
 final readonly class CatalogPartyMedia implements PartyMediaPortInterface
 {
@@ -53,27 +54,23 @@ final readonly class CatalogPartyMedia implements PartyMediaPortInterface
             return [];
         }
 
-        $scope = $this->scopes->forUser($userId);
-        $following = [];
-        $seen = [$episode->episodeId->toString() => true];
-        [$episodeId, $videoId] = [$episode->episodeId, $episode->publicId];
-        while (count($following) < $limit) {
-            $next = $this->viewing->successor($userId, $episodeId, $videoId, $scope)['fileEndSuccessor'] ?? null;
-            if ($next === null || isset($seen[$next['titleId']])) {
-                break;
-            }
+        $following = $this->viewing->followingEpisodes($episode->episodeId, $episode->publicId, $this->scopes->forUser($userId), $limit);
 
-            $seen[$next['titleId']] = true;
-            [$episodeId, $videoId] = [PublicId::fromString($next['titleId']), PublicId::fromString($next['videoId'])];
-            $media = $this->catalog->episode($episodeId, $videoId, $scope);
-            if ($media === null) {
-                break;
-            }
+        return array_map(self::followingEpisode(...), $following);
+    }
 
-            $following[] = self::partyMedia(MediaKind::Video, $media);
-        }
-
-        return $following;
+    /** @param FollowingEpisode $episode */
+    private static function followingEpisode(array $episode): PartyMedia
+    {
+        return new PartyMedia(
+            MediaKind::Video,
+            $episode['videoUuid'],
+            $episode['videoId'],
+            $episode['title'],
+            $episode['seriesTitle'],
+            $episode['artwork'],
+            $episode['episodeId'],
+        );
     }
 
     private static function partyMedia(MediaKind $kind, PlayableMedia $media): PartyMedia

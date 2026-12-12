@@ -129,6 +129,26 @@ final class PartySessionCreationTest extends TestCase
         self::assertSame(array_fill(0, 4, 'skipped'), array_column($party['queue'], 'state'));
     }
 
+    public function testEpisodesTheHostHasWatchedAreStillQueuedInSeriesOrder(): void
+    {
+        [$shows, $season] = $this->season(episodes: 6);
+        $this->grantLibrary($this->host, $shows);
+        foreach ([$season[3]['episode'], $season[4]['episode']] as $watched) {
+            $this->assertJsonResponse(
+                $this->authenticatedRequest('PUT', '/api/activity/watched/episode/' . $watched->publicId->toString(), $this->host, ['watched' => true]),
+                200,
+            );
+        }
+
+        $party = $this->assertJsonResponse(
+            $this->create(['kind' => 'watch_party', 'item' => self::reference($season[2]['episode'])]),
+            201,
+            'data',
+        )['data'];
+
+        self::assertSame(['Episode 3', 'Episode 4', 'Episode 5', 'Episode 6'], array_column($party['queue'], 'title'));
+    }
+
     public function testAnAlbumQueuesItsSongsByTrackNumberInAJam(): void
     {
         [$music, $album, $songs] = $this->album(['Second', 'Third', 'First']);
