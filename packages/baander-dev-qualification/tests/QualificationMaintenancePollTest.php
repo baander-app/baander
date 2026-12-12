@@ -132,6 +132,9 @@ final class QualificationMaintenancePollTest extends TestCase
     {
         $this->reply([$this->snapshot()]);
         [$qualification, $application, $state, $marker] = $this->wait($this->exchange(...));
+        // The cold start's completion wait lasts at least five seconds from the marker; an older
+        // marker meets that minimum on the first poll, so the timeline does not depend on host speed.
+        $marker['monotonic'] -= 6.0;
         $this->administrator();
         $application->signIn($this->administrator());
         $receipt = $this->sequence($qualification, 'firstImport', $application, $state, $marker);
