@@ -1235,6 +1235,15 @@ handler. Rotating `APP_SECRET` invalidates the envelopes already queued.
 
 ## Backend verification
 
+### Backend shard
+
+A selected subset of one backend run's **test lanes** that a single job runs on
+its own. Every shard of a run discovers the same files with the same seed and run
+id, so all shards write identical lane manifests; a shard runs only its selected
+lanes and does not finalize. A merge accepts the shards only when their discoveries
+and manifests match, their lanes are disjoint and together cover every manifest,
+and every lane passed. It then finalizes them as one run with one coverage report.
+
 ### Test lane
 
 A disjoint set of selected test files that the backend coordinator runs in one
