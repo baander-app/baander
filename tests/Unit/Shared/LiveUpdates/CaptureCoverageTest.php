@@ -94,11 +94,12 @@ final class CaptureCoverageTest extends TestCase
     {
         $actual = [];
         foreach (glob($this->root() . '/migrations/*.php') as $file) {
-            preg_match_all('/ALTER TABLE (?:ONLY )?(\w+)\s+ADD CONSTRAINT \w+ FOREIGN KEY\s*\((\w+(?:,\s*\w+)*)\) REFERENCES (\w+)\s*\(\w+(?:,\s*\w+)*\) ON DELETE (CASCADE|SET NULL)/i', file_get_contents($file), $matches, PREG_SET_ORDER);
+            $up = $this->upgradeOf(file_get_contents($file));
+            preg_match_all('/ALTER TABLE (?:ONLY )?(\w+)\s+ADD CONSTRAINT \w+ FOREIGN KEY\s*\((\w+(?:,\s*\w+)*)\) REFERENCES (\w+)\s*\(\w+(?:,\s*\w+)*\) ON DELETE (CASCADE|SET NULL)/i', $up, $matches, PREG_SET_ORDER);
             foreach ($matches as $match) {
                 $actual[] = $match[3] . ':' . $match[1] . ':' . str_replace(' ', '', $match[2]) . ':' . $match[4];
             }
-            preg_match_all('/CREATE TABLE (\w+)\s*\((.*?)\n\s*\)(?!\s*,)/is', file_get_contents($file), $tables, PREG_SET_ORDER);
+            preg_match_all('/CREATE TABLE (\w+)\s*\((.*?)\n\s*\)(?!\s*,)/is', $up, $tables, PREG_SET_ORDER);
             foreach ($tables as $table) {
                 preg_match_all('/FOREIGN KEY\s*\((\w+(?:,\s*\w+)*)\) REFERENCES (\w+)\s*\(\w+(?:,\s*\w+)*\) ON DELETE (CASCADE|SET NULL)/i', $table[2], $foreignKeys, PREG_SET_ORDER);
                 foreach ($foreignKeys as $foreignKey) {
@@ -190,6 +191,12 @@ final class CaptureCoverageTest extends TestCase
         }
 
         return $tables;
+    }
+
+    /** A down() that restores earlier keys would repeat them; only up() describes the schema. */
+    private function upgradeOf(string $migration): string
+    {
+        return explode('public function down(', $migration, 2)[0];
     }
 
     private function root(): string
