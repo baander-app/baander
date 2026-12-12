@@ -2274,12 +2274,11 @@ Admin routes and `app:user:guest:*` commands match.
   regenerated identically; the web typecheck passed and 249 web tests passed.
 
 Open:
-- `DisableUserHandler` saves the user it loaded before taking the row lock, so a
-  concurrent edit of the same user can be lost when it disables them. This predates
-  guest accounts; the account-departure unit, which reworks that handler, takes it.
 - The TOTP label is the user ID for a guest without an email.
 - A passkey-only guest cannot step up, because step-up checks a password.
-- Expired guests leave their parties only once account departure lands.
+
+Resolved by `8c0b61984`: the stale save in `DisableUserHandler`, and expired guests now
+leave their parties.
 
 ### Live party delivery checkpoint (U4, `43e0dd0a7`)
 
@@ -2301,6 +2300,28 @@ without a request.
 Open: host transfer and the revoke of a live member bypass the party timeline, so they
 advance no revision and the room never gets their `party.state`. The member-management
 unit takes it; the plan's step for it was added with this checkpoint.
+
+### Account departure checkpoint (U9, `8c0b61984`)
+
+Deleting or disabling an account, a guest's expiry included, takes the user out of their
+party in the same transaction, with the reason "account deleted" or "access ended"; the
+host role passes on and the tail rule applies as after any leave. Auth calls every
+service tagged with the new Shared `AccountDepartureParticipantInterface` under the user's
+row lock, and the party room reconciler delivers the change once it commits.
+`DisableUserHandler` now disables the user as read under the row lock, so a concurrent
+edit is no longer overwritten.
+
+- The unit and static-rule suites passed 11750 and 1055 tests. 23 functional and
+  integration files covering parties, admin user management, guests and the disable race
+  passed 201 and 128 tests. PHPStan, the import check and Deptrac passed.
+
+Open:
+- A join or create in flight during a disable or delete can be missed, because the join
+  takes only `FOR KEY SHARE` on the user row. The member-management unit adds a
+  `FOR SHARE` lock; the plan's step for it was added with this checkpoint.
+- A deletion's `SET NULL` cascade on `party_items.added_by` can deadlock with a party turn
+  that updates that item and inserts a row naming the deleted user; PostgreSQL aborts one
+  of them. This predates account departure.
 
 ## Non-security digests on xxh3, 2026-12-12
 
