@@ -254,11 +254,27 @@ A signed-in user's request to join a party whose link they opened without a **Pa
 
 ### Party playback grant
 
-The access a party gives its members to its current and queued items: they can play them and see their titles and artwork even when the items sit in a library they cannot otherwise see. It covers nothing else in that library and ends when the member leaves or the party ends.
+The access a party gives its members to its current and queued items: they can play them from the party and see their titles and artwork even when the items sit in a library they cannot otherwise see. It covers nothing else in that library. It ends when the member leaves or the party ends: at once for converted streams, and within 5 minutes for a direct-play link already in hand.
+
+### Party timeline
+
+The playback state the server holds for a party: its current item, whether it plays, a position at a server instant, and any pending countdown, hold or item-start wait. The player of every member who has not stepped out follows it. It changes on commands from members with control, on its own deadlines, on reports from following members (an item loaded, buffering while the party waits for everyone, the end of an item whose length is unknown), and when the party ends or loses its last member who may host.
+
+### Following device
+
+The one device on which a party member plays the party: the device they joined from most recently. Their other devices show "Playing on another device" with "Play here"; choosing "Play here" on one of them makes it the following device. A user is in at most one party at a time.
 
 ### Stepped out
 
 The state of a party member who paused, sought or rewound for themselves alone. Their playback no longer follows the party, the host's "Wait for everyone" does not hold playback for them, and returning to the party takes them to its live position.
+
+### Away
+
+The state of a party member whose **Following device** has had no connection for 60 seconds. The party does not wait for them, and an away host's role passes as it does when the host leaves. A party whose members are all away for 10 minutes ends with its **Party recap**. Reconnecting makes the member follow the party again.
+
+### Party stage
+
+The main area, beside the party panel, in which a watch party's video plays. While the member browses the library, the video continues as a small picture at the top of the panel. Personal video playback keeps the full-screen cinema overlay.
 
 ### Hosting permission
 
