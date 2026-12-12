@@ -2343,6 +2343,33 @@ web-only skip, because it adds an answer without changing the existing ones.
 - Not verified: the web UI, the query plan of `WatchableTitleLookup::forVideo()`, and a
   party replay racing a hand-set mark of the same title.
 
+### Queue and starting parties checkpoint (U5, `3a344e8eb`)
+
+A party starts from a kind-matching item (a video, an episode, a song or an album) or from
+the caller's current playback, and both check the creator's own library visibility instead
+of the removed host playback check. A party started from an episode queues the following
+episodes once. Members add items they can see to an up-next queue of at most 500 items
+(`party_queue_full` past that); an album expands into its songs; the host moves and removes
+items and skips with the existing command. Each item keeps a display snapshot for the
+recap. Every queue change is a timeline turn, and `party.state` carries the queue.
+
+- The unit and static-rule suites passed 11779 and 1056 tests. 25 party, schema, scope and
+  activity functional and integration files passed 201 and 182 tests. PHPStan, the import
+  check, Deptrac, the OpenAPI check and the web typecheck passed, and the client
+  regenerated identically.
+
+Open:
+- The following episodes skip episodes the host has already watched, because they come
+  from the host's "next unwatched" lookup; the requirement asks for the series' following
+  episodes. The plan's queue unit gained a step for it, and a follow-up fixes it.
+- Creating a party while live in another one answers 500; the membership unit's
+  leave-first refusal replaces it.
+- A sign request for an item outside the party is not yet refused; that needs the party
+  playback grant.
+- `party.state` carries the whole queue, up to 500 items, on every push.
+- An add replayed after its media became invisible answers 404 rather than the stored
+  revision.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic

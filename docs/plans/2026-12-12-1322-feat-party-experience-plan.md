@@ -823,6 +823,7 @@ U21 updates `docs-book/part-1-operator-guide/media/watch-parties.md`, `docs-book
 2. Adds check the adder's own visibility through Catalog ports and expand an album into its songs in order; the queue is capped at 500 items.
 3. A party started from an episode queues the series' following episodes once, at creation, through `MemberViewingReadInterface::successor` with the host's scope, up to the queue cap (R15). The host removes those they do not want.
 4. Each item stores the display snapshot the recap needs (title, artist or series, artwork reference, adder's name).
+5. Follow-up found while integrating U5: `MemberViewingReadInterface::successor` is the member's "next unwatched" lookup, so a party started from an episode skips episodes the host has already watched. The following episodes are the series' next episodes in order within the host's scope, whatever the host has watched; give the queue a lookup that does not filter by watched state.
 
 **Patterns to follow:** `src/Session/Application/Service/EpisodeAdvance.php` (successor lookup), the existing request DTOs with `#[MapRequestPayload]`.
 
