@@ -2319,6 +2319,39 @@ Open:
   failed on a root-owned `node_modules/.vite/deps` that a container had written on
   2026-11-04; it was moved out and deleted.
 
+## Test-suite running time, 2026-12-12
+
+On GitHub the `quality-gate` job of `ci.yaml` takes about four hours (runs
+48905100046 and 48953720595), because its checks run one after another in one job.
+The other jobs of the workflow finish within 30 minutes. A plan to shorten the whole
+test suite without losing coverage is in preparation; this section records what has
+landed.
+
+### BuildKit cache saved after the image build (`5473df2f5`)
+
+The master-only BuildKit cache saves sat after every check in `quality-gate`, so
+they ran only when every check passed. The only `buildkit-cache-backend-*` entry on
+GitHub dated from 2026-11-17. The CI image build in run 48953720595 reused no cached
+step, and its TSDuck stage took 1,171 s of the 1,491 s build. The saves now follow
+the cache swap directly, with their master-only conditions and the default
+`success()` status, so a failed build saves nothing.
+`PublicationWorkflowTest::testBuildKitCacheIsSavedStraightAfterASuccessfulImageBuild`
+holds that position, and the
+[CI guide](docs-book/part-2-developer-guide/contributing/continuous-integration.md#caches-and-coverage-baselines)
+describes it.
+
+Checks run on the change, in the local CI image `baander-ci-perf:local`
+(made from `0ae9d6c34`; the backend coordinator copies the current checkout in):
+the new test failed before the move and passed after it; `PublicationWorkflowTest`
+through `scripts/test-backend-container.sh`: OK (115 tests, 3,049 assertions);
+`PythonBoundaryTest` with the changed `ci.yaml` mounted: OK (8 tests, 8 assertions);
+`make phpstan` on the changed test: no errors; `composer check:imports`: 0 of 5,827
+files to fix. A lite `ce-code-review` returned no findings. A real CI run has not
+verified the effect yet: the first `master` run after the push saves a fresh cache,
+and the build time of the run after it shows whether the layers are reused. A failed
+cache upload on Forgejo now fails before the checks, so that run skips the steps
+that need every earlier step to pass.
+
 ## One-gigabyte worker footprint, 2026-12-10
 
 The [one-gigabyte worker footprint plan](docs/plans/2026-12-08-1727-fix-one-gigabyte-worker-footprint-plan.md)
