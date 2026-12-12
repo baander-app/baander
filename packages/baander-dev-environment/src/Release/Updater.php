@@ -382,13 +382,13 @@ class Updater
             // prepared release serves the preflight in its place.
             $instance = array_replace($instance, $this->runtime->write($instance, $this->resolves($instance, $previous) ? $previous : $release));
             $this->runtime->dependencies($instance);
-            $this->gateway->start();
+            $this->gateway->start($instance);
             $catalog = $this->database->inspect($instance, $release);
             $this->assertNoOrphanedWorkerRegistration($instance, $catalog);
             $this->freeze($instance);
         } else {
             $instance = array_replace($instance, $this->runtime->write($instance, $release));
-            $this->gateway->start();
+            $this->gateway->start($instance);
             $this->gateway->route($instance, maintenance: true);
             $this->runtime->dependencies($instance);
             $this->save($instance, ['writers_stopped' => true]);
@@ -413,7 +413,7 @@ class Updater
         $instance = array_replace($instance, $this->runtime->write($instance, $release));
         $this->runtime->dependencies($instance);
         if ($adopting) {
-            $this->gateway->start();
+            $this->gateway->start($instance);
             $this->gateway->route($instance, maintenance: true);
         }
         if (!in_array($instance['initialization'] ?? null, ['complete', 'adopted'], true)) {
@@ -611,7 +611,7 @@ class Updater
             } else {
                 $instance = array_replace($instance, $this->runtime->write($instance, $release));
                 $this->runtime->dependencies($instance);
-                $this->gateway->start();
+                $this->gateway->start($instance);
                 $this->gateway->route($instance, maintenance: true);
             }
             $catalog = $this->database->inspect($instance, $release);

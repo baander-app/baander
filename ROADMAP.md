@@ -2479,6 +2479,24 @@ summed RSS read 310 MiB in the control unit and 351 MiB in the execution unit
 at both sizes, against 310 and 350. Host memory in use peaked 45-81 MiB higher
 at 4 GB and between 27 MiB lower and 76 MiB higher at 16 GB.
 
+**The shared development gateway reaches Docker through the caller's
+target.** `Gateway::configure` saves the configuring instance's Docker target
+in the gateway's record, including that instance's transport snapshot
+directory; when that instance was removed, its snapshot went with its state
+and every later route change and gateway start refused with "Docker transport
+snapshot is missing". On 12 December the record named the snapshot of a
+removed preview, so `make preview-remove` failed for the U16 preview. The
+gateway now builds its client from the calling instance's target, after
+checking that it reaches the same daemon; the record serves only that check.
+`Gateway::start` takes the instance for the same reason. Checks: the new
+`DevelopmentHostTest` case failed before the change with that message and
+passes after it; `DevelopmentHostTest` OK (15 tests, 47 assertions); the
+whole `baander-dev-environment` package OK (381 tests, 1927 assertions, 6
+skipped) before a final test-only pipe rewrite; tooling PHPStan OK;
+php-cs-fixer 0 of 3; `check:imports` 0 of 5801. Not verified end to end: the
+U16 preview's state, volumes and route were already gone when the fixed
+`preview-remove` ran.
+
 Open:
 
 - GitHub's Public website job fails one font-stability test, 390 px on

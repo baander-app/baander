@@ -251,6 +251,43 @@ final class DevelopmentHostTest extends TestCase
         self::assertSame('nginx@sha256:original', $gateway->record()['nginx_image']);
     }
 
+    public function testGatewayReachesDockerThroughTheCallersSnapshotAfterTheConfiguringInstanceIsRemoved(): void
+    {
+        $executable = $this->root . '/host-gateway-docker';
+        file_put_contents($executable, '#!' . PHP_BINARY . "\n<?php\n\$_SERVER['argv'] = [\$_SERVER['argv'][0], "
+            . var_export($this->store->root, true) . ", ...array_slice(\$_SERVER['argv'], 1)];\nrequire "
+            . var_export(dirname(__DIR__, 3) . '/packages/baander-dev-environment/tests/Fixtures/host-gateway-docker.php', true) . ";\n");
+        chmod($executable, 0700);
+        $runner = new EngineExecutor(ExecutionContext::bounded(120, ProcessEnvironment::clean()));
+        $gateway = new Gateway($this->store, $runner);
+        $instance = function (string $id) use ($executable): array {
+            $snapshot = $this->root . '/' . $id . '/transport';
+            mkdir($snapshot, 0700, true);
+            return [
+                'id' => $id,
+                'hostname' => $id . '.baander.test',
+                'project' => 'baander-' . $id,
+                'docker' => new Target($executable, 'unix:///tmp/host-fixture-docker.sock', 'daemon', 'selected', $snapshot)->toArray(),
+            ];
+        };
+        $configuring = $instance('preview-configuring');
+        $remaining = $instance('preview-remaining');
+        $gateway->configure($configuring, ['images' => ['nginx_image' => ['resolvedId' => 'nginx@sha256:original']]]);
+        mkdir($gateway->directory . '/tls', 0700, true);
+        file_put_contents($gateway->directory . '/tls/cert.pem', 'certificate');
+        file_put_contents($gateway->directory . '/tls/key.pem', 'private-key');
+        // Removing a preview deletes its state directory, which holds its transport snapshot.
+        rmdir($configuring['docker']['snapshotDirectory']);
+
+        $gateway->start($remaining);
+        $gateway->route($remaining, true);
+        $routes = (string) file_get_contents($gateway->directory . '/routes.json')
+            |> (static fn(string $json): array => json_decode($json, true, flags: JSON_THROW_ON_ERROR));
+        self::assertSame(['preview-remaining.baander.test'], array_keys($routes));
+        $gateway->remove($remaining);
+        self::assertSame('{}', trim((string) file_get_contents($gateway->directory . '/routes.json')));
+    }
+
     public function testGatewayRepinsItsImageWhenTheRecordedIdentityIsGone(): void
     {
         $executable = $this->root . '/host-gateway-docker';

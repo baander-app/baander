@@ -145,20 +145,39 @@ final class Gateway
         ];
     }
 
-    public function start(): void
+    /** @param array<string,mixed> $instance the instance that needs the gateway; its Docker target reaches the daemon */
+    public function start(array $instance): void
     {
         $lock = $this->lock();
         try {
             $record = $this->record();
+            $docker = $this->client($instance, $record);
             foreach (['cert.pem', 'key.pem'] as $name) {
                 if (!is_file($this->directory . '/tls/' . $name)) {
                     throw new WorkflowError('Run explicit host certificate setup before starting the gateway.');
                 }
             }
-            $this->connections->client($record['docker'])->compose($record['project'], $record['compose_file'], ['up', '-d', '--wait']);
+            $docker->compose($record['project'], $record['compose_file'], ['up', '-d', '--wait']);
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * A client for the shared gateway's daemon through the calling instance's target. The record's
+     * target names the transport snapshot of whichever instance configured the gateway last, and that
+     * snapshot is deleted with its instance; the record serves only to check that the caller's target
+     * reaches the same daemon.
+     *
+     * @param array<string,mixed> $instance
+     * @param array<string,mixed> $record
+     */
+    private function client(array $instance, array $record): Client
+    {
+        if (!CapturedConnections::sameTarget($instance['docker'], $record['docker'])) {
+            throw new WorkflowError('Route target differs from the shared gateway Docker target.');
+        }
+        return $this->connections->client($instance['docker']);
     }
 
     /** @return array<string,mixed> */
@@ -218,9 +237,7 @@ final class Gateway
         $lock = $this->lock();
         try {
             $record = $this->record();
-            if (!CapturedConnections::sameTarget($instance['docker'], $record['docker'])) {
-                throw new WorkflowError('Route target differs from the shared gateway Docker target.');
-            }
+            $docker = $this->client($instance, $record);
             $path = $this->directory . '/routes.json';
             $routes = file_exists($path) ? AtomicFile::readJson($path) : [];
             $hostname = $instance['hostname'];
@@ -234,7 +251,6 @@ final class Gateway
             }
             $candidate = $this->directory . '/candidate.conf';
             AtomicFile::write($candidate, $this->render($routes));
-            $docker = $this->connections->client($record['docker']);
             $docker->validateIdentity();
             DisposableContainer::run($docker, $this->directory . '/config-probe-resources.json', [
                 '--network',
