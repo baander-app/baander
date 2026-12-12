@@ -364,6 +364,23 @@ final class WebSocketController extends AbstractWebSocketController
     }
 
     /**
+     * The `error` message for a party command its handler refused. A refusal that names its
+     * reason, as the HTTP error body's `details.reason` does, keeps its message and carries the
+     * code as `reason`; any other refusal says no more than that the operation was refused.
+     *
+     * @return array{type: 'error', message: string, reason?: string}
+     */
+    private static function partyRefusal(HandlerFailedException $failure): array
+    {
+        $cause = HandlerFailure::cause($failure);
+        $reason = $cause instanceof ConflictException ? $cause->details['reason'] ?? null : null;
+
+        return is_string($reason)
+            ? ['type' => 'error', 'message' => $cause->getMessage(), 'reason' => $reason]
+            : ['type' => 'error', 'message' => 'Party operation refused'];
+    }
+
+    /**
      * The action of a `party.playback` message when it is one that steers playback. Joining and
      * leaving have messages of their own, so playback acts on neither.
      *
@@ -422,12 +439,9 @@ final class WebSocketController extends AbstractWebSocketController
         } catch (HandlerFailedException $e) {
             // The handler answers not found to hide the party from a user who is neither a member
             // of it nor invited to it: that user gets the answer an unknown party gets.
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => HandlerFailure::cause($e) instanceof NotFoundException
-                    ? 'Invalid public identity'
-                    : 'Party operation refused',
-            ]);
+            $this->pusher->pushToConnection($fd, HandlerFailure::cause($e) instanceof NotFoundException
+                ? ['type' => 'error', 'message' => 'Invalid public identity']
+                : self::partyRefusal($e));
 
             return;
         } catch (Throwable $e) {
@@ -536,10 +550,7 @@ final class WebSocketController extends AbstractWebSocketController
                 new LeavePartySessionCommand($userUuid, $sessionUuid),
             );
         } catch (HandlerFailedException $e) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Party operation refused',
-            ]);
+            $this->pusher->pushToConnection($fd, self::partyRefusal($e));
 
             return;
         } catch (Throwable) {
@@ -625,10 +636,7 @@ final class WebSocketController extends AbstractWebSocketController
                     break;
             }
         } catch (HandlerFailedException $e) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Party operation refused',
-            ]);
+            $this->pusher->pushToConnection($fd, self::partyRefusal($e));
 
             return;
         } catch (Throwable) {

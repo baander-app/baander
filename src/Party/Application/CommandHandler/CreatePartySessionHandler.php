@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\HostingEligibility;
+use App\Party\Application\Service\PartyLimits;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Model\PartyItem;
@@ -24,8 +28,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Creates a watch party whose creator is its host, takes part in it and holds an invitation,
  * and whose queue begins with the video, cued as the current item.
  *
- * The rows are written in one transaction, so a party never exists without its host's
- * participation, invitation and first item. The events leave after the commit.
+ * Parties must be switched on and the creator allowed to host. The rows are written in one
+ * transaction, so a party never exists without its host's participation, invitation and first
+ * item, and that transaction counts the running parties under the creations lock, so two
+ * creations for the last place under the concurrent limit cannot both pass. The events leave
+ * after the commit.
  */
 final readonly class CreatePartySessionHandler
 {
@@ -36,12 +43,22 @@ final readonly class CreatePartySessionHandler
         private EventDispatcherInterface $eventDispatcher,
         private PartyInvitationPortInterface $invitationPort,
         private TransactionPortInterface $transaction,
+        private PartyLimits $limits,
+        private HostingEligibility $hosting,
     ) {
     }
 
+    /**
+     * @throws PartyRefusedException when parties are switched off, the creator may not host, or as many parties run as the server allows
+     */
     #[AsMessageHandler]
     public function __invoke(CreatePartySessionCommand $command): SyncedPartySession
     {
+        $this->limits->requirePartiesOn();
+        if (!$this->hosting->mayHost($command->getHostUserId())) {
+            throw new PartyRefusedException(PartyRefusal::MayNotHost);
+        }
+
         $session = $this->transaction->run(fn (): SyncedPartySession => $this->create($command));
 
         $this->eventDispatcher->dispatch(new PartySessionCreated(
@@ -62,6 +79,11 @@ final readonly class CreatePartySessionHandler
 
     private function create(CreatePartySessionCommand $command): SyncedPartySession
     {
+        $this->sessionPort->lockCreations();
+        if ($this->sessionPort->countRunning() >= $this->limits->concurrentLimit()) {
+            throw new PartyRefusedException(PartyRefusal::ConcurrentLimit);
+        }
+
         $host = $command->getHostUserId();
         $session = $this->sessionPort->createSession($host, PartyKind::WatchParty, $command->getMaxMembers());
 

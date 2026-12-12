@@ -6,9 +6,12 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\CommandHandler\CreatePartySessionHandler;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Model\PartyItem;
@@ -22,12 +25,16 @@ use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartySettings;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * A party is created in one transaction, and the events leave after the commit. The ports here
  * record what was stored, in order: the session port creates the session the handler asks for.
+ * The server's party settings are the production definitions over in-memory stores, and the
+ * session port counts the running parties it was told of.
  */
 final class CreatePartySessionHandlerTest extends TestCase
 {
@@ -49,6 +56,9 @@ final class CreatePartySessionHandlerTest extends TestCase
     private array $invited = [];
     /** @var list<object> */
     private array $dispatched = [];
+    /** The parties that have not ended, as the session port counts them. */
+    private int $running = 0;
+    private PartySettings $settings;
     private CreatePartySessionHandler $handler;
 
     protected function setUp(): void
@@ -64,6 +74,14 @@ final class CreatePartySessionHandlerTest extends TestCase
         $sessions->method('save')->willReturnCallback(function (SyncedPartySession $session): void {
             $this->write('cued session');
             $this->savedSession = SyncedPartySession::reconstitute(clone $session->getState());
+        });
+        $sessions->method('lockCreations')->willReturnCallback(function (): void {
+            $this->write('creations locked');
+        });
+        $sessions->method('countRunning')->willReturnCallback(function (): int {
+            $this->write('running counted');
+
+            return $this->running;
         });
 
         $items = $this->createStub(PartyItemRepositoryInterface::class);
@@ -105,7 +123,17 @@ final class CreatePartySessionHandlerTest extends TestCase
             return $event;
         });
 
-        $this->handler = new CreatePartySessionHandler($sessions, $members, $items, $events, $invitations, $transaction);
+        $this->settings = new PartySettings();
+        $this->handler = new CreatePartySessionHandler(
+            $sessions,
+            $members,
+            $items,
+            $events,
+            $invitations,
+            $transaction,
+            $this->settings->limits(),
+            $this->settings->hosting(),
+        );
     }
 
     public function testCreatesAWatchPartyWhoseQueueStartsWithTheVideoCuedAsItsCurrentItem(): void
@@ -144,8 +172,12 @@ final class CreatePartySessionHandlerTest extends TestCase
         $participation = [[$host->toString(), $session->getId()->toString()]];
         self::assertSame($participation, $this->joined);
         self::assertSame($participation, $this->invited);
-        // The item refers to the stored session, and the session then to the stored item.
-        self::assertSame(['session', 'item', 'cued session', 'participation', 'invitation'], $this->written);
+        // The count follows the creations lock, so it sees every earlier creation committed. The
+        // item refers to the stored session, and the session then to the stored item.
+        self::assertSame(
+            ['creations locked', 'running counted', 'session', 'item', 'cued session', 'participation', 'invitation'],
+            $this->written,
+        );
         self::assertSame(1, $this->transactions, 'The session, its first item, the participation and the invitation share one transaction.');
     }
 
@@ -176,6 +208,103 @@ final class CreatePartySessionHandlerTest extends TestCase
         $created = $this->dispatched[0];
         self::assertInstanceOf(PartySessionCreated::class, $created);
         self::assertSame(20, $created->getMaxMembers());
+    }
+
+    public function testAPartyIsCreatedWhileOneMorePartyMayRun(): void
+    {
+        $this->settings->setSystem(PartySettingDefinitions::MAX_CONCURRENT, 3);
+        $this->running = 2;
+
+        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+
+        self::assertNotNull($this->createdSession);
+        self::assertCount(2, $this->dispatched);
+    }
+
+    public function testAtTheConcurrentLimitTheCreationIsRefusedUnderTheLockAndWritesNothing(): void
+    {
+        $this->settings->setSystem(PartySettingDefinitions::MAX_CONCURRENT, 3);
+        $this->running = 3;
+
+        $refused = $this->refusalOf(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+
+        self::assertSame(PartyRefusal::ConcurrentLimit, $refused->refusal);
+        self::assertSame(['reason' => 'party_concurrent_limit'], $refused->details);
+        self::assertSame(['creations locked', 'running counted'], $this->written, 'The count is taken under the lock, and nothing follows it.');
+        self::assertSame(1, $this->transactions);
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testWithPartiesSwitchedOffTheCreationIsRefusedBeforeAnythingIsLockedOrWritten(): void
+    {
+        $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
+
+        $refused = $this->refusalOf(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+
+        self::assertSame(PartyRefusal::SwitchedOff, $refused->refusal);
+        self::assertSame(['reason' => 'parties_switched_off'], $refused->details);
+        $this->assertNothingHappened();
+    }
+
+    public function testAUserWhoMayNotHostIsRefusedBeforeAnythingIsLockedOrWritten(): void
+    {
+        $host = Uuid::v4();
+        $this->settings->setForUser($host, PartySettingDefinitions::MAY_HOST, false);
+
+        $refused = $this->refusalOf(new CreatePartySessionCommand($host, Uuid::v4()));
+
+        self::assertSame(PartyRefusal::MayNotHost, $refused->refusal);
+        self::assertSame(['reason' => 'party_may_not_host'], $refused->details);
+        $this->assertNothingHappened();
+    }
+
+    public function testAnotherUsersPermissionDoesNotDecideTheHosts(): void
+    {
+        $host = Uuid::v4();
+        $this->settings->setForUser(Uuid::v4(), PartySettingDefinitions::MAY_HOST, false);
+
+        $session = ($this->handler)(new CreatePartySessionCommand($host, Uuid::v4()));
+
+        self::assertTrue($session->isHostedBy($host));
+    }
+
+    public function testSwitchedOffPartiesAreReportedBeforeTheHostsPermission(): void
+    {
+        $host = Uuid::v4();
+        $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
+        $this->settings->setForUser($host, PartySettingDefinitions::MAY_HOST, false);
+
+        self::assertSame(PartyRefusal::SwitchedOff, $this->refusalOf(new CreatePartySessionCommand($host, Uuid::v4()))->refusal);
+    }
+
+    public function testTheHostsPermissionIsReportedBeforeTheConcurrentLimit(): void
+    {
+        $host = Uuid::v4();
+        $this->settings->setSystem(PartySettingDefinitions::MAX_CONCURRENT, 1);
+        $this->running = 1;
+        $this->settings->setForUser($host, PartySettingDefinitions::MAY_HOST, false);
+
+        self::assertSame(PartyRefusal::MayNotHost, $this->refusalOf(new CreatePartySessionCommand($host, Uuid::v4()))->refusal);
+    }
+
+    private function refusalOf(CreatePartySessionCommand $command): PartyRefusedException
+    {
+        try {
+            $session = ($this->handler)($command);
+        } catch (AssertionFailedError $failure) {
+            throw $failure;
+        } catch (PartyRefusedException $refused) {
+            return $refused;
+        }
+
+        self::fail('The creation was not refused; it created party ' . $session->getId()->toString() . '.');
+    }
+
+    private function assertNothingHappened(): void
+    {
+        self::assertSame([], $this->written);
+        self::assertSame(0, $this->transactions);
+        self::assertSame([], $this->dispatched);
     }
 
     private function write(string $what): void

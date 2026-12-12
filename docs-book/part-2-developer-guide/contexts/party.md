@@ -146,6 +146,8 @@ A non-member takes the missing-party path by construction. Every route except jo
 
 Refusals use the shared outcome exceptions: `NotFoundException` for `404`, `ConflictException` for `409`, `InvalidInputException` for `422`, and Symfony's `AccessDeniedException` for `403`. No party route answers a refusal with `500`. A member returning to a full party is let in; an invited user who is not yet a member gets `409` from it.
 
+A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` whose `details.reason` holds a stable code from the `PartyRefusal` enum: `party_ended`, `party_full`, `parties_switched_off`, `party_concurrent_limit` and `party_may_not_host` today, while no handler refuses with `party_join_declined`, `party_removed_by_host`, `party_removed_by_administrator` or `party_no_stream_free` yet. A `party.*` WebSocket message that such a rule refuses is answered with an `error` message whose `reason` carries the same code.
+
 ### WebSocket
 
 | Path | Controller | Purpose |

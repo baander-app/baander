@@ -35487,7 +35487,7 @@ export const getPostPartySessionJoinUrl = (publicId: string,) => {
 }
 
 /**
- * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full. Every other caller gets the answer an unknown session gets.
+ * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.
  * @summary Join a party session
  */
 export const postPartySessionJoin = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionJoin200> => {
@@ -35540,7 +35540,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPartySessionJoinMutationVariables = {publicId: string}
 
     /**
- * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full. Every other caller gets the answer an unknown session gets.
+ * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.
  * @summary Join a party session
  */
 export const usePostPartySessionJoin = <TError = ErrorType<ApiError>,

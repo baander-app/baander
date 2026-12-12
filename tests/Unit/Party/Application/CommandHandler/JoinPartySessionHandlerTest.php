@@ -7,8 +7,11 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\CommandHandler\JoinPartySessionHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\PartyParticipantState;
@@ -17,11 +20,11 @@ use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\PartyMemberService;
-use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartySettings;
 use DateTimeImmutable;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,6 +39,7 @@ use Symfony\Contracts\Translation\TranslatableInterface;
  * exist, whatever state the party is in. The ports here keep in memory which users hold an
  * invitation and the participations, live or ended: a read hands out a copy, so only what the
  * handler saves is stored. The party has room for three, and its host is invited and takes part.
+ * The server's party settings are the production definitions over in-memory stores.
  */
 final class JoinPartySessionHandlerTest extends TestCase
 {
@@ -52,6 +56,7 @@ final class JoinPartySessionHandlerTest extends TestCase
     private bool $locked = false;
     /** @var list<object> */
     private array $dispatched = [];
+    private PartySettings $settings;
     private JoinPartySessionHandler $handler;
 
     protected function setUp(): void
@@ -103,7 +108,15 @@ final class JoinPartySessionHandlerTest extends TestCase
             return $event;
         });
 
-        $this->handler = new JoinPartySessionHandler($sessions, new PartyMemberService($this->participants), $invitations, $transaction, $events);
+        $this->settings = new PartySettings();
+        $this->handler = new JoinPartySessionHandler(
+            $sessions,
+            new PartyMemberService($this->participants),
+            $invitations,
+            $transaction,
+            $events,
+            $this->settings->limits(),
+        );
     }
 
     public function testAnInvitedUserBecomesAMemberAndTheRoomHearsOfItAfterTheCommit(): void
@@ -254,18 +267,18 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertSame([], $this->dispatched);
     }
 
-    /** @return iterable<string, array{string, bool, bool, string}> the user's standing, whether the party has ended, whether it is full, and the refusal's message */
+    /** @return iterable<string, array{string, bool, bool, PartyRefusal, string}> the user's standing, whether the party has ended, whether it is full, and the refusal with its code */
     public static function partiesThatRefuseAnAdmittedUser(): iterable
     {
-        yield 'a member returning to an ended party' => ['member', true, false, 'The party has ended.'];
-        yield 'an invited user joining an ended party' => ['invitee', true, false, 'The party has ended.'];
-        yield 'an invited user joining a full party' => ['invitee', false, true, 'The party is full.'];
-        yield 'an invited user joining an ended and full party' => ['invitee', true, true, 'The party has ended.'];
-        yield 'an invited user who left joining a full party' => ['former', false, true, 'The party is full.'];
+        yield 'a member returning to an ended party' => ['member', true, false, PartyRefusal::Ended, 'party_ended'];
+        yield 'an invited user joining an ended party' => ['invitee', true, false, PartyRefusal::Ended, 'party_ended'];
+        yield 'an invited user joining a full party' => ['invitee', false, true, PartyRefusal::Full, 'party_full'];
+        yield 'an invited user joining an ended and full party' => ['invitee', true, true, PartyRefusal::Ended, 'party_ended'];
+        yield 'an invited user who left joining a full party' => ['former', false, true, PartyRefusal::Full, 'party_full'];
     }
 
     #[DataProvider('partiesThatRefuseAnAdmittedUser')]
-    public function testAnEndedPartyRefusesItsMembersAndInviteesAndAFullOneItsInvitees(string $standing, bool $ended, bool $full, string $message): void
+    public function testAnEndedPartyRefusesItsMembersAndInviteesAndAFullOneItsInvitees(string $standing, bool $ended, bool $full, PartyRefusal $refusal, string $code): void
     {
         $this->stand('guest', invited: true, joined: $standing === 'member', left: $standing === 'former' ? LeaveReason::Left : null);
         $this->stand('other', invited: true, joined: true);
@@ -279,8 +292,7 @@ final class JoinPartySessionHandlerTest extends TestCase
 
         $refused = $this->refusalOf($this->join('guest'));
 
-        self::assertSame(ConflictException::class, $refused::class);
-        self::assertSame($message, $refused->getMessage());
+        $this->assertRefusedWith($refusal, $code, $refused);
         self::assertEquals($before, $this->states(), 'A refused join changes no participation.');
         self::assertSame([], $this->dispatched);
     }
@@ -302,10 +314,106 @@ final class JoinPartySessionHandlerTest extends TestCase
 
         $refused = $this->refusalOf($this->join('guest'));
 
-        self::assertSame(ConflictException::class, $refused::class);
-        self::assertSame('The party has ended.', $refused->getMessage());
+        $this->assertRefusedWith(PartyRefusal::Ended, 'party_ended', $refused);
         self::assertEquals($before, $this->states(), 'The ended participation is not resumed.');
         self::assertSame([], $this->dispatched);
+    }
+
+    /** @return iterable<string, array{string}> the standing of a user who would join the party anew */
+    public static function newJoiners(): iterable
+    {
+        yield 'an invited user' => ['invitee'];
+        yield 'an invited user who left' => ['former'];
+    }
+
+    #[DataProvider('newJoiners')]
+    public function testWhilePartiesAreSwitchedOffANewJoinIsRefusedAndNothingChanges(string $standing): void
+    {
+        $this->stand('guest', invited: true, left: $standing === 'former' ? LeaveReason::Left : null);
+        $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
+        $before = $this->states();
+
+        $refused = $this->refusalOf($this->join('guest'));
+
+        $this->assertRefusedWith(PartyRefusal::SwitchedOff, 'parties_switched_off', $refused);
+        self::assertEquals($before, $this->states());
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testWhilePartiesAreSwitchedOffAMemberKeepsTheirPlaceInTheRunningParty(): void
+    {
+        $this->stand('guest', invited: true, joined: true);
+        $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
+        $before = $this->stored('guest');
+
+        $membership = ($this->handler)($this->join('guest'));
+
+        self::assertNotNull($before);
+        self::assertTrue($membership->participant->getId()->equals($before->getId()));
+        self::assertTrue($this->stored('guest')?->isLive());
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testWhilePartiesAreSwitchedOffAnUninvitedUserIsStillAnsweredAsForAPartyThatDoesNotExist(): void
+    {
+        $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
+
+        self::assertSame(PartyNotFoundException::class, $this->refusalOf($this->join('guest'))::class);
+    }
+
+    public function testAnEndedPartyIsReportedBeforeSwitchedOffParties(): void
+    {
+        $this->stand('guest', invited: true);
+        $this->session?->endSession();
+        $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
+
+        $this->assertRefusedWith(PartyRefusal::Ended, 'party_ended', $this->refusalOf($this->join('guest')));
+    }
+
+    public function testALoweredServerLimitRefusesTheNextJoinAndRemovesNobody(): void
+    {
+        // The party was created for three; the host and one member take part.
+        $this->stand('other', invited: true, joined: true);
+        $this->stand('guest', invited: true);
+        $this->settings->setSystem(PartySettingDefinitions::MAX_MEMBERS, 2);
+        $before = $this->states();
+
+        $refused = $this->refusalOf($this->join('guest'));
+
+        $this->assertRefusedWith(PartyRefusal::Full, 'party_full', $refused);
+        self::assertEquals($before, $this->states(), 'Nobody leaves the party.');
+        self::assertSame(['host', 'other'], $this->liveNames());
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testALimitLoweredBelowThePartysSizeKeepsEveryMemberAndAdmitsAReturningOne(): void
+    {
+        $this->stand('other', invited: true, joined: true);
+        $this->stand('guest', invited: true, joined: true);
+        $this->settings->setSystem(PartySettingDefinitions::MAX_MEMBERS, 2);
+
+        $membership = ($this->handler)($this->join('guest'));
+
+        self::assertTrue($membership->participant->isLive());
+        self::assertSame(self::USERS, $this->liveNames());
+    }
+
+    public function testTheSmallerOfThePartysSizeAndTheServerLimitApplies(): void
+    {
+        // The server allows more than the three the party was created for.
+        $this->stand('other', invited: true, joined: true);
+        $this->participants->put(PartyParticipant::join(Uuid::v4(), $this->sessionId));
+        $this->stand('guest', invited: true);
+        $this->settings->setSystem(PartySettingDefinitions::MAX_MEMBERS, 10);
+
+        $this->assertRefusedWith(PartyRefusal::Full, 'party_full', $this->refusalOf($this->join('guest')));
+    }
+
+    private function assertRefusedWith(PartyRefusal $refusal, string $code, \Throwable $refused): void
+    {
+        self::assertInstanceOf(PartyRefusedException::class, $refused);
+        self::assertSame($refusal, $refused->refusal);
+        self::assertSame(['reason' => $code], $refused->details);
     }
 
     private function join(string $user): JoinPartySessionCommand

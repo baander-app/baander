@@ -33,6 +33,15 @@ interface PartySessionPortInterface
     public function findByPublicIdentifier(string $publicId): ?SyncedPartySession;
 
     /**
+     * Holds back every other party creation until the caller's transaction ends, so a creation
+     * that counts the running parties after this lock sees every earlier creation committed.
+     */
+    public function lockCreations(): void;
+
+    /** The parties that have not ended. */
+    public function countRunning(): int;
+
+    /**
      * Active sessions in which the user is a live participant, as host or member, oldest first.
      *
      * @return SyncedPartySession[]

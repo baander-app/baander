@@ -9,6 +9,8 @@ use App\Party\Application\Command\LeavePartySessionCommand;
 use App\Party\Application\Command\StartPlaybackCommand;
 use App\Party\Application\Command\SyncPlaybackCommand;
 use App\Party\Application\Exception\PartyNotFoundException;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
@@ -732,11 +734,80 @@ final class WebSocketControllerTest extends TestCase
         self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
     }
 
-    public function testPartyJoinOfAnEndedOrFullPartyIsRefusedAndStaysOutOfTheRoom(): void
+    /** @return iterable<string, array{PartyRefusal, string}> every refusal and the code clients read */
+    public static function partyRefusals(): iterable
+    {
+        yield 'the party has ended' => [PartyRefusal::Ended, 'party_ended'];
+        yield 'the party is full' => [PartyRefusal::Full, 'party_full'];
+        yield 'the host declined' => [PartyRefusal::Declined, 'party_join_declined'];
+        yield 'the host removed the user' => [PartyRefusal::RemovedByHost, 'party_removed_by_host'];
+        yield 'an administrator removed the user' => [PartyRefusal::RemovedByAdministrator, 'party_removed_by_administrator'];
+        yield 'parties are switched off' => [PartyRefusal::SwitchedOff, 'parties_switched_off'];
+        yield 'as many parties as allowed are running' => [PartyRefusal::ConcurrentLimit, 'party_concurrent_limit'];
+        yield 'no stream is free' => [PartyRefusal::NoStreamFree, 'party_no_stream_free'];
+        yield 'the user may not host' => [PartyRefusal::MayNotHost, 'party_may_not_host'];
+    }
+
+    public function testEveryPartyRefusalHasACaseInTheSocketMappingTests(): void
+    {
+        self::assertSame(
+            array_map(static fn(PartyRefusal $refusal): string => $refusal->value, PartyRefusal::cases()),
+            array_column(iterator_to_array(self::partyRefusals(), false), 1),
+        );
+    }
+
+    #[DataProvider('partyRefusals')]
+    public function testARefusedPartyJoinCarriesTheRefusalsCodeAndStaysOutOfTheRoom(PartyRefusal $refusal, string $code): void
+    {
+        $sessionId = '01900000-0000-7000-8000-000000000002';
+        $refused = new PartyRefusedException($refusal);
+        $controller = $this->controllerWithJoinHandler(
+            static fn(JoinPartySessionCommand $command): never => throw $refused,
+            new ResultStampMiddleware([PartyMemberResultStamp::class]),
+        );
+        $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+        $this->pushedMessages = [];
+
+        $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
+
+        self::assertSame(
+            [['fd' => 1, 'payload' => ['type' => 'error', 'message' => $refused->getMessage(), 'reason' => $code]]],
+            $this->allPushedPayloads(),
+        );
+        self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> a party message other than join, without the party it names */
+    public static function refusedPartyCommands(): iterable
+    {
+        yield 'leave' => [['type' => 'party.leave']];
+        yield 'play' => [['type' => 'party.playback', 'action' => 'play', 'position' => 12.5]];
+    }
+
+    /** @param array<string, mixed> $message */
+    #[DataProvider('refusedPartyCommands')]
+    public function testARefusalOfAnotherPartyCommandCarriesItsCodeToo(array $message): void
+    {
+        $refused = new PartyRefusedException(PartyRefusal::RemovedByAdministrator);
+        $this->bus->method('dispatch')->willReturnCallback(static function (object $command) use ($refused): never {
+            throw new HandlerFailedException(new Envelope($command), ['party.handler' => $refused]);
+        });
+        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+        $this->pushedMessages = [];
+
+        $this->controller->onMessage(1, json_encode([...$message, 'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002')], JSON_THROW_ON_ERROR));
+
+        self::assertSame(
+            [['fd' => 1, 'payload' => ['type' => 'error', 'message' => $refused->getMessage(), 'reason' => 'party_removed_by_administrator']]],
+            $this->allPushedPayloads(),
+        );
+    }
+
+    public function testAConflictWithoutAReasonCodeIsAPlainRefusal(): void
     {
         $sessionId = '01900000-0000-7000-8000-000000000002';
         $controller = $this->controllerWithJoinHandler(
-            static fn(JoinPartySessionCommand $command): never => throw new ConflictException('The party is full.'),
+            static fn(JoinPartySessionCommand $command): never => throw new ConflictException('Another change came first.'),
             new ResultStampMiddleware([PartyMemberResultStamp::class]),
         );
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
@@ -745,7 +816,6 @@ final class WebSocketControllerTest extends TestCase
         $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
         self::assertSame([['fd' => 1, 'payload' => ['type' => 'error', 'message' => 'Party operation refused']]], $this->allPushedPayloads());
-        self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
     }
 
     /** @return iterable<string, array{bool, string}> whether the participation can be read, and what the joiner is told */

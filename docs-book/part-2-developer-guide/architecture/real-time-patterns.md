@@ -58,7 +58,7 @@ The controller dispatches messages by `type` field:
 | `live.ready` / `live.changed` / `live.reset` / `live.health` | Server to client | Live-update subscription baseline, family change hints, authorization reset, and pipeline health (see [Live Updates](live-updates.md#message-contract)) |
 | `room.join` | Client to server | Refused for every room; see [Rooms](#rooms) |
 | `room.leave` | Client to server | Leave a room the connection is in; answered with `room.left` |
-| `party.join` | Client to server | Join a watch-party session as a member or as a user its host has invited; the sender is answered with `party.joined`. Any other user gets the error `Invalid public identity`, the answer for a party that does not exist, whether the party is active, ended or full. A member or an invited user gets `Party operation refused` from an ended party, and an invited user who is not yet a member gets it from a full one |
+| `party.join` | Client to server | Join a watch-party session as a member or as a user its host has invited; the sender is answered with `party.joined`. Any other user gets the error `Invalid public identity`, the answer for a party that does not exist, whether the party is active, ended or full. A member or an invited user gets an `error` with `reason` `party_ended` from an ended party. An invited user who is not yet a member gets `parties_switched_off` while parties are switched off and `party_full` from a full party |
 | `party.leave` | Client to server | Leave a watch-party session. A user without a member row gets `Invalid public identity`, the answer for a party that does not exist, and the room receives nothing |
 | `party.playback` | Client to server | Play, pause, or seek. Only the session host's action applies: the sender gets no direct reply, and the room receives `party.playback_state`. Another member's action changes nothing and sends nothing. A user without a member row gets `Invalid sessionId or action`, the answer for a party that does not exist. A failure is answered with `error` |
 | `party.sync` | Client to server | Report client position for drift correction; answered with `party.sync_response`. A user without a member row gets `Invalid sessionId format`, the answer for a party that does not exist |
@@ -77,7 +77,7 @@ The controller dispatches messages by `type` field:
 | `disc_menu.watch` | Client to server | Watch a disc menu session by `sessionId` and the `requestId` of the player that opened it; answered with its current `disc_menu.state`, or `disc_menu.watch_refused` for an unknown session or another player's |
 | `disc_menu.state` | Server to client | The watched session as `GET /api/disc-menus/{id}` returns it, pushed by `DiscMenuPushRelay` each time its `revision` advances. The relay reads the revisions of the worker's watched sessions every 50 ms and stops watching a session after pushing its final state |
 | `disc_menu.unwatch` | Client to server | Stop watching one session, or every session of the connection when `sessionId` is absent; closing the connection does the same |
-| `error` | Server to client | Error response with message |
+| `error` | Server to client | Error response with message. When a party rule refuses a `party.*` command, `reason` names the rule with the same code the HTTP error body carries in `details.reason` |
 
 Rate limiting is enforced per connection: 30 messages per second. Exceeding this returns an `error` message and the excess messages are dropped.
 

@@ -223,7 +223,8 @@ final class PartySessionAccessTest extends TestCase
         }
 
         $refused = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $party . '/join', $this->outsider), 409, 'error')['error'];
-        self::assertSame('The party is full.', $refused['message']);
+        self::assertSame('The party is full. Try again when someone leaves.', $refused['message']);
+        self::assertSame(['reason' => 'party_full'], $refused['details']);
         self::assertSame($this->publicIds($this->host, $this->member), $this->members($party));
         self::assertSame([], $this->listedParties($this->outsider));
     }
@@ -235,7 +236,8 @@ final class PartySessionAccessTest extends TestCase
 
         foreach ([$this->host, $this->member, $this->outsider] as $user) {
             $refused = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $party . '/join', $user), 409, 'error')['error'];
-            self::assertSame('The party has ended.', $refused['message']);
+            self::assertSame('The party has ended. Ask its host to start a new one.', $refused['message']);
+            self::assertSame(['reason' => 'party_ended'], $refused['details']);
         }
 
         self::assertSame($this->publicIds($this->host, $this->member), $this->members($party));

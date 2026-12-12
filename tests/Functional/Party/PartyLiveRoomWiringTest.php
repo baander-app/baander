@@ -7,6 +7,8 @@ namespace App\Tests\Functional\Party;
 use App\Auth\Domain\Model\User;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Party\Application\Command\StartPlaybackCommand;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PlaybackStateChanged;
@@ -174,11 +176,10 @@ final class PartyLiveRoomWiringTest extends TestCase
         foreach ([1 => $host, 2 => $guest, 3 => $late] as $fd => $user) {
             $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd);
         }
-        $refused = ['type' => 'error', 'message' => 'Party operation refused'];
 
         // The guest takes the party's second and last place.
         self::assertSame('party.joined', $this->partyJoin($controller, 2, $party)[0]['payload']['type']);
-        self::assertSame([['fd' => 3, 'payload' => $refused]], $this->partyJoin($controller, 3, $party));
+        self::assertSame([['fd' => 3, 'payload' => self::refusal(PartyRefusal::Full, 'party_full')]], $this->partyJoin($controller, 3, $party));
         // The host and the member return to the full party and are let in.
         foreach ([1 => 'host', 2 => 'member'] as $fd => $role) {
             self::assertSame(
@@ -192,9 +193,92 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertSame([], $registry->getRoomMembers($room));
 
         foreach ([1, 2, 3] as $fd) {
-            self::assertSame([['fd' => $fd, 'payload' => $refused]], $this->partyJoin($controller, $fd, $party));
+            self::assertSame([['fd' => $fd, 'payload' => self::refusal(PartyRefusal::Ended, 'party_ended')]], $this->partyJoin($controller, $fd, $party));
         }
         self::assertSame([], $registry->getRoomMembers($room));
+    }
+
+    public function testWithPartiesSwitchedOffANewJoinIsRefusedWhileTheRunningPartyPlaysOn(): void
+    {
+        $registry = $this->liveSockets();
+        $controller = self::getContainer()->get(WebSocketController::class);
+        self::assertInstanceOf(WebSocketController::class, $controller);
+        $host = $this->createTestUser();
+        $guest = $this->createTestUser();
+        $party = $this->party($host);
+        $this->invite($host, $guest, $party);
+        $room = $this->room($party);
+        $controller->onOpen(1, $host->getId()->toString(), 'token-1');
+        $controller->onOpen(2, $guest->getId()->toString(), 'token-2');
+        self::assertSame('party.joined', $this->partyJoin($controller, 1, $party)[0]['payload']['type']);
+
+        $this->switchPartiesOff();
+
+        $http = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/join', $guest), 409, 'error');
+        self::assertSame('parties_switched_off', $http['error']['details']['reason']);
+        self::assertSame([['fd' => 2, 'payload' => self::refusal(PartyRefusal::SwitchedOff, 'parties_switched_off')]], $this->partyJoin($controller, 2, $party));
+        self::assertSame([1], $registry->getRoomMembers($room));
+
+        // The host is a member already: the socket enters the room again, and the host steers on.
+        self::assertSame(
+            ['fd' => 1, 'payload' => ['type' => 'party.joined', 'sessionId' => $party, 'role' => 'host']],
+            $this->partyJoin($controller, 1, $party)[0],
+        );
+        foreach (['play' => 'playing', 'pause' => 'paused'] as $action => $state) {
+            $frames = $this->send($controller, 1, ['type' => 'party.playback', 'sessionId' => $party, 'action' => $action, 'position' => 30.5]);
+
+            self::assertSame($state, $frames[0]['payload']['playbackState'] ?? null, $action);
+            self::assertSame($state, $this->session($party, $host)['playbackState'], $action);
+        }
+        self::assertSame([$host->getPublicId()->toString()], array_column($this->session($party, $host)['members'], 'userId'));
+    }
+
+    public function testASizeLimitLoweredBelowARunningPartyRefusesTheNextJoinAndRemovesNobody(): void
+    {
+        $registry = $this->liveSockets();
+        $controller = self::getContainer()->get(WebSocketController::class);
+        self::assertInstanceOf(WebSocketController::class, $controller);
+        $host = $this->createTestUser();
+        $guest = $this->createTestUser();
+        $second = $this->createTestUser();
+        $late = $this->createTestUser();
+        $party = $this->party($host);
+        foreach ([$guest, $second, $late] as $user) {
+            $this->invite($host, $user, $party);
+        }
+        $this->join($guest, $party);
+        $this->join($second, $party);
+        $members = [$host->getPublicId()->toString(), $guest->getPublicId()->toString(), $second->getPublicId()->toString()];
+
+        $this->setServerSettings(['party.max_members' => 2]);
+
+        $http = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/join', $late), 409, 'error');
+        self::assertSame('party_full', $http['error']['details']['reason']);
+        $controller->onOpen(4, $late->getId()->toString(), 'token-4');
+        self::assertSame([['fd' => 4, 'payload' => self::refusal(PartyRefusal::Full, 'party_full')]], $this->partyJoin($controller, 4, $party));
+        self::assertSame([], $registry->getRoomMembers($this->room($party)));
+        self::assertEqualsCanonicalizing($members, array_column($this->session($party, $host)['members'], 'userId'), 'Nobody left the party.');
+        // A member already holds a place, so they still get back in.
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/join', $second), 200);
+    }
+
+    /** @return array{type: string, message: string, reason: string} the socket's answer to a refused party command */
+    private static function refusal(PartyRefusal $refusal, string $code): array
+    {
+        return ['type' => 'error', 'message' => (new PartyRefusedException($refusal))->getMessage(), 'reason' => $code];
+    }
+
+    private function switchPartiesOff(): void
+    {
+        $this->setServerSettings(['party.enabled' => false]);
+    }
+
+    /** @param array<string, bool|int> $settings */
+    private function setServerSettings(array $settings): void
+    {
+        $response = $this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => $settings]);
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> the message without the party it names, and what an unknown party answers */

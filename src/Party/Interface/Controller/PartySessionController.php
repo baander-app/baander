@@ -90,6 +90,13 @@ final class PartySessionController
                 ),
             ),
             new OA\Response(
+                response: '409',
+                description: 'Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), or as many parties run as the server allows (`party_concurrent_limit`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '422',
                 description: 'Validation error',
                 content: new OA\MediaType\Json(
@@ -242,7 +249,7 @@ final class PartySessionController
     #[OA\Operation\Post(
         path: '/api/party/sessions/{publicId}/join',
         summary: 'Join a party session',
-        description: 'Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full. Every other caller gets the answer an unknown session gets.',
+        description: 'Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -295,7 +302,7 @@ final class PartySessionController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The session has ended, or it is full and the caller is not a member of it yet',
+                description: 'The session has ended (`error.details.reason` `party_ended`), or the caller is not a member of it yet and parties are switched off (`parties_switched_off`) or the session is full (`party_full`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),

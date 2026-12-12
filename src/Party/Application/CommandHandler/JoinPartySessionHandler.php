@@ -7,12 +7,14 @@ namespace App\Party\Application\CommandHandler;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\Exception\PartyNotFoundException;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyLimits;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Model\SyncedPartySession;
-use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -26,8 +28,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * as they are stored once its turn comes, so a revoke that has answered holds against it. A user
  * who is neither a member nor invited is answered as for a party that does not exist, and that
  * is decided before the party's state is looked at: whether the party has ended or is full shows
- * only to a user it admits. A member already holds a place, so a full party keeps them.
- * MemberJoined leaves after the commit, and only for a user who was not a member.
+ * only to a user it admits. A member already holds a place, so neither a full party nor
+ * switched-off parties turn them away from a party that is running. A new join needs parties
+ * switched on and a place under the smaller of the party's own size and the server's limit, read
+ * at each join, so a lowered limit refuses the next join and removes nobody. MemberJoined leaves
+ * after the commit, and only for a user who was not a member.
  */
 final readonly class JoinPartySessionHandler
 {
@@ -37,12 +42,13 @@ final readonly class JoinPartySessionHandler
         private PartyInvitationPortInterface $invitationPort,
         private TransactionPortInterface $transaction,
         private EventDispatcherInterface $eventDispatcher,
+        private PartyLimits $limits,
     ) {
     }
 
     /**
      * @throws PartyNotFoundException when the party does not exist, or the user is neither a member of it nor invited to it
-     * @throws ConflictException      when the party has ended, or is full and the user is not a member
+     * @throws PartyRefusedException  when the party has ended, or, for a user who is not a member, parties are switched off or the party is full
      */
     #[AsMessageHandler]
     public function __invoke(JoinPartySessionCommand $command): PartyMembership
@@ -74,8 +80,9 @@ final readonly class JoinPartySessionHandler
             throw new PartyNotFoundException();
         }
         $this->refuseAnEndedParty($session);
-        if ($this->memberPort->countLiveBySession($sessionId) >= $session->getMaxMembers()) {
-            throw new ConflictException('The party is full.');
+        $this->limits->requirePartiesOn();
+        if ($this->memberPort->countLiveBySession($sessionId) >= min($session->getMaxMembers(), $this->limits->memberLimit())) {
+            throw new PartyRefusedException(PartyRefusal::Full);
         }
 
         $role = $session->roleOf($userId);
@@ -89,7 +96,7 @@ final readonly class JoinPartySessionHandler
     private function refuseAnEndedParty(SyncedPartySession $session): void
     {
         if (!$session->isActive()) {
-            throw new ConflictException('The party has ended.');
+            throw new PartyRefusedException(PartyRefusal::Ended);
         }
     }
 }

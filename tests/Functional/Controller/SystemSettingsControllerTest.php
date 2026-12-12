@@ -66,7 +66,34 @@ final class SystemSettingsControllerTest extends TestCase
         $this->assertTrue($implementation['enforced']);
     }
 
-    public function testTheBackendHonoursEverySettingItDefines(): void
+    public function testThePartySettingsAreDescribedForTheAdminPageUnderTheirGroup(): void
+    {
+        $response = $this->authenticatedRequest('GET', '/api/admin/settings/definitions', $this->createSuperAdminUser());
+        $definitions = $this->byKey($this->assertJsonResponse($response, 200, 'data')['data']);
+
+        $fields = array_flip(['type', 'scope', 'label', 'group', 'default', 'min', 'max', 'editRole']);
+        $partyKeys = array_flip([
+            'party.enabled',
+            'party.max_members',
+            'party.max_concurrent',
+            'party.max_transcode_slots',
+            'party.count_in_history',
+            'party.may_host',
+        ]);
+        $party = array_intersect_key($definitions, $partyKeys);
+        $described = array_map(static fn (array $definition): array => array_intersect_key($definition, $fields), $party);
+
+        $this->assertSame([
+            'party.enabled' => ['type' => 'boolean', 'scope' => 'system', 'label' => 'Parties', 'group' => 'Parties', 'default' => true, 'min' => null, 'max' => null, 'editRole' => 'ROLE_SUPER_ADMIN'],
+            'party.max_members' => ['type' => 'integer', 'scope' => 'system', 'label' => 'Largest party', 'group' => 'Parties', 'default' => 50, 'min' => 2, 'max' => 50, 'editRole' => 'ROLE_SUPER_ADMIN'],
+            'party.max_concurrent' => ['type' => 'integer', 'scope' => 'system', 'label' => 'Parties at once', 'group' => 'Parties', 'default' => 10, 'min' => 1, 'max' => null, 'editRole' => 'ROLE_SUPER_ADMIN'],
+            'party.max_transcode_slots' => ['type' => 'integer', 'scope' => 'system', 'label' => 'Transcode slots per party', 'group' => 'Parties', 'default' => 4, 'min' => 1, 'max' => null, 'editRole' => 'ROLE_SUPER_ADMIN'],
+            'party.count_in_history' => ['type' => 'boolean', 'scope' => 'user', 'label' => 'Count party playback in history', 'group' => 'Parties', 'default' => true, 'min' => null, 'max' => null, 'editRole' => 'ROLE_USER'],
+            'party.may_host' => ['type' => 'boolean', 'scope' => 'user', 'label' => 'May host parties', 'group' => 'Parties', 'default' => true, 'min' => null, 'max' => null, 'editRole' => 'ROLE_SUPER_ADMIN'],
+        ], $described);
+    }
+
+    public function testTheBackendHonoursEverySettingItDefinesExceptThePartySettingsItDoesNotApplyYet(): void
     {
         $admin = $this->createAdminUser();
 
@@ -77,7 +104,10 @@ final class SystemSettingsControllerTest extends TestCase
             array_filter($definitions, static fn (array $definition): bool => $definition['enforced'] !== true),
             'key',
         );
-        $this->assertSame([], $unenforcedKeys);
+        sort($unenforcedKeys);
+        // The admin page marks these "Not yet enforced": nothing counts party playback in history
+        // or a party's transcode slots yet.
+        $this->assertSame(['party.count_in_history', 'party.max_transcode_slots'], $unenforcedKeys);
     }
 
     public function testPatchStoresTypedValuesAndReturnsTheSettings(): void

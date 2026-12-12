@@ -38,6 +38,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
+use App\Tests\Unit\Party\Application\PartySettings;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -308,6 +309,7 @@ final class PartyMembershipSerializationTest extends TestCase
             $this->invitations($manager),
             $this->transaction($manager),
             $this->events(),
+            (new PartySettings())->limits(),
         );
 
         $handler(new JoinPartySessionCommand($user->getId(), $party));

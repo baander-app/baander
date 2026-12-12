@@ -10,12 +10,16 @@ use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Tests\Functional\Party\PartyFixtures;
 use App\Tests\Functional\TestCase;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Creating a party checks its video against the playback authority. The party is a watch party
  * whose queue begins with the video, cued as its current item, and its creator hosts it and
- * takes part in it.
+ * takes part in it. Parties must be switched on, the creator allowed to host, and the server
+ * below its limit of parties at once; a refusal names its reason in `details.reason`.
  */
 final class PartySessionCreationTest extends TestCase
 {
@@ -122,6 +126,73 @@ final class PartySessionCreationTest extends TestCase
 
         self::assertSame(0, $this->countParties($this->video));
         self::assertSame(0, $this->countHostedParties());
+    }
+
+    public function testWithPartiesSwitchedOffNoPartyIsCreated(): void
+    {
+        $this->setServerSettings(['party.enabled' => false]);
+
+        $this->assertRefused('parties_switched_off', $this->create(['videoId' => $this->video->getPublicId()->toString()]));
+        self::assertSame(0, $this->countHostedParties());
+    }
+
+    public function testAHostWhosePermissionASuperAdminWithdrewIsRefusedUntilItIsRestored(): void
+    {
+        $superAdmin = $this->createSuperAdminUser();
+        $permission = '/api/admin/users/' . $this->host->getPublicId()->toString() . '/settings/party.may_host';
+
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', $permission, $superAdmin, ['value' => false]), 200);
+        $this->assertRefused('party_may_not_host', $this->create(['videoId' => $this->video->getPublicId()->toString()]));
+        self::assertSame(0, $this->countHostedParties());
+
+        $this->assertJsonResponse($this->authenticatedRequest('PUT', $permission, $superAdmin, ['value' => true]), 200);
+        $this->assertJsonResponse($this->create(['videoId' => $this->video->getPublicId()->toString()]), 201);
+        self::assertSame(1, $this->countHostedParties());
+    }
+
+    public function testTheConsoleWithdrawsTheHostingPermission(): void
+    {
+        $command = new CommandTester((new Application($this->client->getKernel()))->find('app:user:setting'));
+
+        $exitCode = $command->execute([
+            'action' => 'set',
+            'identifier' => $this->host->getEmail(),
+            'key' => 'party.may_host',
+            'value' => 'false',
+        ]);
+
+        self::assertSame(Command::SUCCESS, $exitCode, $command->getDisplay());
+        $this->assertRefused('party_may_not_host', $this->create(['videoId' => $this->video->getPublicId()->toString()]));
+        self::assertSame(0, $this->countHostedParties());
+    }
+
+    public function testAtTheConcurrentLimitANewPartyIsRefusedUntilARunningOneEnds(): void
+    {
+        $this->setServerSettings(['party.max_concurrent' => 1]);
+        $otherLibrary = $this->library();
+        $other = $this->viewer($otherLibrary);
+        $running = $this->assertJsonResponse($this->create(['videoId' => $this->video->getPublicId()->toString()]), 201, 'data')['data']['publicId'];
+        $otherVideo = ['videoId' => $this->video($otherLibrary)->getPublicId()->toString()];
+
+        $this->assertRefused('party_concurrent_limit', $this->authenticatedRequest('POST', self::URI, $other, $otherVideo));
+
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $running, $this->host), 200);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI, $other, $otherVideo), 201);
+    }
+
+    private function assertRefused(string $reason, Response $response): void
+    {
+        $body = $this->assertJsonResponse($response, 409, 'error');
+
+        self::assertSame($reason, $body['error']['details']['reason'] ?? null, (string) $response->getContent());
+    }
+
+    /** @param array<string, bool|int> $settings */
+    private function setServerSettings(array $settings): void
+    {
+        $response = $this->authenticatedRequest('PATCH', '/api/admin/settings', $this->createSuperAdminUser(), ['settings' => $settings]);
+
+        self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
     }
 
     /** @param array<string, mixed> $body */

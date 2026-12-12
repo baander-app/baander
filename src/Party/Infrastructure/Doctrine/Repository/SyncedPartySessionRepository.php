@@ -20,6 +20,12 @@ use Doctrine\ORM\Query;
 
 final class SyncedPartySessionRepository implements SyncedPartySessionRepositoryInterface
 {
+    /**
+     * Seeds the hash of the one advisory key every party creation takes, keeping it apart from
+     * the application's other advisory locks; a hash collision only makes unrelated work wait.
+     */
+    private const int CREATIONS_LOCK_SEED = 20261212170000;
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -79,6 +85,29 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
             ->findOneBy(['publicId' => $publicId]);
 
         return $entity !== null ? $this->toDomain($entity) : null;
+    }
+
+    public function lockCreations(): void
+    {
+        $connection = $this->entityManager->getConnection();
+        if (!$connection->isTransactionActive()) {
+            // Outside a transaction the lock would end with its own statement and serialize nothing.
+            throw new \LogicException('Lock party creations inside the transaction that creates the party.');
+        }
+
+        // SQL because DQL has no advisory lock. Not a lock on party_sessions: playback and
+        // membership changes write its rows, and they must not queue behind a creation.
+        $connection->executeQuery(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:key, ' . self::CREATIONS_LOCK_SEED . '))',
+            ['key' => 'party_creations'],
+        )->free();
+    }
+
+    public function countRunning(): int
+    {
+        return (int) $this->entityManager
+            ->createQuery('SELECT COUNT(session.id) FROM ' . SyncedPartySessionEntity::class . ' session WHERE session.endedAt IS NULL')
+            ->getSingleScalarResult();
     }
 
     /**

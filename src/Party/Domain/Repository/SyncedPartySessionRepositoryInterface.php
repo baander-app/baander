@@ -29,6 +29,16 @@ interface SyncedPartySessionRepositoryInterface
     public function findByPublicId(PublicId $publicId): ?SyncedPartySession;
 
     /**
+     * Holds back every other party creation until the caller's transaction ends, so the next
+     * creation counts the running parties after this one committed. Refused outside a
+     * transaction, where the lock would end with the statement.
+     */
+    public function lockCreations(): void;
+
+    /** The parties that have not ended. */
+    public function countRunning(): int;
+
+    /**
      * Active sessions in which the user is a live participant, as host or member, oldest first.
      *
      * @return SyncedPartySession[]

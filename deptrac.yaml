@@ -2040,6 +2040,7 @@ deptrac:
       - 'Party Domain'
       - 'Shared Domain'
       - 'Shared Application'
+      - 'UserPreference Settings Contract'
     'Party Infrastructure':
       - 'Party Watch Membership Contract'
       - Core

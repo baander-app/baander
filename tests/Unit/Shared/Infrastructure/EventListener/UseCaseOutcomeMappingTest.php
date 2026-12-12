@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\EventListener;
 
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
@@ -82,6 +84,44 @@ final class UseCaseOutcomeMappingTest extends TestCase
         $this->assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
         $this->assertSame(
             ['error' => ['message' => 'A scan of "Music" is already running.', 'code' => 409, 'details' => ['reason' => 'scan_running']]],
+            $this->body($response),
+        );
+    }
+
+    /** @return iterable<string, array{PartyRefusal, string}> every party refusal and the code clients read */
+    public static function partyRefusals(): iterable
+    {
+        yield 'the party has ended' => [PartyRefusal::Ended, 'party_ended'];
+        yield 'the party is full' => [PartyRefusal::Full, 'party_full'];
+        yield 'the host declined' => [PartyRefusal::Declined, 'party_join_declined'];
+        yield 'the host removed the user' => [PartyRefusal::RemovedByHost, 'party_removed_by_host'];
+        yield 'an administrator removed the user' => [PartyRefusal::RemovedByAdministrator, 'party_removed_by_administrator'];
+        yield 'parties are switched off' => [PartyRefusal::SwitchedOff, 'parties_switched_off'];
+        yield 'as many parties as allowed are running' => [PartyRefusal::ConcurrentLimit, 'party_concurrent_limit'];
+        yield 'no stream is free' => [PartyRefusal::NoStreamFree, 'party_no_stream_free'];
+        yield 'the user may not host' => [PartyRefusal::MayNotHost, 'party_may_not_host'];
+    }
+
+    public function testEveryPartyRefusalHasACaseInTheHttpMappingTests(): void
+    {
+        $this->assertSame(
+            array_map(static fn (PartyRefusal $refusal): string => $refusal->value, PartyRefusal::cases()),
+            array_column(iterator_to_array(self::partyRefusals(), false), 1),
+        );
+    }
+
+    #[DataProvider('partyRefusals')]
+    public function testAPartyRefusalFromAHandlerIsA409WhoseBodyCarriesItsCode(PartyRefusal $refusal, string $code): void
+    {
+        $refused = new PartyRefusedException($refusal);
+
+        $response = $this->handle($this->dispatching($this->bus(static function () use ($refused): never {
+            throw $refused;
+        })), path: '/api/party/sessions/');
+
+        $this->assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
+        $this->assertSame(
+            ['error' => ['message' => $refused->getMessage(), 'code' => 409, 'details' => ['reason' => $code]]],
             $this->body($response),
         );
     }
