@@ -798,6 +798,28 @@ SH;
         }
     }
 
+    /**
+     * A save placed after the checks inherits success() from all of them, so one failing check on master keeps
+     * every later run on an outdated cache. Saving straight after the build ties the save to the build alone.
+     */
+    public function testBuildKitCacheIsSavedStraightAfterASuccessfulImageBuild(): void
+    {
+        $steps = $this->workflow('ci.yaml')['jobs']['quality-gate']['steps'];
+        $names = array_column($steps, 'name');
+        $replace = array_search("Replace BuildKit cache with this build's export", $names, true);
+        self::assertIsInt($replace);
+        self::assertSame('Build CI image', $names[$replace - 1]);
+
+        $saves = array_slice($steps, $replace + 1, 2);
+        self::assertSame(
+            ['Save BuildKit cache (master only) on Forgejo', 'Save BuildKit cache (master only) on GitHub'],
+            array_column($saves, 'name'),
+        );
+        foreach ($saves as $save) {
+            self::assertDoesNotMatchRegularExpression('~\b(?:always|cancelled|failure|success)\(\)~', $save['if'], $save['name']);
+        }
+    }
+
     /** @return iterable<string, array{string, string, string, string, string, bool}> */
     public static function storeProvider(): iterable
     {

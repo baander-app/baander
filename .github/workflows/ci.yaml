@@ -148,6 +148,22 @@ jobs:
                 # what this build exported.
                 run: rm -rf /tmp/buildkit-cache && mv /tmp/buildkit-cache-new /tmp/buildkit-cache
 
+            # The saves follow the build directly: placed after the checks, they would
+            # inherit success() from all of them, and one failing check on master would
+            # leave every later run on an outdated cache.
+            -   name: Save BuildKit cache (master only) on Forgejo
+                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                env:
+                    FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                run: php scripts/ci-package-store.php save "$BUILDKIT_CACHE_PACKAGE" buildkit-cache.tar.zst /tmp/buildkit-cache
+
+            -   name: Save BuildKit cache (master only) on GitHub
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: /tmp/buildkit-cache
+                    key: buildkit-cache-backend-${{ github.sha }}
+
             -   name: Xdebug runtime contract
                 run: BAANDER_TEST_IMAGE="$CI_IMAGE" bash scripts/test-dev-xdebug-container.sh
 
@@ -500,19 +516,6 @@ jobs:
                 with:
                     path: var/coverage-baseline
                     key: coverage-backend-${{ github.sha }}
-
-            -   name: Save BuildKit cache (master only) on Forgejo
-                if: github.server_url != 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-                env:
-                    FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                run: php scripts/ci-package-store.php save "$BUILDKIT_CACHE_PACKAGE" buildkit-cache.tar.zst /tmp/buildkit-cache
-
-            -   name: Save BuildKit cache (master only) on GitHub
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-                with:
-                    path: /tmp/buildkit-cache
-                    key: buildkit-cache-backend-${{ github.sha }}
 
             -   name: Restore coverage baseline (PR only) on Forgejo
                 if: github.server_url != 'https://github.com' && github.event_name == 'pull_request' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)

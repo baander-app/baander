@@ -325,7 +325,10 @@ The CI image build reads the restored BuildKit layer cache from `/tmp/buildkit-c
 and exports a new one to `/tmp/buildkit-cache-new`, which then replaces the restored
 directory. The local cache exporter does not remove old blobs from its destination,
 so exporting over the restored cache would grow it on every save; with the swap,
-each save holds only what the latest build used. The build uses a named `docker-container`
+each save holds only what the latest build used. On `master` the quality gate saves
+the cache right after the swap, before any check runs. A failed build saves nothing;
+a check that fails later cannot prevent the save, so later runs restore this build's
+layers even when this run fails. The build uses a named `docker-container`
 builder on the job's own daemon so it can export that cache; the default `docker`
 driver may refuse `--cache-to type=local`. The builder's BuildKit image is pinned by
 version and digest.
