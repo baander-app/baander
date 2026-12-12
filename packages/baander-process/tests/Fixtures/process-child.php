@@ -37,4 +37,38 @@ switch ($argv[1]) {
         fflush(STDOUT);
         // Avoid proc_close waiting for the descendant: terminate this direct child immediately.
         exit(0);
+    case 'stubborn-descendant':
+        $child = proc_open(
+            ['bash', '-c', 'trap "" TERM; echo ready; exec sleep 30'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+            $pipes,
+        );
+        fgets($pipes[1]);
+        echo json_encode(['descendant' => proc_get_status($child)['pid'], 'exited' => hrtime(true)], JSON_THROW_ON_ERROR);
+        exit(0);
+    case 'zombie-member':
+        $child = proc_open(
+            ['bash', '-c', 'head -c1 <&3 >/dev/null & echo "$!"; exec setsid sleep 30'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w'], 3 => ['pipe', 'r']],
+            $pipes,
+        );
+        // The member blocks on descriptor 3 while its parent leaves this process group
+        // through setsid and execs sleep, which never reaps it. Releasing the member
+        // then leaves a zombie in this group whose parent stays alive outside it.
+        $parent = proc_get_status($child)['pid'];
+        $member = (int) fgets($pipes[1]);
+        // Fields after comm are state, parent PID and process group.
+        $fields = static function (int $pid): array {
+            $line = (string) file_get_contents('/proc/' . $pid . '/stat');
+            return explode(' ', substr($line, (int) strrpos($line, ')') + 2), 4);
+        };
+        while ($fields($parent)[2] === (string) getmypid()) {
+            usleep(1000);
+        }
+        fwrite($pipes[3], 'x');
+        while ($fields($member)[0] !== 'Z') {
+            usleep(1000);
+        }
+        echo json_encode(['group' => getmypid(), 'member' => $member, 'parent' => $parent, 'exited' => hrtime(true)], JSON_THROW_ON_ERROR);
+        exit(0);
 }

@@ -38,7 +38,7 @@ if ($args === ['context', 'show']) {
     $entry = $state[$kind === 'container' ? 'containers' : 'networks'][$name] ?? null;
     if ($entry === null) {
         foreach ($state[$kind === 'container' ? 'containers' : 'networks'] as $candidate) {
-            if ($candidate['Id'] === $name) {
+            if (is_array($candidate) && $candidate['Id'] === $name) {
                 $entry = $candidate;
                 break;
             }
@@ -64,7 +64,9 @@ if ($args === ['context', 'show']) {
     }
 } elseif ($verb === 'ls') {
     foreach ($state[$kind === 'container' ? 'containers' : 'networks'] as $name => $entry) {
-        echo json_encode(['ID' => $entry['Id'], $kind === 'container' ? 'Names' : 'Name' => $name]), "\n";
+        if (is_array($entry)) {
+            echo json_encode(['ID' => $entry['Id'], $kind === 'container' ? 'Names' : 'Name' => $name]), "\n";
+        }
     }
 } elseif ($kind === 'logs') {
     echo 'container diagnostics: ', end($args), "\n";

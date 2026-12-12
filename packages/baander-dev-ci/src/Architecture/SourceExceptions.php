@@ -812,6 +812,22 @@ require $launcher;',
             'reason' => 'Independent test child observes lifecycle or invokes the subject process.',
         ],
         [
+            'path' => 'packages/baander-process/tests/Fixtures/process-child.php',
+            'rule' => 'process-engine',
+            'anchor' => '    case \'stubborn-descendant\':
+        $child = proc_open(',
+            'count' => 1,
+            'reason' => 'Independent test child observes lifecycle or invokes the subject process.',
+        ],
+        [
+            'path' => 'packages/baander-process/tests/Fixtures/process-child.php',
+            'rule' => 'process-engine',
+            'anchor' => '    case \'zombie-member\':
+        $child = proc_open(',
+            'count' => 1,
+            'reason' => 'Independent test child observes lifecycle or invokes the subject process.',
+        ],
+        [
             'path' => 'packages/baander-process/tests/Fixtures/process-runner.php',
             'rule' => 'process-runner',
             'anchor' => '
@@ -952,7 +968,7 @@ $runner = new ProcessRunner();',
             'rule' => 'process-runner',
             'anchor' => '    {
         $result = new ProcessRunner()->run(new ProcessSpec(',
-            'count' => 9,
+            'count' => 12,
             'reason' => 'Engine contract test or independent test observer exercises raw process semantics.',
         ],
         [

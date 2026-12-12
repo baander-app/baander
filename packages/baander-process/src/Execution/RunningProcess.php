@@ -178,8 +178,8 @@ final class RunningProcess
         }
         if ($this->exited !== null) {
             $drained = !isset($this->pipes[1]) && !isset($this->pipes[2]);
-            $groupSettled = $this->group === null || $this->killed;
-            if (($drained && $groupSettled) || $now - $this->exited >= self::PIPE_DRAIN_GRACE + min(self::DESCENDANT_GRACE, $this->spec->terminationGrace)) {
+            $settled = $drained && ($this->group === null || $this->killed || !$this->groupHasLiveMember());
+            if ($settled || $now - $this->exited >= self::PIPE_DRAIN_GRACE + min(self::DESCENDANT_GRACE, $this->spec->terminationGrace)) {
                 if ($this->group !== null && !$this->killed) {
                     $this->sendSignal(9);
                 }
@@ -249,6 +249,37 @@ final class RunningProcess
         if (!$sent && !str_contains($warning, 'No such process[3]')) {
             throw new RuntimeException('Cannot signal owned process: ' . $warning);
         }
+    }
+
+    private function groupHasLiveMember(): bool
+    {
+        // Without procfs, as on macOS, group membership cannot be read, and the
+        // descendant grace applies as before.
+        $stats = is_dir('/proc/self') ? glob('/proc/[0-9]*/stat', GLOB_NOSORT) : false;
+        if ($stats === false) {
+            return true;
+        }
+        $group = (string) $this->group;
+        // Processes exit between listing and reading. An installed error handler still
+        // sees @-suppressed warnings, and one that throws would escape the timer callback
+        // that pumps this process.
+        set_error_handler(static fn(): bool => true);
+        try {
+            foreach ($stats as $path) {
+                $stat = file_get_contents($path);
+                if ($stat === false) {
+                    continue;
+                }
+                // Fields after comm are state, parent PID and process group.
+                $fields = explode(' ', substr($stat, (int) strrpos($stat, ')') + 2), 4);
+                if (($fields[2] ?? '') === $group && $fields[0] !== 'Z') {
+                    return true;
+                }
+            }
+        } finally {
+            restore_error_handler();
+        }
+        return false;
     }
 
     private function drain(int $descriptor): void

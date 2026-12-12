@@ -409,6 +409,51 @@ final class ProcessRunnerTest extends TestCase
         self::assertLessThan(1.5, $result->duration);
     }
 
+    public function testAnEmptyGroupFinishesWithoutTheDescendantGrace(): void
+    {
+        $result = new ProcessRunner()->run(new ProcessSpec(
+            argv: [PHP_BINARY, '-r', 'echo hrtime(true);'],
+            timeout: 3,
+            processGroup: true,
+        ));
+        self::assertSame(0, $result->exitCode, $result->stderr);
+        // The descendant grace is 250 ms; the bound leaves room for a slow host.
+        self::assertLessThan(0.2, self::secondsSince((int) $result->stdout));
+    }
+
+    public function testALiveDescendantKeepsTheGraceAndIsKilledAfterIt(): void
+    {
+        $result = new ProcessRunner()->run(new ProcessSpec(argv: $this->child('stubborn-descendant'), timeout: 3, processGroup: true));
+        $reported = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR);
+        try {
+            self::assertSame(0, $result->exitCode, $result->stderr);
+            self::assertGreaterThanOrEqual(0.25, self::secondsSince($reported['exited']));
+            self::assertLessThan(2, $result->duration);
+            self::assertTrue(self::exitsWithinASecond($reported['descendant']), 'The descendant ignores SIGTERM and must be killed after the grace.');
+        } finally {
+            if (self::live($reported['descendant'])) {
+                Process::kill($reported['descendant'], 9);
+            }
+        }
+    }
+
+    public function testAZombieMemberDoesNotHoldTheGroupOpen(): void
+    {
+        $result = new ProcessRunner()->run(new ProcessSpec(argv: $this->child('zombie-member'), timeout: 3, processGroup: true));
+        $reported = json_decode($result->stdout, true, flags: JSON_THROW_ON_ERROR);
+        try {
+            self::assertSame(0, $result->exitCode, $result->stderr);
+            // Its parent is alive outside the group, so the member is still an unreaped group member.
+            self::assertMatchesRegularExpression(
+                '/\) Z \d+ ' . $reported['group'] . ' /',
+                (string) file_get_contents('/proc/' . $reported['member'] . '/stat'),
+            );
+            self::assertLessThan(0.2, self::secondsSince($reported['exited']));
+        } finally {
+            Process::kill($reported['parent'], 9);
+        }
+    }
+
     public function testTerminationGraceRejectsNonFiniteAndNegativeValues(): void
     {
         foreach ([-0.1, INF, NAN] as $grace) {
@@ -425,5 +470,25 @@ final class ProcessRunnerTest extends TestCase
     private function child(string $mode): array
     {
         return [PHP_BINARY, dirname(__DIR__, 3) . '/packages/baander-process/tests/Fixtures/process-child.php', $mode];
+    }
+
+    private static function secondsSince(int $monotonicNanoseconds): float
+    {
+        return (hrtime(true) - $monotonicNanoseconds) / 1_000_000_000;
+    }
+
+    private static function live(int $pid): bool
+    {
+        $stat = @file_get_contents('/proc/' . $pid . '/stat');
+        return $stat !== false && preg_match('/\) Z /', $stat) !== 1;
+    }
+
+    private static function exitsWithinASecond(int $pid): bool
+    {
+        $deadline = hrtime(true) + 1_000_000_000;
+        while (self::live($pid) && hrtime(true) < $deadline) {
+            usleep(1000);
+        }
+        return !self::live($pid);
     }
 }
