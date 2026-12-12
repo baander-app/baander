@@ -345,8 +345,10 @@ try {
             }
             $postgres = drillCreateService($ledger, $docker, $model, 'postgres', $name, $name, $instance['compose_file']);
             $sourceRedis = drillCreateService($ledger, $docker, $model, 'redis', $name, $name, $instance['compose_file']);
+            // The entrypoint's initialisation server listens on the socket only and then shuts
+            // down; probing TCP waits for the server that stays up.
             $docker->run(['exec', $postgres, '/bin/sh', '-ec',
-                'for n in $(seq 1 60); do pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB" && exit 0; sleep 1; done; exit 1'], timeout: 70);
+                'for n in $(seq 1 60); do pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" && exit 0; sleep 1; done; exit 1'], timeout: 70);
             $docker->run(['exec', $sourceRedis, '/bin/sh', '-ec',
                 'export REDISCLI_AUTH="$REDIS_PASSWORD"; for n in $(seq 1 60); do redis-cli ping | grep -qx PONG && exit 0; sleep 1; done; exit 1'], timeout: 70);
             drillCheck($database->container($instance, $docker) === ($docker->run(['inspect', '--format', '{{.Id}}', $postgres])->stdout |> trim(...)), 'Compose discovered a different PostgreSQL container.');
