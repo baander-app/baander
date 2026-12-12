@@ -3,7 +3,7 @@
 # Stages: base -> {builder-php, builder-swoole, builder-tsduck} -> builder -> runtime -> {dev, production}
 #
 # Heavy build steps (Swoole, TSDuck) run in parallel via BuildKit.
-# Requires BuildKit for cache mounts and parallel stages: DOCKER_BUILDKIT=1
+# Requires BuildKit for RUN mounts and parallel stages: DOCKER_BUILDKIT=1
 # =============================================================================
 
 # -----------------------------------------------------------------------------
@@ -122,7 +122,6 @@ FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62
 ARG TARGETPLATFORM
 
 # Install system dependencies.
-# --mount=type=cache caches APT indices and packages across rebuilds.
 RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -yqq && \
@@ -278,7 +277,6 @@ RUN set -xe && \
     docker-php-ext-configure intl
 
 # Install PHP core extensions.
-# --mount=type=cache speeds up rebuilds by caching compiler objects.
 RUN set -xe && \
     docker-php-ext-install -j "$(nproc)" \
       exif \
@@ -296,7 +294,6 @@ RUN set -xe && \
       sysvmsg
 
 # Compile liburing from source.
-# --mount=type=cache preserves the build directory across rebuilds.
 COPY scripts/retain-build-evidence.php /usr/local/bin/retain-build-evidence.php
 RUN set -xe && \
     curl -fsSL "https://github.com/axboe/liburing/archive/refs/tags/liburing-${LIBURING_VERSION}.tar.gz" -o "liburing-${LIBURING_VERSION}.tar.gz" && \
@@ -317,8 +314,10 @@ RUN set -xe && \
 # Install PECL extensions from release archives pinned by version and SHA-256.
 # Each archive holds package.xml beside a <name>-<version>/ source directory;
 # both land in /tmp/pecl/<name>, the layout `pecl bundle` produced.
-# --mount=type=cache,target=/tmp/pecl keeps the build tree out of the layer.
-RUN --mount=type=cache,target=/tmp/pecl \
+# /tmp/pecl is a tmpfs private to this RUN: the build trees stay out of the
+# layer, and nothing in them is reused. A shared cache mount let concurrent
+# builds on one builder delete each other's trees while they compiled.
+RUN --mount=type=tmpfs,target=/tmp/pecl \
     set -e \
     && for archive in \
         'imagick 3.8.1 3a3587c0a524c17d0dad9673a160b90cd776e836838474e173b549ed864352ee' \
@@ -330,7 +329,6 @@ RUN --mount=type=cache,target=/tmp/pecl \
         'yaml 2.3.0 bc8404807a3a4dc896b310af21a7f8063aa238424ff77f27eb6ffa88b5874b8a' \
         'uv 0.3.1 1b18d961543f76eebae300893987b3f198874d9f039cf472ac6257f85a28db77'; do \
         set -- $archive; \
-        rm -rf "/tmp/pecl/$1" "/tmp/pecl/$1.tgz"; \
         curl -fsSL "https://pecl.php.net/get/$1-$2.tgz" -o "/tmp/pecl/$1.tgz"; \
         echo "$3  /tmp/pecl/$1.tgz" | sha256sum -c -; \
         mkdir "/tmp/pecl/$1"; \
@@ -739,11 +737,10 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm && \
 # Copy Composer from builder
 COPY --from=builder /usr/bin/composer /usr/bin/composer
 
-# Install the release archive pinned by version and SHA-256.
-# --mount=type=cache,target=/tmp/pecl keeps the build tree out of the layer.
-RUN --mount=type=cache,target=/tmp/pecl \
+# Install the release archive pinned by version and SHA-256, building in a
+# RUN-private tmpfs for the same reason as the PECL extensions in builder-php.
+RUN --mount=type=tmpfs,target=/tmp/pecl \
     set -xe && \
-    rm -rf /tmp/pecl/xdebug /tmp/pecl/xdebug.tgz && \
     curl -fsSL "https://pecl.php.net/get/xdebug-${XDEBUG_VERSION}.tgz" -o /tmp/pecl/xdebug.tgz && \
     echo "${XDEBUG_SHA256}  /tmp/pecl/xdebug.tgz" | sha256sum -c - && \
     mkdir /tmp/pecl/xdebug && \
