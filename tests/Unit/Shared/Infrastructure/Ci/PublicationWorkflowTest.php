@@ -820,6 +820,25 @@ SH;
         }
     }
 
+    public function testBackendCoverageRunsGetTheCoverageBudget(): void
+    {
+        $coverageSteps = 0;
+        foreach ($this->workflow('ci.yaml')['jobs'] as $jobName => $job) {
+            foreach ($job['steps'] ?? [] as $step) {
+                $run = $step['run'] ?? '';
+                if (!str_contains($run, 'scripts/test-backend-container.sh') || !str_contains($run, '--coverage-')) {
+                    continue;
+                }
+                $coverageSteps++;
+                $budget = $step['env']['BAANDER_TEST_TIMEOUT']
+                    ?? (preg_match('~\bBAANDER_TEST_TIMEOUT=(\d+)~', $run, $match) === 1 ? $match[1] : null);
+                self::assertNotNull($budget, "$jobName: {$step['name']} sets no backend budget");
+                self::assertGreaterThanOrEqual(5400, (int) $budget, "$jobName: {$step['name']}");
+            }
+        }
+        self::assertGreaterThan(0, $coverageSteps);
+    }
+
     /** @return iterable<string, array{string, string, string, string, string, bool}> */
     public static function storeProvider(): iterable
     {

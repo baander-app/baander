@@ -366,6 +366,7 @@ jobs:
             -   name: PHPUnit with coverage
                 if: ${{ !cancelled() }}
                 run: |
+                    BAANDER_TEST_TIMEOUT=5400 \
                     BAANDER_TEST_IMAGE="$CI_IMAGE" \
                     BAANDER_TEST_POSTGRES_IMAGE="$REGISTRY/$POSTGRES_IMAGE:latest" \
                     BAANDER_TEST_CHECKOUT_IN_IMAGE=1 \
