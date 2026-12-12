@@ -6,11 +6,18 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\CommandHandler\CreatePartySessionHandler;
+use App\Party\Application\DTO\PartyMedia;
+use App\Party\Application\DTO\PartyMediaReference;
+use App\Party\Application\DTO\PartyMediaType;
+use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
+use App\Party\Application\Port\PartyMediaPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
+use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
@@ -18,12 +25,15 @@ use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
+use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
+use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Tests\Unit\Party\Application\PartyTurns;
@@ -36,7 +46,8 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  * A party is created in one transaction, and the events leave after the commit. The ports here
  * record what was stored, in order: the session port creates the session the handler asks for.
  * The server's party settings are the production definitions over in-memory stores, and the
- * session port counts the running parties it was told of.
+ * session port counts the running parties it was told of. The media port knows the media in
+ * $catalog, by public ID, and answers the episodes in $following after any episode.
  */
 final class CreatePartySessionHandlerTest extends TestCase
 {
@@ -60,6 +71,12 @@ final class CreatePartySessionHandlerTest extends TestCase
     private array $dispatched = [];
     /** The parties that have not ended, as the session port counts them. */
     private int $running = 0;
+    /** @var array<string, non-empty-list<PartyMedia>> what each public ID names, as the creator sees it */
+    private array $catalog = [];
+    /** @var list<PartyMedia> the episodes after any episode */
+    private array $following = [];
+    /** @var list<int> the limit of each request for following episodes */
+    private array $followingAsked = [];
     private PartySettings $settings;
     private PartyTurns $turns;
     private CreatePartySessionHandler $handler;
@@ -126,6 +143,17 @@ final class CreatePartySessionHandlerTest extends TestCase
             return $event;
         });
 
+        $media = $this->createStub(PartyMediaPortInterface::class);
+        $media->method('resolve')->willReturnCallback(fn (Uuid $userId, PartyMediaReference $reference): array => $this->catalog[$reference->id->toString()]
+            ?? throw new PartyMediaNotFoundException());
+        $media->method('followingEpisodes')->willReturnCallback(function (Uuid $userId, PartyMedia $episode, int $limit): array {
+            $this->followingAsked[] = $limit;
+
+            return array_slice($this->following, 0, $limit);
+        });
+        $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
+        $identities->method('userName')->willReturn('Host name');
+
         $this->settings = new PartySettings();
         $this->turns = new PartyTurns(new DateTimeImmutable('2026-12-12T12:00:00.250000+00:00'));
         $this->handler = new CreatePartySessionHandler(
@@ -138,15 +166,16 @@ final class CreatePartySessionHandlerTest extends TestCase
             $this->settings->limits(),
             $this->settings->hosting(),
             $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
+            new PartyQueueing($media, $identities),
         );
     }
 
     public function testCreatesAWatchPartyWhoseQueueStartsWithTheVideoCuedAsItsCurrentItem(): void
     {
         $host = Uuid::v4();
-        $video = Uuid::v4();
+        $video = $this->media(MediaKind::Video, 'The movie');
 
-        $session = ($this->handler)(new CreatePartySessionCommand($host, $video));
+        $session = ($this->handler)($this->create($host, $video));
 
         self::assertSame([PartyKind::WatchParty], $this->createdKinds);
         self::assertSame($this->createdSession, $session);
@@ -157,10 +186,12 @@ final class CreatePartySessionHandlerTest extends TestCase
         [$item] = $this->savedItems;
         self::assertTrue($item->getSessionId()->equals($session->getId()));
         self::assertSame(MediaKind::Video, $item->getMediaKind());
-        self::assertTrue($item->getMediaId()?->equals($video));
+        self::assertTrue($item->getMediaId()?->equals($video->mediaId));
         self::assertSame(0, $item->getPosition());
         self::assertSame(ItemState::Queued, $item->getItemState());
         self::assertTrue($item->getAddedBy()?->equals($host));
+        self::assertSame('The movie', $item->getSnapshot()->title);
+        self::assertSame('Host name', $item->getSnapshot()->addedByName);
 
         self::assertNotNull($this->savedSession);
         self::assertTrue($this->savedSession->getCurrentItemId()?->equals($item->getId()), 'The stored session plays the first item.');
@@ -171,7 +202,7 @@ final class CreatePartySessionHandlerTest extends TestCase
 
     public function testTheNewPartyFallsDueWhenTheHostsPlayerStopsReporting(): void
     {
-        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+        ($this->handler)($this->create(Uuid::v4()));
 
         // Nothing plays and no state deadline runs: the host's 60 s lease is the first thing due.
         self::assertEquals($this->turns->now->modify('+60 seconds'), $this->savedSession?->getDeadlineAt());
@@ -181,7 +212,7 @@ final class CreatePartySessionHandlerTest extends TestCase
     {
         $host = Uuid::v4();
 
-        $session = ($this->handler)(new CreatePartySessionCommand($host, Uuid::v4()));
+        $session = ($this->handler)($this->create($host));
 
         $participation = [[$host->toString(), $session->getId()->toString()]];
         self::assertSame($participation, $this->joined);
@@ -200,7 +231,7 @@ final class CreatePartySessionHandlerTest extends TestCase
     {
         $host = Uuid::v4();
 
-        $session = ($this->handler)(new CreatePartySessionCommand($host, Uuid::v4()));
+        $session = ($this->handler)($this->create($host));
 
         self::assertSame([PartySessionCreated::class, MemberJoined::class], array_map(get_class(...), $this->dispatched));
         [$created, $joined] = $this->dispatched;
@@ -217,7 +248,7 @@ final class CreatePartySessionHandlerTest extends TestCase
 
     public function testPassesCustomMaxMembersToSessionAndEvent(): void
     {
-        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4(), 20));
+        ($this->handler)($this->create(Uuid::v4(), maxMembers: 20));
 
         self::assertSame([20], $this->createdLimits);
         $created = $this->dispatched[0];
@@ -230,7 +261,7 @@ final class CreatePartySessionHandlerTest extends TestCase
         $this->settings->setSystem(PartySettingDefinitions::MAX_CONCURRENT, 3);
         $this->running = 2;
 
-        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+        ($this->handler)($this->create(Uuid::v4()));
 
         self::assertNotNull($this->createdSession);
         self::assertCount(2, $this->dispatched);
@@ -241,7 +272,7 @@ final class CreatePartySessionHandlerTest extends TestCase
         $this->settings->setSystem(PartySettingDefinitions::MAX_CONCURRENT, 3);
         $this->running = 3;
 
-        $refused = $this->refusalOf(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+        $refused = $this->refusalOf($this->create(Uuid::v4()));
 
         self::assertSame(PartyRefusal::ConcurrentLimit, $refused->refusal);
         self::assertSame(['reason' => 'party_concurrent_limit'], $refused->details);
@@ -254,7 +285,7 @@ final class CreatePartySessionHandlerTest extends TestCase
     {
         $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
 
-        $refused = $this->refusalOf(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+        $refused = $this->refusalOf($this->create(Uuid::v4()));
 
         self::assertSame(PartyRefusal::SwitchedOff, $refused->refusal);
         self::assertSame(['reason' => 'parties_switched_off'], $refused->details);
@@ -266,7 +297,7 @@ final class CreatePartySessionHandlerTest extends TestCase
         $host = Uuid::v4();
         $this->settings->setForUser($host, PartySettingDefinitions::MAY_HOST, false);
 
-        $refused = $this->refusalOf(new CreatePartySessionCommand($host, Uuid::v4()));
+        $refused = $this->refusalOf($this->create($host));
 
         self::assertSame(PartyRefusal::MayNotHost, $refused->refusal);
         self::assertSame(['reason' => 'party_may_not_host'], $refused->details);
@@ -278,7 +309,7 @@ final class CreatePartySessionHandlerTest extends TestCase
         $host = Uuid::v4();
         $this->settings->setForUser(Uuid::v4(), PartySettingDefinitions::MAY_HOST, false);
 
-        $session = ($this->handler)(new CreatePartySessionCommand($host, Uuid::v4()));
+        $session = ($this->handler)($this->create($host));
 
         self::assertTrue($session->isHostedBy($host));
     }
@@ -289,7 +320,7 @@ final class CreatePartySessionHandlerTest extends TestCase
         $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
         $this->settings->setForUser($host, PartySettingDefinitions::MAY_HOST, false);
 
-        self::assertSame(PartyRefusal::SwitchedOff, $this->refusalOf(new CreatePartySessionCommand($host, Uuid::v4()))->refusal);
+        self::assertSame(PartyRefusal::SwitchedOff, $this->refusalOf($this->create($host))->refusal);
     }
 
     public function testTheHostsPermissionIsReportedBeforeTheConcurrentLimit(): void
@@ -299,7 +330,140 @@ final class CreatePartySessionHandlerTest extends TestCase
         $this->running = 1;
         $this->settings->setForUser($host, PartySettingDefinitions::MAY_HOST, false);
 
-        self::assertSame(PartyRefusal::MayNotHost, $this->refusalOf(new CreatePartySessionCommand($host, Uuid::v4()))->refusal);
+        self::assertSame(PartyRefusal::MayNotHost, $this->refusalOf($this->create($host))->refusal);
+    }
+
+    public function testFromCurrentPlaybackTheItemPlaysAtItsPositionFollowedByTheQueue(): void
+    {
+        $current = $this->media(MediaKind::Video, 'Now');
+        $next = $this->media(MediaKind::Video, 'Next');
+
+        ($this->handler)(new CreatePartySessionCommand(
+            Uuid::v4(),
+            PartyKind::WatchParty,
+            self::reference(PartyMediaType::Video, $current),
+            [self::reference(PartyMediaType::Video, $next)],
+            position: 754.5,
+        ));
+
+        self::assertSame(['Now', 'Next'], $this->savedTitles());
+        self::assertSame([0, 1], array_map(static fn (PartyItem $item): int => $item->getPosition(), $this->savedItems));
+        self::assertNotNull($this->savedSession);
+        self::assertTrue($this->savedSession->getCurrentItemId()?->equals($this->savedItems[0]->getId()));
+        self::assertSame(PlaybackState::Playing, $this->savedSession->getPlaybackState());
+        self::assertSame(754.5, $this->savedSession->getAnchorPosition());
+        self::assertNull($this->savedSession->getStateDeadlineKind(), 'No ready check precedes an item that already plays.');
+        self::assertSame([], $this->followingAsked, 'A current queue replaces the following episodes.');
+    }
+
+    public function testWhatTheCreatorCannotSeeOfTheCurrentQueueStaysOut(): void
+    {
+        $current = $this->media(MediaKind::Video, 'Now');
+        $visible = $this->media(MediaKind::Video, 'Visible');
+
+        ($this->handler)(new CreatePartySessionCommand(
+            Uuid::v4(),
+            PartyKind::WatchParty,
+            self::reference(PartyMediaType::Video, $current),
+            [new PartyMediaReference(PartyMediaType::Video, new PublicId()), self::reference(PartyMediaType::Video, $visible)],
+            position: 0.0,
+        ));
+
+        self::assertSame(['Now', 'Visible'], $this->savedTitles());
+    }
+
+    public function testAFirstItemTheCreatorCannotSeeCreatesNothing(): void
+    {
+        try {
+            ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), PartyKind::WatchParty, new PartyMediaReference(PartyMediaType::Video, new PublicId())));
+            self::fail('The creation went ahead.');
+        } catch (PartyMediaNotFoundException) {
+        }
+
+        $this->assertNothingHappened();
+    }
+
+    public function testFromAnEpisodeTheFollowingEpisodesAreQueuedUpToTheQueueLimit(): void
+    {
+        $episode = $this->media(MediaKind::Video, 'Episode 3', episode: true);
+        $this->following = array_map(fn (int $number): PartyMedia => $this->media(MediaKind::Video, 'Episode ' . $number, episode: true), range(4, 6));
+
+        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), PartyKind::WatchParty, self::reference(PartyMediaType::Episode, $episode)));
+
+        self::assertSame(['Episode 3', 'Episode 4', 'Episode 5', 'Episode 6'], $this->savedTitles());
+        self::assertSame([PartyTimeline::QUEUE_LIMIT - 1], $this->followingAsked);
+        self::assertNotNull($this->savedSession);
+        self::assertSame(PlaybackState::Stopped, $this->savedSession->getPlaybackState(), 'A party started from an item waits for its ready check.');
+    }
+
+    public function testAVideoQueuesNoFollowingEpisodes(): void
+    {
+        $this->following = [$this->media(MediaKind::Video, 'Episode 4', episode: true)];
+
+        ($this->handler)($this->create(Uuid::v4()));
+
+        self::assertSame([], $this->followingAsked);
+        self::assertCount(1, $this->savedItems);
+    }
+
+    public function testTheQueueHoldsAtMostTheQueueLimit(): void
+    {
+        $current = $this->media(MediaKind::Video, 'Now');
+        $queue = array_map(fn (int $index): PartyMediaReference => self::reference(PartyMediaType::Video, $this->media(MediaKind::Video, 'Queued ' . $index)), range(1, PartyTimeline::QUEUE_LIMIT));
+
+        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), PartyKind::WatchParty, self::reference(PartyMediaType::Video, $current), $queue, position: 0.0));
+
+        $titles = $this->savedTitles();
+        self::assertCount(PartyTimeline::QUEUE_LIMIT, $titles);
+        self::assertSame('Queued ' . (PartyTimeline::QUEUE_LIMIT - 1), array_last($titles));
+    }
+
+    public function testAnAlbumInAJamQueuesItsSongs(): void
+    {
+        $songs = [$this->media(MediaKind::Song, 'One'), $this->media(MediaKind::Song, 'Two')];
+        $album = new PublicId();
+        $this->catalog[$album->toString()] = $songs;
+
+        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), PartyKind::Jam, new PartyMediaReference(PartyMediaType::Album, $album)));
+
+        self::assertSame([PartyKind::Jam], $this->createdKinds);
+        self::assertSame(['One', 'Two'], $this->savedTitles());
+        self::assertSame([MediaKind::Song, MediaKind::Song], array_map(static fn (PartyItem $item): MediaKind => $item->getMediaKind(), $this->savedItems));
+    }
+
+    public function testAnItemOfAnotherKindThanThePartysIsInvalidInput(): void
+    {
+        $this->expectException(InvalidInputException::class);
+
+        new CreatePartySessionCommand(Uuid::v4(), PartyKind::WatchParty, new PartyMediaReference(PartyMediaType::Song, new PublicId()));
+    }
+
+    /** Media the creator can see, known to the media port by its public ID. */
+    private function media(MediaKind $kind, string $title, bool $episode = false): PartyMedia
+    {
+        $media = new PartyMedia($kind, Uuid::v4(), new PublicId(), $title, episodeId: $episode ? new PublicId() : null);
+        $this->catalog[$media->publicId->toString()] = [$media];
+
+        return $media;
+    }
+
+    private static function reference(PartyMediaType $type, PartyMedia $media): PartyMediaReference
+    {
+        return new PartyMediaReference($type, $media->publicId);
+    }
+
+    /** A watch party the host starts from a video, known to the media port unless given. */
+    private function create(Uuid $host, ?PartyMedia $video = null, int $maxMembers = 10): CreatePartySessionCommand
+    {
+        $video ??= $this->media(MediaKind::Video, 'A movie');
+
+        return new CreatePartySessionCommand($host, PartyKind::WatchParty, self::reference(PartyMediaType::Video, $video), maxMembers: $maxMembers);
+    }
+
+    /** @return list<string> */
+    private function savedTitles(): array
+    {
+        return array_map(static fn (PartyItem $item): string => $item->getSnapshot()->title, $this->savedItems);
     }
 
     private function refusalOf(CreatePartySessionCommand $command): PartyRefusedException

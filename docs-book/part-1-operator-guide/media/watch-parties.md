@@ -6,7 +6,7 @@ A party does not replace access to source media, [transcoding](transcoding.md), 
 
 ## How It Works
 
-1. The **host** creates a session and selects media to watch
+1. The **host** creates a session from an item, or from what they are playing now, and members add to its queue
 2. The host **invites** each user who may join, by the user's public ID, and gives them the session's public ID
 3. Invited users **join** the session, through the HTTP API or the `party.join` WebSocket message
 4. Playback is **synchronized**: the server holds the session's timeline, the host plays, pauses and seeks it (every member can while the host shares control), every connection in the party's room receives the new state, and each member's player reports how it follows
@@ -18,9 +18,22 @@ A party does not replace access to source media, [transcoding](transcoding.md), 
 POST /api/party/sessions/
 ```
 
-The host supplies the video public ID and an optional member limit. The limit defaults to 10 and accepts 2 through 50. A successful creation returns `201` and the session public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join.
+The host names the party's kind, a watch party for videos and episodes or a jam for songs and albums, and an optional member limit. The limit defaults to 10 and accepts 2 through 50. The party starts from one of these:
 
-The host must be allowed to play the video: administrators can play any video, other users only videos in libraries they have access to. A video that does not exist or that the host may not play returns `404 Not Found`. Deleting the video does not end the session; the session's item loses its video.
+- **An item**: a video, an episode, a song or an album. The party stays stopped on it until a member with control starts it. An album queues its songs in track order. An episode queues the series' following episodes after it, once, when the party is created.
+- **The host's current playback**: the item they play, the position they are at and the queue after it. The party plays at once from that position.
+
+A successful creation returns `201` and the whole session, with its public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join.
+
+The host must be able to see each item in their own libraries: administrators see every library, other users only the libraries they have access to. A first item that does not exist or that the host cannot see returns `404 Not Found`, and items of the current queue that the host cannot see stay out of the party. An item of the other kind, such as a song for a watch party, returns `422`. Deleting an item's media does not end the session; the item stays in the queue without its media and is skipped when its turn comes.
+
+## The Queue
+
+- **Add**: `POST /api/party/sessions/{publicId}/queue` — any member adds a video, episode, song or album that they can see in their own libraries to the end of the queue. Media the member cannot see returns `404 Not Found`, as missing media does
+- **Move**: `POST /api/party/sessions/{publicId}/queue/{itemId}/move` — the host moves an item that waits for its turn to another place among the waiting items
+- **Remove**: `POST /api/party/sessions/{publicId}/queue/{itemId}/remove` — the host deletes an item that waits for its turn
+
+Each change carries a request ID that the client picks; a change sent again with the same request ID changes nothing. Members other than the host get `403 Forbidden` from move and remove. The current item, and items that played or were skipped, return `409 Conflict` from move and remove; the host skips the current item with the `skip` playback command. A queue holds at most 500 items, counting those that played and were skipped. An add past that returns `409 Conflict` with the reason `party_queue_full`, and a creation keeps the first 500. Each item keeps its title, its artist or series and the name of the member who added it, so the queue still shows an item whose media was deleted. When the last item ends, the party stays open and stopped until someone adds an item and a member with control starts it.
 
 ## Invitations
 
@@ -65,7 +78,7 @@ The host and members read `GET /api/party/sessions/{publicId}` to inspect sessio
 
 The host controls playback, and every member does while the host shares control. A member without control who plays, pauses or seeks steps out instead: their own player goes its own way, and the party plays on. Skipping, starting the next item and cancelling the countdown answer such a member with `403 Forbidden`, and only the host changes the two settings, shared control and wait for everyone. The playback routes answer an ended session with `409 Conflict`.
 
-A new session stays stopped on its video until a member with control starts it. Each new item starts once the players of all members following the party have loaded it, or after 10 seconds. When an item ends and another is queued, a countdown of 10 seconds runs before it starts. While the host has wait for everyone on, a member whose player buffers pauses the party for up to 30 seconds; a member still buffering when the 30 seconds run out holds the party no more during that item. A member whose player has not reported for 60 seconds is away, and the party no longer waits for them. When the host leaves and no present member may host, a playing party finishes its current item and then ends, and any other party ends at once. A session also ends 10 minutes after its last present member became away.
+A session started from an item stays stopped on it until a member with control starts it. Each new item starts once the players of all members following the party have loaded it, or after 10 seconds. When an item ends and another is queued, a countdown of 10 seconds runs before it starts. While the host has wait for everyone on, a member whose player buffers pauses the party for up to 30 seconds; a member still buffering when the 30 seconds run out holds the party no more during that item. A member whose player has not reported for 60 seconds is away, and the party no longer waits for them. When the host leaves and no present member may host, a playing party finishes its current item and then ends, and any other party ends at once. A session also ends 10 minutes after its last present member became away.
 
 ## Watch History
 

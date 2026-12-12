@@ -27,7 +27,10 @@ use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
 use App\Party\Application\Command\CreatePartySessionCommand;
+use App\Party\Application\DTO\PartyMediaReference;
+use App\Party\Application\DTO\PartyMediaType;
 use App\Party\Application\Port\WatchMembershipPortInterface;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -321,7 +324,11 @@ final class WatchedControllerTest extends TestCase
         [$library, $video, $placement, $episodes] = $this->catalog();
         $this->grant($member, $library);
         // The member hosts a watch party whose current item is the video.
-        self::getContainer()->get(MessageBusInterface::class)->dispatch(new CreatePartySessionCommand($member->getId(), $video->getId()));
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new CreatePartySessionCommand(
+            $member->getId(),
+            PartyKind::WatchParty,
+            new PartyMediaReference(PartyMediaType::Video, $video->getPublicId()),
+        ));
         self::assertSame(['recorded' => false], $this->report($member, $video, $episodes[0]->publicId->toString(), 100.0, 0)['data']);
         self::assertNull($this->position($member, $video));
         self::assertSame(0, $this->markCount($member));

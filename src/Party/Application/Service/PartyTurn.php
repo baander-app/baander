@@ -29,7 +29,7 @@ final class PartyTurn
     /** @var array<string, PartyParticipantState> by participant ID */
     private array $participantsBefore = [];
 
-    /** @var array<string, ItemState> by item ID */
+    /** @var array<string, array{ItemState, int}> each item's state and place in the queue, by item ID */
     private array $itemsBefore = [];
 
     public function __construct(
@@ -43,7 +43,7 @@ final class PartyTurn
             $this->participantsBefore[$participant->getId()->toString()] = clone $participant->getState();
         }
         foreach ($timeline->items() as $item) {
-            $this->itemsBefore[$item->getId()->toString()] = $item->getItemState();
+            $this->itemsBefore[$item->getId()->toString()] = [$item->getItemState(), $item->getPosition()];
         }
     }
 
@@ -63,6 +63,6 @@ final class PartyTurn
 
     public function itemChanged(PartyItem $item): bool
     {
-        return ($this->itemsBefore[$item->getId()->toString()] ?? null) !== $item->getItemState();
+        return ($this->itemsBefore[$item->getId()->toString()] ?? null) !== [$item->getItemState(), $item->getPosition()];
     }
 }

@@ -147,6 +147,11 @@ final class PartyTurns
                 $this->items[$item->getId()->toString()] = PartyItem::reconstitute(clone $item->getState());
             }
 
+            public function remove(PartyItem $item): void
+            {
+                unset($this->items[$item->getId()->toString()]);
+            }
+
             public function findBySession(Uuid $sessionId): array
             {
                 $items = array_filter($this->items, static fn (PartyItem $item): bool => $item->getSessionId()->equals($sessionId));

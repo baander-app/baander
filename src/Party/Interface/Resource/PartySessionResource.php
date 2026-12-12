@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Party\Interface\Resource;
 
 use App\Party\Application\DTO\PartyItemView;
+use App\Party\Application\DTO\PartyQueueItemView;
 use App\Party\Application\DTO\PartySessionView;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
@@ -111,6 +112,43 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(ref: PartyMemberResource::class),
         ),
+        'queue' => new OA\Schema(
+            description: 'Every item of the party\'s queue in queue order: those that played or were skipped, the current item, and those waiting for their turn. Present when the whole party is read, absent from a listing',
+            type: 'array',
+            items: new OA\Schema(
+                type: 'object',
+                properties: [
+                    'publicId' => new OA\Schema(
+                        type: 'string',
+                        minLength: PublicId::LENGTH,
+                        maxLength: PublicId::LENGTH,
+                        pattern: PublicId::SCHEMA_PATTERN,
+                    ),
+                    'mediaKind' => new OA\Schema(type: 'string', enum: ['video', 'song']),
+                    'mediaId' => new OA\Schema(
+                        description: 'Public ID of the video or song; null once the media is gone, which makes the item unavailable: its turn passes it over as skipped',
+                        type: 'string',
+                        nullable: true,
+                        minLength: PublicId::LENGTH,
+                        maxLength: PublicId::LENGTH,
+                        pattern: PublicId::SCHEMA_PATTERN,
+                    ),
+                    'state' => new OA\Schema(description: 'Queued until the timeline finishes the item', type: 'string', enum: ['queued', 'played', 'skipped']),
+                    'title' => new OA\Schema(description: 'The title the item had when it was added', type: 'string'),
+                    'subtitle' => new OA\Schema(description: 'The song\'s artist, or the series an episode belongs to, when it was added', type: 'string', nullable: true),
+                    'addedBy' => new OA\Schema(
+                        description: 'Public ID of the member who added the item; null once their account is gone',
+                        type: 'string',
+                        nullable: true,
+                        minLength: PublicId::LENGTH,
+                        maxLength: PublicId::LENGTH,
+                        pattern: PublicId::SCHEMA_PATTERN,
+                    ),
+                    'addedByName' => new OA\Schema(description: 'The name of the member who added the item, when they added it', type: 'string', nullable: true),
+                ],
+                required: ['publicId', 'mediaKind', 'mediaId', 'state', 'title', 'subtitle', 'addedBy', 'addedByName'],
+            ),
+        ),
         'createdAt' => new OA\Schema(
             description: 'Creation timestamp',
             type: 'string',
@@ -178,6 +216,9 @@ final class PartySessionResource extends AbstractResource
         if ($view->members !== null) {
             $resource['members'] = PartyMemberResource::collection($view->members);
         }
+        if ($view->queue !== null) {
+            $resource['queue'] = array_map(self::queueItem(...), $view->queue);
+        }
 
         return $resource;
     }
@@ -186,6 +227,21 @@ final class PartySessionResource extends AbstractResource
     public static function instant(?DateTimeImmutable $instant): ?string
     {
         return $instant?->setTimezone(new DateTimeZone('UTC'))->format(\DateTimeInterface::RFC3339_EXTENDED);
+    }
+
+    /** @return array<string, mixed> */
+    private static function queueItem(PartyQueueItemView $item): array
+    {
+        return [
+            'publicId' => $item->publicId->toString(),
+            'mediaKind' => $item->mediaKind->value,
+            'mediaId' => $item->mediaId?->toString(),
+            'state' => $item->state->value,
+            'title' => $item->title,
+            'subtitle' => $item->subtitle,
+            'addedBy' => $item->addedBy?->toString(),
+            'addedByName' => $item->addedByName,
+        ];
     }
 
     /** @return array<string, mixed> */

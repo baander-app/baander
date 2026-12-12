@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
+use App\Party\Application\DTO\PartyMedia;
+use App\Party\Application\DTO\PartyMediaType;
+use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
@@ -12,22 +15,28 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Service\HostingEligibility;
 use App\Party\Application\Service\PartyLimits;
+use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
-use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
-use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\MemberRole;
-use App\Party\Domain\ValueObject\PartyKind;
+use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Creates a watch party whose creator is its host, takes part in it and holds an invitation,
- * and whose queue begins with the video, cued as the current item.
+ * Creates a party whose creator is its host, takes part in it and holds an invitation, and
+ * whose queue begins with the item the creator named, cued as the current item. From the
+ * creator's current playback, the queue they had follows and the item plays at once from where
+ * they were; from an episode, the series' following episodes follow, once, at creation.
+ *
+ * The creator must see each item in their own libraries, as for an add: the first item answers
+ * as unknown otherwise, and what they cannot see of their current queue stays out. The queue
+ * holds at most the queue limit. Catalogue reads run before the transaction.
  *
  * Parties must be switched on and the creator allowed to host. The rows are written in one
  * transaction, so a party never exists without its host's participation, invitation and first
@@ -47,56 +56,83 @@ final readonly class CreatePartySessionHandler
         private PartyLimits $limits,
         private HostingEligibility $hosting,
         private PartyTimelines $timelines,
+        private PartyQueueing $queueing,
     ) {
     }
 
     /**
-     * @throws PartyRefusedException when parties are switched off, the creator may not host, or as many parties run as the server allows
+     * @throws PartyRefusedException       when parties are switched off, the creator may not host, or as many parties run as the server allows
+     * @throws PartyMediaNotFoundException when the first item does not exist or the creator cannot see it
+     * @throws InvalidInputException       when an item is of a kind the party does not play
      */
     #[AsMessageHandler]
     public function __invoke(CreatePartySessionCommand $command): SyncedPartySession
     {
         $this->limits->requirePartiesOn();
-        if (!$this->hosting->mayHost($command->getHostUserId())) {
+        if (!$this->hosting->mayHost($command->hostUserId)) {
             throw new PartyRefusedException(PartyRefusal::MayNotHost);
         }
 
-        $session = $this->transaction->run(fn (): SyncedPartySession => $this->create($command));
+        $media = $this->media($command);
+        $session = $this->transaction->run(fn (): SyncedPartySession => $this->create($command, $media));
 
         $this->eventDispatcher->dispatch(new PartySessionCreated(
             sessionId: $session->getId(),
-            hostUserId: $command->getHostUserId(),
+            hostUserId: $command->hostUserId,
             kind: $session->getKind(),
-            maxMembers: $command->getMaxMembers(),
+            maxMembers: $command->maxMembers,
         ));
 
         $this->eventDispatcher->dispatch(new MemberJoined(
             sessionId: $session->getId(),
-            userId: $command->getHostUserId(),
+            userId: $command->hostUserId,
             role: MemberRole::Host->value,
         ));
 
         return $session;
     }
 
-    private function create(CreatePartySessionCommand $command): SyncedPartySession
+    /**
+     * What the party queues, the first item first, up to the queue limit.
+     *
+     * @return non-empty-list<PartyMedia>
+     */
+    private function media(CreatePartySessionCommand $command): array
+    {
+        $host = $command->hostUserId;
+        $first = $this->queueing->resolve($host, $command->kind, $command->item);
+        $following = $command->queue === [] && $command->item->type === PartyMediaType::Episode
+            ? $this->queueing->followingEpisodes($host, $first[0], PartyTimeline::QUEUE_LIMIT - count($first))
+            : $this->queueing->resolveVisible($host, $command->kind, $command->queue);
+
+        return array_slice([...$first, ...$following], 0, PartyTimeline::QUEUE_LIMIT);
+    }
+
+    /** @param non-empty-list<PartyMedia> $media */
+    private function create(CreatePartySessionCommand $command, array $media): SyncedPartySession
     {
         $this->sessionPort->lockCreations();
         if ($this->sessionPort->countRunning() >= $this->limits->concurrentLimit()) {
             throw new PartyRefusedException(PartyRefusal::ConcurrentLimit);
         }
 
-        $host = $command->getHostUserId();
+        $host = $command->hostUserId;
         $now = $this->timelines->now();
-        $session = $this->sessionPort->createSession($host, PartyKind::WatchParty, $command->getMaxMembers());
+        $session = $this->sessionPort->createSession($host, $command->kind, $command->maxMembers);
 
-        // The item refers to the stored party, and the party then to the stored item.
-        $item = PartyItem::queue($session, MediaKind::Video, $command->getVideoId(), $host, position: 0);
-        $this->items->save($item);
-        $session->cue($item, $now);
+        // The items refer to the stored party, and the party then to its stored first item.
+        $items = $this->queueing->items($session, $host, $media, position: 0);
+        foreach ($items as $item) {
+            $this->items->save($item);
+        }
+        $session->cue($items[0], $now);
+        // From current playback the item already plays, so there is no ready check to wait for.
+        if ($command->startsPlaying()) {
+            $session->play($now, $command->position);
+        }
 
         $participant = $this->memberPort->join($host, $session->getId(), $now);
-        $this->timelines->schedule($session, [$participant], [$item]);
+        $this->timelines->schedule($session, [$participant], $items);
         $this->sessionPort->save($session);
 
         // No row lock is taken: the party is not committed yet, so no other change of its

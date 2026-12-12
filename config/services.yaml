@@ -759,6 +759,8 @@ services:
         alias: App\Catalog\Application\Outro\EpisodeTimelineRead
     App\Catalog\Application\Port\MemberViewingReadInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Query\MemberViewingReadQuery
+    App\Catalog\Application\Port\PlayableMediaReadInterface:
+        alias: App\Catalog\Infrastructure\Doctrine\Query\PlayableMediaReadQuery
     App\Catalog\Application\Port\OutroDecisionStoreInterface:
         alias: App\Catalog\Infrastructure\Doctrine\Repository\OutroDecisionStore
     App\Catalog\Application\Port\OutroAnalysisRunStoreInterface:
@@ -1555,8 +1557,8 @@ services:
         alias: App\Party\Infrastructure\PartyMemberService
     App\Party\Application\Port\PartyInvitationPortInterface:
         alias: App\Party\Infrastructure\PartyInvitationService
-    App\Party\Application\Port\PartyMediaAccessPortInterface:
-        alias: App\Party\Infrastructure\PartyMediaAccess
+    App\Party\Application\Port\PartyMediaPortInterface:
+        alias: App\Party\Infrastructure\Catalog\CatalogPartyMedia
     App\Party\Application\Port\PartyClockPortInterface:
         alias: App\Party\Infrastructure\Doctrine\DatabasePartyClock
     App\Party\Application\Port\PartyCommandReceiptPortInterface:

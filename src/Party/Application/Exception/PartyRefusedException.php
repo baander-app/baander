@@ -30,6 +30,7 @@ final class PartyRefusedException extends ConflictException
             PartyRefusal::ConcurrentLimit => 'As many parties as this server allows are running. Try again when one ends.',
             PartyRefusal::NoStreamFree => 'No stream is free for this party. Try again when another member stops playing.',
             PartyRefusal::MayNotHost => 'You may not host parties. Ask an administrator for permission, or join a party someone else hosts.',
+            PartyRefusal::QueueFull => 'The party\'s queue is full. Ask the host to remove items before you add more.',
         };
     }
 }

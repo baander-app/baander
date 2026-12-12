@@ -8,6 +8,9 @@ use App\Party\Domain\Event\PartyItemCompleted;
 use App\Party\Domain\Exception\NotAPartyMemberException;
 use App\Party\Domain\Exception\PartyControlDeniedException;
 use App\Party\Domain\Exception\PartyEndedException;
+use App\Party\Domain\Exception\PartyItemNotFoundException;
+use App\Party\Domain\Exception\PartyItemNotWaitingException;
+use App\Party\Domain\Exception\PartyQueueFullException;
 use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
@@ -51,6 +54,9 @@ final class PartyTimeline
     /** How long a party lasts once no member's lease is live. */
     public const int ABANDON_AFTER_SECONDS = 600;
 
+    /** The most items a party's queue holds, played and skipped ones included. */
+    public const int QUEUE_LIMIT = 500;
+
     /** @var array<string, PartyParticipant> the party's members, by user ID */
     private array $members = [];
 
@@ -75,7 +81,7 @@ final class PartyTimeline
     public function __construct(
         private readonly SyncedPartySession $session,
         array $members,
-        private readonly array $items,
+        private array $items,
         private readonly Closure $durationOf,
         private readonly Closure $mayHost,
     ) {
@@ -220,6 +226,87 @@ final class PartyTimeline
         $this->departed[] = $userId;
 
         return true;
+    }
+
+    /** The place after the last item in the queue, where an added item goes. */
+    public function nextQueuePosition(): int
+    {
+        $last = array_last($this->items);
+
+        return $last === null ? 0 : $last->getPosition() + 1;
+    }
+
+    /**
+     * Adds a live member's items to the end of the queue, in the order given.
+     *
+     * @param list<PartyItem> $items queued in this party from nextQueuePosition() on
+     *
+     * @throws PartyEndedException      when the party has ended
+     * @throws NotAPartyMemberException when the user takes no live part in the party
+     * @throws PartyQueueFullException  when the queue would hold more than QUEUE_LIMIT items
+     */
+    public function enqueue(Uuid $userId, array $items): void
+    {
+        $this->liveMember($userId);
+        if (count($this->items) + count($items) > self::QUEUE_LIMIT) {
+            throw new PartyQueueFullException(self::QUEUE_LIMIT);
+        }
+
+        $this->items = [...$this->items, ...$items];
+    }
+
+    /**
+     * The host moves a waiting item to the index among the waiting items, which keep the places
+     * in the queue they hold between them; an index past the last puts it last.
+     *
+     * @throws PartyEndedException          when the party has ended
+     * @throws NotAPartyMemberException     when the user takes no live part in the party
+     * @throws PartyControlDeniedException  when the user is not the party's host
+     * @throws PartyItemNotFoundException   when the queue holds no such item
+     * @throws PartyItemNotWaitingException when the item is current or finished
+     */
+    public function move(Uuid $userId, PublicId $itemId, int $index): void
+    {
+        $this->requireHost($this->liveMember($userId));
+        $item = $this->waitingItem($itemId);
+        $waiting = $this->waitingItems();
+        $places = array_map(static fn (PartyItem $waiting): int => $waiting->getPosition(), $waiting);
+
+        $order = array_values(array_filter($waiting, static fn (PartyItem $other): bool => $other !== $item));
+        $others = count($order);
+        $at = max(0, min($index, $others));
+        array_splice($order, $at, 0, [$item]);
+        foreach ($order as $place => $moved) {
+            $moved->moveTo($places[$place]);
+        }
+
+        usort($this->items, static fn (PartyItem $a, PartyItem $b): int => [$a->getPosition(), $a->getId()->toString()] <=> [$b->getPosition(), $b->getId()->toString()]);
+    }
+
+    /**
+     * The host takes a waiting item out of the queue.
+     *
+     * @return PartyItem the item taken out, for its caller to delete
+     *
+     * @throws PartyEndedException          when the party has ended
+     * @throws NotAPartyMemberException     when the user takes no live part in the party
+     * @throws PartyControlDeniedException  when the user is not the party's host
+     * @throws PartyItemNotFoundException   when the queue holds no such item
+     * @throws PartyItemNotWaitingException when the item is current or finished
+     */
+    public function remove(Uuid $userId, PublicId $itemId): PartyItem
+    {
+        $this->requireHost($this->liveMember($userId));
+        $item = $this->waitingItem($itemId);
+        $this->items = array_values(array_filter($this->items, static fn (PartyItem $other): bool => $other !== $item));
+
+        return $item;
+    }
+
+    /** @return list<PartyItem> the queued items other than the current one, in queue order */
+    public function waitingItems(): array
+    {
+        return array_values(array_filter($this->items, $this->isWaiting(...)));
     }
 
     /**
@@ -640,6 +727,21 @@ final class PartyTimeline
         }
 
         return null;
+    }
+
+    private function isWaiting(PartyItem $item): bool
+    {
+        $current = $this->session->getCurrentItemId();
+
+        return $item->isQueued() && ($current === null || !$item->getId()->equals($current));
+    }
+
+    private function waitingItem(PublicId $itemId): PartyItem
+    {
+        $item = array_find($this->items, static fn (PartyItem $item): bool => $item->getPublicId()->equals($itemId))
+            ?? throw new PartyItemNotFoundException();
+
+        return $this->isWaiting($item) ? $item : throw new PartyItemNotWaitingException();
     }
 
     /** The standing rules, applied at the instant after every change. */

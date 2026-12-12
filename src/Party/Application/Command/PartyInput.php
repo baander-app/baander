@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Command;
 
+use App\Party\Application\DTO\PartyMediaReference;
 use App\Party\Domain\ValueObject\PartyAction;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\SyncHealth;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\Model\PublicId;
@@ -55,6 +57,22 @@ final class PartyInput
     public static function health(string $health): SyncHealth
     {
         return SyncHealth::tryFrom($health) ?? throw new InvalidInputException('A sync health is in_sync, catching_up or buffering.');
+    }
+
+    public static function kind(string $kind): PartyKind
+    {
+        return PartyKind::tryFrom($kind) ?? throw new InvalidInputException('A party is a watch_party or a jam.');
+    }
+
+    /** A watch party plays videos and episodes, a jam songs and albums. */
+    public static function requireKind(PartyKind $kind, PartyMediaReference $reference): PartyMediaReference
+    {
+        return $kind->plays($reference->type->mediaKind())
+            ? $reference
+            : throw new InvalidInputException(match ($kind) {
+                PartyKind::WatchParty => 'A watch party plays videos and episodes only.',
+                PartyKind::Jam => 'A jam plays songs and albums only.',
+            });
     }
 
     public static function item(?string $item): ?PublicId

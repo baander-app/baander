@@ -64,7 +64,8 @@ trait PartyFixtures
     private function createParty(User $host, VideoEntity $video, int $maxMembers = 10): string
     {
         $response = $this->authenticatedRequest('POST', self::PARTY_SESSIONS_URI, $host, [
-            'videoId' => $video->getPublicId()->toString(),
+            'kind' => 'watch_party',
+            'item' => ['type' => 'video', 'id' => $video->getPublicId()->toString()],
             'maxMembers' => $maxMembers,
         ]);
 

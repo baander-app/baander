@@ -40,7 +40,10 @@ Invitations raise no events of their own.
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
-| `CreatePartySessionCommand` | `CreatePartySessionHandler` | Create a new party session whose queue starts with the video; its creator becomes the host, with a participation and an invitation |
+| `CreatePartySessionCommand` | `CreatePartySessionHandler` | Create a watch party or a jam whose queue starts with an item, or with the creator's current playback; its creator becomes the host, with a participation and an invitation |
+| `AddPartyItemCommand` | `AddPartyItemHandler` | Add a video, episode, song or album that the member can see to the end of the queue. A request ID makes it idempotent |
+| `MovePartyItemCommand` | `MovePartyItemHandler` | Move a waiting item to another place among the waiting items (host only). A request ID makes it idempotent |
+| `RemovePartyItemCommand` | `RemovePartyItemHandler` | Delete a waiting item from the queue (host only). A request ID makes it idempotent |
 | `InvitePartyMemberCommand` | `InvitePartyMemberHandler` | Invite a user to a party (host only); inviting an invited user changes nothing |
 | `RevokePartyInvitationCommand` | `RevokePartyInvitationHandler` | Delete a user's invitation and, when they are a member, end their participation as a removal (host only) |
 | `JoinPartySessionCommand` | `JoinPartySessionHandler` | Add an invited user to an existing party as a member, or reconnect a returning member, which a full party still admits; an optional device ID becomes the member's following device |
@@ -51,11 +54,11 @@ Invitations raise no events of their own.
 | `TransferHostCommand` | `TransferHostHandler` | Transfer the host role to another member |
 | `EndPartySessionCommand` | `EndPartySessionHandler` | Close and end a party session |
 
-The join, leave, end, steer, report and settle handlers each take one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
+The join, leave, end, steer, report, settle, add, move and remove handlers each take one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
 
 ### Membership Changes
 
-Changes to a party's members, invitations and host are serialized on the party's row. `JoinPartySessionHandler`, `LeavePartySessionHandler`, `TransferHostHandler`, `InvitePartyMemberHandler` and `RevokePartyInvitationHandler` each run in `TransactionPortInterface::run` and begin with `PartySessionPortInterface::lockByUuid`. That call locks the `party_sessions` row with `FOR UPDATE` and returns the session as it is stored then, overwriting a copy the unit of work loaded before the lock. Two changes to one party therefore take turns, and the second decides on the host, the participations and the invitations that the first committed. `CreatePartySessionHandler` writes the session, its first item, the host's participation and the host's invitation in one transaction without the lock: no other change can reach a party that is not committed yet.
+Changes to a party's members, invitations and host are serialized on the party's row. `JoinPartySessionHandler`, `LeavePartySessionHandler`, `TransferHostHandler`, `InvitePartyMemberHandler` and `RevokePartyInvitationHandler` each run in `TransactionPortInterface::run` and begin with `PartySessionPortInterface::lockByUuid`. That call locks the `party_sessions` row with `FOR UPDATE` and returns the session as it is stored then, overwriting a copy the unit of work loaded before the lock. Two changes to one party therefore take turns, and the second decides on the host, the participations and the invitations that the first committed. `CreatePartySessionHandler` writes the session, its items, the host's participation and the host's invitation in one transaction without the lock: no other change can reach a party that is not committed yet.
 
 No change deletes a participation. A leave or a revoke ends it by setting `left_at` and `left_reason` (`left` or `removed`), and the row stays as the record that the user took part. A user is a member while their participation is live, or after it ended only because the party ended (`PartyParticipant::isMember()`); the member-scoped reads, `PartyMemberPortInterface::isMember()` and `WebSocketIdentityLookupInterface::partyIdForMember()`, apply the same rule.
 
@@ -81,8 +84,8 @@ Party tabs post no viewing progress and no plays. A report that arrives anyway, 
 | `PartySessionPortInterface` | Session lifecycle operations (create, end, query) and the row lock that serializes membership changes and timeline turns (`lockByUuid`) | `PartySessionService` |
 | `PartyMemberPortInterface` | Member operations (join, leave, role transfer) | `PartyMemberService` |
 | `PartyInvitationPortInterface` | Invitation operations (invite, revoke, check, list by session) | `PartyInvitationService` |
-| `PartyMediaAccessPortInterface` | Verifies that the creator may play a new party's video | `PartyMediaAccess` |
-| `PartyPublicIdentityPortInterface` | Resolves public and internal identifiers for party sessions, members, invitations, users and videos, and builds the party's view at the database instant it was read at | `PartyPublicIdentity` |
+| `PartyMediaPortInterface` | Resolves a video, episode, song or album to the media a member can see in their own libraries, and finds the episodes that follow an episode | `CatalogPartyMedia` |
+| `PartyPublicIdentityPortInterface` | Resolves public and internal identifiers for party sessions, members, invitations and users, and builds the party's view, with its queue when the whole party is read, at the database instant it was read at | `PartyPublicIdentity` |
 | `PartyClockPortInterface` | The database clock (`clock_timestamp()`) that every timeline instant is read from | `DatabasePartyClock` |
 | `PartyCommandReceiptPortInterface` | The request IDs of accepted commands, each with the revision it produced | `PartyCommandReceipts` |
 | `PartyMediaDurationPortInterface` | The catalogue length of an item's media, which ends the item on the timeline | `CatalogPartyMediaDurations` |
@@ -99,7 +102,7 @@ Parties are invite-only. The session list returns only the active parties the ca
 | Method | Path | Controller | Purpose |
 |--------|------|------------|---------|
 | GET | `/api/party/sessions/` | `PartySessionController` | List the caller's active parties |
-| POST | `/api/party/sessions/` | `PartySessionController` | Create a new party |
+| POST | `/api/party/sessions/` | `PartySessionController` | Start a party from an item or from the caller's current playback, and answer with the whole party |
 | GET | `/api/party/sessions/{publicId}` | `PartySessionController` | Get a party session, its timeline and its members, after applying what fell due on the timeline (host and members only) |
 | DELETE | `/api/party/sessions/{publicId}` | `PartySessionController` | End a party session (host only) |
 
@@ -136,6 +139,22 @@ The context leaves four things out:
 - An invitation is not checked against library access, and neither is a join. Streams are authorized for each viewer by `AuthorizedPlayback` in the Transcode context, so an invitation gives no access to the party's video.
 - Invitations per party are not capped. `maxMembers`, at most 50, bounds who is present.
 
+### Starting a Party and its Queue
+
+| Method | Path | Controller | Purpose |
+|--------|------|------------|---------|
+| POST | `/api/party/sessions/{publicId}/queue` | `PartyQueueController` | Add a video, episode, song or album to the end of the queue |
+| POST | `/api/party/sessions/{publicId}/queue/{itemId}/move` | `PartyQueueController` | Move a waiting item to `index` among the waiting items (host only) |
+| POST | `/api/party/sessions/{publicId}/queue/{itemId}/remove` | `PartyQueueController` | Delete a waiting item from the queue (host only) |
+
+A create names the party's `kind`, `watch_party` or `jam`, and either an `item` or the caller's current `playback`: the item it plays, the `position` in it and the `queue` after it. A watch party plays videos and episodes, a jam songs and albums; any other item answers `422`. An item names its `type` (`video`, `episode`, `song` or `album`) and its public `id`, and an episode can name the file to play as `videoId`. An album stands for its songs in disc and track order.
+
+Every item passes the library check of the member who adds it, through `PartyMediaPortInterface`, which reads the catalogue under that member's library scope with Catalog's `PlayableMediaReadInterface`. An item the member cannot see answers `404`, as a missing one does. At creation, that member is the host: a first item they cannot see answers `404`, and what they cannot see of their current queue stays out of the party. A party started from an episode, without a queue of its own, also queues the series' following episodes once, at creation: `CatalogPartyMedia` walks Catalog's `MemberViewingReadInterface::successor` from file end to file end under the host's scope. A party started from the current playback plays its item at once from `position`, with no ready check. A party started from an item cues it and waits for a start.
+
+A queue holds at most 500 items, counting those that played and were skipped. A create keeps the first 500, and an add past the limit answers `409` with `party_queue_full`. Each item keeps the title, the artist or series, an artwork reference and the adder's name from the moment it joined the queue, so the queue still shows an item whose media is gone.
+
+Every member who takes part adds to the queue. Only the host moves and removes items, and only waiting items: the current item answers `409`, and so does one that played or was skipped. The host skips the current item with the `skip` playback command. A move keeps the places the waiting items hold between them and puts the item at `index`, or last for an index past the last. A removed item is deleted. The queue routes carry a `requestId`, and like the playback commands they answer with `requestId`, the `revision` the command produced and the `party`. The same request ID sent again changes nothing and answers with the same revision. `PartySessionResource` gives every item of the queue as `queue` when the whole party is read: from a create, a read, a command or a `party.state`, but not in the session list.
+
 ### Playback
 
 | Method | Path | Controller | Purpose |
@@ -159,6 +178,8 @@ The table gives the answer of each route that names a session, by caller. Paths 
 | `POST /{publicId}/leave` | `404`, and no broadcast | `200` | `200` |
 | `POST /{publicId}/commands` | `404` | `200`; without control, a play, pause or seek steps the caller out, and skip, start and cancel countdown answer `403`; a setting answers `403`; `409` when the party is ended | `200`, or `409` when the party is ended |
 | `POST /{publicId}/step-out`, `POST /{publicId}/return`, `POST /{publicId}/reports` | `404` | `200`, or `409` when the party is ended | `200`, or `409` when the party is ended |
+| `POST /{publicId}/queue` | `404` | `200`; `404` for media the caller cannot see; `422` for media of another kind; `409` when the party is ended, parties are switched off or the queue is full | As for a member |
+| `POST /{publicId}/queue/{itemId}/move`, `POST /{publicId}/queue/{itemId}/remove` | `404` | `403` | `200`; `404` for an item the queue does not hold; `409` for an item that is not waiting or when the party is ended |
 | `DELETE /{publicId}` | `404` | `403` | `200` |
 | `POST /{publicId}/members/transfer-host` | `404` | `403` | `200`; `404` `User not found.` for an unknown user; `422` for a target who is not a member or is the host themself |
 | `PUT`, `DELETE /{publicId}/invitations/{userPublicId}` | `404` | `403` | `204`; `404` `User not found.` for an unknown user; `422` when the host names themself |
@@ -172,7 +193,7 @@ A non-member takes the missing-party path by construction. Every route except jo
 
 Refusals use the shared outcome exceptions: `NotFoundException` for `404`, `ConflictException` for `409`, `InvalidInputException` for `422`, and Symfony's `AccessDeniedException` for `403`. No party route answers a refusal with `500`. A member returning to a full party is let in; an invited user who is not yet a member gets `409` from it. `PartyTimelines` turns the timeline's own refusals into these: an ended party into `PartyRefusedException` with `party_ended`, a caller who no longer takes part into `PartyNotFoundException`, and a command that needs control or the host role into `AccessDeniedException`.
 
-A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` whose `details.reason` holds a stable code from the `PartyRefusal` enum: `party_ended`, `party_full`, `parties_switched_off`, `party_concurrent_limit` and `party_may_not_host` today, while no handler refuses with `party_join_declined`, `party_removed_by_host`, `party_removed_by_administrator` or `party_no_stream_free` yet. A `party.*` WebSocket message that such a rule refuses is answered with an `error` message whose `reason` carries the same code.
+A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` whose `details.reason` holds a stable code from the `PartyRefusal` enum: `party_ended`, `party_full`, `parties_switched_off`, `party_concurrent_limit`, `party_may_not_host` and `party_queue_full` today, while no handler refuses with `party_join_declined`, `party_removed_by_host`, `party_removed_by_administrator` or `party_no_stream_free` yet. A `party.*` WebSocket message that such a rule refuses is answered with an `error` message whose `reason` carries the same code.
 
 ### WebSocket
 
@@ -187,8 +208,8 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | Direction | Context | Relationship |
 |-----------|---------|-------------|
 | Depends on | Shared | Uses `Uuid`, `PublicId`, `TransactionPortInterface`, and `LivePartyRoomsPortInterface`; `PartySocketMessages` implements Shared's `PartySocketInterface` |
-| Depends on | Catalog | `PartyPublicIdentity` translates video IDs by reading Catalog's `videos` table with SQL; `CatalogPartyMediaDurations` reads video and song lengths through Catalog's `VideoPortInterface` and `SongLookupInterface` |
-| Depends on | Transcode | Checks that the creator may play a new party's video through `PlaybackAccessInterface`; a party names no transcode job |
+| Depends on | Catalog | `CatalogPartyMedia` resolves what members queue through Catalog's `PlayableMediaReadInterface` and the following episodes through `MemberViewingReadInterface`; `PartyPublicIdentity` reads the public IDs of the queue's videos and songs from Catalog's `videos` and `songs` tables with SQL; `CatalogPartyMediaDurations` reads video and song lengths through Catalog's `VideoPortInterface` and `SongLookupInterface` |
+| Depends on | Library | `CatalogPartyMedia` reads each member's library scope through `LibraryReadScopeProviderInterface` |
 | Depends on | Auth | User identification and authentication |
 
 ## Infrastructure
@@ -199,7 +220,7 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 |--------|---------|
 | `SyncedPartySessionEntity` | Party session persistence |
 | `PartyParticipantEntity` | Party participant persistence (`party_participants`) |
-| `PartyItemEntity` | Queue item persistence (`party_items`): one row per item, with a public ID and a reference to its video or its song, which is NULL once the media is deleted |
+| `PartyItemEntity` | Queue item persistence (`party_items`): one row per item, with a public ID, a reference to its video or its song, which is NULL once the media is deleted, and the title, subtitle, artwork reference and adder's name it showed when it was added |
 | `PartyBarEntity` | Bar persistence (`party_bars`): at most one row per user and party |
 | `PartyJoinRequestEntity` | Join request persistence (`party_join_requests`): at most one pending row per user and party |
 | `PartyInvitationEntity` | Party invitation persistence (`party_invitations`): one row per invited user and session, inserted and deleted but never updated |
@@ -213,7 +234,7 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | `PartySessionService` | Session lifecycle management |
 | `PartyMemberService` | Member management |
 | `PartyInvitationService` | Invitation management |
-| `PartyMediaAccess` | Checks video playback access via `PlaybackAccessInterface` |
+| `CatalogPartyMedia` | Resolves queued media under the adding member's library scope and walks an episode's successors; implements `PartyMediaPortInterface` |
 | `PartyPublicIdentity` | Translates between internal `Uuid` values and 21-character `PublicId` values |
 | `LivePartyRoomListener` | On `MemberLeft`, sends a removed member a `party.notice` and takes members who left or were revoked out of live WebSocket party rooms; on `PartySessionEnded`, sends `party_ended` to the members the end took out and closes the room; on `PartyTimelineChanged`, sends `party.state` to the room |
 | `PartyRoomReconciler` | Runs once a second in HTTP worker 0: takes users who are no longer live members out of party rooms with the notice for their leave reason, settles parties whose `deadline_at` has passed, and sends `party.state` for each revision newer than the last it sent. See [Party Room Reconciler](../architecture/real-time-patterns.md#party-room-reconciler) |

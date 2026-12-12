@@ -8,11 +8,11 @@ use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\SettlePartyCommand;
+use App\Party\Application\DTO\PartyMediaType;
 use App\Party\Application\DTO\PartyMemberView;
 use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\DTO\PartySessionView;
 use App\Party\Application\DTO\PartyTurnResult;
-use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyClockPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
@@ -102,22 +102,24 @@ final class PartySessionControllerTest extends TestCase
     {
         $user = $this->principal();
         $hostId = Uuid::fromString($user->getId());
-        $videoId = Uuid::v7();
         $session = SyncedPartySession::create(hostUserId: $hostId, kind: PartyKind::WatchParty, maxMembers: 5);
+        $this->memberPort->method('findMembersBySession')->willReturn([PartyParticipant::join($hostId, $session->getId())]);
 
-        $this->identities->method('videoId')->willReturnCallback(
-            fn (PublicId $publicId): Uuid => $publicId->equals($this->videoPublicId) ? $videoId : throw PartyMediaNotFoundException::video(),
-        );
         $this->commandBus
             ->expects($this->once())
             ->method('dispatch')
-            ->with($this->callback(static fn (CreatePartySessionCommand $command): bool => $command->getVideoId()->equals($videoId)
-                && $command->getHostUserId()->equals($hostId)
-                && $command->getMaxMembers() === 5))
+            ->with($this->callback(fn (CreatePartySessionCommand $command): bool => $command->hostUserId->equals($hostId)
+                && $command->kind === PartyKind::WatchParty
+                && $command->item->type === PartyMediaType::Video
+                && $command->item->id->equals($this->videoPublicId)
+                && $command->queue === []
+                && $command->position === null
+                && $command->maxMembers === 5))
             ->willReturn(new Envelope(new \stdClass(), [new HandledStamp($session, 'handler')]));
 
         $payload = new CreatePartySessionRequest(
-            videoId: $this->videoPublicId->toString(),
+            kind: 'watch_party',
+            item: ['type' => 'video', 'id' => $this->videoPublicId->toString()],
             maxMembers: 5,
         );
 
@@ -129,16 +131,38 @@ final class PartySessionControllerTest extends TestCase
         $this->assertArrayNotHasKey('uuid', $data['data']);
         $this->assertSame($this->hostPublicId->toString(), $data['data']['hostUserId']);
         $this->assertSame($this->videoPublicId->toString(), $data['data']['videoId']);
+        $this->assertSame(['host'], array_column($data['data']['members'], 'role'), 'A create answers with the whole party.');
     }
 
-    public function testCreateAnswersAVideoTheCallerMayNotPlayAsNotFoundWithoutDispatching(): void
+    public function testCreateFromCurrentPlaybackPassesItsItemPositionAndQueue(): void
     {
-        $this->commandBus->expects($this->never())->method('dispatch');
-        $this->identities->method('videoId')->willThrowException(PartyMediaNotFoundException::video());
+        $user = $this->principal();
+        $hostId = Uuid::fromString($user->getId());
+        $session = SyncedPartySession::create(hostUserId: $hostId, kind: PartyKind::Jam);
+        $song = new PublicId();
+        $album = new PublicId();
+        $this->memberPort->method('findMembersBySession')->willReturn([]);
 
-        $response = $this->controller->create(new CreatePartySessionRequest(videoId: $this->videoPublicId->toString()), $this->principal());
+        $this->commandBus
+            ->expects($this->once())
+            ->method('dispatch')
+            ->with($this->callback(static fn (CreatePartySessionCommand $command): bool => $command->kind === PartyKind::Jam
+                && $command->item->type === PartyMediaType::Song
+                && $command->item->id->equals($song)
+                && count($command->queue) === 1
+                && $command->queue[0]->type === PartyMediaType::Album
+                && $command->queue[0]->id->equals($album)
+                && $command->position === 42.0
+                && $command->startsPlaying()))
+            ->willReturn(new Envelope(new \stdClass(), [new HandledStamp($session, 'handler')]));
 
-        $this->assertSame(404, $response->getStatusCode());
+        $response = $this->controller->create(new CreatePartySessionRequest(kind: 'jam', playback: [
+            'current' => ['type' => 'song', 'id' => $song->toString()],
+            'position' => 42,
+            'queue' => [['type' => 'album', 'id' => $album->toString()]],
+        ]), $user);
+
+        $this->assertSame(201, $response->getStatusCode());
     }
 
     public function testJoinUnwrapsEnvelopeBeforeMappingResource(): void

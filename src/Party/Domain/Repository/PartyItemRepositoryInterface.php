@@ -11,6 +11,9 @@ interface PartyItemRepositoryInterface
 {
     public function save(PartyItem $item): void;
 
+    /** Deletes the item; an item already gone is left as it is. */
+    public function remove(PartyItem $item): void;
+
     /**
      * The session's items in queue order: by position, then by ID.
      *

@@ -41,7 +41,7 @@ final class ResultStampWiringTest extends TestCase
         $this->entityManager->flush();
         self::getContainer()->get(LibraryAccessPortInterface::class)->grant($host->getId(), $library->getId());
         $party = $this->assertJsonResponse(
-            $this->authenticatedRequest('POST', '/api/party/sessions/', $host, ['videoId' => $video->getPublicId()->toString()]),
+            $this->authenticatedRequest('POST', '/api/party/sessions/', $host, ['kind' => 'watch_party', 'item' => ['type' => 'video', 'id' => $video->getPublicId()->toString()]]),
             201,
             'data',
         )['data'];

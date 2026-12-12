@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(88, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(89, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -205,6 +205,7 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261212140000',
             'DoctrineMigrations\\Version20261212182000',
             'DoctrineMigrations\\Version20261212200000',
+            'DoctrineMigrations\\Version20261212221500',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
         self::assertSame(131, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
@@ -693,6 +694,53 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
             ),
         );
         self::assertSame($before, [$storedItems($this->connection), $storedParticipants($this->connection)], 'Removing the columns keeps every item and participation.');
+    }
+
+    public function testQueueItemSnapshotsGiveStoredItemsAnEmptyTitleAndDownKeepsTheItems(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261212200000'));
+        [$user, $party] = [Uuid::generate()->toString(), Uuid::generate()->toString()];
+        $this->connection->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Party snapshot upgrade', 'party-snapshot-upgrade@baander.app', 'hash', clock_timestamp(), clock_timestamp())",
+            [$user, new PublicId()->toString()],
+        );
+        $this->connection->executeStatement(
+            <<<'SQL'
+                INSERT INTO party_sessions (id, public_id, host_user_id, max_members, kind, control_shared, wait_for_everyone, play_state, anchor_position, revision, created_at, updated_at)
+                VALUES (?, ?, ?, 10, 'jam', false, false, 'stopped', 0, 0, clock_timestamp(), clock_timestamp())
+                SQL,
+            [$party, new PublicId()->toString(), $user],
+        );
+        $this->connection->executeStatement(
+            "INSERT INTO party_items (id, public_id, session_id, position, media_kind, state, added_by, added_at) VALUES (?, ?, ?, 0, 'song', 'played', ?, clock_timestamp())",
+            [Uuid::generate()->toString(), new PublicId()->toString(), $party, $user],
+        );
+        $storedItems = static fn (Connection $connection): array => $connection->fetchAllAssociative('SELECT id, public_id, session_id, position, state FROM party_items');
+        $snapshotColumns = "SELECT column_name, is_nullable, column_default FROM information_schema.columns WHERE table_name = 'party_items' AND column_name IN ('title', 'subtitle', 'artwork', 'added_by_name') ORDER BY column_name";
+        $before = $storedItems($this->connection);
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261212221500'));
+
+        self::assertSame(
+            ['title' => '', 'subtitle' => null, 'artwork' => null, 'added_by_name' => null],
+            $this->connection->fetchAssociative('SELECT title, subtitle, artwork, added_by_name FROM party_items'),
+        );
+        self::assertSame(
+            [
+                ['column_name' => 'added_by_name', 'is_nullable' => 'YES', 'column_default' => null],
+                ['column_name' => 'artwork', 'is_nullable' => 'YES', 'column_default' => null],
+                ['column_name' => 'subtitle', 'is_nullable' => 'YES', 'column_default' => null],
+                ['column_name' => 'title', 'is_nullable' => 'NO', 'column_default' => null],
+            ],
+            $this->connection->fetchAllAssociative($snapshotColumns),
+            'Only the stored rows take the empty title; a new item names its own.',
+        );
+        self::assertSame($before, $storedItems($this->connection));
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261212200000'));
+
+        self::assertSame([], $this->connection->fetchAllAssociative($snapshotColumns));
+        self::assertSame($before, $storedItems($this->connection), 'Removing the columns keeps every item.');
     }
 
     public function testRollingBackTheCacheSweepScheduleRemovesOnlyItsSeed(): void

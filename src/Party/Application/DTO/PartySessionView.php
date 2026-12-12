@@ -16,6 +16,7 @@ final readonly class PartySessionView
      * @param DateTimeImmutable          $observedAt  the database instant the party was read at, on the clock of its anchor instant
      * @param ?PartyItemView             $currentItem the item the timeline stands on
      * @param ?list<PartyMemberView>     $members     the party's members, for a read of the whole party; null for a listing
+     * @param ?list<PartyQueueItemView>  $queue       every item of the party's queue in queue order, for a read of the whole party; null for a listing
      */
     public function __construct(
         public SyncedPartySession $model,
@@ -24,6 +25,7 @@ final readonly class PartySessionView
         public DateTimeImmutable $observedAt,
         public ?PartyItemView $currentItem = null,
         public ?array $members = null,
+        public ?array $queue = null,
     ) {
     }
 }

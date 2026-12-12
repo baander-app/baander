@@ -18,7 +18,8 @@ interface PartyPublicIdentityPortInterface
 {
     /**
      * The party as members see it at the database instant it was read at. With participants,
-     * the view also holds them as members, their users resolved in one lookup.
+     * the view also holds them as members, their users resolved in one lookup, and the party's
+     * queue.
      *
      * @param ?list<PartyParticipant> $participants
      */
@@ -46,9 +47,10 @@ interface PartyPublicIdentityPortInterface
      */
     public function invitations(array $invitations): array;
 
-    public function videoId(PublicId $publicId): Uuid;
-
     public function userId(PublicId $publicId): Uuid;
 
     public function userPublicId(Uuid $id): PublicId;
+
+    /** The user's name; null once their account is gone. */
+    public function userName(Uuid $id): ?string;
 }

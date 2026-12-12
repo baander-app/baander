@@ -6,8 +6,6 @@ namespace App\Tests\Unit\Party\Infrastructure;
 
 use App\Auth\Domain\Model\User;
 use App\Catalog\Domain\Model\Video;
-use App\Party\Application\Exception\PartyMediaNotFoundException;
-use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyItem;
@@ -40,15 +38,10 @@ final class PartyPublicIdentityTest extends TestCase
     }
 
     /** @param array<string, float> $durations catalogue lengths in seconds, by media ID */
-    private static function identities(Connection $connection, ?PartyMediaAccessPortInterface $access = null, array $durations = []): PartyPublicIdentity
+    private static function identities(Connection $connection, array $durations = []): PartyPublicIdentity
     {
         return new PartyPublicIdentity(
             $connection,
-            $access ?? new class implements PartyMediaAccessPortInterface {
-                public function assertCanPlay(Uuid $videoId): void
-                {
-                }
-            },
             new class ($durations) implements PartyMediaDurationPortInterface {
                 /** @param array<string, float> $durations */
                 public function __construct(private readonly array $durations)
@@ -87,9 +80,8 @@ final class PartyPublicIdentityTest extends TestCase
         });
         $rows = [
             'users' => [$user->getId()->toString(), $user->getPublicId()->toString()],
-            'videos' => [$video->getId()->toString(), $video->getPublicId()->toString()],
         ];
-        $connection->expects($this->exactly(4))->method('fetchOne')->willReturnCallback(static function (string $sql, array $parameters) use ($rows): string {
+        $connection->expects($this->exactly(3))->method('fetchOne')->willReturnCallback(static function (string $sql, array $parameters) use ($rows): string {
             foreach ($rows as $table => [$internalId, $publicId]) {
                 if (str_contains($sql, ' FROM ' . $table . ' WHERE ')) {
                     if (str_starts_with($sql, 'SELECT public_id')) {
@@ -106,7 +98,6 @@ final class PartyPublicIdentityTest extends TestCase
         });
         $identities = self::identities($connection, durations: [$video->getId()->toString() => 5400.0]);
 
-        self::assertEquals($video->getId(), $identities->videoId($video->getPublicId()));
         self::assertEquals($user->getId(), $identities->userId($user->getPublicId()));
         $output = PartySessionResource::from($identities->session($session, $this->now));
         $output['members'] = [PartyMemberResource::from($identities->member($member, $session))];
@@ -220,21 +211,6 @@ final class PartyPublicIdentityTest extends TestCase
         self::assertNull($output['videoId']);
     }
 
-    public function testPublicVideoResolutionChecksPlaybackScope(): void
-    {
-        $video = Video::create('/media/party.mp4', 'video-hash');
-        $connection = $this->createMock(Connection::class);
-        $connection->expects($this->once())->method('fetchOne')
-            ->with('SELECT id FROM videos WHERE public_id = :publicId', ['publicId' => $video->getPublicId()->toString()])
-            ->willReturn($video->getId()->toString());
-        $access = $this->createMock(PartyMediaAccessPortInterface::class);
-        $access->expects($this->once())->method('assertCanPlay')->with($video->getId())
-            ->willThrowException(PartyMediaNotFoundException::video());
-        $this->expectException(PartyMediaNotFoundException::class);
-
-        self::identities($connection, $access)->videoId($video->getPublicId());
-    }
-
     public function testInvitationsResolveTheirUsersInOneLookupAndProjectNoInternalIds(): void
     {
         $sessionId = new Uuid();
@@ -312,6 +288,44 @@ final class PartyPublicIdentityTest extends TestCase
             [$session->getPublicId()->toString(), $session->getPublicId()->toString()],
             array_map(static fn ($view): string => $view->sessionId->toString(), $views),
         );
+    }
+
+    public function testTheWholePartyReadsItsQueueInOneStatementInQueueOrder(): void
+    {
+        $host = new Uuid();
+        $session = SyncedPartySession::create($host, PartyKind::WatchParty);
+        $adder = new PublicId();
+        $rows = [
+            ['public_id' => (new PublicId())->toString(), 'media_kind' => 'video', 'state' => 'played', 'title' => 'First', 'subtitle' => null, 'added_by_name' => 'Host', 'media_public_id' => (new PublicId())->toString(), 'added_by_public_id' => $adder->toString()],
+            ['public_id' => (new PublicId())->toString(), 'media_kind' => 'video', 'state' => 'skipped', 'title' => 'Gone', 'subtitle' => 'Show', 'added_by_name' => 'Left', 'media_public_id' => null, 'added_by_public_id' => null],
+        ];
+        $connection = $this->createMock(Connection::class);
+        $connection->method('fetchAllKeyValue')->willReturn([$host->toString() => (new PublicId())->toString()]);
+        $connection->method('fetchOne')->willReturn((new PublicId())->toString());
+        $connection->expects($this->once())->method('fetchAllAssociative')->willReturnCallback(static function (string $sql, array $parameters) use ($rows, $session): array {
+            self::assertStringContainsString('FROM party_items item', $sql);
+            self::assertStringContainsString('ORDER BY item.position, item.id', $sql);
+            self::assertSame(['session' => $session->getId()->toString()], $parameters);
+
+            return $rows;
+        });
+
+        $output = PartySessionResource::from(self::identities($connection)->session($session, $this->now, [PartyParticipant::join($host, $session->getId())]));
+
+        self::assertSame([
+            ['publicId' => $rows[0]['public_id'], 'mediaKind' => 'video', 'mediaId' => $rows[0]['media_public_id'], 'state' => 'played', 'title' => 'First', 'subtitle' => null, 'addedBy' => $adder->toString(), 'addedByName' => 'Host'],
+            ['publicId' => $rows[1]['public_id'], 'mediaKind' => 'video', 'mediaId' => null, 'state' => 'skipped', 'title' => 'Gone', 'subtitle' => 'Show', 'addedBy' => null, 'addedByName' => 'Left'],
+        ], $output['queue']);
+    }
+
+    public function testAListedPartyReadsNoQueue(): void
+    {
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
+        $connection = $this->createMock(Connection::class);
+        $connection->method('fetchOne')->willReturn((new PublicId())->toString());
+        $connection->expects($this->never())->method('fetchAllAssociative');
+
+        self::assertArrayNotHasKey('queue', PartySessionResource::from(self::identities($connection)->session($session, $this->now)));
     }
 
     public function testNoInvitationsNeedNoLookup(): void

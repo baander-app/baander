@@ -17,7 +17,6 @@ use App\Party\Application\CommandHandler\RevokePartyInvitationHandler;
 use App\Party\Application\CommandHandler\TransferHostHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
-use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
@@ -398,7 +397,7 @@ final class PartyMembershipSerializationTest extends TestCase
 
     private function identities(EntityManager $manager): PartyPublicIdentityPortInterface
     {
-        return new PartyPublicIdentity($manager->getConnection(), $this->createStub(PartyMediaAccessPortInterface::class), $this->createStub(PartyMediaDurationPortInterface::class));
+        return new PartyPublicIdentity($manager->getConnection(), $this->createStub(PartyMediaDurationPortInterface::class));
     }
 
     private function transaction(EntityManager $manager): TransactionPortInterface

@@ -87,6 +87,7 @@ final class MutationRouteInventoryTest extends TestCase
             'party_playback_command', 'party_playback_step_out', 'party_playback_return', 'party_playback_report',
             'party_member_update_me', 'party_member_transfer_host',
             'party_invitation_invite', 'party_invitation_revoke',
+            'party_queue_add', 'party_queue_move', 'party_queue_remove',
         ],
         'favorites' => ['favorites_add', 'favorites_remove'],
         'member movie collections, PersonalMovieCollectionControllerTest' => [

@@ -54,6 +54,18 @@ class PartyItemEntity
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $addedAt;
 
+    #[ORM\Column(type: 'text')]
+    private string $title;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $subtitle;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $artwork;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $addedByName;
+
     public function __construct(
         Uuid $id,
         Uuid $sessionId,
@@ -65,6 +77,10 @@ class PartyItemEntity
         ?Uuid $addedBy,
         \DateTimeImmutable $addedAt,
         PublicId $publicId,
+        string $title = '',
+        ?string $subtitle = null,
+        ?string $artwork = null,
+        ?string $addedByName = null,
     ) {
         $this->id = $id;
         $this->publicId = $publicId;
@@ -76,6 +92,10 @@ class PartyItemEntity
         $this->state = $state;
         $this->addedBy = $addedBy;
         $this->addedAt = $addedAt;
+        $this->title = $title;
+        $this->subtitle = $subtitle;
+        $this->artwork = $artwork;
+        $this->addedByName = $addedByName;
     }
 
     public function getId(): Uuid { return $this->id; }
@@ -88,6 +108,10 @@ class PartyItemEntity
     public function getState(): string { return $this->state; }
     public function getAddedBy(): ?Uuid { return $this->addedBy; }
     public function getAddedAt(): \DateTimeImmutable { return $this->addedAt; }
+    public function getTitle(): string { return $this->title; }
+    public function getSubtitle(): ?string { return $this->subtitle; }
+    public function getArtwork(): ?string { return $this->artwork; }
+    public function getAddedByName(): ?string { return $this->addedByName; }
 
     public function setPosition(int $position): void { $this->position = $position; }
     public function setState(string $state): void { $this->state = $state; }

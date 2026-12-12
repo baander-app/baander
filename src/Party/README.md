@@ -11,12 +11,14 @@ Six aggregates, each with its own repository; the other five refer to the sessio
 
 - **SyncedPartySession** — the party: its kind (watch party or jam), host, settings, and the timeline its members follow (current item, play state, anchor, deadlines and revision).
 - **PartyParticipant** — a user's participation in one session, live from joining until leaving and kept afterwards as the record that they took part. Holds the member state, following device, presence lease and latest sync report.
-- **PartyItem** — a video or song in the session's queue, with the member who added it; queued until the timeline plays or skips it.
+- **PartyItem** — a video or song in the session's queue, with the member who added it and the title, artist or series, artwork reference and adder's name it showed when added; queued until the timeline plays or skips it.
 - **PartyInvitation** — the host's standing permission for one user to join one session.
 - **PartyBar** — keeps one user from joining or asking to join one session after a decline or a removal. No handler imposes one yet.
 - **PartyJoinRequest** — a pending request to join from a user without an invitation. No handler creates one yet.
 
-The context has 10 CQRS commands covering the full lifecycle: create, invite, revoke an invitation, join, leave, end session, steer the timeline, report playback, settle the timeline, transfer host. `PartyTimelines` runs join, leave, end, steer, report and settle as turns under the party's row lock, and the domain service `PartyTimeline` holds the rules a turn applies.
+The context has 13 CQRS commands covering the full lifecycle: create, invite, revoke an invitation, join, leave, end session, steer the timeline, report playback, settle the timeline, transfer host, and add, move and remove a queue item. `PartyTimelines` runs join, leave, end, steer, report, settle, add, move and remove as turns under the party's row lock, and the domain service `PartyTimeline` holds the rules a turn applies.
+
+A party starts from an item or from the creator's current playback, which plays at once from where the creator was. A watch party plays videos and episodes, a jam songs and albums. Every member adds to the queue what they can see in their own libraries, an album as its songs in track order, and only the host moves and removes waiting items. A party started from an episode queues the series' following episodes once, at creation. The queue holds at most 500 items.
 
 Parties are invite-only. `GET /api/party/sessions` lists only the active parties the caller hosts or has joined. A user joins a session as an existing member or with an invitation from its host; the session's public ID alone admits no one. Every other route that names a session answers `404` unless the caller has a member row in it, and every other `party.*` WebSocket message that names a session answers such a caller with the error it sends for a session that does not exist; neither changes or broadcasts anything. A full session admits no new member but takes back a returning one who still has a member row.
 
@@ -35,7 +37,7 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | `PartySessionPortInterface` | Session lifecycle |
 | `PartyMemberPortInterface` | Member management |
 | `PartyInvitationPortInterface` | Invitations: invite, revoke, check, list by session |
-| `PartyMediaAccessPortInterface` | Checks that the host may play a new party's video |
+| `PartyMediaPortInterface` | Resolves what a member queues under their own library scope, and the episodes that follow an episode |
 
 ## Events
 
@@ -54,9 +56,8 @@ The listener reaches sockets only from an HTTP worker of the web server. `PartyR
 
 ## Interactions
 
-- **Transcode** — party creation checks the video through Transcode's `PlaybackAccessInterface`, the authority that also guards stream signing; a party names no transcode job
 - **Auth** — `PartyAccountDeparture` implements Shared's `AccountDepartureParticipantInterface`. When Auth deletes or disables a user, it takes the user out of their party inside Auth's transaction, after Auth locked the user's row, with the reason `account_deleted` or `access_ended`. The leave is a turn through `PartyTimelines::takeWithinTransaction()`, which sends none of a turn's after-commit events because the transaction can still roll back; `PartyRoomReconciler` delivers the change once it commits
-- **Catalog** — `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
+- **Catalog** — `CatalogPartyMedia` resolves queued media through Catalog's `PlayableMediaReadInterface`, and an episode's followers through `MemberViewingReadInterface::successor`, under the member's scope from Library's `LibraryReadScopeProviderInterface`; `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
 
 ---
 

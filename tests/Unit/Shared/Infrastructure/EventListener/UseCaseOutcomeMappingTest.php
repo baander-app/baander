@@ -100,6 +100,7 @@ final class UseCaseOutcomeMappingTest extends TestCase
         yield 'as many parties as allowed are running' => [PartyRefusal::ConcurrentLimit, 'party_concurrent_limit'];
         yield 'no stream is free' => [PartyRefusal::NoStreamFree, 'party_no_stream_free'];
         yield 'the user may not host' => [PartyRefusal::MayNotHost, 'party_may_not_host'];
+        yield 'the queue is full' => [PartyRefusal::QueueFull, 'party_queue_full'];
     }
 
     public function testEveryPartyRefusalHasACaseInTheHttpMappingTests(): void

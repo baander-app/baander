@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Party\Application\Exception;
 
 /**
- * Every reason a party refuses to start, admit or keep playing for a user. The value is the
- * stable code clients read: the HTTP error body carries it as `details.reason`, and the
- * WebSocket `error` message as `reason`.
+ * Every reason a party refuses to start, admit, keep playing for a user or take another item.
+ * The value is the stable code clients read: the HTTP error body carries it as
+ * `details.reason`, and the WebSocket `error` message as `reason`.
  */
 enum PartyRefusal: string
 {
@@ -20,4 +20,5 @@ enum PartyRefusal: string
     case ConcurrentLimit = 'party_concurrent_limit';
     case NoStreamFree = 'party_no_stream_free';
     case MayNotHost = 'party_may_not_host';
+    case QueueFull = 'party_queue_full';
 }

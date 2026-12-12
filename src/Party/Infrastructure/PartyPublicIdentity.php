@@ -7,10 +7,9 @@ namespace App\Party\Infrastructure;
 use App\Party\Application\DTO\PartyInvitationView;
 use App\Party\Application\DTO\PartyItemView;
 use App\Party\Application\DTO\PartyMemberView;
+use App\Party\Application\DTO\PartyQueueItemView;
 use App\Party\Application\DTO\PartySessionView;
-use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
-use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyParticipant;
@@ -28,7 +27,6 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
 {
     public function __construct(
         private Connection $connection,
-        private PartyMediaAccessPortInterface $mediaAccess,
         private PartyMediaDurationPortInterface $durations,
     ) {
     }
@@ -46,6 +44,7 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
             $observedAt,
             $item,
             $participants === null ? null : $this->members($participants, $session),
+            $participants === null ? null : $this->queue($session),
         );
     }
 
@@ -93,14 +92,6 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         );
     }
 
-    public function videoId(PublicId $publicId): Uuid
-    {
-        $id = $this->internalId('videos', $publicId) ?? throw PartyMediaNotFoundException::video();
-        $this->mediaAccess->assertCanPlay($id);
-
-        return $id;
-    }
-
     public function userId(PublicId $publicId): Uuid
     {
         return $this->internalId('users', $publicId) ?? throw new NotFoundException('User not found.');
@@ -109,6 +100,51 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
     public function userPublicId(Uuid $id): PublicId
     {
         return $this->publicId('users', $id) ?? throw new NotFoundException('Party user not found.');
+    }
+
+    public function userName(Uuid $id): ?string
+    {
+        $name = $this->connection->fetchOne('SELECT name FROM users WHERE id = :id', ['id' => $id->toString()]);
+
+        return is_string($name) ? $name : null;
+    }
+
+    /**
+     * Every item of the party's queue in queue order, read in one statement.
+     *
+     * @return list<PartyQueueItemView>
+     */
+    private function queue(SyncedPartySession $session): array
+    {
+        /** @var list<array{public_id: string, media_kind: string, state: string, title: string, subtitle: ?string, added_by_name: ?string, media_public_id: ?string, added_by_public_id: ?string}> $rows */
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT item.public_id, item.media_kind, item.state, item.title, item.subtitle, item.added_by_name,
+                       coalesce(video.public_id, song.public_id) AS media_public_id,
+                       adder.public_id AS added_by_public_id
+                FROM party_items item
+                LEFT JOIN videos video ON video.id = item.video_id
+                LEFT JOIN songs song ON song.id = item.song_id
+                LEFT JOIN users adder ON adder.id = item.added_by
+                WHERE item.session_id = :session
+                ORDER BY item.position, item.id
+                SQL,
+            ['session' => $session->getId()->toString()],
+        );
+
+        return array_map(
+            static fn (array $row): PartyQueueItemView => new PartyQueueItemView(
+                PublicId::fromString($row['public_id']),
+                MediaKind::from($row['media_kind']),
+                $row['media_public_id'] === null ? null : PublicId::fromString($row['media_public_id']),
+                ItemState::from($row['state']),
+                $row['title'],
+                $row['subtitle'],
+                $row['added_by_public_id'] === null ? null : PublicId::fromString($row['added_by_public_id']),
+                $row['added_by_name'],
+            ),
+            $rows,
+        );
     }
 
     /** The item the party's timeline stands on, with its media's public ID and catalogue length. */

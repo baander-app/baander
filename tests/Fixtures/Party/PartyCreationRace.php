@@ -6,11 +6,22 @@ namespace App\Tests\Fixtures\Party;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\CommandHandler\CreatePartySessionHandler;
+use App\Party\Application\DTO\PartyInvitationView;
+use App\Party\Application\DTO\PartyMedia;
+use App\Party\Application\DTO\PartyMediaReference;
+use App\Party\Application\DTO\PartyMediaType;
+use App\Party\Application\DTO\PartyMemberView;
+use App\Party\Application\DTO\PartySessionView;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
+use App\Party\Application\Port\PartyMediaPortInterface;
+use App\Party\Application\Port\PartyPublicIdentityPortInterface;
+use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Application\Settings\PartySettingDefinitions;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\Doctrine\DatabasePartyClock;
 use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
@@ -21,10 +32,12 @@ use App\Party\Infrastructure\PartyInvitationService;
 use App\Party\Infrastructure\PartyMemberService;
 use App\Party\Infrastructure\PartySessionService;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Tests\Unit\Party\Application\PartySettings;
+use DateTimeImmutable;
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -107,9 +120,10 @@ final class PartyCreationRace
                 $transaction,
                 $events,
             ),
+            new PartyQueueing(self::anyVideo(), self::anonymousUsers()),
         );
 
-        return $handler(new CreatePartySessionCommand($host, Uuid::v4()));
+        return $handler(new CreatePartySessionCommand($host, PartyKind::WatchParty, new PartyMediaReference(PartyMediaType::Video, new PublicId())));
     }
 
     /**
@@ -136,6 +150,64 @@ final class PartyCreationRace
         }
 
         return ['process' => $process, 'output' => $output, 'application' => $application];
+    }
+
+    /** The schema holds no catalogue: any video a host names is one they can see. */
+    private static function anyVideo(): PartyMediaPortInterface
+    {
+        return new class implements PartyMediaPortInterface {
+            public function resolve(Uuid $userId, PartyMediaReference $reference): array
+            {
+                return [new PartyMedia(MediaKind::Video, Uuid::v4(), $reference->id, 'Race video')];
+            }
+
+            public function followingEpisodes(Uuid $userId, PartyMedia $episode, int $limit): array
+            {
+                return [];
+            }
+        };
+    }
+
+    /** The schema holds no users, so a creation records no adder's name; nothing else is read. */
+    private static function anonymousUsers(): PartyPublicIdentityPortInterface
+    {
+        return new class implements PartyPublicIdentityPortInterface {
+            public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView
+            {
+                throw new \LogicException('A creation reads no party view.');
+            }
+
+            public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView
+            {
+                throw new \LogicException('A creation reads no member view.');
+            }
+
+            public function members(array $participants, SyncedPartySession $session): array
+            {
+                throw new \LogicException('A creation reads no member views.');
+            }
+
+            /** @return list<PartyInvitationView> */
+            public function invitations(array $invitations): array
+            {
+                throw new \LogicException('A creation reads no invitation views.');
+            }
+
+            public function userId(PublicId $publicId): Uuid
+            {
+                throw new \LogicException('A creation resolves no public user ID.');
+            }
+
+            public function userPublicId(Uuid $id): PublicId
+            {
+                throw new \LogicException('A creation resolves no user\'s public ID.');
+            }
+
+            public function userName(Uuid $id): ?string
+            {
+                return null;
+            }
+        };
     }
 
     /** The schema holds no catalogue, so no queued item has a known length. */

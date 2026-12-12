@@ -1344,13 +1344,91 @@ export interface ReportPartyPlaybackRequest {
   ended?: boolean;
 }
 
-export interface CreatePartySessionRequest {
+export type PartyMediaReferenceType = typeof PartyMediaReferenceType[keyof typeof PartyMediaReferenceType];
+
+
+export const PartyMediaReferenceType = {
+  video: 'video',
+  episode: 'episode',
+  song: 'song',
+  album: 'album',
+} as const;
+
+/**
+ * A video, episode, song or album the caller can see in their own libraries, by its public ID. A watch party plays videos and episodes, a jam songs and albums; an album stands for its songs by disc and track number.
+ */
+export interface PartyMediaReference {
+  type: PartyMediaReferenceType;
   /**
      * @minLength 21
      * @maxLength 21
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
-  videoId: string;
+  id: string;
+  /**
+     * For an episode, the public ID of the video file to play; without it the episode's first available file plays
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  videoId?: string;
+}
+
+export interface AddPartyItemRequest {
+  /** A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced */
+  requestId: string;
+  item: PartyMediaReference;
+}
+
+export interface MovePartyItemRequest {
+  /** A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced */
+  requestId: string;
+  /**
+     * The item's new place among the items waiting in the queue, from 0; a place past the last puts it last
+     * @minimum 0
+     */
+  index: number;
+}
+
+/**
+ * A watch party plays videos and episodes, a jam songs and albums
+ */
+export type CreatePartySessionRequestKind = typeof CreatePartySessionRequestKind[keyof typeof CreatePartySessionRequestKind];
+
+
+export const CreatePartySessionRequestKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+/**
+ * The caller's current playback. The party starts playing `current` at `position`, followed by `queue`; what the caller cannot see of `queue` stays out
+ * @nullable
+ */
+export type CreatePartySessionRequestPlayback = {
+  current: PartyMediaReference;
+  /**
+     * Seconds into `current`
+     * @minimum 0
+     */
+  position: number;
+  /** @maxItems 500 */
+  queue?: PartyMediaReference[];
+} | null;
+
+/**
+ * Starts a party from an item, or from the caller's current playback; name exactly one of `item` and `playback`.
+ */
+export interface CreatePartySessionRequest {
+  /** A watch party plays videos and episodes, a jam songs and albums */
+  kind: CreatePartySessionRequestKind;
+  /** The first item. The party starts in its ready check; from an album the album's songs are queued, and from an episode the series' following episodes */
+  item?: PartyMediaReference | null;
+  /**
+     * The caller's current playback. The party starts playing `current` at `position`, followed by `queue`; what the caller cannot see of `queue` stays out
+     * @nullable
+     */
+  playback?: CreatePartySessionRequestPlayback;
   /**
      * @minimum 2
      * @maximum 50
@@ -5903,6 +5981,66 @@ export type PartySessionResourceCurrentItem = {
   duration: number | null;
 } | null;
 
+export type PartySessionResourceQueueItemMediaKind = typeof PartySessionResourceQueueItemMediaKind[keyof typeof PartySessionResourceQueueItemMediaKind];
+
+
+export const PartySessionResourceQueueItemMediaKind = {
+  video: 'video',
+  song: 'song',
+} as const;
+
+/**
+ * Queued until the timeline finishes the item
+ */
+export type PartySessionResourceQueueItemState = typeof PartySessionResourceQueueItemState[keyof typeof PartySessionResourceQueueItemState];
+
+
+export const PartySessionResourceQueueItemState = {
+  queued: 'queued',
+  played: 'played',
+  skipped: 'skipped',
+} as const;
+
+export type PartySessionResourceQueueItem = {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  mediaKind: PartySessionResourceQueueItemMediaKind;
+  /**
+     * Public ID of the video or song; null once the media is gone, which makes the item unavailable: its turn passes it over as skipped
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  mediaId: string | null;
+  /** Queued until the timeline finishes the item */
+  state: PartySessionResourceQueueItemState;
+  /** The title the item had when it was added */
+  title: string;
+  /**
+     * The song's artist, or the series an episode belongs to, when it was added
+     * @nullable
+     */
+  subtitle: string | null;
+  /**
+     * Public ID of the member who added the item; null once their account is gone
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  addedBy: string | null;
+  /**
+     * The name of the member who added the item, when they added it
+     * @nullable
+     */
+  addedByName: string | null;
+};
+
 /**
  * Member role
  */
@@ -6058,6 +6196,8 @@ export interface PartySessionResource {
   isActive: boolean;
   /** The party's members; present when the whole party is read, absent from a listing */
   members?: PartyMemberResource[];
+  /** Every item of the party's queue in queue order: those that played or were skipped, the current item, and those waiting for their turn. Present when the whole party is read, absent from a listing */
+  queue?: PartySessionResourceQueueItem[];
   /** Creation timestamp */
   createdAt: string;
   /** Last update timestamp */
@@ -10891,6 +11031,48 @@ export type GetPartyPlaybackTime200Data = {
 
 export type GetPartyPlaybackTime200 = {
   data?: GetPartyPlaybackTime200Data;
+};
+
+export type PostPartyQueueAdd200Data = {
+  requestId: string;
+  /**
+     * The party revision the command produced
+     * @minimum 0
+     */
+  revision: number;
+  party: PartySessionResource;
+};
+
+export type PostPartyQueueAdd200 = {
+  data?: PostPartyQueueAdd200Data;
+};
+
+export type PostPartyQueueMove200Data = {
+  requestId: string;
+  /**
+     * The party revision the command produced
+     * @minimum 0
+     */
+  revision: number;
+  party: PartySessionResource;
+};
+
+export type PostPartyQueueMove200 = {
+  data?: PostPartyQueueMove200Data;
+};
+
+export type PostPartyQueueRemove200Data = {
+  requestId: string;
+  /**
+     * The party revision the command produced
+     * @minimum 0
+     */
+  revision: number;
+  party: PartySessionResource;
+};
+
+export type PostPartyQueueRemove200 = {
+  data?: PostPartyQueueRemove200Data;
 };
 
 export type PostPartySessionCreate201 = {
@@ -36527,6 +36709,241 @@ export function useGetPartyPlaybackTime<TData = Awaited<ReturnType<typeof getPar
 
 
 
+export const getPostPartyQueueAddUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/queue`
+}
+
+/**
+ * Adds a video or episode to a watch party, or a song or an album's songs to a jam, at the end of the queue, recording the caller as its adder. The caller must see the media in their own libraries.
+ * @summary Add to the party queue
+ */
+export const postPartyQueueAdd = async (publicId: string,
+    addPartyItemRequest: AddPartyItemRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyQueueAdd200> => {
+
+  return customInstance<PostPartyQueueAdd200>(getPostPartyQueueAddUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(addPartyItemRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyQueueAddMutationKey = () => ['postPartyQueueAdd'] as const;
+
+export const getPostPartyQueueAddMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueAdd>>, TError,PostPartyQueueAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueAdd>>, TError,PostPartyQueueAddMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyQueueAddMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyQueueAdd>>, PostPartyQueueAddMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postPartyQueueAdd(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyQueueAddMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyQueueAdd>>>
+    export type PostPartyQueueAddMutationBody = BodyType<AddPartyItemRequest>
+    export type PostPartyQueueAddMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyQueueAddMutationVariables = {publicId: string;data: BodyType<AddPartyItemRequest>}
+
+    /**
+ * Adds a video or episode to a watch party, or a song or an album's songs to a jam, at the end of the queue, recording the caller as its adder. The caller must see the media in their own libraries.
+ * @summary Add to the party queue
+ */
+export const usePostPartyQueueAdd = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueAdd>>, TError,PostPartyQueueAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyQueueAdd>>,
+        TError,
+        PostPartyQueueAddMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyQueueAddMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyQueueMoveUrl = (publicId: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/queue/${encodeURIComponent(String(itemId))}/move`
+}
+
+/**
+ * The waiting items keep the places they hold in the queue between them, and the item takes the place at `index` among them.
+ * @summary Move a waiting item in the party queue (host only)
+ */
+export const postPartyQueueMove = async (publicId: string,
+    itemId: string,
+    movePartyItemRequest: MovePartyItemRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyQueueMove200> => {
+
+  return customInstance<PostPartyQueueMove200>(getPostPartyQueueMoveUrl(publicId,itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(movePartyItemRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyQueueMoveMutationKey = () => ['postPartyQueueMove'] as const;
+
+export const getPostPartyQueueMoveMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueMove>>, TError,PostPartyQueueMoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueMove>>, TError,PostPartyQueueMoveMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyQueueMoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyQueueMove>>, PostPartyQueueMoveMutationVariables> = (props) => {
+          const {publicId,itemId,data} = props ?? {};
+
+          return  postPartyQueueMove(publicId,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyQueueMoveMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyQueueMove>>>
+    export type PostPartyQueueMoveMutationBody = BodyType<MovePartyItemRequest>
+    export type PostPartyQueueMoveMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyQueueMoveMutationVariables = {publicId: string;itemId: string;data: BodyType<MovePartyItemRequest>}
+
+    /**
+ * The waiting items keep the places they hold in the queue between them, and the item takes the place at `index` among them.
+ * @summary Move a waiting item in the party queue (host only)
+ */
+export const usePostPartyQueueMove = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueMove>>, TError,PostPartyQueueMoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyQueueMove>>,
+        TError,
+        PostPartyQueueMoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyQueueMoveMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyQueueRemoveUrl = (publicId: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/queue/${encodeURIComponent(String(itemId))}/remove`
+}
+
+/**
+ * A removed item is gone from the queue and from the party's recap. The current item is skipped with the `skip` playback command instead.
+ * @summary Remove a waiting item from the party queue (host only)
+ */
+export const postPartyQueueRemove = async (publicId: string,
+    itemId: string,
+    partyStepRequest: PartyStepRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyQueueRemove200> => {
+
+  return customInstance<PostPartyQueueRemove200>(getPostPartyQueueRemoveUrl(publicId,itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(partyStepRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyQueueRemoveMutationKey = () => ['postPartyQueueRemove'] as const;
+
+export const getPostPartyQueueRemoveMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueRemove>>, TError,PostPartyQueueRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueRemove>>, TError,PostPartyQueueRemoveMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyQueueRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyQueueRemove>>, PostPartyQueueRemoveMutationVariables> = (props) => {
+          const {publicId,itemId,data} = props ?? {};
+
+          return  postPartyQueueRemove(publicId,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyQueueRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyQueueRemove>>>
+    export type PostPartyQueueRemoveMutationBody = BodyType<PartyStepRequest>
+    export type PostPartyQueueRemoveMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyQueueRemoveMutationVariables = {publicId: string;itemId: string;data: BodyType<PartyStepRequest>}
+
+    /**
+ * A removed item is gone from the queue and from the party's recap. The current item is skipped with the `skip` playback command instead.
+ * @summary Remove a waiting item from the party queue (host only)
+ */
+export const usePostPartyQueueRemove = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyQueueRemove>>, TError,PostPartyQueueRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyQueueRemove>>,
+        TError,
+        PostPartyQueueRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyQueueRemoveMutationOptions(options), queryClient);
+    }
+
 export const getPostPartySessionCreateUrl = () => {
 
 
@@ -36536,8 +36953,8 @@ export const getPostPartySessionCreateUrl = () => {
 }
 
 /**
- * Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.
- * @summary Create a new watch party session
+ * Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out.
+ * @summary Start a party
  */
 export const postPartySessionCreate = async (createPartySessionRequest: CreatePartySessionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionCreate201> => {
 
@@ -36589,8 +37006,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPartySessionCreateMutationVariables = {data: BodyType<CreatePartySessionRequest>}
 
     /**
- * Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.
- * @summary Create a new watch party session
+ * Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out.
+ * @summary Start a party
  */
 export const usePostPartySessionCreate = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartySessionCreate>>, TError,PostPartySessionCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}

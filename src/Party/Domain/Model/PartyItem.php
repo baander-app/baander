@@ -7,6 +7,7 @@ namespace App\Party\Domain\Model;
 use App\Party\Domain\Exception\MediaKindMismatchException;
 use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\ValueObject\PartyItemSnapshot;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -25,12 +26,18 @@ final class PartyItem
     }
 
     /**
-     * Queues the media in the party at the position.
+     * Queues the media in the party at the position, with what it shows.
      *
      * @throws MediaKindMismatchException when the party's kind does not play this kind of media
      */
-    public static function queue(SyncedPartySession $party, MediaKind $mediaKind, Uuid $mediaId, Uuid $addedBy, int $position): self
-    {
+    public static function queue(
+        SyncedPartySession $party,
+        MediaKind $mediaKind,
+        Uuid $mediaId,
+        Uuid $addedBy,
+        int $position,
+        PartyItemSnapshot $snapshot = new PartyItemSnapshot(title: ''),
+    ): self {
         if (!$party->getKind()->plays($mediaKind)) {
             throw new MediaKindMismatchException($party->getKind());
         }
@@ -44,6 +51,7 @@ final class PartyItem
             state: ItemState::Queued,
             addedBy: $addedBy,
             addedAt: new DateTimeImmutable(),
+            snapshot: $snapshot,
         ));
     }
 
@@ -77,6 +85,12 @@ final class PartyItem
     public function markSkipped(): void
     {
         $this->state->state = ItemState::Skipped;
+    }
+
+    /** Gives the item another place in the queue. */
+    public function moveTo(int $position): void
+    {
+        $this->state->position = $position;
     }
 
     public function getId(): Uuid
@@ -124,6 +138,11 @@ final class PartyItem
     public function getAddedAt(): DateTimeImmutable
     {
         return $this->state->addedAt;
+    }
+
+    public function getSnapshot(): PartyItemSnapshot
+    {
+        return $this->state->snapshot;
     }
 
     public function getState(): PartyItemState

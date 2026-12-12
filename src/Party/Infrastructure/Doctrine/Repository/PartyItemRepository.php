@@ -9,6 +9,7 @@ use App\Party\Domain\Model\PartyItemState;
 use App\Party\Domain\Repository\PartyItemRepositoryInterface;
 use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\ValueObject\PartyItemSnapshot;
 use App\Party\Infrastructure\Doctrine\Entity\PartyItemEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,6 +31,17 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
         $this->entityManager->flush();
     }
 
+    public function remove(PartyItem $item): void
+    {
+        $entity = $this->entityManager->find(PartyItemEntity::class, $item->getId());
+        if ($entity === null) {
+            return;
+        }
+
+        $this->entityManager->remove($entity);
+        $this->entityManager->flush();
+    }
+
     public function findBySession(Uuid $sessionId): array
     {
         // The refresh hint overwrites an item entity loaded earlier through the same unit of
@@ -48,10 +60,11 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
         return array_map($this->toDomain(...), $entities);
     }
 
-    /** The media reference is written once, here; only its foreign key clears it afterwards. */
+    /** The media reference and the snapshot are written once, here; only the media's foreign key clears its reference afterwards. */
     private function newEntity(PartyItem $item): PartyItemEntity
     {
         $media = $item->getMediaId();
+        $snapshot = $item->getSnapshot();
 
         return new PartyItemEntity(
             $item->getId(),
@@ -64,6 +77,10 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
             $item->getAddedBy(),
             $item->getAddedAt(),
             $item->getPublicId(),
+            $snapshot->title,
+            $snapshot->subtitle,
+            $snapshot->artwork,
+            $snapshot->addedByName,
         );
     }
 
@@ -84,6 +101,12 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
             addedBy: $entity->getAddedBy(),
             addedAt: $entity->getAddedAt(),
             publicId: $entity->getPublicId(),
+            snapshot: new PartyItemSnapshot(
+                $entity->getTitle(),
+                $entity->getSubtitle(),
+                $entity->getArtwork(),
+                $entity->getAddedByName(),
+            ),
         ));
     }
 }

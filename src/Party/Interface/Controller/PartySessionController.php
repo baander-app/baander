@@ -9,15 +9,16 @@ use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\Command\EndPartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
+use App\Party\Application\Command\PartyInput;
 use App\Party\Application\Command\SettlePartyCommand;
 use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\DTO\PartyTurnResult;
-use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyClockPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Interface\Request\CreatePartySessionRequest;
+use App\Party\Interface\Request\PartyMediaReferenceInput;
 use App\Party\Interface\Resource\PartyMemberResource;
 use App\Party\Interface\Resource\PartySessionResource;
 use App\Shared\Domain\Model\PublicId;
@@ -62,8 +63,8 @@ final class PartySessionController
 
     #[OA\Operation\Post(
         path: '/api/party/sessions/',
-        summary: 'Create a new watch party session',
-        description: 'Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.',
+        summary: 'Start a party',
+        description: 'Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller\'s current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series\' following episodes, and what the caller cannot see of their current queue stays out.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType(
@@ -74,7 +75,7 @@ final class PartySessionController
         responses: [
             new OA\Response(
                 response: '201',
-                description: 'Created',
+                description: 'Created; the whole party, with its members and queue',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(
                         type: 'object',
@@ -86,7 +87,7 @@ final class PartySessionController
             ),
             new OA\Response(
                 response: '404',
-                description: 'The video does not exist, or the user may not play it',
+                description: 'The first item does not exist, or the caller cannot see it in their own libraries',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -100,7 +101,7 @@ final class PartySessionController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error',
+                description: 'Validation error, or an item of a kind the party does not play',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -110,19 +111,21 @@ final class PartySessionController
     #[Route('/', name: 'create', methods: ['POST'])]
     public function create(#[MapRequestPayload] CreatePartySessionRequest $payload, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
     {
-        try {
-            $videoId = $this->identities->videoId(PublicId::fromString($payload->videoId));
-        } catch (PartyMediaNotFoundException $exception) {
-            return $this->notFound($exception->getMessage());
-        }
-
+        $playback = $payload->playback;
+        $queue = $playback['queue'] ?? [];
         $envelope = $this->commandBus->dispatch(new CreatePartySessionCommand(
             hostUserId: Uuid::fromString($user->getId()),
-            videoId: $videoId,
+            kind: PartyInput::kind($payload->kind),
+            item: PartyMediaReferenceInput::reference($payload->item ?? $playback['current'] ?? []),
+            queue: array_map(PartyMediaReferenceInput::reference(...), is_array($queue) ? array_values($queue) : []),
+            position: $playback === null ? null : (float) $playback['position'],
             maxMembers: $payload->maxMembers,
         ));
 
-        return $this->created(['data' => PartySessionResource::from($this->identities->session($this->unwrapResult($envelope), $this->clock->now()))]);
+        $session = $this->unwrapResult($envelope);
+        $members = $this->memberPort->findMembersBySession($session->getId());
+
+        return $this->created(['data' => PartySessionResource::from($this->identities->session($session, $this->clock->now(), $members))]);
     }
 
     #[OA\Operation\Get(

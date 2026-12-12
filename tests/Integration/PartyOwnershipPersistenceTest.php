@@ -315,8 +315,8 @@ final class PartyOwnershipPersistenceTest extends TestCase
 
         $this->manager->getConnection()->executeStatement(
             <<<'SQL'
-                INSERT INTO party_items (id, public_id, session_id, position, media_kind, video_id, song_id, state, added_by, added_at)
-                VALUES (:id, :publicId, :session, 0, 'song', :video, NULL, 'queued', :host, now())
+                INSERT INTO party_items (id, public_id, session_id, position, media_kind, video_id, song_id, state, added_by, added_at, title)
+                VALUES (:id, :publicId, :session, 0, 'song', :video, NULL, 'queued', :host, now(), 'Mismatched')
                 SQL,
             ['id' => Uuid::generate()->toString(), 'publicId' => (new PublicId())->toString(), 'session' => $session->getId()->toString(), 'video' => $this->createVideo()->toString(), 'host' => $host->toString()],
         );

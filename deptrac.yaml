@@ -36,7 +36,7 @@ deptrac:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
         Activity: ['Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
         Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
-        Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
+        Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
@@ -371,6 +371,11 @@ deptrac:
         - type: classLike
           value: '^App\\Catalog\\Application\\Port\\MemberViewingReadInterface$'
 
+    - name: 'Catalog Playable Media Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Catalog\\Application\\(Port\\PlayableMediaReadInterface|Dto\\PlayableMedia)$'
+
     - name: 'Catalog Disc Title Contract'
       collectors:
         - type: classLike
@@ -394,6 +399,8 @@ deptrac:
               value: '^App\\Catalog\\Application\\Port\\MovieDiscoveryReadInterface$'
             - type: classLike
               value: '^App\\Catalog\\Application\\Port\\MemberViewingReadInterface$'
+            - type: classLike
+              value: '^App\\Catalog\\Application\\(Port\\PlayableMediaReadInterface|Dto\\PlayableMedia)$'
             - type: classLike
               value: '^App\\Catalog\\Application\\(Port\\WatchableTitlePortInterface|Dto\\Watchable(Targets?|Video))$'
             - type: classLike
@@ -1648,6 +1655,9 @@ deptrac:
     'Catalog Member Viewing Contract':
       - Core
       - 'Shared Domain'
+    'Catalog Playable Media Contract':
+      - Core
+      - 'Shared Domain'
     'Catalog Disc Title Contract':
       - Core
       - 'Shared Domain'
@@ -1713,6 +1723,7 @@ deptrac:
       - 'Shared Domain'
     'Catalog Infrastructure':
       - 'Catalog Disc Title Contract'
+      - 'Catalog Playable Media Contract'
       - 'Catalog Movie Discovery Contract'
       - 'Activity Movie History Contract'
       - 'Activity Movie Love Contract'
@@ -2089,9 +2100,11 @@ deptrac:
     'Party Infrastructure':
       - 'Party Watch Membership Contract'
       - Core
-      - 'Transcode Playback Access Contract'
       - 'Catalog Video Contract'
       - 'Catalog Song Lookup Contract'
+      - 'Catalog Playable Media Contract'
+      - 'Catalog Member Viewing Contract'
+      - 'Library Read Scope Contract'
       - 'Shared Application'
       - 'Party Domain'
       - 'Party Application'

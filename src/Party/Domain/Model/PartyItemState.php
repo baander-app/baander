@@ -6,6 +6,7 @@ namespace App\Party\Domain\Model;
 
 use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\ValueObject\PartyItemSnapshot;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -32,6 +33,7 @@ final class PartyItemState
         public readonly ?Uuid $addedBy,
         public readonly DateTimeImmutable $addedAt,
         public readonly PublicId $publicId = new PublicId(),
+        public readonly PartyItemSnapshot $snapshot = new PartyItemSnapshot(title: ''),
     ) {
     }
 }

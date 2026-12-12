@@ -116,7 +116,7 @@ Server-sent event (SSE) endpoints for notifications and job monitoring were remo
 
 ## Party Sync Protocol
 
-The server holds each party's timeline, and the player on every member's following device follows it. `PartyTimeline` in Party Domain holds the rules that move a timeline, and `PartyTimelines` in Party Application runs them in turns. `PartyPlaybackController` over HTTP and `PartySocketMessages` behind the socket's `party.*` messages dispatch the same commands, so a request ID replays and a refusal carries its code alike on both.
+The server holds each party's timeline, and the player on every member's following device follows it. `PartyTimeline` in Party Domain holds the rules that move a timeline, and `PartyTimelines` in Party Application runs them in turns. `PartyPlaybackController` over HTTP and `PartySocketMessages` behind the socket's `party.*` messages dispatch the same commands, so a request ID replays and a refusal carries its code alike on both. `PartyQueueController` adds, moves and removes queue items over HTTP only, in turns with request IDs of their own.
 
 ### Timeline State
 
@@ -147,7 +147,7 @@ Every change to a timeline is a turn, which `PartyTimelines::take()` runs in one
 
 1. It locks the party's row with `lockByUuid` (`FOR UPDATE`) and reads the database clock once.
 2. It settles the timeline: `PartyTimeline::settle()` applies everything that fell due up to that instant in instant order, each at its own instant, so the outcome does not depend on when the turn ran.
-3. It applies the turn's change at the instant: a command, a report, a join, a leave or the host's end. A command whose request ID the party accepted before applies nothing and answers with the revision it produced, from `party_command_receipts`.
+3. It applies the turn's change at the instant: a command, a report, a join, a leave, a queue change or the host's end. A command whose request ID the party accepted before applies nothing and answers with the revision it produced, from `party_command_receipts`.
 4. It settles again at the same instant, stores the next `deadline_at`, advances `revision` once when members see a change or the turn carried a command, and records the command's receipt.
 5. Still inside the transaction, it dispatches `PartyItemCompleted` for each item the turn played to its end while a member followed it, so the outbox captures the completion with the item's end. Activity writes the members' party history from it when the outbox relay replays it.
 6. After the commit, it dispatches `MemberLeft` for a member who left, `PartyTimelineChanged` when the revision advanced on a party that was active when the turn began, and `PartySessionEnded` when the turn ended the party.

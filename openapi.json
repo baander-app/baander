@@ -19926,13 +19926,384 @@
                 }
             }
         },
+        "/api/party/sessions/{publicId}/queue": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Add to the party queue",
+                "description": "Adds a video or episode to a watch party, or a song or an album's songs to a jam, at the end of the queue, recording the caller as its adder. The caller must see the media in their own libraries.",
+                "operationId": "post_party_queue_add",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddPartyItemRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The command was accepted, now or when its request ID was first used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "revision": {
+                                                    "type": "integer",
+                                                    "description": "The party revision the command produced",
+                                                    "minimum": 0
+                                                },
+                                                "party": {
+                                                    "$ref": "#/components/schemas/PartySessionResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "requestId",
+                                                "revision",
+                                                "party"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, the caller takes no part in it, or the media does not exist or the caller cannot see it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Parties are switched off (`error.details.reason` `parties_switched_off`), the party has ended (`party_ended`), or its queue holds as many items as a queue may (`party_queue_full`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error, or media of a kind the party does not play",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/queue/{itemId}/move": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Move a waiting item in the party queue (host only)",
+                "description": "The waiting items keep the places they hold in the queue between them, and the item takes the place at `index` among them.",
+                "operationId": "post_party_queue_move",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "itemId",
+                        "in": "path",
+                        "description": "The queue item's public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MovePartyItemRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The command was accepted, now or when its request ID was first used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "revision": {
+                                                    "type": "integer",
+                                                    "description": "The party revision the command produced",
+                                                    "minimum": 0
+                                                },
+                                                "party": {
+                                                    "$ref": "#/components/schemas/PartySessionResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "requestId",
+                                                "revision",
+                                                "party"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is a member of the session but not its host",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, the caller takes no part in it, or its queue holds no such item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The party has ended (`error.details.reason` `party_ended`), or the item is no longer waiting: it is current, or it has played or was skipped",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/queue/{itemId}/remove": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Remove a waiting item from the party queue (host only)",
+                "description": "A removed item is gone from the queue and from the party's recap. The current item is skipped with the `skip` playback command instead.",
+                "operationId": "post_party_queue_remove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "itemId",
+                        "in": "path",
+                        "description": "The queue item's public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PartyStepRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The command was accepted, now or when its request ID was first used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "revision": {
+                                                    "type": "integer",
+                                                    "description": "The party revision the command produced",
+                                                    "minimum": 0
+                                                },
+                                                "party": {
+                                                    "$ref": "#/components/schemas/PartySessionResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "requestId",
+                                                "revision",
+                                                "party"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is a member of the session but not its host",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, the caller takes no part in it, or its queue holds no such item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The party has ended (`error.details.reason` `party_ended`), or the item is no longer waiting: it is current, or it has played or was skipped",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/party/sessions/": {
             "post": {
                 "tags": [
                     "Party"
                 ],
-                "summary": "Create a new watch party session",
-                "description": "Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.",
+                "summary": "Start a party",
+                "description": "Starts a watch party or a jam whose queue begins with the named item, cued as its current item, or with the caller's current playback, which plays at once from its position. The caller becomes its host and must see each item in their own libraries. The queue holds at most 500 items: an album adds its songs, a party started from an episode with no queue of its own adds the series' following episodes, and what the caller cannot see of their current queue stays out.",
                 "operationId": "post_party_session_create",
                 "requestBody": {
                     "content": {
@@ -19946,7 +20317,7 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Created",
+                        "description": "Created; the whole party, with its members and queue",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19961,7 +20332,7 @@
                         }
                     },
                     "404": {
-                        "description": "The video does not exist, or the user may not play it",
+                        "description": "The first item does not exist, or the caller cannot see it in their own libraries",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19981,7 +20352,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error",
+                        "description": "Validation error, or an item of a kind the party does not play",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -33972,15 +34343,99 @@
                     "health"
                 ]
             },
-            "CreatePartySessionRequest": {
+            "AddPartyItemRequest": {
                 "type": "object",
                 "properties": {
-                    "videoId": {
+                    "requestId": {
                         "type": "string",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$",
+                        "format": "uuid",
+                        "description": "A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced",
                         "default": ""
+                    },
+                    "item": {
+                        "$ref": "#/components/schemas/PartyMediaReference"
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "item"
+                ]
+            },
+            "MovePartyItemRequest": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced",
+                        "default": ""
+                    },
+                    "index": {
+                        "type": "integer",
+                        "description": "The item's new place among the items waiting in the queue, from 0; a place past the last puts it last",
+                        "minimum": 0,
+                        "default": 0
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "index"
+                ]
+            },
+            "CreatePartySessionRequest": {
+                "type": "object",
+                "description": "Starts a party from an item, or from the caller's current playback; name exactly one of `item` and `playback`.",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "A watch party plays videos and episodes, a jam songs and albums",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ],
+                        "default": ""
+                    },
+                    "item": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/PartyMediaReference"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The first item. The party starts in its ready check; from an album the album's songs are queued, and from an episode the series' following episodes"
+                    },
+                    "playback": {
+                        "type": "object",
+                        "description": "The caller's current playback. The party starts playing `current` at `position`, followed by `queue`; what the caller cannot see of `queue` stays out",
+                        "nullable": true,
+                        "properties": {
+                            "current": {
+                                "$ref": "#/components/schemas/PartyMediaReference"
+                            },
+                            "position": {
+                                "type": "number",
+                                "description": "Seconds into `current`",
+                                "minimum": 0
+                            },
+                            "queue": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/PartyMediaReference"
+                                },
+                                "maxItems": 500
+                            }
+                        },
+                        "required": [
+                            "current",
+                            "position"
+                        ],
+                        "additionalProperties": false
                     },
                     "maxMembers": {
                         "type": "integer",
@@ -33991,7 +34446,7 @@
                     }
                 },
                 "required": [
-                    "videoId"
+                    "kind"
                 ]
             },
             "CreatePlaylistRequest": {
@@ -40416,6 +40871,77 @@
                             "$ref": "#/components/schemas/PartyMemberResource"
                         }
                     },
+                    "queue": {
+                        "type": "array",
+                        "description": "Every item of the party's queue in queue order: those that played or were skipped, the current item, and those waiting for their turn. Present when the whole party is read, absent from a listing",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "publicId": {
+                                    "type": "string",
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "mediaKind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "video",
+                                        "song"
+                                    ]
+                                },
+                                "mediaId": {
+                                    "type": "string",
+                                    "description": "Public ID of the video or song; null once the media is gone, which makes the item unavailable: its turn passes it over as skipped",
+                                    "nullable": true,
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "description": "Queued until the timeline finishes the item",
+                                    "enum": [
+                                        "queued",
+                                        "played",
+                                        "skipped"
+                                    ]
+                                },
+                                "title": {
+                                    "type": "string",
+                                    "description": "The title the item had when it was added"
+                                },
+                                "subtitle": {
+                                    "type": "string",
+                                    "description": "The song's artist, or the series an episode belongs to, when it was added",
+                                    "nullable": true
+                                },
+                                "addedBy": {
+                                    "type": "string",
+                                    "description": "Public ID of the member who added the item; null once their account is gone",
+                                    "nullable": true,
+                                    "minLength": 21,
+                                    "maxLength": 21,
+                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                },
+                                "addedByName": {
+                                    "type": "string",
+                                    "description": "The name of the member who added the item, when they added it",
+                                    "nullable": true
+                                }
+                            },
+                            "required": [
+                                "publicId",
+                                "mediaKind",
+                                "mediaId",
+                                "state",
+                                "title",
+                                "subtitle",
+                                "addedBy",
+                                "addedByName"
+                            ]
+                        }
+                    },
                     "createdAt": {
                         "type": "string",
                         "format": "date-time",
@@ -42743,6 +43269,39 @@
                     "editable",
                     "definition"
                 ]
+            },
+            "PartyMediaReference": {
+                "type": "object",
+                "description": "A video, episode, song or album the caller can see in their own libraries, by its public ID. A watch party plays videos and episodes, a jam songs and albums; an album stands for its songs by disc and track number.",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "video",
+                            "episode",
+                            "song",
+                            "album"
+                        ]
+                    },
+                    "id": {
+                        "type": "string",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "videoId": {
+                        "type": "string",
+                        "description": "For an episode, the public ID of the video file to play; without it the episode's first available file plays",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "type",
+                    "id"
+                ],
+                "additionalProperties": false
             },
             "PlaybackMediaResource": {
                 "type": "object",

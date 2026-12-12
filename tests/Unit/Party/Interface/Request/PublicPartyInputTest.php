@@ -18,12 +18,14 @@ final class PublicPartyInputTest extends TestCase
         $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
         $video = (new PublicId())->toString();
         $user = (new PublicId())->toString();
-        self::assertCount(0, $validator->validate(new CreatePartySessionRequest($video, 5)));
-        self::assertCount(0, $validator->validate(new CreatePartySessionRequest($video)));
+        self::assertCount(0, $validator->validate(new CreatePartySessionRequest('watch_party', ['type' => 'video', 'id' => $video], maxMembers: 5)));
+        self::assertCount(0, $validator->validate(new CreatePartySessionRequest('watch_party', ['type' => 'video', 'id' => $video])));
+        self::assertCount(0, $validator->validate(new CreatePartySessionRequest('watch_party', playback: ['current' => ['type' => 'video', 'id' => $video], 'position' => 12.5, 'queue' => [['type' => 'episode', 'id' => $video, 'videoId' => $video]]])));
         self::assertCount(0, $validator->validate(new TransferHostRequest($user)));
 
         foreach ([
-            new CreatePartySessionRequest((new Uuid())->toString()),
+            new CreatePartySessionRequest('watch_party', ['type' => 'video', 'id' => (new Uuid())->toString()]),
+            new CreatePartySessionRequest('watch_party', playback: ['current' => ['type' => 'video', 'id' => $video], 'position' => 0, 'queue' => [['type' => 'video', 'id' => (new Uuid())->toString()]]]),
             new TransferHostRequest((new Uuid())->toString()),
         ] as $request) {
             self::assertGreaterThan(0, count($validator->validate($request)));
