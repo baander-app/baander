@@ -2223,6 +2223,36 @@ Open: the guest rule waits for guest accounts, and the switch check for join req
 and queue additions waits for those commands. The capture coverage test was fixed in
 `28949f9b0` after the party migration's `down()` repeated the baseline's party keys.
 
+### Party timeline checkpoint (U3, `57cc601ad`)
+
+Each party has one timeline on its row. Every command, report and read takes a turn: it
+locks the row, settles what fell due at the database instant, applies the change and
+saves only what changed. The host steers, or everyone while shared control is on; a
+pause or seek from a member without control steps that member out. Items wait up to
+10 s for following members to load. Countdowns run 10 s in a watch party and 3 s in a
+jam. Wait for everyone holds for at most 30 s. A 60 s presence lease marks a member
+away, and the host role passes to the earliest-joined member who may host. Request IDs
+replay. The socket speaks `party.command`, `party.step`, `party.return`, `party.report`
+and `party.time`; native apps get the same over HTTP. The party docs describe the new
+protocol.
+
+- Full backend suite before the last fix: the unit lanes passed 11714 and 1083 tests,
+  and each database lane failed one test. Both failures showed that every party read
+  wrote the row; the turn now saves the party only when it changed. After the fix the
+  10 party functional and integration files passed 35 and 148 tests, and
+  `tests/Unit/Party` passed 246 tests.
+- PHPStan, the import check, Deptrac and the OpenAPI check passed; the regenerated
+  client was identical; the web typecheck passed, and 297 web tests passed.
+- Not run after the fix: the complete suite.
+
+Deviation from the plan: for music the target position adds the reported output
+latency instead of subtracting it, because a sample leaves the element that long
+before it is heard (`1848d759b`, the web party clock and sync engine: 45 tests, the
+typecheck and ESLint passed). It still needs a measurement in a browser.
+
+Open: the revisioned room broadcast and the reconciler that settles deadlines without a
+request; until then the next turn settles what fell due.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
