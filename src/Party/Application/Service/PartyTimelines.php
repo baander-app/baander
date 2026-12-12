@@ -86,6 +86,26 @@ final readonly class PartyTimelines
         return $result;
     }
 
+    /**
+     * Takes one turn on the party inside the caller's open transaction, for a change another
+     * context's transaction makes, and dispatches none of the turn's events: that transaction can
+     * still roll back, so the live room learns of the change from the committed revision instead.
+     *
+     * @template T
+     *
+     * @param Closure(PartyTimeline, DateTimeImmutable): T $change
+     *
+     * @return PartyTurnResult<T|null>
+     *
+     * @throws PartyNotFoundException when the party does not exist
+     */
+    public function takeWithinTransaction(Uuid $sessionId, Closure $change): PartyTurnResult
+    {
+        [$result] = $this->turn($sessionId, $change, null);
+
+        return $result;
+    }
+
     /** The database clock's instant now, on which every party timeline runs. */
     public function now(): DateTimeImmutable
     {

@@ -19,6 +19,8 @@ use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\AccountDepartureParticipantInterface;
+use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\ServerControlException;
 use App\Shared\Application\Port\ServerNotRunningException;
@@ -38,6 +40,8 @@ final class UserAdministrationHandlersTest extends TestCase
     private array $log = [];
     private bool $inTransaction = false;
     private ?\Throwable $liveConnectionsFailure = null;
+    private ?\Throwable $departureFailure = null;
+    private bool $deletedBeforeTheLock = false;
     /** @var list<string> */
     private array $warnings = [];
 
@@ -125,9 +129,10 @@ final class UserAdministrationHandlersTest extends TestCase
         $this->deleteHandler()(new DeleteUserCommand($this->user->getPublicId()->toString()));
 
         self::assertSame(
-            ['begin', '+delete ' . $this->user->getId()->toString(), 'commit', 'close live connections'],
+            ['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit', 'close live connections'],
             $this->log,
-            'Live connections close after the commit, so a reconnect cannot pass on a token the deletion has not yet removed.',
+            'The participants take the user out under the user\'s row lock before the row goes. Live connections close after the commit, '
+            . 'so a reconnect cannot pass on a token the deletion has not yet removed.',
         );
     }
 
@@ -137,7 +142,7 @@ final class UserAdministrationHandlersTest extends TestCase
 
         $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
 
-        self::assertSame(['begin', '+delete ' . $this->user->getId()->toString(), 'commit'], $this->log);
+        self::assertSame(['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit'], $this->log);
         self::assertCount(1, $this->warnings);
         self::assertStringContainsString('No web server runs in this container', $this->warnings[0]);
     }
@@ -157,7 +162,31 @@ final class UserAdministrationHandlersTest extends TestCase
             );
         }
 
-        self::assertSame(['begin', '+delete ' . $this->user->getId()->toString(), 'commit'], $this->log);
+        self::assertSame(['begin', '+lock user', '+depart account deleted', '+delete ' . $this->user->getId()->toString(), 'commit'], $this->log);
+    }
+
+    public function testAFailingParticipantRollsTheDeletionBack(): void
+    {
+        $this->departureFailure = new \RuntimeException('participant failed');
+
+        $failure = null;
+        try {
+            $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
+        } catch (\RuntimeException $exception) {
+            $failure = $exception;
+        }
+
+        self::assertSame($this->departureFailure, $failure, 'The participant\'s failure must fail the deletion.');
+        self::assertSame(['begin', '+lock user', 'rollback'], $this->log, 'Nothing is deleted, and no connection is closed.');
+    }
+
+    public function testAUserDeletedBeforeTheLockIsGrantedIsNotDeletedAgain(): void
+    {
+        $this->deletedBeforeTheLock = true;
+
+        $this->deleteHandler()(new DeleteUserCommand('member@baander.app'));
+
+        self::assertSame(['begin', '+lock user', 'commit', 'close live connections'], $this->log);
     }
 
     public function testAnUnknownUserIsNotFoundAndNothingChanges(): void
@@ -244,7 +273,23 @@ final class UserAdministrationHandlersTest extends TestCase
             new SuperAdminContinuity($users),
             $liveConnections,
             $logger,
+            [$this->departureParticipant()],
         );
+    }
+
+    private function departureParticipant(): AccountDepartureParticipantInterface
+    {
+        $participant = $this->createStub(AccountDepartureParticipantInterface::class);
+        $participant->method('depart')->willReturnCallback(function (Uuid $userId, AccountDepartureReason $reason): void {
+            self::assertTrue($this->user->getId()->equals($userId));
+            self::assertSame(AccountDepartureReason::AccountDeleted, $reason);
+            if ($this->departureFailure !== null) {
+                throw $this->departureFailure;
+            }
+            $this->record('depart account deleted');
+        });
+
+        return $participant;
     }
 
     private function listHandler(): ListUsersHandler
@@ -267,6 +312,12 @@ final class UserAdministrationHandlersTest extends TestCase
         });
         $users->method('delete')->willReturnCallback(function (Uuid $id): void {
             $this->record('delete ' . $id->toString());
+        });
+        $users->method('lockCredentialEpoch')->willReturnCallback(function (Uuid $id): ?int {
+            self::assertTrue($this->user->getId()->equals($id));
+            $this->record('lock user');
+
+            return $this->deletedBeforeTheLock ? null : 1;
         });
         $users->method('findAll')->willReturnCallback(function (?string $role, ?bool $disabled, int $limit, int $offset): array {
             $this->log[] = sprintf('findAll %s %d %d %d', $role, $disabled, $limit, $offset);

@@ -208,6 +208,7 @@ final class LastSuperAdminTest extends TestCase
             new SuperAdminContinuity($users),
             $this->createStub(LiveConnectionsPortInterface::class),
             $this->createStub(LoggerInterface::class),
+            [],
         );
     }
 
@@ -228,6 +229,7 @@ final class LastSuperAdminTest extends TestCase
             new SuperAdminContinuity($users),
             $this->createStub(LiveConnectionsPortInterface::class),
             $this->createStub(LoggerInterface::class),
+            [],
         );
     }
 
@@ -248,6 +250,9 @@ final class LastSuperAdminTest extends TestCase
             $this->write('delete ' . $email);
         });
         $users->method('lockCredentialEpoch')->willReturn(1);
+        $users->method('lockAndFind')->willReturnCallback(
+            fn (Uuid $id): ?User => array_find($this->users, static fn (User $user): bool => $user->getId()->equals($id)),
+        );
         $users->method('lockSuperAdminRemovals')->willReturnCallback(function (): void {
             if ($this->storedAtBegin === null) {
                 throw new \LogicException('The lock holds only inside a transaction.');

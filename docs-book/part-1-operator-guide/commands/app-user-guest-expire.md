@@ -1,6 +1,6 @@
 # app:user:guest:expire
 
-Disable the guest accounts whose expiry has passed. A scheduled job runs the same check every minute; run the command to apply it at once.
+Disable the guest accounts whose expiry has passed. A scheduled job runs the same check every minute; run the command to apply it at once. Each disabled guest leaves the party it is in, as [app:user:disable](app-user-disable.md) describes.
 
 ## Quick start
 

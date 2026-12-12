@@ -19,6 +19,8 @@ use App\Auth\Domain\Repository\OAuth\AccessTokenRepositoryInterface;
 use App\Auth\Domain\Repository\OAuth\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Application\Exception\NotFoundException;
+use App\Shared\Application\Port\AccountDepartureParticipantInterface;
+use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\ServerControlException;
 use App\Shared\Application\Port\ServerNotRunningException;
@@ -31,12 +33,18 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
 /**
- * Disabling advances the credential epoch and ends every session in one transaction, then
- * closes the user's live connections; disable and enable are idempotent.
+ * Disabling advances the credential epoch, takes the user out of what the account departure
+ * participants hold them in and ends every session in one transaction, then closes the user's
+ * live connections; disable and enable are idempotent.
  */
 final class DisableEnableUserHandlersTest extends TestCase
 {
+    /** The user as the lookup reads them, before the disable's transaction. */
     private User $user;
+    /** The user as the repository reads them under the row lock; a copy, as each read of the row is. */
+    private ?User $locked = null;
+    /** The stored name when the lock is granted, when another change renamed the user in between. */
+    private ?string $nameAtLock = null;
     /** @var list<string> what happened, in order; "+" marks a step inside the transaction */
     private array $log = [];
     private bool $inTransaction = false;
@@ -56,11 +64,11 @@ final class DisableEnableUserHandlersTest extends TestCase
      */
     public function testDisablingAdvancesTheCredentialEpochAndRevokesEveryTokenInTheSameTransaction(): void
     {
-        $this->disableHandler()(new DisableUserCommand('member@baander.app'));
+        $returned = $this->disableHandler()(new DisableUserCommand('member@baander.app'));
 
-        self::assertTrue($this->user->isDisabled());
+        self::assertTrue($returned->isDisabled());
         self::assertSame(
-            ['begin', '+lock credential epoch', '+save', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'close live connections'],
+            ['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit', 'close live connections'],
             $this->log,
             'Live connections close after the commit, so a reconnect cannot pass on a token the commit has not yet revoked.',
         );
@@ -68,9 +76,25 @@ final class DisableEnableUserHandlersTest extends TestCase
 
     public function testDisablingByPublicIdFindsTheSameUser(): void
     {
-        $this->disableHandler()(new DisableUserCommand($this->user->getPublicId()->toString()));
+        $returned = $this->disableHandler()(new DisableUserCommand($this->user->getPublicId()->toString()));
 
-        self::assertTrue($this->user->isDisabled());
+        self::assertTrue($returned->isDisabled());
+        self::assertTrue($returned->getId()->equals($this->user->getId()));
+    }
+
+    /**
+     * A change committed between the lookup and the lock stays: the disable saves the user as
+     * read under the lock, and the admin API and the console render that user.
+     */
+    public function testTheDisableSavesAndAnswersWithTheUserAsReadUnderTheLock(): void
+    {
+        $this->nameAtLock = 'Renamed Member';
+
+        $returned = $this->disableHandler()(new DisableUserCommand('member@baander.app'));
+
+        self::assertSame($this->locked, $returned);
+        self::assertSame(['Renamed Member', true], [$returned->getName(), $returned->isDisabled()]);
+        self::assertSame(['Member', false], [$this->user->getName(), $this->user->isDisabled()], 'The lookup\'s copy is not what the disable writes.');
     }
 
     public function testDisablingADisabledUserSucceedsWithoutChange(): void
@@ -88,10 +112,10 @@ final class DisableEnableUserHandlersTest extends TestCase
     {
         $this->liveConnectionsFailure = new ServerNotRunningException();
 
-        $this->disableHandler()(new DisableUserCommand('member@baander.app'));
+        $returned = $this->disableHandler()(new DisableUserCommand('member@baander.app'));
 
-        self::assertTrue($this->user->isDisabled());
-        self::assertSame(['begin', '+lock credential epoch', '+save', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit'], $this->log);
+        self::assertTrue($returned->isDisabled());
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit'], $this->log);
         self::assertCount(1, $this->warnings);
         self::assertStringContainsString('web container', $this->warnings[0]);
     }
@@ -111,8 +135,8 @@ final class DisableEnableUserHandlersTest extends TestCase
             );
         }
 
-        self::assertTrue($this->user->isDisabled());
-        self::assertSame(['begin', '+lock credential epoch', '+save', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit'], $this->log);
+        self::assertTrue($this->locked?->isDisabled());
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', '+revoke refresh tokens', '+revoke access tokens', 'commit'], $this->log);
     }
 
     public function testAFailureWhileRevokingAbortsTheTransactionThatSavesTheDisable(): void
@@ -127,8 +151,8 @@ final class DisableEnableUserHandlersTest extends TestCase
         }
 
         self::assertSame($this->refreshRevocationFailure, $failure, 'A failed revocation must fail the disable.');
-        // The save and the epoch ran inside the transaction that the failure rolled back.
-        self::assertSame(['begin', '+lock credential epoch', '+save', '+advance credential epoch', 'rollback'], $this->log);
+        // The save, the departure and the epoch ran inside the transaction that the failure rolled back.
+        self::assertSame(['begin', '+lock and read user', '+lock credential epoch', '+save', '+depart access ended', '+advance credential epoch', 'rollback'], $this->log);
     }
 
     public function testEnablingADisabledUserSavesIt(): void
@@ -215,7 +239,22 @@ final class DisableEnableUserHandlersTest extends TestCase
             new SuperAdminContinuity($users),
             $liveConnections,
             $logger,
+            [$this->departureParticipant()],
         );
+    }
+
+    private function departureParticipant(): AccountDepartureParticipantInterface
+    {
+        $participant = $this->createStub(AccountDepartureParticipantInterface::class);
+        $participant->method('depart')->willReturnCallback(function (Uuid $userId, AccountDepartureReason $reason): void {
+            self::assertTrue($this->user->getId()->equals($userId));
+            $this->record('depart ' . match ($reason) {
+                AccountDepartureReason::AccountDeleted => 'account deleted',
+                AccountDepartureReason::AccessEnded => 'access ended',
+            });
+        });
+
+        return $participant;
     }
 
     private function enableHandler(): EnableUserHandler
@@ -236,8 +275,17 @@ final class DisableEnableUserHandlersTest extends TestCase
             fn (Email $email): ?User => $email->toString() === $this->user->getEmail() ? $this->user : null,
         );
         $users->method('save')->willReturnCallback(function (User $user): void {
-            self::assertSame($this->user, $user);
+            self::assertSame($this->locked ?? $this->user, $user, 'A disable saves the user read under the lock.');
             $this->record('save');
+        });
+        $users->method('lockAndFind')->willReturnCallback(function (Uuid $id): User {
+            self::assertTrue($this->user->getId()->equals($id));
+            $this->record('lock and read user');
+            $state = clone $this->user->getState();
+            $state->name = $this->nameAtLock ?? $state->name;
+            $this->locked = User::reconstitute($state);
+
+            return $this->locked;
         });
         $users->method('lockCredentialEpoch')->willReturnCallback(function (Uuid $id): int {
             self::assertTrue($this->user->getId()->equals($id));

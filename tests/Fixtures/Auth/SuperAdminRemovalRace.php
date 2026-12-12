@@ -14,6 +14,7 @@ use App\Auth\Application\Service\ChainConnectionCloser;
 use App\Auth\Application\Service\CredentialChangeRevoker;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
+use App\Auth\Domain\Model\User;
 use App\Auth\Infrastructure\Doctrine\UserRepository;
 use App\Auth\Infrastructure\Repository\EmailVerificationTokenRepository;
 use App\Auth\Infrastructure\Repository\OAuth\AccessTokenRepository;
@@ -28,9 +29,9 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 /**
  * The production demotion, disable and deletion over one disposable schema, shared by
- * SuperAdminRemovalRaceTest and the child process it runs (super-admin-removal.php) as a second
- * PostgreSQL session. The connection and mapping are the OAuth revocation race's: the Auth
- * entities in a schema of their own.
+ * SuperAdminRemovalRaceTest and UserDisableRaceTest and the child processes they run
+ * (super-admin-removal.php, user-disable.php) as a second PostgreSQL session. The connection and
+ * mapping are the OAuth revocation race's: the Auth entities in a schema of their own.
  */
 final class SuperAdminRemovalRace
 {
@@ -60,24 +61,43 @@ final class SuperAdminRemovalRace
             SuperAdminRemoval::Demotion => new SetUserRolesHandler($lookup, $users, $transaction, $continuity)(
                 new SetUserRolesCommand($email, self::DEMOTED_ROLES),
             ),
-            SuperAdminRemoval::Disable => new DisableUserHandler(
-                $lookup,
-                $users,
-                new CredentialChangeRevoker(
-                    $users,
-                    new AccessTokenRepository($manager, new JsonEncoder()),
-                    new RefreshTokenRepository($manager, new JsonEncoder()),
-                    new ChainConnectionCloser(self::noLiveConnections(), new NullLogger()),
-                ),
-                $transaction,
-                $continuity,
-                self::noLiveConnections(),
-                new NullLogger(),
-            )(new DisableUserCommand($email)),
-            SuperAdminRemoval::Deletion => new DeleteUserHandler($lookup, $users, $transaction, $continuity, self::noLiveConnections(), new NullLogger())(
+            SuperAdminRemoval::Disable => self::disableHandler($manager, $transaction)(new DisableUserCommand($email)),
+            SuperAdminRemoval::Deletion => new DeleteUserHandler($lookup, $users, $transaction, $continuity, self::noLiveConnections(), new NullLogger(), [])(
                 new DeleteUserCommand($email),
             ),
         };
+    }
+
+    /**
+     * Disables the user through the production handler, as an administrator does, or, given an
+     * instant, as the guest expiry does for a guest whose expiry is at or before it.
+     *
+     * @return User the user the handler answers with
+     */
+    public static function disable(EntityManager $manager, string $email, ?\DateTimeImmutable $onlyIfGuestExpiredAt = null): User
+    {
+        return self::disableHandler($manager, self::transaction($manager, null))(new DisableUserCommand($email, $onlyIfGuestExpiredAt));
+    }
+
+    private static function disableHandler(EntityManager $manager, TransactionPortInterface $transaction): DisableUserHandler
+    {
+        $users = self::users($manager);
+
+        return new DisableUserHandler(
+            new UserLookup($users),
+            $users,
+            new CredentialChangeRevoker(
+                $users,
+                new AccessTokenRepository($manager, new JsonEncoder()),
+                new RefreshTokenRepository($manager, new JsonEncoder()),
+                new ChainConnectionCloser(self::noLiveConnections(), new NullLogger()),
+            ),
+            $transaction,
+            new SuperAdminContinuity($users),
+            self::noLiveConnections(),
+            new NullLogger(),
+            [],
+        );
     }
 
     /**

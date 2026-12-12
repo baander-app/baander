@@ -292,6 +292,18 @@ What a party played and who added each item. Every member sees it when the party
 
 A named room that a host owns, with a permanent link, in which parties take place one after another. Anyone who held an invitation to an earlier party in the room joins later ones straight from the link; anyone else sends a **Join request**.
 
+### Party notice
+
+The message a party member's devices receive when the member is taken out of a party, naming why: removed by the host, removed by an administrator, access ended, or the party ended. A member who leaves on their own gets none.
+
+### Party room reconciler
+
+The once-a-second check, in one web server worker, that brings every party's live connections up to date with the parties as stored: it applies deadlines that fell due with no request, sends each new party state, and takes members who left out of the party with their **Party notice**. It delivers what a console command, a scheduled job or another account change did to a party.
+
+### Account departure
+
+What deleting or disabling an account, a **Guest account**'s expiry included, does in the other contexts before it commits. A party member leaves their party with the reason "account deleted" or "access ended", and a host's role passes on as when a host leaves.
+
 ## Rate limiting
 
 ### Declared front proxy

@@ -12,23 +12,31 @@ use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Port\AccountDepartureParticipantInterface;
+use App\Shared\Application\Port\AccountDepartureReason;
 use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\ServerControlException;
 use App\Shared\Application\Port\ServerNotRunningException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Deletes a user account, for the admin panel and `app:user:delete`, and ends its open
  * WebSocket connections.
  *
- * The deletion takes the user's tokens with it. After the commit the web server closes the
- * user's open connections; closing them earlier would let a reconnect pass on a token the
- * commit has not yet removed. The install's only enabled super admin is not deleted.
+ * One transaction takes, in order, the super admin continuity lock, the user row's lock and
+ * whatever each account departure participant locks, then deletes the row. The participants take
+ * the user out before the row goes, so a party passes its host role on as after a leave instead
+ * of losing a member to a foreign key's cascade; a participant that fails rolls the deletion back.
+ * The deletion takes the user's tokens with it. After the commit the web server closes the user's
+ * open connections; closing them earlier would let a reconnect pass on a token the commit has not
+ * yet removed. The install's only enabled super admin is not deleted.
  */
 final readonly class DeleteUserHandler
 {
+    /** @param iterable<AccountDepartureParticipantInterface> $departureParticipants */
     public function __construct(
         private UserLookup $userLookup,
         private UserRepositoryInterface $userRepository,
@@ -36,6 +44,8 @@ final readonly class DeleteUserHandler
         private SuperAdminContinuity $superAdminContinuity,
         private LiveConnectionsPortInterface $liveConnections,
         private LoggerInterface $logger,
+        #[AutowireIterator(AccountDepartureParticipantInterface::class)]
+        private iterable $departureParticipants,
     ) {
     }
 
@@ -51,6 +61,16 @@ final readonly class DeleteUserHandler
 
         $this->transaction->run(function () use ($user): void {
             $this->superAdminContinuity->assertAnotherRemains($user);
+            // The user's row is locked before the participants lock theirs, the order every account
+            // departure keeps; left to the DELETE, it would be locked after the party's row.
+            if ($this->userRepository->lockCredentialEpoch($user->getId()) === null) {
+                // Another deletion committed while this one waited.
+                return;
+            }
+
+            foreach ($this->departureParticipants as $participant) {
+                $participant->depart($user->getId(), AccountDepartureReason::AccountDeleted);
+            }
             $this->userRepository->delete($user->getId());
         });
 

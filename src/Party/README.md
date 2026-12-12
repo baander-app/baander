@@ -54,6 +54,7 @@ The listener reaches sockets only from an HTTP worker of the web server. `PartyR
 ## Interactions
 
 - **Transcode** — party creation checks the video through Transcode's `PlaybackAccessInterface`, the authority that also guards stream signing; a party names no transcode job
+- **Auth** — `PartyAccountDeparture` implements Shared's `AccountDepartureParticipantInterface`. When Auth deletes or disables a user, it takes the user out of their party inside Auth's transaction, after Auth locked the user's row, with the reason `account_deleted` or `access_ended`. The leave is a turn through `PartyTimelines::takeWithinTransaction()`, which dispatches no events because the transaction can still roll back; `PartyRoomReconciler` delivers the change once it commits
 - **Catalog** — `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
 
 ---
@@ -62,4 +63,4 @@ The listener reaches sockets only from an HTTP worker of the web server. `PartyR
 
 ## Notes
 
-Deleting a user, a video or a song never deletes a party: the party loses its host, and a queued item its media, while the user's own participation and invitation go with the user. A party that lost its host passes the role on as when the host leaves, and its timeline passes over a queued item whose media is gone.
+Deleting a user, a video or a song never deletes a party. Before a user is deleted, the user leaves their party as after any leave, so a host's role passes on; the deletion then removes the user's participation and invitations, and sets the user to null where they added a queued item. A queued item whose media is deleted loses it, and the timeline passes over that item. A disabled user leaves their party the same way, and the participation stays, ended with `access_ended`.

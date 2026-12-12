@@ -10,6 +10,8 @@ Register clients through [OAuth client administration](oauth-clients.md). For to
 
 Disabling a user, from the admin panel or with [app:user:disable](../commands/app-user-disable.md), revokes the user's access and refresh tokens in the transaction that saves the disable. Every authenticator then refuses the account: API requests, token refresh and new WebSocket handshakes. The disable also ends what was approved before it and not yet exchanged for tokens: a sign-in in progress, an authorization code or an approved device code issues nothing, even after the account is enabled again. After the commit, the web server closes the user's open WebSocket connections on every worker. The command reaches the server through its control socket, so run it in the web container.
 
+The disable also takes the user out of the party they are in, in the same transaction, with the reason "access ended". When they host it, the role passes to the earliest-joined member who may host; with none left, the party plays to the end of the current item and ends, or ends at once while paused. Deleting a user does the same before the account is deleted. The party's other members see the change within a second, through the party room reconciler.
+
 In a container without a web server, it disables the account and logs a warning that it could not reach the open connections; the socket reconciliation (see [Sessions, logout and a Redis outage](#sessions-logout-and-a-redis-outage)) closes them within a minute.
 
 Two kinds of media access do not end with the tokens:

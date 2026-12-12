@@ -1,6 +1,6 @@
 # app:user:delete
 
-Delete a user account. The command runs the same use case as deleting a user in the admin panel (`DELETE /api/admin/users/{publicId}` in the admin API). To stop someone from signing in while keeping their account, use [app:user:disable](app-user-disable.md) instead.
+Delete a user account. The command runs the same use case as deleting a user in the admin panel (`DELETE /api/admin/users/{publicId}` in the admin API). To stop someone from signing in while keeping their account, use [app:user:disable](app-user-disable.md) instead. A user who is in a party leaves it before the account is deleted; when they host it, the role passes to the earliest-joined member who may host, as after any leave.
 
 ## Quick start
 

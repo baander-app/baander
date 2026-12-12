@@ -29,8 +29,8 @@ final class GuestExpireCommand extends Command
     {
         $this->setHelp(<<<'HELP'
             Runs the same check as the scheduled job, which runs every minute. Each expired guest
-            account is disabled as app:user:disable disables an account: its sessions end and its
-            WebSocket connections close.
+            account is disabled as app:user:disable disables an account: its sessions end, its
+            WebSocket connections close, and it leaves the party it is in.
             HELP);
     }
 

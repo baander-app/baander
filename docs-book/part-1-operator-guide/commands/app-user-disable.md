@@ -1,6 +1,6 @@
 # app:user:disable
 
-Disable a user account and end its sessions. The user cannot sign in until the account is enabled again. Use this to revoke access for a compromised, departed or problematic account without deleting it. The command runs the same use case as disabling a user in the admin panel (`POST /api/admin/users/{publicId}/disable` in the admin API).
+Disable a user account and end its sessions. The user cannot sign in until the account is enabled again. Use this to revoke access for a compromised, departed or problematic account without deleting it. The command runs the same use case as disabling a user in the admin panel (`POST /api/admin/users/{publicId}/disable` in the admin API). A user who is in a party leaves it with the reason "access ended"; when they host it, the role passes to the earliest-joined member who may host, as after any leave.
 
 ## Quick start
 
