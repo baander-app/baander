@@ -844,6 +844,9 @@ export function useBaanderPlayer({
             video.pause()
         })
         .catch((error) => {
+          // A pause() or a new load rejects a pending play() with an AbortError; neither is a
+          // media failure, and the next applyPlayback plays again if the session still runs.
+          if (error instanceof DOMException && error.name === 'AbortError') return
           if (epoch === executionEpoch) {
             nativePlayError = error
             if (revision === attachmentRevision) failAttachment()

@@ -2344,6 +2344,41 @@ describe('useBaanderPlayer sessions and source end', () => {
     expect(state.paused).toBe(false)
   })
 
+  it('takes a play that a pause interrupts as no failure, and plays at the next Play', async () => {
+    const { rendered, execution, state, video } = await mount()
+    const play = video.play
+    const pause = video.pause
+    // A browser rejects a pending play() with an AbortError once pause() interrupts it.
+    let interrupt: (() => void) | null = null
+    video.play = vi.fn(() => new Promise<void>((_resolve, reject) => {
+      state.paused = false
+      video.dispatchEvent(new Event('play'))
+      interrupt = () => reject(new DOMException('The play() request was interrupted by a call to pause().', 'AbortError'))
+    }))
+    video.pause = vi.fn(() => {
+      interrupt?.()
+      interrupt = null
+      pause.call(video)
+    })
+
+    // The coordinator retires the play that the pause supersedes.
+    const superseded = new AbortController()
+    let playing: Promise<unknown> = Promise.resolve()
+    act(() => { playing = execution.execute('play', undefined, superseded.signal).catch(() => {}) })
+    await waitFor(() => expect(interrupt).not.toBeNull())
+    await act(async () => { await execution.execute('pause', undefined, signal()) })
+    superseded.abort()
+    await act(async () => { await playing })
+
+    expect(state.paused).toBe(true)
+    expect(rendered.result.current.error).toBeNull()
+    expect(rendered.result.current.state).not.toBe('error')
+    video.play = play
+    await act(async () => { await execution.execute('play', undefined, signal()) })
+    expect(state.paused).toBe(false)
+    expect(rendered.result.current.error).toBeNull()
+  })
+
   it('negotiates manual quality and retains accepted quality on admission failure', async () => {
     const { rendered } = await mount()
     vi.mocked(negotiateMediaDelivery).mockRejectedValueOnce(
