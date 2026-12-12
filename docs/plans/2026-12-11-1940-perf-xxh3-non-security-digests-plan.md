@@ -460,7 +460,7 @@ sequenceDiagram
 
 **Files:**
 - `packages/baander-dev-qualification/src/Fixtures/Qualification/`: `Dataset.php`, `Images.php`, `MetadataTransport.php`, `Qualification.php`, `RunContract.php`, `NativeAudit.php`
-- `packages/baander-dev-qualification/src/Acceptance/`: `MediaClient.php`, `MediaProbe.php`, `Qualification.php` (its R2 site stays)
+- `packages/baander-dev-qualification/src/Acceptance/`: `MediaProbe.php`, `Qualification.php` (its R2 site stays); `MediaClient.php`, which master moved to `src/Fixtures/` on 2026-12-12
 - `packages/baander-dev-qualification/src/Fixtures/Web/CapacityWorkflow.php`
 - `packages/baander-dev-ci/src/Backend/Comparison.php`, `packages/baander-dev-ci/src/Backend/Runtime.php`, with `scripts/backend-test-runner.php` and `tests/Unit/Shared/Infrastructure/Ci/BackendTestRunnerTest.php`
 - `packages/baander-images/src/Build/Source.php`
@@ -476,6 +476,7 @@ sequenceDiagram
 3. Correct the SHA-256 statement in `backend-runners.md`.
 4. Run `.php-cs-fixer.tooling.php` on the touched files.
 5. `WebsiteBuilder`'s block id seeds the Mermaid renderer, so the next baander.app deploy needs the `AGENTS.md` screenshot check for diagrams.
+6. Found by `make ci` on 2026-12-12: tooling tests may not depend on the CLI layer, so `BackendComparisonTest` writes its fixture digests with `hash_file('xxh3', …)` rather than calling the runner.
 
 **Test scenarios:**
 - The backend comparison and the test runner compute the same digest for one source tree.
