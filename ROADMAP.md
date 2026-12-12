@@ -11,6 +11,9 @@ decisions; no fix has been made in response to it.
 The [post-quantum secret safety checkpoint](#post-quantum-secret-safety-checkpoint-2026-12-03)
 records HMAC access tokens, the 256-bit secret floor and the registry's post-quantum
 changes on `feat/post-quantum-secret-safety`, with the checks still owed.
+The [xxh3 digest checkpoint](#non-security-digests-on-xxh3-2026-12-12) of 2026-12-12
+leaves the persistent development instance to recreate and four older checkouts to
+move onto `master` before their next preview.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -2102,6 +2105,145 @@ Checks: `qualify-deployment.php report` on both run states and the 1 GB
 state (exit 0, figures above); the prose audit of the requirements page
 against its pre-edit copy reports two deltas, the observer's measured
 128 MiB limit and a paragraph split; `git diff --check` is clean.
+
+## Non-security digests on xxh3, 2026-12-12
+
+Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
+property, following the
+[plan](docs/plans/2026-12-11-1940-perf-xxh3-non-security-digests-plan.md). The rule
+is written in the [cryptographic inventory](docs-book/part-2-developer-guide/architecture/cryptographic-inventory.md#integrity-digests)
+and the [coding conventions](docs-book/part-2-developer-guide/development/coding-conventions.md):
+SHA-256 stays where a protocol, an outside format, another language or a committed
+record fixes the algorithm, where the input holds a secret or a token, and where an
+outside party shapes the input and a collision would let one item stand in for
+another. Everything else uses xxh128 (32 hex characters) for values that name or key
+an item among others and 64-bit xxh3 (16 hex characters) for values compared only
+with the same item's earlier digest. On 2026-12-11 PHP 8.5.13 hashed 64 KiB in memory
+at 1.5 GB/s with SHA-256 and at 23.8 GB/s with xxh3.
+
+Three API formats changed: the playlist revision and the live authorization
+fingerprint are 16 hex characters, and subtitle track keys are `x` and 32 hex
+characters; the OpenAPI document, request validators, route requirements, firewall
+patterns, the generated web client and the web parsers changed with them. The webhook
+`Idempotency-Key` is 32 hex characters. The CHECK constraints of five migrations were
+edited in place. The development tooling's state scope and preview id moved to
+xxh128, so every development instance starts fresh once.
+
+The code review of the whole feature (run `20261212-093203-399d7ab8`, nine reviewers)
+found no P0 or P1 issue. Its adversarial lens showed that the inventory's exemption
+for a digest that "also binds a value no outside party can know or choose" fails when
+both colliding inputs share that value: with the default secret from PHP's bundled
+`xxhash.h`, two 1,024-byte inputs that differ in 2 bytes had equal `xxh3` and
+`xxh128` digests in PHP 8.5.13, also behind a shared random 37-byte prefix. The rule
+now requires a value that differs between the two items, and managed artwork names,
+whose only other input is the shared library id, keep SHA-256 (`e9b27c928`).
+Subtitle track keys keep xxh128 because a sidecar matches only the video in its own
+directory whose name it extends.
+
+The first `make ci` stopped at `check:tooling-architecture` with eight deptrac
+violations. Two came from this branch: `BackendComparisonTest` called the CLI
+layer's `BackendTestRunner`, and it now writes its fixture digests with
+`hash_file('xxh3', …)` (`1f1bc6df6`). The other six were on master, where the
+qualification fixtures used `Acceptance\MediaClient`; master moved the client into
+the shared fixtures layer in `82df0304f`, and the rebase carried the evidence
+digest's xxh3 change to its new path.
+
+Checks:
+
+- `make ci` on the tree rebased onto `c1eb77f59`, with `vendor` installed fresh from
+  its lock; the later rebase onto `3f72fb379` added only documentation. `composer
+  validate` passed with warnings and the manifest was already normalized; PHPStan
+  `[OK] No errors`; Deptrac `Violations 0`; `check:imports` 0 of 5807; tooling
+  Deptrac `Violations 0`; `check:tooling-format` 0 of 589; tooling PHPStan `[OK] No
+  errors`. The backend runner selected 17878 tests in four lanes: ordinary OK (11677
+  tests, 77625 assertions), native OK (1064 tests, 32908 assertions), stack-1 OK
+  (2610 tests, 49178 assertions), and stack-2 failed one of 2527 tests.
+- That failure,
+  `PooledServiceResetCoverageTest::testTokenStoragesAndAuthorizationCheckerArePooledWithTheirResetMethods`,
+  failed the same way on a clean `origin/master` (`3f72fb379`). Master's PHP
+  dependency update, recorded under the
+  [one-gigabyte worker footprint](#one-gigabyte-worker-footprint-2026-12-10), did not
+  run the whole Integration suite. Symfony 8.1.14 tags `security.token_storage` with
+  only the optional `disableUsageTracking` reset and `security.untracked_token_storage`
+  with `reset()`, which clears the token. Swoole-bundle replaces each pooled service
+  with a per-coroutine proxy, so the outer storage reaches the pooled inner one and
+  the token is still cleared when a coroutine releases it. The test now expects
+  8.1.14's tags (`95e65cadd`) and passed alone (OK (4 tests, 5 assertions)); the
+  backend suite was not rerun as a whole after it.
+- The tooling suite on the same tree, in the CI image under umask 022: `Tests:
+  2195, Assertions: 18772, Failures: 1, Skipped: 7.` The failure is
+  `BuildInputsTest::testEveryRepositoryBuildInputIsPinned`, on the unpinned preset
+  gateway and Redis images that the dependency update's entry already lists as open;
+  this branch does not touch them.
+- `packages/baander-dev-environment/tests` after the state scope and preview id
+  change, in the CI image under umask 022 and before the last rebase: OK, but some
+  tests were skipped (Tests: 385, Assertions: 1935, Skipped: 6).
+- After the review fix: the importer and audio rendition unit tests OK (7 tests, 33
+  assertions); PHPStan, the import check and `git diff --check` clean.
+- The 269 remaining SHA-256 and SHA-1 calls in `src`, `packages`, `scripts`, `bin`
+  and `tests` match the audited list on the tree rebased onto `c1eb77f59`: the
+  restored artwork digest is the only addition, and the DPoP `ath` digest moved with
+  `MediaClient`.
+- Web, with `vendor` and `node_modules` installed fresh from master's locks:
+  typecheck exit 0; `yarn test` 387 test files and 4577 tests passed;
+  `yarn generate:check` exit 0; the OpenAPI export left `openapi.json` unchanged.
+- The 389 relative links in the 10 changed Markdown files resolve.
+- The subtitle sidecars browser spec on a branch preview on 2026-12-11 passed in
+  Firefox. In Chromium it failed twice at line 93: after `k`, Home and two
+  ArrowRight presses on the seek slider, `aria-valuenow` was "4" and then "3"
+  instead of "2". In that spec the branch changes only the track key pattern
+  (`{64}` to `{32}`), and its web changes do not touch seeking. That worktree's
+  `node_modules` then held `@radix-ui/react-slider` 1.6.1, older than the lock's
+  1.6.3; whether the preview's bundle used it was not checked. Not run on master.
+
+The persistent instance was reset with the owner's approval. Its recorded Docker
+executable no longer existed, so the published launcher's `down` exited 127; its
+five containers were stopped by name, its timer was already disabled and its 14
+volumes are kept. Its state moved to `development-retired/` under the development
+state root. It mounted the owner's Videos and Music folders read-only as Movies
+(`/media/movies`) and Music (`/media/music`). The previews `cfb561dbd1d7f491` and
+`1c2a177426c96a0d` were removed with `make preview-remove` from their own
+checkouts, once the owner confirmed their sessions were done. `docker compose down`
+removed the old gateway project, and its network was removed. Afterwards no
+development timer, gateway container or preview remained, and the state root held
+only `controller`, `gateway` and `host-setup`.
+
+The owner approved deleting the 234 qualification states written before the change,
+including other sessions' evidence: 232 state directories and 2 copies in evidence
+bundles, 14 GB, none left. A seed written before the change would have failed
+`prepare --from` at its overlay manifest or dataset digest check (read from
+`prepareFrom`, not run), so the next qualification run prepares a new seed.
+
+Open:
+
+- The library file identity (`MusicScanner`, `MovieScanner`) is a 64-bit xxh3 of the
+  whole file and identifies a catalog item across libraries, over bytes an outside
+  party writes. The adversarial reviewer reasoned, without running it, that the same
+  lane construction gives a same-length second preimage of a known file in constant
+  work. Changing it needs its own design for deduplication and rescans; no change is
+  decided.
+- The OAuth client key set cache key (`ClientKeySetProvider`) is xxh128 because the
+  server assigns both its inputs; a flow that lets a client choose its `client_id`,
+  such as dynamic registration, moves it under the third question.
+- `docker exec` runs local tooling checks under umask 0000, unlike CI's `docker run`
+  ([solution](docs/solutions/developer-experience/docker-exec-runs-tooling-checks-under-umask-0000.md)).
+  The exec paths in `StaticCheck`, `Runtime` and `StackIsolation` should run under
+  umask 022.
+- `bin/worker-media-job.php` has two PHPStan errors (an `is_string` that always holds
+  and an `if` that is always false); `bin/` is outside the configured paths, and the
+  errors predate this change.
+- The next baander.app deploy needs the screenshot check for diagrams: website block
+  ids seed the Mermaid renderer and changed with xxh128.
+- The persistent instance has not been recreated. Next: `make dev-up` from `master`
+  with the recorded media mounts, read-only; after the owner confirms the fresh
+  instance, delete the old scope's volumes and networks (`baander-persistent-f6182cb8db6c*`),
+  its release image tags, the `baander-development-f6182cb8db6c` unit files and the
+  moved-aside state, which holds the old `env.json` secrets.
+- Four checkouts predate this checkpoint and must move onto `master` before their
+  next `make preview-up`, because pre-change code rewrites the shared gateway record
+  to the old scope and competes for `127.0.0.1:443`: the main checkout (`master` at
+  `c1eb77f59`), `baander-audit` (detached at `e4383d044`), and the
+  `brainstorm-playback-waiting-feedback` and `party-ui-brainstorm` worktrees.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
