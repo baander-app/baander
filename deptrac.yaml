@@ -2045,6 +2045,8 @@ deptrac:
       - 'Party Watch Membership Contract'
       - Core
       - 'Transcode Playback Access Contract'
+      - 'Catalog Video Contract'
+      - 'Catalog Song Lookup Contract'
       - 'Shared Application'
       - 'Party Domain'
       - 'Party Application'

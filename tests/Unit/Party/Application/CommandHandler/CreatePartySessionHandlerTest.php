@@ -26,6 +26,8 @@ use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
+use DateTimeImmutable;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -59,6 +61,7 @@ final class CreatePartySessionHandlerTest extends TestCase
     /** The parties that have not ended, as the session port counts them. */
     private int $running = 0;
     private PartySettings $settings;
+    private PartyTurns $turns;
     private CreatePartySessionHandler $handler;
 
     protected function setUp(): void
@@ -91,11 +94,11 @@ final class CreatePartySessionHandlerTest extends TestCase
         });
 
         $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('join')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): PartyParticipant {
+        $members->method('join')->willReturnCallback(function (Uuid $userId, Uuid $sessionId, ?DateTimeImmutable $at = null): PartyParticipant {
             $this->write('participation');
             $this->joined[] = [$userId->toString(), $sessionId->toString()];
 
-            return PartyParticipant::join($userId, $sessionId);
+            return PartyParticipant::join($userId, $sessionId, $at);
         });
 
         $invitations = $this->createStub(PartyInvitationPortInterface::class);
@@ -124,6 +127,7 @@ final class CreatePartySessionHandlerTest extends TestCase
         });
 
         $this->settings = new PartySettings();
+        $this->turns = new PartyTurns(new DateTimeImmutable('2026-12-12T12:00:00.250000+00:00'));
         $this->handler = new CreatePartySessionHandler(
             $sessions,
             $members,
@@ -133,6 +137,7 @@ final class CreatePartySessionHandlerTest extends TestCase
             $transaction,
             $this->settings->limits(),
             $this->settings->hosting(),
+            $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
         );
     }
 
@@ -161,6 +166,15 @@ final class CreatePartySessionHandlerTest extends TestCase
         self::assertTrue($this->savedSession->getCurrentItemId()?->equals($item->getId()), 'The stored session plays the first item.');
         self::assertSame(PlaybackState::Stopped, $this->savedSession->getPlaybackState());
         self::assertSame(0.0, $this->savedSession->getAnchorPosition());
+        self::assertEquals($this->turns->now, $this->savedSession->getAnchorAt(), 'The timeline is anchored on the party clock.');
+    }
+
+    public function testTheNewPartyFallsDueWhenTheHostsPlayerStopsReporting(): void
+    {
+        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4()));
+
+        // Nothing plays and no state deadline runs: the host's 60 s lease is the first thing due.
+        self::assertEquals($this->turns->now->modify('+60 seconds'), $this->savedSession?->getDeadlineAt());
     }
 
     public function testTheHostTakesPartAndHoldsAnInvitationWrittenWithTheSessionInOneTransaction(): void
@@ -173,9 +187,10 @@ final class CreatePartySessionHandlerTest extends TestCase
         self::assertSame($participation, $this->joined);
         self::assertSame($participation, $this->invited);
         // The count follows the creations lock, so it sees every earlier creation committed. The
-        // item refers to the stored session, and the session then to the stored item.
+        // item refers to the stored session, and the session then to the stored item; the session
+        // is stored once the host's participation sets when it next falls due.
         self::assertSame(
-            ['creations locked', 'running counted', 'session', 'item', 'cued session', 'participation', 'invitation'],
+            ['creations locked', 'running counted', 'session', 'item', 'participation', 'cued session', 'invitation'],
             $this->written,
         );
         self::assertSame(1, $this->transactions, 'The session, its first item, the participation and the invitation share one transaction.');

@@ -6,8 +6,13 @@ namespace App\Tests\Fixtures\Party;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\CommandHandler\CreatePartySessionHandler;
+use App\Party\Application\Port\PartyMediaDurationPortInterface;
+use App\Party\Application\Service\PartyTimelines;
 use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Infrastructure\Doctrine\DatabasePartyClock;
+use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
@@ -77,15 +82,31 @@ final class PartyCreationRace
     {
         $settings = new PartySettings();
         $settings->setSystem(PartySettingDefinitions::MAX_CONCURRENT, $concurrentLimit);
+        $sessions = new PartySessionService(new SyncedPartySessionRepository($manager));
+        $members = new PartyMemberService(new PartyParticipantRepository($manager));
+        $items = new PartyItemRepository($manager);
+        $events = new EventDispatcher();
+        $transaction = self::transaction($manager, $beforeCommit);
         $handler = new CreatePartySessionHandler(
-            new PartySessionService(new SyncedPartySessionRepository($manager)),
-            new PartyMemberService(new PartyParticipantRepository($manager)),
-            new PartyItemRepository($manager),
-            new EventDispatcher(),
+            $sessions,
+            $members,
+            $items,
+            $events,
             new PartyInvitationService(new PartyInvitationRepository($manager)),
-            self::transaction($manager, $beforeCommit),
+            $transaction,
             $settings->limits(),
             $settings->hosting(),
+            new PartyTimelines(
+                $sessions,
+                $members,
+                $items,
+                new DatabasePartyClock($manager->getConnection()),
+                self::unknownLengths(),
+                $settings->hosting(),
+                new PartyCommandReceipts($manager),
+                $transaction,
+                $events,
+            ),
         );
 
         return $handler(new CreatePartySessionCommand($host, Uuid::v4()));
@@ -115,6 +136,17 @@ final class PartyCreationRace
         }
 
         return ['process' => $process, 'output' => $output, 'application' => $application];
+    }
+
+    /** The schema holds no catalogue, so no queued item has a known length. */
+    private static function unknownLengths(): PartyMediaDurationPortInterface
+    {
+        return new class implements PartyMediaDurationPortInterface {
+            public function duration(MediaKind $kind, Uuid $mediaId): ?float
+            {
+                return null;
+            }
+        };
     }
 
     /**

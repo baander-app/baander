@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(86, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(87, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -203,8 +203,9 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261202174500',
             'DoctrineMigrations\\Version20261202203000',
             'DoctrineMigrations\\Version20261212140000',
+            'DoctrineMigrations\\Version20261212182000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(129, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(130, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -628,6 +629,69 @@ SQL, [$jobs[0], $runtimeSession, $desired, str_repeat('a', 32)]);
         self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261202160000'));
         self::assertFalse($this->connection->fetchOne("SELECT 1 FROM information_schema.columns WHERE table_name = 'disc_menu_sessions' AND column_name = 'idle_since'"));
         self::assertSame($before, $stored($this->connection), 'Removing the column keeps every session.');
+    }
+
+    public function testPartySyncUpgradeGivesEachStoredItemItsOwnPublicIdAndDownKeepsThePartyRows(): void
+    {
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261212140000'));
+        [$user, $party] = [Uuid::generate()->toString(), Uuid::generate()->toString()];
+        $items = [Uuid::generate()->toString(), Uuid::generate()->toString()];
+        $this->connection->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Party sync upgrade', 'party-sync-upgrade@baander.app', 'hash', clock_timestamp(), clock_timestamp())",
+            [$user, new PublicId()->toString()],
+        );
+        $this->connection->executeStatement(
+            <<<'SQL'
+                INSERT INTO party_sessions (id, public_id, host_user_id, max_members, kind, control_shared, wait_for_everyone, play_state, anchor_position, revision, created_at, updated_at)
+                VALUES (?, ?, ?, 10, 'jam', false, false, 'stopped', 0, 4, clock_timestamp(), clock_timestamp())
+                SQL,
+            [$party, new PublicId()->toString(), $user],
+        );
+        foreach ($items as $position => $item) {
+            $this->connection->executeStatement(
+                "INSERT INTO party_items (id, session_id, position, media_kind, state, added_by, added_at) VALUES (?, ?, ?, 'song', 'queued', ?, clock_timestamp())",
+                [$item, $party, $position, $user],
+            );
+        }
+        $this->connection->executeStatement(
+            "INSERT INTO party_participants (id, public_id, session_id, user_id, joined_at, member_state, updated_at) VALUES (?, ?, ?, ?, clock_timestamp(), 'following', clock_timestamp())",
+            [Uuid::generate()->toString(), new PublicId()->toString(), $party, $user],
+        );
+        $storedItems = static fn (Connection $connection): array => $connection->fetchAllAssociative('SELECT id, session_id, position, state FROM party_items ORDER BY position');
+        $storedParticipants = static fn (Connection $connection): array => $connection->fetchAllAssociative('SELECT id, session_id, user_id, member_state FROM party_participants');
+        $before = [$storedItems($this->connection), $storedParticipants($this->connection)];
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261212182000'));
+
+        $publicIds = $this->connection->fetchFirstColumn('SELECT public_id FROM party_items ORDER BY position');
+        self::assertCount(2, $publicIds);
+        self::assertCount(2, array_unique($publicIds), 'Each stored item gets an ID of its own.');
+        foreach ($publicIds as $publicId) {
+            self::assertIsString($publicId);
+            self::assertMatchesRegularExpression(PublicId::REGEX, $publicId);
+        }
+        self::assertSame(
+            ['item_loaded' => false, 'hold_used' => false, 'sync_health' => null],
+            $this->connection->fetchAssociative('SELECT item_loaded, hold_used, sync_health FROM party_participants'),
+            'A stored participation has loaded nothing and spent no hold.',
+        );
+        self::assertSame(
+            [],
+            $this->connection->fetchFirstColumn("SELECT column_name FROM information_schema.columns WHERE table_name IN ('party_participants', 'party_items') AND column_default IS NOT NULL"),
+            'The defaults that filled the stored rows are gone.',
+        );
+        self::assertSame($before, [$storedItems($this->connection), $storedParticipants($this->connection)]);
+
+        self::assertSame(0, $this->migrate($this->factory(), 'DoctrineMigrations\\Version20261212140000'));
+
+        self::assertFalse($this->connection->fetchOne("SELECT to_regclass('party_command_receipts') IS NOT NULL"));
+        self::assertSame(
+            [],
+            $this->connection->fetchFirstColumn(
+                "SELECT column_name FROM information_schema.columns WHERE (table_name, column_name) IN (('party_items', 'public_id'), ('party_participants', 'sync_health'), ('party_participants', 'item_loaded'), ('party_participants', 'hold_used'), ('party_participants', 'reported_position'), ('party_participants', 'reported_drift'))",
+            ),
+        );
+        self::assertSame($before, [$storedItems($this->connection), $storedParticipants($this->connection)], 'Removing the columns keeps every item and participation.');
     }
 
     public function testRollingBackTheCacheSweepScheduleRemovesOnlyItsSeed(): void

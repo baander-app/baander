@@ -8,7 +8,7 @@ use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
-use App\Party\Domain\Event\PlaybackStateChanged;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
@@ -45,11 +45,11 @@ final class LivePartyRoomListenerTest extends TestCase
         $this->dispatcher($rooms)->dispatch(new PartySessionEnded($sessionId, Uuid::generate()));
     }
 
-    public function testTheHostsPlaybackStateReachesTheRoom(): void
+    public function testEachChangeOfThePartyTimelineReachesTheRoom(): void
     {
         $sessionId = Uuid::generate();
         $sessionPublicId = new PublicId();
-        $updatedAt = new \DateTimeImmutable('2026-11-17T09:00:00+00:00');
+        $observedAt = new \DateTimeImmutable('2026-11-17T09:00:00.125000+00:00');
         $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
         $rooms->expects(self::once())->method('broadcastPlayback')->with(
             $sessionId,
@@ -57,18 +57,19 @@ final class LivePartyRoomListenerTest extends TestCase
             'paused',
             42.5,
             40.0,
-            $updatedAt,
+            $observedAt,
         );
         $rooms->expects(self::never())->method('removeMember');
         $rooms->expects(self::never())->method('close');
 
-        $this->dispatcher($rooms)->dispatch(new PlaybackStateChanged(
+        $this->dispatcher($rooms)->dispatch(new PartyTimelineChanged(
             sessionId: $sessionId,
             sessionPublicId: $sessionPublicId,
+            revision: 3,
             playbackState: PlaybackState::Paused,
-            currentPosition: 42.5,
+            position: 42.5,
             anchorPosition: 40.0,
-            updatedAt: $updatedAt,
+            observedAt: $observedAt,
         ));
     }
 
@@ -125,7 +126,7 @@ final class LivePartyRoomListenerTest extends TestCase
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(MemberLeft::class, $listener->onMemberLeft(...));
         $dispatcher->addListener(PartySessionEnded::class, $listener->onSessionEnded(...));
-        $dispatcher->addListener(PlaybackStateChanged::class, $listener->onPlaybackStateChanged(...));
+        $dispatcher->addListener(PartyTimelineChanged::class, $listener->onTimelineChanged(...));
 
         return $dispatcher;
     }

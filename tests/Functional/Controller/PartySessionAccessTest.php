@@ -42,7 +42,10 @@ final class PartySessionAccessTest extends TestCase
         'listing the members',
         'setting playback preferences',
         'leaving',
-        'syncing',
+        'steering playback',
+        'stepping out',
+        'returning',
+        'reporting playback',
         'ending the party',
         'handing the host role to the host',
         'handing the host role to an unknown user',
@@ -323,17 +326,6 @@ final class PartySessionAccessTest extends TestCase
         self::assertSame($stored, $this->storedParty());
     }
 
-    public function testTheHostAndAMemberSyncTheirPlaybackPosition(): void
-    {
-        foreach ([$this->host, $this->member] as $user) {
-            $response = $this->authenticatedRequest('POST', self::URI . $this->party . '/sync', $user, ['clientPosition' => 12.5, 'clientLatency' => 0.25]);
-            $synced = $this->assertJsonResponse($response, 200, 'data')['data'];
-
-            self::assertSame(['serverPosition'], array_keys($synced));
-            self::assertIsNumeric($synced['serverPosition']);
-        }
-    }
-
     public function testTheHostAndAMemberSetTheirOwnPlaybackPreferences(): void
     {
         $preferences = [
@@ -472,7 +464,10 @@ final class PartySessionAccessTest extends TestCase
             'listing the members' => ['GET', '/members/', []],
             'setting playback preferences' => ['PATCH', '/members/me', ['audioProfileId' => 'stereo', 'subtitleTrackId' => 'eng']],
             'leaving' => ['POST', '/leave', []],
-            'syncing' => ['POST', '/sync', ['clientPosition' => 12.5, 'clientLatency' => 0.25]],
+            'steering playback' => ['POST', '/commands', ['requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001', 'action' => 'pause']],
+            'stepping out' => ['POST', '/step-out', ['requestId' => '0193b3c4-1d2e-7f00-8a00-000000000002']],
+            'returning' => ['POST', '/return', ['requestId' => '0193b3c4-1d2e-7f00-8a00-000000000003']],
+            'reporting playback' => ['POST', '/reports', ['deviceId' => 'phone', 'health' => 'in_sync']],
             'ending the party' => ['DELETE', '', []],
             'handing the host role to the host' => ['POST', '/members/transfer-host', ['newHostUserId' => $this->host->getPublicId()->toString()]],
             // Whether a user has the public ID is for the host alone to learn.
@@ -507,9 +502,12 @@ final class PartySessionAccessTest extends TestCase
     private function storedParty(): array
     {
         $invitations = $this->authenticatedRequest('GET', self::URI . $this->party . '/invitations/', $this->host);
+        // The instant of the read is no part of what is stored.
+        $party = $this->session($this->host);
+        unset($party['serverTime']);
 
         return [
-            'party' => $this->session($this->host),
+            'party' => $party,
             'invitations' => $this->assertJsonResponse($invitations, 200, 'data')['data'],
         ];
     }

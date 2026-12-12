@@ -36,11 +36,11 @@ A room's members receive everything broadcast to it, so a connection joins a roo
 
 | Room | Joined by | Left by | Broadcasts |
 |------|-----------|---------|------------|
-| `party:{sessionUuid}` | `party.join` (client passes party `publicId` as `sessionId`; the controller resolves it to the party's internal UUID and joins the room after `JoinPartySessionCommand` accepts the user, which it does only for a member or a user the party's host has invited; any other user is refused as for a party that does not exist. After the room entry the controller reads the member row again and, when the row is gone, takes the socket out of the room and gives the same refusal) | Every socket of a member who leaves the party, with `party.leave` or `POST /api/party/sessions/{publicId}/leave`; every socket of a member whose invitation the host revokes, with `DELETE /api/party/sessions/{publicId}/invitations/{userPublicId}`; every socket when the party ends; one socket with `room.leave` or by closing | `party.member_event`, `party.playback_state` |
+| `party:{sessionUuid}` | `party.join` (client passes party `publicId` as `sessionId`; the controller resolves it to the party's internal UUID and joins the room after `JoinPartySessionCommand` accepts the user, which it does only for a member or a user the party's host has invited; any other user is refused as for a party that does not exist. After the room entry the controller reads the membership again and, when the user is no longer a member, takes the socket out of the room and gives the same refusal) | Every socket of a member who leaves the party, with `party.leave` or `POST /api/party/sessions/{publicId}/leave`; every socket of a member whose invitation the host revokes, with `DELETE /api/party/sessions/{publicId}/invitations/{userPublicId}`; every socket when the party ends; one socket with `room.leave` or by closing | `party.member_event`, `party.playback_state` |
 
-A party room follows the party's membership. `LeavePartySessionHandler` dispatches `MemberLeft` when it removed a member row, and so does `RevokePartyInvitationHandler` when the revoked user had joined. `EndPartySessionHandler` (or a leave that ends the party) dispatches `PartySessionEnded`. The start, pause and seek handlers dispatch `PlaybackStateChanged` after the host changes the session's playback. `LivePartyRoomListener` in Party Infrastructure hears all three and calls `LivePartyRoomsPortInterface`. Its implementation, `SwooleLivePartyRooms`, takes every socket of the member out of the room and sends the sockets left in it one `party.member_event` leave event, empties the room when the party ends, or sends every socket in the room one `party.playback_state` message. The registry's tables are shared by every worker, so the worker that runs the leave, the revoke or the playback change reaches sockets on any worker. Outside an HTTP worker of the running server (a console command, a Messenger worker, a test kernel) the port does nothing.
+A party room follows the party's membership. A leave is a turn on the party timeline ([Turns](#turns)), which dispatches `MemberLeft` for the member it took out; `RevokePartyInvitationHandler` dispatches it when the revoked user had joined. A turn that ends the party, whether the host's end, the last member's leave or a deadline it settles, dispatches `PartySessionEnded`. A turn that begins on an active party and changes what members see, or carries a command, dispatches `PartyTimelineChanged`. `LivePartyRoomListener` in Party Infrastructure hears all three and calls `LivePartyRoomsPortInterface`. Its implementation, `SwooleLivePartyRooms`, takes every socket of the member out of the room and sends the sockets left in it one `party.member_event` leave event, empties the room when the party ends, or sends every socket in the room one `party.playback_state` message. The registry's tables are shared by every worker, so the worker that runs the leave, the revoke or the turn reaches sockets on any worker. Outside an HTTP worker of the running server (a console command, a Messenger worker, a test kernel) the port does nothing.
 
-A revoke holds against a concurrent `party.join`. `JoinPartySessionHandler` admits a user under the party's row lock, and the leave and revoke handlers dispatch `MemberLeft` after their transaction commits, so `SwooleLivePartyRooms` takes the user's sockets out of the room only once the member row's delete is visible. A socket that enters the room after that would stay in it, so `WebSocketController` reads the member row again after the room entry and, when the row is gone, takes the socket out and answers `Invalid public identity`. Once the revoke has answered, the user has no member row and no socket in the room. A revoked socket gets no message of its own: it stops receiving the party's broadcasts, as the socket of a member who left over HTTP does.
+A revoke holds against a concurrent `party.join`. `JoinPartySessionHandler` admits a user under the party's row lock, and the revoke, under the same lock, deletes the user's invitation and ends their participation with the reason `removed`; a join that takes the lock after it finds neither a membership nor an invitation and is refused. The leave and revoke handlers dispatch `MemberLeft` after their transaction commits, so `SwooleLivePartyRooms` takes the user's sockets out of the room only once the participation's end is visible. A socket that enters the room after that would stay in it, so `WebSocketController` reads the membership again after the room entry, through `partyIdForMember()`, which counts a participation only while it is live or after it ended with the party. When the user is no longer a member, the controller takes the socket out and answers `Invalid public identity`. Once the revoke has answered, the user is no longer a member and has no socket in the room. A revoked socket gets no message of its own: it stops receiving the party's broadcasts, as the socket of a member who left over HTTP does.
 
 No other room exists. Pushes to one user's connections, such as `session.snapshot`, go to each connection through `pushToConnection(fd, payload)` and need no room. `room.join` joins nothing: it answers a party room with `Party rooms are joined with party.join` and any other name with `Unknown room`, and logs a warning. No client sends it. A new room kind gets its join rule in `WebSocketRoomPolicy` and a row here.
 
@@ -58,13 +58,15 @@ The controller dispatches messages by `type` field:
 | `live.ready` / `live.changed` / `live.reset` / `live.health` | Server to client | Live-update subscription baseline, family change hints, authorization reset, and pipeline health (see [Live Updates](live-updates.md#message-contract)) |
 | `room.join` | Client to server | Refused for every room; see [Rooms](#rooms) |
 | `room.leave` | Client to server | Leave a room the connection is in; answered with `room.left` |
-| `party.join` | Client to server | Join a watch-party session as a member or as a user its host has invited; the sender is answered with `party.joined`. Any other user gets the error `Invalid public identity`, the answer for a party that does not exist, whether the party is active, ended or full. A member or an invited user gets an `error` with `reason` `party_ended` from an ended party. An invited user who is not yet a member gets `parties_switched_off` while parties are switched off and `party_full` from a full party |
+| `party.join` | Client to server | Join a watch-party session as a member or as a user its host has invited; the sender is answered with `party.joined`, then `party.state`. An optional `deviceId` names the device that becomes the member's following device. Any other user gets the error `Invalid public identity`, the answer for a party that does not exist, whether the party is active, ended or full. A member or an invited user gets an `error` with `reason` `party_ended` from an ended party. An invited user who is not yet a member gets `parties_switched_off` while parties are switched off and `party_full` from a full party |
 | `party.leave` | Client to server | Leave a watch-party session. A user without a member row gets `Invalid public identity`, the answer for a party that does not exist, and the room receives nothing |
-| `party.playback` | Client to server | Play, pause, or seek. Only the session host's action applies: the sender gets no direct reply, and the room receives `party.playback_state`. Another member's action changes nothing and sends nothing. A user without a member row gets `Invalid sessionId or action`, the answer for a party that does not exist. A failure is answered with `error` |
-| `party.sync` | Client to server | Report client position for drift correction; answered with `party.sync_response`. A user without a member row gets `Invalid sessionId format`, the answer for a party that does not exist |
-| `party.sync_response` | Server to client | Server-adjusted position after sync |
+| `party.command` | Client to server | Steer the party timeline with a `requestId` (a UUID the client picks), an `action` (`play`, `pause`, `seek`, `skip`, `start`, `cancel_countdown`, `set_shared_control` or `set_wait_for_everyone`), and the `position` or `enabled` the action needs; answered with `party.state`. A play, pause or seek from a member without control steps that member out. Skip, start or cancel countdown from a member without control, and a setting from anyone but the host, get `Party operation refused`; an ended party gets `reason` `party_ended`. See [Commands](#commands) |
+| `party.step` / `party.return` | Client to server | Step the sender out of the party timeline, or return them to its live position, with a `requestId`; answered with `party.state` |
+| `party.report` | Client to server | Report how the sender's player follows the party: `deviceId`, `health`, and optionally `itemId`, `position`, `drift`, `loaded` and `ended`; answered with `party.state`. See [Reports and Clock Samples](#reports-and-clock-samples) |
+| `party.state` | Server to client | The party as `GET /api/party/sessions/{publicId}` returns it, as `party`, with `sessionId` (the party's public ID). The answer to a command, step or return also carries its `requestId` and the `revision` it produced |
+| `party.time` | Both | Clock sample. The client may send a numeric `clientTime`; the answer carries `serverTime` on the party clock and echoes `clientTime`. It names no party, and every signed-in connection may send it |
 | `party.member_event` | Server to room broadcast | Member joined (from `party.join`) or left (from `SwooleLivePartyRooms`, for a leave over the WebSocket or HTTP, or for a revoke that removed the member) |
-| `party.playback_state` | Server to room broadcast | The session's playback state after the host plays, pauses or seeks, from `SwooleLivePartyRooms`: `sessionId` (the party's public ID), `playbackState`, `currentPosition` and `wallClockPosition` in seconds, and `updatedAt` |
+| `party.playback_state` | Server to room broadcast | The party's playback after each turn that changes what members see or carries a command, such as a command, a join, a leave or a step out, from `SwooleLivePartyRooms`: `sessionId` (the party's public ID), `playbackState`, `currentPosition` (the position at the turn's instant) and `wallClockPosition` (the anchor position) in seconds, and `updatedAt` (the turn's instant, to the second). It carries no revision |
 | `session.endpoint` | Client to server | Register or refresh a playback endpoint; answered with `session.snapshot` |
 | `session.transfer` | Client to server | Initiate a playback transfer to a destination; answered with `session.snapshot` |
 | `session.ack` | Client to server | Acknowledge a playback transfer on the target endpoint; answered with `session.snapshot` |
@@ -81,7 +83,7 @@ The controller dispatches messages by `type` field:
 
 Rate limiting is enforced per connection: 30 messages per second. Exceeding this returns an `error` message and the excess messages are dropped.
 
-A `party.*` message from a signed-in user without a member row is answered as the same message is for a party that does not exist, and it changes and broadcasts nothing. The one exception is `party.join` from a user the host has invited. `party.leave`, `party.playback` and `party.sync` resolve the party through `WebSocketIdentityLookupInterface::partyIdForMember()`, a member-scoped lookup that returns nothing for a non-member, so the missing-party branch sends its text; a lookup that cannot tell a non-member from a missing party cannot leak the difference. Each message validates its whole payload before that lookup, so a malformed payload gets the same answer whether or not the party exists. The [Party context page](../contexts/party.md#answers-by-caller) gives the matching HTTP answers.
+A `party.*` message that names a party, from a signed-in user without a member row, is answered as the same message is for a party that does not exist, and it changes and broadcasts nothing. The one exception is `party.join` from a user the host has invited. `party.leave`, `party.command`, `party.step`, `party.return` and `party.report` resolve the party through `WebSocketIdentityLookupInterface::partyIdForMember()`, a member-scoped lookup that returns nothing for a non-member, so the missing-party branch sends its text; a lookup that cannot tell a non-member from a missing party cannot leak the difference. A member whose participation ends before their message's turn gets the same `Invalid public identity`. Each message validates its whole payload before that lookup, so a malformed payload gets the same answer whether or not the party exists. The [Party context page](../contexts/party.md#answers-by-caller) gives the matching HTTP answers.
 
 ### Transcode position controls
 
@@ -114,76 +116,87 @@ Server-sent event (SSE) endpoints for notifications and job monitoring were remo
 
 ## Party Sync Protocol
 
-The Party context implements synchronized watch-party playback over WebSocket. The `SyncedPartySession` aggregate root manages playback state, and `PlaybackSynchronizer` handles drift correction between participants.
+The server holds each party's timeline, and the player on every member's following device follows it. `PartyTimeline` in Party Domain holds the rules that move a timeline, and `PartyTimelines` in Party Application runs them in turns. `PartyPlaybackController` over HTTP and `PartySocketMessages` behind the socket's `party.*` messages dispatch the same commands, so a request ID replays and a refusal carries its code alike on both.
 
-### Playback State Model
+### Timeline State
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `playbackState` | `PlaybackState` enum | `playing`, `paused`, `stopped` |
-| `wallClockPosition` | `float` | Position (seconds) when playback started |
-| `playbackStartedAt` | `?DateTimeImmutable` | Timestamp when playback was last started or resumed |
-| `pausedAtPosition` | `?float` | Captured position when paused |
+A party's timeline is stored on its `party_sessions` row:
 
-The current playback position is computed dynamically by `getCurrentPosition()`:
+| Column | Description |
+|--------|-------------|
+| `current_item_id` | The queue item the timeline stands on |
+| `play_state` | `playing`, `paused` or `stopped` |
+| `anchor_position`, `anchor_at` | The position in the current item, in seconds, at a database instant |
+| `state_deadline_kind`, `state_deadline_at` | A pending wait for players to load a new item (`item_start`), countdown to the next item (`countdown`), hold for a buffering member (`hold`) or end of a party without a host (`tail_end`), and the instant it falls due |
+| `deadline_at` | The earliest instant at which anything about the party falls due: the state deadline, the playing item's end, a member's lease expiry or the abandon instant |
+| `revision` | Counts the changes members have seen |
+| `control_shared`, `wait_for_everyone` | The host's two settings |
 
-```
-currentPosition = wallClockPosition + (now - playbackStartedAt)
-```
-
-This wall-clock approach means the server does not need to store an incrementing counter. As long as the server clock is consistent, the position is always correct relative to the start time.
-
-### Playback Actions
-
-Host-initiated actions are dispatched as CQRS commands via Messenger:
-
-| Command | Handler | Effect |
-|---------|---------|--------|
-| `StartPlaybackCommand` | `StartPlaybackHandler` | Sets state to `Playing` from the given position, or without one from the current position (the paused position, or the running playhead when already playing); resets `playbackStartedAt` |
-| `PausePlaybackCommand` | `PausePlaybackHandler` | Captures current position into `pausedAtPosition`, sets `Paused` |
-| `SeekPlaybackCommand` | `SeekPlaybackHandler` | Sets `wallClockPosition` to target; resets the start timestamp while playing |
-
-When the party session has an associated `transcodeJobId`, all three handlers dispatch a `PlaybackPositionChanged` (`App\Transcode\Domain\Event\PlaybackPositionChanged`) domain event via `EventDispatcherInterface` so the transcode subscriber can steer the media worker.
-
-Then, with or without a job, each handler dispatches the Party event `PlaybackStateChanged` with the session's state right after the change, and `LivePartyRoomListener` sends it to the party's room as `party.playback_state` (see [Rooms](#rooms)). A command from anyone but the session's host changes nothing and dispatches neither event.
-
-When the host leaves, `LeavePartySessionHandler` gives the host role to the earliest-joined remaining member, on the session (`transferHost()`) as well as on the member's row (`promoteToHost()`), as `TransferHostHandler` does. From then on only that member's play, pause and seek apply.
-
-### Sync Protocol
-
-Non-host participants periodically report their local playback position to the server. The sync flow:
-
-1. Client sends `party.sync` with its current position and measured latency.
-2. `SyncPlaybackHandler` delegates to `PlaybackSynchronizer::synchronize()` (`PlaybackSynchronizationPortInterface`).
-3. `PlaybackSynchronizer` verifies party membership and calls `PartySessionPortInterface::syncPlayback()`. It answers with the server's current position from `getCurrentPosition()` on `SyncedPartySession`: while the party is playing, the position the clock has reached; while paused, `pausedAtPosition`; otherwise `wallClockPosition`.
-4. If drift exceeds `clientLatency + 1.0` seconds, the server position is returned for correction; otherwise, the server position is returned as the authoritative position without requiring a seek.
-5. `PlaybackSynchronizer` updates the member's smoothed EMA jitter (initializing to `jitter` when `currentJitter <= 0`) and saves the member.
-
-### Jitter Compensation
-
-Each `PartyMember` tracks a smoothed jitter value using exponential moving average (EMA):
+The position at an instant `t` follows from the anchor:
 
 ```
-EMA_ALPHA = 0.3
-MAX_JITTER = 2.0
-
-drift = |serverPosition - clientPosition|
-jitter = min(drift, MAX_JITTER)
-smoothedJitter = EMA_ALPHA * jitter + (1 - EMA_ALPHA) * previousJitter
+position(t) = anchor_position + (t - anchor_at)   while playing
+position(t) = anchor_position                     while paused or stopped
 ```
 
-The alpha of 0.3 gives more weight to recent measurements while smoothing out transient spikes. Jitter is capped at 2.0 seconds to prevent runaway values from a single large correction.
+Every instant on the timeline comes from the database clock: `DatabasePartyClock` reads `clock_timestamp()` through `PartyClockPortInterface`, so web workers and console processes agree on anchors, deadlines and leases whatever their own clocks say. Each member's `party_participants` row holds their member state (`following`, `stepped_out` or `away`), their following device, their presence lease, and what that device last reported: sync health, position, drift, whether it has loaded the current item, and whether the member's hold on that item is spent.
 
-### Seek Handling
+### Turns
 
-When the host seeks, the flow is:
+Every change to a timeline is a turn, which `PartyTimelines::take()` runs in one transaction:
 
-1. Host sends `party.playback` with `action: "seek"` and a `position` value.
-2. `SeekPlaybackHandler` calls `session.seekTo(position)` on the aggregate root.
-3. `wallClockPosition` is set to the new position. If playing, `playbackStartedAt` is also reset to `now()`; otherwise (paused or stopped), `pausedAtPosition` is set to the new position as well.
-4. When the party session has a `transcodeJobId`, a `PlaybackPositionChanged` event is dispatched.
-5. `SeekPlaybackHandler` dispatches `PlaybackStateChanged`, and every socket in the party's room receives `party.playback_state` with the new position.
-6. `WebSocketController` sends the host no other reply on success, and participants correct remaining drift through `party.sync` / `party.sync_response`.
+1. It locks the party's row with `lockByUuid` (`FOR UPDATE`) and reads the database clock once.
+2. It settles the timeline: `PartyTimeline::settle()` applies everything that fell due up to that instant in instant order, each at its own instant, so the outcome does not depend on when the turn ran.
+3. It applies the turn's change at the instant: a command, a report, a join, a leave or the host's end. A command whose request ID the party accepted before applies nothing and answers with the revision it produced, from `party_command_receipts`.
+4. It settles again at the same instant, stores the next `deadline_at`, advances `revision` once when members see a change or the turn carried a command, and records the command's receipt.
+5. After the commit, it dispatches `MemberLeft` for a member who left, `PartyTimelineChanged` when the revision advanced on a party that was active when the turn began, and `PartySessionEnded` when the turn ended the party.
+
+A refused change rolls the whole turn back. Turns on one party wait for each other on its row lock, so each applies to what the one before it committed, and the last accepted command wins. After every change a turn applies, the standing rules hold: the host role passes from a host who left or is away, an item starts once every following member has loaded it, a hold ends once nobody holds it, and a party without live members ends.
+
+Nothing takes a turn at `deadline_at` by itself: the party's next turn applies what fell due. Reading the party is a turn, because `GET /api/party/sessions/{publicId}` and the `party.state` sent after a `party.join` dispatch `SettlePartyCommand`, a turn without a change.
+
+### Commands
+
+`SteerPartyCommand` carries the client's request ID and one action. Control of playback belongs to the host, and to every member while the host shares control and the party has a host.
+
+| Action | Effect |
+|--------|--------|
+| `play` | Resumes a paused party, from `position` when given, and ends a hold; acts as `start` on a stopped party; seeks to `position` while playing |
+| `pause` | Pauses a playing party, or one that waits for players to load or holds for a buffering member |
+| `seek` | Moves the position within a current item that has not finished, keeping the play state |
+| `skip` | Marks the current item skipped and cues the next queued item, or stops when none is queued |
+| `start` | Ends a wait for players to load at once; in the ready check, begins that wait; on a party stopped after its item, cues the next queued item, also during the countdown. A playing or paused party stays as it is |
+| `cancel_countdown` | Cancels the countdown to the next item; the party stays on the finished item |
+| `set_shared_control`, `set_wait_for_everyone` | Turns the setting on or off, as `enabled` says (host only) |
+| `step_out`, `return` | The sender stops following the party, or follows its live position again; sent as `party.step` and `party.return`, or to their own routes |
+
+A play, pause or seek from a member without control steps that member out, and the party plays on. Skip, start and cancel countdown from a member without control, and a setting from anyone but the host, are refused with `403`, which the socket sends as `Party operation refused`. A command to an ended party gets `409` with `party_ended`.
+
+### Deadlines and Presence
+
+- **Item start.** A cued item gives the players of following members up to 10 s to report it loaded (`item_start`). It plays once every following member has loaded it, or when the 10 s run out. A new party stands in its ready check, stopped on its first item without a state deadline, until a member with control sends `start` or `play`.
+- **Item end and countdown.** A playing item ends at its catalogue length, which `CatalogPartyMediaDurations` reads through Catalog's contracts; an item without one ends when a following member's player reports `ended`. When another item is queued, a countdown of 10 s in a watch party or 3 s in a jam (`countdown`) then cues it, passing over items whose media is gone.
+- **Hold.** While `wait_for_everyone` is on, a following member who has not spent their hold on the current item and whose player reports `buffering` on it pauses a playing party for up to 30 s (`hold`), unless a state deadline other than the tail is pending. The hold ends once no following member with an unspent hold still buffers, or when the setting is turned off. When the 30 s run out, the members still buffering spend their hold on this item, are recorded as catching up, and the party plays on.
+- **Presence.** Joining, choosing a following device, and every report from that device extend the member's lease to 60 s from that instant. A member whose lease runs out is away: the party neither waits for their player to load nor holds for it, until their following device reports again or a `party.join` names a device.
+- **Host succession.** When the host has left or is away, the earliest-joined member who is present, with a live lease, and who may host (`party.may_host`) takes the role. An away host keeps it while no present member may host. When the host has left, or the host's account is gone, and no present member may host, the party has no host and nobody has control: a party that plays or holds its item plays it out (`tail_end`, at the item's end) and then ends, and any other party ends at once.
+- **Abandonment.** A party ends 10 minutes after the latest lease of its live members ran out.
+
+### Reports and Clock Samples
+
+A player reports with `party.report` or `POST /api/party/sessions/{publicId}/reports`: its `deviceId`, its sync `health` (`in_sync`, `catching_up` or `buffering`), and optionally the `itemId` it plays (the party item's public ID), its `position`, its `drift` from the party's position (positive when ahead), and the flags `loaded` and `ended`. Only the member's following device speaks for them. `party.join` with a `deviceId` makes that device the following one, and a member without one adopts the first device that reports; a report from any other device applies nothing. A report from the following device renews the lease and records the health, position and drift, and its `loaded`, `ended` and `buffering` count only when `itemId` names the current item. Reports carry no request ID, and the answer is the party's state.
+
+The party state gives the position as `anchorPosition` at `anchorAt`, an instant on the server's clock. `party.time` and `GET /api/party/time` sample that clock: `serverTime` is the database instant in UTC with milliseconds, the format of `anchorAt`, and the socket echoes a numeric `clientTime`, for the client to measure its offset from the server clock. The party state also carries `currentPosition`, the position at its own `serverTime`.
+
+### A Seek, Step by Step
+
+1. A member with control sends `party.command` with `action: "seek"`, a `position` and a new `requestId`.
+2. `WebSocketController` has `PartySocketInterface::validate()` check the payload, resolves the party through the member-scoped lookup, and hands the message to `PartySocketMessages`, which dispatches `SteerPartyCommand`.
+3. `SteerPartyHandler` takes a turn: it locks the party's row, reads the database clock and settles, and `PartyTimeline::steer()` anchors the timeline at the position and the turn's instant, keeping its play state.
+4. Closing the turn advances `revision`, records the request ID's receipt, stores the next `deadline_at`, and commits.
+5. `PartyTimelineChanged` reaches `LivePartyRoomListener`, and every socket in the party's room receives `party.playback_state`.
+6. The sender receives `party.state` with the party, the `requestId` and the `revision`. The same seek sent again with that `requestId` changes nothing and answers with the same revision.
+
+A member without control who sends this seek steps out instead. The timeline stays where it was, the member's state becomes `stepped_out`, and the room still receives `party.playback_state`, because the turn carried a command.
 
 ## Authentication
 

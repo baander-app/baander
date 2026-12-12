@@ -6,11 +6,6 @@ namespace App\Shared\Interface\Controller;
 
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
-use App\Party\Application\Command\PausePlaybackCommand;
-use App\Party\Application\Command\SeekPlaybackCommand;
-use App\Party\Application\Command\StartPlaybackCommand;
-use App\Party\Application\Command\SyncPlaybackCommand;
-use App\Party\Domain\ValueObject\PlaybackAction;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Application\Exception\InvalidInputException;
@@ -19,6 +14,7 @@ use App\Shared\Application\LiveUpdates\LiveSubscription;
 use App\Shared\Application\LiveUpdates\LiveSubscriptions;
 use App\Shared\Application\Port\DiscMenuPushInterface;
 use App\Shared\Application\Port\ListeningSessionInteractionInterface;
+use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Application\Port\WebSocketIdentityLookupInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -79,6 +75,7 @@ final class WebSocketController extends AbstractWebSocketController
         private readonly WebSocketIdentityLookupInterface $identities,
         private readonly LiveSubscriptions $liveSubscriptions,
         private readonly DiscMenuPushInterface $discMenus,
+        private readonly PartySocketInterface $parties,
         private readonly ?LoggerInterface $logger = null,
     ) {}
 
@@ -199,8 +196,8 @@ final class WebSocketController extends AbstractWebSocketController
             'room.leave' => $this->handleRoomLeave($fd, $payload),
             'party.join' => $this->handlePartyJoin($fd, $userId, $payload),
             'party.leave' => $this->handlePartyLeave($fd, $userId, $payload),
-            'party.playback' => $this->handlePartyPlayback($fd, $userId, $payload),
-            'party.sync' => $this->handlePartySync($fd, $userId, $payload),
+            'party.command', 'party.step', 'party.return', 'party.report' => $this->handlePartyMessage($fd, $userId, $payload, $type),
+            'party.time' => $this->handlePartyTime($fd, $payload),
             'session.endpoint' => $this->handlePlaybackCoordination($fd, $userId, $payload, 'endpoint'),
             'session.transfer' => $this->handlePlaybackCoordination($fd, $userId, $payload, 'transfer'),
             'session.ack' => $this->handlePlaybackCoordination($fd, $userId, $payload, 'ack'),
@@ -380,22 +377,6 @@ final class WebSocketController extends AbstractWebSocketController
             : ['type' => 'error', 'message' => 'Party operation refused'];
     }
 
-    /**
-     * The action of a `party.playback` message when it is one that steers playback. Joining and
-     * leaving have messages of their own, so playback acts on neither.
-     *
-     * @return PlaybackAction::Play|PlaybackAction::Pause|PlaybackAction::Seek|null
-     */
-    private function steeringAction(mixed $action): ?PlaybackAction
-    {
-        $action = is_string($action) ? PlaybackAction::tryFrom($action) : null;
-
-        return match ($action) {
-            PlaybackAction::Play, PlaybackAction::Pause, PlaybackAction::Seek => $action,
-            PlaybackAction::Join, PlaybackAction::Leave, null => null,
-        };
-    }
-
     /** @param array<array-key, mixed> $payload */
     private function handlePartyJoin(int $fd, string $userId, array $payload): void
     {
@@ -405,6 +386,14 @@ final class WebSocketController extends AbstractWebSocketController
                 'type' => 'error',
                 'message' => 'party.join requires a "sessionId" field',
             ]);
+
+            return;
+        }
+
+        try {
+            $this->parties->validate('party.join', $payload);
+        } catch (InvalidInputException $invalid) {
+            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => $invalid->getMessage()]);
 
             return;
         }
@@ -430,8 +419,9 @@ final class WebSocketController extends AbstractWebSocketController
         }
 
         try {
+            $device = $payload['deviceId'] ?? null;
             $envelope = $this->bus->dispatch(
-                new JoinPartySessionCommand($userUuid, $sessionUuid),
+                new JoinPartySessionCommand($userUuid, $sessionUuid, is_string($device) ? $device : null),
             );
             // ResultStampMiddleware on the default bus stamps the handler's membership.
             $role = $envelope->last(PartyMemberResultStamp::class)?->getMembership()->role->value
@@ -471,6 +461,7 @@ final class WebSocketController extends AbstractWebSocketController
             'sessionId' => $sessionId,
             'role' => $role,
         ]);
+        $this->pushPartyState($fd, $sessionUuid);
 
         // Broadcast member event to room
         $this->pusher->broadcast($room, [
@@ -480,6 +471,19 @@ final class WebSocketController extends AbstractWebSocketController
             'userId' => $userPublicId->toString(),
             'role' => $role,
         ]);
+    }
+
+    /**
+     * Sends a joined socket the party's timeline, so its player can follow without waiting for the
+     * next change. A party that cannot be read leaves the socket joined and is logged.
+     */
+    private function pushPartyState(int $fd, Uuid $sessionId): void
+    {
+        try {
+            $this->pusher->pushToConnection($fd, $this->parties->state($sessionId));
+        } catch (Throwable $e) {
+            $this->logger?->error('Party state read failed', ['fd' => $fd, 'sessionId' => $sessionId->toString(), 'exception' => $e]);
+        }
     }
 
     /**
@@ -567,15 +571,19 @@ final class WebSocketController extends AbstractWebSocketController
         $this->logger?->info('Party left', ['fd' => $fd, 'userId' => $userId, 'sessionId' => $sessionId]);
     }
 
-    /** @param array<array-key, mixed> $payload */
-    private function handlePartyPlayback(int $fd, string $userId, array $payload): void
+    /**
+     * A member's `party.command`, `party.step`, `party.return` or `party.report`. The answer is the
+     * `party.state` Party builds; a refusal is the `error` message its handler's failure maps to.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    private function handlePartyMessage(int $fd, string $userId, array $payload, string $type): void
     {
         $sessionId = $payload['sessionId'] ?? null;
-
         if (!is_string($sessionId) || $sessionId === '') {
             $this->pusher->pushToConnection($fd, [
                 'type' => 'error',
-                'message' => 'party.playback requires a "sessionId" field',
+                'message' => sprintf('%s requires a "sessionId" field', $type),
             ]);
 
             return;
@@ -583,14 +591,10 @@ final class WebSocketController extends AbstractWebSocketController
 
         // The whole payload is checked before the party is looked up, so a malformed message
         // gets the same answer whether or not the party exists.
-        $playbackAction = $this->steeringAction($payload['action'] ?? null);
-        // A position that is absent or null means the handler keeps the current one.
-        $position = $payload['position'] ?? null;
-        if ($playbackAction === null || ($position !== null && !is_int($position) && !is_float($position))) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid sessionId or action',
-            ]);
+        try {
+            $this->parties->validate($type, $payload);
+        } catch (InvalidInputException $invalid) {
+            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => $invalid->getMessage()]);
 
             return;
         }
@@ -601,7 +605,7 @@ final class WebSocketController extends AbstractWebSocketController
         } catch (InvalidArgumentException) {
             $this->pusher->pushToConnection($fd, [
                 'type' => 'error',
-                'message' => 'Invalid sessionId or action',
+                'message' => 'Invalid public identity',
             ]);
 
             return;
@@ -615,121 +619,50 @@ final class WebSocketController extends AbstractWebSocketController
         }
 
         try {
-            switch ($playbackAction) {
-                case PlaybackAction::Play:
-                    $this->logger?->debug('Playback play', ['fd' => $fd, 'sessionId' => $sessionId, 'userId' => $userId]);
-                    $this->bus->dispatch(
-                        new StartPlaybackCommand($sessionUuid, $userUuid, $position),
-                    );
-                    break;
-
-                case PlaybackAction::Pause:
-                    $this->bus->dispatch(
-                        new PausePlaybackCommand($sessionUuid, $userUuid),
-                    );
-                    break;
-
-                case PlaybackAction::Seek:
-                    $this->bus->dispatch(
-                        new SeekPlaybackCommand($sessionUuid, $userUuid, $position ?? 0.0),
-                    );
-                    break;
-            }
+            $state = $this->parties->run($userUuid, $sessionUuid, $type, $payload);
         } catch (HandlerFailedException $e) {
-            $this->pusher->pushToConnection($fd, self::partyRefusal($e));
+            // A member whose participation ended meanwhile gets the answer an unknown party gets.
+            $this->pusher->pushToConnection($fd, HandlerFailure::cause($e) instanceof NotFoundException
+                ? ['type' => 'error', 'message' => 'Invalid public identity']
+                : self::partyRefusal($e));
 
             return;
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            $this->logger?->error('Party message failed', ['fd' => $fd, 'userId' => $userId, 'type' => $type, 'exception' => $e]);
             $this->pusher->pushToConnection($fd, [
                 'type' => 'error',
-                'message' => 'Playback action failed',
+                'message' => 'Party operation failed',
             ]);
+
+            return;
         }
+
+        $this->pusher->pushToConnection($fd, $state);
     }
 
-    /** @param array<array-key, mixed> $payload */
-    private function handlePartySync(int $fd, string $userId, array $payload): void
+    /**
+     * A clock sample: the server instant on the clock of the party timeline's anchor instants,
+     * with the client's own `clientTime` echoed when it sent a number.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    private function handlePartyTime(int $fd, array $payload): void
     {
-        $sessionId = $payload['sessionId'] ?? null;
-        $position = array_key_exists('position', $payload) ? $payload['position'] : 0.0;
-        $latency = array_key_exists('latency', $payload) ? $payload['latency'] : 0.0;
-
-        if (!is_string($sessionId) || $sessionId === '') {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'party.sync requires a "sessionId" field',
-            ]);
-
-            return;
-        }
-
-        if (
-            (!is_int($position) && !is_float($position))
-            || !is_finite((float) $position)
-            || $position < 0
-            || (!is_int($latency) && !is_float($latency))
-            || !is_finite((float) $latency)
-            || $latency < 0
-            || $latency > 10
-        ) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid position or latency',
-            ]);
-
-            return;
-        }
-
         try {
-            $userUuid = Uuid::fromString($userId);
-            $sessionUuid = $this->partyIdForMember($sessionId, $userUuid);
-        } catch (InvalidArgumentException) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Invalid sessionId format',
-            ]);
-
-            return;
-        } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Identity lookup unavailable',
-            ]);
+            $answer = ['type' => 'party.time', 'serverTime' => $this->parties->time()];
+        } catch (Throwable $e) {
+            $this->logger?->error('Party clock sample failed', ['fd' => $fd, 'exception' => $e]);
+            $this->pusher->pushToConnection($fd, ['type' => 'error', 'message' => 'Party clock unavailable']);
 
             return;
         }
 
-        try {
-            $envelope = $this->bus->dispatch(
-                new SyncPlaybackCommand(
-                    $sessionUuid,
-                    $userUuid,
-                    (float) $position,
-                    (float) $latency,
-                ),
-            );
-            $serverPosition = $envelope->last(HandledStamp::class)?->getResult();
-            if (
-                (!is_int($serverPosition) && !is_float($serverPosition))
-                || !is_finite((float) $serverPosition)
-                || $serverPosition < 0
-            ) {
-                throw new \UnexpectedValueException('Sync handler did not return a valid position.');
-            }
-        } catch (Throwable) {
-            $this->pusher->pushToConnection($fd, [
-                'type' => 'error',
-                'message' => 'Sync failed',
-            ]);
-
-            return;
+        $clientTime = $payload['clientTime'] ?? null;
+        if (is_int($clientTime) || is_float($clientTime)) {
+            $answer['clientTime'] = $clientTime;
         }
 
-        $this->pusher->pushToConnection($fd, [
-            'type' => 'party.sync_response',
-            'sessionId' => $sessionId,
-            'serverPosition' => $serverPosition,
-        ]);
+        $this->pusher->pushToConnection($fd, $answer);
     }
 
     /** @var array<int,array{incarnationId:string,capability:string}> */

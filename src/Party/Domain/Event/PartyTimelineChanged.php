@@ -12,32 +12,35 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 /**
- * The host played, paused or sought in a party session. Carries the session's timeline as it
- * stood right after the change, so the party's members can follow it.
+ * A turn on the party changed what its members see, and the party's revision advanced to
+ * $revision. Carries the timeline as it stood at the end of the turn, on the database clock.
  */
-final readonly class PlaybackStateChanged extends AbstractDomainEvent
+final readonly class PartyTimelineChanged extends AbstractDomainEvent
 {
     public function __construct(
-        private readonly Uuid $sessionId,
-        private readonly PublicId $sessionPublicId,
-        private readonly PlaybackState $playbackState,
-        private readonly float $currentPosition,
-        private readonly float $anchorPosition,
-        private readonly DateTimeImmutable $updatedAt,
+        private Uuid $sessionId,
+        private PublicId $sessionPublicId,
+        private int $revision,
+        private PlaybackState $playbackState,
+        private float $position,
+        private float $anchorPosition,
+        private DateTimeImmutable $observedAt,
         ?DateTimeImmutable $occurredAt = null,
     ) {
         parent::__construct($occurredAt);
     }
 
-    public static function of(SyncedPartySession $session): self
+    /** The party as it stands at the instant the turn read from the database clock. */
+    public static function of(SyncedPartySession $session, DateTimeImmutable $observedAt): self
     {
         return new self(
             sessionId: $session->getId(),
             sessionPublicId: $session->getPublicId(),
+            revision: $session->getRevision(),
             playbackState: $session->getPlaybackState(),
-            currentPosition: $session->getCurrentPosition(),
+            position: $session->positionAt($observedAt),
             anchorPosition: $session->getAnchorPosition(),
-            updatedAt: $session->getUpdatedAt(),
+            observedAt: $observedAt,
         );
     }
 
@@ -49,33 +52,35 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
         return new self(
             Uuid::fromString($payload['session_id']),
             PublicId::fromString($payload['session_public_id']),
+            (int) $payload['revision'],
             PlaybackState::from($payload['playback_state']),
-            (float) $payload['current_position'],
+            (float) $payload['position'],
             (float) $payload['anchor_position'],
-            new DateTimeImmutable($payload['updated_at']),
+            new DateTimeImmutable($payload['observed_at']),
             new DateTimeImmutable($payload['occurred_at']),
         );
     }
 
     /**
-     * @return array{session_id: string, session_public_id: string, playback_state: string, current_position: float, anchor_position: float, updated_at: string, occurred_at: string}
+     * @return array{session_id: string, session_public_id: string, revision: int, playback_state: string, position: float, anchor_position: float, observed_at: string, occurred_at: string}
      */
     public function toPayload(): array
     {
         return [
             'session_id' => $this->sessionId->toString(),
             'session_public_id' => $this->sessionPublicId->toString(),
+            'revision' => $this->revision,
             'playback_state' => $this->playbackState->value,
-            'current_position' => $this->currentPosition,
+            'position' => $this->position,
             'anchor_position' => $this->anchorPosition,
-            'updated_at' => $this->updatedAt->format(DateTimeImmutable::ATOM),
+            'observed_at' => $this->observedAt->format('Y-m-d\TH:i:s.uP'),
             'occurred_at' => $this->occurredAt->format(DateTimeImmutable::ATOM),
         ];
     }
 
     public function eventName(): string
     {
-        return 'party.playback_state_changed';
+        return 'party.timeline_changed';
     }
 
     public function getSessionId(): Uuid
@@ -88,14 +93,20 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
         return $this->sessionPublicId;
     }
 
+    public function getRevision(): int
+    {
+        return $this->revision;
+    }
+
     public function getPlaybackState(): PlaybackState
     {
         return $this->playbackState;
     }
 
-    public function getCurrentPosition(): float
+    /** The position at the observed instant. */
+    public function getPosition(): float
     {
-        return $this->currentPosition;
+        return $this->position;
     }
 
     public function getAnchorPosition(): float
@@ -103,8 +114,8 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
         return $this->anchorPosition;
     }
 
-    public function getUpdatedAt(): DateTimeImmutable
+    public function getObservedAt(): DateTimeImmutable
     {
-        return $this->updatedAt;
+        return $this->observedAt;
     }
 }

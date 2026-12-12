@@ -67,33 +67,6 @@ final readonly class PartySessionService implements PartySessionPortInterface
         return $this->sessionRepository->findActiveSessionsForMember($userId);
     }
 
-    public function startPlayback(Uuid $uuid, ?float $position = null): void
-    {
-        $session = $this->sessionRepository->findByUuid($uuid);
-        if ($session !== null) {
-            $session->startPlayback($position);
-            $this->sessionRepository->save($session);
-        }
-    }
-
-    public function pausePlayback(Uuid $uuid): void
-    {
-        $session = $this->sessionRepository->findByUuid($uuid);
-        if ($session !== null) {
-            $session->pausePlayback();
-            $this->sessionRepository->save($session);
-        }
-    }
-
-    public function seekTo(Uuid $uuid, float $position): void
-    {
-        $session = $this->sessionRepository->findByUuid($uuid);
-        if ($session !== null) {
-            $session->seekTo($position);
-            $this->sessionRepository->save($session);
-        }
-    }
-
     public function save(SyncedPartySession $session): void
     {
         $this->sessionRepository->save($session);

@@ -12,12 +12,13 @@ use PHPUnit\Framework\TestCase;
 
 final class PartyParticipantTest extends TestCase
 {
-    public function testAJoinedParticipantIsLiveAndFollowing(): void
+    public function testAJoinedParticipantIsLiveAndFollowingWithALeaseOfSixtySeconds(): void
     {
         $user = Uuid::v4();
         $party = Uuid::v4();
+        $at = new \DateTimeImmutable('2026-12-12T12:00:00.500000+00:00');
 
-        $participant = PartyParticipant::join($user, $party);
+        $participant = PartyParticipant::join($user, $party, $at);
 
         self::assertTrue($user->equals($participant->getUserId()));
         self::assertTrue($party->equals($participant->getSessionId()));
@@ -27,7 +28,9 @@ final class PartyParticipantTest extends TestCase
         self::assertNull($participant->getLeaveReason());
         self::assertSame(MemberState::Following, $participant->getMemberState());
         self::assertNull($participant->getFollowDevice());
-        self::assertNull($participant->getLeaseExpiresAt());
+        self::assertEquals(new \DateTimeImmutable('2026-12-12T12:01:00.500000+00:00'), $participant->getLeaseExpiresAt());
+        self::assertTrue($participant->isPresentAt($at->modify('+59 seconds')));
+        self::assertFalse($participant->isPresentAt($at->modify('+60 seconds')));
     }
 
     public function testLeavingRecordsWhenAndWhyAndKeepsTheParticipation(): void

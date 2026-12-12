@@ -32,6 +32,7 @@ final class PartyForeignKeys implements ForeignKeyDeclarationProviderInterface
         yield new ForeignKeyDeclaration('fk_party_bars_user_id', 'party_bars', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_join_requests_session_id', 'party_join_requests', 'session_id', 'party_sessions', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_join_requests_user_id', 'party_join_requests', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_command_receipts_session_id', 'party_command_receipts', 'session_id', 'party_sessions', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_events_session_id', 'party_events', 'session_id', 'party_sessions', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_events_user_id', 'party_events', 'user_id', 'users', 'id', 'CASCADE');
     }

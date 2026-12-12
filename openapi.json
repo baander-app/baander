@@ -18850,6 +18850,499 @@
                 }
             }
         },
+        "/api/party/sessions/{publicId}/commands": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Steer the party timeline",
+                "description": "Plays, pauses, seeks, skips, starts the next item, cancels the countdown, or changes whether everyone controls playback or the party waits for everyone. A play, pause or seek from a member without control steps that member out and leaves the party as it was. Commands to one party apply one after another, and the last accepted wins.",
+                "operationId": "post_party_playback_command",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SteerPartyRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The command was accepted, now or when its request ID was first used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "revision": {
+                                                    "type": "integer",
+                                                    "description": "The party revision the command produced",
+                                                    "minimum": 0
+                                                },
+                                                "party": {
+                                                    "$ref": "#/components/schemas/PartySessionResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "requestId",
+                                                "revision",
+                                                "party"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The action needs control of playback, or the host role, which the caller lacks",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller takes no part in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The party has ended (`error.details.reason` `party_ended`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/step-out": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Step out of the party timeline",
+                "description": "The caller plays on their own from now on: the party neither moves their playback nor waits for them, until they return or the party moves to another item.",
+                "operationId": "post_party_playback_step_out",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PartyStepRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The command was accepted, now or when its request ID was first used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "revision": {
+                                                    "type": "integer",
+                                                    "description": "The party revision the command produced",
+                                                    "minimum": 0
+                                                },
+                                                "party": {
+                                                    "$ref": "#/components/schemas/PartySessionResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "requestId",
+                                                "revision",
+                                                "party"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The action needs control of playback, or the host role, which the caller lacks",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller takes no part in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The party has ended (`error.details.reason` `party_ended`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/return": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Return to the party timeline",
+                "description": "A member who stepped out follows the party's live position again.",
+                "operationId": "post_party_playback_return",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PartyStepRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The command was accepted, now or when its request ID was first used",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "requestId": {
+                                                    "type": "string",
+                                                    "format": "uuid"
+                                                },
+                                                "revision": {
+                                                    "type": "integer",
+                                                    "description": "The party revision the command produced",
+                                                    "minimum": 0
+                                                },
+                                                "party": {
+                                                    "$ref": "#/components/schemas/PartySessionResource"
+                                                }
+                                            },
+                                            "required": [
+                                                "requestId",
+                                                "revision",
+                                                "party"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The action needs control of playback, or the host role, which the caller lacks",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller takes no part in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The party has ended (`error.details.reason` `party_ended`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/reports": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Report how the caller's player follows the party",
+                "description": "Players report every 2 s. A report from the caller's following device keeps them present for 60 s and records their sync health; one about the current item can mark it loaded, end an item without a catalogue length, or, while the party waits for everyone, hold it while the player buffers.",
+                "operationId": "post_party_playback_report",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReportPartyPlaybackRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The party after the report",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartySessionResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller takes no part in it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The party has ended (`error.details.reason` `party_ended`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/time": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Sample the party clock",
+                "description": "The server instant on the clock of every party's `anchorAt`, for a client to measure its offset from the party timeline.",
+                "operationId": "get_party_playback_time",
+                "responses": {
+                    "200": {
+                        "description": "The server instant",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "serverTime": {
+                                                    "type": "string",
+                                                    "format": "date-time"
+                                                }
+                                            },
+                                            "required": [
+                                                "serverTime"
+                                            ]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/party/sessions/": {
             "post": {
                 "tags": [
@@ -18961,7 +19454,7 @@
                     "Party"
                 ],
                 "summary": "Get a party session",
-                "description": "Returns the session and its members to the session's host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.",
+                "description": "Returns the session, its timeline and its members to the session's host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.",
                 "operationId": "get_party_session_show",
                 "parameters": [
                     {
@@ -18985,29 +19478,7 @@
                                     "type": "object",
                                     "properties": {
                                         "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "publicId": {
-                                                    "type": "string",
-                                                    "minLength": 21,
-                                                    "maxLength": 21,
-                                                    "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                },
-                                                "members": {
-                                                    "type": "array",
-                                                    "items": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "publicId": {
-                                                                "type": "string",
-                                                                "minLength": 21,
-                                                                "maxLength": 21,
-                                                                "pattern": "^[0-9a-zA-Z_-]{21}$"
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                            "$ref": "#/components/schemas/PartySessionResource"
                                         }
                                     }
                                 }
@@ -19210,70 +19681,6 @@
                                             "properties": {
                                                 "message": {
                                                     "type": "string"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "The session does not exist, or the caller is neither its host nor a member",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiError"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/party/sessions/{publicId}/sync": {
-            "post": {
-                "tags": [
-                    "Party"
-                ],
-                "summary": "Synchronize playback position",
-                "operationId": "post_party_session_sync",
-                "parameters": [
-                    {
-                        "name": "publicId",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "minLength": 21,
-                            "maxLength": 21,
-                            "pattern": "^[0-9a-zA-Z_-]{21}$"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/SyncPlaybackRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "responses": {
-                    "200": {
-                        "description": "Synced position",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "object",
-                                            "properties": {
-                                                "serverPosition": {
-                                                    "type": "number"
                                                 }
                                             }
                                         }
@@ -32738,6 +33145,121 @@
                     "newHostUserId"
                 ]
             },
+            "SteerPartyRequest": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced",
+                        "default": ""
+                    },
+                    "action": {
+                        "type": "string",
+                        "description": "Play, pause and seek from a member without control step that member out instead; the other actions need control, and the two settings the host",
+                        "enum": [
+                            "play",
+                            "pause",
+                            "seek",
+                            "skip",
+                            "start",
+                            "cancel_countdown",
+                            "set_shared_control",
+                            "set_wait_for_everyone"
+                        ],
+                        "default": ""
+                    },
+                    "position": {
+                        "type": "number",
+                        "description": "Seconds from the item's start: the seek target, or where play starts",
+                        "nullable": true,
+                        "minimum": 0,
+                        "default": null
+                    },
+                    "enabled": {
+                        "type": "boolean",
+                        "description": "The new value of the setting `set_shared_control` or `set_wait_for_everyone` changes",
+                        "nullable": true,
+                        "default": null
+                    }
+                },
+                "required": [
+                    "requestId",
+                    "action"
+                ]
+            },
+            "PartyStepRequest": {
+                "type": "object",
+                "properties": {
+                    "requestId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced",
+                        "default": ""
+                    }
+                },
+                "required": [
+                    "requestId"
+                ]
+            },
+            "ReportPartyPlaybackRequest": {
+                "type": "object",
+                "properties": {
+                    "deviceId": {
+                        "type": "string",
+                        "description": "The reporting player's ID; only the member's following device renews their presence, and a member without one makes the reporting device theirs",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "default": ""
+                    },
+                    "itemId": {
+                        "type": "string",
+                        "description": "Public ID of the party item the player plays; loaded, ended and buffering count only for the current item",
+                        "nullable": true,
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$",
+                        "default": null
+                    },
+                    "health": {
+                        "type": "string",
+                        "description": "Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone",
+                        "enum": [
+                            "in_sync",
+                            "catching_up",
+                            "buffering"
+                        ],
+                        "default": ""
+                    },
+                    "position": {
+                        "type": "number",
+                        "description": "The player's position in the item, in seconds",
+                        "nullable": true,
+                        "minimum": 0,
+                        "default": null
+                    },
+                    "drift": {
+                        "type": "number",
+                        "description": "The player's distance from the party's position, in seconds; positive when ahead",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "loaded": {
+                        "type": "boolean",
+                        "description": "The player has loaded the item and can start it",
+                        "default": false
+                    },
+                    "ended": {
+                        "type": "boolean",
+                        "description": "The player reached the end of the item's media; ends an item without a catalogue length",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "deviceId",
+                    "health"
+                ]
+            },
             "CreatePartySessionRequest": {
                 "type": "object",
                 "properties": {
@@ -32758,29 +33280,6 @@
                 },
                 "required": [
                     "videoId"
-                ]
-            },
-            "SyncPlaybackRequest": {
-                "type": "object",
-                "properties": {
-                    "clientPosition": {
-                        "type": "number",
-                        "format": "float",
-                        "default": 0,
-                        "example": 42.5
-                    },
-                    "clientLatency": {
-                        "type": "number",
-                        "format": "float",
-                        "minimum": 0,
-                        "maximum": 10,
-                        "default": 0,
-                        "example": 0.15
-                    }
-                },
-                "required": [
-                    "clientPosition",
-                    "clientLatency"
                 ]
             },
             "CreatePlaylistRequest": {
@@ -39000,6 +39499,7 @@
             },
             "PartySessionResource": {
                 "type": "object",
+                "description": "A party and its timeline at `serverTime`. While the party plays, its position at an instant t on the server clock is `anchorPosition` plus the seconds from `anchorAt` to t; otherwise it is `anchorPosition`.",
                 "properties": {
                     "publicId": {
                         "type": "string",
@@ -39008,9 +39508,17 @@
                         "maxLength": 21,
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
+                    "kind": {
+                        "type": "string",
+                        "description": "What the party plays: videos in a watch party, songs in a jam",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ]
+                    },
                     "hostUserId": {
                         "type": "string",
-                        "description": "Host user public ID; null once the host's account is gone",
+                        "description": "Host user public ID; null once the host's account is gone, and while nobody left may host the party, which then ends with its current item",
                         "nullable": true,
                         "minLength": 21,
                         "maxLength": 21,
@@ -39028,9 +39536,22 @@
                         "type": "integer",
                         "description": "Maximum members allowed"
                     },
+                    "revision": {
+                        "type": "integer",
+                        "description": "Counts the changes members have seen; a state with a lower revision is older",
+                        "minimum": 0
+                    },
+                    "controlShared": {
+                        "type": "boolean",
+                        "description": "Whether every member controls playback, not only the host"
+                    },
+                    "waitForEveryone": {
+                        "type": "boolean",
+                        "description": "Whether a following member who buffers holds the party, for up to 30 s"
+                    },
                     "playbackState": {
                         "type": "string",
-                        "description": "Playback state",
+                        "description": "Playback state; a hold pauses the party",
                         "enum": [
                             "playing",
                             "paused",
@@ -39039,16 +39560,99 @@
                     },
                     "anchorPosition": {
                         "type": "number",
-                        "description": "Media position, in seconds, at the last change of the timeline"
+                        "description": "Position in the current item, in seconds, at `anchorAt`"
+                    },
+                    "anchorAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Server instant at which the timeline last took its position, with milliseconds; null before it ever did",
+                        "nullable": true
                     },
                     "currentPosition": {
                         "type": "number",
-                        "description": "Current playback position",
+                        "description": "Position in the current item, in seconds, at `serverTime`"
+                    },
+                    "serverTime": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Server instant the party was read at, with milliseconds, on the clock of `anchorAt` and `party.time`"
+                    },
+                    "stateDeadlineKind": {
+                        "type": "string",
+                        "description": "What ends at `stateDeadlineAt`: the wait for players to load a new item, the countdown to the next item, a hold for a buffering member, or the party's last item when nobody may host it",
+                        "nullable": true,
+                        "enum": [
+                            "item_start",
+                            "countdown",
+                            "hold",
+                            "tail_end"
+                        ]
+                    },
+                    "stateDeadlineAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Server instant of the state deadline, with milliseconds",
                         "nullable": true
+                    },
+                    "currentItem": {
+                        "type": "object",
+                        "description": "The queue item the timeline stands on; null without one",
+                        "nullable": true,
+                        "properties": {
+                            "publicId": {
+                                "type": "string",
+                                "minLength": 21,
+                                "maxLength": 21,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "mediaKind": {
+                                "type": "string",
+                                "enum": [
+                                    "video",
+                                    "song"
+                                ]
+                            },
+                            "mediaId": {
+                                "type": "string",
+                                "description": "Public ID of the video or song; null once the media is gone",
+                                "nullable": true,
+                                "minLength": 21,
+                                "maxLength": 21,
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "state": {
+                                "type": "string",
+                                "description": "Queued until the timeline finishes the item",
+                                "enum": [
+                                    "queued",
+                                    "played",
+                                    "skipped"
+                                ]
+                            },
+                            "duration": {
+                                "type": "number",
+                                "description": "Catalogue length in seconds; null when the catalogue holds none, and a member's report that the media ended ends the item",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "publicId",
+                            "mediaKind",
+                            "mediaId",
+                            "state",
+                            "duration"
+                        ]
                     },
                     "isActive": {
                         "type": "boolean",
                         "description": "Whether the session is active"
+                    },
+                    "members": {
+                        "type": "array",
+                        "description": "The party's members; present when the whole party is read, absent from a listing",
+                        "items": {
+                            "$ref": "#/components/schemas/PartyMemberResource"
+                        }
                     },
                     "createdAt": {
                         "type": "string",
@@ -39063,10 +39667,21 @@
                 },
                 "required": [
                     "publicId",
+                    "kind",
                     "hostUserId",
                     "videoId",
                     "maxMembers",
+                    "revision",
+                    "controlShared",
+                    "waitForEveryone",
                     "playbackState",
+                    "anchorPosition",
+                    "anchorAt",
+                    "currentPosition",
+                    "serverTime",
+                    "stateDeadlineKind",
+                    "stateDeadlineAt",
+                    "currentItem",
                     "isActive",
                     "createdAt",
                     "updatedAt"
@@ -42495,6 +43110,77 @@
                     "totalCount",
                     "watchedCount"
                 ]
+            },
+            "PartyMemberResource": {
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Public identifier",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "userId": {
+                        "type": "string",
+                        "description": "User public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "sessionId": {
+                        "type": "string",
+                        "description": "Session public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "role": {
+                        "type": "string",
+                        "description": "Member role",
+                        "enum": [
+                            "host",
+                            "member"
+                        ]
+                    },
+                    "audioProfileId": {
+                        "type": "string",
+                        "description": "Playback audio profile token",
+                        "nullable": true
+                    },
+                    "subtitleTrackId": {
+                        "type": "string",
+                        "description": "Subtitle track ID",
+                        "nullable": true
+                    },
+                    "joinedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Join timestamp"
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "Following the party, stepped out to play on their own, or away because their following device stopped reporting",
+                        "enum": [
+                            "following",
+                            "stepped_out",
+                            "away"
+                        ]
+                    },
+                    "syncHealth": {
+                        "type": "string",
+                        "description": "What the member's following device last reported; null before its first report",
+                        "nullable": true,
+                        "enum": [
+                            "in_sync",
+                            "catching_up",
+                            "buffering"
+                        ]
+                    },
+                    "loaded": {
+                        "type": "boolean",
+                        "description": "Whether the following device has loaded the current item"
+                    }
+                }
             },
             "PlaybackTransferResource": {
                 "type": "object",

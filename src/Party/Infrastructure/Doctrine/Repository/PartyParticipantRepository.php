@@ -9,6 +9,7 @@ use App\Party\Domain\Model\PartyParticipantState;
 use App\Party\Domain\Repository\PartyParticipantRepositoryInterface;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberState;
+use App\Party\Domain\ValueObject\SyncHealth;
 use App\Party\Infrastructure\Doctrine\Entity\PartyParticipantEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
@@ -110,12 +111,22 @@ final class PartyParticipantRepository implements PartyParticipantRepositoryInte
             audioProfileId: $entity->getAudioProfileId(),
             subtitleTrackId: $entity->getSubtitleTrackId(),
             updatedAt: $entity->getUpdatedAt(),
+            syncHealth: self::syncHealth($entity->getSyncHealth()),
+            itemLoaded: $entity->isItemLoaded(),
+            holdUsed: $entity->isHoldUsed(),
+            reportedPosition: $entity->getReportedPosition(),
+            reportedDrift: $entity->getReportedDrift(),
         ));
     }
 
     private static function leaveReason(?string $reason): ?LeaveReason
     {
         return $reason === null ? null : LeaveReason::from($reason);
+    }
+
+    private static function syncHealth(?string $health): ?SyncHealth
+    {
+        return $health === null ? null : SyncHealth::from($health);
     }
 
     private function syncToEntity(PartyParticipant $participant, PartyParticipantEntity $entity): void
@@ -130,5 +141,10 @@ final class PartyParticipantRepository implements PartyParticipantRepositoryInte
         $entity->setAudioProfileId($state->audioProfileId);
         $entity->setSubtitleTrackId($state->subtitleTrackId);
         $entity->setUpdatedAt($state->updatedAt);
+        $entity->setSyncHealth($state->syncHealth?->value);
+        $entity->setItemLoaded($state->itemLoaded);
+        $entity->setHoldUsed($state->holdUsed);
+        $entity->setReportedPosition($state->reportedPosition);
+        $entity->setReportedDrift($state->reportedDrift);
     }
 }

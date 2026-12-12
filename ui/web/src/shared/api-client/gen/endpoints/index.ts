@@ -1170,6 +1170,92 @@ export interface TransferHostRequest {
   newHostUserId: string;
 }
 
+/**
+ * Play, pause and seek from a member without control step that member out instead; the other actions need control, and the two settings the host
+ */
+export type SteerPartyRequestAction = typeof SteerPartyRequestAction[keyof typeof SteerPartyRequestAction];
+
+
+export const SteerPartyRequestAction = {
+  play: 'play',
+  pause: 'pause',
+  seek: 'seek',
+  skip: 'skip',
+  start: 'start',
+  cancel_countdown: 'cancel_countdown',
+  set_shared_control: 'set_shared_control',
+  set_wait_for_everyone: 'set_wait_for_everyone',
+} as const;
+
+export interface SteerPartyRequest {
+  /** A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced */
+  requestId: string;
+  /** Play, pause and seek from a member without control step that member out instead; the other actions need control, and the two settings the host */
+  action: SteerPartyRequestAction;
+  /**
+     * Seconds from the item's start: the seek target, or where play starts
+     * @minimum 0
+     * @nullable
+     */
+  position?: number | null;
+  /**
+     * The new value of the setting `set_shared_control` or `set_wait_for_everyone` changes
+     * @nullable
+     */
+  enabled?: boolean | null;
+}
+
+export interface PartyStepRequest {
+  /** A UUID the client picks per command; the same command sent again with it changes nothing and answers with the revision it produced */
+  requestId: string;
+}
+
+/**
+ * Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone
+ */
+export type ReportPartyPlaybackRequestHealth = typeof ReportPartyPlaybackRequestHealth[keyof typeof ReportPartyPlaybackRequestHealth];
+
+
+export const ReportPartyPlaybackRequestHealth = {
+  in_sync: 'in_sync',
+  catching_up: 'catching_up',
+  buffering: 'buffering',
+} as const;
+
+export interface ReportPartyPlaybackRequest {
+  /**
+     * The reporting player's ID; only the member's following device renews their presence, and a member without one makes the reporting device theirs
+     * @minLength 1
+     * @maxLength 128
+     */
+  deviceId: string;
+  /**
+     * Public ID of the party item the player plays; loaded, ended and buffering count only for the current item
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  itemId?: string | null;
+  /** Whether the player is in sync, catching up, or buffering; buffering holds the party while it waits for everyone */
+  health: ReportPartyPlaybackRequestHealth;
+  /**
+     * The player's position in the item, in seconds
+     * @minimum 0
+     * @nullable
+     */
+  position?: number | null;
+  /**
+     * The player's distance from the party's position, in seconds; positive when ahead
+     * @nullable
+     */
+  drift?: number | null;
+  /** The player has loaded the item and can start it */
+  loaded?: boolean;
+  /** The player reached the end of the item's media; ends an item without a catalogue length */
+  ended?: boolean;
+}
+
 export interface CreatePartySessionRequest {
   /**
      * @minLength 21
@@ -1182,15 +1268,6 @@ export interface CreatePartySessionRequest {
      * @maximum 50
      */
   maxMembers?: number;
-}
-
-export interface SyncPlaybackRequest {
-  clientPosition: number;
-  /**
-     * @minimum 0
-     * @maximum 10
-     */
-  clientLatency: number;
 }
 
 export type CreatePlaylistRequestSmartRulesItemField = typeof CreatePlaylistRequestSmartRulesItemField[keyof typeof CreatePlaylistRequestSmartRulesItemField];
@@ -5622,7 +5699,18 @@ export interface PartyInvitationResource {
 }
 
 /**
- * Playback state
+ * What the party plays: videos in a watch party, songs in a jam
+ */
+export type PartySessionResourceKind = typeof PartySessionResourceKind[keyof typeof PartySessionResourceKind];
+
+
+export const PartySessionResourceKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+/**
+ * Playback state; a hold pauses the party
  */
 export type PartySessionResourcePlaybackState = typeof PartySessionResourcePlaybackState[keyof typeof PartySessionResourcePlaybackState];
 
@@ -5633,6 +5721,155 @@ export const PartySessionResourcePlaybackState = {
   stopped: 'stopped',
 } as const;
 
+/**
+ * What ends at `stateDeadlineAt`: the wait for players to load a new item, the countdown to the next item, a hold for a buffering member, or the party's last item when nobody may host it
+ * @nullable
+ */
+export type PartySessionResourceStateDeadlineKind = typeof PartySessionResourceStateDeadlineKind[keyof typeof PartySessionResourceStateDeadlineKind] | null;
+
+
+export const PartySessionResourceStateDeadlineKind = {
+  item_start: 'item_start',
+  countdown: 'countdown',
+  hold: 'hold',
+  tail_end: 'tail_end',
+} as const;
+
+export type PartySessionResourceCurrentItemMediaKind = typeof PartySessionResourceCurrentItemMediaKind[keyof typeof PartySessionResourceCurrentItemMediaKind];
+
+
+export const PartySessionResourceCurrentItemMediaKind = {
+  video: 'video',
+  song: 'song',
+} as const;
+
+/**
+ * Queued until the timeline finishes the item
+ */
+export type PartySessionResourceCurrentItemState = typeof PartySessionResourceCurrentItemState[keyof typeof PartySessionResourceCurrentItemState];
+
+
+export const PartySessionResourceCurrentItemState = {
+  queued: 'queued',
+  played: 'played',
+  skipped: 'skipped',
+} as const;
+
+/**
+ * The queue item the timeline stands on; null without one
+ * @nullable
+ */
+export type PartySessionResourceCurrentItem = {
+  /**
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  mediaKind: PartySessionResourceCurrentItemMediaKind;
+  /**
+     * Public ID of the video or song; null once the media is gone
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  mediaId: string | null;
+  /** Queued until the timeline finishes the item */
+  state: PartySessionResourceCurrentItemState;
+  /**
+     * Catalogue length in seconds; null when the catalogue holds none, and a member's report that the media ended ends the item
+     * @nullable
+     */
+  duration: number | null;
+} | null;
+
+/**
+ * Member role
+ */
+export type PartyMemberResourceRole = typeof PartyMemberResourceRole[keyof typeof PartyMemberResourceRole];
+
+
+export const PartyMemberResourceRole = {
+  host: 'host',
+  member: 'member',
+} as const;
+
+/**
+ * Following the party, stepped out to play on their own, or away because their following device stopped reporting
+ */
+export type PartyMemberResourceState = typeof PartyMemberResourceState[keyof typeof PartyMemberResourceState];
+
+
+export const PartyMemberResourceState = {
+  following: 'following',
+  stepped_out: 'stepped_out',
+  away: 'away',
+} as const;
+
+/**
+ * What the member's following device last reported; null before its first report
+ * @nullable
+ */
+export type PartyMemberResourceSyncHealth = typeof PartyMemberResourceSyncHealth[keyof typeof PartyMemberResourceSyncHealth] | null;
+
+
+export const PartyMemberResourceSyncHealth = {
+  in_sync: 'in_sync',
+  catching_up: 'catching_up',
+  buffering: 'buffering',
+} as const;
+
+export interface PartyMemberResource {
+  /**
+     * Public identifier
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId?: string;
+  /**
+     * User public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId?: string;
+  /**
+     * Session public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  sessionId?: string;
+  /** Member role */
+  role?: PartyMemberResourceRole;
+  /**
+     * Playback audio profile token
+     * @nullable
+     */
+  audioProfileId?: string | null;
+  /**
+     * Subtitle track ID
+     * @nullable
+     */
+  subtitleTrackId?: string | null;
+  /** Join timestamp */
+  joinedAt?: string;
+  /** Following the party, stepped out to play on their own, or away because their following device stopped reporting */
+  state?: PartyMemberResourceState;
+  /**
+     * What the member's following device last reported; null before its first report
+     * @nullable
+     */
+  syncHealth?: PartyMemberResourceSyncHealth;
+  /** Whether the following device has loaded the current item */
+  loaded?: boolean;
+}
+
+/**
+ * A party and its timeline at `serverTime`. While the party plays, its position at an instant t on the server clock is `anchorPosition` plus the seconds from `anchorAt` to t; otherwise it is `anchorPosition`.
+ */
 export interface PartySessionResource {
   /**
      * Public identifier
@@ -5641,8 +5878,10 @@ export interface PartySessionResource {
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   publicId: string;
+  /** What the party plays: videos in a watch party, songs in a jam */
+  kind: PartySessionResourceKind;
   /**
-     * Host user public ID; null once the host's account is gone
+     * Host user public ID; null once the host's account is gone, and while nobody left may host the party, which then ends with its current item
      * @minLength 21
      * @maxLength 21
      * @nullable
@@ -5659,17 +5898,47 @@ export interface PartySessionResource {
   videoId: string | null;
   /** Maximum members allowed */
   maxMembers: number;
-  /** Playback state */
-  playbackState: PartySessionResourcePlaybackState;
-  /** Media position, in seconds, at the last change of the timeline */
-  anchorPosition?: number;
   /**
-     * Current playback position
+     * Counts the changes members have seen; a state with a lower revision is older
+     * @minimum 0
+     */
+  revision: number;
+  /** Whether every member controls playback, not only the host */
+  controlShared: boolean;
+  /** Whether a following member who buffers holds the party, for up to 30 s */
+  waitForEveryone: boolean;
+  /** Playback state; a hold pauses the party */
+  playbackState: PartySessionResourcePlaybackState;
+  /** Position in the current item, in seconds, at `anchorAt` */
+  anchorPosition: number;
+  /**
+     * Server instant at which the timeline last took its position, with milliseconds; null before it ever did
      * @nullable
      */
-  currentPosition?: number | null;
+  anchorAt: string | null;
+  /** Position in the current item, in seconds, at `serverTime` */
+  currentPosition: number;
+  /** Server instant the party was read at, with milliseconds, on the clock of `anchorAt` and `party.time` */
+  serverTime: string;
+  /**
+     * What ends at `stateDeadlineAt`: the wait for players to load a new item, the countdown to the next item, a hold for a buffering member, or the party's last item when nobody may host it
+     * @nullable
+     */
+  stateDeadlineKind: PartySessionResourceStateDeadlineKind;
+  /**
+     * Server instant of the state deadline, with milliseconds
+     * @nullable
+     */
+  stateDeadlineAt: string | null;
+  /**
+     * The queue item the timeline stands on; null without one
+     * @nullable
+     */
+  currentItem: PartySessionResourceCurrentItem;
   /** Whether the session is active */
   isActive: boolean;
+  /** The party's members; present when the whole party is read, absent from a listing */
+  members?: PartyMemberResource[];
   /** Creation timestamp */
   createdAt: string;
   /** Last update timestamp */
@@ -10396,6 +10665,60 @@ export type PostPartyMemberTransferHost200 = {
   data?: PostPartyMemberTransferHost200Data;
 };
 
+export type PostPartyPlaybackCommand200Data = {
+  requestId: string;
+  /**
+     * The party revision the command produced
+     * @minimum 0
+     */
+  revision: number;
+  party: PartySessionResource;
+};
+
+export type PostPartyPlaybackCommand200 = {
+  data?: PostPartyPlaybackCommand200Data;
+};
+
+export type PostPartyPlaybackStepOut200Data = {
+  requestId: string;
+  /**
+     * The party revision the command produced
+     * @minimum 0
+     */
+  revision: number;
+  party: PartySessionResource;
+};
+
+export type PostPartyPlaybackStepOut200 = {
+  data?: PostPartyPlaybackStepOut200Data;
+};
+
+export type PostPartyPlaybackReturn200Data = {
+  requestId: string;
+  /**
+     * The party revision the command produced
+     * @minimum 0
+     */
+  revision: number;
+  party: PartySessionResource;
+};
+
+export type PostPartyPlaybackReturn200 = {
+  data?: PostPartyPlaybackReturn200Data;
+};
+
+export type PostPartyPlaybackReport200 = {
+  data?: PartySessionResource;
+};
+
+export type GetPartyPlaybackTime200Data = {
+  serverTime: string;
+};
+
+export type GetPartyPlaybackTime200 = {
+  data?: GetPartyPlaybackTime200Data;
+};
+
 export type PostPartySessionCreate201 = {
   data?: PartySessionResource;
 };
@@ -10404,27 +10727,8 @@ export type GetPartySessionIndex200 = {
   data?: PartySessionResource[];
 };
 
-export type GetPartySessionShow200DataMembersItem = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-};
-
-export type GetPartySessionShow200Data = {
-  /**
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  publicId?: string;
-  members?: GetPartySessionShow200DataMembersItem[];
-};
-
 export type GetPartySessionShow200 = {
-  data?: GetPartySessionShow200Data;
+  data?: PartySessionResource;
 };
 
 export type DeletePartySessionEnd200Data = {
@@ -10454,14 +10758,6 @@ export type PostPartySessionLeave200Data = {
 
 export type PostPartySessionLeave200 = {
   data?: PostPartySessionLeave200Data;
-};
-
-export type PostPartySessionSync200Data = {
-  serverPosition?: number;
-};
-
-export type PostPartySessionSync200 = {
-  data?: PostPartySessionSync200Data;
 };
 
 export type GetPlaylistIndexParams = {
@@ -35102,6 +35398,428 @@ export const usePostPartyMemberTransferHost = <TError = ErrorType<ApiError>,
       return useMutation(getPostPartyMemberTransferHostMutationOptions(options), queryClient);
     }
 
+export const getPostPartyPlaybackCommandUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/commands`
+}
+
+/**
+ * Plays, pauses, seeks, skips, starts the next item, cancels the countdown, or changes whether everyone controls playback or the party waits for everyone. A play, pause or seek from a member without control steps that member out and leaves the party as it was. Commands to one party apply one after another, and the last accepted wins.
+ * @summary Steer the party timeline
+ */
+export const postPartyPlaybackCommand = async (publicId: string,
+    steerPartyRequest: SteerPartyRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyPlaybackCommand200> => {
+
+  return customInstance<PostPartyPlaybackCommand200>(getPostPartyPlaybackCommandUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(steerPartyRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyPlaybackCommandMutationKey = () => ['postPartyPlaybackCommand'] as const;
+
+export const getPostPartyPlaybackCommandMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackCommand>>, TError,PostPartyPlaybackCommandMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackCommand>>, TError,PostPartyPlaybackCommandMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyPlaybackCommandMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyPlaybackCommand>>, PostPartyPlaybackCommandMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postPartyPlaybackCommand(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyPlaybackCommandMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyPlaybackCommand>>>
+    export type PostPartyPlaybackCommandMutationBody = BodyType<SteerPartyRequest>
+    export type PostPartyPlaybackCommandMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyPlaybackCommandMutationVariables = {publicId: string;data: BodyType<SteerPartyRequest>}
+
+    /**
+ * Plays, pauses, seeks, skips, starts the next item, cancels the countdown, or changes whether everyone controls playback or the party waits for everyone. A play, pause or seek from a member without control steps that member out and leaves the party as it was. Commands to one party apply one after another, and the last accepted wins.
+ * @summary Steer the party timeline
+ */
+export const usePostPartyPlaybackCommand = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackCommand>>, TError,PostPartyPlaybackCommandMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyPlaybackCommand>>,
+        TError,
+        PostPartyPlaybackCommandMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyPlaybackCommandMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyPlaybackStepOutUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/step-out`
+}
+
+/**
+ * The caller plays on their own from now on: the party neither moves their playback nor waits for them, until they return or the party moves to another item.
+ * @summary Step out of the party timeline
+ */
+export const postPartyPlaybackStepOut = async (publicId: string,
+    partyStepRequest: PartyStepRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyPlaybackStepOut200> => {
+
+  return customInstance<PostPartyPlaybackStepOut200>(getPostPartyPlaybackStepOutUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(partyStepRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyPlaybackStepOutMutationKey = () => ['postPartyPlaybackStepOut'] as const;
+
+export const getPostPartyPlaybackStepOutMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackStepOut>>, TError,PostPartyPlaybackStepOutMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackStepOut>>, TError,PostPartyPlaybackStepOutMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyPlaybackStepOutMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyPlaybackStepOut>>, PostPartyPlaybackStepOutMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postPartyPlaybackStepOut(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyPlaybackStepOutMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyPlaybackStepOut>>>
+    export type PostPartyPlaybackStepOutMutationBody = BodyType<PartyStepRequest>
+    export type PostPartyPlaybackStepOutMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyPlaybackStepOutMutationVariables = {publicId: string;data: BodyType<PartyStepRequest>}
+
+    /**
+ * The caller plays on their own from now on: the party neither moves their playback nor waits for them, until they return or the party moves to another item.
+ * @summary Step out of the party timeline
+ */
+export const usePostPartyPlaybackStepOut = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackStepOut>>, TError,PostPartyPlaybackStepOutMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyPlaybackStepOut>>,
+        TError,
+        PostPartyPlaybackStepOutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyPlaybackStepOutMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyPlaybackReturnUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/return`
+}
+
+/**
+ * A member who stepped out follows the party's live position again.
+ * @summary Return to the party timeline
+ */
+export const postPartyPlaybackReturn = async (publicId: string,
+    partyStepRequest: PartyStepRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyPlaybackReturn200> => {
+
+  return customInstance<PostPartyPlaybackReturn200>(getPostPartyPlaybackReturnUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(partyStepRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyPlaybackReturnMutationKey = () => ['postPartyPlaybackReturn'] as const;
+
+export const getPostPartyPlaybackReturnMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackReturn>>, TError,PostPartyPlaybackReturnMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackReturn>>, TError,PostPartyPlaybackReturnMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyPlaybackReturnMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyPlaybackReturn>>, PostPartyPlaybackReturnMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postPartyPlaybackReturn(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyPlaybackReturnMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyPlaybackReturn>>>
+    export type PostPartyPlaybackReturnMutationBody = BodyType<PartyStepRequest>
+    export type PostPartyPlaybackReturnMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyPlaybackReturnMutationVariables = {publicId: string;data: BodyType<PartyStepRequest>}
+
+    /**
+ * A member who stepped out follows the party's live position again.
+ * @summary Return to the party timeline
+ */
+export const usePostPartyPlaybackReturn = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackReturn>>, TError,PostPartyPlaybackReturnMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyPlaybackReturn>>,
+        TError,
+        PostPartyPlaybackReturnMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyPlaybackReturnMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyPlaybackReportUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/reports`
+}
+
+/**
+ * Players report every 2 s. A report from the caller's following device keeps them present for 60 s and records their sync health; one about the current item can mark it loaded, end an item without a catalogue length, or, while the party waits for everyone, hold it while the player buffers.
+ * @summary Report how the caller's player follows the party
+ */
+export const postPartyPlaybackReport = async (publicId: string,
+    reportPartyPlaybackRequest: ReportPartyPlaybackRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyPlaybackReport200> => {
+
+  return customInstance<PostPartyPlaybackReport200>(getPostPartyPlaybackReportUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reportPartyPlaybackRequest)
+  }
+);}
+
+
+
+
+
+export const getPostPartyPlaybackReportMutationKey = () => ['postPartyPlaybackReport'] as const;
+
+export const getPostPartyPlaybackReportMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackReport>>, TError,PostPartyPlaybackReportMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackReport>>, TError,PostPartyPlaybackReportMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyPlaybackReportMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyPlaybackReport>>, PostPartyPlaybackReportMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  postPartyPlaybackReport(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyPlaybackReportMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyPlaybackReport>>>
+    export type PostPartyPlaybackReportMutationBody = BodyType<ReportPartyPlaybackRequest>
+    export type PostPartyPlaybackReportMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartyPlaybackReportMutationVariables = {publicId: string;data: BodyType<ReportPartyPlaybackRequest>}
+
+    /**
+ * Players report every 2 s. A report from the caller's following device keeps them present for 60 s and records their sync health; one about the current item can mark it loaded, end an item without a catalogue length, or, while the party waits for everyone, hold it while the player buffers.
+ * @summary Report how the caller's player follows the party
+ */
+export const usePostPartyPlaybackReport = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyPlaybackReport>>, TError,PostPartyPlaybackReportMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyPlaybackReport>>,
+        TError,
+        PostPartyPlaybackReportMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyPlaybackReportMutationOptions(options), queryClient);
+    }
+
+export const getGetPartyPlaybackTimeUrl = () => {
+
+
+
+
+  return `/api/party/time`
+}
+
+/**
+ * The server instant on the clock of every party's `anchorAt`, for a client to measure its offset from the party timeline.
+ * @summary Sample the party clock
+ */
+export const getPartyPlaybackTime = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPartyPlaybackTime200> => {
+
+  return customInstance<GetPartyPlaybackTime200>(getGetPartyPlaybackTimeUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyPlaybackTimeQueryKey = () => {
+    return [
+    `/api/party/time`
+    ] as const;
+    }
+
+
+export const getGetPartyPlaybackTimeQueryOptions = <TData = Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyPlaybackTimeQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyPlaybackTime>>> = ({ signal }) => getPartyPlaybackTime({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyPlaybackTimeQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyPlaybackTime>>>
+export type GetPartyPlaybackTimeQueryError = ErrorType<ApiError>
+
+
+/**
+ * The server instant on the clock of every party's `anchorAt`, for a client to measure its offset from the party timeline.
+ * @summary Sample the party clock
+ */
+export function useGetPartyPlaybackTime<TData = Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyPlaybackTime>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyPlaybackTime>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The server instant on the clock of every party's `anchorAt`, for a client to measure its offset from the party timeline.
+ * @summary Sample the party clock
+ */
+export function useGetPartyPlaybackTime<TData = Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyPlaybackTime>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyPlaybackTime>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The server instant on the clock of every party's `anchorAt`, for a client to measure its offset from the party timeline.
+ * @summary Sample the party clock
+ */
+export function useGetPartyPlaybackTime<TData = Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The server instant on the clock of every party's `anchorAt`, for a client to measure its offset from the party timeline.
+ * @summary Sample the party clock
+ */
+export function useGetPartyPlaybackTime<TData = Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPlaybackTime>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyPlaybackTimeQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getPostPartySessionCreateUrl = () => {
 
 
@@ -35301,7 +36019,7 @@ export const getGetPartySessionShowUrl = (publicId: string,) => {
 }
 
 /**
- * Returns the session and its members to the session's host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
+ * Returns the session, its timeline and its members to the session's host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
  * @summary Get a party session
  */
 export const getPartySessionShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartySessionShow200> => {
@@ -35349,7 +36067,7 @@ export type GetPartySessionShowQueryError = ErrorType<ApiError>
 
 
 /**
- * Returns the session and its members to the session's host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
+ * Returns the session, its timeline and its members to the session's host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
  * @summary Get a party session
  */
 export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPartySessionShow>>, TError = ErrorType<ApiError>>(
@@ -35363,7 +36081,7 @@ export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPart
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the session and its members to the session's host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
+ * Returns the session, its timeline and its members to the session's host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
  * @summary Get a party session
  */
 export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPartySessionShow>>, TError = ErrorType<ApiError>>(
@@ -35377,7 +36095,7 @@ export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPart
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the session and its members to the session's host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
+ * Returns the session, its timeline and its members to the session's host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
  * @summary Get a party session
  */
 export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPartySessionShow>>, TError = ErrorType<ApiError>>(
@@ -35385,7 +36103,7 @@ export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPart
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns the session and its members to the session's host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
+ * Returns the session, its timeline and its members to the session's host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.
  * @summary Get a party session
  */
 export function useGetPartySessionShow<TData = Awaited<ReturnType<typeof getPartySessionShow>>, TError = ErrorType<ApiError>>(
@@ -35624,79 +36342,6 @@ export const usePostPartySessionLeave = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getPostPartySessionLeaveMutationOptions(options), queryClient);
-    }
-
-export const getPostPartySessionSyncUrl = (publicId: string,) => {
-
-
-
-
-  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/sync`
-}
-
-/**
- * @summary Synchronize playback position
- */
-export const postPartySessionSync = async (publicId: string,
-    syncPlaybackRequest: SyncPlaybackRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionSync200> => {
-
-  return customInstance<PostPartySessionSync200>(getPostPartySessionSyncUrl(publicId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(syncPlaybackRequest)
-  }
-);}
-
-
-
-
-
-export const getPostPartySessionSyncMutationKey = () => ['postPartySessionSync'] as const;
-
-export const getPostPartySessionSyncMutationOptions = <TError = ErrorType<ApiError>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartySessionSync>>, TError,PostPartySessionSyncMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
-): UseMutationOptions<Awaited<ReturnType<typeof postPartySessionSync>>, TError,PostPartySessionSyncMutationVariables, TContext> => {
-
-const mutationKey = getPostPartySessionSyncMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartySessionSync>>, PostPartySessionSyncMutationVariables> = (props) => {
-          const {publicId,data} = props ?? {};
-
-          return  postPartySessionSync(publicId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type PostPartySessionSyncMutationResult = NonNullable<Awaited<ReturnType<typeof postPartySessionSync>>>
-    export type PostPartySessionSyncMutationBody = BodyType<SyncPlaybackRequest>
-    export type PostPartySessionSyncMutationError = ErrorType<ApiError>
-    export type PostPartySessionSyncMutationVariables = {publicId: string;data: BodyType<SyncPlaybackRequest>}
-
-    /** @summary Synchronize playback position */
-export const usePostPartySessionSync = <TError = ErrorType<ApiError>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartySessionSync>>, TError,PostPartySessionSyncMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof postPartySessionSync>>,
-        TError,
-        PostPartySessionSyncMutationVariables,
-        TContext
-      > => {
-      return useMutation(getPostPartySessionSyncMutationOptions(options), queryClient);
     }
 
 export const getGetPlaylistIndexUrl = (params?: GetPlaylistIndexParams,) => {

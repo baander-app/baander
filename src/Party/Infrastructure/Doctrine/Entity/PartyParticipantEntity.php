@@ -60,6 +60,21 @@ class PartyParticipantEntity
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $syncHealth = null;
+
+    #[ORM\Column(type: 'boolean')]
+    private bool $itemLoaded = false;
+
+    #[ORM\Column(type: 'boolean')]
+    private bool $holdUsed = false;
+
+    #[ORM\Column(type: 'float', nullable: true)]
+    private ?float $reportedPosition = null;
+
+    #[ORM\Column(type: 'float', nullable: true)]
+    private ?float $reportedDrift = null;
+
     public function __construct(
         Uuid $id,
         PublicId $publicId,
@@ -90,6 +105,11 @@ class PartyParticipantEntity
     public function getAudioProfileId(): ?string { return $this->audioProfileId; }
     public function getSubtitleTrackId(): ?string { return $this->subtitleTrackId; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
+    public function getSyncHealth(): ?string { return $this->syncHealth; }
+    public function isItemLoaded(): bool { return $this->itemLoaded; }
+    public function isHoldUsed(): bool { return $this->holdUsed; }
+    public function getReportedPosition(): ?float { return $this->reportedPosition; }
+    public function getReportedDrift(): ?float { return $this->reportedDrift; }
 
     public function setJoinedAt(\DateTimeImmutable $at): void { $this->joinedAt = $at; }
     public function setLeftAt(?\DateTimeImmutable $at): void { $this->leftAt = $at; }
@@ -100,4 +120,9 @@ class PartyParticipantEntity
     public function setAudioProfileId(?string $id): void { $this->audioProfileId = $id; }
     public function setSubtitleTrackId(?string $id): void { $this->subtitleTrackId = $id; }
     public function setUpdatedAt(\DateTimeImmutable $at): void { $this->updatedAt = $at; }
+    public function setSyncHealth(?string $health): void { $this->syncHealth = $health; }
+    public function setItemLoaded(bool $loaded): void { $this->itemLoaded = $loaded; }
+    public function setHoldUsed(bool $used): void { $this->holdUsed = $used; }
+    public function setReportedPosition(?float $position): void { $this->reportedPosition = $position; }
+    public function setReportedDrift(?float $drift): void { $this->reportedDrift = $drift; }
 }

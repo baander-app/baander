@@ -29,7 +29,9 @@ interface LivePartyRoomsPortInterface
 
     /**
      * Sends every socket in the party's room one `party.playback_state` message with the
-     * session's playback state right after the host played, paused or sought.
+     * session's playback state. LivePartyRoomListener calls it for each PartyTimelineChanged,
+     * which a turn on the party timeline raises when it changed what members see or carried a
+     * command.
      */
     public function broadcastPlayback(
         Uuid $sessionId,

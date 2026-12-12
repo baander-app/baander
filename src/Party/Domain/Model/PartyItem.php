@@ -7,6 +7,7 @@ namespace App\Party\Domain\Model;
 use App\Party\Domain\Exception\MediaKindMismatchException;
 use App\Party\Domain\ValueObject\ItemState;
 use App\Party\Domain\ValueObject\MediaKind;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
@@ -61,9 +62,31 @@ final class PartyItem
         return $this->state->mediaId === null;
     }
 
+    public function isQueued(): bool
+    {
+        return $this->state->state === ItemState::Queued;
+    }
+
+    /** The timeline played the item to its end. */
+    public function markPlayed(): void
+    {
+        $this->state->state = ItemState::Played;
+    }
+
+    /** The timeline left the item before its end, or passed it over. */
+    public function markSkipped(): void
+    {
+        $this->state->state = ItemState::Skipped;
+    }
+
     public function getId(): Uuid
     {
         return $this->state->id;
+    }
+
+    public function getPublicId(): PublicId
+    {
+        return $this->state->publicId;
     }
 
     public function getSessionId(): Uuid

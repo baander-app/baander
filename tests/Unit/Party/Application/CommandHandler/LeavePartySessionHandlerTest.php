@@ -7,8 +7,10 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 use App\Party\Application\Command\LeavePartySessionCommand;
 use App\Party\Application\CommandHandler\LeavePartySessionHandler;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\PartyParticipantState;
 use App\Party\Domain\Model\SyncedPartySession;
@@ -19,6 +21,8 @@ use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -27,7 +31,8 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 /**
  * A leave runs in one transaction that starts by locking the party, and the room hears of it
  * after the commit. The ports here keep the party and its participations in memory: a read hands
- * out a copy, so only what the handler saves is stored.
+ * out a copy, so only what the handler saves is stored. The party clock stands five minutes after
+ * the host joined, and every live member's player reported recently enough to count as present.
  */
 final class LeavePartySessionHandlerTest extends TestCase
 {
@@ -37,6 +42,7 @@ final class LeavePartySessionHandlerTest extends TestCase
     private bool $locked = false;
     /** @var list<object> */
     private array $dispatched = [];
+    private PartySettings $settings;
     private LeavePartySessionHandler $handler;
 
     protected function setUp(): void
@@ -84,7 +90,11 @@ final class LeavePartySessionHandlerTest extends TestCase
             return $event;
         });
 
-        $this->handler = new LeavePartySessionHandler($sessions, new PartyMemberService($this->participants), $transaction, $events);
+        $turns = new PartyTurns(new DateTimeImmutable('2026-01-01T10:05:00+00:00'));
+        $this->settings = new PartySettings();
+        $this->handler = new LeavePartySessionHandler(
+            $turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, $this->settings->hosting()),
+        );
     }
 
     /** @return iterable<string, array{?LeaveReason}> how the user's earlier participation ended, or null when they never took part */
@@ -146,7 +156,7 @@ final class LeavePartySessionHandlerTest extends TestCase
         self::assertFalse($left->isMember());
         self::assertSame(LeaveReason::PartyEnded, $this->participants->stored($host, $this->sessionId())?->getLeaveReason());
         self::assertTrue($this->session?->isHostedBy($host));
-        $this->assertOnlyMemberLeft($guest);
+        $this->assertOnlyMemberLeft($guest, partyRuns: false);
     }
 
     public function testAHostWhoLeavesHandsThePartyToTheEarliestJoinedMember(): void
@@ -170,6 +180,32 @@ final class LeavePartySessionHandlerTest extends TestCase
         $this->assertOnlyMemberLeft($host);
     }
 
+    public function testAHostWhoLeavesHandsThePartyToTheEarliestJoinedMemberWhoMayHost(): void
+    {
+        $host = Uuid::v4();
+        [$earliest, $next] = [Uuid::v4(), Uuid::v4()];
+        $this->party($host, guests: [$earliest, $next]);
+        $this->settings->setForUser($earliest, PartySettingDefinitions::MAY_HOST, false);
+
+        ($this->handler)(new LeavePartySessionCommand($host, $this->sessionId()));
+
+        self::assertTrue($this->session?->isHostedBy($next), 'A member who may not host is passed over.');
+        self::assertTrue($this->session->isActive());
+    }
+
+    public function testAHostWhoLeavesAStoppedPartyWhereNobodyMayHostEndsIt(): void
+    {
+        $host = Uuid::v4();
+        $guest = Uuid::v4();
+        $this->party($host, guests: [$guest]);
+        $this->settings->setForUser($guest, PartySettingDefinitions::MAY_HOST, false);
+
+        ($this->handler)(new LeavePartySessionCommand($host, $this->sessionId()));
+
+        self::assertFalse($this->session?->isActive(), 'Without anyone to host it, a party that plays nothing ends.');
+        self::assertSame(LeaveReason::PartyEnded, $this->participants->stored($guest, $this->sessionId())?->getLeaveReason());
+    }
+
     public function testTheLastMemberToLeaveEndsThePartyAfterLeavingIt(): void
     {
         $host = Uuid::v4();
@@ -181,8 +217,8 @@ final class LeavePartySessionHandlerTest extends TestCase
         self::assertSame(LeaveReason::Left, $this->participants->stored($host, $this->sessionId())?->getLeaveReason());
         self::assertFalse($this->session?->isActive(), 'A party without members ends.');
         self::assertSame(PlaybackState::Stopped, $this->session->getPlaybackState());
-        self::assertSame([MemberLeft::class, PartySessionEnded::class], array_map(get_class(...), $this->dispatched));
-        [$left, $ended] = $this->dispatched;
+        self::assertSame([MemberLeft::class, PartyTimelineChanged::class, PartySessionEnded::class], array_map(get_class(...), $this->dispatched));
+        [$left, , $ended] = $this->dispatched;
         self::assertInstanceOf(MemberLeft::class, $left);
         self::assertTrue($left->getUserId()->equals($host));
         self::assertInstanceOf(PartySessionEnded::class, $ended);
@@ -223,6 +259,7 @@ final class LeavePartySessionHandlerTest extends TestCase
             joinedAt: $joinedAt,
             leftAt: $left === null ? null : $joinedAt->modify('+30 seconds'),
             leaveReason: $left,
+            leaseExpiresAt: $left === null ? $joinedAt->modify('+1 hour') : null,
             updatedAt: $joinedAt,
         )));
     }
@@ -265,9 +302,13 @@ final class LeavePartySessionHandlerTest extends TestCase
         );
     }
 
-    private function assertOnlyMemberLeft(Uuid $userId): void
+    /** The room hears that the member left, and, while the party runs, that its timeline changed. */
+    private function assertOnlyMemberLeft(Uuid $userId, bool $partyRuns = true): void
     {
-        self::assertCount(1, $this->dispatched);
+        self::assertSame(
+            $partyRuns ? [MemberLeft::class, PartyTimelineChanged::class] : [MemberLeft::class],
+            array_map(get_class(...), $this->dispatched),
+        );
         $event = $this->dispatched[0];
         self::assertInstanceOf(MemberLeft::class, $event);
         self::assertTrue($event->getSessionId()->equals($this->sessionId()));

@@ -14,10 +14,13 @@ use App\Party\Domain\Model\PartyJoinRequest;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\BarSource;
+use App\Party\Domain\ValueObject\DeadlineKind;
 use App\Party\Domain\ValueObject\LeaveReason;
+use App\Party\Domain\ValueObject\MemberState;
 use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
+use App\Party\Domain\ValueObject\SyncHealth;
 use App\Party\Infrastructure\Doctrine\Entity\PartyBarEntity;
 use App\Party\Infrastructure\Doctrine\Entity\PartyInvitationEntity;
 use App\Party\Infrastructure\Doctrine\Entity\PartyItemEntity;
@@ -29,9 +32,11 @@ use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyJoinRequestRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
+use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
 use App\Party\Infrastructure\PartyMemberService;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
@@ -44,12 +49,13 @@ final class PartyOwnershipPersistenceTest extends TestCase
 {
     use OwnershipPersistenceHarness;
 
-    private const TABLES = ['party_bars', 'party_events', 'party_invitations', 'party_items', 'party_join_requests', 'party_participants', 'party_sessions'];
+    private const TABLES = ['party_bars', 'party_command_receipts', 'party_events', 'party_invitations', 'party_items', 'party_join_requests', 'party_participants', 'party_sessions'];
 
     /** Every foreign key of the party tables: name => [table, column, referenced table, ON DELETE]. */
     private const FOREIGN_KEYS = [
         'fk_party_bars_session_id' => ['party_bars', 'session_id', 'party_sessions', 'CASCADE'],
         'fk_party_bars_user_id' => ['party_bars', 'user_id', 'users', 'CASCADE'],
+        'fk_party_command_receipts_session_id' => ['party_command_receipts', 'session_id', 'party_sessions', 'CASCADE'],
         'fk_party_events_session_id' => ['party_events', 'session_id', 'party_sessions', 'CASCADE'],
         'fk_party_events_user_id' => ['party_events', 'user_id', 'users', 'CASCADE'],
         'fk_party_invitations_session_id' => ['party_invitations', 'session_id', 'party_sessions', 'CASCADE'],
@@ -163,6 +169,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
             'idx_party_items_song_id' => 'CREATE INDEX idx_party_items_song_id ON public.party_items USING btree (song_id)',
             'idx_party_items_video_id' => 'CREATE INDEX idx_party_items_video_id ON public.party_items USING btree (video_id)',
             'party_items_pkey' => 'CREATE UNIQUE INDEX party_items_pkey ON public.party_items USING btree (id)',
+            'uniq_party_items_public_id' => 'CREATE UNIQUE INDEX uniq_party_items_public_id ON public.party_items USING btree (public_id)',
         ], $this->indexes('party_items'));
     }
 
@@ -174,8 +181,15 @@ final class PartyOwnershipPersistenceTest extends TestCase
         $sessions->save($session);
         $item = PartyItem::queue($session, MediaKind::Video, $this->createVideo(), $host, 0);
         (new PartyItemRepository($this->manager))->save($item);
-        $session->cue($item);
-        $session->startPlayback(42.25);
+        $at = new \DateTimeImmutable('2026-12-12T12:00:00.123456+00:00');
+        $session->cue($item, $at);
+        $session->play($at->modify('+1 second'), 42.25);
+        $session->advanceRevision();
+        $session->advanceRevision();
+        $session->shareControl(true);
+        $session->setWaitForEveryone(true);
+        $session->scheduleStateDeadline(DeadlineKind::Hold, $at->modify('+31 seconds'));
+        $session->scheduleDeadline($at->modify('+30 seconds'));
         $sessions->save($session);
         $this->manager->clear();
 
@@ -188,8 +202,84 @@ final class PartyOwnershipPersistenceTest extends TestCase
         self::assertTrue($item->getId()->equals($loaded->getCurrentItemId()));
         self::assertSame(PlaybackState::Playing, $loaded->getPlaybackState());
         self::assertSame(42.25, $loaded->getAnchorPosition());
-        self::assertSame($session->getAnchorAt()?->format('U.u'), $loaded->getAnchorAt()?->format('U.u'));
+        self::assertSame('2026-12-12T12:00:01.123456+00:00', self::utc($loaded->getAnchorAt()), 'The anchor instant keeps its microseconds.');
+        self::assertSame(2, $loaded->getRevision());
+        self::assertTrue($loaded->isControlShared());
+        self::assertTrue($loaded->waitsForEveryone());
+        self::assertSame(DeadlineKind::Hold, $loaded->getStateDeadlineKind());
+        self::assertSame('2026-12-12T12:00:31.123456+00:00', self::utc($loaded->getStateDeadlineAt()));
+        self::assertSame('2026-12-12T12:00:30.123456+00:00', self::utc($loaded->getDeadlineAt()));
         self::assertTrue($loaded->isActive());
+    }
+
+    public function testAParticipationsFollowingAndSyncStateRoundTrip(): void
+    {
+        $guest = $this->createUser();
+        $session = $this->savedSession($this->createUser())->getId();
+        $participants = new PartyParticipantRepository($this->manager);
+        $at = new \DateTimeImmutable('2026-12-12T12:00:00.250000+00:00');
+        $participant = PartyParticipant::join($guest, $session, $at);
+        $participant->followOn('living-room-tv', $at->modify('+2 seconds'));
+        $participant->recordSync(SyncHealth::CatchingUp, 42.5, -0.75);
+        $participant->markItemLoaded();
+        $participant->spendHold();
+        $participant->stepOut();
+        $participants->save($participant);
+        $this->manager->clear();
+
+        $loaded = $participants->findByUserAndSession($guest, $session);
+
+        self::assertNotNull($loaded);
+        self::assertSame('living-room-tv', $loaded->getFollowDevice());
+        self::assertSame('2026-12-12T12:01:02.250000+00:00', self::utc($loaded->getLeaseExpiresAt()), 'The lease runs a minute from the follow.');
+        self::assertSame(MemberState::SteppedOut, $loaded->getMemberState());
+        self::assertSame(SyncHealth::CatchingUp, $loaded->getSyncHealth());
+        self::assertSame(42.5, $loaded->getReportedPosition());
+        self::assertSame(-0.75, $loaded->getReportedDrift());
+        self::assertTrue($loaded->hasLoadedItem());
+        self::assertTrue($loaded->hasSpentHold());
+    }
+
+    public function testAnItemKeepsItsPublicIdAndTwoItemsCannotShareOne(): void
+    {
+        $host = $this->createUser();
+        $session = $this->savedSession($host);
+        $items = new PartyItemRepository($this->manager);
+        $item = PartyItem::queue($session, MediaKind::Video, $this->createVideo(), $host, 0);
+        $other = PartyItem::queue($session, MediaKind::Video, $this->createVideo(), $host, 1);
+        $items->save($item);
+        $items->save($other);
+        $this->manager->clear();
+
+        self::assertSame(
+            [$item->getPublicId()->toString(), $other->getPublicId()->toString()],
+            array_map(static fn (PartyItem $stored): string => $stored->getPublicId()->toString(), $items->findBySession($session->getId())),
+        );
+
+        $this->expectException(UniqueConstraintViolationException::class);
+        $this->manager->getConnection()->executeStatement(
+            'UPDATE party_items SET public_id = :publicId WHERE id = :id',
+            ['publicId' => $item->getPublicId()->toString(), 'id' => $other->getId()->toString()],
+        );
+    }
+
+    public function testACommandReceiptIsReadBackAndGoesWithItsParty(): void
+    {
+        $host = $this->createUser();
+        $session = $this->savedSession($host);
+        $receipts = new PartyCommandReceipts($this->manager);
+        $request = Uuid::v4();
+
+        self::assertNull($receipts->revisionOf($session->getId(), $request));
+        $receipts->record($session->getId(), $request, 7, new \DateTimeImmutable('2026-12-12T12:00:00+00:00'));
+        $this->manager->clear();
+
+        self::assertSame(7, $receipts->revisionOf($session->getId(), $request));
+        self::assertNull($receipts->revisionOf($session->getId(), Uuid::v4()), 'A receipt answers for its own request ID only.');
+        self::assertNull($receipts->revisionOf($this->savedSession($host)->getId(), $request), 'A receipt answers for its own party only.');
+
+        $this->manager->getConnection()->executeStatement('DELETE FROM party_sessions WHERE id = :id', ['id' => $session->getId()->toString()]);
+        self::assertSame(0, (int) $this->manager->getConnection()->fetchOne('SELECT count(*) FROM party_command_receipts WHERE session_id = :id', ['id' => $session->getId()->toString()]));
     }
 
     public function testAQueuedItemRoundTripsAndTheQueueIsListedInPositionOrder(): void
@@ -225,10 +315,10 @@ final class PartyOwnershipPersistenceTest extends TestCase
 
         $this->manager->getConnection()->executeStatement(
             <<<'SQL'
-                INSERT INTO party_items (id, session_id, position, media_kind, video_id, song_id, state, added_by, added_at)
-                VALUES (:id, :session, 0, 'song', :video, NULL, 'queued', :host, now())
+                INSERT INTO party_items (id, public_id, session_id, position, media_kind, video_id, song_id, state, added_by, added_at)
+                VALUES (:id, :publicId, :session, 0, 'song', :video, NULL, 'queued', :host, now())
                 SQL,
-            ['id' => Uuid::generate()->toString(), 'session' => $session->getId()->toString(), 'video' => $this->createVideo()->toString(), 'host' => $host->toString()],
+            ['id' => Uuid::generate()->toString(), 'publicId' => (new PublicId())->toString(), 'session' => $session->getId()->toString(), 'video' => $this->createVideo()->toString(), 'host' => $host->toString()],
         );
     }
 
@@ -706,6 +796,11 @@ final class PartyOwnershipPersistenceTest extends TestCase
     private function memberPort(): PartyMemberPortInterface
     {
         return new PartyMemberService(new PartyParticipantRepository($this->manager));
+    }
+
+    private static function utc(?\DateTimeImmutable $instant): ?string
+    {
+        return $instant?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.uP');
     }
 
     /** @return array<string, string> index name => definition, as PostgreSQL reports it */

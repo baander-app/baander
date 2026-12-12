@@ -3,25 +3,28 @@
 
 # Party
 
-Synchronized watch-party playback over WebSocket. Hosts control playback; members follow with wall-clock synchronization and jitter compensation.
+Synchronized watch-party playback over WebSocket and HTTP. The server holds each party's timeline, which every member's player follows. The host steers it, and every member does while the host shares control.
 
 ## Concepts
 
-Three aggregates:
+Six aggregates, each with its own repository; the other five refer to the session:
 
-- **SyncedPartySession** — the party room. Tracks the current playback position, media being played, and session state.
-- **PartyMember** — a participant in a session. Has a role (host/member) and playback state.
+- **SyncedPartySession** — the party: its kind (watch party or jam), host, settings, and the timeline its members follow (current item, play state, anchor, deadlines and revision).
+- **PartyParticipant** — a user's participation in one session, live from joining until leaving and kept afterwards as the record that they took part. Holds the member state, following device, presence lease and latest sync report.
+- **PartyItem** — a video or song in the session's queue, with the member who added it; queued until the timeline plays or skips it.
 - **PartyInvitation** — the host's standing permission for one user to join one session.
+- **PartyBar** — keeps one user from joining or asking to join one session after a decline or a removal. No handler imposes one yet.
+- **PartyJoinRequest** — a pending request to join from a user without an invitation. No handler creates one yet.
 
-The context has 11 CQRS commands covering the full lifecycle: create, invite, revoke an invitation, join, leave, end session, start/pause/seek/sync playback, transfer host. The `PlaybackSynchronizer` service handles wall-clock sync between participants.
+The context has 10 CQRS commands covering the full lifecycle: create, invite, revoke an invitation, join, leave, end session, steer the timeline, report playback, settle the timeline, transfer host. `PartyTimelines` runs join, leave, end, steer, report and settle as turns under the party's row lock, and the domain service `PartyTimeline` holds the rules a turn applies.
 
-Parties are invite-only. `GET /api/party/sessions` lists only the active parties the caller hosts or has joined. A user joins a session as an existing member or with an invitation from its host; the session's public ID alone admits no one. Every other route that names a session answers `404` unless the caller has a member row in it, and every other `party.*` WebSocket message answers such a caller with the error it sends for a session that does not exist; neither changes or broadcasts anything. A full session admits no new member but takes back a returning one who still has a member row.
+Parties are invite-only. `GET /api/party/sessions` lists only the active parties the caller hosts or has joined. A user joins a session as an existing member or with an invitation from its host; the session's public ID alone admits no one. Every other route that names a session answers `404` unless the caller has a member row in it, and every other `party.*` WebSocket message that names a session answers such a caller with the error it sends for a session that does not exist; neither changes or broadcasts anything. A full session admits no new member but takes back a returning one who still has a member row.
 
-The host invites a user by public ID, revokes an invitation and lists the invitations through `PartyInvitationController`; when the host role moves, the new host manages every invitation of the session. An invitation lasts until it is revoked or its session or user is deleted, and joining and leaving do not use it up. The session's creator holds one from the session's creation. A revoke also deletes the member row of a user who had joined.
+The host invites a user by public ID, revokes an invitation and lists the invitations through `PartyInvitationController`; when the host role moves, the new host manages every invitation of the session. An invitation lasts until it is revoked or its session or user is deleted, and joining and leaving do not use it up. The session's creator holds one from the session's creation. A revoke also ends the participation of a user who had joined, with the reason `removed`; no leave or revoke deletes a participation.
 
-Changes to a session's members, invitations and host are serialized on its row. The join, leave, transfer-host, invite and revoke handlers each run in `TransactionPortInterface::run` and begin with `PartySessionPortInterface::lockByUuid`, so the second of two changes decides on what the first committed. `MemberJoined`, `MemberLeft` and `PartySessionEnded` leave these handlers after the commit, `MemberLeft` only when a member row was deleted.
+Changes to a session's members, invitations and host are serialized on its row. The join, leave, transfer-host, invite and revoke handlers each run in `TransactionPortInterface::run` and begin with `PartySessionPortInterface::lockByUuid`, so the second of two changes decides on what the first committed. `MemberJoined`, `MemberLeft` and `PartySessionEnded` leave these handlers after the commit, `MemberLeft` only when a leave or a revoke ended a member's participation.
 
-Only the session's host can play, pause or seek; a command from anyone else changes nothing. Each host action dispatches `PlaybackStateChanged`. When the host leaves, the earliest-joined remaining member takes the host role on the session (`transferHost()`) as well as on its member row, so only that member's playback applies.
+The host steers the party timeline, and so does every member while the host shares control. A play, pause or seek from a member without control steps that member out and the party plays on; a skip, a start or a cancelled countdown from them is refused, and only the host changes the settings. A turn that changes what members see, or carries a command, dispatches `PartyTimelineChanged`. When the host leaves, or is away while a present member may host, the earliest-joined present member who may host takes the role. When the host has left and nobody present may host, a playing party plays out its item and then ends, and any other party ends at once.
 
 Members connect over the application WebSocket: a single-use ticket from `POST /api/ws/tickets`, an upgrade at `/api/ws`, then `party.join` with the session's public ID to enter the party's room. The shared `WebSocketController` handles the `party.*` messages, and the rooms live in `Shared\Infrastructure\Swoole\WebSocketConnectionRegistry`.
 
@@ -32,7 +35,7 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | `PartySessionPortInterface` | Session lifecycle |
 | `PartyMemberPortInterface` | Member management |
 | `PartyInvitationPortInterface` | Invitations: invite, revoke, check, list by session |
-| `PartyMediaAccessPortInterface` | Checks that the host may play a new party's video and that its transcode job is the host's own job of it, and tells whether a user owns a job |
+| `PartyMediaAccessPortInterface` | Checks that the host may play a new party's video |
 
 ## Events
 
@@ -42,14 +45,14 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | `PartySessionEnded` | — | `LivePartyRoomListener` (Party Infrastructure) |
 | `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which takes the member's sockets out of the party's room |
 | `MemberJoined` | — | none |
-| `PlaybackStateChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.playback_state` to the party's room |
+| `PartyTimelineChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.playback_state` to the party's room |
 
-Invitations raise no events of their own. A revoke that deletes a member row raises `MemberLeft`, as a leave does.
+Invitations raise no events of their own. A revoke that ends a member's participation raises `MemberLeft`, as a leave does.
 
 ## Interactions
 
-- **Transcode** — playback handlers send `PlaybackPositionChanged` to steer the session's transcode job; a session without a job sends none
-- **Transcode** — party creation checks the video and the host's ownership of the job through Transcode's `PlaybackAccessInterface`, the authority that also guards stream signing; a leave or revoke of the job's owner clears the party's job
+- **Transcode** — party creation checks the video through Transcode's `PlaybackAccessInterface`, the authority that also guards stream signing; a party names no transcode job
+- **Catalog** — `CatalogPartyMediaDurations` reads the video and song lengths that end items on the timeline through Catalog's `VideoPortInterface` and `SongLookupInterface`
 
 ---
 
@@ -57,4 +60,4 @@ Invitations raise no events of their own. A revoke that deletes a member row rai
 
 ## Notes
 
-`party_sessions.video_id` cascades from `videos`: deleting a video deletes its parties, their members and events. `party_sessions.transcode_job_id` is optional, cleared when the job's owner leaves the party or is revoked, and set to NULL when the job is deleted, for example by orphaned-job cleanup. The party keeps running; synchronization does not depend on the job.
+Deleting a user, a video or a song never deletes a party: the party loses its host, and a queued item its media, while the user's own participation and invitation go with the user. A party that lost its host passes the role on as when the host leaves, and its timeline passes over a queued item whose media is gone.

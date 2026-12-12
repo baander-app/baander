@@ -8,6 +8,7 @@ use App\Party\Application\Command\EndPartySessionCommand;
 use App\Party\Application\CommandHandler\EndPartySessionHandler;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\PartySessionEnded;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\LeaveReason;
@@ -16,6 +17,9 @@ use App\Party\Domain\ValueObject\PlaybackState;
 use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
+use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
@@ -88,7 +92,10 @@ final class EndPartySessionHandlerTest extends TestCase
             return $event;
         });
 
-        $this->handler = new EndPartySessionHandler($sessions, new PartyMemberService($this->participants), $transaction, $events);
+        $turns = new PartyTurns(new DateTimeImmutable());
+        $this->handler = new EndPartySessionHandler(
+            $turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, new PartySettings()->hosting()),
+        );
     }
 
     public function testTheHostEndsThePartyAndEveryLiveParticipationEndsWithIt(): void
@@ -109,8 +116,8 @@ final class EndPartySessionHandlerTest extends TestCase
         self::assertSame(LeaveReason::Left, $this->participants->stored($this->leaver, $this->sessionId())?->getLeaveReason(), 'An earlier leave keeps its reason.');
         self::assertTrue($this->participants->stored($this->guest, $elsewhere->getSessionId())?->isLive(), 'Another party\'s participation stays live.');
 
-        self::assertCount(1, $this->dispatched);
-        $ended = $this->dispatched[0];
+        self::assertSame([PartyTimelineChanged::class, PartySessionEnded::class], array_map(get_class(...), $this->dispatched));
+        $ended = $this->dispatched[1];
         self::assertInstanceOf(PartySessionEnded::class, $ended);
         self::assertTrue($ended->getSessionId()->equals($this->sessionId()));
         self::assertTrue($ended->getHostUserId()->equals($this->host));

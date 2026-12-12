@@ -11,12 +11,12 @@ use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
-use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Service\PartyLimits;
+use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Model\SyncedPartySession;
-use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\Uuid;
+use App\Party\Domain\Service\PartyTimeline;
+use DateTimeImmutable;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -33,14 +33,17 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * switched on and a place under the smaller of the party's own size and the server's limit, read
  * at each join, so a lowered limit refuses the next join and removes nobody. MemberJoined leaves
  * after the commit, and only for a user who was not a member.
+ *
+ * The join is a turn on the party timeline: the party is settled first, so a party whose end
+ * fell due refuses the join as ended, and the joiner's lease and following device count from
+ * the database instant of the turn.
  */
 final readonly class JoinPartySessionHandler
 {
     public function __construct(
-        private PartySessionPortInterface $sessionPort,
+        private PartyTimelines $timelines,
         private PartyMemberPortInterface $memberPort,
         private PartyInvitationPortInterface $invitationPort,
-        private TransactionPortInterface $transaction,
         private EventDispatcherInterface $eventDispatcher,
         private PartyLimits $limits,
     ) {
@@ -53,9 +56,12 @@ final readonly class JoinPartySessionHandler
     #[AsMessageHandler]
     public function __invoke(JoinPartySessionCommand $command): PartyMembership
     {
-        [$membership, $joined] = $this->transaction->run(
-            fn (): array => $this->join($command->getSessionId(), $command->getUserId()),
-        );
+        /** @var array{PartyMembership, MemberJoined|null} $outcome */
+        $outcome = $this->timelines->take(
+            $command->getSessionId(),
+            fn (PartyTimeline $timeline, DateTimeImmutable $now): array => $this->join($timeline, $now, $command),
+        )->outcome;
+        [$membership, $joined] = $outcome;
 
         if ($joined !== null) {
             $this->eventDispatcher->dispatch($joined);
@@ -65,13 +71,19 @@ final readonly class JoinPartySessionHandler
     }
 
     /** @return array{PartyMembership, MemberJoined|null} the user's membership, and the join to announce when they were not a member */
-    private function join(Uuid $sessionId, Uuid $userId): array
+    private function join(PartyTimeline $timeline, DateTimeImmutable $now, JoinPartySessionCommand $command): array
     {
-        $session = $this->sessionPort->lockByUuid($sessionId) ?? throw new PartyNotFoundException();
+        $session = $timeline->session();
+        $sessionId = $session->getId();
+        $userId = $command->getUserId();
+        $device = $command->getDeviceId();
 
-        $participant = $this->memberPort->findByUserAndSession($userId, $sessionId);
+        $participant = $timeline->member($userId);
         if ($participant !== null && $participant->isMember()) {
             $this->refuseAnEndedParty($session);
+            if ($device !== null) {
+                $timeline->follow($userId, $device, $now);
+            }
 
             return [new PartyMembership($participant, $session->roleOf($userId)), null];
         }
@@ -86,9 +98,14 @@ final readonly class JoinPartySessionHandler
         }
 
         $role = $session->roleOf($userId);
+        $participant = $this->memberPort->join($userId, $sessionId, $now);
+        $timeline->admit($participant);
+        if ($device !== null) {
+            $timeline->follow($userId, $device, $now);
+        }
 
         return [
-            new PartyMembership($this->memberPort->join($userId, $sessionId), $role),
+            new PartyMembership($participant, $role),
             new MemberJoined(sessionId: $sessionId, userId: $userId, role: $role->value),
         ];
     }

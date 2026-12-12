@@ -65,6 +65,7 @@ final class ReferentialIntegrityTest extends TestCase
         'oauth_refresh_tokens.token_id' => 'the SHA-256 hash of the token\'s own OAuth identifier',
         'oauth_token_metadata.session_id' => 'client-reported session identifier',
         'pairing_sessions.server_public_id' => 'copy of server_instances.public_id; server_id carries the foreign key',
+        'party_command_receipts.request_id' => 'caller-generated command replay identity scoped to its party',
         'party_participants.audio_profile_id' => 'identifier within the video\'s probe data',
         'party_participants.subtitle_track_id' => 'identifier within the video\'s probe data',
         'passkeys.credential_id' => 'the credential\'s own WebAuthn identifier',

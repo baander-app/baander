@@ -12,6 +12,7 @@ use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Infrastructure\Doctrine\Entity\PartyItemEntity;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final class PartyItemRepository implements PartyItemRepositoryInterface
 {
@@ -31,6 +32,8 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
 
     public function findBySession(Uuid $sessionId): array
     {
+        // The refresh hint overwrites an item entity loaded earlier through the same unit of
+        // work with the stored row, so a turn under the party's lock sees what the last one wrote.
         /** @var list<PartyItemEntity> $entities */
         $entities = $this->entityManager
             ->createQuery(
@@ -39,6 +42,7 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
                 . ' ORDER BY item.position ASC, item.id ASC',
             )
             ->setParameter('session', $sessionId, 'uuid')
+            ->setHint(Query::HINT_REFRESH, true)
             ->getResult();
 
         return array_map($this->toDomain(...), $entities);
@@ -59,6 +63,7 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
             $item->getItemState()->value,
             $item->getAddedBy(),
             $item->getAddedAt(),
+            $item->getPublicId(),
         );
     }
 
@@ -78,6 +83,7 @@ final class PartyItemRepository implements PartyItemRepositoryInterface
             state: ItemState::from($entity->getState()),
             addedBy: $entity->getAddedBy(),
             addedAt: $entity->getAddedAt(),
+            publicId: $entity->getPublicId(),
         ));
     }
 }

@@ -13,11 +13,13 @@ use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberJoined;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\PartyParticipantState;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\MemberState;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Exception\NotFoundException;
@@ -25,6 +27,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
 use DateTimeImmutable;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,10 +60,12 @@ final class JoinPartySessionHandlerTest extends TestCase
     /** @var list<object> */
     private array $dispatched = [];
     private PartySettings $settings;
+    private PartyTurns $turns;
     private JoinPartySessionHandler $handler;
 
     protected function setUp(): void
     {
+        $this->turns = new PartyTurns(new DateTimeImmutable());
         foreach (self::USERS as $name) {
             $this->userIds[$name] = Uuid::v4();
         }
@@ -109,11 +114,11 @@ final class JoinPartySessionHandlerTest extends TestCase
         });
 
         $this->settings = new PartySettings();
+        $members = new PartyMemberService($this->participants);
         $this->handler = new JoinPartySessionHandler(
-            $sessions,
-            new PartyMemberService($this->participants),
+            $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
+            $members,
             $invitations,
-            $transaction,
             $events,
             $this->settings->limits(),
         );
@@ -133,8 +138,8 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertSame(['host', 'guest'], $this->liveNames());
         self::assertTrue($this->stored('guest')?->getId()->equals($participant->getId()));
 
-        self::assertCount(1, $this->dispatched);
-        $joined = $this->dispatched[0];
+        self::assertSame([PartyTimelineChanged::class, MemberJoined::class], array_map(get_class(...), $this->dispatched), 'The room hears the members changed and who joined.');
+        $joined = $this->dispatched[1];
         self::assertInstanceOf(MemberJoined::class, $joined);
         self::assertTrue($joined->getSessionId()->equals($this->sessionId));
         self::assertTrue($joined->getUserId()->equals($this->userIds['guest']));
@@ -149,7 +154,7 @@ final class JoinPartySessionHandlerTest extends TestCase
         ($this->handler)($this->join('guest'));
 
         self::assertSame(self::USERS, $this->liveNames());
-        self::assertCount(1, $this->dispatched);
+        self::assertCount(1, $this->announcedJoins());
     }
 
     public function testAParticipationThatEndedHoldsNoPlaceInTheParty(): void
@@ -180,8 +185,7 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertNull($resumed->getLeaveReason());
         self::assertGreaterThan($earlier->getJoinedAt(), $resumed->getJoinedAt(), 'The resumed participation joined now.');
         self::assertCount(2, $this->participants->inSession($this->sessionId), 'A user holds one participation in a party.');
-        self::assertCount(1, $this->dispatched);
-        self::assertInstanceOf(MemberJoined::class, $this->dispatched[0]);
+        self::assertCount(1, $this->announcedJoins());
     }
 
     /** @return iterable<string, array{bool, bool}> whether the member still holds an invitation and whether the party is full */
@@ -211,6 +215,39 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertSame(MemberRole::Member, $membership->role);
         self::assertEquals($before->getState(), $this->stored('guest')?->getState(), 'The stored participation is unchanged.');
         self::assertSame([], $this->dispatched);
+    }
+
+    public function testAJoinFromAPlayerMakesItTheMembersFollowingDeviceWithALeaseFromThePartyClock(): void
+    {
+        $this->stand('guest', invited: true);
+
+        ($this->handler)($this->join('guest', device: 'living-room-tv'));
+
+        $guest = $this->stored('guest');
+        self::assertSame('living-room-tv', $guest?->getFollowDevice());
+        self::assertSame(MemberState::Following, $guest->getMemberState());
+        self::assertEquals($this->turns->now->modify('+60 seconds'), $guest->getLeaseExpiresAt());
+    }
+
+    public function testAMemberJoiningAgainFromAnotherPlayerFollowsOnIt(): void
+    {
+        $this->stand('guest', invited: true, joined: true);
+
+        ($this->handler)($this->join('guest', device: 'phone'));
+
+        self::assertSame('phone', $this->stored('guest')?->getFollowDevice());
+        self::assertTrue($this->stored('guest')->isLive());
+        self::assertSame([], $this->announcedJoins(), 'A returning member is not announced again.');
+    }
+
+    public function testAPartyNobodyFollowedForTenMinutesHasEndedWhenSomeoneJoins(): void
+    {
+        $this->stand('guest', invited: true);
+        // The host's player last reported 61 s before the lease ran out, ten minutes ago.
+        $this->turns->advance(50.0 + 600.0);
+
+        $this->assertRefusedWith(PartyRefusal::Ended, 'party_ended', $this->refusalOf($this->join('guest')));
+        self::assertSame([], $this->announcedJoins());
     }
 
     public function testTheHostsMembershipCarriesTheHostRole(): void
@@ -416,9 +453,9 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertSame(['reason' => $code], $refused->details);
     }
 
-    private function join(string $user): JoinPartySessionCommand
+    private function join(string $user, ?string $device = null): JoinPartySessionCommand
     {
-        return new JoinPartySessionCommand($this->userIds[$user], $this->sessionId);
+        return new JoinPartySessionCommand($this->userIds[$user], $this->sessionId, $device);
     }
 
     private function refusalOf(JoinPartySessionCommand $command): \Throwable
@@ -461,8 +498,16 @@ final class JoinPartySessionHandlerTest extends TestCase
             joinedAt: $joinedAt,
             leftAt: $left === null ? null : $joinedAt->modify('+10 minutes'),
             leaveReason: $left,
+            // A live member's player reported moments ago.
+            leaseExpiresAt: $left === null ? $this->turns->now->modify('+50 seconds') : null,
             updatedAt: $joinedAt,
         ));
+    }
+
+    /** @return list<MemberJoined> */
+    private function announcedJoins(): array
+    {
+        return array_values(array_filter($this->dispatched, static fn (object $event): bool => $event instanceof MemberJoined));
     }
 
     private function stored(string $name): ?PartyParticipant

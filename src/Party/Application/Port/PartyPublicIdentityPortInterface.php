@@ -12,10 +12,17 @@ use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 interface PartyPublicIdentityPortInterface
 {
-    public function session(SyncedPartySession $session): PartySessionView;
+    /**
+     * The party as members see it at the database instant it was read at. With participants,
+     * the view also holds them as members, their users resolved in one lookup.
+     *
+     * @param ?list<PartyParticipant> $participants
+     */
+    public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView;
 
     public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView;
 

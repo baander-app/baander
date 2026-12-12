@@ -907,6 +907,13 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "party_sessions",
+      "child": "party_command_receipts",
+      "foreign_key": "session_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "users",
       "child": "party_join_requests",
       "foreign_key": "user_id",
@@ -1997,6 +2004,12 @@
       "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyBarEntity.php",
       "classification": "excluded",
       "reason": "Party join refusals read only by the party handlers; the current web application has no party query consumer."
+    },
+    {
+      "table": "party_command_receipts",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyCommandReceiptEntity.php",
+      "classification": "excluded",
+      "reason": "Request IDs of accepted party commands, read only by the party command handlers to answer a replay; no web query consumer."
     },
     {
       "table": "party_events",

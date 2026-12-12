@@ -207,11 +207,6 @@ deptrac:
     App\Shared\Interface\Controller\WebSocketController:
       - App\Party\Application\Command\JoinPartySessionCommand
       - App\Party\Application\Command\LeavePartySessionCommand
-      - App\Party\Application\Command\PausePlaybackCommand
-      - App\Party\Application\Command\SeekPlaybackCommand
-      - App\Party\Application\Command\StartPlaybackCommand
-      - App\Party\Application\Command\SyncPlaybackCommand
-      - App\Party\Domain\ValueObject\PlaybackAction
       - App\Transcode\Application\Command\UpdateTranscodePositionCommand
     App\Transcode\Interface\Controller\TranscodeSessionController:
       - App\Transcode\Domain\ValueObject\AudioProfile

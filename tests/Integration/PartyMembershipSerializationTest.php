@@ -18,14 +18,20 @@ use App\Party\Application\CommandHandler\TransferHostHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMediaAccessPortInterface;
+use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\PartyKind;
+use App\Party\Infrastructure\Doctrine\DatabasePartyClock;
+use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
@@ -90,7 +96,7 @@ final class PartyMembershipSerializationTest extends TestCase
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        foreach (['users', 'party_sessions', 'party_participants', 'party_invitations'] as $table) {
+        foreach (['users', 'party_sessions', 'party_items', 'party_participants', 'party_invitations'] as $table) {
             $this->first->executeStatement('CREATE TABLE ' . $table . ' (LIKE public.' . $table . ' INCLUDING ALL)');
         }
         $this->first->executeStatement('ALTER TABLE party_participants ADD FOREIGN KEY (session_id) REFERENCES party_sessions (id) ON DELETE CASCADE');
@@ -233,7 +239,7 @@ final class PartyMembershipSerializationTest extends TestCase
             $this->stored($party),
             'The new host left, so the earliest-joined remaining member hosts the party.',
         );
-        self::assertCount(1, $this->dispatched);
+        self::assertSame([MemberLeft::class, PartyTimelineChanged::class], array_map(get_class(...), $this->dispatched));
         self::assertInstanceOf(MemberLeft::class, $this->dispatched[0]);
         self::assertTrue($this->dispatched[0]->getUserId()->equals($guest->getId()));
     }
@@ -304,10 +310,9 @@ final class PartyMembershipSerializationTest extends TestCase
     private function join(EntityManager $manager, Uuid $party, UserEntity $user): void
     {
         $handler = new JoinPartySessionHandler(
-            $this->sessions($manager),
+            $this->timelines($manager),
             $this->members($manager),
             $this->invitations($manager),
-            $this->transaction($manager),
             $this->events(),
             (new PartySettings())->limits(),
         );
@@ -317,12 +322,7 @@ final class PartyMembershipSerializationTest extends TestCase
 
     private function leave(EntityManager $manager, Uuid $party, UserEntity $user): void
     {
-        $handler = new LeavePartySessionHandler(
-            $this->sessions($manager),
-            $this->members($manager),
-            $this->transaction($manager),
-            $this->events(),
-        );
+        $handler = new LeavePartySessionHandler($this->timelines($manager));
 
         $handler(new LeavePartySessionCommand($user->getId(), $party));
     }
@@ -365,6 +365,22 @@ final class PartyMembershipSerializationTest extends TestCase
         $handler(new RevokePartyInvitationCommand($party, $host->getId(), $user->getPublicId()));
     }
 
+    /** The party timelines on the manager's session, over the database clock; no item in this schema has a known length. */
+    private function timelines(EntityManager $manager): PartyTimelines
+    {
+        return new PartyTimelines(
+            $this->sessions($manager),
+            $this->members($manager),
+            new PartyItemRepository($manager),
+            new DatabasePartyClock($manager->getConnection()),
+            $this->createStub(PartyMediaDurationPortInterface::class),
+            (new PartySettings())->hosting(),
+            new PartyCommandReceipts($manager),
+            $this->transaction($manager),
+            $this->events(),
+        );
+    }
+
     private function sessions(EntityManager $manager): PartySessionPortInterface
     {
         return new PartySessionService(new SyncedPartySessionRepository($manager));
@@ -382,7 +398,7 @@ final class PartyMembershipSerializationTest extends TestCase
 
     private function identities(EntityManager $manager): PartyPublicIdentityPortInterface
     {
-        return new PartyPublicIdentity($manager->getConnection(), $this->createStub(PartyMediaAccessPortInterface::class));
+        return new PartyPublicIdentity($manager->getConnection(), $this->createStub(PartyMediaAccessPortInterface::class), $this->createStub(PartyMediaDurationPortInterface::class));
     }
 
     private function transaction(EntityManager $manager): TransactionPortInterface

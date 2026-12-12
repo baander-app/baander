@@ -6,11 +6,15 @@ namespace App\Tests\Unit\Shared\Interface\Controller;
 
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
-use App\Party\Application\Command\StartPlaybackCommand;
-use App\Party\Application\Command\SyncPlaybackCommand;
+use App\Party\Application\Command\ReportPartyPlaybackCommand;
+use App\Party\Application\Command\SettlePartyCommand;
+use App\Party\Application\Command\SteerPartyCommand;
+use App\Party\Application\DTO\PartySessionView;
+use App\Party\Application\DTO\PartyTurnResult;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
+use App\Party\Application\Port\PartyClockPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
@@ -19,12 +23,16 @@ use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Model\SyncedPartySessionState;
 use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyAction;
+use App\Party\Domain\ValueObject\SyncHealth;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
+use App\Party\Interface\WebSocket\PartySocketMessages;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\LiveUpdates\LiveSubscriptions;
 use App\Shared\Application\Port\DiscMenuPushInterface;
 use App\Shared\Application\Port\ListeningSessionInteractionInterface;
+use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Application\Port\WebSocketIdentityLookupInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -131,6 +139,7 @@ final class WebSocketControllerTest extends TestCase
             $this->identities,
             $this->createStub(LiveSubscriptions::class),
             $this->createStub(DiscMenuPushInterface::class),
+            $this->partySocket($this->bus),
         );
     }
 
@@ -140,7 +149,7 @@ final class WebSocketControllerTest extends TestCase
         $subscriptions = $this->createMock(LiveSubscriptions::class);
         $subscriptions->expects(self::once())->method('subscribe')->with(7, self::callback(static fn(Uuid $id): bool => $id->toString() === $principal->toString()));
         $subscriptions->expects(self::once())->method('unsubscribe')->with(7);
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $subscriptions, $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $subscriptions, $this->createStub(DiscMenuPushInterface::class), $this->partySocket($this->bus));
         $controller->onOpen(7, $principal->toString(), 'token-7');
         $controller->onMessage(7, '{"type":"live.subscribe","version":1}');
         $controller->onClose(7);
@@ -150,7 +159,7 @@ final class WebSocketControllerTest extends TestCase
     {
         $subscriptions = $this->createMock(LiveSubscriptions::class);
         $subscriptions->expects(self::never())->method('subscribe');
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $subscriptions, $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $subscriptions, $this->createStub(DiscMenuPushInterface::class), $this->partySocket($this->bus));
         $controller->onOpen(7, Uuid::v7()->toString(), 'token-7');
         $controller->onMessage(7, '{"type":"live.subscribe","version":1,"families":["admin-users"]}');
         $controller->onMessage(7, '{"type":"live.subscribe","version":2}');
@@ -184,7 +193,7 @@ final class WebSocketControllerTest extends TestCase
                 return new Envelope($command);
             },
         );
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, $owner->toString(), 'token-1');
         $payload = ['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5, 'action' => $action, 'requestId' => $requestId];
         if ($generation !== null) {
@@ -221,7 +230,7 @@ final class WebSocketControllerTest extends TestCase
         $this->identities->method('transcodeSessionId')->willReturn(Uuid::generate());
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::never())->method('dispatch');
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
         $message = array_replace(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5], $fields);
         $controller->onMessage(1, json_encode($message, JSON_THROW_ON_ERROR));
@@ -251,7 +260,7 @@ final class WebSocketControllerTest extends TestCase
         $this->identities->method('transcodeSessionId')->willReturn(Uuid::generate());
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::once())->method('dispatch')->willThrowException(new \RuntimeException('Dispatch failed'));
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
         $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5], JSON_THROW_ON_ERROR));
         $this->assertLastPushMatches(1, 'error', ['message' => 'Failed to update transcode position']);
@@ -263,7 +272,7 @@ final class WebSocketControllerTest extends TestCase
     {
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects(self::never())->method('dispatch');
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, Uuid::generate()->toString(), 'token-1');
         $controller->onMessage(1, json_encode(['type' => 'transcode.position', 'sessionId' => str_repeat('s', 21), 'position' => 12.5], JSON_THROW_ON_ERROR));
         self::assertSame('error', $this->lastPushedPayload()['type']);
@@ -271,7 +280,16 @@ final class WebSocketControllerTest extends TestCase
 
     public function testIdentityReadOutageRefusesMutationAndKeepsTheSocketResponsive(): void
     {
-        foreach (['party.join', 'party.leave', 'party.playback', 'party.sync', 'transcode.position'] as $type) {
+        $wellFormed = [
+            'party.join' => [],
+            'party.leave' => [],
+            'party.command' => ['requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001', 'action' => 'play'],
+            'party.step' => ['requestId' => '0193b3c4-1d2e-7f00-8a00-000000000002'],
+            'party.return' => ['requestId' => '0193b3c4-1d2e-7f00-8a00-000000000003'],
+            'party.report' => ['deviceId' => 'phone', 'health' => 'in_sync'],
+            'transcode.position' => ['action' => 'play'],
+        ];
+        foreach ($wellFormed as $type => $fields) {
             $this->pushedMessages = [];
             $identities = $this->createStub(WebSocketIdentityLookupInterface::class);
             $identities->method('partyId')->willThrowException(new \RuntimeException('Database unavailable'));
@@ -279,9 +297,9 @@ final class WebSocketControllerTest extends TestCase
             $identities->method('transcodeSessionId')->willThrowException(new \RuntimeException('Database unavailable'));
             $bus = $this->createMock(MessageBusInterface::class);
             $bus->expects(self::never())->method('dispatch');
-            $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+            $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
             $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
-            $controller->onMessage(1, json_encode(['type' => $type, 'sessionId' => str_repeat('s', 21), 'action' => 'play'], JSON_THROW_ON_ERROR));
+            $controller->onMessage(1, json_encode(['type' => $type, 'sessionId' => str_repeat('s', 21), ...$fields], JSON_THROW_ON_ERROR));
             $this->assertLastPushMatches(1, 'error', ['message' => 'Identity lookup unavailable']);
             $controller->onMessage(1, '{"type":"ping"}');
             $this->assertLastPushMatches(1, 'pong');
@@ -304,7 +322,7 @@ final class WebSocketControllerTest extends TestCase
             }
             $bus = $this->createMock(MessageBusInterface::class);
             $bus->expects(self::never())->method('dispatch');
-            $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+            $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
             $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
             $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => str_repeat('s', 21)], JSON_THROW_ON_ERROR));
             self::assertSame([
@@ -331,14 +349,44 @@ final class WebSocketControllerTest extends TestCase
         ));
     }
 
+    /** The instant the party clock reads in these tests. */
+    private const string NOW = '2026-12-12T12:00:00.250000+00:00';
+
+    /**
+     * The party messages as the Party context answers them, over the given bus: a party state
+     * carries the party as its public identity and the party clock present it.
+     */
+    private function partySocket(MessageBusInterface $bus): PartySocketInterface
+    {
+        $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
+        $identities->method('session')->willReturnCallback(
+            static fn(SyncedPartySession $session, \DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView => new PartySessionView($session, null, null, $observedAt),
+        );
+        $clock = $this->createStub(PartyClockPortInterface::class);
+        $clock->method('now')->willReturn(new \DateTimeImmutable(self::NOW));
+
+        return new PartySocketMessages($bus, $identities, $clock);
+    }
+
+    /**
+     * A turn's answer: the party at the test clock's instant, and the revision a command produced.
+     *
+     * @return PartyTurnResult<null>
+     */
+    private static function turn(Uuid $sessionId, ?int $revision = null): PartyTurnResult
+    {
+        return new PartyTurnResult(self::party($sessionId->toString()), [], new \DateTimeImmutable(self::NOW), null, $revision);
+    }
+
     /** @param callable(JoinPartySessionCommand): PartyMembership $handler */
     private function controllerWithJoinHandler(callable $handler, MiddlewareInterface ...$middleware): WebSocketController
     {
         $bus = new MessageBus([...$middleware, new HandleMessageMiddleware(new HandlersLocator([
             JoinPartySessionCommand::class => [$handler],
+            SettlePartyCommand::class => [static fn(SettlePartyCommand $command): PartyTurnResult => self::turn($command->sessionId)],
         ]))]);
 
-        return new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        return new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
     }
 
     /** @return array<string, mixed>|null */
@@ -395,7 +443,7 @@ final class WebSocketControllerTest extends TestCase
     {
         $this->listeningSessions = $this->createMock(ListeningSessionInteractionInterface::class);
         $this->listeningSessions->expects(self::never())->method('coordinate');
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($this->bus));
         $controller->onOpen(1, new Uuid()->toString(), 'token');
         foreach (['session.join', 'session.playback', 'session.sync'] as $type) {
             $controller->onMessage(1, json_encode(['type' => $type, 'deviceId' => new Uuid()->toString(), 'action' => 'play'], JSON_THROW_ON_ERROR));
@@ -428,6 +476,7 @@ final class WebSocketControllerTest extends TestCase
             $this->identities,
             $this->createStub(LiveSubscriptions::class),
             $this->createStub(DiscMenuPushInterface::class),
+            $this->partySocket($this->bus),
         );
 
         $controller->onOpen(5, 'user-uuid-2', 'token-5');
@@ -584,7 +633,7 @@ final class WebSocketControllerTest extends TestCase
     public function testRoomJoinOfAnUnknownRoomIsRefusedAndLogged(): void
     {
         $logger = new RefusalRecordingLogger();
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $logger);
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($this->bus), $logger);
         $controller->onOpen(1, 'user-1', 'token-1');
 
         $controller->onMessage(1, json_encode(['type' => 'room.join', 'room' => 'notifications:user-1'], JSON_THROW_ON_ERROR));
@@ -781,7 +830,8 @@ final class WebSocketControllerTest extends TestCase
     public static function refusedPartyCommands(): iterable
     {
         yield 'leave' => [['type' => 'party.leave']];
-        yield 'play' => [['type' => 'party.playback', 'action' => 'play', 'position' => 12.5]];
+        yield 'play' => [['type' => 'party.command', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001', 'action' => 'play', 'position' => 12.5]];
+        yield 'report' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'in_sync']];
     }
 
     /** @param array<string, mixed> $message */
@@ -864,18 +914,21 @@ final class WebSocketControllerTest extends TestCase
         $this->assertLastPushMatches(1, 'pong');
     }
 
-    /** @return iterable<string, array{string, string|null}> */
+    /** @return iterable<string, array{array<string, mixed>}> a party message without the party it names */
     public static function failedPartyCommands(): iterable
     {
-        yield 'join' => ['party.join', null];
-        yield 'leave' => ['party.leave', null];
-        yield 'play' => ['party.playback', 'play'];
-        yield 'pause' => ['party.playback', 'pause'];
-        yield 'seek' => ['party.playback', 'seek'];
+        yield 'join' => [['type' => 'party.join']];
+        yield 'leave' => [['type' => 'party.leave']];
+        yield 'play' => [['type' => 'party.command', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001', 'action' => 'play', 'position' => 12.5]];
+        yield 'seek' => [['type' => 'party.command', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000002', 'action' => 'seek', 'position' => 12.5]];
+        yield 'step out' => [['type' => 'party.step', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000003']];
+        yield 'return' => [['type' => 'party.return', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000004']];
+        yield 'report' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'buffering']];
     }
 
+    /** @param array<string, mixed> $message */
     #[DataProvider('failedPartyCommands')]
-    public function testPartyHandlerFailureSendsErrorAndKeepsConnectionUsable(string $type, ?string $action): void
+    public function testPartyHandlerFailureSendsErrorAndKeepsConnectionUsable(array $message): void
     {
         $userId = '01900000-0000-7000-8000-000000000001';
         $sessionId = '01900000-0000-7000-8000-000000000002';
@@ -889,12 +942,7 @@ final class WebSocketControllerTest extends TestCase
         $this->controller->onOpen(1, $userId, 'token-1');
         $messageCount = count($this->pushedMessages);
 
-        $this->controller->onMessage(1, json_encode([
-            'type' => $type,
-            'sessionId' => self::publicId($sessionId),
-            'action' => $action,
-            'position' => 12.5,
-        ], JSON_THROW_ON_ERROR));
+        $this->controller->onMessage(1, json_encode([...$message, 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
         $this->assertCount($messageCount + 1, $this->pushedMessages);
         $this->assertLastPushMatches(1, 'error', ['message' => 'Party operation refused']);
@@ -902,118 +950,173 @@ final class WebSocketControllerTest extends TestCase
         $this->assertLastPushMatches(1, 'pong');
     }
 
-    public function testPartySyncUsesAuthenticatedUserAndReturnsTheHandledPosition(): void
+    public function testAPartyCommandRunsAsTheAuthenticatedMemberAndAnswersWithTheRevisionItProduced(): void
     {
         $userId = '01900000-0000-7000-8000-000000000001';
         $sessionId = '01900000-0000-7000-8000-000000000002';
+        $requestId = '0193b3c4-1d2e-7f00-8a00-0000000000aa';
         $received = null;
         $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
-            SyncPlaybackCommand::class => [static function (SyncPlaybackCommand $command) use (&$received): float {
+            SteerPartyCommand::class => [static function (SteerPartyCommand $command) use (&$received): PartyTurnResult {
                 $received = $command;
 
-                return 43.25;
+                return self::turn($command->sessionId, revision: 7);
             }],
         ]))]);
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, $userId, 'token-1');
+        $this->pushedMessages = [];
 
         $controller->onMessage(1, json_encode([
-            'type' => 'party.sync',
+            'type' => 'party.command',
             'sessionId' => self::publicId($sessionId),
+            // A user ID in the message names nobody: the command is the sender's.
             'userId' => '01900000-0000-7000-8000-000000000003',
+            'requestId' => $requestId,
+            'action' => 'seek',
             'position' => 42,
-            'latency' => 0.25,
         ], JSON_THROW_ON_ERROR));
 
-        self::assertInstanceOf(SyncPlaybackCommand::class, $received);
-        self::assertSame($userId, $received->getUserId()->toString());
-        self::assertSame($sessionId, $received->getSessionId()->toString());
-        self::assertSame(42.0, $received->getClientPosition());
-        self::assertSame(0.25, $received->getClientLatency());
-        $this->assertLastPushMatches(1, 'party.sync_response', ['serverPosition' => 43.25]);
+        self::assertInstanceOf(SteerPartyCommand::class, $received);
+        self::assertSame($userId, $received->userId->toString());
+        self::assertSame($sessionId, $received->sessionId->toString());
+        self::assertSame($requestId, $received->requestId->toString());
+        self::assertSame(PartyAction::Seek, $received->action);
+        self::assertSame(42.0, $received->position);
+        $answer = $this->allPushedPayloads();
+        self::assertCount(1, $answer, 'Only the sender is answered.');
+        self::assertSame(1, $answer[0]['fd']);
+        self::assertSame('party.state', $answer[0]['payload']['type']);
+        self::assertSame($requestId, $answer[0]['payload']['requestId']);
+        self::assertSame(7, $answer[0]['payload']['revision']);
+        self::assertSame($answer[0]['payload']['sessionId'], $answer[0]['payload']['party']['publicId']);
+        self::assertSame('2026-12-12T12:00:00.250+00:00', $answer[0]['payload']['party']['serverTime']);
     }
 
-    /** @return iterable<string, array{mixed, mixed}> */
-    public static function invalidPartySyncNumbers(): iterable
+    /** @return iterable<string, array{array<string, mixed>, PartyAction}> */
+    public static function stepsOutAndBack(): iterable
     {
-        yield 'negative position' => [-1, 0];
-        yield 'text position' => ['42', 0];
-        yield 'array position' => [[], 0];
-        yield 'boolean position' => [true, 0];
-        yield 'null position' => [null, 0];
-        yield 'null latency' => [0, null];
-        yield 'negative latency' => [0, -1];
-        yield 'excessive latency' => [0, 10.01];
-        yield 'text latency' => [0, 'fast'];
+        yield 'step out' => [['type' => 'party.step'], PartyAction::StepOut];
+        yield 'return' => [['type' => 'party.return'], PartyAction::Return];
     }
 
-    #[DataProvider('invalidPartySyncNumbers')]
-    public function testPartySyncRejectsInvalidNumbersBeforeDispatch(mixed $position, mixed $latency): void
+    /** @param array<string, mixed> $message */
+    #[DataProvider('stepsOutAndBack')]
+    public function testStepMessagesTakeTheSenderOutOfThePartyAndBack(array $message, PartyAction $action): void
+    {
+        $received = [];
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
+            SteerPartyCommand::class => [static function (SteerPartyCommand $command) use (&$received): PartyTurnResult {
+                $received[] = $command;
+
+                return self::turn($command->sessionId, revision: 3);
+            }],
+        ]))]);
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
+        $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+
+        $controller->onMessage(1, json_encode([...$message, 'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002'), 'requestId' => '0193b3c4-1d2e-7f00-8a00-0000000000bb'], JSON_THROW_ON_ERROR));
+
+        self::assertCount(1, $received);
+        self::assertSame($action, $received[0]->action);
+        $this->assertLastPushMatches(1, 'party.state', ['requestId' => '0193b3c4-1d2e-7f00-8a00-0000000000bb', 'revision' => 3]);
+    }
+
+    public function testAPartyReportCarriesThePlayersStateAndIsAnsweredWithThePartyWithoutARevision(): void
+    {
+        $received = null;
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
+            ReportPartyPlaybackCommand::class => [static function (ReportPartyPlaybackCommand $command) use (&$received): PartyTurnResult {
+                $received = $command;
+
+                return self::turn($command->sessionId);
+            }],
+        ]))]);
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
+        $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+        $item = str_repeat('i', 21);
+
+        $controller->onMessage(1, json_encode([
+            'type' => 'party.report',
+            'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002'),
+            'deviceId' => 'living-room-tv',
+            'itemId' => $item,
+            'health' => 'buffering',
+            'position' => 12,
+            'drift' => -0.5,
+            'loaded' => true,
+            'ended' => false,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertInstanceOf(ReportPartyPlaybackCommand::class, $received);
+        self::assertSame('01900000-0000-7000-8000-000000000001', $received->userId->toString());
+        self::assertSame('living-room-tv', $received->deviceId);
+        self::assertSame($item, $received->itemId?->toString());
+        self::assertSame(SyncHealth::Buffering, $received->health);
+        self::assertSame(12.0, $received->position);
+        self::assertSame(-0.5, $received->drift);
+        self::assertTrue($received->loaded);
+        self::assertFalse($received->ended);
+        $answer = $this->lastPushedPayload();
+        self::assertSame('party.state', $answer['type'] ?? null);
+        self::assertArrayNotHasKey('revision', $answer, 'A report is no command.');
+    }
+
+    public function testAClockSampleAnswersWithThePartyClockAndEchoesTheClientsTime(): void
     {
         $this->bus->method('dispatch')->willReturnCallback(static function (): never {
-            self::fail('Invalid sync input must not reach the message bus.');
+            self::fail('A clock sample changes no party.');
         });
         $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
 
-        $this->controller->onMessage(1, json_encode([
-            'type' => 'party.sync',
-            'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002'),
-            'position' => $position,
-            'latency' => $latency,
-        ], JSON_THROW_ON_ERROR));
+        $this->controller->onMessage(1, '{"type":"party.time","clientTime":1765540800123.5}');
+        $this->assertLastPushMatches(1, 'party.time', ['serverTime' => '2026-12-12T12:00:00.250+00:00', 'clientTime' => 1765540800123.5]);
 
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Invalid position or latency']);
+        $this->controller->onMessage(1, '{"type":"party.time","clientTime":"soon"}');
+        self::assertSame(['type' => 'party.time', 'serverTime' => '2026-12-12T12:00:00.250+00:00'], $this->lastPushedPayload());
     }
 
-    public function testPartySyncWithoutHandledResultFailsClosed(): void
+    public function testAJoinFromAPlayerNamesItsDeviceAndIsAnsweredWithThePartyState(): void
     {
-        $this->bus->method('dispatch')->willReturnCallback(static fn(object $command): Envelope => new Envelope($command));
-        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+        $sessionId = '01900000-0000-7000-8000-000000000002';
+        $devices = [];
+        $controller = $this->controllerWithJoinHandler(static function (JoinPartySessionCommand $command) use (&$devices): PartyMembership {
+            $devices[] = $command->getDeviceId();
 
-        $this->controller->onMessage(1, json_encode([
-            'type' => 'party.sync',
-            'sessionId' => self::publicId('01900000-0000-7000-8000-000000000002'),
-        ], JSON_THROW_ON_ERROR));
-
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Sync failed']);
-    }
-
-    public function testPartySyncRejectsOverflowingJsonNumber(): void
-    {
-        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
-
-        $this->controller->onMessage(1, '{"type":"party.sync","sessionId":"ssssssssssssssssssss2","position":1e999}');
-
-        $this->assertLastPushMatches(1, 'error', ['message' => 'Invalid position or latency']);
-    }
-
-    public function testPartySyncHandlerDenialDoesNotExposeSessionData(): void
-    {
-        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
-            SyncPlaybackCommand::class => [static function (): never {
-                throw new AccessDeniedException('Private party');
-            }],
-        ]))]);
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+            return new PartyMembership(PartyParticipant::join($command->getUserId(), $command->getSessionId()), MemberRole::Member);
+        }, new ResultStampMiddleware([PartyMemberResultStamp::class]));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
-        $messageCount = count($this->pushedMessages);
+        $this->pushedMessages = [];
 
-        $controller->onMessage(1, '{"type":"party.sync","sessionId":"ssssssssssssssssssss2"}');
+        $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId), 'deviceId' => 'living-room-tv'], JSON_THROW_ON_ERROR));
 
-        self::assertCount($messageCount + 1, $this->pushedMessages);
-        self::assertSame(['type' => 'error', 'message' => 'Sync failed'], $this->lastPushedPayload());
-        $controller->onMessage(1, '{"type":"ping"}');
-        $this->assertLastPushMatches(1, 'pong');
+        self::assertSame(['living-room-tv'], $devices);
+        $toSender = array_values(array_filter($this->allPushedPayloads(), static fn(array $push): bool => $push['fd'] === 1));
+        self::assertSame(['party.joined', 'party.state', 'party.member_event'], array_map(static fn(array $push): string => $push['payload']['type'], $toSender));
+        self::assertSame(self::publicId($sessionId), $toSender[1]['payload']['party']['publicId']);
+    }
+
+    public function testAJoinWithADeviceIdThatIsNoTextIsRefusedBeforeThePartyIsLookedUp(): void
+    {
+        $this->bus->method('dispatch')->willReturnCallback(static function (): never {
+            self::fail('A malformed join must not reach the message bus.');
+        });
+        $this->controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
+
+        $this->controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => str_repeat('u', 21), 'deviceId' => 42], JSON_THROW_ON_ERROR));
+
+        $this->assertLastPushMatches(1, 'error', ['message' => '"deviceId" must be a string.']);
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> the message without the party it names, and what an unknown party answers */
     public static function messagesToAPartyTheSenderIsNotAMemberOf(): iterable
     {
         yield 'leave' => [['type' => 'party.leave'], 'Invalid public identity'];
-        yield 'play' => [['type' => 'party.playback', 'action' => 'play', 'position' => 12.5], 'Invalid sessionId or action'];
-        yield 'pause' => [['type' => 'party.playback', 'action' => 'pause'], 'Invalid sessionId or action'];
-        yield 'seek' => [['type' => 'party.playback', 'action' => 'seek', 'position' => 12.5], 'Invalid sessionId or action'];
-        yield 'sync' => [['type' => 'party.sync', 'position' => 12.5, 'latency' => 0.25], 'Invalid sessionId format'];
+        yield 'play' => [['type' => 'party.command', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000001', 'action' => 'play', 'position' => 12.5], 'Invalid public identity'];
+        yield 'pause' => [['type' => 'party.command', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000002', 'action' => 'pause'], 'Invalid public identity'];
+        yield 'step out' => [['type' => 'party.step', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000003'], 'Invalid public identity'];
+        yield 'return' => [['type' => 'party.return', 'requestId' => '0193b3c4-1d2e-7f00-8a00-000000000004'], 'Invalid public identity'];
+        yield 'report' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'in_sync'], 'Invalid public identity'];
     }
 
     /** @param array<string, mixed> $message */
@@ -1029,7 +1132,7 @@ final class WebSocketControllerTest extends TestCase
         $this->bus->method('dispatch')->willReturnCallback(static function (): never {
             self::fail('A message from a user who is not a member must not reach the message bus.');
         });
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($this->bus));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
         $controller->onOpen(2, '01900000-0000-7000-8000-000000000003', 'token-2');
         $this->registry->joinRoom($room, 2);
@@ -1052,36 +1155,44 @@ final class WebSocketControllerTest extends TestCase
         $identities = $this->createStub(WebSocketIdentityLookupInterface::class);
         $identities->method('partyIdForMember')->willReturn(Uuid::fromString($sessionId));
         $positions = [];
-        $this->bus->method('dispatch')->willReturnCallback(static function (object $command) use (&$positions): Envelope {
-            self::assertInstanceOf(StartPlaybackCommand::class, $command);
-            $positions[] = $command->getPosition();
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
+            SteerPartyCommand::class => [static function (SteerPartyCommand $command) use (&$positions): PartyTurnResult {
+                $positions[] = $command->position;
 
-            return new Envelope($command);
-        });
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+                return self::turn($command->sessionId, revision: 1);
+            }],
+        ]))]);
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
-        $this->pushedMessages = [];
 
         foreach ([['position' => null], []] as $position) {
-            $controller->onMessage(1, json_encode(['type' => 'party.playback', 'action' => 'play', 'sessionId' => self::publicId($sessionId), ...$position], JSON_THROW_ON_ERROR));
+            $controller->onMessage(1, json_encode(['type' => 'party.command', 'requestId' => Uuid::v4()->toString(), 'action' => 'play', 'sessionId' => self::publicId($sessionId), ...$position], JSON_THROW_ON_ERROR));
         }
 
         self::assertSame([null, null], $positions);
-        self::assertSame([], $this->allPushedPayloads());
     }
 
     /** @return iterable<string, array{array<string, mixed>, string}> the malformed message without the party it names, and what its sender is told */
     public static function malformedPartyMessages(): iterable
     {
-        yield 'playback with an unknown action' => [['type' => 'party.playback', 'action' => 'rewind'], 'Invalid sessionId or action'];
-        // Joining and leaving have messages of their own; playback acts on neither.
-        yield 'playback with join as the action' => [['type' => 'party.playback', 'action' => 'join'], 'Invalid sessionId or action'];
-        yield 'playback with leave as the action' => [['type' => 'party.playback', 'action' => 'leave'], 'Invalid sessionId or action'];
-        yield 'playback without an action' => [['type' => 'party.playback'], 'Invalid sessionId or action'];
-        yield 'playback with an action that is not text' => [['type' => 'party.playback', 'action' => ['play']], 'Invalid sessionId or action'];
-        yield 'playback with a text position' => [['type' => 'party.playback', 'action' => 'seek', 'position' => '12.5'], 'Invalid sessionId or action'];
-        yield 'pause with a text position' => [['type' => 'party.playback', 'action' => 'pause', 'position' => 'now'], 'Invalid sessionId or action'];
-        yield 'sync with a text position' => [['type' => 'party.sync', 'position' => '42'], 'Invalid position or latency'];
+        $request = '0193b3c4-1d2e-7f00-8a00-000000000001';
+        yield 'a command with an unknown action' => [['type' => 'party.command', 'requestId' => $request, 'action' => 'rewind'], '"rewind" is no party action.'];
+        // Stepping out and back have messages of their own; a command steers playback.
+        yield 'a command to step out' => [['type' => 'party.command', 'requestId' => $request, 'action' => 'step_out'], 'party.command steers playback; stepping out and back are party.step and party.return.'];
+        yield 'a command without an action' => [['type' => 'party.command', 'requestId' => $request], '"action" must be a string.'];
+        yield 'a command with an action that is not text' => [['type' => 'party.command', 'requestId' => $request, 'action' => ['play']], '"action" must be a string.'];
+        yield 'a command without a request ID' => [['type' => 'party.command', 'action' => 'pause'], '"requestId" must be a string.'];
+        yield 'a command whose request ID is no UUID' => [['type' => 'party.command', 'requestId' => 'again', 'action' => 'pause'], 'A request ID is a UUID.'];
+        yield 'a seek without a position' => [['type' => 'party.command', 'requestId' => $request, 'action' => 'seek'], 'A seek needs a position.'];
+        yield 'a seek to a text position' => [['type' => 'party.command', 'requestId' => $request, 'action' => 'seek', 'position' => '12.5'], '"position" must be a number.'];
+        yield 'a seek before the start' => [['type' => 'party.command', 'requestId' => $request, 'action' => 'seek', 'position' => -1], 'A position is a finite number of seconds from the start.'];
+        yield 'a setting without its value' => [['type' => 'party.command', 'requestId' => $request, 'action' => 'set_shared_control'], 'Changing a setting needs "enabled".'];
+        yield 'a step without a request ID' => [['type' => 'party.step'], '"requestId" must be a string.'];
+        yield 'a report without a device' => [['type' => 'party.report', 'health' => 'in_sync'], '"deviceId" must be a string.'];
+        yield 'a report with an empty device' => [['type' => 'party.report', 'deviceId' => '', 'health' => 'in_sync'], 'A device ID is 1 to 128 characters.'];
+        yield 'a report with an unknown health' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'fine'], 'A sync health is in_sync, catching_up or buffering.'];
+        yield 'a report about an item that is no public ID' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'in_sync', 'itemId' => 'item-1'], 'An item ID is a party item\'s public ID.'];
+        yield 'a report whose loaded flag is text' => [['type' => 'party.report', 'deviceId' => 'phone', 'health' => 'in_sync', 'loaded' => 'yes'], '"loaded" must be true or false.'];
     }
 
     /** @param array<string, mixed> $message */
@@ -1098,7 +1209,7 @@ final class WebSocketControllerTest extends TestCase
         $this->bus->method('dispatch')->willReturnCallback(static function (): never {
             self::fail('A malformed message must not reach the message bus.');
         });
-        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($this->bus));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
         $controller->onOpen(2, '01900000-0000-7000-8000-000000000003', 'token-2');
         $this->registry->joinRoom($room, 1);
@@ -1256,7 +1367,7 @@ final class WebSocketControllerTest extends TestCase
                 $events->dispatch(new MemberLeft($command->getSessionId(), $command->getUserId()));
             }],
         ]))]);
-        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
+        $controller = new WebSocketController($this->registry, $this->pusher, $bus, new JsonEncoder(), $this->listeningSessions, $this->identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class), $this->partySocket($bus));
         $controller->onOpen(1, $leaver, 'token-1');
         $controller->onOpen(2, $leaver, 'token-2');
         $controller->onOpen(3, $member, 'token-3');
@@ -1377,6 +1488,7 @@ final class WebSocketControllerTest extends TestCase
             $this->identities,
             $this->createStub(LiveSubscriptions::class),
             $push,
+            $this->partySocket($this->bus),
         );
         $controller->onOpen(3, $owner->toString(), 'token-3');
         $this->pushedMessages = [];

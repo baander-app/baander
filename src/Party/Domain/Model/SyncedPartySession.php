@@ -12,13 +12,14 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use InvalidArgumentException;
-use RuntimeException;
 
 /**
  * A watch party or a jam: its kind, its host and the timeline every following member plays.
  *
- * The queue's items, the participants, invitations, bars and join requests are aggregates of
- * their own that refer to the party.
+ * The timeline changes at instants its caller passes in, read from the database clock, so the
+ * anchor every member follows and the deadlines it falls due at share one clock. The queue's
+ * items, the participants, invitations, bars and join requests are aggregates of their own that
+ * refer to the party.
  */
 final class SyncedPartySession
 {
@@ -56,9 +57,10 @@ final class SyncedPartySession
     }
 
     /**
-     * Makes the item the timeline's current item, stopped at its start.
+     * Makes the item the timeline's current item, stopped at its start, with no state deadline,
+     * at the instant; without one, at the PHP clock's now.
      */
-    public function cue(PartyItem $item): void
+    public function cue(PartyItem $item, ?DateTimeImmutable $at = null): void
     {
         if (!$item->getSessionId()->equals($this->state->id)) {
             throw new InvalidArgumentException('The item is queued in another party.');
@@ -66,64 +68,83 @@ final class SyncedPartySession
 
         $this->state->currentItemId = $item->getId();
         $this->state->playState = PlaybackState::Stopped;
-        $this->state->anchorPosition = 0.0;
-        $this->state->anchorAt = null;
-        $this->state->updatedAt = new DateTimeImmutable();
+        $this->clearStateDeadline();
+        $this->anchor(0.0, $at ?? new DateTimeImmutable());
     }
 
-    /**
-     * Start or resume playback at the given position.
-     */
-    public function startPlayback(?float $position = null): void
+    /** Plays from the position, or from where the timeline stands at the instant. */
+    public function play(DateTimeImmutable $at, ?float $position = null): void
     {
-        // Without a position, playback continues from where it is: the paused position, or the
-        // running playhead when the party is already playing.
-        $this->anchor($position ?? $this->getCurrentPosition());
+        $this->anchor($position ?? $this->positionAt($at), $at);
         $this->state->playState = PlaybackState::Playing;
     }
 
-    /**
-     * Pause playback at the current position.
-     */
-    public function pausePlayback(): void
+    /** Holds the timeline where it stands at the instant. */
+    public function pause(DateTimeImmutable $at): void
     {
-        if ($this->state->playState === PlaybackState::Paused) {
-            return;
-        }
-
-        if ($this->state->playState !== PlaybackState::Playing) {
-            throw new RuntimeException('Cannot pause playback: session is not currently playing.');
-        }
-
-        $this->anchor($this->getCurrentPosition());
+        $this->anchor($this->positionAt($at), $at);
         $this->state->playState = PlaybackState::Paused;
     }
 
-    /**
-     * Seek to a position in the current item, keeping the play state.
-     */
-    public function seekTo(float $position): void
+    /** Stops the timeline at the position, as at the end of an item or before one starts. */
+    public function stop(float $position, DateTimeImmutable $at): void
     {
-        if ($position < 0.0) {
-            throw new InvalidArgumentException('Seek position cannot be negative.');
-        }
+        $this->anchor($position, $at);
+        $this->state->playState = PlaybackState::Stopped;
+    }
 
-        $this->anchor($position);
+    /** Moves the timeline to the position and keeps its play state. */
+    public function seek(float $position, DateTimeImmutable $at): void
+    {
+        $this->anchor($position, $at);
+    }
+
+    public function scheduleStateDeadline(DeadlineKind $kind, DateTimeImmutable $at): void
+    {
+        $this->state->stateDeadlineKind = $kind;
+        $this->state->stateDeadlineAt = $at;
+    }
+
+    public function clearStateDeadline(): void
+    {
+        $this->state->stateDeadlineKind = null;
+        $this->state->stateDeadlineAt = null;
+    }
+
+    /** Records the earliest instant at which anything about the party falls due; null when nothing does. */
+    public function scheduleDeadline(?DateTimeImmutable $at): void
+    {
+        $this->state->deadlineAt = $at;
+    }
+
+    /** Counts one more accepted change of what members see. */
+    public function advanceRevision(): void
+    {
+        ++$this->state->revision;
+    }
+
+    public function shareControl(bool $shared): void
+    {
+        $this->state->controlShared = $shared;
+    }
+
+    public function setWaitForEveryone(bool $wait): void
+    {
+        $this->state->waitForEveryone = $wait;
     }
 
     /**
      * End the party: the timeline stops and nothing about the party falls due any more. The
-     * party keeps the instant it first ended.
+     * party keeps the instant it first ended; without one, the PHP clock's now.
      */
-    public function endSession(): void
+    public function endSession(?DateTimeImmutable $at = null): void
     {
-        $now = new DateTimeImmutable();
+        $at ??= new DateTimeImmutable();
         $this->state->playState = PlaybackState::Stopped;
-        $this->state->stateDeadlineKind = null;
-        $this->state->stateDeadlineAt = null;
+        $this->clearStateDeadline();
         $this->state->deadlineAt = null;
-        $this->state->endedAt ??= $now;
-        $this->state->updatedAt = $now;
+        $this->state->endedAt ??= $at;
+        $this->state->updatedAt = $at;
     }
 
     /**
@@ -133,6 +154,12 @@ final class SyncedPartySession
     {
         $this->state->hostUserId = $newHostUserId;
         $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /** Leaves the party without a host: nobody steers it, and it ends when its current item does. */
+    public function releaseHost(): void
+    {
+        $this->state->hostUserId = null;
     }
 
     public function isHostedBy(Uuid $userId): bool
@@ -146,19 +173,22 @@ final class SyncedPartySession
     }
 
     /**
-     * The current item's position now: the anchor position, plus the time since the anchor
-     * instant while the party plays.
+     * The current item's position at the instant: the anchor position, plus the time since the
+     * anchor instant while the party plays.
      */
-    public function getCurrentPosition(): float
+    public function positionAt(DateTimeImmutable $at): float
     {
         if ($this->state->playState !== PlaybackState::Playing || $this->state->anchorAt === null) {
             return $this->state->anchorPosition;
         }
 
-        // Microsecond precision: whole seconds would truncate the position members follow.
-        $elapsed = (float) new DateTimeImmutable()->format('U.u') - (float) $this->state->anchorAt->format('U.u');
+        return $this->state->anchorPosition + self::secondsBetween($this->state->anchorAt, $at);
+    }
 
-        return $this->state->anchorPosition + $elapsed;
+    /** Seconds from one instant to another, with microseconds: whole seconds would truncate the position members follow. */
+    public static function secondsBetween(DateTimeImmutable $from, DateTimeImmutable $to): float
+    {
+        return (float) $to->format('U.u') - (float) $from->format('U.u');
     }
 
     public function getId(): Uuid
@@ -176,7 +206,7 @@ final class SyncedPartySession
         return $this->state->kind;
     }
 
-    /** Null once the host's account is deleted and before a new host takes over. */
+    /** Null once the host's account is deleted, and while no member who may host is left to take the role. */
     public function getHostUserId(): ?Uuid
     {
         return $this->state->hostUserId;
@@ -262,11 +292,14 @@ final class SyncedPartySession
         return $this->state;
     }
 
-    private function anchor(float $position): void
+    private function anchor(float $position, DateTimeImmutable $at): void
     {
-        $now = new DateTimeImmutable();
+        if (!is_finite($position) || $position < 0.0) {
+            throw new InvalidArgumentException('A timeline position is a finite number of seconds from the start.');
+        }
+
         $this->state->anchorPosition = $position;
-        $this->state->anchorAt = $now;
-        $this->state->updatedAt = $now;
+        $this->state->anchorAt = $at;
+        $this->state->updatedAt = $at;
     }
 }

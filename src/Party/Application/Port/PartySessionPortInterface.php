@@ -48,12 +48,6 @@ interface PartySessionPortInterface
      */
     public function findActiveSessionsForMember(Uuid $userId): array;
 
-    public function startPlayback(Uuid $uuid, ?float $position = null): void;
-
-    public function pausePlayback(Uuid $uuid): void;
-
-    public function seekTo(Uuid $uuid, float $position): void;
-
     public function save(SyncedPartySession $session): void;
 
     public function delete(SyncedPartySession $session): void;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Party\Infrastructure\Doctrine\Entity;
 
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -11,6 +12,7 @@ use Doctrine\ORM\Mapping as ORM;
 // cannot be read-only, and a loaded item must not lead a later flush to its removed party.
 #[ORM\Entity]
 #[ORM\Table(name: 'party_items')]
+#[ORM\UniqueConstraint(name: 'uniq_party_items_public_id', columns: ['public_id'])]
 #[ORM\Index(name: 'idx_party_items_session_id_position', columns: ['session_id', 'position'])]
 #[ORM\Index(name: 'idx_party_items_video_id', columns: ['video_id'])]
 #[ORM\Index(name: 'idx_party_items_song_id', columns: ['song_id'])]
@@ -21,6 +23,9 @@ class PartyItemEntity
     #[ORM\Column(type: 'uuid')]
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private Uuid $id;
+
+    #[ORM\Column(type: 'public_id')]
+    private PublicId $publicId;
 
     #[ORM\Column(type: 'uuid')]
     private Uuid $sessionId;
@@ -59,8 +64,10 @@ class PartyItemEntity
         string $state,
         ?Uuid $addedBy,
         \DateTimeImmutable $addedAt,
+        PublicId $publicId,
     ) {
         $this->id = $id;
+        $this->publicId = $publicId;
         $this->sessionId = $sessionId;
         $this->position = $position;
         $this->mediaKind = $mediaKind;
@@ -72,6 +79,7 @@ class PartyItemEntity
     }
 
     public function getId(): Uuid { return $this->id; }
+    public function getPublicId(): PublicId { return $this->publicId; }
     public function getSessionId(): Uuid { return $this->sessionId; }
     public function getPosition(): int { return $this->position; }
     public function getMediaKind(): string { return $this->mediaKind; }

@@ -7,6 +7,7 @@ namespace App\Party\Application\Port;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 /**
  * A party's members: its live participants, and, once the party has ended, those whose
@@ -15,8 +16,11 @@ use App\Shared\Domain\Model\Uuid;
  */
 interface PartyMemberPortInterface
 {
-    /** Makes the user a live participant: a new participation, or their earlier one resumed. */
-    public function join(Uuid $userId, Uuid $sessionId): PartyParticipant;
+    /**
+     * Makes the user a live participant at the instant: a new participation, or their earlier
+     * one resumed. The lease counts from the instant; without one, from the PHP clock's now.
+     */
+    public function join(Uuid $userId, Uuid $sessionId, ?DateTimeImmutable $at = null): PartyParticipant;
 
     /** The user's participation in the session, live or ended, as it is stored now. */
     public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyParticipant;

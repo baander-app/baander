@@ -112,8 +112,9 @@ final class ScopeRouteMap
         'notification_preference_update', 'push_subscribe', 'push_unsubscribe', 'push_remove_all',
         'party_invitation_index', 'party_invitation_invite', 'party_invitation_revoke', 'party_member_index',
         'party_member_update_me', 'party_member_transfer_host', 'party_session_create', 'party_session_index',
-        'party_session_show', 'party_session_join', 'party_session_leave', 'party_session_sync',
-        'party_session_end',
+        'party_session_show', 'party_session_join', 'party_session_leave', 'party_session_end',
+        'party_playback_command', 'party_playback_step_out', 'party_playback_return', 'party_playback_report',
+        'party_playback_time',
         // Private movie collections and search that includes their names.
         'movie_collection_index', 'movie_collection_show', 'movie_collection_create',
         'movie_collection_rename', 'movie_collection_delete', 'movie_collection_add_movie',

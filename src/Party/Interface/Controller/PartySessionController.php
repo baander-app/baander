@@ -9,14 +9,15 @@ use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\Command\EndPartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
-use App\Party\Application\Command\SyncPlaybackCommand;
+use App\Party\Application\Command\SettlePartyCommand;
 use App\Party\Application\DTO\PartyMembership;
+use App\Party\Application\DTO\PartyTurnResult;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
+use App\Party\Application\Port\PartyClockPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Interface\Request\CreatePartySessionRequest;
-use App\Party\Interface\Request\SyncPlaybackRequest;
 use App\Party\Interface\Resource\PartyMemberResource;
 use App\Party\Interface\Resource\PartySessionResource;
 use App\Shared\Domain\Model\PublicId;
@@ -45,6 +46,7 @@ final class PartySessionController
         private readonly PartySessionPortInterface $sessionPort,
         private readonly PartyPublicIdentityPortInterface $identities,
         private readonly PartyMemberPortInterface $memberPort,
+        private readonly PartyClockPortInterface $clock,
     ) {
     }
 
@@ -120,7 +122,7 @@ final class PartySessionController
             maxMembers: $payload->maxMembers,
         ));
 
-        return $this->created(['data' => PartySessionResource::from($this->identities->session($this->unwrapResult($envelope)))]);
+        return $this->created(['data' => PartySessionResource::from($this->identities->session($this->unwrapResult($envelope), $this->clock->now()))]);
     }
 
     #[OA\Operation\Get(
@@ -156,14 +158,20 @@ final class PartySessionController
     public function index(#[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
     {
         $sessions = $this->sessionPort->findActiveSessionsForMember(Uuid::fromString($user->getId()));
+        $now = $this->clock->now();
 
-        return array_map($this->identities->session(...), $sessions) |> PartySessionResource::collection(...) |> $this->successResponse(...);
+        $views = [];
+        foreach ($sessions as $session) {
+            $views[] = $this->identities->session($session, $now);
+        }
+
+        return $views |> PartySessionResource::collection(...) |> $this->successResponse(...);
     }
 
     #[OA\Operation\Get(
         path: '/api/party/sessions/{publicId}',
         summary: 'Get a party session',
-        description: 'Returns the session and its members to the session\'s host and members only. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.',
+        description: 'Returns the session, its timeline and its members to the session\'s host and members only, after applying everything that fell due on the timeline. Live updates arrive over the application WebSocket: request a single-use ticket from `POST /api/ws/tickets`, upgrade at `/api/ws`, then send `party.join` with the session public ID as `sessionId` to enter its room.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -185,31 +193,7 @@ final class PartySessionController
                     schema: new OA\Schema(
                         type: 'object',
                         properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'publicId' => new OA\Schema(
-                                        type: 'string',
-                                        minLength: PublicId::LENGTH,
-                                        maxLength: PublicId::LENGTH,
-                                        pattern: PublicId::SCHEMA_PATTERN,
-                                    ),
-                                    'members' => new OA\Schema(
-                                        type: 'array',
-                                        items: new OA\Schema(
-                                            type: 'object',
-                                            properties: [
-                                                'publicId' => new OA\Schema(
-                                                    type: 'string',
-                                                    minLength: PublicId::LENGTH,
-                                                    maxLength: PublicId::LENGTH,
-                                                    pattern: PublicId::SCHEMA_PATTERN,
-                                                ),
-                                            ],
-                                        ),
-                                    ),
-                                ],
-                            ),
+                            'data' => new OA\Schema(ref: PartySessionResource::class),
                         ],
                     ),
                 ),
@@ -238,12 +222,10 @@ final class PartySessionController
             return $this->notFound();
         }
 
-        $members = $this->identities->members($this->memberPort->findMembersBySession($session->getId()), $session);
+        /** @var PartyTurnResult<mixed> $party */
+        $party = $this->unwrapResult($this->commandBus->dispatch(new SettlePartyCommand($session->getId())));
 
-        return $this->successResponse(array_merge(
-            PartySessionResource::from($this->identities->session($session)),
-            ['members' => PartyMemberResource::collection($members)],
-        ));
+        return $this->successResponse(PartySessionResource::from($this->identities->session($party->session, $party->observedAt, $party->members)));
     }
 
     #[OA\Operation\Post(
@@ -383,67 +365,6 @@ final class PartySessionController
         ));
 
         return $this->successResponse(['message' => 'Left session.']);
-    }
-
-    #[OA\Operation\Post(
-        path: '/api/party/sessions/{publicId}/sync',
-        summary: 'Synchronize playback position',
-        parameters: [
-            new OA\Parameter(
-                name: 'publicId',
-                in: 'path',
-                required: true,
-                schema: new OA\Schema(
-                    type: 'string',
-                    minLength: PublicId::LENGTH,
-                    maxLength: PublicId::LENGTH,
-                    pattern: PublicId::SCHEMA_PATTERN,
-                ),
-            ),
-        ],
-        responses: [
-            new OA\Response(
-                response: '200',
-                description: 'Synced position',
-                content: new OA\MediaType\Json(
-                    schema: new OA\Schema(
-                        type: 'object',
-                        properties: [
-                            'data' => new OA\Schema(
-                                type: 'object',
-                                properties: [
-                                    'serverPosition' => new OA\Schema(type: 'number'),
-                                ],
-                            ),
-                        ],
-                    ),
-                ),
-            ),
-            new OA\Response(
-                response: '404',
-                description: 'The session does not exist, or the caller is neither its host nor a member',
-                content: new OA\MediaType\Json(
-                    schema: new OA\Schema(ref: ApiError::class),
-                ),
-            ),
-        ],
-    )]
-    #[Route('/{publicId}/sync', name: 'sync', methods: ['POST'])]
-    public function sync(string $publicId, #[MapRequestPayload] SyncPlaybackRequest $payload, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
-    {
-        $session = $this->sessionPort->findByPublicIdentifier($publicId);
-        if ($session === null || !$this->belongsTo($session->getId(), $user)) {
-            return $this->notFound();
-        }
-
-        $position = $this->unwrapResult($this->commandBus->dispatch(new SyncPlaybackCommand(
-            sessionId: $session->getId(),
-            userId: Uuid::fromString($user->getId()),
-            clientPosition: $payload->clientPosition,
-            clientLatency: $payload->clientLatency,
-        )));
-
-        return $this->successResponse(['serverPosition' => $position]);
     }
 
     #[OA\Operation\Delete(

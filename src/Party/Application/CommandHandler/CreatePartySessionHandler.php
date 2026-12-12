@@ -12,6 +12,7 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Service\HostingEligibility;
 use App\Party\Application\Service\PartyLimits;
+use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Model\PartyItem;
@@ -45,6 +46,7 @@ final readonly class CreatePartySessionHandler
         private TransactionPortInterface $transaction,
         private PartyLimits $limits,
         private HostingEligibility $hosting,
+        private PartyTimelines $timelines,
     ) {
     }
 
@@ -85,15 +87,17 @@ final readonly class CreatePartySessionHandler
         }
 
         $host = $command->getHostUserId();
+        $now = $this->timelines->now();
         $session = $this->sessionPort->createSession($host, PartyKind::WatchParty, $command->getMaxMembers());
 
         // The item refers to the stored party, and the party then to the stored item.
         $item = PartyItem::queue($session, MediaKind::Video, $command->getVideoId(), $host, position: 0);
         $this->items->save($item);
-        $session->cue($item);
-        $this->sessionPort->save($session);
+        $session->cue($item, $now);
 
-        $this->memberPort->join($host, $session->getId());
+        $participant = $this->memberPort->join($host, $session->getId(), $now);
+        $this->timelines->schedule($session, [$participant], [$item]);
+        $this->sessionPort->save($session);
 
         // No row lock is taken: the party is not committed yet, so no other change of its
         // invitations can run beside this one.

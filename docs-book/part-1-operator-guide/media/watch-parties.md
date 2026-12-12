@@ -9,7 +9,7 @@ A party does not replace access to source media, [transcoding](transcoding.md), 
 1. The **host** creates a session and selects media to watch
 2. The host **invites** each user who may join, by the user's public ID, and gives them the session's public ID
 3. Invited users **join** the session, through the HTTP API or the `party.join` WebSocket message
-4. Playback is **synchronized**: the host's play, pause and seek update the session, every connection in the party's room receives the new state, and participants correct drift through `sync`
+4. Playback is **synchronized**: the server holds the session's timeline, the host plays, pauses and seeks it (every member can while the host shares control), every connection in the party's room receives the new state, and each member's player reports how it follows
 5. Each member can adjust their own audio and subtitle preferences independently
 
 ## Creating a Session
@@ -18,11 +18,9 @@ A party does not replace access to source media, [transcoding](transcoding.md), 
 POST /api/party/sessions/
 ```
 
-The host supplies the video public ID, optionally a transcode job public ID, and an optional member limit. The limit defaults to 10 and accepts 2 through 50. A successful creation returns `201` and the session public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join.
+The host supplies the video public ID and an optional member limit. The limit defaults to 10 and accepts 2 through 50. A successful creation returns `201` and the session public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join.
 
-The host must be allowed to play the video: administrators can play any video, other users only videos in libraries they have access to. The request may also name a transcode job, which must be the host's own job of that video. A video or job that does not exist or that the host may not play, and a job another user owns, return `404 Not Found`. The host's own job of a different video returns `422 Unprocessable Entity`.
-
-The job stays with the session while its owner is a member, so a member who becomes host keeps steering it. The session's `transcodeJobId` is cleared when the owner leaves, when the host revokes the owner's invitation, or when the job is deleted, for example during orphaned-job cleanup. The session continues and keeps its members in sync; play, pause and seek then no longer signal an encoder. Deleting the video ends its sessions.
+The host must be allowed to play the video: administrators can play any video, other users only videos in libraries they have access to. A video that does not exist or that the host may not play returns `404 Not Found`. Deleting the video does not end the session; the session's item loses its video.
 
 ## Invitations
 
@@ -53,21 +51,28 @@ Invitations have these limits:
 
 Parties are invite-only. A user joins a session as an existing member or with an [invitation](#invitations), and a successful join creates or reconnects the member. A join by a user who holds neither returns `404 Not Found`, the answer for a session that does not exist, whether the session is active, ended or full. A member or invited user gets `409 Conflict` from joining an ended session. A full session answers an invited user with `409 Conflict`, but takes back a member who has not left it, such as one whose connection dropped. Joining a party is separate from opening a media stream.
 
-The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session return the `404 Not Found` of a session that does not exist; the one exception is a join by an invited user. A leave or a playback sync from a user who is not a member changes nothing and reaches no member.
+The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session return the `404 Not Found` of a session that does not exist; the one exception is a join by an invited user. A leave, a playback command, a step out or return, or a report from a user who is not a member changes nothing and reaches no member.
 
 ## During a Session
 
-- **Playback sync**: `POST /api/party/sessions/{publicId}/sync` — clients periodically report their playback position
-- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member. When the host leaves, the remaining member who joined earliest becomes the host.
+- **Playback commands**: `POST /api/party/sessions/{publicId}/commands` — play, pause, seek, skip, start the next item, cancel the countdown, or change a setting. Each command carries a request ID that the client picks, and a command sent again with the same request ID changes nothing
+- **Step out and return**: `POST /api/party/sessions/{publicId}/step-out` and `POST /api/party/sessions/{publicId}/return` — play on your own, then follow the party's live position again
+- **Playback reports**: `POST /api/party/sessions/{publicId}/reports` — clients report their player's sync health and position, and whether it has loaded or finished the item
+- **Clock sample**: `GET /api/party/time` — the server time that the party timeline runs on
+- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member. When the host leaves, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
 - **Member preferences**: `PATCH /api/party/sessions/{publicId}/members/me` — adjust audio/subtitle settings
 - **End session**: `DELETE /api/party/sessions/{publicId}` — only the host can end a session
 
+The host controls playback, and every member does while the host shares control. A member without control who plays, pauses or seeks steps out instead: their own player goes its own way, and the party plays on. Skipping, starting the next item and cancelling the countdown answer such a member with `403 Forbidden`, and only the host changes the two settings, shared control and wait for everyone. The playback routes answer an ended session with `409 Conflict`.
+
+A new session stays stopped on its video until a member with control starts it. Each new item starts once the players of all members following the party have loaded it, or after 10 seconds. When an item ends and another is queued, a countdown of 10 seconds runs before it starts. While the host has wait for everyone on, a member whose player buffers pauses the party for up to 30 seconds; a member still buffering when the 30 seconds run out holds the party no more during that item. A member whose player has not reported for 60 seconds is away, and the party no longer waits for them. When the host leaves and no present member may host, a playing party finishes its current item and then ends, and any other party ends at once. A session also ends 10 minutes after its last present member became away.
+
 ## Real-Time Communication
 
-Watch parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP. A `party.join` from a user who is neither a member nor invited gets the error `Invalid public identity`, the answer for a session that does not exist. After each play, pause or seek by the host, every connection in the room receives a `party.playback_state` message with the session's playback state and position; a play, pause or seek from anyone else changes nothing and sends nothing. A connected socket alone does not establish that a client is applying host controls or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
+Watch parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP, and may name the device that plays the party with `deviceId`. A `party.join` from a user who is neither a member nor invited gets the error `Invalid public identity`, the answer for a session that does not exist. After `party.joined`, the connection receives the session's state. From then on, each change to the session's timeline, including joins, leaves and members stepping out, sends every connection in the room a `party.playback_state` message with the session's playback state and position. Playback commands, step out and return, reports and clock samples also travel over the socket as `party.command`, `party.step`, `party.return`, `party.report` and `party.time`. A connected socket alone does not establish that a client is applying the session's state or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
 
 ## Notes
 
 - Only authenticated users can create sessions, and only invited users can join them
-- The host controls playback — other members follow along
+- The host controls playback — other members follow along, and every member controls it while the host shares control
 - Each member's audio/subtitle preferences are independent

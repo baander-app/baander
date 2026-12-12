@@ -8,7 +8,7 @@ use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Event\PartySessionEnded;
-use App\Party\Domain\Event\PlaybackStateChanged;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\PublicId;
@@ -103,30 +103,42 @@ final class DomainEventRoundTripTest extends TestCase
         $this->assertSame($occurredAt->format(DateTimeImmutable::ATOM), $restored->occurredAt()->format(DateTimeImmutable::ATOM));
     }
 
-    public function testPlaybackStateChangedRoundTrip(): void
+    public function testPartyTimelineChangedRoundTrip(): void
     {
         $occurredAt = new DateTimeImmutable('2026-11-17T09:00:01+00:00');
-        $updatedAt = new DateTimeImmutable('2026-11-17T09:00:00+00:00');
-        $original = new PlaybackStateChanged(
+        $observedAt = new DateTimeImmutable('2026-11-17T09:00:00.125000+00:00');
+        $original = new PartyTimelineChanged(
             sessionId: Uuid::v4(),
             sessionPublicId: new PublicId(),
+            revision: 7,
             playbackState: PlaybackState::Paused,
-            currentPosition: 42.5,
+            position: 42.5,
             anchorPosition: 40.0,
-            updatedAt: $updatedAt,
+            observedAt: $observedAt,
             occurredAt: $occurredAt,
         );
 
-        $restored = PlaybackStateChanged::fromPayload($original->toPayload());
+        $restored = PartyTimelineChanged::fromPayload($original->toPayload());
 
-        $this->assertSame('party.playback_state_changed', $restored->eventName());
+        $this->assertSame('party.timeline_changed', $restored->eventName());
         $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
         $this->assertSame($original->getSessionPublicId()->toString(), $restored->getSessionPublicId()->toString());
+        $this->assertSame(7, $restored->getRevision());
         $this->assertSame(PlaybackState::Paused, $restored->getPlaybackState());
-        $this->assertSame(42.5, $restored->getCurrentPosition());
+        $this->assertSame(42.5, $restored->getPosition());
         $this->assertSame(40.0, $restored->getAnchorPosition());
-        $this->assertSame($updatedAt->format(DateTimeImmutable::ATOM), $restored->getUpdatedAt()->format(DateTimeImmutable::ATOM));
+        $this->assertEquals($observedAt, $restored->getObservedAt(), 'The instant keeps its microseconds.');
         $this->assertSame($occurredAt->format(DateTimeImmutable::ATOM), $restored->occurredAt()->format(DateTimeImmutable::ATOM));
+    }
+
+    public function testAPartyThatEndedWithoutAHostRoundTripsWithoutOne(): void
+    {
+        $original = new PartySessionEnded(sessionId: Uuid::v4(), hostUserId: null);
+
+        $restored = PartySessionEnded::fromPayload($original->toPayload());
+
+        $this->assertNull($restored->getHostUserId());
+        $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
     }
 
     public function testPartySessionCreatedPayloadHasExpectedKeys(): void

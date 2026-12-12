@@ -5,32 +5,48 @@ declare(strict_types=1);
 namespace App\Party\Infrastructure;
 
 use App\Party\Application\DTO\PartyInvitationView;
+use App\Party\Application\DTO\PartyItemView;
 use App\Party\Application\DTO\PartyMemberView;
 use App\Party\Application\DTO\PartySessionView;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartyMediaAccessPortInterface;
+use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\ItemState;
+use App\Party\Domain\ValueObject\MediaKind;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\ArrayParameterType;
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 
 final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInterface
 {
-    public function __construct(private Connection $connection, private PartyMediaAccessPortInterface $mediaAccess)
-    {
+    public function __construct(
+        private Connection $connection,
+        private PartyMediaAccessPortInterface $mediaAccess,
+        private PartyMediaDurationPortInterface $durations,
+    ) {
     }
 
-    public function session(SyncedPartySession $session): PartySessionView
+    public function session(SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView
     {
         $hostUserId = $session->getHostUserId();
         $host = $hostUserId === null ? null : $this->publicId('users', $hostUserId);
+        $item = $this->currentItem($session);
 
-        return new PartySessionView($session, $host, $this->currentVideoPublicId($session));
+        return new PartySessionView(
+            $session,
+            $host,
+            $item?->mediaKind === MediaKind::Video ? $item->mediaId : null,
+            $observedAt,
+            $item,
+            $participants === null ? null : $this->members($participants, $session),
+        );
     }
 
     public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView
@@ -95,20 +111,40 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         return $this->publicId('users', $id) ?? throw new NotFoundException('Party user not found.');
     }
 
-    /** The video of the party's current item, while the item is a video that still exists. */
-    private function currentVideoPublicId(SyncedPartySession $session): ?PublicId
+    /** The item the party's timeline stands on, with its media's public ID and catalogue length. */
+    private function currentItem(SyncedPartySession $session): ?PartyItemView
     {
         $itemId = $session->getCurrentItemId();
         if ($itemId === null) {
             return null;
         }
 
-        $value = $this->connection->fetchOne(
-            'SELECT video.public_id FROM party_items item JOIN videos video ON video.id = item.video_id WHERE item.id = :item',
+        /** @var array{public_id: string, media_kind: string, state: string, media_id: ?string, media_public_id: ?string}|false $row */
+        $row = $this->connection->fetchAssociative(
+            <<<'SQL'
+                SELECT item.public_id, item.media_kind, item.state,
+                       coalesce(item.video_id, item.song_id) AS media_id,
+                       coalesce(video.public_id, song.public_id) AS media_public_id
+                FROM party_items item
+                LEFT JOIN videos video ON video.id = item.video_id
+                LEFT JOIN songs song ON song.id = item.song_id
+                WHERE item.id = :item
+                SQL,
             ['item' => $itemId->toString()],
         );
+        if ($row === false) {
+            return null;
+        }
 
-        return is_string($value) ? PublicId::fromString($value) : null;
+        $kind = MediaKind::from($row['media_kind']);
+
+        return new PartyItemView(
+            PublicId::fromString($row['public_id']),
+            $kind,
+            $row['media_public_id'] === null ? null : PublicId::fromString($row['media_public_id']),
+            ItemState::from($row['state']),
+            $row['media_id'] === null ? null : $this->durations->duration($kind, Uuid::fromString($row['media_id'])),
+        );
     }
 
     /** @param 'users'|'videos' $table */

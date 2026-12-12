@@ -1,19 +1,26 @@
 # Party
 
-The Party context implements synchronized watch-party playback. A user creates a party session and becomes its host, the host invites the users who may join, and the members watch media together with wall-clock synchronization, jitter compensation, and WebSocket-based real-time state broadcasting. Only its members see a party. Every route and WebSocket message that names a party answers any other signed-in user as it answers for a party that does not exist, except that an invited user can join.
+The Party context implements synchronized watch-party playback. A user creates a party session and becomes its host, the host invites the users who may join, and the members watch media together on a timeline the server holds, with WebSocket-based real-time state broadcasting. Only its members see a party. Every route and WebSocket message that names a party answers any other signed-in user as it answers for a party that does not exist, except that an invited user can join.
 
 ## Domain Models
 
 | Model | Type | Purpose |
 |-------|------|---------|
-| `SyncedPartySession` | Aggregate Root | Party session with host, video, members, playback state, and jitter compensation |
-| `PartyMember` | Model | A member within a party session |
+| `SyncedPartySession` | Aggregate Root | Party session with its kind, host, settings and timeline: current item, play state, anchor, deadlines and revision |
+| `PartyParticipant` | Model | A user's participation in a party session, kept after it ends; holds the member's state, following device, presence lease and latest sync report |
+| `PartyItem` | Model | A video or song in a party's queue, with the member who added it; queued until the timeline plays or skips it, and unavailable once its media is deleted |
 | `PartyInvitation` | Model | The host's standing permission for one user to join one party session |
+| `PartyBar` | Model | Keeps one user from joining or asking to join one party after a decline or a removal; no handler imposes one yet |
+| `PartyJoinRequest` | Model | A pending request to join from a user without an invitation; no handler creates one yet |
 | `MemberRole` | Value Object (enum) | Role within a party (`Host`, `Member`) |
-| `PlaybackAction` | Value Object (enum) | Playback command (`Play`, `Pause`, `Seek`, `Join`, `Leave`) |
+| `MemberState` | Value Object (enum) | How a live participant relates to the timeline (`Following`, `SteppedOut`, `Away`) |
+| `DeadlineKind` | Value Object (enum) | What the pending state deadline ends (`ItemStart`, `Countdown`, `Hold`, `TailEnd`) |
+| `PartyAction` | Value Object (enum) | Timeline command (`Play`, `Pause`, `Seek`, `Skip`, `Start`, `CancelCountdown`, `SetSharedControl`, `SetWaitForEveryone`, `StepOut`, `Return`) |
 | `PlaybackState` | Value Object (enum) | Current playback state (`Stopped`, `Playing`, `Paused`) |
+| `SyncHealth` | Value Object (enum) | What a member's following device last reported (`InSync`, `CatchingUp`, `Buffering`) |
+| `PartyTimeline` | Domain Service | The rules that move a party's timeline during one turn: what falls due, commands, reports, joins, leaves and the end |
 
-`SyncedPartySession` and `PartyMember` keep their fields in the state objects `SyncedPartySessionState` and `PartyMemberState`, which each model's private constructor, `create()` and `reconstitute()` share, as the project's aggregate root convention requires. `PartyInvitation` follows the same convention with `PartyInvitationState`; its factory is `issue()`, and an invitation never changes after it is issued.
+`SyncedPartySession` and `PartyParticipant` keep their fields in the state objects `SyncedPartySessionState` and `PartyParticipantState`, which each model's private constructor, factory (`create()` or `join()`) and `reconstitute()` share, as the project's aggregate root convention requires. `PartyItem`, `PartyInvitation`, `PartyBar` and `PartyJoinRequest` follow the same convention with their own state objects; their factories are `queue()`, `issue()`, `impose()` and `ask()`, and an invitation never changes after it is issued. Each of the six models has its own repository, and the other five refer to the party.
 
 ## Domain Events
 
@@ -21,9 +28,9 @@ The Party context implements synchronized watch-party playback. A user creates a
 |-------|---------|
 | `PartySessionCreated` | Emitted when a new party is created |
 | `MemberJoined` | Emitted when a user joins a party |
-| `MemberLeft` | Emitted when a member's row is removed: the member left, or the host revoked their invitation |
+| `MemberLeft` | Emitted when a member's participation ends: the member left, or the host revoked their invitation |
 | `PartySessionEnded` | Emitted when a party is closed |
-| `PlaybackStateChanged` | Emitted when the host plays, pauses or seeks; carries the session's playback state right after the change |
+| `PartyTimelineChanged` | Emitted after a turn on an active party that changed what members see or carried a command; carries the new revision, the play state, the position at the turn's instant, the anchor position and that instant |
 
 Invitations raise no events of their own.
 
@@ -31,49 +38,48 @@ Invitations raise no events of their own.
 
 | Command | Handler | Purpose |
 |---------|---------|---------|
-| `CreatePartySessionCommand` | `CreatePartySessionHandler` | Create a new party session; its creator becomes the host, with a member row and an invitation |
+| `CreatePartySessionCommand` | `CreatePartySessionHandler` | Create a new party session whose queue starts with the video; its creator becomes the host, with a participation and an invitation |
 | `InvitePartyMemberCommand` | `InvitePartyMemberHandler` | Invite a user to a party (host only); inviting an invited user changes nothing |
-| `RevokePartyInvitationCommand` | `RevokePartyInvitationHandler` | Delete a user's invitation and, when they had joined, their member row (host only) |
-| `JoinPartySessionCommand` | `JoinPartySessionHandler` | Add an invited user to an existing party as a member, or reconnect a returning member, which a full party still admits |
-| `LeavePartySessionCommand` | `LeavePartySessionHandler` | Remove a member from a party; a leaving host hands the session's host role to the earliest-joined remaining member |
-| `StartPlaybackCommand` | `StartPlaybackHandler` | Begin playback for all members |
-| `PausePlaybackCommand` | `PausePlaybackHandler` | Pause playback for all members |
-| `SeekPlaybackCommand` | `SeekPlaybackHandler` | Seek to a specific position |
-| `SyncPlaybackCommand` | `SyncPlaybackHandler` | Periodic playback state synchronization |
+| `RevokePartyInvitationCommand` | `RevokePartyInvitationHandler` | Delete a user's invitation and, when they are a member, end their participation as a removal (host only) |
+| `JoinPartySessionCommand` | `JoinPartySessionHandler` | Add an invited user to an existing party as a member, or reconnect a returning member, which a full party still admits; an optional device ID becomes the member's following device |
+| `LeavePartySessionCommand` | `LeavePartySessionHandler` | Take a member out of a party; the timeline's rules then pass the host role on or end the party |
+| `SteerPartyCommand` | `SteerPartyHandler` | Apply a member's command to the party timeline: play, pause, seek, skip, start, cancel the countdown, change a setting, step out or return. A request ID makes it idempotent |
+| `ReportPartyPlaybackCommand` | `ReportPartyPlaybackHandler` | Apply a sync report from a member's player |
+| `SettlePartyCommand` | `SettlePartyHandler` | Apply everything due on the timeline and answer the party as it then stands; the party read and the `party.state` sent after a join use it |
 | `TransferHostCommand` | `TransferHostHandler` | Transfer the host role to another member |
 | `EndPartySessionCommand` | `EndPartySessionHandler` | Close and end a party session |
 
+The join, leave, end, steer, report and settle handlers each take one turn on the party timeline through `PartyTimelines`, as [Real-Time Patterns](../architecture/real-time-patterns.md#turns) describes.
+
 ### Membership Changes
 
-Changes to a party's members, invitations and host are serialized on the party's row. `JoinPartySessionHandler`, `LeavePartySessionHandler`, `TransferHostHandler`, `InvitePartyMemberHandler` and `RevokePartyInvitationHandler` each run in `TransactionPortInterface::run` and begin with `PartySessionPortInterface::lockByUuid`. That call locks the `party_sessions` row with `FOR UPDATE` and returns the session as it is stored then, overwriting a copy the unit of work loaded before the lock. Two changes to one party therefore take turns, and the second decides on the host, the member rows and the invitations that the first committed. `CreatePartySessionHandler` writes the session, the host's member row and the host's invitation in one transaction without the lock: no other change can reach a party that is not committed yet.
+Changes to a party's members, invitations and host are serialized on the party's row. `JoinPartySessionHandler`, `LeavePartySessionHandler`, `TransferHostHandler`, `InvitePartyMemberHandler` and `RevokePartyInvitationHandler` each run in `TransactionPortInterface::run` and begin with `PartySessionPortInterface::lockByUuid`. That call locks the `party_sessions` row with `FOR UPDATE` and returns the session as it is stored then, overwriting a copy the unit of work loaded before the lock. Two changes to one party therefore take turns, and the second decides on the host, the participations and the invitations that the first committed. `CreatePartySessionHandler` writes the session, its first item, the host's participation and the host's invitation in one transaction without the lock: no other change can reach a party that is not committed yet.
 
-Party events leave the handler after the transaction commits. `MemberLeft` is dispatched only when a member row was deleted, and before `PartySessionEnded` when a leave also ends the party. `LivePartyRoomListener` takes the member's sockets out of the party's room on `MemberLeft`; run inside the transaction, it would act before the delete is visible, and a socket joining meanwhile would stay in the room.
+No change deletes a participation. A leave or a revoke ends it by setting `left_at` and `left_reason` (`left` or `removed`), and the row stays as the record that the user took part. A user is a member while their participation is live, or after it ended only because the party ended (`PartyParticipant::isMember()`); the member-scoped reads, `PartyMemberPortInterface::isMember()` and `WebSocketIdentityLookupInterface::partyIdForMember()`, apply the same rule.
 
-Two guarantees rest on this order. The party's host always holds a member row: concurrent leaves, a transfer and a revoke cannot leave the host role with a user who is no longer a member. Once a revoke has answered, the revoked user has no member row and no socket in the party's room, even when a join ran beside it. The WebSocket controller completes the second: after a socket enters the room on `party.join`, it reads the member row again and takes the socket out when the row is gone ([Rooms](../architecture/real-time-patterns.md#rooms)).
+Party events leave the handler after the transaction commits. `MemberLeft` is dispatched only when a leave or a revoke ended a member's participation, and before `PartySessionEnded` when a leave also ends the party. `LivePartyRoomListener` takes the member's sockets out of the party's room on `MemberLeft`; run inside the transaction, it would act before the participation's end is visible, and a socket joining meanwhile would stay in the room.
 
-### Transcode Job
-
-A party may name one transcode job, and the host's play, pause and seek steer its encoder through Transcode's `PlaybackPositionChanged`. A play after a pause resumes the encoder. The job must be the host's own: `PartyMediaAccess` looks it up with `PlaybackAccessInterface::findOwnedTranscodeJobVideoId`, which finds a job only for its owner, so another user's job is refused with the same `404` as a job that does not exist.
-
-The job stays with the party while its owner is a member. A host transfer keeps it, so a new host steers the owner's encoder. When the owner leaves or the host revokes the owner's invitation, `LeavePartySessionHandler` or `RevokePartyInvitationHandler` clears the session's `transcodeJobId` under the party's row lock ([Membership Changes](#membership-changes)); play, pause and seek then signal no encoder. Deleting the job clears the reference through `fk_party_sessions_transcode_job_id`.
+Two guarantees rest on this order. While the party has a host, the host is a member: concurrent leaves, a transfer and a revoke cannot leave the host role with a user who is no longer a member. Once a revoke has answered, the revoked user is no longer a member and has no socket in the party's room, even when a join ran beside it. The WebSocket controller completes the second: after a socket enters the room on `party.join`, it reads the membership again and takes the socket out when the user is no longer a member ([Rooms](../architecture/real-time-patterns.md#rooms)).
 
 ## Ports
 
 | Port | Purpose | Implemented By |
 |------|---------|----------------|
 | `SyncedPartySessionRepositoryInterface` | Domain repository contract for `SyncedPartySession` persistence and queries | `SyncedPartySessionRepository` |
-| `PartyMemberRepositoryInterface` | Domain repository contract for `PartyMember` persistence and queries | `PartyMemberRepository` |
+| `PartyParticipantRepositoryInterface` | Domain repository contract for `PartyParticipant` persistence and queries | `PartyParticipantRepository` |
 | `PartyInvitationRepositoryInterface` | Domain repository contract for `PartyInvitation` persistence and queries | `PartyInvitationRepository` |
-| `PartySessionPortInterface` | Session lifecycle operations (create, end, query) and the row lock that serializes membership changes (`lockByUuid`) | `PartySessionService` |
+| `PartySessionPortInterface` | Session lifecycle operations (create, end, query) and the row lock that serializes membership changes and timeline turns (`lockByUuid`) | `PartySessionService` |
 | `PartyMemberPortInterface` | Member operations (join, leave, role transfer) | `PartyMemberService` |
 | `PartyInvitationPortInterface` | Invitation operations (invite, revoke, check, list by session) | `PartyInvitationService` |
-| `PartyMediaAccessPortInterface` | Verifies that the host may play the session's video and that any named transcode job is the host's own job of it, and tells whether a user owns a job | `PartyMediaAccess` |
-| `PartyPublicIdentityPortInterface` | Resolves public and internal identifiers for party sessions, members, invitations, users, videos, and transcode jobs | `PartyPublicIdentity` |
-| `PlaybackSynchronizationPortInterface` | Wall-clock position calculation and jitter compensation | `PlaybackSynchronizer` |
+| `PartyMediaAccessPortInterface` | Verifies that the creator may play a new party's video | `PartyMediaAccess` |
+| `PartyPublicIdentityPortInterface` | Resolves public and internal identifiers for party sessions, members, invitations, users and videos, and builds the party's view at the database instant it was read at | `PartyPublicIdentity` |
+| `PartyClockPortInterface` | The database clock (`clock_timestamp()`) that every timeline instant is read from | `DatabasePartyClock` |
+| `PartyCommandReceiptPortInterface` | The request IDs of accepted commands, each with the revision it produced | `PartyCommandReceipts` |
+| `PartyMediaDurationPortInterface` | The catalogue length of an item's media, which ends the item on the timeline | `CatalogPartyMediaDurations` |
 
 ## API Endpoints
 
-REST endpoints use `/api/party/sessions`. Every session route parameter is `{publicId}` (a 21-character `PublicId`), and `PartySessionResource` exposes `publicId` rather than internal UUIDs.
+REST endpoints use `/api/party/sessions`, apart from the clock sample `GET /api/party/time`. Every session route parameter is `{publicId}` (a 21-character `PublicId`), and `PartySessionResource` exposes `publicId` rather than internal UUIDs.
 
 Parties are invite-only. The session list returns only the active parties the caller hosts or has joined. A user joins a party as an existing member or with an invitation from its host; the public ID alone admits no one. Every other route that names a session answers `404` unless the caller has a member row in it, which the host holds from creation; an unauthenticated request gets `401`. [Answers by Caller](#answers-by-caller) gives each route's answer.
 
@@ -83,7 +89,7 @@ Parties are invite-only. The session list returns only the active parties the ca
 |--------|------|------------|---------|
 | GET | `/api/party/sessions/` | `PartySessionController` | List the caller's active parties |
 | POST | `/api/party/sessions/` | `PartySessionController` | Create a new party |
-| GET | `/api/party/sessions/{publicId}` | `PartySessionController` | Get a party session and its members (host and members only) |
+| GET | `/api/party/sessions/{publicId}` | `PartySessionController` | Get a party session, its timeline and its members, after applying what fell due on the timeline (host and members only) |
 | DELETE | `/api/party/sessions/{publicId}` | `PartySessionController` | End a party session (host only) |
 
 ### Party Members
@@ -110,7 +116,7 @@ Only the party's current host manages its invitations. They belong to the party,
 
 An invitation lasts until the host revokes it or until its party or its user is deleted, which removes the row by cascade. Joining and leaving do not consume it, so an invited user who leaves can join again. The creator holds an invitation from the party's creation and can likewise return after handing the host role to another member and leaving. Ending a party changes no membership and no invitation: its members still read and leave it, and its invitation routes keep working.
 
-A revoke deletes the user's invitation and, when the user had joined, their member row. `RevokePartyInvitationHandler` then dispatches `MemberLeft`, on which the user's sockets leave the party's room and the remaining members receive a `party.member_event` leave.
+A revoke deletes the user's invitation and, when the user is a member, ends their participation with the reason `removed`. `RevokePartyInvitationHandler` then dispatches `MemberLeft`, on which the user's sockets leave the party's room and the remaining members receive a `party.member_event` leave.
 
 The context leaves four things out:
 
@@ -123,7 +129,13 @@ The context leaves four things out:
 
 | Method | Path | Controller | Purpose |
 |--------|------|------------|---------|
-| POST | `/api/party/sessions/{publicId}/sync` | `PartySessionController` | Sync playback state |
+| POST | `/api/party/sessions/{publicId}/commands` | `PartyPlaybackController` | Steer the party timeline: play, pause, seek, skip, start, cancel the countdown or change a setting |
+| POST | `/api/party/sessions/{publicId}/step-out` | `PartyPlaybackController` | Step the caller out of the party timeline |
+| POST | `/api/party/sessions/{publicId}/return` | `PartyPlaybackController` | Return the caller to the party's live position |
+| POST | `/api/party/sessions/{publicId}/reports` | `PartyPlaybackController` | Report how the caller's player follows the party |
+| GET | `/api/party/time` | `PartyPlaybackController` | Sample the party clock |
+
+These routes take the same commands as the socket's `party.command`, `party.step`, `party.return`, `party.report` and `party.time` ([Real-Time Patterns](../architecture/real-time-patterns.md#party-sync-protocol)). A command, a step out and a return carry a client-chosen `requestId` and answer with `requestId`, the `revision` the command produced and the `party`; the same request ID sent again changes nothing and answers with the same revision. A report answers with the party.
 
 ### Answers by Caller
 
@@ -134,17 +146,20 @@ The table gives the answer of each route that names a session, by caller. Paths 
 | `GET /{publicId}`, `GET /{publicId}/members/`, `PATCH /{publicId}/members/me` | `404` | `200` | `200` |
 | `POST /{publicId}/join` | Uninvited: `404`. Invited: `200`, or `409` when the party is ended or full | `200`, or `409` when the party is ended | `200`, or `409` when the party is ended |
 | `POST /{publicId}/leave` | `404`, and no broadcast | `200` | `200` |
-| `POST /{publicId}/sync` | `404` | `200` | `200` |
+| `POST /{publicId}/commands` | `404` | `200`; without control, a play, pause or seek steps the caller out, and skip, start and cancel countdown answer `403`; a setting answers `403`; `409` when the party is ended | `200`, or `409` when the party is ended |
+| `POST /{publicId}/step-out`, `POST /{publicId}/return`, `POST /{publicId}/reports` | `404` | `200`, or `409` when the party is ended | `200`, or `409` when the party is ended |
 | `DELETE /{publicId}` | `404` | `403` | `200` |
 | `POST /{publicId}/members/transfer-host` | `404` | `403` | `200`; `404` `User not found.` for an unknown user; `422` for a target who is not a member or is the host themself |
 | `PUT`, `DELETE /{publicId}/invitations/{userPublicId}` | `404` | `403` | `204`; `404` `User not found.` for an unknown user; `422` when the host names themself |
 | `GET /{publicId}/invitations/` | `404` | `403` | `200` |
 
+A member who is not the host has control of playback while the host shares control. `GET /api/party/time` names no session and answers `200` to every signed-in user.
+
 Every `404` in the non-member column is the response a missing party gets, with the body `{"error":{"message":"Resource not found.","code":404}}`, and the request changes and broadcasts nothing. Neither the status nor the body lets a non-member tell a party they are not invited to from one that does not exist, whether that party is active, ended or full. The host's `404` for an unknown user is a different answer: it carries `User not found.`, and only the host can reach it.
 
 A non-member takes the missing-party path by construction. Every route except join resolves the party and requires the caller's member row first, through `PartyMembershipTrait::belongsTo` or, in `PATCH /{publicId}/members/me`, by reading that row, and answers a caller without one with `notFound()` before it dispatches a command. A member who has left is such a caller, so a second leave answers `404`. Join cannot decide in front of the dispatch, because its decision needs the row lock of [Membership Changes](#membership-changes). `JoinPartySessionHandler` decides under the lock and refuses a user who holds neither a member row nor an invitation with `PartyNotFoundException`. That exception's message, `Resource not found.`, is not translated, so `ExceptionSubscriber` renders the body `notFound()` returns in every language.
 
-Refusals use the shared outcome exceptions: `NotFoundException` for `404`, `ConflictException` for `409`, `InvalidInputException` for `422`, and Symfony's `AccessDeniedException` for `403`. No party route answers a refusal with `500`. A member returning to a full party is let in; an invited user who is not yet a member gets `409` from it.
+Refusals use the shared outcome exceptions: `NotFoundException` for `404`, `ConflictException` for `409`, `InvalidInputException` for `422`, and Symfony's `AccessDeniedException` for `403`. No party route answers a refusal with `500`. A member returning to a full party is let in; an invited user who is not yet a member gets `409` from it. `PartyTimelines` turns the timeline's own refusals into these: an ended party into `PartyRefusedException` with `party_ended`, a caller who no longer takes part into `PartyNotFoundException`, and a command that needs control or the host role into `AccessDeniedException`.
 
 A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` whose `details.reason` holds a stable code from the `PartyRefusal` enum: `party_ended`, `party_full`, `parties_switched_off`, `party_concurrent_limit` and `party_may_not_host` today, while no handler refuses with `party_join_declined`, `party_removed_by_host`, `party_removed_by_administrator` or `party_no_stream_free` yet. A `party.*` WebSocket message that such a rule refuses is answered with an `error` message whose `reason` carries the same code.
 
@@ -154,15 +169,15 @@ A refusal by a party rule is a `PartyRefusedException`, a `ConflictException` wh
 |------|------------|---------|
 | `GET /api/ws` | `WebSocketController` (Shared) | The application WebSocket, which carries the `party.*` messages |
 
-A member or invited user requests a single-use ticket from `POST /api/ws/tickets`, upgrades at `/api/ws`, then sends `party.join` with the session's public ID as `sessionId` to enter the party's room. `party.join` applies the join rule of the HTTP route, and every other `party.*` message answers a user without a member row as it answers for a party that does not exist; [Rooms](../architecture/real-time-patterns.md#rooms) and the message table after it give the error texts. The room receives `party.member_event` when a member joins with `party.join`, leaves or is revoked, and `party.playback_state` after each play, pause or seek by the host, with `sessionId` (the public ID), `playbackState`, `currentPosition`, `wallClockPosition` and `updatedAt`. A play, pause or seek from anyone else broadcasts nothing. See [Real-Time Patterns](../architecture/real-time-patterns.md#party-sync-protocol) for the protocol.
+A member or invited user requests a single-use ticket from `POST /api/ws/tickets`, upgrades at `/api/ws`, then sends `party.join` with the session's public ID as `sessionId` to enter the party's room, and optionally a `deviceId` that becomes their following device. `party.join` applies the join rule of the HTTP route and answers with `party.joined`, then `party.state` with the party as the HTTP read returns it. Every other `party.*` message that names a party answers a user without a member row as it answers for a party that does not exist; [Rooms](../architecture/real-time-patterns.md#rooms) and the message table after it give the error texts. `party.command`, `party.step`, `party.return` and `party.report` run the commands of the playback routes and answer with `party.state`. The room receives `party.member_event` when a member joins with `party.join`, leaves or is revoked, and `party.playback_state` after each turn on the timeline that changes what members see or carries a command, with `sessionId` (the public ID), `playbackState`, `currentPosition`, `wallClockPosition` (the anchor position) and `updatedAt`. See [Real-Time Patterns](../architecture/real-time-patterns.md#party-sync-protocol) for the protocol.
 
 ## Cross-Context Dependencies
 
 | Direction | Context | Relationship |
 |-----------|---------|-------------|
-| Depends on | Shared | Uses `Uuid`, `PublicId`, `TransactionPortInterface`, and `LivePartyRoomsPortInterface` |
-| Depends on | Catalog | `PartyPublicIdentity` translates video IDs by reading Catalog's `videos` table with SQL; no Catalog class is imported |
-| Depends on | Transcode | Checks video playback access and transcode job ownership through `PlaybackAccessInterface`; the start, pause and seek handlers raise Transcode's `PlaybackPositionChanged` |
+| Depends on | Shared | Uses `Uuid`, `PublicId`, `TransactionPortInterface`, and `LivePartyRoomsPortInterface`; `PartySocketMessages` implements Shared's `PartySocketInterface` |
+| Depends on | Catalog | `PartyPublicIdentity` translates video IDs by reading Catalog's `videos` table with SQL; `CatalogPartyMediaDurations` reads video and song lengths through Catalog's `VideoPortInterface` and `SongLookupInterface` |
+| Depends on | Transcode | Checks that the creator may play a new party's video through `PlaybackAccessInterface`; a party names no transcode job |
 | Depends on | Auth | User identification and authentication |
 
 ## Infrastructure
@@ -172,9 +187,13 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | Entity | Purpose |
 |--------|---------|
 | `SyncedPartySessionEntity` | Party session persistence |
-| `PartyMemberEntity` | Party member persistence |
+| `PartyParticipantEntity` | Party participant persistence (`party_participants`) |
+| `PartyItemEntity` | Queue item persistence (`party_items`): one row per item, with a public ID and a reference to its video or its song, which is NULL once the media is deleted |
+| `PartyBarEntity` | Bar persistence (`party_bars`): at most one row per user and party |
+| `PartyJoinRequestEntity` | Join request persistence (`party_join_requests`): at most one pending row per user and party |
 | `PartyInvitationEntity` | Party invitation persistence (`party_invitations`): one row per invited user and session, inserted and deleted but never updated |
 | `PartyEventEntity` | Audit log of party events |
+| `PartyCommandReceiptEntity` | Command receipts (`party_command_receipts`): one row per accepted command and party, with the revision it produced |
 
 ### Services
 
@@ -183,11 +202,10 @@ A member or invited user requests a single-use ticket from `POST /api/ws/tickets
 | `PartySessionService` | Session lifecycle management |
 | `PartyMemberService` | Member management |
 | `PartyInvitationService` | Invitation management |
-| `PartyMediaAccess` | Checks video playback access and transcode job ownership via `PlaybackAccessInterface` |
+| `PartyMediaAccess` | Checks video playback access via `PlaybackAccessInterface` |
 | `PartyPublicIdentity` | Translates between internal `Uuid` values and 21-character `PublicId` values |
-| `PlaybackSynchronizer` | Wall-clock sync with jitter compensation (`src/Party/Infrastructure/PlaybackSynchronizer.php`) |
-| `LivePartyRoomListener` | Removes members who left or were revoked from live WebSocket party rooms on `MemberLeft`, closes rooms on `PartySessionEnded`, and sends `party.playback_state` to the room on `PlaybackStateChanged` |
+| `LivePartyRoomListener` | Removes members who left or were revoked from live WebSocket party rooms on `MemberLeft`, closes rooms on `PartySessionEnded`, and sends `party.playback_state` to the room on `PartyTimelineChanged` |
 
 ### WebSocket
 
-The shared `WebSocketController` dispatches the party commands for `party.*` messages and broadcasts member joins to the party's room. `SwooleLivePartyRooms`, called by `LivePartyRoomListener`, broadcasts leaves and the host's playback state.
+The shared `WebSocketController` dispatches the join and leave commands for `party.join` and `party.leave` and broadcasts member joins to the party's room. It hands `party.command`, `party.step`, `party.return` and `party.report` to `PartySocketMessages` in Party Interface, which runs them through the same commands as `PartyPlaybackController`, and answers `party.time` from the party clock. `SwooleLivePartyRooms`, called by `LivePartyRoomListener`, broadcasts leaves and the timeline's `party.playback_state`.

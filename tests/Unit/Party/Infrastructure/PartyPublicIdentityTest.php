@@ -8,6 +8,7 @@ use App\Auth\Domain\Model\User;
 use App\Catalog\Domain\Model\Video;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyMediaAccessPortInterface;
+use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
 use App\Party\Domain\Model\PartyItem;
 use App\Party\Domain\Model\PartyParticipant;
@@ -23,12 +24,44 @@ use App\Party\Interface\Resource\PartySessionResource;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
 final class PartyPublicIdentityTest extends TestCase
 {
-    private const string CURRENT_VIDEO_SQL = 'SELECT video.public_id FROM party_items item JOIN videos video ON video.id = item.video_id WHERE item.id = :item';
+    private const string CURRENT_ITEM_FROM = 'FROM party_items item';
+
+    private DateTimeImmutable $now;
+
+    protected function setUp(): void
+    {
+        $this->now = new DateTimeImmutable('2026-12-12T12:00:00.250000+00:00');
+    }
+
+    /** @param array<string, float> $durations catalogue lengths in seconds, by media ID */
+    private static function identities(Connection $connection, ?PartyMediaAccessPortInterface $access = null, array $durations = []): PartyPublicIdentity
+    {
+        return new PartyPublicIdentity(
+            $connection,
+            $access ?? new class implements PartyMediaAccessPortInterface {
+                public function assertCanPlay(Uuid $videoId): void
+                {
+                }
+            },
+            new class ($durations) implements PartyMediaDurationPortInterface {
+                /** @param array<string, float> $durations */
+                public function __construct(private readonly array $durations)
+                {
+                }
+
+                public function duration(MediaKind $kind, Uuid $mediaId): ?float
+                {
+                    return $this->durations[$mediaId->toString()] ?? null;
+                }
+            },
+        );
+    }
 
     public function testPublicReferencesResolveToInternalCommandsAndNestedOutputContainsNoInternalIds(): void
     {
@@ -36,20 +69,27 @@ final class PartyPublicIdentityTest extends TestCase
         $video = Video::create('/media/party.mp4', 'video-hash');
         $session = SyncedPartySession::create($user->getId(), PartyKind::WatchParty);
         $item = PartyItem::queue($session, MediaKind::Video, $video->getId(), $user->getId(), position: 0);
-        $session->cue($item);
-        $session->seekTo(40.0);
+        $session->cue($item, $this->now->modify('-30 seconds'));
+        $session->seek(40.0, $this->now->modify('-20 seconds'));
         $member = PartyParticipant::join($user->getId(), $session->getId());
         $connection = $this->createMock(Connection::class);
+        $connection->expects($this->once())->method('fetchAssociative')->willReturnCallback(static function (string $sql, array $parameters) use ($item, $video): array {
+            self::assertStringContainsString(self::CURRENT_ITEM_FROM, $sql);
+            self::assertSame(['item' => $item->getId()->toString()], $parameters);
+
+            return [
+                'public_id' => $item->getPublicId()->toString(),
+                'media_kind' => 'video',
+                'state' => 'queued',
+                'media_id' => $video->getId()->toString(),
+                'media_public_id' => $video->getPublicId()->toString(),
+            ];
+        });
         $rows = [
             'users' => [$user->getId()->toString(), $user->getPublicId()->toString()],
             'videos' => [$video->getId()->toString(), $video->getPublicId()->toString()],
         ];
-        $connection->expects($this->exactly(5))->method('fetchOne')->willReturnCallback(static function (string $sql, array $parameters) use ($rows, $item, $video): string {
-            if ($sql === self::CURRENT_VIDEO_SQL) {
-                self::assertSame(['item' => $item->getId()->toString()], $parameters);
-
-                return $video->getPublicId()->toString();
-            }
+        $connection->expects($this->exactly(4))->method('fetchOne')->willReturnCallback(static function (string $sql, array $parameters) use ($rows): string {
             foreach ($rows as $table => [$internalId, $publicId]) {
                 if (str_contains($sql, ' FROM ' . $table . ' WHERE ')) {
                     if (str_starts_with($sql, 'SELECT public_id')) {
@@ -64,17 +104,27 @@ final class PartyPublicIdentityTest extends TestCase
             }
             throw new \LogicException('Unexpected identity query.');
         });
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $identities = self::identities($connection, durations: [$video->getId()->toString() => 5400.0]);
 
         self::assertEquals($video->getId(), $identities->videoId($video->getPublicId()));
         self::assertEquals($user->getId(), $identities->userId($user->getPublicId()));
-        $output = PartySessionResource::from($identities->session($session));
+        $output = PartySessionResource::from($identities->session($session, $this->now));
         $output['members'] = [PartyMemberResource::from($identities->member($member, $session))];
 
         self::assertSame($session->getPublicId()->toString(), $output['publicId']);
         self::assertSame($user->getPublicId()->toString(), $output['hostUserId']);
         self::assertSame($video->getPublicId()->toString(), $output['videoId']);
         self::assertSame(40.0, $output['anchorPosition']);
+        self::assertSame('2026-12-12T11:59:40.250+00:00', $output['anchorAt']);
+        self::assertSame('2026-12-12T12:00:00.250+00:00', $output['serverTime']);
+        self::assertSame([
+            'publicId' => $item->getPublicId()->toString(),
+            'mediaKind' => 'video',
+            'mediaId' => $video->getPublicId()->toString(),
+            'state' => 'queued',
+            'duration' => 5400.0,
+        ], $output['currentItem']);
+        self::assertSame('following', $output['members'][0]['state']);
         self::assertArrayNotHasKey('transcodeJobId', $output);
         self::assertArrayNotHasKey('wallClockPosition', $output);
         self::assertSame($member->getPublicId()->toString(), $output['members'][0]['publicId']);
@@ -94,7 +144,7 @@ final class PartyPublicIdentityTest extends TestCase
         $session = SyncedPartySession::create($host, PartyKind::WatchParty);
         $connection = $this->createStub(Connection::class);
         $connection->method('fetchOne')->willReturn((new PublicId())->toString());
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $identities = self::identities($connection);
         $hostMember = PartyParticipant::join($host, $session->getId());
         $guestMember = PartyParticipant::join($guest, $session->getId());
 
@@ -115,12 +165,14 @@ final class PartyPublicIdentityTest extends TestCase
         $connection->expects($this->once())->method('fetchOne')
             ->with('SELECT public_id FROM users WHERE id = :id', ['id' => $user->getId()->toString()])
             ->willReturn($user->getPublicId()->toString());
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $connection->expects($this->never())->method('fetchAssociative');
+        $identities = self::identities($connection);
 
-        $output = PartySessionResource::from($identities->session($session));
+        $output = PartySessionResource::from($identities->session($session, $this->now));
 
         self::assertSame($user->getPublicId()->toString(), $output['hostUserId']);
         self::assertNull($output['videoId']);
+        self::assertNull($output['currentItem']);
     }
 
     public function testACurrentItemWhoseVideoIsGoneHasNoVideo(): void
@@ -128,15 +180,25 @@ final class PartyPublicIdentityTest extends TestCase
         $user = User::register(Email::fromString('host@baander.app'), 'hash', 'Host');
         $session = SyncedPartySession::create($user->getId(), PartyKind::WatchParty);
         $item = PartyItem::queue($session, MediaKind::Video, Uuid::generate(), $user->getId(), position: 0);
-        $session->cue($item);
+        $session->cue($item, $this->now);
         $connection = $this->createStub(Connection::class);
-        // The join finds no video row once the item's reference was cleared by its foreign key.
-        $connection->method('fetchOne')->willReturnCallback(
-            static fn (string $sql): string|false => $sql === self::CURRENT_VIDEO_SQL ? false : $user->getPublicId()->toString(),
-        );
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $connection->method('fetchOne')->willReturn($user->getPublicId()->toString());
+        // The item's foreign key cleared its video reference when the video went.
+        $connection->method('fetchAssociative')->willReturn([
+            'public_id' => $item->getPublicId()->toString(),
+            'media_kind' => 'video',
+            'state' => 'queued',
+            'media_id' => null,
+            'media_public_id' => null,
+        ]);
+        $identities = self::identities($connection);
 
-        self::assertNull(PartySessionResource::from($identities->session($session))['videoId']);
+        $output = PartySessionResource::from($identities->session($session, $this->now));
+
+        self::assertNull($output['videoId']);
+        self::assertIsArray($output['currentItem'], 'The item stays in the queue without its media.');
+        self::assertNull($output['currentItem']['mediaId']);
+        self::assertNull($output['currentItem']['duration']);
     }
 
     public function testAPartyWhoseHostIsGoneHasNoHostAndLooksUpNoUser(): void
@@ -150,9 +212,9 @@ final class PartyPublicIdentityTest extends TestCase
         ));
         $connection = $this->createMock(Connection::class);
         $connection->expects($this->never())->method('fetchOne');
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $identities = self::identities($connection);
 
-        $output = PartySessionResource::from($identities->session($session));
+        $output = PartySessionResource::from($identities->session($session, $this->now));
 
         self::assertNull($output['hostUserId']);
         self::assertNull($output['videoId']);
@@ -170,7 +232,7 @@ final class PartyPublicIdentityTest extends TestCase
             ->willThrowException(PartyMediaNotFoundException::video());
         $this->expectException(PartyMediaNotFoundException::class);
 
-        (new PartyPublicIdentity($connection, $access))->videoId($video->getPublicId());
+        self::identities($connection, $access)->videoId($video->getPublicId());
     }
 
     public function testInvitationsResolveTheirUsersInOneLookupAndProjectNoInternalIds(): void
@@ -194,7 +256,7 @@ final class PartyPublicIdentityTest extends TestCase
                 return array_reverse($publicIds, true);
             },
         );
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $identities = self::identities($connection);
 
         $output = PartyInvitationResource::collection($identities->invitations($invitations));
 
@@ -237,7 +299,7 @@ final class PartyPublicIdentityTest extends TestCase
                 return array_reverse($publicIds, true);
             },
         );
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $identities = self::identities($connection);
 
         $views = $identities->members($participants, $session);
 
@@ -256,7 +318,7 @@ final class PartyPublicIdentityTest extends TestCase
     {
         $connection = $this->createMock(Connection::class);
         $connection->expects($this->never())->method($this->anything());
-        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $identities = self::identities($connection);
 
         self::assertSame([], $identities->invitations([]));
     }

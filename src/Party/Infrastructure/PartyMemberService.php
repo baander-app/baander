@@ -9,6 +9,7 @@ use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Repository\PartyParticipantRepositoryInterface;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 
 final readonly class PartyMemberService implements PartyMemberPortInterface
 {
@@ -17,13 +18,13 @@ final readonly class PartyMemberService implements PartyMemberPortInterface
     ) {
     }
 
-    public function join(Uuid $userId, Uuid $sessionId): PartyParticipant
+    public function join(Uuid $userId, Uuid $sessionId, ?DateTimeImmutable $at = null): PartyParticipant
     {
         $participant = $this->participants->findByUserAndSession($userId, $sessionId);
         if ($participant === null) {
-            $participant = PartyParticipant::join($userId, $sessionId);
+            $participant = PartyParticipant::join($userId, $sessionId, $at);
         } elseif (!$participant->isLive()) {
-            $participant->rejoin();
+            $participant->rejoin($at);
         }
 
         $this->participants->save($participant);

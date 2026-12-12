@@ -79,7 +79,8 @@ final class MutationRouteInventoryTest extends TestCase
         ],
         'discovery' => ['discovery_register', 'discovery_pairing_code', 'discovery_qr_payload', 'discovery_complete_pairing'],
         'party' => [
-            'party_session_create', 'party_session_join', 'party_session_leave', 'party_session_sync', 'party_session_end',
+            'party_session_create', 'party_session_join', 'party_session_leave', 'party_session_end',
+            'party_playback_command', 'party_playback_step_out', 'party_playback_return', 'party_playback_report',
             'party_member_update_me', 'party_member_transfer_host',
             'party_invitation_invite', 'party_invitation_revoke',
         ],

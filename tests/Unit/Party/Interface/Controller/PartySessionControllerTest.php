@@ -7,10 +7,13 @@ namespace App\Tests\Unit\Party\Interface\Controller;
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
+use App\Party\Application\Command\SettlePartyCommand;
 use App\Party\Application\DTO\PartyMemberView;
 use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\DTO\PartySessionView;
+use App\Party\Application\DTO\PartyTurnResult;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
+use App\Party\Application\Port\PartyClockPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
@@ -20,9 +23,9 @@ use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartySessionController;
 use App\Party\Interface\Request\CreatePartySessionRequest;
-use App\Party\Interface\Request\SyncPlaybackRequest;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\MockObject\Stub;
@@ -49,6 +52,7 @@ final class PartySessionControllerTest extends TestCase
     private PartyPublicIdentityPortInterface&Stub $identities;
     private PublicId $hostPublicId;
     private PublicId $videoPublicId;
+    private DateTimeImmutable $now;
 
     protected function setUp(): void
     {
@@ -59,13 +63,20 @@ final class PartySessionControllerTest extends TestCase
         $this->hostPublicId = new PublicId();
         $this->videoPublicId = new PublicId();
         $this->identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $this->identities->method('session')->willReturnCallback(fn (SyncedPartySession $session): PartySessionView => new PartySessionView($session, $this->hostPublicId, $this->videoPublicId));
         $view = fn (PartyParticipant $participant, SyncedPartySession $session): PartyMemberView => new PartyMemberView(
             $participant,
             $session->roleOf($participant->getUserId()),
             $this->hostPublicId,
             $session->getPublicId(),
         );
+        $this->identities->method('session')->willReturnCallback(fn (SyncedPartySession $session, DateTimeImmutable $observedAt, ?array $participants = null): PartySessionView => new PartySessionView(
+            $session,
+            $this->hostPublicId,
+            $this->videoPublicId,
+            $observedAt,
+            null,
+            $participants === null ? null : array_map(static fn (PartyParticipant $participant): PartyMemberView => $view($participant, $session), $participants),
+        ));
         $this->identities->method('member')->willReturnCallback($view);
         $this->identities->method('members')->willReturnCallback(
             static fn (array $participants, SyncedPartySession $session): array => array_map(
@@ -74,11 +85,15 @@ final class PartySessionControllerTest extends TestCase
             ),
         );
 
+        $this->now = new DateTimeImmutable('2026-12-12T12:00:00.250000+00:00');
+        $clock = $this->createStub(PartyClockPortInterface::class);
+        $clock->method('now')->willReturnCallback(fn (): DateTimeImmutable => $this->now);
         $this->controller = new PartySessionController(
             $this->commandBus,
             $this->sessionPort,
             $this->identities,
             $this->memberPort,
+            $clock,
         );
         $this->controller->setTranslator(new Translator('en'));
     }
@@ -158,7 +173,7 @@ final class PartySessionControllerTest extends TestCase
         $resolver = new UserValueResolver($storage);
         $metadata = new ArgumentMetadataFactory();
 
-        foreach (['index', 'show', 'create', 'join', 'leave', 'sync', 'end'] as $method) {
+        foreach (['index', 'show', 'create', 'join', 'leave', 'end'] as $method) {
             $arguments = $metadata->createArgumentMetadata([$this->controller, $method]);
             $userArgument = array_values(array_filter($arguments, static fn ($argument): bool => $argument->getName() === 'user'))[0];
 
@@ -188,9 +203,8 @@ final class PartySessionControllerTest extends TestCase
         self::assertSame(404, $this->controller->end($id, $user)->getStatusCode());
     }
 
-    public function testShowServesTheSessionAndItsLiveParticipantsToAMember(): void
+    public function testShowSettlesThePartyAndServesItsTimelineAndMembersToAMember(): void
     {
-        $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
         $userId = Uuid::fromString($user->getId());
         $hostId = new Uuid();
@@ -201,15 +215,19 @@ final class PartySessionControllerTest extends TestCase
         $this->memberPort->method('isMember')->willReturnCallback(
             static fn (Uuid $caller, Uuid $sessionId): bool => $caller->equals($userId) && $sessionId->equals($session->getId()),
         );
-        $this->memberPort->method('findMembersBySession')->willReturnCallback(
-            static fn (Uuid $sessionId): array => $sessionId->equals($session->getId()) ? [$host, $member] : [],
-        );
+        $settledAt = $this->now->modify('+2 seconds');
+        $this->commandBus->expects($this->once())->method('dispatch')
+            ->with($this->callback(static fn (SettlePartyCommand $command): bool => $command->sessionId->equals($session->getId())))
+            ->willReturnCallback(static fn (SettlePartyCommand $command): Envelope => new Envelope($command, [
+                new HandledStamp(new PartyTurnResult($session, [$host, $member], $settledAt), 'handler'),
+            ]));
 
         $response = $this->controller->show($session->getPublicId()->toString(), $user);
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame($session->getPublicId()->toString(), $data['publicId']);
+        self::assertSame('2026-12-12T12:00:02.250+00:00', $data['serverTime'], 'The party is shown as the settling turn read it.');
         self::assertSame(
             [$host->getPublicId()->toString(), $member->getPublicId()->toString()],
             array_column($data['members'], 'publicId'),
@@ -249,12 +267,11 @@ final class PartySessionControllerTest extends TestCase
     public static function actionsOnOneParty(): iterable
     {
         yield 'leave' => ['leave'];
-        yield 'sync' => ['sync'];
         yield 'end' => ['end'];
     }
 
     #[DataProvider('actionsOnOneParty')]
-    public function testLeaveSyncAndEndAnswerACallerWhoIsNotAMemberAsForAPartyThatDoesNotExist(string $action): void
+    public function testLeaveAndEndAnswerACallerWhoIsNotAMemberAsForAPartyThatDoesNotExist(string $action): void
     {
         $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
@@ -265,7 +282,6 @@ final class PartySessionControllerTest extends TestCase
         $this->memberPort->method('isMember')->willReturn(false);
         $act = [
             'leave' => fn (string $party): JsonResponse => $this->controller->leave($party, $user),
-            'sync' => fn (string $party): JsonResponse => $this->controller->sync($party, new SyncPlaybackRequest(12.5, 0.25), $user),
             'end' => fn (string $party): JsonResponse => $this->controller->end($party, $user),
         ][$action];
 
@@ -296,6 +312,8 @@ final class PartySessionControllerTest extends TestCase
             [$own->getPublicId()->toString(), $joined->getPublicId()->toString()],
             array_column($data, 'publicId'),
         );
+        self::assertSame(['2026-12-12T12:00:00.250+00:00', '2026-12-12T12:00:00.250+00:00'], array_column($data, 'serverTime'));
+        self::assertSame([false, false], array_map(static fn (array $party): bool => array_key_exists('members', $party), $data), 'A listing carries no members.');
     }
 
     private function principal(): AuthenticatedUserIdentityInterface&UserInterface

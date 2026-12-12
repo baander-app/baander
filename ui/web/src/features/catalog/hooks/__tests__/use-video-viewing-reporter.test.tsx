@@ -33,10 +33,21 @@ function mount(sourceGeneration?: string) {
 function party(videoId: string): PartySessionResource {
   return {
     publicId: 'selectedParty00000001',
+    kind: 'watch_party',
     hostUserId: 'selectedHost000000010',
     videoId,
     maxMembers: 10,
+    revision: 1,
+    controlShared: false,
+    waitForEveryone: false,
     playbackState: 'playing',
+    anchorPosition: 0,
+    anchorAt: '2026-11-28T13:00:00.000+00:00',
+    currentPosition: 0,
+    serverTime: '2026-11-28T13:00:00.000+00:00',
+    stateDeadlineKind: null,
+    stateDeadlineAt: null,
+    currentItem: null,
     isActive: true,
     createdAt: '2026-11-28T13:00:00Z',
     updatedAt: '2026-11-28T13:00:00Z'

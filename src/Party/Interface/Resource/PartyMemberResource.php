@@ -52,6 +52,18 @@ use OpenApi\Spec as OA;
             type: 'string',
             format: 'date-time',
         ),
+        'state' => new OA\Schema(
+            description: 'Following the party, stepped out to play on their own, or away because their following device stopped reporting',
+            type: 'string',
+            enum: ['following', 'stepped_out', 'away'],
+        ),
+        'syncHealth' => new OA\Schema(
+            description: 'What the member\'s following device last reported; null before its first report',
+            type: 'string',
+            enum: ['in_sync', 'catching_up', 'buffering'],
+            nullable: true,
+        ),
+        'loaded' => new OA\Schema(description: 'Whether the following device has loaded the current item', type: 'boolean'),
     ],
     component: 'PartyMemberResource',
 )]
@@ -71,6 +83,9 @@ final class PartyMemberResource extends AbstractResource
             'audioProfileId' => $source->getAudioProfileId(),
             'subtitleTrackId' => $source->getSubtitleTrackId(),
             'joinedAt' => $source->getJoinedAt()->format(\DateTimeInterface::ATOM),
+            'state' => $source->getMemberState()->value,
+            'syncHealth' => $source->getSyncHealth()?->value,
+            'loaded' => $source->hasLoadedItem(),
         ];
     }
 }

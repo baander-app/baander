@@ -14,12 +14,10 @@ use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Infrastructure\Swoole\Async;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 
 final class SyncedPartySessionTest extends TestCase
 {
@@ -63,13 +61,14 @@ final class SyncedPartySessionTest extends TestCase
     {
         $session = $this->playingSince(40.0, 10.0);
         $item = PartyItem::queue($session, MediaKind::Video, Uuid::v4(), Uuid::v4(), 1);
+        $at = self::at(100.0);
 
-        $session->cue($item);
+        $session->cue($item, $at);
 
         self::assertTrue($item->getId()->equals($session->getCurrentItemId()));
         self::assertSame(PlaybackState::Stopped, $session->getPlaybackState());
-        self::assertSame(0.0, $session->getCurrentPosition());
-        self::assertNull($session->getAnchorAt());
+        self::assertSame(0.0, $session->positionAt(self::at(130.0)));
+        self::assertEquals($at, $session->getAnchorAt());
     }
 
     public function testAnItemOfAnotherPartyCannotBeCued(): void
@@ -82,94 +81,92 @@ final class SyncedPartySessionTest extends TestCase
         $session->cue(PartyItem::queue($elsewhere, MediaKind::Video, Uuid::v4(), Uuid::v4(), 0));
     }
 
-    public function testStartingAnchorsTheTimelineAtThePositionNow(): void
+    public function testPlayingAnchorsTheTimelineAtThePositionAndInstant(): void
     {
         $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
-        $before = new DateTimeImmutable();
 
-        $session->startPlayback(12.5);
+        $session->play(self::at(5.0), 12.5);
 
         self::assertSame(PlaybackState::Playing, $session->getPlaybackState());
         self::assertSame(12.5, $session->getAnchorPosition());
-        self::assertNotNull($session->getAnchorAt());
-        self::assertGreaterThanOrEqual($before, $session->getAnchorAt());
+        self::assertEquals(self::at(5.0), $session->getAnchorAt());
     }
 
     public function testThePositionAdvancesWithSubSecondPrecisionWhilePlaying(): void
     {
         $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
-        $session->startPlayback(0.0);
+        $session->play(self::at(5.0), 0.0);
 
-        Async::sleep(0.15);
-
-        // Whole-second arithmetic would still report 0.0 here.
-        self::assertGreaterThan(0.10, $session->getCurrentPosition());
-        self::assertLessThan(0.30, $session->getCurrentPosition());
+        // Whole-second arithmetic would report 0.0 here.
+        self::assertEqualsWithDelta(0.15, $session->positionAt(self::at(5.15)), 0.000_01);
     }
 
     public function testPausingAnchorsTheTimelineWhereItHadReached(): void
     {
-        $session = $this->playingSince(50.0, 30.0);
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
+        $session->play(self::at(0.0), 50.0);
 
-        $session->pausePlayback();
+        $session->pause(self::at(30.0));
 
         self::assertSame(PlaybackState::Paused, $session->getPlaybackState());
-        self::assertEqualsWithDelta(80.0, $session->getAnchorPosition(), 0.5);
-        self::assertSame($session->getAnchorPosition(), $session->getCurrentPosition());
+        self::assertSame(80.0, $session->getAnchorPosition());
+        self::assertSame(80.0, $session->positionAt(self::at(90.0)), 'A paused timeline stands still.');
     }
 
-    public function testPausingAPausedPartyChangesNothing(): void
-    {
-        $session = $this->playingSince(50.0, 30.0);
-        $session->pausePlayback();
-        $anchor = $session->getAnchorPosition();
-        $anchorAt = $session->getAnchorAt();
-
-        $session->pausePlayback();
-
-        self::assertSame($anchor, $session->getAnchorPosition());
-        self::assertSame($anchorAt, $session->getAnchorAt());
-    }
-
-    public function testAStoppedPartyCannotBePaused(): void
+    public function testPausingAPausedPartyKeepsItsPosition(): void
     {
         $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
+        $session->play(self::at(0.0), 50.0);
+        $session->pause(self::at(30.0));
 
-        $this->expectException(RuntimeException::class);
+        $session->pause(self::at(60.0));
 
-        $session->pausePlayback();
+        self::assertSame(PlaybackState::Paused, $session->getPlaybackState());
+        self::assertSame(80.0, $session->getAnchorPosition());
     }
 
-    public function testStartingWithoutAPositionResumesWherePlaybackIs(): void
+    public function testPlayingWithoutAPositionResumesWhereTheTimelineStands(): void
     {
-        $session = $this->playingSince(50.0, 30.0);
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
+        $session->play(self::at(0.0), 50.0);
 
-        $session->startPlayback();
+        $session->play(self::at(30.0));
 
-        self::assertEqualsWithDelta(80.0, $session->getCurrentPosition(), 0.5, 'A second play does not rewind to the last anchor.');
+        self::assertSame(80.0, $session->getAnchorPosition(), 'A second play does not rewind to the last anchor.');
 
-        $session->pausePlayback();
-        $paused = $session->getAnchorPosition();
-        $session->startPlayback();
+        $session->pause(self::at(40.0));
+        $session->play(self::at(100.0));
 
-        self::assertEqualsWithDelta($paused, $session->getAnchorPosition(), 0.01, 'A play after a pause resumes at the paused position.');
+        self::assertSame(90.0, $session->getAnchorPosition(), 'A play after a pause resumes at the paused position.');
+        self::assertSame(95.0, $session->positionAt(self::at(105.0)));
     }
 
     public function testSeekingKeepsThePlayStateAndAnchorsAtTheTarget(): void
     {
-        $session = $this->playingSince(50.0, 30.0);
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
+        $session->play(self::at(0.0), 50.0);
 
-        $session->seekTo(120.0);
+        $session->seek(120.0, self::at(30.0));
 
         self::assertSame(PlaybackState::Playing, $session->getPlaybackState());
-        self::assertSame(120.0, $session->getAnchorPosition());
-        self::assertEqualsWithDelta(120.0, $session->getCurrentPosition(), 0.5);
+        self::assertSame(122.0, $session->positionAt(self::at(32.0)));
 
-        $session->pausePlayback();
-        $session->seekTo(30.0);
+        $session->pause(self::at(40.0));
+        $session->seek(30.0, self::at(50.0));
 
         self::assertSame(PlaybackState::Paused, $session->getPlaybackState());
-        self::assertSame(30.0, $session->getCurrentPosition());
+        self::assertSame(30.0, $session->positionAt(self::at(70.0)));
+    }
+
+    public function testStoppingHoldsTheTimelineAtThePosition(): void
+    {
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
+        $session->play(self::at(0.0), 0.0);
+
+        $session->stop(100.0, self::at(100.0));
+
+        self::assertSame(PlaybackState::Stopped, $session->getPlaybackState());
+        self::assertSame(100.0, $session->positionAt(self::at(160.0)));
     }
 
     public function testSeekingBeforeTheStartIsRefused(): void
@@ -178,7 +175,45 @@ final class SyncedPartySessionTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
 
-        $session->seekTo(-1.0);
+        $session->seek(-1.0, self::at(0.0));
+    }
+
+    public function testANonFinitePositionIsRefused(): void
+    {
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $session->play(self::at(0.0), INF);
+    }
+
+    public function testTheRevisionCountsAcceptedChangesAndTheSettingsHoldTheirValues(): void
+    {
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::Jam);
+
+        $session->advanceRevision();
+        $session->advanceRevision();
+        $session->shareControl(true);
+        $session->setWaitForEveryone(true);
+
+        self::assertSame(2, $session->getRevision());
+        self::assertTrue($session->isControlShared());
+        self::assertTrue($session->waitsForEveryone());
+    }
+
+    public function testAStateDeadlineIsScheduledAndCleared(): void
+    {
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::Jam);
+
+        $session->scheduleStateDeadline(DeadlineKind::Hold, self::at(30.0));
+
+        self::assertSame(DeadlineKind::Hold, $session->getStateDeadlineKind());
+        self::assertEquals(self::at(30.0), $session->getStateDeadlineAt());
+
+        $session->clearStateDeadline();
+
+        self::assertNull($session->getStateDeadlineKind());
+        self::assertNull($session->getStateDeadlineAt());
     }
 
     public function testEndingStopsTheTimelineAndClearsEveryDeadline(): void
@@ -200,10 +235,11 @@ final class SyncedPartySessionTest extends TestCase
             updatedAt: $now,
         ));
 
-        $session->endSession();
+        $session->endSession(self::at(10.0));
+        $session->endSession(self::at(20.0));
 
         self::assertFalse($session->isActive());
-        self::assertNotNull($session->getEndedAt());
+        self::assertEquals(self::at(10.0), $session->getEndedAt(), 'A party keeps the instant it first ended.');
         self::assertSame(PlaybackState::Stopped, $session->getPlaybackState());
         self::assertNull($session->getStateDeadlineKind());
         self::assertNull($session->getStateDeadlineAt());
@@ -231,6 +267,23 @@ final class SyncedPartySessionTest extends TestCase
         self::assertNull($session->getHostUserId());
         self::assertFalse($session->isHostedBy(Uuid::v4()));
         self::assertSame(MemberRole::Member, $session->roleOf(Uuid::v4()));
+    }
+
+    public function testAPartyWhoseHostRoleIsReleasedIsHostedByNobody(): void
+    {
+        $host = Uuid::v4();
+        $session = SyncedPartySession::create($host, PartyKind::Jam);
+
+        $session->releaseHost();
+
+        self::assertNull($session->getHostUserId());
+        self::assertSame(MemberRole::Member, $session->roleOf($host));
+    }
+
+    /** A fixed instant, the given seconds after an arbitrary origin. */
+    private static function at(float $seconds): DateTimeImmutable
+    {
+        return new DateTimeImmutable('2026-12-12 12:00:00.000000 UTC')->modify(sprintf('+%d microseconds', (int) round($seconds * 1_000_000)));
     }
 
     /** A watch party playing from the given position since the given seconds ago. */

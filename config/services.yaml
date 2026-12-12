@@ -148,6 +148,9 @@ services:
     App\Shared\Application\Port\ListeningSessionInteractionInterface:
         alias: App\Session\Infrastructure\Messaging\ListeningSessionInteractionAdapter
 
+    App\Shared\Application\Port\PartySocketInterface:
+        alias: App\Party\Interface\WebSocket\PartySocketMessages
+
     App\Shared\Application\LiveUpdates\LiveRevisionStore:
         alias: App\Shared\Infrastructure\LiveUpdates\DoctrineLiveRevisionStore
 
@@ -1554,6 +1557,12 @@ services:
         alias: App\Party\Infrastructure\PartyInvitationService
     App\Party\Application\Port\PartyMediaAccessPortInterface:
         alias: App\Party\Infrastructure\PartyMediaAccess
+    App\Party\Application\Port\PartyClockPortInterface:
+        alias: App\Party\Infrastructure\Doctrine\DatabasePartyClock
+    App\Party\Application\Port\PartyCommandReceiptPortInterface:
+        alias: App\Party\Infrastructure\Doctrine\PartyCommandReceipts
+    App\Party\Application\Port\PartyMediaDurationPortInterface:
+        alias: App\Party\Infrastructure\Catalog\CatalogPartyMediaDurations
 
     # --- Party Infrastructure ---
     App\Party\Infrastructure\Doctrine\Repository\PartyEventRepository:
