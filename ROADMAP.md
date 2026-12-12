@@ -14,6 +14,8 @@ changes on `feat/post-quantum-secret-safety`, with the checks still owed.
 The [xxh3 digest checkpoint](#non-security-digests-on-xxh3-2026-12-12) of 2026-12-12
 leaves the persistent development instance to recreate and four older checkouts to
 move onto `master` before their next preview.
+The [watch parties and jams checkpoints](#watch-parties-and-jams-2026-12-12) track
+the party plan's units as they land on `master`.
 The [November backlog](#roadmap-open-items-2026-11-26) covers selected repairs.
 [Movie transcode recovery](#movie-transcode-recovery) has open browser checks.
 [Registry acceptance](#registry-release-acceptance) and
@@ -2105,6 +2107,39 @@ Checks: `qualify-deployment.php report` on both run states and the 1 GB
 state (exit 0, figures above); the prose audit of the requirements page
 against its pre-edit copy reports two deltas, the observer's measured
 128 MiB limit and a paragraph split; `git diff --check` is clean.
+
+## Watch parties and jams, 2026-12-12
+
+The [watch parties and jams plan](docs/plans/2026-12-12-1322-feat-party-experience-plan.md)
+lands on `master` unit by unit. Its Definition of Done lists the evidence the feature
+still owes. Each checkpoint below names its commit and the checks run on it, in the CI
+image `baander-ci-party:local` built from `4ddcfe744`.
+
+### Party model checkpoint (`c9a3ce6ee`)
+
+The party model was replaced in place. A party has a kind (watch party or jam), a
+positioned queue, one participation row per user and party, bars, join requests and the
+fields of the server-held timeline. Migration `Version20261212140000` deletes existing
+parties, and a partial unique index allows one live participation per user. Deleting a
+host's account or a queued video sets the reference to null instead of deleting the
+party. Host-job steering is gone: `PlaybackSynchronizer`, `PlaybackPositionChanged`
+with its Transcode listener, and the transcode-job checks.
+
+- Full backend suite: the ordinary lane passed 11658 tests, the native lane 1065 and
+  stack-1 2620. Stack-2 failed two tests in `InitialSchemaMigrationTest` (the
+  migration's `down()` was irreversible, and the migration and table counts were
+  stale). After the fix, that test file and `PartyOwnershipPersistenceTest` passed 34
+  and 28 tests. The full suite was not rerun after the fix.
+- Red run: with the live index removed and the video and host keys set to cascade,
+  `PartyOwnershipPersistenceTest` failed 6 of its 34 tests.
+- PHPStan reported no errors on the 114 changed PHP files, `composer check:imports`
+  found nothing to fix, Deptrac reported 0 violations and the OpenAPI check matched.
+  In `ui/web`, the typecheck passed and the party-session readers' tests passed (336
+  tests in 11 files).
+
+Open until later units land: creating or joining a party while live in another answers
+HTTP 500 until joining asks the user to leave first; socket frames still name the
+position `wallClockPosition`; the party documentation describes the old model.
 
 ## Non-security digests on xxh3, 2026-12-12
 
