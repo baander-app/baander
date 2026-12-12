@@ -2305,6 +2305,19 @@ Open:
   to the old scope and competes for `127.0.0.1:443`: the main checkout (`master` at
   `c1eb77f59`), `baander-audit` (detached at `e4383d044`) and the
   `brainstorm-playback-waiting-feedback` worktree (`1772c21d8`).
+- A worktree that hard-links `vendor`, `scripts/vendor`, `relay/vendor` or
+  `node_modules` from the main checkout runs against that checkout's last install,
+  not its own lock files
+  ([solution](docs/solutions/developer-experience/hard-linked-dependencies-lag-the-worktrees-lock-files.md)).
+  Proposed guard, not built, at the owner's choice: the backend runner refuses when
+  `vendor/composer/installed.json` differs from `composer.lock`, next to the
+  "Install Composer dependencies first." check in `StaticCheck`, and the web test
+  setup compares key installed packages with `ui/web/yarn.lock`. With the owner's
+  approval, the main checkout's `ui/web/node_modules` (installed 2026-12-03,
+  `@radix-ui/react-slider` 1.6.1) was reinstalled from its lock on 2026-12-12 (1.6.3),
+  and `MoviePlayerOverlay.test.tsx` then passed there (33 tests). Yarn's install first
+  failed on a root-owned `node_modules/.vite/deps` that a container had written on
+  2026-11-04; it was moved out and deleted.
 
 ## One-gigabyte worker footprint, 2026-12-10
 
