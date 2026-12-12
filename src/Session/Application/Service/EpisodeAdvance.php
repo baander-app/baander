@@ -156,7 +156,7 @@ final readonly class EpisodeAdvance
         if ($naturalEnd && ($boundary === null || $boundary <= 0)) {
             throw new ConflictException('The physical playback end cannot be verified.');
         }
-        if ($boundary !== null && $session->getPosition() + 1.0 < $boundary) {
+        if ($session->getPosition() + 1.0 < $boundary) {
             throw new ConflictException('The active viewing has not reached its advance boundary.');
         }
         if (!$this->canRecord($session, $source->publicId, $source->viewing->titleId, PublicId::fromString($target['videoId']), PublicId::fromString($target['titleId']))) {

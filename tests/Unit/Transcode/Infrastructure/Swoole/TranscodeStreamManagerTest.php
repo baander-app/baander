@@ -350,7 +350,8 @@ final class TranscodeStreamManagerTest extends TestCase
 
     public function testPollOnceMarksNewSegmentsAvailable(): void
     {
-        $this->availability = $this->createMock(SegmentAvailabilityInterface::class);
+        $availability = $this->createMock(SegmentAvailabilityInterface::class);
+        $this->availability = $availability;
         $this->manager = $this->createTranscodeStreamManagerFixture();
 
         $job = $this->makeJob();
@@ -376,7 +377,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $this->spawner->running = true;
         $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
-        $this->availability
+        $availability
             ->expects(self::once())
             ->method('markReady')
             ->with($job->getId(), '720p/video', 0, $segPath);
@@ -389,7 +390,8 @@ final class TranscodeStreamManagerTest extends TestCase
 
     public function testPollOnceDoesNotRemarkAlreadyMarkedSegments(): void
     {
-        $this->availability = $this->createMock(SegmentAvailabilityInterface::class);
+        $availability = $this->createMock(SegmentAvailabilityInterface::class);
+        $this->availability = $availability;
         $this->manager = $this->createTranscodeStreamManagerFixture();
 
         $job = $this->makeJob();
@@ -412,7 +414,7 @@ final class TranscodeStreamManagerTest extends TestCase
         $this->spawner->running = true;
         $manager->startStream($job, VideoSourceInput::file('/src.mkv'), QualityTier::p720(), '');
 
-        $this->availability->expects(self::once())->method('markReady');
+        $availability->expects(self::once())->method('markReady');
 
         // Poll twice — markReady should only fire once
         $manager->pollOnce($job->getId());

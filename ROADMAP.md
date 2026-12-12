@@ -2503,6 +2503,61 @@ php-cs-fixer 0 of 3; `check:imports` 0 of 5801. Not verified end to end: the
 U16 preview's state, volumes and route were already gone when the fixed
 `preview-remove` ran.
 
+**PHP dependencies, full update within the constraints.** The scheduled
+advisory check failed on `guzzlehttp/guzzle` 8.6.0 (GHSA-q8xj-qg45-4pvq,
+response header lines misread as separate headers, fixed in 8.6.4). A full
+update inside the existing constraints moved 84 root lock entries and added 4,
+with no major version and no constraint change: guzzle to 8.7.0, 43 Symfony
+components to 8.1.14, PHPStan 2.3.7 to 2.4.0, PHPUnit 13.4.8 to 13.5.2,
+php-code-coverage 14.6.1, swagger-php 7.15.0, monolog 3.13.0, monolog-bundle
+4.1.0, webmozart/assert 2.6.0 and web-token/jwt-library 4.3.1 among them; the
+scripts lock moved `league/commonmark` to 2.10.12 and the TSDuck lock four
+development packages. Before it, `composer audit --locked` on the root lock
+listed 20 advisories against 6 packages, all of which moved. Both Composer
+patches still apply. Symfony's Redis transport now defaults its `serializer`
+option to none instead of PHP; Baander does not set it, so messages a
+development Redis queued before the update do not decode after it.
+
+The new tools needed code changes: PHPStan 2.4.0 proves five null checks
+redundant (removed), misreads a loop in a test fixture, a test loop and a mock property (rewritten),
+and runs out of memory on a `max()` in the qualification configuration check
+(rewritten as two comparisons); PHPUnit 13.5 deprecates `--random-order-seed`,
+so the backend runner and its guide take `--random-seed`, the name the runner
+passes through; php-code-coverage 14.6's driver needs `granularity()` in two
+test doubles; swagger-php deprecated `OperationIdTemplates`, whose work
+`OperationIds` now does. `config/reference.php` is regenerated.
+
+Checks on the updated tree, run by the lead after its rebase onto
+`82df0304f`: the advisory check in the updated CI image exit 0 (no advisory on
+any owned lock); `check:tooling-architecture` and the application Deptrac 0
+violations; tooling PHPStan OK; `check:imports` 0 of 5801;
+`check:tooling-format` 0 of 589; QualificationTest OK (44 tests, 193
+assertions), QualificationApplicationTest OK (18, 285),
+DevelopmentAcceptanceTest OK (9, 2041), WorkerMediaCostTest OK (12, 53). As
+the implementing worker reported, on the tree before that rebase: the whole
+application PHPStan OK; `lint:container` OK; the OpenAPI drift check OK; the
+Unit suite OK (11,619 tests ordinary, 1,031 native); StaticAnalysisRules OK
+(31); twelve Integration and Functional classes on the touched paths OK (79
+and 16); the messaging lane OK (178 tests, 2587 assertions). Not run: the whole
+Integration and Functional suites, the online full dependency check, and the
+PhpStorm pipe-inspection agreement check the coding conventions ask for after
+a PHPStan upgrade (PhpStorm was not reachable).
+
+The messaging lane had exited 1 since `8e0c41a07`: two Redis Messenger tests
+skip without `REDIS_TEST_ADMIN_DSN`, which the lane's fixture never set, and
+the lane fails on skipped tests; the fixture now sets it, as the worker found
+and fixed.
+
+Open, found by that worker and not caused by the update: `BuildInputsTest`
+fails on the unpinned `nginx:stable-alpine` and `redis:7-alpine` defaults from
+`90dbac6fb`, and `check-php-dependencies.php --local-only` reports them with
+two swoole-bundle fork-source mismatches; `DevelopmentBrowserCleanupTest`
+fails only under `check-backend-container.php`'s `docker exec` (the directory
+permits writes by another user) and passes under `docker run`. The
+`php-dependencies.md` table of stable-release blockers (2026-11-24) is stale:
+monolog, webmozart/assert and monolog-bundle moved once `4ad22dd15` removed
+the profiler that held them.
+
 Open:
 
 - GitHub's Public website job fails one font-stability test, 390 px on

@@ -201,6 +201,7 @@ $state = ['origin' => $origin, 'videoId' => Uuid::generate(), 'videoPublicId' =>
     'audioProfile' => $audioProfile->name, 'sourceStartTime' => $sourceStartTime, 'jobs' => []];
 $owner = Uuid::generate();
 $commands = $readyTiers = $pairs = [];
+$startSegment = $sourceStartTime > 0 ? 1 : null;
 foreach (['low' => QualityTier::p360(), 'high' => QualityTier::p720()] as $label => $tier) {
     $job = TranscodeJob::create($state['videoId'], $tier, $directory, $owner);
     $job->updateProbeData($probe->jsonSerialize());
@@ -211,7 +212,7 @@ foreach (['low' => QualityTier::p360(), 'high' => QualityTier::p720()] as $label
         'audioProfile' => $audioProfile->jsonSerialize(), 'duration' => $probe->duration,
         'startTime' => $sourceStartTime, 'nativeAvailabilityStartTime' => gmdate('Y-m-d\TH:i:s\Z')]);
     $arguments = $encoder->buildStreamArgs(VideoSourceInput::file($source), $tier, $encoder->buildVideoFilters($probe, $tier), $output,
-        startSegment: $sourceStartTime > 0 ? 1 : null, audioStreamIndex: $selectedAudioOrdinal, audioProfile: $audioProfile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $audioProfile), hasAudio: true,
+        startSegment: $startSegment, audioStreamIndex: $selectedAudioOrdinal, audioProfile: $audioProfile, audioFilters: $encoder->buildAudioFiltersForProfile($probe, $audioProfile), hasAudio: true,
         sourceFrameRate: $probe->framerate, sourceTimestampOrigin: $probe->sourceTimestampOrigin,
         sourceDuration: $probe->videoEnd ?? 0.0, aacImplementation: $aacImplementation, sourceAudioCodec: $probe->selectedAudioStream()->codec);
     if ($hasSubtitles) {

@@ -401,7 +401,7 @@ final class MediaCost
                 $end = $sample;
             }
         }
-        if ($first !== null && $end !== null && $end['t'] - $first['t'] >= 2.0) {
+        if ($first !== null && $end['t'] - $first['t'] >= 2.0) {
             $produced = $output($end) - $output($first);
             $wall = $end['t'] - $first['t'];
             $cpu = ($end['cpuTicks'] - $first['cpuTicks']) / self::CLOCK_TICKS;

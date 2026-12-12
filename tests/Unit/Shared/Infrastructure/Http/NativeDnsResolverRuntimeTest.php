@@ -26,7 +26,7 @@ final class NativeDnsResolverRuntimeTest extends TestCase
                 self::assertSame('', $this->children());
                 $baselineDescriptors = $this->descriptors();
                 $descriptors = count($baselineDescriptors);
-                for ($round = 0; $round < 3; ++$round) {
+                foreach (range(1, 3) as $round) {
                     $finished = 0;
                     $cancelled = 0;
                     $cancelledCallers = [];

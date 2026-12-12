@@ -16,6 +16,7 @@ use RuntimeException;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Driver\Driver;
+use SebastianBergmann\CodeCoverage\Driver\Granularity;
 use SebastianBergmann\CodeCoverage\Filter;
 use SebastianBergmann\CodeCoverage\Serialization\Serializer;
 
@@ -69,6 +70,7 @@ final class BackendComparisonTest extends TestCase
         $driver = $this->createStub(Driver::class);
         $driver->method('name')->willReturn('fixture');
         $driver->method('version')->willReturn('1');
+        $driver->method('granularity')->willReturn(Granularity::Line);
         $coverage = new CodeCoverage($driver, new Filter());
         $data = new ProcessedCodeCoverageData();
         $data->setTestIds([0 => 'ProbeTest::testProbe']);

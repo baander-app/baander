@@ -46,7 +46,6 @@ final class NativeSpecificationCompiler
                 new Augmenter\Merge($mergers),
                 new Augmenter\PathFilter(),
                 new Augmenter\MediaTypes(),
-                new Augmenter\OperationIdTemplates(),
                 new Augmenter\OperationIds(),
                 new Augmenter\Tags(),
                 new Augmenter\EnumDescriptions(),

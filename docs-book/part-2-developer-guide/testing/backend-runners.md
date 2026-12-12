@@ -178,7 +178,7 @@ JUnit validation requires every discovered class, method and dataset label
 exactly once. Crashes, missing reports, unexpected identities and configured
 strict failures fail the run. Skipped or incomplete cases remain observed
 identities without suppressing PHPUnit's failure policy. The coordinator pins
-one random seed across lanes; use `--random-order-seed` to reproduce it. Custom
+one random seed across lanes; use `--random-seed` to reproduce it. Custom
 configurations preserve relative paths and source filters, but suite-specific
 bootstraps are rejected.
 

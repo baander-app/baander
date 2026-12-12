@@ -85,7 +85,7 @@ final class BackendTestRunner
         $arguments = [];
         $reports = [];
         $noCoverage = false;
-        $valueOptions = ['--filter', '--group', '--exclude-group', '--random-order-seed', '--order-by', '--coverage-filter'];
+        $valueOptions = ['--filter', '--group', '--exclude-group', '--random-seed', '--order-by', '--coverage-filter'];
         $selectionOptions = ['--testsuite', '--exclude-testsuite'];
         $flags = ['--no-progress', '--display-all-issues', '--no-coverage', '--do-not-record-test-run-history', '--resolve-dependencies', '--do-not-resolve-dependencies'];
         $discoveryArguments = [];
@@ -137,8 +137,8 @@ final class BackendTestRunner
                 $order = substr($argument, strlen('--order-by='));
                 $explicitOrder = true;
             }
-            if (str_starts_with($argument, '--random-order-seed=')) {
-                $seed = (int) substr($argument, strlen('--random-order-seed='));
+            if (str_starts_with($argument, '--random-seed=')) {
+                $seed = (int) substr($argument, strlen('--random-seed='));
                 $explicitSeed = true;
             }
         }
@@ -148,7 +148,7 @@ final class BackendTestRunner
                 $arguments[] = $discoveryArguments[] = '--order-by=' . $order;
             }
             if (!$explicitSeed) {
-                $arguments[] = $discoveryArguments[] = '--random-order-seed=' . $seed;
+                $arguments[] = $discoveryArguments[] = '--random-seed=' . $seed;
             }
         } elseif ($explicitSeed) {
             throw new RuntimeException('A random seed requires random execution order.');

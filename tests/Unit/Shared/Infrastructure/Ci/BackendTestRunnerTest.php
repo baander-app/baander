@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Driver\Driver;
+use SebastianBergmann\CodeCoverage\Driver\Granularity;
 use SebastianBergmann\CodeCoverage\Filter;
 use SebastianBergmann\CodeCoverage\Serialization\FileCouldNotBeReadException;
 use SebastianBergmann\CodeCoverage\Serialization\Serializer;
@@ -94,7 +95,7 @@ final class BackendTestRunnerTest extends TestCase
         $fixture = dirname(__DIR__, 5) . '/tests/Fixtures/BackendRunner/DatasetFixtureTest.php';
         $configuration = $this->directory . '/phpunit.xml';
         file_put_contents($configuration, '<phpunit executionOrder="random" resolveDependencies="true"><testsuites><testsuite name="Fixtures"><file>' . $fixture . '</file></testsuite></testsuites></phpunit>');
-        $this->runHelper(['discover', $this->directory, '-c', $configuration, '--random-order-seed=12345']);
+        $this->runHelper(['discover', $this->directory, '-c', $configuration, '--random-seed=12345']);
         $discovery = \BackendTestRunner::readJson($this->directory . '/discovery.json');
         self::assertSame(12345, $discovery['seed']);
         self::assertContains('--order-by=random', $discovery['arguments']);
@@ -112,7 +113,7 @@ final class BackendTestRunnerTest extends TestCase
         file_put_contents($configuration, '<phpunit executionOrder="random" resolveDependencies="true"><testsuites><testsuite name="Fixtures"><file>' . $fixture . '</file></testsuite></testsuites></phpunit>');
         $this->runHelper(['discover', $this->directory, '-c', $configuration]);
         $discovery = \BackendTestRunner::readJson($this->directory . '/discovery.json');
-        self::assertContains('--random-order-seed=' . $discovery['seed'], $discovery['arguments']);
+        self::assertContains('--random-seed=' . $discovery['seed'], $discovery['arguments']);
         self::assertContains('--order-by=random', $discovery['arguments']);
     }
 
@@ -317,6 +318,7 @@ PHP_SOURCE;
         $driver = $this->createStub(Driver::class);
         $driver->method('name')->willReturn('fixture');
         $driver->method('version')->willReturn('1');
+        $driver->method('granularity')->willReturn(Granularity::Line);
         $coverage = new CodeCoverage($driver, new Filter());
         $coverage->setData($data);
         $coverage->setTests([$identity => ['size' => 'small', 'status' => 'success', 'time' => 0.0]]);

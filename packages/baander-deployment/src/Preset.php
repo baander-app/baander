@@ -191,7 +191,7 @@ final readonly class Preset
             $layout = $candidateLayout;
             $profile = $candidateProfile;
         }
-        if ($layout === null || $profile === null) {
+        if ($layout === null) {
             throw new \RuntimeException('Missing application release identity.');
         }
         $postgres = PostgresConfiguration::render($configuration->size['sharedBuffersMiB'], $configuration->size['workMemMiB'], Pooler::pools($profile->deployment));

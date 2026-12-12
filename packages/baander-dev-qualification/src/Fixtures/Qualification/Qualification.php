@@ -160,7 +160,7 @@ final class Qualification
                 throw new \InvalidArgumentException('Qualification budgets require positive integers.');
             }
         }
-        if ($value['durationSeconds'] < 1800 || $value['maintenanceDeadlineSeconds'] < max(3600, $value['durationSeconds']) || $value['fixtureTimeoutSeconds'] < 3600 || $value['observerMemoryMiB'] < 64) {
+        if ($value['durationSeconds'] < 1800 || $value['maintenanceDeadlineSeconds'] < 3600 || $value['maintenanceDeadlineSeconds'] < $value['durationSeconds'] || $value['fixtureTimeoutSeconds'] < 3600 || $value['observerMemoryMiB'] < 64) {
             throw new \InvalidArgumentException('Keep overlap >=1800 seconds and fixture/maintenance budgets >=3600 seconds.');
         }
         foreach (['nodeExecutable', 'chromiumExecutablePath'] as $key) {

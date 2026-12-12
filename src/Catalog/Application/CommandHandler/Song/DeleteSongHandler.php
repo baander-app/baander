@@ -61,7 +61,7 @@ final readonly class DeleteSongHandler
                 }
             });
 
-            $files = $claim !== null && $deletion !== null ? $this->mediaFiles->deleteFiles($claim, $deletion) : null;
+            $files = $claim !== null ? $this->mediaFiles->deleteFiles($claim, $deletion) : null;
         } finally {
             if ($claim !== null) {
                 $this->mediaFiles->release($claim);
