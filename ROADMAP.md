@@ -2253,6 +2253,31 @@ typecheck and ESLint passed). It still needs a measurement in a browser.
 Open: the revisioned room broadcast and the reconciler that settles deadlines without a
 request; until then the next turn settles what fell due.
 
+### Guest accounts checkpoint (U12, `b7692499e`)
+
+A super admin creates a guest account (display name, expiry of a day, a week, a month or
+never, optional libraries) and sends a one-time setup link, valid 24 h and stored as a
+SHA-256 hash. The friend sets a passkey, or a password with an email address that stays
+pending until verified; one transaction spends the token, writes the credential and
+signs them in. Reissuing a link resets a guest's credentials. A job disables expired
+guests every minute. Guests never host parties. Email and password are now nullable.
+Admin routes and `app:user:guest:*` commands match.
+
+- Full backend suite on top of the party timeline: the native lane passed 1083 tests
+  and one database lane 2652. The other two lanes each failed one test outside this
+  change, `MediaControlObservationTest` and `LogAgentTest`, which passed when rerun
+  alone (13 and 19 tests).
+- PHPStan, the import check, Deptrac and the OpenAPI check passed; the merged client
+  regenerated identically; the web typecheck passed and 249 web tests passed.
+
+Open:
+- `DisableUserHandler` saves the user it loaded before taking the row lock, so a
+  concurrent edit of the same user can be lost when it disables them. This predates
+  guest accounts; the account-departure unit, which reworks that handler, takes it.
+- The TOTP label is the user ID for a guest without an email.
+- A passkey-only guest cannot step up, because step-up checks a password.
+- Expired guests leave their parties only once account departure lands.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
