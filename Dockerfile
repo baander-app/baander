@@ -34,7 +34,9 @@ FROM node:24.22.2-trixie-slim@sha256:0820eaa85e07d0490446dd01d14707e17e6108a3698
 # newer Debian version reopens which library the images should ship instead
 # of silently answering it.
 # -----------------------------------------------------------------------------
-FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62e89d1b069429426055 AS builder-libbluray
+FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62e89d1b069429426055 AS php-base
+
+FROM php-base AS builder-libbluray
 
 COPY docker/libbluray/series docker/libbluray/changelog-entry /opt/baander/libbluray/
 COPY docker/libbluray/patches/ /opt/baander/libbluray/patches/
@@ -117,7 +119,7 @@ RUN set -xe && \
     dpkg-source --before-build . && \
     bash /opt/baander/libbluray-check/run-check.sh /src/libbluray-1.3.4
 
-FROM php:8.5.13-zts-trixie@sha256:67cc0f9b705a1c9f2352162be2d0cf6e5c05028f12fd62e89d1b069429426055 AS base
+FROM php-base AS base
 
 ARG TARGETPLATFORM
 
