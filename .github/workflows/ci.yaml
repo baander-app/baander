@@ -319,13 +319,17 @@ jobs:
                     docker run --rm --network none --entrypoint php "$CI_IMAGE" \
                       vendor/bin/phpunit --configuration phpunit-tooling.xml.dist packages/baander-dev-qualification/tests/WorkerCleanupTest.php
 
-            -   name: PHP tooling regressions
+            -   name: Dependency checks
                 if: ${{ !cancelled() }}
                 run: |
                     docker run --rm --network none "$CI_IMAGE" \
                       composer check:js-dependencies:local
                     docker run --rm --network none "$CI_IMAGE" \
                       composer run-script --timeout=720 check:php-dependencies:local
+
+            -   name: PHP tooling regressions
+                if: ${{ !cancelled() }}
+                run: |
                     docker run --rm --network none "$CI_IMAGE" \
                       composer check:tooling-architecture
                     docker run --rm --network none "$CI_IMAGE" \

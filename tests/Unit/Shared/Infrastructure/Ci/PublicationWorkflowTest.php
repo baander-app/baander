@@ -820,6 +820,19 @@ SH;
         }
     }
 
+    public function testAFailedDependencyCheckLeavesTheToolingSuiteToRun(): void
+    {
+        $steps = $this->workflow('ci.yaml')['jobs']['quality-gate']['steps'];
+        $names = array_column($steps, 'name');
+        $dependencies = array_search('Dependency checks', $names, true);
+        $tooling = array_search('PHP tooling regressions', $names, true);
+        self::assertIsInt($dependencies);
+        self::assertIsInt($tooling);
+        self::assertLessThan($tooling, $dependencies);
+        self::assertSame(self::UNLESS_CANCELLED, $steps[$tooling]['if'] ?? null);
+        self::assertStringNotContainsString('dependencies:local', $steps[$tooling]['run']);
+    }
+
     public function testBackendCoverageRunsGetTheCoverageBudget(): void
     {
         $coverageSteps = 0;
@@ -940,6 +953,8 @@ SH;
             'Deptrac' => ['quality-gate', 'Deptrac', 'vendor/bin/deptrac analyse'],
             'backend unit' => ['quality-gate', 'PHPUnit with coverage', 'scripts/test-backend-container.sh'],
             'backend runner' => ['quality-gate', 'Backend runner regressions', 'packages/baander-images/tests/RetainBuildEvidenceTest.php'],
+            'JavaScript dependencies' => ['quality-gate', 'Dependency checks', 'composer check:js-dependencies:local'],
+            'PHP dependencies' => ['quality-gate', 'Dependency checks', 'composer run-script --timeout=720 check:php-dependencies:local'],
             'PHP tooling format' => ['quality-gate', 'PHP tooling regressions', 'composer check:tooling-format'],
             'PHP tooling unit' => ['quality-gate', 'PHP tooling regressions', '--exclude-group registry-python-subject'],
             'PHP tooling subject' => ['quality-gate', 'PHP tooling regressions', '--group registry-python-subject'],
