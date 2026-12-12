@@ -6,29 +6,31 @@ namespace App\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\TransferHostCommand;
 use App\Party\Application\Exception\PartyNotFoundException;
-use App\Party\Application\Port\PartyMemberPortInterface;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
-use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\HostingEligibility;
+use App\Party\Application\Service\PartyTimelines;
+use App\Party\Domain\Service\PartyTimeline;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Application\Port\TransactionPortInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * Hands the host role to another member of the party.
+ * Hands the host role of a running party to another live member who may host.
  *
- * The transfer runs under the party's row lock and decides on the host and the members as they
- * are stored once its turn comes. The target is resolved only after the caller is known to be
- * the host, so a caller who is not learns nothing about which users exist.
+ * The transfer is a turn on the party: it decides on the host and the members as they are stored
+ * once its turn comes, the revision advances and the room hears the new host. The target is
+ * resolved only after the caller is known to be the host, so a caller who is not learns nothing
+ * about which users exist.
  */
 final readonly class TransferHostHandler
 {
     public function __construct(
-        private PartySessionPortInterface $sessionPort,
-        private PartyMemberPortInterface $memberPort,
+        private PartyTimelines $timelines,
         private PartyPublicIdentityPortInterface $identities,
-        private TransactionPortInterface $transaction,
+        private HostingEligibility $hosting,
     ) {
     }
 
@@ -36,30 +38,42 @@ final readonly class TransferHostHandler
      * @throws PartyNotFoundException when the party does not exist
      * @throws AccessDeniedException  when the caller is not the party's host
      * @throws NotFoundException      when no user has the target's public ID
-     * @throws InvalidInputException  when the target is the host already or is not a member
+     * @throws InvalidInputException  when the target is the host already, takes no live part in the party or may not host
+     * @throws PartyRefusedException  when the party has ended
      */
     #[AsMessageHandler]
     public function __invoke(TransferHostCommand $command): void
     {
-        $this->transaction->run(function () use ($command): void {
-            $sessionId = $command->getSessionId();
-            $hostUserId = $command->getCurrentHostUserId();
+        $this->timelines->take(
+            $command->getSessionId(),
+            fn (PartyTimeline $timeline): null => $this->transfer($timeline, $command),
+        );
+    }
 
-            $session = $this->sessionPort->lockByUuid($sessionId) ?? throw new PartyNotFoundException();
-            if (!$session->isHostedBy($hostUserId)) {
-                throw new AccessDeniedException('Only the host may transfer the party.');
-            }
+    private function transfer(PartyTimeline $timeline, TransferHostCommand $command): null
+    {
+        $session = $timeline->session();
+        $hostUserId = $command->getCurrentHostUserId();
+        if (!$session->isHostedBy($hostUserId)) {
+            throw new AccessDeniedException('Only the host may transfer the party.');
+        }
 
-            $newHostUserId = $this->identities->userId($command->getNewHostPublicId());
-            if ($newHostUserId->equals($hostUserId)) {
-                throw new InvalidInputException('The new host already hosts the party.');
-            }
-            if (!$this->memberPort->isMember($newHostUserId, $sessionId)) {
-                throw new InvalidInputException('The new host is not a party member.');
-            }
+        $newHostUserId = $this->identities->userId($command->getNewHostPublicId());
+        if ($newHostUserId->equals($hostUserId)) {
+            throw new InvalidInputException('The new host already hosts the party.');
+        }
+        if (!$session->isActive()) {
+            throw new PartyRefusedException(PartyRefusal::Ended);
+        }
+        if ($timeline->member($newHostUserId)?->isLive() !== true) {
+            throw new InvalidInputException('The new host is not a party member.');
+        }
+        if (!$this->hosting->mayHost($newHostUserId)) {
+            throw new InvalidInputException('The new host may not host parties.');
+        }
 
-            $session->transferHost($newHostUserId);
-            $this->sessionPort->save($session);
-        });
+        $session->transferHost($newHostUserId);
+
+        return null;
     }
 }

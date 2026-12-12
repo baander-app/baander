@@ -27,11 +27,19 @@ album:
   created:
     title: อัลบัมใหม่ในไลบรารี
     body: มีการเพิ่มอัลบัมใหม่ในไลบรารีของคุณ
+party:
+  invited:
+    title: "คำเชิญเข้าร่วมปาร์ตี้"
+    body: "{host} เชิญคุณเข้าร่วม{kind, select, jam {แจม} other {วอทช์ปาร์ตี้}}"
+  admitted:
+    title: "คุณเข้าร่วมปาร์ตี้ได้แล้ว"
+    body: "{host} อนุญาตให้คุณเข้าร่วม{kind, select, jam {แจม} other {วอทช์ปาร์ตี้}}แล้ว เปิดลิงก์เพื่อเข้าร่วม"
 # Used when an event lacks the value.
 parameter:
   unknown_passkey_name: ไม่ทราบชื่อ
   unknown_user_name: ผู้ใช้
   unknown_token_type: การเข้าถึง
+  unknown_host_name: ใครบางคน
 email:
   header:
     security: "การแจ้งเตือนความปลอดภัยจาก {appName}"
@@ -41,3 +49,4 @@ email:
     security: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนด้านความปลอดภัยไว้ใน {appName}"
     background_jobs: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนงานเบื้องหลังไว้ใน {appName}"
     media_changes: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนการเปลี่ยนแปลงสื่อไว้ใน {appName}"
+    party: "คุณได้รับอีเมลนี้เนื่องจากคุณเปิดการแจ้งเตือนปาร์ตี้ไว้ใน {appName}"

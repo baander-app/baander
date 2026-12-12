@@ -108,7 +108,7 @@ final class AdminUserCliParityTest extends TestCase
         self::assertTrue($user->hasRole('ROLE_ADMIN'));
         self::assertTrue($user->isEmailVerified());
         self::assertSame(['root@baander.app'], $announced);
-        self::assertSame(12, (int) $this->entityManager->getConnection()->fetchOne(
+        self::assertSame(16, (int) $this->entityManager->getConnection()->fetchOne(
             'SELECT COUNT(*) FROM notification_preferences WHERE user_id = ?',
             [$user->getId()->toString()],
         ));

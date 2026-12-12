@@ -15,12 +15,14 @@ use App\Party\Application\CommandHandler\JoinPartySessionHandler;
 use App\Party\Application\CommandHandler\LeavePartySessionHandler;
 use App\Party\Application\CommandHandler\RevokePartyInvitationHandler;
 use App\Party\Application\CommandHandler\TransferHostHandler;
-use App\Party\Application\Exception\PartyNotFoundException;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyGuestList;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartyTimelineChanged;
@@ -29,8 +31,11 @@ use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\Doctrine\DatabasePartyClock;
 use App\Party\Infrastructure\Doctrine\PartyCommandReceipts;
+use App\Party\Infrastructure\Doctrine\PartyUserLocks;
+use App\Party\Infrastructure\Doctrine\Repository\PartyBarRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyJoinRequestRepository;
 use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
@@ -95,7 +100,7 @@ final class PartyMembershipSerializationTest extends TestCase
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        foreach (['users', 'party_sessions', 'party_items', 'party_participants', 'party_invitations'] as $table) {
+        foreach (['users', 'party_sessions', 'party_items', 'party_participants', 'party_invitations', 'party_bars', 'party_join_requests'] as $table) {
             $this->first->executeStatement('CREATE TABLE ' . $table . ' (LIKE public.' . $table . ' INCLUDING ALL)');
         }
         $this->first->executeStatement('ALTER TABLE party_participants ADD FOREIGN KEY (session_id) REFERENCES party_sessions (id) ON DELETE CASCADE');
@@ -222,6 +227,7 @@ final class PartyMembershipSerializationTest extends TestCase
 
         $this->transferHost($this->competitor, $party, $host, $guest);
         self::assertSame($guest->getId()->toString(), $this->stored($party)['host']);
+        $this->dispatched = [];
         self::assertTrue(
             $this->sessions($this->manager)->findByUuid($party)?->isHostedBy($host->getId()),
             'The first manager still holds the session as it was before the transfer.',
@@ -282,8 +288,9 @@ final class PartyMembershipSerializationTest extends TestCase
         try {
             $this->join($this->manager, $party, $guest);
             self::fail('The join let back in a member the host had removed.');
-        } catch (PartyNotFoundException) {
-            // A removed member holds neither an invitation nor a live participation.
+        } catch (PartyRefusedException $refused) {
+            // The removal left a bar, and no invitation or live participation.
+            self::assertSame(PartyRefusal::RemovedByHost, $refused->refusal);
         }
 
         self::assertSame(
@@ -291,7 +298,7 @@ final class PartyMembershipSerializationTest extends TestCase
             $this->stored($party),
         );
         self::assertSame([], $this->invited($party));
-        self::assertCount(1, $this->dispatched, 'Only the revoke told the room anything.');
+        self::assertSame([MemberLeft::class, PartyTimelineChanged::class], array_map(get_class(...), $this->dispatched), 'Only the revoke told the room anything.');
         self::assertInstanceOf(MemberLeft::class, $this->dispatched[0]);
         self::assertTrue($this->dispatched[0]->getUserId()->equals($guest->getId()));
     }
@@ -314,6 +321,9 @@ final class PartyMembershipSerializationTest extends TestCase
             $this->invitations($manager),
             $this->events(),
             (new PartySettings())->limits(),
+            $this->sessions($manager),
+            new PartyUserLocks($manager->getConnection()),
+            $this->guestList($manager),
         );
 
         $handler(new JoinPartySessionCommand($user->getId(), $party));
@@ -329,10 +339,9 @@ final class PartyMembershipSerializationTest extends TestCase
     private function transferHost(EntityManager $manager, Uuid $party, UserEntity $host, UserEntity $target): void
     {
         $handler = new TransferHostHandler(
-            $this->sessions($manager),
-            $this->members($manager),
+            $this->timelines($manager),
             $this->identities($manager),
-            $this->transaction($manager),
+            (new PartySettings())->hosting(),
         );
 
         $handler(new TransferHostCommand($party, $host->getId(), $target->getPublicId()));
@@ -340,26 +349,14 @@ final class PartyMembershipSerializationTest extends TestCase
 
     private function invite(EntityManager $manager, Uuid $party, UserEntity $host, UserEntity $user): void
     {
-        $handler = new InvitePartyMemberHandler(
-            $this->sessions($manager),
-            $this->invitations($manager),
-            $this->identities($manager),
-            $this->transaction($manager),
-        );
+        $handler = new InvitePartyMemberHandler($this->timelines($manager), $this->guestList($manager), $this->events());
 
         $handler(new InvitePartyMemberCommand($party, $host->getId(), $user->getPublicId()));
     }
 
     private function revoke(EntityManager $manager, Uuid $party, UserEntity $host, UserEntity $user): void
     {
-        $handler = new RevokePartyInvitationHandler(
-            $this->sessions($manager),
-            $this->invitations($manager),
-            $this->members($manager),
-            $this->identities($manager),
-            $this->transaction($manager),
-            $this->events(),
-        );
+        $handler = new RevokePartyInvitationHandler($this->timelines($manager), $this->guestList($manager));
 
         $handler(new RevokePartyInvitationCommand($party, $host->getId(), $user->getPublicId()));
     }
@@ -376,6 +373,18 @@ final class PartyMembershipSerializationTest extends TestCase
             (new PartySettings())->hosting(),
             new PartyCommandReceipts($manager),
             $this->transaction($manager),
+            $this->events(),
+        );
+    }
+
+    private function guestList(EntityManager $manager): PartyGuestList
+    {
+        return new PartyGuestList(
+            $this->invitations($manager),
+            new PartyBarRepository($manager),
+            new PartyJoinRequestRepository($manager),
+            new PartyUserLocks($manager->getConnection()),
+            $this->identities($manager),
             $this->events(),
         );
     }

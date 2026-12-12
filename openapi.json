@@ -18001,7 +18001,8 @@
                                 "security",
                                 "background_jobs",
                                 "media_changes",
-                                "admin_operations"
+                                "admin_operations",
+                                "party"
                             ]
                         }
                     },
@@ -19017,7 +19018,7 @@
                     "Party"
                 ],
                 "summary": "Invite a user to a party session",
-                "description": "Only the host may invite. Inviting a user who is invited already changes nothing.",
+                "description": "Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.",
                 "operationId": "put_party_invitation_invite",
                 "parameters": [
                     {
@@ -19079,6 +19080,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "An administrator removed the user from the party (`error.details.reason` `party_invitee_removed_by_administrator`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "The host named themself",
                         "content": {
@@ -19096,7 +19107,7 @@
                     "Party"
                 ],
                 "summary": "Revoke a user's invitation to a party session",
-                "description": "Only the host may revoke. A revoked user who had joined stops being a member of the session. Revoking a user who is not invited changes nothing.",
+                "description": "Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.",
                 "operationId": "delete_party_invitation_revoke",
                 "parameters": [
                     {
@@ -19126,7 +19137,7 @@
                 ],
                 "responses": {
                     "204": {
-                        "description": "The user is neither invited nor a member"
+                        "description": "The user is neither invited nor a member any more"
                     },
                     "401": {
                         "description": "Not authenticated",
@@ -19160,6 +19171,360 @@
                     },
                     "422": {
                         "description": "The host named themself",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/requests/": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Ask the host to let the caller into a party",
+                "description": "Sends the host a request to join, which lapses after 15 minutes. A pending request stays as it is; a live member or an invited caller has no need to ask and makes no request. Answers the link preview as it stands after the request.",
+                "operationId": "post_party_join_request_ask",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Party session public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The link preview, with the status `requested`, or `member` or `invited` for a caller who needs no request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyLinkPreviewResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The session has ended (`error.details.reason` `party_ended`), the host declined the caller's request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), or parties are switched off (`parties_switched_off`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "List the pending requests to join a party (host only)",
+                "description": "The requests that have not lapsed, oldest first. An ended party has none.",
+                "operationId": "get_party_join_request_index",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Party session public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyJoinRequestResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is a member of the session but not its host",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller is neither its host nor a member",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/requests/me": {
+            "delete": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Withdraw the caller's request to join a party",
+                "description": "Withdrawing a request that is no longer pending, or none, changes nothing.",
+                "operationId": "delete_party_join_request_cancel",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Party session public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The caller has no pending request"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/requests/{userPublicId}/admit": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Admit a request to join a party (host only)",
+                "description": "Invites the requester, who is told at once and receives a Party notification; they join from the link.",
+                "operationId": "post_party_join_request_admit",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Party session public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "userPublicId",
+                        "in": "path",
+                        "description": "The requester's user public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The requester is invited"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is a member of the session but not its host",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller is neither its host nor a member; for the host, no user has the public ID or their request is not pending",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The session has ended (`error.details.reason` `party_ended`) or is full (`party_full`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/requests/{userPublicId}/decline": {
+            "post": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Decline a request to join a party (host only)",
+                "description": "The requester is told at once and cannot ask again in this party until the host invites them by name.",
+                "operationId": "post_party_join_request_decline",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Party session public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "userPublicId",
+                        "in": "path",
+                        "description": "The requester's user public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The request is declined"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is a member of the session but not its host",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller is neither its host nor a member; for the host, no user has the public ID or their request is not pending",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The session has ended (`error.details.reason` `party_ended`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -19334,6 +19699,7 @@
                     "Party"
                 ],
                 "summary": "Transfer host role to another member",
+                "description": "Only the host of a running party may transfer the role, and only to another live member who may host parties. The party's revision advances and its room hears the new host.",
                 "operationId": "post_party_member_transfer_host",
                 "parameters": [
                     {
@@ -19420,8 +19786,160 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "The session has ended (`error.details.reason` `party_ended`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
                     "422": {
-                        "description": "The request body is invalid, or the host named themself or a user who is not a member of the session",
+                        "description": "The request body is invalid, or the host named themself, a user who takes no live part in the session or a user who may not host parties",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/members/{userPublicId}": {
+            "delete": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Remove a member from a party session (host only)",
+                "description": "Ends the member's participation as a removal, withdraws their invitation and keeps them out: joining and asking to join are refused until the host invites them again. Their devices receive the `removed` notice and leave the party's room, and the party's revision advances. Naming a user who is not a member withdraws their invitation and bars nobody.",
+                "operationId": "delete_party_member_remove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "userPublicId",
+                        "in": "path",
+                        "description": "The member's user public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The user is not a member of the session any more"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The caller is a member of the session but not its host",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist, or the caller is neither its host nor a member; for the host, no user has the public ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The host named themself",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/people": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Find people to invite to a party",
+                "description": "Finds at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, ignoring case. People the caller took part in parties with come first, the most recent first. Each person comes with their display name and public ID only; the search never matches or answers email addresses, and never finds the caller. A query shorter than 2 characters finds nobody. Only a caller who may host parties searches.",
+                "operationId": "get_party_people_search",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Part of a display name",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": ""
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyPersonResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The caller may not host parties (`error.details.reason` `party_may_not_host`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20342,7 +20860,7 @@
                         }
                     },
                     "409": {
-                        "description": "Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), or as many parties run as the server allows (`party_concurrent_limit`)",
+                        "description": "Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), takes live part in another party, which they leave first (`party_in_another_party`), or as many parties run as the server allows (`party_concurrent_limit`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20368,7 +20886,7 @@
                     "Party"
                 ],
                 "summary": "List the caller's active party sessions",
-                "description": "Lists only the active parties the caller hosts or has joined. A party's host invites the users who may join it; an invited user finds the party here once they have joined.",
+                "description": "Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.",
                 "operationId": "get_party_session_index",
                 "responses": {
                     "200": {
@@ -20391,6 +20909,106 @@
                     },
                     "401": {
                         "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/invitations": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "List the caller's pending party invitations",
+                "description": "The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.",
+                "operationId": "get_party_session_invitations",
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PartyPendingInvitationResource"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/party/sessions/{publicId}/preview": {
+            "get": {
+                "tags": [
+                    "Party"
+                ],
+                "summary": "Preview a party from its link",
+                "description": "Answers any signed-in user with the host's display name, the party's kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host's answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.",
+                "operationId": "get_party_session_preview",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PartyLinkPreviewResource"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The session does not exist",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20530,7 +21148,7 @@
                     "Party"
                 ],
                 "summary": "Join a party session",
-                "description": "Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.",
+                "description": "Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off, and with a `deviceId` the role of following device moves to that device. Anyone else is refused with the reason, checked in this order: the session has ended, a decline or a removal keeps them out, they hold no invitation, parties are switched off, the session is full, or they take live part in another party, which they leave first.",
                 "operationId": "post_party_session_join",
                 "parameters": [
                     {
@@ -20545,6 +21163,16 @@
                         }
                     }
                 ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinPartySessionRequest"
+                            }
+                        }
+                    },
+                    "required": false
+                },
                 "responses": {
                     "200": {
                         "description": "Joined",
@@ -20580,7 +21208,7 @@
                         }
                     },
                     "404": {
-                        "description": "The session does not exist, or the caller is neither a member of it nor invited to it",
+                        "description": "The session does not exist",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20590,11 +21218,21 @@
                         }
                     },
                     "409": {
-                        "description": "The session has ended (`error.details.reason` `party_ended`), or the caller is not a member of it yet and parties are switched off (`parties_switched_off`) or the session is full (`party_full`)",
+                        "description": "The session has ended (`error.details.reason` `party_ended`), or the caller is not a member of it yet and the host declined their request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), they hold no invitation (`party_not_invited`), parties are switched off (`parties_switched_off`), the session is full (`party_full`) or they take live part in another party (`party_in_another_party`)",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request body is invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
                                 }
                             }
                         }
@@ -34168,7 +34806,8 @@
                                     "enum": [
                                         "security",
                                         "background_jobs",
-                                        "media_changes"
+                                        "media_changes",
+                                        "party"
                                     ]
                                 },
                                 "channel": {
@@ -34448,6 +35087,19 @@
                 "required": [
                     "kind"
                 ]
+            },
+            "JoinPartySessionRequest": {
+                "type": "object",
+                "properties": {
+                    "deviceId": {
+                        "type": "string",
+                        "description": "The joining player's ID, which becomes the member's following device; a member who joins again from another device moves there. Leave it out to keep the device they follow on.",
+                        "nullable": true,
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "default": null
+                    }
+                }
             },
             "CreatePlaylistRequest": {
                 "type": "object",
@@ -40714,6 +41366,121 @@
                     "invitedAt"
                 ]
             },
+            "PartyLinkPreviewResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Party session public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ]
+                    },
+                    "hostDisplayName": {
+                        "type": "string",
+                        "description": "The host's display name; null while the party has no host",
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Where the caller stands: a live member, invited (they join from the link), free to ask the host, waiting for the host's answer, kept out by a decline or a removal, or the party has ended",
+                        "enum": [
+                            "member",
+                            "invited",
+                            "can_ask",
+                            "requested",
+                            "barred",
+                            "ended"
+                        ]
+                    },
+                    "barSource": {
+                        "type": "string",
+                        "description": "Who keeps a barred caller out: the host declined their request or removed them, or an administrator removed them; null unless the status is `barred`",
+                        "nullable": true,
+                        "enum": [
+                            "declined_by_host",
+                            "removed_by_host",
+                            "removed_by_administrator"
+                        ]
+                    },
+                    "recap": {
+                        "type": "boolean",
+                        "description": "Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days"
+                    },
+                    "requestExpiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the caller's pending request to join lapses; null unless the status is `requested`",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "kind",
+                    "hostDisplayName",
+                    "status",
+                    "barSource",
+                    "recap",
+                    "requestExpiresAt"
+                ]
+            },
+            "PartyJoinRequestResource": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "description": "The requester's user public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "displayName": {
+                        "type": "string",
+                        "description": "The requester's display name"
+                    },
+                    "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the request lapses, 15 minutes after it was made"
+                    }
+                },
+                "required": [
+                    "userId",
+                    "displayName",
+                    "requestedAt",
+                    "expiresAt"
+                ]
+            },
+            "PartyPersonResource": {
+                "type": "object",
+                "properties": {
+                    "userId": {
+                        "type": "string",
+                        "description": "User public ID, to invite them by",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "userId",
+                    "displayName"
+                ]
+            },
             "PartySessionResource": {
                 "type": "object",
                 "description": "A party and its timeline at `serverTime`. While the party plays, its position at an instant t on the server clock is `anchorPosition` plus the seconds from `anchorAt` to t; otherwise it is `anchorPosition`.",
@@ -40973,6 +41740,40 @@
                     "isActive",
                     "createdAt",
                     "updatedAt"
+                ]
+            },
+            "PartyPendingInvitationResource": {
+                "type": "object",
+                "properties": {
+                    "partyId": {
+                        "type": "string",
+                        "description": "Party session public ID",
+                        "minLength": 21,
+                        "maxLength": 21,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "watch_party",
+                            "jam"
+                        ]
+                    },
+                    "hostDisplayName": {
+                        "type": "string",
+                        "description": "The host's display name; null while the party has no host",
+                        "nullable": true
+                    },
+                    "invitedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "partyId",
+                    "kind",
+                    "hostDisplayName",
+                    "invitedAt"
                 ]
             },
             "PlaylistResource": {

@@ -15,6 +15,7 @@ use App\Party\Application\DTO\PartySessionView;
 use App\Party\Application\Port\PartyMediaDurationPortInterface;
 use App\Party\Application\Port\PartyMediaPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
+use App\Party\Application\Port\PartyUserLockPortInterface;
 use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Service\PartyTimelines;
 use App\Party\Application\Settings\PartySettingDefinitions;
@@ -121,6 +122,7 @@ final class PartyCreationRace
                 $events,
             ),
             new PartyQueueing(self::anyVideo(), self::anonymousUsers()),
+            self::rowlessUsers(),
         );
 
         return $handler(new CreatePartySessionCommand($host, PartyKind::WatchParty, new PartyMediaReference(PartyMediaType::Video, new PublicId())));
@@ -210,8 +212,24 @@ final class PartyCreationRace
         };
     }
 
+    /** The schema holds no users table, so every creator's row lock holds. */
+    private static function rowlessUsers(): PartyUserLockPortInterface
+    {
+        return new class implements PartyUserLockPortInterface {
+            public function holdForJoin(Uuid $userId): bool
+            {
+                return true;
+            }
+
+            public function holdForReference(Uuid $userId): bool
+            {
+                return true;
+            }
+        };
+    }
+
     /** The schema holds no catalogue, so no queued item has a known length. */
-    private static function unknownLengths(): PartyMediaDurationPortInterface
+    public static function unknownLengths(): PartyMediaDurationPortInterface
     {
         return new class implements PartyMediaDurationPortInterface {
             public function duration(MediaKind $kind, Uuid $mediaId): ?float
@@ -226,7 +244,7 @@ final class PartyCreationRace
      *
      * @param (callable(): void)|null $beforeCommit Runs inside the transaction, after all of its writes
      */
-    private static function transaction(EntityManager $manager, ?callable $beforeCommit): TransactionPortInterface
+    public static function transaction(EntityManager $manager, ?callable $beforeCommit): TransactionPortInterface
     {
         return new readonly class ($manager, $beforeCommit) implements TransactionPortInterface {
             /** @param (callable(): void)|null $beforeCommit */

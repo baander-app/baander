@@ -65,10 +65,12 @@ final class NotificationPreferenceControllerTest extends TestCase
     {
         $preferences = $this->readPreferences($this->createPreferenceUser());
 
-        foreach (['security', 'background_jobs', 'media_changes', 'admin_operations'] as $category) {
+        foreach (['security', 'background_jobs', 'media_changes', 'admin_operations', 'party'] as $category) {
             foreach (['in_app', 'email', 'push', 'webhook'] as $channel) {
                 $preference = $preferences[$category . ':' . $channel];
-                $enabled = $channel === 'in_app' || ($category === 'security' && $channel === 'email');
+                $enabled = $channel === 'in_app'
+                    || ($category === 'security' && $channel === 'email')
+                    || ($category === 'party' && $channel === 'push');
                 $this->assertSame($enabled, $preference['enabled']);
                 $this->assertNull($preference['updatedAt']);
             }
@@ -124,7 +126,7 @@ final class NotificationPreferenceControllerTest extends TestCase
     {
         $user = $this->createPreferenceUser();
         $items = [];
-        foreach (['security', 'background_jobs', 'media_changes'] as $category) {
+        foreach (['security', 'background_jobs', 'media_changes', 'party'] as $category) {
             foreach (['in_app', 'email', 'push', 'webhook'] as $channel) {
                 $items[] = ['category' => $category, 'channel' => $channel, 'enabled' => count($items) % 2 === 0];
             }
@@ -138,7 +140,7 @@ final class NotificationPreferenceControllerTest extends TestCase
             $this->assertNotNull($preference['updatedAt']);
         }
         $this->assertNull($preferences['admin_operations:in_app']['updatedAt']);
-        $this->assertSame(12, (int) $this->entityManager->getConnection()->fetchOne(
+        $this->assertSame(16, (int) $this->entityManager->getConnection()->fetchOne(
             'SELECT COUNT(*) FROM notification_preferences WHERE user_id = ?',
             [$user->getId()->toString()],
         ));
@@ -184,7 +186,7 @@ final class NotificationPreferenceControllerTest extends TestCase
     {
         $this->entityManager->clear();
         $data = $this->assertJsonResponse($this->authenticatedRequest('GET', self::ROUTE, $user), 200, 'data');
-        $this->assertCount(16, $data['data']);
+        $this->assertCount(20, $data['data']);
         $preferences = [];
         foreach ($data['data'] as $preference) {
             $key = $preference['category'] . ':' . $preference['channel'];

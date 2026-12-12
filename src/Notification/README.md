@@ -12,7 +12,7 @@ Two aggregates:
 - **Notification** — a single notification instance with read/unread state
 - **NotificationPreference** — per-user, per-category channel preferences
 
-The `EventCategoryResolver` maps domain event classes to `NotificationCategory` values (Security, BackgroundJobs, MediaChanges). Only mapped events generate notifications.
+The `EventCategoryResolver` maps domain event classes to `NotificationCategory` values (Security, BackgroundJobs, MediaChanges, Party). Only mapped events generate notifications.
 
 Delivery channels:
 - **Push** — Web Push via VAPID keys, managed through `PushSubscriptionController`

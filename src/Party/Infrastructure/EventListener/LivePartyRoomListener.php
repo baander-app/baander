@@ -8,10 +8,14 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyJoinRequestSettled;
+use App\Party\Domain\Event\PartyJoinRequested;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
+use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyNotice;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\LivePartyRoomsPortInterface;
 use App\Shared\Application\Port\PartySocketInterface;
@@ -24,6 +28,10 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
  * notice for the recorded leave reason, and leaves the room, and when the party ends its
  * members are told so before the room empties. A change made where these calls do nothing, such as
  * in a console process, reaches the room through the party room reconciler instead.
+ *
+ * Requests to join are told to the people they concern, on every device: the host hears of a new
+ * or withdrawn request, and the requester of the host's answer. Those notices are not repeated
+ * by the reconciler; the host's list of requests and the requester's link preview show the same.
  */
 final readonly class LivePartyRoomListener
 {
@@ -77,6 +85,23 @@ final readonly class LivePartyRoomListener
         }
     }
 
+    #[AsEventListener(event: PartyJoinRequested::class)]
+    public function onJoinRequested(PartyJoinRequested $event): void
+    {
+        $this->notify($event->getSessionId(), PartyNotice::JoinRequest);
+    }
+
+    #[AsEventListener(event: PartyJoinRequestSettled::class)]
+    public function onJoinRequestSettled(PartyJoinRequestSettled $event): void
+    {
+        $sessionId = $event->getSessionId();
+        match ($event->getOutcome()) {
+            JoinRequestOutcome::Cancelled => $this->notify($sessionId, PartyNotice::JoinRequestCancelled),
+            JoinRequestOutcome::Admitted => $this->notify($sessionId, PartyNotice::Admitted, $event->getUserId()),
+            JoinRequestOutcome::Declined => $this->notify($sessionId, PartyNotice::Declined, $event->getUserId()),
+        };
+    }
+
     /**
      * The change has committed, so a state that cannot be read is logged rather than thrown at
      * the request that made the change; the reconciler sends the room that revision.
@@ -90,6 +115,27 @@ final readonly class LivePartyRoomListener
         } catch (\Throwable $error) {
             $this->logger->error('The party state did not reach its live room; the party room reconciler sends it.', [
                 'session_id' => $sessionId->toString(),
+                'exception' => $error,
+            ]);
+        }
+    }
+
+    /**
+     * Tells the user, or without one the party's host, the notice. The request has committed, so a
+     * notice that cannot be sent is logged rather than thrown at the request that made it.
+     */
+    private function notify(Uuid $sessionId, PartyNotice $notice, ?Uuid $userId = null): void
+    {
+        try {
+            $session = $this->sessions->findByUuid($sessionId);
+            $recipient = $userId ?? $session?->getHostUserId();
+            if ($session !== null && $recipient !== null) {
+                $this->rooms->notify($recipient, $session->getPublicId(), $notice->value);
+            }
+        } catch (\Throwable $error) {
+            $this->logger->error('A party notice did not reach its user.', [
+                'session_id' => $sessionId->toString(),
+                'notice' => $notice->value,
                 'exception' => $error,
             ]);
         }

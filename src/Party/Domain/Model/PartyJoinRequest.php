@@ -8,24 +8,29 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 /**
- * A pending request of a user without an invitation to join a party.
+ * A request of a user without an invitation to join a party.
  *
- * Only pending requests exist: settling one deletes it, so a user holds at most one per party.
+ * Settling a request deletes it, so a user holds at most one per party. A request is pending for
+ * fifteen minutes after it was made, on the database clock; after that it has lapsed and the
+ * user may ask again.
  */
 final class PartyJoinRequest
 {
+    /** How long a request waits for the host's answer. */
+    public const int LAPSE_SECONDS = 900;
+
     private function __construct(
         private PartyJoinRequestState $state,
     ) {
     }
 
-    public static function ask(Uuid $userId, Uuid $sessionId): self
+    public static function ask(Uuid $userId, Uuid $sessionId, DateTimeImmutable $at): self
     {
         return new self(new PartyJoinRequestState(
             id: new Uuid(),
             userId: $userId,
             sessionId: $sessionId,
-            createdAt: new DateTimeImmutable(),
+            createdAt: $at,
         ));
     }
 
@@ -57,6 +62,16 @@ final class PartyJoinRequest
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->state->createdAt;
+    }
+
+    public function lapsesAt(): DateTimeImmutable
+    {
+        return $this->state->createdAt->modify('+' . self::LAPSE_SECONDS . ' seconds');
+    }
+
+    public function isPendingAt(DateTimeImmutable $at): bool
+    {
+        return $this->lapsesAt() > $at;
     }
 
     public function getState(): PartyJoinRequestState

@@ -9,11 +9,11 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Shared\Domain\Model\Uuid;
 
 /**
- * The access rule of every party route except join: a caller reaches a session only as a
- * member of it, and anyone else, also a user who has left, is answered as for a session that
- * does not exist. The host joins at the session's creation, so the rule covers the host too,
- * and a party's members keep reaching it after it ends. Join decides in its handler, which
- * also admits an invited user.
+ * The access rule of every party route a non-member has no use for: a caller reaches a session
+ * only as a member of it, and anyone else, also a user who has left, is answered as for a
+ * session that does not exist. The host joins at the session's creation, so the rule covers the
+ * host too, and a party's members keep reaching it after it ends. The routes a user without a
+ * place uses do not ask: the link preview, join, and asking to join or withdrawing the request.
  *
  * @property-read PartyMemberPortInterface $memberPort
  */

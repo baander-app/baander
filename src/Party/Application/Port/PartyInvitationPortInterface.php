@@ -16,8 +16,13 @@ use App\Shared\Domain\Model\Uuid;
  */
 interface PartyInvitationPortInterface
 {
-    /** Invites the user unless they are invited already; a repeated call keeps the first invitation and its creation time. */
-    public function invite(Uuid $userId, Uuid $sessionId): void;
+    /**
+     * Invites the user unless they are invited already; a repeated call keeps the first
+     * invitation and its creation time.
+     *
+     * @return bool whether a new invitation was stored
+     */
+    public function invite(Uuid $userId, Uuid $sessionId): bool;
 
     /** Deletes the user's invitation. True when one was deleted. */
     public function revoke(Uuid $userId, Uuid $sessionId): bool;

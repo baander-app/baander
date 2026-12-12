@@ -35,7 +35,7 @@ deptrac:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
         Activity: ['Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
-        Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
+        Auth: ['Auth Live Authority Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
@@ -43,7 +43,7 @@ deptrac:
         Media: ['Media Video Quality Contract', 'Media Playback Access Contract', 'Media Image Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
-        Party: ['Party Watch Membership Contract', 'Party Item Completed Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
+        Party: ['Party Watch Membership Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
         Transcode: ['Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
@@ -268,6 +268,12 @@ deptrac:
         - type: classLike
           value: '^App\\Auth\\Application\\Port\\GuestAccountsInterface$'
 
+    # Finds people by display name for a host who invites them to a party; answers names and public IDs only.
+    - name: 'Auth People Directory Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Auth\\Application\\(Port\\PeopleDirectoryInterface|DTO\\DirectoryPerson)$'
+
     - name: 'Auth Application'
       collectors:
         - type: bool
@@ -287,6 +293,8 @@ deptrac:
               value: '^App\\Auth\\Application\\Port\\SelfRegistrationInterface$'
             - type: classLike
               value: '^App\\Auth\\Application\\Port\\GuestAccountsInterface$'
+            - type: classLike
+              value: '^App\\Auth\\Application\\(Port\\PeopleDirectoryInterface|DTO\\DirectoryPerson)$'
 
     - name: 'Auth Infrastructure'
       collectors:
@@ -811,6 +819,8 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Party\\Domain\\Event\\PartyItemCompleted$'
+            - type: classLike
+              value: '^App\\Party\\Domain\\Event\\PartyInvitationIssued$'
 
     # A party item's completion is a published event contract: Activity writes party history
     # from it without reaching into the rest of Party Domain.
@@ -818,6 +828,13 @@ deptrac:
       collectors:
         - type: classLike
           value: '^App\\Party\\Domain\\Event\\PartyItemCompleted$'
+
+    # A party invitation is a published notification contract: Notification maps it to the Party
+    # category without reaching into the rest of Party Domain.
+    - name: 'Party Invitation Event Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Party\\Domain\\Event\\PartyInvitationIssued$'
 
     - name: 'Party Watch Membership Contract'
       collectors:
@@ -1572,6 +1589,9 @@ deptrac:
     'Auth Guest Account Contract':
       - Core
       - 'Shared Domain'
+    'Auth People Directory Contract':
+      - Core
+      - 'Shared Domain'
     'Auth Application':
       - Core
       - 'Rate Limiter Contracts'
@@ -1592,6 +1612,7 @@ deptrac:
       - 'Rate Limiter Contracts'
       - 'Auth Live Authority Contract'
       - 'Auth Guest Account Contract'
+      - 'Auth People Directory Contract'
       - 'Auth WebSocket Contract'
       - 'UserPreference Settings Contract'
       - 'Shared Application'
@@ -2049,6 +2070,7 @@ deptrac:
     'Notification Domain':
       - Core
       - 'Auth Device Approval Event Contract'
+      - 'Party Invitation Event Contract'
       - 'Shared Domain'
     'Notification Application':
       - Core
@@ -2086,6 +2108,10 @@ deptrac:
     'Party Item Completed Event Contract':
       - Core
       - 'Shared Domain'
+    'Party Invitation Event Contract':
+      - Core
+      - 'Party Domain'
+      - 'Shared Domain'
     'Party Domain':
       - Core
       - 'Party Item Completed Event Contract'
@@ -2093,6 +2119,8 @@ deptrac:
     'Party Application':
       - Core
       - 'Auth Guest Account Contract'
+      - 'Auth People Directory Contract'
+      - 'Party Invitation Event Contract'
       - 'Party Domain'
       - 'Shared Domain'
       - 'Shared Application'

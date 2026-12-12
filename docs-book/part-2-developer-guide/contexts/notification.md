@@ -153,7 +153,7 @@ The whole controller is gated with `#[IsGranted('ROLE_ADMIN')]`, so only admins 
 | Depends on | Auth | User identification and authentication |
 | Depends on | Library | `LibraryMembershipQueryPort` for scoping media-change notification recipients |
 | Depends on | UserPreference | `SendEmailHandler` resolves the email language through `UserSettingsContractInterface` (the `UserPreference Settings Contract` Deptrac layer) |
-| Depends on | Auth, Library, Transcode, Catalog | `EventCategoryResolver` names their event classes to map them to categories: Auth's security events to Security, `LibraryScanCompleted`, `TranscodeJobCompleted` and `TranscodeJobFailed` to BackgroundJobs, and `AlbumCreated` to MediaChanges |
+| Depends on | Auth, Library, Transcode, Catalog, Party | `EventCategoryResolver` names their event classes to map them to categories: Auth's security events to Security, `LibraryScanCompleted`, `TranscodeJobCompleted` and `TranscodeJobFailed` to BackgroundJobs, `AlbumCreated` to MediaChanges, and `PartyInvitationIssued` to Party (the `Party Invitation Event Contract` Deptrac layer) |
 | Depended on by | All contexts | Any context that emits domain events can trigger notifications |
 
 ## Infrastructure

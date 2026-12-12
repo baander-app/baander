@@ -7,8 +7,11 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 use App\Party\Application\Command\TransferHostCommand;
 use App\Party\Application\CommandHandler\TransferHostHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\LeaveReason;
@@ -20,22 +23,27 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
+use DateTimeImmutable;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Translation\IdentityTranslator;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
 /**
- * A host transfer runs in one transaction that starts by locking the party. The ports here keep
- * a party of a host and a guest in memory: a read hands out a copy, so only what the handler
- * saves is stored. An outsider is a user who never took part, a former member one who took part
- * and left; nobody has the unknown public ID.
+ * A host transfer is a turn on the party: it runs in one transaction that starts by locking the
+ * party, and the room hears the new host after the commit. The ports here keep a party of a host,
+ * a guest and a guest account in memory: a read hands out a copy, so only what the handler saves
+ * is stored. The guest account takes part but never hosts. An outsider is a user who never took
+ * part, a former member one who took part and left; nobody has the unknown public ID.
  */
 final class TransferHostHandlerTest extends TestCase
 {
-    private const array USERS = ['host', 'guest', 'outsider', 'former'];
+    private const array USERS = ['host', 'guest', 'visitor', 'outsider', 'former'];
 
     private ?SyncedPartySession $session = null;
     private InMemoryPartyParticipants $participants;
@@ -46,6 +54,8 @@ final class TransferHostHandlerTest extends TestCase
     private Uuid $sessionId;
     private bool $inTransaction = false;
     private bool $locked = false;
+    /** @var list<object> */
+    private array $dispatched = [];
     private TransferHostHandler $handler;
 
     protected function setUp(): void
@@ -60,7 +70,7 @@ final class TransferHostHandlerTest extends TestCase
         $this->participants = new InMemoryPartyParticipants(function (): void {
             self::assertTrue($this->locked, 'Membership is decided under the party\'s lock.');
         });
-        foreach (['host', 'guest', 'former'] as $name) {
+        foreach (['host', 'guest', 'visitor', 'former'] as $name) {
             $this->participants->put(PartyParticipant::join($this->userIds[$name], $this->sessionId));
         }
         $former = $this->participants->stored($this->userIds['former'], $this->sessionId) ?? self::fail('The former member is not stored.');
@@ -103,16 +113,46 @@ final class TransferHostHandlerTest extends TestCase
             }
         });
 
-        $this->handler = new TransferHostHandler($sessions, new PartyMemberService($this->participants), $identities, $transaction);
+        $events = $this->createStub(EventDispatcherInterface::class);
+        $events->method('dispatch')->willReturnCallback(function (object $event): object {
+            self::assertFalse($this->inTransaction, 'The room hears the new host after the commit.');
+            $this->dispatched[] = $event;
+
+            return $event;
+        });
+
+        $settings = new PartySettings();
+        $settings->markGuest($this->userIds['visitor']);
+        $this->handler = new TransferHostHandler(
+            new PartyTurns(new DateTimeImmutable())->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, $settings->hosting()),
+            $identities,
+            $settings->hosting(),
+        );
     }
 
-    public function testTheHostHandsThePartyToAMember(): void
+    public function testTheHostHandsThePartyToAMemberAndTheRoomHearsIt(): void
     {
+        $revision = $this->session?->getRevision();
+
         ($this->handler)($this->transfer(by: 'host', to: 'guest'));
 
         self::assertTrue($this->session?->isHostedBy($this->userIds['guest']), 'The session names the new host.');
-        self::assertSame(['host' => MemberRole::Member, 'guest' => MemberRole::Host], $this->roles());
-        self::assertSame(['host', 'guest'], $this->liveNames(), 'Both stay in the party.');
+        self::assertSame(['host' => MemberRole::Member, 'guest' => MemberRole::Host, 'visitor' => MemberRole::Member], $this->roles());
+        self::assertSame(['host', 'guest', 'visitor'], $this->liveNames(), 'Everyone stays in the party.');
+        self::assertGreaterThan($revision, $this->session->getRevision(), 'The new host is a new revision of the party.');
+        self::assertCount(1, $this->dispatched);
+        self::assertInstanceOf(PartyTimelineChanged::class, $this->dispatched[0]);
+    }
+
+    public function testTheHostOfAnEndedPartyHandsNothingOn(): void
+    {
+        $this->session?->endSession();
+
+        $refused = $this->refusalOf($this->transfer(by: 'host', to: 'guest'));
+
+        self::assertInstanceOf(PartyRefusedException::class, $refused);
+        self::assertSame(PartyRefusal::Ended, $refused->refusal);
+        self::assertTrue($this->session?->isHostedBy($this->userIds['host']));
     }
 
     /** @return iterable<string, array{string, string, class-string<\Throwable>, string}> the caller, the named target, the refusal and its message */
@@ -121,6 +161,7 @@ final class TransferHostHandlerTest extends TestCase
         yield 'the host names themself' => ['host', 'host', InvalidInputException::class, 'The new host already hosts the party.'];
         yield 'the host names a user who is not a member' => ['host', 'outsider', InvalidInputException::class, 'The new host is not a party member.'];
         yield 'the host names a user who left the party' => ['host', 'former', InvalidInputException::class, 'The new host is not a party member.'];
+        yield 'the host names a member who may not host' => ['host', 'visitor', InvalidInputException::class, 'The new host may not host parties.'];
         yield 'the host names an unknown user' => ['host', 'unknown', NotFoundException::class, 'User not found.'];
         yield 'a member who is not the host names a member' => ['guest', 'host', AccessDeniedException::class, 'Only the host may transfer the party.'];
         // Refused before the target is looked up, so the answer does not say whether the user exists.
@@ -136,7 +177,8 @@ final class TransferHostHandlerTest extends TestCase
         self::assertSame($refusal, $refused::class);
         self::assertSame($message, $refused->getMessage());
         self::assertTrue($this->session?->isHostedBy($this->userIds['host']), 'The session still names its host.');
-        self::assertSame(['host' => MemberRole::Host, 'guest' => MemberRole::Member], $this->roles());
+        self::assertSame(['host' => MemberRole::Host, 'guest' => MemberRole::Member, 'visitor' => MemberRole::Member], $this->roles());
+        self::assertSame([], $this->dispatched);
     }
 
     public function testATransferOfAPartyThatDoesNotExistAnswersAsAnyMissingResource(): void

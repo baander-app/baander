@@ -1219,6 +1219,7 @@ export const UpdatePreferenceRequestPreferencesItemCategory = {
   security: 'security',
   background_jobs: 'background_jobs',
   media_changes: 'media_changes',
+  party: 'party',
 } as const;
 
 export type UpdatePreferenceRequestPreferencesItemChannel = typeof UpdatePreferenceRequestPreferencesItemChannel[keyof typeof UpdatePreferenceRequestPreferencesItemChannel];
@@ -1434,6 +1435,16 @@ export interface CreatePartySessionRequest {
      * @maximum 50
      */
   maxMembers?: number;
+}
+
+export interface JoinPartySessionRequest {
+  /**
+     * The joining player's ID, which becomes the member's following device; a member who joins again from another device moves there. Leave it out to keep the device they follow on.
+     * @minLength 1
+     * @maxLength 128
+     * @nullable
+     */
+  deviceId?: string | null;
 }
 
 export type CreatePlaylistRequestSmartRulesItemField = typeof CreatePlaylistRequestSmartRulesItemField[keyof typeof CreatePlaylistRequestSmartRulesItemField];
@@ -5895,6 +5906,98 @@ export interface PartyInvitationResource {
   invitedAt: string;
 }
 
+export type PartyLinkPreviewResourceKind = typeof PartyLinkPreviewResourceKind[keyof typeof PartyLinkPreviewResourceKind];
+
+
+export const PartyLinkPreviewResourceKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+/**
+ * Where the caller stands: a live member, invited (they join from the link), free to ask the host, waiting for the host's answer, kept out by a decline or a removal, or the party has ended
+ */
+export type PartyLinkPreviewResourceStatus = typeof PartyLinkPreviewResourceStatus[keyof typeof PartyLinkPreviewResourceStatus];
+
+
+export const PartyLinkPreviewResourceStatus = {
+  member: 'member',
+  invited: 'invited',
+  can_ask: 'can_ask',
+  requested: 'requested',
+  barred: 'barred',
+  ended: 'ended',
+} as const;
+
+/**
+ * Who keeps a barred caller out: the host declined their request or removed them, or an administrator removed them; null unless the status is `barred`
+ * @nullable
+ */
+export type PartyLinkPreviewResourceBarSource = typeof PartyLinkPreviewResourceBarSource[keyof typeof PartyLinkPreviewResourceBarSource] | null;
+
+
+export const PartyLinkPreviewResourceBarSource = {
+  declined_by_host: 'declined_by_host',
+  removed_by_host: 'removed_by_host',
+  removed_by_administrator: 'removed_by_administrator',
+} as const;
+
+export interface PartyLinkPreviewResource {
+  /**
+     * Party session public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  kind: PartyLinkPreviewResourceKind;
+  /**
+     * The host's display name; null while the party has no host
+     * @nullable
+     */
+  hostDisplayName: string | null;
+  /** Where the caller stands: a live member, invited (they join from the link), free to ask the host, waiting for the host's answer, kept out by a decline or a removal, or the party has ended */
+  status: PartyLinkPreviewResourceStatus;
+  /**
+     * Who keeps a barred caller out: the host declined their request or removed them, or an administrator removed them; null unless the status is `barred`
+     * @nullable
+     */
+  barSource: PartyLinkPreviewResourceBarSource;
+  /** Whether the caller may read the ended party's recap: they took part, were not removed, and the party ended within the last 30 days */
+  recap: boolean;
+  /**
+     * When the caller's pending request to join lapses; null unless the status is `requested`
+     * @nullable
+     */
+  requestExpiresAt: string | null;
+}
+
+export interface PartyJoinRequestResource {
+  /**
+     * The requester's user public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string;
+  /** The requester's display name */
+  displayName: string;
+  requestedAt: string;
+  /** When the request lapses, 15 minutes after it was made */
+  expiresAt: string;
+}
+
+export interface PartyPersonResource {
+  /**
+     * User public ID, to invite them by
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  userId: string;
+  displayName: string;
+}
+
 /**
  * What the party plays: videos in a watch party, songs in a jam
  */
@@ -6202,6 +6305,31 @@ export interface PartySessionResource {
   createdAt: string;
   /** Last update timestamp */
   updatedAt: string;
+}
+
+export type PartyPendingInvitationResourceKind = typeof PartyPendingInvitationResourceKind[keyof typeof PartyPendingInvitationResourceKind];
+
+
+export const PartyPendingInvitationResourceKind = {
+  watch_party: 'watch_party',
+  jam: 'jam',
+} as const;
+
+export interface PartyPendingInvitationResource {
+  /**
+     * Party session public ID
+     * @minLength 21
+     * @maxLength 21
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  partyId: string;
+  kind: PartyPendingInvitationResourceKind;
+  /**
+     * The host's display name; null while the party has no host
+     * @nullable
+     */
+  hostDisplayName: string | null;
+  invitedAt: string;
 }
 
 export interface PlaylistResource {
@@ -10745,6 +10873,7 @@ export const GetNotificationIndexCategory = {
   background_jobs: 'background_jobs',
   media_changes: 'media_changes',
   admin_operations: 'admin_operations',
+  party: 'party',
 } as const;
 
 export type GetNotificationIndex200 = {
@@ -10929,6 +11058,14 @@ export type GetPartyInvitationIndex200 = {
   data?: PartyInvitationResource[];
 };
 
+export type PostPartyJoinRequestAsk200 = {
+  data?: PartyLinkPreviewResource;
+};
+
+export type GetPartyJoinRequestIndex200 = {
+  data?: PartyJoinRequestResource[];
+};
+
 export type GetPartyMemberIndex200DataItem = {
   /**
      * @minLength 21
@@ -10977,6 +11114,15 @@ export type PostPartyMemberTransferHost200Data = {
 
 export type PostPartyMemberTransferHost200 = {
   data?: PostPartyMemberTransferHost200Data;
+};
+
+export type GetPartyPeopleSearchParams = {
+  /** Part of a display name */
+  q?: string;
+};
+
+export type GetPartyPeopleSearch200 = {
+  data?: PartyPersonResource[];
 };
 
 export type PostPartyPlaybackCommand200Data = {
@@ -11081,6 +11227,14 @@ export type PostPartySessionCreate201 = {
 
 export type GetPartySessionIndex200 = {
   data?: PartySessionResource[];
+};
+
+export type GetPartySessionInvitations200 = {
+  data?: PartyPendingInvitationResource[];
+};
+
+export type GetPartySessionPreview200 = {
+  data?: PartyLinkPreviewResource;
 };
 
 export type GetPartySessionShow200 = {
@@ -35894,7 +36048,7 @@ export const getPutPartyInvitationInviteUrl = (publicId: string,
 }
 
 /**
- * Only the host may invite. Inviting a user who is invited already changes nothing.
+ * Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.
  * @summary Invite a user to a party session
  */
 export const putPartyInvitationInvite = async (publicId: string,
@@ -35948,7 +36102,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PutPartyInvitationInviteMutationVariables = {publicId: string;userPublicId: string}
 
     /**
- * Only the host may invite. Inviting a user who is invited already changes nothing.
+ * Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user's pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.
  * @summary Invite a user to a party session
  */
 export const usePutPartyInvitationInvite = <TError = ErrorType<ApiError>,
@@ -35972,7 +36126,7 @@ export const getDeletePartyInvitationRevokeUrl = (publicId: string,
 }
 
 /**
- * Only the host may revoke. A revoked user who had joined stops being a member of the session. Revoking a user who is not invited changes nothing.
+ * Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.
  * @summary Revoke a user's invitation to a party session
  */
 export const deletePartyInvitationRevoke = async (publicId: string,
@@ -36026,7 +36180,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type DeletePartyInvitationRevokeMutationVariables = {publicId: string;userPublicId: string}
 
     /**
- * Only the host may revoke. A revoked user who had joined stops being a member of the session. Revoking a user who is not invited changes nothing.
+ * Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.
  * @summary Revoke a user's invitation to a party session
  */
 export const useDeletePartyInvitationRevoke = <TError = ErrorType<ApiError>,
@@ -36038,6 +36192,428 @@ export const useDeletePartyInvitationRevoke = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getDeletePartyInvitationRevokeMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyJoinRequestAskUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/requests/`
+}
+
+/**
+ * Sends the host a request to join, which lapses after 15 minutes. A pending request stays as it is; a live member or an invited caller has no need to ask and makes no request. Answers the link preview as it stands after the request.
+ * @summary Ask the host to let the caller into a party
+ */
+export const postPartyJoinRequestAsk = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostPartyJoinRequestAsk200> => {
+
+  return customInstance<PostPartyJoinRequestAsk200>(getPostPartyJoinRequestAskUrl(publicId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostPartyJoinRequestAskMutationKey = () => ['postPartyJoinRequestAsk'] as const;
+
+export const getPostPartyJoinRequestAskMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestAsk>>, TError,PostPartyJoinRequestAskMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestAsk>>, TError,PostPartyJoinRequestAskMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyJoinRequestAskMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyJoinRequestAsk>>, PostPartyJoinRequestAskMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  postPartyJoinRequestAsk(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyJoinRequestAskMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyJoinRequestAsk>>>
+
+    export type PostPartyJoinRequestAskMutationError = ErrorType<ApiError>
+    export type PostPartyJoinRequestAskMutationVariables = {publicId: string}
+
+    /**
+ * Sends the host a request to join, which lapses after 15 minutes. A pending request stays as it is; a live member or an invited caller has no need to ask and makes no request. Answers the link preview as it stands after the request.
+ * @summary Ask the host to let the caller into a party
+ */
+export const usePostPartyJoinRequestAsk = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestAsk>>, TError,PostPartyJoinRequestAskMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyJoinRequestAsk>>,
+        TError,
+        PostPartyJoinRequestAskMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyJoinRequestAskMutationOptions(options), queryClient);
+    }
+
+export const getGetPartyJoinRequestIndexUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/requests/`
+}
+
+/**
+ * The requests that have not lapsed, oldest first. An ended party has none.
+ * @summary List the pending requests to join a party (host only)
+ */
+export const getPartyJoinRequestIndex = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyJoinRequestIndex200> => {
+
+  return customInstance<GetPartyJoinRequestIndex200>(getGetPartyJoinRequestIndexUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyJoinRequestIndexQueryKey = (publicId: string,) => {
+    return [
+    `/api/party/sessions/${publicId}/requests/`
+    ] as const;
+    }
+
+
+export const getGetPartyJoinRequestIndexQueryOptions = <TData = Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyJoinRequestIndexQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>> = ({ signal }) => getPartyJoinRequestIndex(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyJoinRequestIndexQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>>
+export type GetPartyJoinRequestIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * The requests that have not lapsed, oldest first. An ended party has none.
+ * @summary List the pending requests to join a party (host only)
+ */
+export function useGetPartyJoinRequestIndex<TData = Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyJoinRequestIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyJoinRequestIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The requests that have not lapsed, oldest first. An ended party has none.
+ * @summary List the pending requests to join a party (host only)
+ */
+export function useGetPartyJoinRequestIndex<TData = Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyJoinRequestIndex>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyJoinRequestIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The requests that have not lapsed, oldest first. An ended party has none.
+ * @summary List the pending requests to join a party (host only)
+ */
+export function useGetPartyJoinRequestIndex<TData = Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The requests that have not lapsed, oldest first. An ended party has none.
+ * @summary List the pending requests to join a party (host only)
+ */
+export function useGetPartyJoinRequestIndex<TData = Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyJoinRequestIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyJoinRequestIndexQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getDeletePartyJoinRequestCancelUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/requests/me`
+}
+
+/**
+ * Withdrawing a request that is no longer pending, or none, changes nothing.
+ * @summary Withdraw the caller's request to join a party
+ */
+export const deletePartyJoinRequestCancel = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeletePartyJoinRequestCancelUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartyJoinRequestCancelMutationKey = () => ['deletePartyJoinRequestCancel'] as const;
+
+export const getDeletePartyJoinRequestCancelMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyJoinRequestCancel>>, TError,DeletePartyJoinRequestCancelMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartyJoinRequestCancel>>, TError,DeletePartyJoinRequestCancelMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartyJoinRequestCancelMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartyJoinRequestCancel>>, DeletePartyJoinRequestCancelMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deletePartyJoinRequestCancel(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartyJoinRequestCancelMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartyJoinRequestCancel>>>
+
+    export type DeletePartyJoinRequestCancelMutationError = ErrorType<ApiError>
+    export type DeletePartyJoinRequestCancelMutationVariables = {publicId: string}
+
+    /**
+ * Withdrawing a request that is no longer pending, or none, changes nothing.
+ * @summary Withdraw the caller's request to join a party
+ */
+export const useDeletePartyJoinRequestCancel = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyJoinRequestCancel>>, TError,DeletePartyJoinRequestCancelMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartyJoinRequestCancel>>,
+        TError,
+        DeletePartyJoinRequestCancelMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartyJoinRequestCancelMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyJoinRequestAdmitUrl = (publicId: string,
+    userPublicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/requests/${encodeURIComponent(String(userPublicId))}/admit`
+}
+
+/**
+ * Invites the requester, who is told at once and receives a Party notification; they join from the link.
+ * @summary Admit a request to join a party (host only)
+ */
+export const postPartyJoinRequestAdmit = async (publicId: string,
+    userPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getPostPartyJoinRequestAdmitUrl(publicId,userPublicId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostPartyJoinRequestAdmitMutationKey = () => ['postPartyJoinRequestAdmit'] as const;
+
+export const getPostPartyJoinRequestAdmitMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestAdmit>>, TError,PostPartyJoinRequestAdmitMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestAdmit>>, TError,PostPartyJoinRequestAdmitMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyJoinRequestAdmitMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyJoinRequestAdmit>>, PostPartyJoinRequestAdmitMutationVariables> = (props) => {
+          const {publicId,userPublicId} = props ?? {};
+
+          return  postPartyJoinRequestAdmit(publicId,userPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyJoinRequestAdmitMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyJoinRequestAdmit>>>
+
+    export type PostPartyJoinRequestAdmitMutationError = ErrorType<ApiError>
+    export type PostPartyJoinRequestAdmitMutationVariables = {publicId: string;userPublicId: string}
+
+    /**
+ * Invites the requester, who is told at once and receives a Party notification; they join from the link.
+ * @summary Admit a request to join a party (host only)
+ */
+export const usePostPartyJoinRequestAdmit = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestAdmit>>, TError,PostPartyJoinRequestAdmitMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyJoinRequestAdmit>>,
+        TError,
+        PostPartyJoinRequestAdmitMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyJoinRequestAdmitMutationOptions(options), queryClient);
+    }
+
+export const getPostPartyJoinRequestDeclineUrl = (publicId: string,
+    userPublicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/requests/${encodeURIComponent(String(userPublicId))}/decline`
+}
+
+/**
+ * The requester is told at once and cannot ask again in this party until the host invites them by name.
+ * @summary Decline a request to join a party (host only)
+ */
+export const postPartyJoinRequestDecline = async (publicId: string,
+    userPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getPostPartyJoinRequestDeclineUrl(publicId,userPublicId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPostPartyJoinRequestDeclineMutationKey = () => ['postPartyJoinRequestDecline'] as const;
+
+export const getPostPartyJoinRequestDeclineMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestDecline>>, TError,PostPartyJoinRequestDeclineMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestDecline>>, TError,PostPartyJoinRequestDeclineMutationVariables, TContext> => {
+
+const mutationKey = getPostPartyJoinRequestDeclineMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartyJoinRequestDecline>>, PostPartyJoinRequestDeclineMutationVariables> = (props) => {
+          const {publicId,userPublicId} = props ?? {};
+
+          return  postPartyJoinRequestDecline(publicId,userPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PostPartyJoinRequestDeclineMutationResult = NonNullable<Awaited<ReturnType<typeof postPartyJoinRequestDecline>>>
+
+    export type PostPartyJoinRequestDeclineMutationError = ErrorType<ApiError>
+    export type PostPartyJoinRequestDeclineMutationVariables = {publicId: string;userPublicId: string}
+
+    /**
+ * The requester is told at once and cannot ask again in this party until the host invites them by name.
+ * @summary Decline a request to join a party (host only)
+ */
+export const usePostPartyJoinRequestDecline = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyJoinRequestDecline>>, TError,PostPartyJoinRequestDeclineMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof postPartyJoinRequestDecline>>,
+        TError,
+        PostPartyJoinRequestDeclineMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPostPartyJoinRequestDeclineMutationOptions(options), queryClient);
     }
 
 export const getGetPartyMemberIndexUrl = (publicId: string,) => {
@@ -36223,6 +36799,7 @@ export const getPostPartyMemberTransferHostUrl = (publicId: string,) => {
 }
 
 /**
+ * Only the host of a running party may transfer the role, and only to another live member who may host parties. The party's revision advances and its room hears the new host.
  * @summary Transfer host role to another member
  */
 export const postPartyMemberTransferHost = async (publicId: string,
@@ -36275,7 +36852,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPartyMemberTransferHostMutationError = ErrorType<ApiError>
     export type PostPartyMemberTransferHostMutationVariables = {publicId: string;data: BodyType<PostPartyMemberTransferHostBody>}
 
-    /** @summary Transfer host role to another member */
+    /**
+ * Only the host of a running party may transfer the role, and only to another live member who may host parties. The party's revision advances and its room hears the new host.
+ * @summary Transfer host role to another member
+ */
 export const usePostPartyMemberTransferHost = <TError = ErrorType<ApiError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartyMemberTransferHost>>, TError,PostPartyMemberTransferHostMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -36286,6 +36866,205 @@ export const usePostPartyMemberTransferHost = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getPostPartyMemberTransferHostMutationOptions(options), queryClient);
     }
+
+export const getDeletePartyMemberRemoveUrl = (publicId: string,
+    userPublicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/members/${encodeURIComponent(String(userPublicId))}`
+}
+
+/**
+ * Ends the member's participation as a removal, withdraws their invitation and keeps them out: joining and asking to join are refused until the host invites them again. Their devices receive the `removed` notice and leave the party's room, and the party's revision advances. Naming a user who is not a member withdraws their invitation and bars nobody.
+ * @summary Remove a member from a party session (host only)
+ */
+export const deletePartyMemberRemove = async (publicId: string,
+    userPublicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getDeletePartyMemberRemoveUrl(publicId,userPublicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePartyMemberRemoveMutationKey = () => ['deletePartyMemberRemove'] as const;
+
+export const getDeletePartyMemberRemoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyMemberRemove>>, TError,DeletePartyMemberRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePartyMemberRemove>>, TError,DeletePartyMemberRemoveMutationVariables, TContext> => {
+
+const mutationKey = getDeletePartyMemberRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePartyMemberRemove>>, DeletePartyMemberRemoveMutationVariables> = (props) => {
+          const {publicId,userPublicId} = props ?? {};
+
+          return  deletePartyMemberRemove(publicId,userPublicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePartyMemberRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof deletePartyMemberRemove>>>
+
+    export type DeletePartyMemberRemoveMutationError = ErrorType<ApiError>
+    export type DeletePartyMemberRemoveMutationVariables = {publicId: string;userPublicId: string}
+
+    /**
+ * Ends the member's participation as a removal, withdraws their invitation and keeps them out: joining and asking to join are refused until the host invites them again. Their devices receive the `removed` notice and leave the party's room, and the party's revision advances. Naming a user who is not a member withdraws their invitation and bars nobody.
+ * @summary Remove a member from a party session (host only)
+ */
+export const useDeletePartyMemberRemove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePartyMemberRemove>>, TError,DeletePartyMemberRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePartyMemberRemove>>,
+        TError,
+        DeletePartyMemberRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePartyMemberRemoveMutationOptions(options), queryClient);
+    }
+
+export const getGetPartyPeopleSearchUrl = (params?: GetPartyPeopleSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/party/people?${stringifiedParams}` : `/api/party/people`
+}
+
+/**
+ * Finds at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, ignoring case. People the caller took part in parties with come first, the most recent first. Each person comes with their display name and public ID only; the search never matches or answers email addresses, and never finds the caller. A query shorter than 2 characters finds nobody. Only a caller who may host parties searches.
+ * @summary Find people to invite to a party
+ */
+export const getPartyPeopleSearch = async (params?: GetPartyPeopleSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<GetPartyPeopleSearch200> => {
+
+  return customInstance<GetPartyPeopleSearch200>(getGetPartyPeopleSearchUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartyPeopleSearchQueryKey = (params?: GetPartyPeopleSearchParams,) => {
+    return [
+    `/api/party/people`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPartyPeopleSearchQueryOptions = <TData = Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError = ErrorType<ApiError>>(params?: GetPartyPeopleSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartyPeopleSearchQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartyPeopleSearch>>> = ({ signal }) => getPartyPeopleSearch(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartyPeopleSearchQueryResult = NonNullable<Awaited<ReturnType<typeof getPartyPeopleSearch>>>
+export type GetPartyPeopleSearchQueryError = ErrorType<ApiError>
+
+
+/**
+ * Finds at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, ignoring case. People the caller took part in parties with come first, the most recent first. Each person comes with their display name and public ID only; the search never matches or answers email addresses, and never finds the caller. A query shorter than 2 characters finds nobody. Only a caller who may host parties searches.
+ * @summary Find people to invite to a party
+ */
+export function useGetPartyPeopleSearch<TData = Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetPartyPeopleSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyPeopleSearch>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyPeopleSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Finds at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, ignoring case. People the caller took part in parties with come first, the most recent first. Each person comes with their display name and public ID only; the search never matches or answers email addresses, and never finds the caller. A query shorter than 2 characters finds nobody. Only a caller who may host parties searches.
+ * @summary Find people to invite to a party
+ */
+export function useGetPartyPeopleSearch<TData = Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError = ErrorType<ApiError>>(
+ params?: GetPartyPeopleSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartyPeopleSearch>>,
+          TError,
+          Awaited<ReturnType<typeof getPartyPeopleSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Finds at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, ignoring case. People the caller took part in parties with come first, the most recent first. Each person comes with their display name and public ID only; the search never matches or answers email addresses, and never finds the caller. A query shorter than 2 characters finds nobody. Only a caller who may host parties searches.
+ * @summary Find people to invite to a party
+ */
+export function useGetPartyPeopleSearch<TData = Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError = ErrorType<ApiError>>(
+ params?: GetPartyPeopleSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Finds at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, ignoring case. People the caller took part in parties with come first, the most recent first. Each person comes with their display name and public ID only; the search never matches or answers email addresses, and never finds the caller. A query shorter than 2 characters finds nobody. Only a caller who may host parties searches.
+ * @summary Find people to invite to a party
+ */
+export function useGetPartyPeopleSearch<TData = Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError = ErrorType<ApiError>>(
+ params?: GetPartyPeopleSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartyPeopleSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartyPeopleSearchQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getPostPartyPlaybackCommandUrl = (publicId: string,) => {
 
@@ -37029,7 +37808,7 @@ export const getGetPartySessionIndexUrl = () => {
 }
 
 /**
- * Lists only the active parties the caller hosts or has joined. A party's host invites the users who may join it; an invited user finds the party here once they have joined.
+ * Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.
  * @summary List the caller's active party sessions
  */
 export const getPartySessionIndex = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPartySessionIndex200> => {
@@ -37077,7 +37856,7 @@ export type GetPartySessionIndexQueryError = ErrorType<ApiError>
 
 
 /**
- * Lists only the active parties the caller hosts or has joined. A party's host invites the users who may join it; an invited user finds the party here once they have joined.
+ * Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.
  * @summary List the caller's active party sessions
  */
 export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPartySessionIndex>>, TError = ErrorType<ApiError>>(
@@ -37091,7 +37870,7 @@ export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPar
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Lists only the active parties the caller hosts or has joined. A party's host invites the users who may join it; an invited user finds the party here once they have joined.
+ * Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.
  * @summary List the caller's active party sessions
  */
 export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPartySessionIndex>>, TError = ErrorType<ApiError>>(
@@ -37105,7 +37884,7 @@ export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPar
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Lists only the active parties the caller hosts or has joined. A party's host invites the users who may join it; an invited user finds the party here once they have joined.
+ * Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.
  * @summary List the caller's active party sessions
  */
 export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPartySessionIndex>>, TError = ErrorType<ApiError>>(
@@ -37113,7 +37892,7 @@ export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPar
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Lists only the active parties the caller hosts or has joined. A party's host invites the users who may join it; an invited user finds the party here once they have joined.
+ * Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.
  * @summary List the caller's active party sessions
  */
 export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPartySessionIndex>>, TError = ErrorType<ApiError>>(
@@ -37122,6 +37901,234 @@ export function useGetPartySessionIndex<TData = Awaited<ReturnType<typeof getPar
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetPartySessionIndexQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartySessionInvitationsUrl = () => {
+
+
+
+
+  return `/api/party/sessions/invitations`
+}
+
+/**
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * @summary List the caller's pending party invitations
+ */
+export const getPartySessionInvitations = async ( options?: Parameters<typeof customInstance>[1]): Promise<GetPartySessionInvitations200> => {
+
+  return customInstance<GetPartySessionInvitations200>(getGetPartySessionInvitationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartySessionInvitationsQueryKey = () => {
+    return [
+    `/api/party/sessions/invitations`
+    ] as const;
+    }
+
+
+export const getGetPartySessionInvitationsQueryOptions = <TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartySessionInvitationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartySessionInvitations>>> = ({ signal }) => getPartySessionInvitations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartySessionInvitations>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartySessionInvitationsQueryResult = NonNullable<Awaited<ReturnType<typeof getPartySessionInvitations>>>
+export type GetPartySessionInvitationsQueryError = ErrorType<ApiError>
+
+
+/**
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * @summary List the caller's pending party invitations
+ */
+export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionInvitations>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartySessionInvitations>>,
+          TError,
+          Awaited<ReturnType<typeof getPartySessionInvitations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * @summary List the caller's pending party invitations
+ */
+export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionInvitations>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartySessionInvitations>>,
+          TError,
+          Awaited<ReturnType<typeof getPartySessionInvitations>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * @summary List the caller's pending party invitations
+ */
+export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host's display name and kind. Ended parties and withdrawn invitations are left out.
+ * @summary List the caller's pending party invitations
+ */
+export function useGetPartySessionInvitations<TData = Awaited<ReturnType<typeof getPartySessionInvitations>>, TError = ErrorType<ApiError>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionInvitations>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartySessionInvitationsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPartySessionPreviewUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/party/sessions/${encodeURIComponent(String(publicId))}/preview`
+}
+
+/**
+ * Answers any signed-in user with the host's display name, the party's kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host's answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.
+ * @summary Preview a party from its link
+ */
+export const getPartySessionPreview = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetPartySessionPreview200> => {
+
+  return customInstance<GetPartySessionPreview200>(getGetPartySessionPreviewUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPartySessionPreviewQueryKey = (publicId: string,) => {
+    return [
+    `/api/party/sessions/${publicId}/preview`
+    ] as const;
+    }
+
+
+export const getGetPartySessionPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getPartySessionPreview>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionPreview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPartySessionPreviewQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPartySessionPreview>>> = ({ signal }) => getPartySessionPreview(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPartySessionPreview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetPartySessionPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getPartySessionPreview>>>
+export type GetPartySessionPreviewQueryError = ErrorType<ApiError>
+
+
+/**
+ * Answers any signed-in user with the host's display name, the party's kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host's answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.
+ * @summary Preview a party from its link
+ */
+export function useGetPartySessionPreview<TData = Awaited<ReturnType<typeof getPartySessionPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionPreview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartySessionPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getPartySessionPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers any signed-in user with the host's display name, the party's kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host's answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.
+ * @summary Preview a party from its link
+ */
+export function useGetPartySessionPreview<TData = Awaited<ReturnType<typeof getPartySessionPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionPreview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPartySessionPreview>>,
+          TError,
+          Awaited<ReturnType<typeof getPartySessionPreview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers any signed-in user with the host's display name, the party's kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host's answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.
+ * @summary Preview a party from its link
+ */
+export function useGetPartySessionPreview<TData = Awaited<ReturnType<typeof getPartySessionPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionPreview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Answers any signed-in user with the host's display name, the party's kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host's answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.
+ * @summary Preview a party from its link
+ */
+export function useGetPartySessionPreview<TData = Awaited<ReturnType<typeof getPartySessionPreview>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getPartySessionPreview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetPartySessionPreviewQueryOptions(publicId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -37329,17 +38336,18 @@ export const getPostPartySessionJoinUrl = (publicId: string,) => {
 }
 
 /**
- * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.
+ * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off, and with a `deviceId` the role of following device moves to that device. Anyone else is refused with the reason, checked in this order: the session has ended, a decline or a removal keeps them out, they hold no invitation, parties are switched off, the session is full, or they take live part in another party, which they leave first.
  * @summary Join a party session
  */
-export const postPartySessionJoin = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionJoin200> => {
+export const postPartySessionJoin = async (publicId: string,
+    joinPartySessionRequest?: JoinPartySessionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionJoin200> => {
 
   return customInstance<PostPartySessionJoin200>(getPostPartySessionJoinUrl(publicId),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(joinPartySessionRequest)
   }
 );}
 
@@ -37349,7 +38357,7 @@ export const postPartySessionJoin = async (publicId: string, options?: Parameter
 
 export const getPostPartySessionJoinMutationKey = () => ['postPartySessionJoin'] as const;
 
-export const getPostPartySessionJoinMutationOptions = <TError = ErrorType<ApiError>,
+export const getPostPartySessionJoinMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartySessionJoin>>, TError,PostPartySessionJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
 ): UseMutationOptions<Awaited<ReturnType<typeof postPartySessionJoin>>, TError,PostPartySessionJoinMutationVariables, TContext> => {
 
@@ -37364,9 +38372,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
       const mutationFn: MutationFunction<Awaited<ReturnType<typeof postPartySessionJoin>>, PostPartySessionJoinMutationVariables> = (props) => {
-          const {publicId} = props ?? {};
+          const {publicId,data} = props ?? {};
 
-          return  postPartySessionJoin(publicId,requestOptions)
+          return  postPartySessionJoin(publicId,data,requestOptions)
         }
 
 
@@ -37377,15 +38385,15 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type PostPartySessionJoinMutationResult = NonNullable<Awaited<ReturnType<typeof postPartySessionJoin>>>
-
-    export type PostPartySessionJoinMutationError = ErrorType<ApiError>
-    export type PostPartySessionJoinMutationVariables = {publicId: string}
+    export type PostPartySessionJoinMutationBody = BodyType<JoinPartySessionRequest> | undefined
+    export type PostPartySessionJoinMutationError = ErrorType<ApiError | ValidationError>
+    export type PostPartySessionJoinMutationVariables = {publicId: string;data?: BodyType<JoinPartySessionRequest>}
 
     /**
- * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.
+ * Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off, and with a `deviceId` the role of following device moves to that device. Anyone else is refused with the reason, checked in this order: the session has ended, a decline or a removal keeps them out, they hold no invitation, parties are switched off, the session is full, or they take live part in another party, which they leave first.
  * @summary Join a party session
  */
-export const usePostPartySessionJoin = <TError = ErrorType<ApiError>,
+export const usePostPartySessionJoin = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartySessionJoin>>, TError,PostPartySessionJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof postPartySessionJoin>>,

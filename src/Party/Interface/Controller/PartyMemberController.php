@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Party\Interface\Controller;
 
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
+use App\Party\Application\Command\RemovePartyMemberCommand;
 use App\Party\Application\Command\TransferHostCommand;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
@@ -217,6 +218,7 @@ final class PartyMemberController
     #[OA\Operation\Post(
         path: '/api/party/sessions/{publicId}/members/transfer-host',
         summary: 'Transfer host role to another member',
+        description: 'Only the host of a running party may transfer the role, and only to another live member who may host parties. The party\'s revision advances and its room hears the new host.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -286,8 +288,15 @@ final class PartyMemberController
                 ),
             ),
             new OA\Response(
+                response: '409',
+                description: 'The session has ended (`error.details.reason` `party_ended`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '422',
-                description: 'The request body is invalid, or the host named themself or a user who is not a member of the session',
+                description: 'The request body is invalid, or the host named themself, a user who takes no live part in the session or a user who may not host parties',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -317,5 +326,88 @@ final class PartyMemberController
         ));
 
         return $this->successResponse(['message' => 'Host transferred.']);
+    }
+
+    #[OA\Operation\Delete(
+        path: '/api/party/sessions/{publicId}/members/{userPublicId}',
+        summary: 'Remove a member from a party session (host only)',
+        description: 'Ends the member\'s participation as a removal, withdraws their invitation and keeps them out: joining and asking to join are refused until the host invites them again. Their devices receive the `removed` notice and leave the party\'s room, and the party\'s revision advances. Naming a user who is not a member withdraws their invitation and bars nobody.',
+        parameters: [
+            new OA\Parameter(
+                name: 'publicId',
+                in: 'path',
+                required: true,
+                schema: new OA\Schema(
+                    type: 'string',
+                    minLength: PublicId::LENGTH,
+                    maxLength: PublicId::LENGTH,
+                    pattern: PublicId::SCHEMA_PATTERN,
+                ),
+            ),
+            new OA\Parameter(
+                name: 'userPublicId',
+                in: 'path',
+                description: 'The member\'s user public ID',
+                required: true,
+                schema: new OA\Schema(
+                    type: 'string',
+                    minLength: PublicId::LENGTH,
+                    maxLength: PublicId::LENGTH,
+                    pattern: PublicId::SCHEMA_PATTERN,
+                ),
+            ),
+        ],
+        responses: [
+            new OA\Response(response: '204', description: 'The user is not a member of the session any more'),
+            new OA\Response(
+                response: '401',
+                description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '403',
+                description: 'The caller is a member of the session but not its host',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'The session does not exist, or the caller is neither its host nor a member; for the host, no user has the public ID',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'The host named themself',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/{userPublicId}', name: 'remove', requirements: ['userPublicId' => PublicId::PATTERN], methods: ['DELETE'])]
+    public function remove(string $publicId, string $userPublicId): JsonResponse
+    {
+        $user = $this->security->getUser();
+        if (!$user instanceof AuthenticatedUserIdentityInterface) {
+            return $this->unauthorized();
+        }
+
+        $session = $this->sessionPort->findByPublicIdentifier($publicId);
+        if ($session === null || !$this->belongsTo($session->getId(), $user)) {
+            return $this->notFound();
+        }
+
+        $this->commandBus->dispatch(new RemovePartyMemberCommand(
+            sessionId: $session->getId(),
+            actorUserId: Uuid::fromString($user->getId()),
+            userPublicId: PublicId::fromString($userPublicId),
+        ));
+
+        return $this->noContent();
     }
 }

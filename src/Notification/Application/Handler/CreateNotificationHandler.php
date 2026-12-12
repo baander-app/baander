@@ -186,6 +186,10 @@ final class CreateNotificationHandler
             return ['album_id' => $payload['album_id']];
         }
 
+        if ($eventName === 'party.invited' && isset($payload['party_id'])) {
+            return ['party_id' => $payload['party_id']];
+        }
+
         return null;
     }
 }

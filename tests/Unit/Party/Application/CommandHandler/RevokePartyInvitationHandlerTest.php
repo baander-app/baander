@@ -7,10 +7,9 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 use App\Party\Application\Command\RevokePartyInvitationCommand;
 use App\Party\Application\CommandHandler\RevokePartyInvitationHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
-use App\Party\Application\Port\PartyInvitationPortInterface;
-use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\ValueObject\LeaveReason;
@@ -19,8 +18,11 @@ use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartyGuests;
+use App\Tests\Unit\Party\Application\PartySettings;
+use App\Tests\Unit\Party\Application\PartyTurns;
+use DateTimeImmutable;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -30,23 +32,20 @@ use Symfony\Component\Translation\IdentityTranslator;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
 /**
- * A revoke runs in one transaction that starts by locking the party, and the room hears of a
- * removed member after the commit. The ports here keep in memory which users hold an invitation
- * and the participations, live or ended; the host is invited and takes part. Nobody has the
- * unknown public ID.
+ * A revoke is a turn on the party: it runs in one transaction that starts by locking the party,
+ * and the room hears of a removed member after the commit. The ports here keep in memory which
+ * users hold an invitation or a bar and the participations, live or ended; the host is invited
+ * and takes part. Nobody has the unknown public ID.
  */
 final class RevokePartyInvitationHandlerTest extends TestCase
 {
     private const array USERS = ['host', 'guest', 'other'];
 
     private ?SyncedPartySession $session = null;
-    /** @var array<string, true> the invited users, by user ID */
-    private array $invited = [];
+    private PartyGuests $guests;
     private InMemoryPartyParticipants $participants;
     /** @var array<string, Uuid> */
     private array $userIds = [];
-    /** @var array<string, PublicId> */
-    private array $publicIds = [];
     private Uuid $sessionId;
     private bool $inTransaction = false;
     private bool $locked = false;
@@ -56,13 +55,14 @@ final class RevokePartyInvitationHandlerTest extends TestCase
 
     protected function setUp(): void
     {
-        foreach (self::USERS as $name) {
-            $this->userIds[$name] = Uuid::v4();
-            $this->publicIds[$name] = new PublicId();
-        }
-        $this->publicIds['unknown'] = new PublicId();
-        $this->session = SyncedPartySession::create($this->userIds['host'], PartyKind::WatchParty);
+        $turns = new PartyTurns(new DateTimeImmutable());
+        $this->session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
         $this->sessionId = $this->session->getId();
+        $this->guests = new PartyGuests(self::USERS, $this->sessionId, function (): void {
+            self::assertTrue($this->locked, 'Who may come in changes under the party\'s lock.');
+        });
+        $this->guests->userIds['host'] = $this->session->getHostUserId() ?? self::fail('The party has a host.');
+        $this->userIds = $this->guests->userIds;
         $this->participants = new InMemoryPartyParticipants(function (): void {
             self::assertTrue($this->locked, 'Participation is decided under the party\'s lock.');
         });
@@ -80,25 +80,6 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         $sessions->method('save')->willReturnCallback(function (SyncedPartySession $session): void {
             self::assertTrue($this->locked, 'The party changes under its lock.');
             $this->session = $session;
-        });
-
-        $invitations = $this->createStub(PartyInvitationPortInterface::class);
-        $invitations->method('revoke')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): bool {
-            self::assertTrue($this->locked, 'An invitation is deleted under the party\'s lock.');
-            self::assertTrue($sessionId->equals($this->sessionId));
-
-            return $this->take($this->invited, $userId);
-        });
-
-        $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $identities->method('userId')->willReturnCallback(function (PublicId $publicId): Uuid {
-            foreach (self::USERS as $name) {
-                if ($this->publicIds[$name]->equals($publicId)) {
-                    return $this->userIds[$name];
-                }
-            }
-
-            throw new NotFoundException('User not found.');
         });
 
         $transaction = $this->createStub(TransactionPortInterface::class);
@@ -121,12 +102,8 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         });
 
         $this->handler = new RevokePartyInvitationHandler(
-            $sessions,
-            $invitations,
-            new PartyMemberService($this->participants),
-            $identities,
-            $transaction,
-            $events,
+            $turns->timelines($sessions, new PartyMemberService($this->participants), $transaction, $events, new PartySettings()->hosting()),
+            $this->guests->guestList($events),
         );
     }
 
@@ -147,10 +124,11 @@ final class RevokePartyInvitationHandlerTest extends TestCase
 
         ($this->handler)($this->revoke(by: 'host', user: 'guest'));
 
-        self::assertSame(['host', 'other'], $this->names($this->invited));
+        self::assertSame(['host', 'other'], $this->guests->invitedNames());
         self::assertSame(['host', 'other'], $this->liveNames());
         if (!$joined) {
             self::assertNull($this->stored('guest'), 'A user who never took part gains no participation.');
+            self::assertSame([], $this->guests->barSources(), 'Withdrawing an invitation bars nobody, so the user may still ask.');
             self::assertSame([], $this->dispatched);
 
             return;
@@ -159,7 +137,8 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         self::assertNotNull($removed, 'The participation stays as the record that the member took part.');
         self::assertNotNull($removed->getLeftAt());
         self::assertSame(LeaveReason::Removed, $removed->getLeaveReason());
-        self::assertCount(1, $this->dispatched);
+        self::assertSame(['guest' => 'removed_by_host'], $this->guests->barSources());
+        self::assertSame([MemberLeft::class, PartyTimelineChanged::class], array_map(static fn (object $event): string => $event::class, $this->dispatched));
         $left = $this->dispatched[0];
         self::assertInstanceOf(MemberLeft::class, $left);
         self::assertTrue($left->getSessionId()->equals($this->sessionId));
@@ -174,8 +153,9 @@ final class RevokePartyInvitationHandlerTest extends TestCase
 
         ($this->handler)($this->revoke(by: 'host', user: 'guest'));
 
-        self::assertSame(['host'], $this->names($this->invited));
+        self::assertSame(['host'], $this->guests->invitedNames());
         self::assertEquals($before, $this->stored('guest')?->getState(), 'The earlier leave keeps its time and reason.');
+        self::assertSame([], $this->guests->barSources());
         self::assertSame([], $this->dispatched);
     }
 
@@ -195,7 +175,8 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         self::assertSame(LeaveReason::Removed, $removed->getLeaveReason(), 'The removal replaces the party-ended reason.');
         self::assertFalse($removed->isMember());
         self::assertSame(LeaveReason::PartyEnded, $this->stored('other')?->getLeaveReason());
-        self::assertSame(['host', 'other'], $this->names($this->invited));
+        self::assertSame(['host', 'other'], $this->guests->invitedNames());
+        self::assertSame(['guest' => 'removed_by_host'], $this->guests->barSources());
         self::assertCount(1, $this->dispatched);
         $left = $this->dispatched[0];
         self::assertInstanceOf(MemberLeft::class, $left);
@@ -223,8 +204,9 @@ final class RevokePartyInvitationHandlerTest extends TestCase
 
         self::assertSame($refusal, $refused::class);
         self::assertSame($message, $refused->getMessage());
-        self::assertSame(self::USERS, $this->names($this->invited));
+        self::assertSame(self::USERS, $this->guests->invitedNames());
         self::assertSame(self::USERS, $this->liveNames());
+        self::assertSame([], $this->guests->barSources());
         self::assertSame([], $this->dispatched);
     }
 
@@ -242,14 +224,14 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         self::assertSame('errors.not_found.resource', $refused->trans(new IdentityTranslator()));
         self::assertSame(PartyNotFoundException::class, $refused::class);
         self::assertSame('Resource not found.', $refused->getMessage());
-        self::assertSame(['host', 'guest'], $this->names($this->invited));
+        self::assertSame(['host', 'guest'], $this->guests->invitedNames());
         self::assertSame(['host', 'guest'], $this->liveNames());
         self::assertSame([], $this->dispatched);
     }
 
     private function revoke(string $by, string $user): RevokePartyInvitationCommand
     {
-        return new RevokePartyInvitationCommand($this->sessionId, $this->userIds[$by], $this->publicIds[$user]);
+        return new RevokePartyInvitationCommand($this->sessionId, $this->userIds[$by], $this->guests->publicIds[$user]);
     }
 
     private function refusalOf(RevokePartyInvitationCommand $command): \Throwable
@@ -270,7 +252,7 @@ final class RevokePartyInvitationHandlerTest extends TestCase
     {
         $id = $this->userIds[$name];
         if ($invited) {
-            $this->invited[$id->toString()] = true;
+            $this->guests->invite($name);
         }
         if ($joined) {
             $this->participants->put(PartyParticipant::join($id, $this->sessionId));
@@ -295,32 +277,6 @@ final class RevokePartyInvitationHandlerTest extends TestCase
         return array_values(array_filter(
             self::USERS,
             fn (string $name): bool => $this->stored($name)?->isLive() === true,
-        ));
-    }
-
-    /**
-     * Deletes the user's row and says whether there was one.
-     *
-     * @param array<string, true> $rows
-     */
-    private function take(array &$rows, Uuid $userId): bool
-    {
-        $held = isset($rows[$userId->toString()]);
-        unset($rows[$userId->toString()]);
-
-        return $held;
-    }
-
-    /**
-     * @param array<string, true> $rows
-     *
-     * @return list<string> the names of the users who hold a row, in the order of USERS
-     */
-    private function names(array $rows): array
-    {
-        return array_values(array_filter(
-            self::USERS,
-            fn (string $name): bool => isset($rows[$this->userIds[$name]->toString()]),
         ));
     }
 }

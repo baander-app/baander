@@ -58,9 +58,13 @@ final readonly class PartyTimelines
      * command: a request ID the party accepted before applies nothing and answers with the
      * revision that command produced. A refused change rolls the whole turn back.
      *
+     * The lock order puts a user's row before a party's row, so a turn that locks a user row
+     * takes that lock in `$first`, which runs in the transaction before the party's row is locked.
+     *
      * @template T
      *
      * @param Closure(PartyTimeline, DateTimeImmutable): T $change
+     * @param ?Closure(): void                            $first
      *
      * @return PartyTurnResult<T|null>
      *
@@ -68,10 +72,16 @@ final readonly class PartyTimelines
      * @throws PartyRefusedException  when the party has ended
      * @throws AccessDeniedException  when the change needs control of playback or the host role the user lacks
      */
-    public function take(Uuid $sessionId, Closure $change, ?Uuid $requestId = null): PartyTurnResult
+    public function take(Uuid $sessionId, Closure $change, ?Uuid $requestId = null, ?Closure $first = null): PartyTurnResult
     {
         try {
-            [$result, $events] = $this->transaction->run(fn (): array => $this->turn($sessionId, $change, $requestId));
+            [$result, $events] = $this->transaction->run(function () use ($sessionId, $change, $requestId, $first): array {
+                if ($first !== null) {
+                    $first();
+                }
+
+                return $this->turn($sessionId, $change, $requestId);
+            });
         } catch (PartyEndedException) {
             throw new PartyRefusedException(PartyRefusal::Ended);
         } catch (NotAPartyMemberException) {

@@ -129,7 +129,7 @@ final class PartyInvitationController
     #[OA\Operation\Put(
         path: '/api/party/sessions/{publicId}/invitations/{userPublicId}',
         summary: 'Invite a user to a party session',
-        description: 'Only the host may invite. Inviting a user who is invited already changes nothing.',
+        description: 'Only the host may invite. Inviting a user who is invited already changes nothing. The invitation lifts a decline or a removal the host made and admits the user\'s pending request to join; a user an administrator removed stays out. A new invitation to a running party sends the user a Party notification.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -180,6 +180,13 @@ final class PartyInvitationController
                 ),
             ),
             new OA\Response(
+                response: '409',
+                description: 'An administrator removed the user from the party (`error.details.reason` `party_invitee_removed_by_administrator`)',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
                 response: '422',
                 description: 'The host named themself',
                 content: new OA\MediaType\Json(
@@ -213,7 +220,7 @@ final class PartyInvitationController
     #[OA\Operation\Delete(
         path: '/api/party/sessions/{publicId}/invitations/{userPublicId}',
         summary: "Revoke a user's invitation to a party session",
-        description: 'Only the host may revoke. A revoked user who had joined stops being a member of the session. Revoking a user who is not invited changes nothing.',
+        description: 'Only the host may revoke. For a user who has not joined, the invitation is withdrawn and nothing else: they may still ask to join. A member is removed, as by `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`: their participation ends and they stay out until the host invites them again. Revoking a user who is neither invited nor a member changes nothing.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -241,7 +248,7 @@ final class PartyInvitationController
             ),
         ],
         responses: [
-            new OA\Response(response: '204', description: 'The user is neither invited nor a member'),
+            new OA\Response(response: '204', description: 'The user is neither invited nor a member any more'),
             new OA\Response(
                 response: '401',
                 description: 'Not authenticated',

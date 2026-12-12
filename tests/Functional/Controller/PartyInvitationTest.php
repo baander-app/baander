@@ -7,18 +7,29 @@ namespace App\Tests\Functional\Controller;
 use App\Auth\Domain\Model\User;
 use App\Catalog\Infrastructure\Doctrine\Entity\VideoEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
+use App\Notification\Application\DTO\CreateNotificationCommand;
+use App\Notification\Application\DTO\SeedDefaultPreferencesCommand;
+use App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface;
+use App\Notification\Domain\ValueObject\NotificationCategory;
+use App\Notification\Domain\ValueObject\NotificationChannel;
+use App\Party\Application\Command\RemovePartyMemberCommand;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyInvitationIssued;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\Party\PartyFixtures;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * A party's host invites users to it, takes them out again and lists who is invited. A member
  * who is not the host is forbidden all three, and a signed-in user who is not a member is
- * answered as for a party that does not exist.
+ * answered as for a party that does not exist. A new invitation to a running party gives the
+ * invited user a Party notification, and taking out a member bars them until the host invites
+ * them again; an administrator's removal no host can lift.
  *
  * The party here has its host, one member who was invited and joined, and an outsider who is
  * neither invited nor a member.
@@ -179,6 +190,98 @@ final class PartyInvitationTest extends TestCase
 
         $this->assertNoContent($this->revoke($this->host, $this->member));
         self::assertSame([$this->member->getId()->toString()], $this->left, 'A user who is no longer a member does not leave again.');
+    }
+
+    public function testRevokingAnInvitationThatWasNotAcceptedLeavesNoBarAndTheUserMayAsk(): void
+    {
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+
+        $this->assertNoContent($this->revoke($this->host, $this->outsider));
+
+        self::assertSame([], $this->barSources());
+        $asked = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/requests/', $this->outsider), 200, 'data')['data'];
+        self::assertSame('requested', $asked['status']);
+    }
+
+    public function testRevokingAMemberBarsThemAndTheHostsInvitationLiftsTheBar(): void
+    {
+        $this->assertNoContent($this->revoke($this->host, $this->member));
+        self::assertSame([$this->member->getId()->toString() => 'removed_by_host'], $this->barSources());
+
+        $this->assertNoContent($this->invite($this->host, $this->member));
+
+        self::assertSame([], $this->barSources());
+        self::assertSame('member', $this->join($this->member, $this->party)['role']);
+    }
+
+    public function testAnAdministratorsRemovalBarsTheMemberAndNoHostCanInviteThemBack(): void
+    {
+        $administrator = $this->createSuperAdminUser();
+        $bus = self::getContainer()->get(MessageBusInterface::class);
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+
+        $bus->dispatch(new RemovePartyMemberCommand($this->partyId(), $administrator->getId(), $this->member->getPublicId(), byAdministrator: true));
+
+        self::assertSame(['removed_by_administrator'], $this->leaveReasons($this->member));
+        self::assertSame([$this->member->getId()->toString()], $this->left);
+        $refused = $this->assertJsonResponse($this->invite($this->host, $this->member), 409, 'error')['error'];
+        self::assertSame(['reason' => 'party_invitee_removed_by_administrator'], $refused['details']);
+        self::assertSame($this->publicIds($this->host), $this->invited($this->host));
+        $preview = $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party . '/preview', $this->member), 200, 'data')['data'];
+        self::assertSame(['barred', 'removed_by_administrator'], [$preview['status'], $preview['barSource']]);
+        foreach (['/join', '/requests/'] as $path) {
+            $answer = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . $path, $this->member), 409, 'error')['error'];
+            self::assertSame(['reason' => 'party_removed_by_administrator'], $answer['details'], $path);
+        }
+    }
+
+    public function testANewInvitationToARunningPartyGivesTheUserAPartyNotification(): void
+    {
+        $bus = self::getContainer()->get(MessageBusInterface::class);
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+        // The preferences a registration seeds, which the test's users do not get.
+        $bus->dispatch(new SeedDefaultPreferencesCommand($this->outsider->getId()));
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+
+        $recorded = $this->recordedInvitations($this->outsider);
+        self::assertCount(1, $recorded, 'A repeated invite tells nobody again.');
+        $payload = $recorded[0];
+        self::assertSame($this->party, $payload['party_id']);
+        self::assertSame('watch_party', $payload['kind']);
+        self::assertSame($this->host->getName(), $payload['host_name']);
+        self::assertFalse($payload['admitted']);
+
+        // What the notification bridge dispatches once the outbox relays the event.
+        $bus->dispatch(new CreateNotificationCommand(PartyInvitationIssued::class, $payload, 'party.invited'));
+
+        $connection = $this->entityManager->getConnection();
+        $notification = $connection->fetchAssociative(
+            'SELECT category, event_type, title, body, reference_data FROM notifications WHERE user_id = ?',
+            [$this->outsider->getId()->toString()],
+        );
+        self::assertIsArray($notification);
+        self::assertSame(['party', 'party.invited', 'Party invitation'], [$notification['category'], $notification['event_type'], $notification['title']]);
+        self::assertSame($this->host->getName() . ' invited you to their watch party.', $notification['body']);
+        self::assertSame(['party_id' => $this->party], json_decode((string) $notification['reference_data'], true));
+        self::assertSame(1, (int) $connection->fetchOne(
+            "SELECT count(*) FROM domain_event_outbox_delivery WHERE channel = 'push' AND strpos(payload, ?) > 0",
+            [$this->outsider->getId()->toString()],
+        ));
+        // The delivery handlers apply the preferences: a Party notification goes out by push, not by email.
+        $preferences = self::getContainer()->get(NotificationPreferenceRepositoryInterface::class);
+        self::assertInstanceOf(NotificationPreferenceRepositoryInterface::class, $preferences);
+        self::assertTrue($preferences->isEnabled($this->outsider->getId(), NotificationCategory::Party, NotificationChannel::Push));
+        self::assertFalse($preferences->isEnabled($this->outsider->getId(), NotificationCategory::Party, NotificationChannel::Email));
+    }
+
+    public function testAnInvitationToAnEndedPartyTellsNobody(): void
+    {
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $this->party, $this->host), 200);
+
+        $this->assertNoContent($this->invite($this->host, $this->outsider));
+
+        self::assertSame([], $this->recordedInvitations($this->outsider));
     }
 
     public function testTheListHoldsEachInvitedUsersPublicIdAndInvitationTimeOldestFirstAndNoInternalId(): void
@@ -356,6 +459,37 @@ final class PartyInvitationTest extends TestCase
         return $user === null
             ? $rows
             : array_filter($rows, static fn (array $row): bool => $row['user_id'] === $user->getId()->toString()) |> array_values(...);
+    }
+
+    /** @return array<string, string> the bars on the test's party, as their source by user ID */
+    private function barSources(): array
+    {
+        /** @var array<string, string> */
+        return $this->entityManager->getConnection()->fetchAllKeyValue(
+            'SELECT bar.user_id, bar.source FROM party_bars bar'
+            . ' JOIN party_sessions session ON session.id = bar.session_id'
+            . ' WHERE session.public_id = :party ORDER BY bar.user_id',
+            ['party' => $this->party],
+        );
+    }
+
+    private function partyId(): Uuid
+    {
+        return Uuid::fromString((string) $this->entityManager->getConnection()->fetchOne(
+            'SELECT id FROM party_sessions WHERE public_id = ?',
+            [$this->party],
+        ));
+    }
+
+    /** @return list<array<string, mixed>> the payload of each invitation event recorded for the user, oldest first */
+    private function recordedInvitations(User $user): array
+    {
+        $payloads = $this->entityManager->getConnection()->fetchFirstColumn(
+            "SELECT payload FROM domain_event_outbox WHERE event_name = 'party.invited' AND payload->>'user_id' = ? ORDER BY id",
+            [$user->getId()->toString()],
+        );
+
+        return array_map(static fn (mixed $payload): array => json_decode((string) $payload, true, flags: JSON_THROW_ON_ERROR), $payloads);
     }
 
     /** @return list<string> */

@@ -101,6 +101,9 @@ final class UseCaseOutcomeMappingTest extends TestCase
         yield 'no stream is free' => [PartyRefusal::NoStreamFree, 'party_no_stream_free'];
         yield 'the user may not host' => [PartyRefusal::MayNotHost, 'party_may_not_host'];
         yield 'the queue is full' => [PartyRefusal::QueueFull, 'party_queue_full'];
+        yield 'the user takes part in another party' => [PartyRefusal::InAnotherParty, 'party_in_another_party'];
+        yield 'the user holds no invitation' => [PartyRefusal::NotInvited, 'party_not_invited'];
+        yield 'an administrator removed the invitee' => [PartyRefusal::InviteeRemovedByAdministrator, 'party_invitee_removed_by_administrator'];
     }
 
     public function testEveryPartyRefusalHasACaseInTheHttpMappingTests(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Port;
 
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Domain\Model\Uuid;
@@ -19,6 +20,8 @@ interface PartyMemberPortInterface
     /**
      * Makes the user a live participant at the instant: a new participation, or their earlier
      * one resumed. The lease counts from the instant; without one, from the PHP clock's now.
+     *
+     * @throws PartyRefusedException when a participation of the user in another party went live first
      */
     public function join(Uuid $userId, Uuid $sessionId, ?DateTimeImmutable $at = null): PartyParticipant;
 

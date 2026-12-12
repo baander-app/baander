@@ -30,18 +30,20 @@ final class NotificationCategoryTest extends TestCase
         $this->assertSame('email.header.default', NotificationCategory::BackgroundJobs->headerTitle());
         $this->assertSame('email.header.default', NotificationCategory::MediaChanges->headerTitle());
         $this->assertSame('email.header.default', NotificationCategory::AdminOperations->headerTitle());
+        $this->assertSame('email.header.default', NotificationCategory::Party->headerTitle());
     }
 
     public function testAllCategoriesHaveValues(): void
     {
         $cases = NotificationCategory::cases();
-        $this->assertCount(4, $cases);
+        $this->assertCount(5, $cases);
 
         $values = array_map(static fn(NotificationCategory $c) => $c->value, $cases);
         $this->assertContains('security', $values);
         $this->assertContains('background_jobs', $values);
         $this->assertContains('media_changes', $values);
         $this->assertContains('admin_operations', $values);
+        $this->assertContains('party', $values);
     }
 }
 

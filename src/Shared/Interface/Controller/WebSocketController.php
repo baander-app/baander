@@ -427,8 +427,8 @@ final class WebSocketController extends AbstractWebSocketController
             $role = $envelope->last(PartyMemberResultStamp::class)?->getMembership()->role->value
                 ?? throw new \UnexpectedValueException('The join handler result carries no PartyMemberResultStamp.');
         } catch (HandlerFailedException $e) {
-            // The handler answers not found to hide the party from a user who is neither a member
-            // of it nor invited to it: that user gets the answer an unknown party gets.
+            // Not found means the party does not exist; every refusal of an existing party
+            // carries its reason, as the HTTP join does.
             $this->pusher->pushToConnection($fd, HandlerFailure::cause($e) instanceof NotFoundException
                 ? ['type' => 'error', 'message' => 'Invalid public identity']
                 : self::partyRefusal($e));

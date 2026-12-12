@@ -6,39 +6,32 @@ namespace App\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\RevokePartyInvitationCommand;
 use App\Party\Application\Exception\PartyNotFoundException;
-use App\Party\Application\Port\PartyInvitationPortInterface;
-use App\Party\Application\Port\PartyMemberPortInterface;
-use App\Party\Application\Port\PartyPublicIdentityPortInterface;
-use App\Party\Application\Port\PartySessionPortInterface;
-use App\Party\Domain\Event\MemberLeft;
-use App\Party\Domain\ValueObject\LeaveReason;
+use App\Party\Application\Service\PartyGuestList;
+use App\Party\Application\Service\PartyTimelines;
+use App\Party\Domain\Service\PartyTimeline;
+use App\Party\Domain\ValueObject\BarSource;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Application\Port\TransactionPortInterface;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use DateTimeImmutable;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * Lets the party's host take a user out of it: the user's invitation is deleted, and a member's
- * participation ends as a removal. Revoking a user who holds neither changes nothing.
+ * Lets the party's host withdraw a user's invitation. For a user who has not joined, that is all:
+ * no bar follows, so they may still ask to join. A member is removed, as by the host's removal:
+ * their participation ends as a removal and a bar keeps them out until the host invites them
+ * again. Revoking a user who holds neither changes nothing.
  *
- * The revoke runs under the party's row lock and decides on the host as stored once its turn
- * comes. The user is resolved only after the caller is known to be the host, so a caller who is
- * not learns nothing about which users exist. The host cannot name themself, so the host role
- * never stays with a removed member. MemberLeft leaves after the commit, and only when a member
- * was removed: the live room drops the member's sockets on it, and dropped before the removal is
- * visible, a socket joining meanwhile would stay in the room.
+ * The revoke is a turn on the party, so a removal advances the revision and the room hears the
+ * new member list, and MemberLeft leaves after the commit, once. The user is resolved only after
+ * the caller is known to be the host, so a caller who is not learns nothing about which users
+ * exist. The host cannot name themself, so the host role never stays with a removed member.
  */
 final readonly class RevokePartyInvitationHandler
 {
     public function __construct(
-        private PartySessionPortInterface $sessionPort,
-        private PartyInvitationPortInterface $invitationPort,
-        private PartyMemberPortInterface $memberPort,
-        private PartyPublicIdentityPortInterface $identities,
-        private TransactionPortInterface $transaction,
-        private EventDispatcherInterface $eventDispatcher,
+        private PartyTimelines $timelines,
+        private PartyGuestList $guestList,
     ) {
     }
 
@@ -51,34 +44,24 @@ final readonly class RevokePartyInvitationHandler
     #[AsMessageHandler]
     public function __invoke(RevokePartyInvitationCommand $command): void
     {
-        $left = $this->transaction->run(fn (): ?MemberLeft => $this->revoke($command));
-
-        if ($left !== null) {
-            $this->eventDispatcher->dispatch($left);
-        }
+        $this->timelines->take(
+            $command->getSessionId(),
+            fn (PartyTimeline $timeline, DateTimeImmutable $now): bool => $this->revoke($timeline, $now, $command),
+        );
     }
 
-    /** @return MemberLeft|null the leave to announce, when the user was a live participant */
-    private function revoke(RevokePartyInvitationCommand $command): ?MemberLeft
+    private function revoke(PartyTimeline $timeline, DateTimeImmutable $now, RevokePartyInvitationCommand $command): bool
     {
-        $sessionId = $command->getSessionId();
         $hostUserId = $command->getHostUserId();
-
-        $session = $this->sessionPort->lockByUuid($sessionId) ?? throw new PartyNotFoundException();
-        if (!$session->isHostedBy($hostUserId)) {
+        if (!$timeline->session()->isHostedBy($hostUserId)) {
             throw new AccessDeniedException('Only the host may manage the party\'s invitations.');
         }
 
-        $userId = $this->identities->userId($command->getUserPublicId());
+        $userId = $this->guestList->named($command->getUserPublicId());
         if ($userId->equals($hostUserId)) {
             throw new InvalidInputException('The host cannot revoke their own invitation.');
         }
 
-        $this->invitationPort->revoke($userId, $sessionId);
-        if (!$this->memberPort->leave($userId, $sessionId, LeaveReason::Removed)) {
-            return null;
-        }
-
-        return new MemberLeft(sessionId: $sessionId, userId: $userId);
+        return $this->guestList->remove($timeline, $userId, BarSource::RemovedByHost, $now);
     }
 }

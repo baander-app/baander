@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Party\Application\Exception;
 
 use App\Shared\Application\Exception\ConflictException;
+use Throwable;
 
 /**
  * A party refused to start, admit or keep playing for the user. The message says what happened
@@ -13,9 +14,9 @@ use App\Shared\Application\Exception\ConflictException;
  */
 final class PartyRefusedException extends ConflictException
 {
-    public function __construct(public readonly PartyRefusal $refusal)
+    public function __construct(public readonly PartyRefusal $refusal, ?Throwable $previous = null)
     {
-        parent::__construct(self::message($refusal), ['reason' => $refusal->value]);
+        parent::__construct(self::message($refusal), ['reason' => $refusal->value], $previous);
     }
 
     private static function message(PartyRefusal $refusal): string
@@ -31,6 +32,9 @@ final class PartyRefusedException extends ConflictException
             PartyRefusal::NoStreamFree => 'No stream is free for this party. Try again when another member stops playing.',
             PartyRefusal::MayNotHost => 'You may not host parties. Ask an administrator for permission, or join a party someone else hosts.',
             PartyRefusal::QueueFull => 'The party\'s queue is full. Ask the host to remove items before you add more.',
+            PartyRefusal::InAnotherParty => 'You are in another party. Leave it first, then try again.',
+            PartyRefusal::NotInvited => 'You are not invited to this party. Ask to join, and the host can let you in.',
+            PartyRefusal::InviteeRemovedByAdministrator => 'An administrator removed this user from the party, so a host cannot invite them back. Ask an administrator.',
         };
     }
 }

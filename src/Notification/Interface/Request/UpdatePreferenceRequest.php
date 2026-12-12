@@ -16,7 +16,7 @@ use Symfony\Component\Validator\Constraints as Assert;
                 properties: [
                     'category' => new OA\Schema(
                         type: 'string',
-                        enum: ['security', 'background_jobs', 'media_changes'],
+                        enum: ['security', 'background_jobs', 'media_changes', 'party'],
                     ),
                     'channel' => new OA\Schema(
                         type: 'string',
@@ -48,7 +48,7 @@ final readonly class UpdatePreferenceRequest
             new Assert\Collection([
                 'category' => [
                     new Assert\NotBlank(),
-                    new Assert\Choice(choices: ['security', 'background_jobs', 'media_changes']),
+                    new Assert\Choice(choices: ['security', 'background_jobs', 'media_changes', 'party']),
                 ],
                 'channel'  => [
                     new Assert\NotBlank(),

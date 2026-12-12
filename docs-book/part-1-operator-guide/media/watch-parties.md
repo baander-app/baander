@@ -7,8 +7,8 @@ A party does not replace access to source media, [transcoding](transcoding.md), 
 ## How It Works
 
 1. The **host** creates a session from an item, or from what they are playing now, and members add to its queue
-2. The host **invites** each user who may join, by the user's public ID, and gives them the session's public ID
-3. Invited users **join** the session, through the HTTP API or the `party.join` WebSocket message
+2. The host **invites** each user who may join, by the user's public ID, found by name with the people search, and shares the session's link
+3. Invited users **join** the session, through the HTTP API or the `party.join` WebSocket message; a user with the link and no invitation **asks to join**, and the host admits or declines the request
 4. Playback is **synchronized**: the server holds the session's timeline, the host plays, pauses and seeks it (every member can while the host shares control), every connection in the party's room receives the new state, and each member's player reports how it follows
 5. Each member can adjust their own audio and subtitle preferences independently
 
@@ -23,7 +23,7 @@ The host names the party's kind, a watch party for videos and episodes or a jam 
 - **An item**: a video, an episode, a song or an album. The party stays stopped on it until a member with control starts it. An album queues its songs in track order. An episode queues the series' following episodes after it, once, when the party is created, including episodes the host has already watched.
 - **The host's current playback**: the item they play, the position they are at and the queue after it. The party plays at once from that position.
 
-A successful creation returns `201` and the whole session, with its public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join.
+A successful creation returns `201` and the whole session, with its public ID; the host is automatically a member. Use that public ID in subsequent routes, not an internal UUID. The public ID alone admits no one: the host [invites](#invitations) each user who may join, or admits their [request to join](#requests-to-join). A user takes part in one party at a time: a host who takes part in another party gets `409 Conflict` with the reason `party_in_another_party` and leaves it first.
 
 The host must be able to see each item in their own libraries: administrators see every library, other users only the libraries they have access to. A first item that does not exist or that the host cannot see returns `404 Not Found`, and items of the current queue that the host cannot see stay out of the party. An item of the other kind, such as a song for a watch party, returns `422`. Deleting an item's media does not end the session; the item stays in the queue without its media and is skipped when its turn comes.
 
@@ -40,31 +40,43 @@ Each change carries a request ID that the client picks; a change sent again with
 - **Invite**: `PUT /api/party/sessions/{publicId}/invitations/{userPublicId}`
 - **Revoke**: `DELETE /api/party/sessions/{publicId}/invitations/{userPublicId}`
 - **List invitations**: `GET /api/party/sessions/{publicId}/invitations/`
+- **Remove a member**: `DELETE /api/party/sessions/{publicId}/members/{userPublicId}`
+- **Find people to invite**: `GET /api/party/people?q=` — at most 10 enabled accounts that have not expired, guests included, whose display name contains the query, from 2 characters, people you took part in parties with first. Email addresses are never searched or shown, and a user who may not host parties gets `409 Conflict`
+- **Your pending invitations**: `GET /api/party/sessions/invitations` — the live parties that invited you and that you have not joined, newest first
 
 The host decides who may join. An invitation names one user by public ID, and only the session's current host can invite, revoke or list. A member who is not the host gets `403 Forbidden` from all three routes. When the host role moves to another member, the new host manages every invitation of the session, including those an earlier host issued.
 
-Invite and revoke return `204 No Content`. Inviting a user who is already invited changes nothing, and so does revoking a user who holds no invitation. A public ID that belongs to no user returns `404 Not Found` with the message `User not found.`, and the host cannot invite or revoke themself: that returns `422 Unprocessable Entity`. The list has one entry per invited user, oldest first, with the user's public ID as `userId` and the time of the invitation as `invitedAt`.
+Invite and revoke return `204 No Content`. Inviting a user who is already invited changes nothing, and so does revoking a user who holds no invitation. A public ID that belongs to no user returns `404 Not Found` with the message `User not found.`, and the host cannot invite or revoke themself: that returns `422 Unprocessable Entity`. A new invitation to a running party gives the invited user a notification in the **Party** category, which a new account receives in the app and by push and not by email. The list has one entry per invited user, oldest first, with the user's public ID as `userId` and the time of the invitation as `invitedAt`.
 
 An invitation lasts until the host revokes it, or until its session or its user is deleted. Joining and leaving do not use it up: an invited user who leaves can join again without a second invitation. The session's creator holds an invitation from the session's creation, so a creator who hands the host role to another member and then leaves can also join again. Ending the session removes neither its members nor its invitations, and the invitation routes keep working afterwards.
 
-Revoking the invitation of a user who has joined also removes that user from the session. Their membership ends, their WebSocket connections leave the session's room, and the remaining members receive the same leave event as when a member leaves.
+Revoking the invitation of a user who has joined removes that user from the session, and so does removing them as a member. Their membership ends, their WebSocket connections get a `removed` notice and leave the session's room, and the remaining members receive the same leave event as when a member leaves. A removed user cannot join or ask to join again until the host invites them again. Revoking the invitation of a user who has not joined, or who has left, only withdraws it; they may still ask to join. A user an administrator removed cannot be invited back by a host: the invite returns `409 Conflict` with the reason `party_invitee_removed_by_administrator`.
 
 Invitations have these limits:
 
-- The server does not tell a user about an invitation, and an invited user cannot see the session before joining it: the session list shows only sessions the caller hosts or has joined. The host gives the session's public ID to the invited users by other means.
-- A revoked user's open connections receive no message about the removal. They stop receiving the session's events.
+- An invited user sees only the session's link preview before joining it: the session list shows only sessions the caller hosts or has joined.
 - An invitation is not checked against library access. The host can invite a user who may not play the session's video. That user can join the session, but opening its media stream is authorized separately for each viewer.
 - The number of invitations per session is not capped. The member limit bounds how many users are in the session at once.
 
+## Requests to Join
+
+- **Ask to join**: `POST /api/party/sessions/{publicId}/requests/`
+- **Withdraw the request**: `DELETE /api/party/sessions/{publicId}/requests/me`
+- **List pending requests**: `GET /api/party/sessions/{publicId}/requests/` (host only)
+- **Admit or decline**: `POST /api/party/sessions/{publicId}/requests/{userPublicId}/admit` and `.../decline` (host only)
+
+A signed-in user with the session's link who holds no invitation asks to join. A request stays pending for 15 minutes or until the session ends; after that the user may ask again. The host is told of each request over the WebSocket. Admitting a request invites the user, who is told and gets a Party notification, and is refused with `409 Conflict` while the session is full. Declining a request keeps the user from asking or joining again until the host invites them.
+
 ## Joining and Leaving
 
-- **Join**: `POST /api/party/sessions/{publicId}/join`
+- **Link preview**: `GET /api/party/sessions/{publicId}/preview` — the host's name, the session's kind and where you stand: `member`, `invited`, `can_ask`, `requested`, `barred` with who barred you, or `ended`
+- **Join**: `POST /api/party/sessions/{publicId}/join`, with an optional `deviceId`
 - **Leave**: `POST /api/party/sessions/{publicId}/leave`
 - **List sessions**: `GET /api/party/sessions/` — only the active parties you host or have joined
 
-Parties are invite-only. A user joins a session as an existing member or with an [invitation](#invitations), and a successful join creates or reconnects the member. A join by a user who holds neither returns `404 Not Found`, the answer for a session that does not exist, whether the session is active, ended or full. A member or invited user gets `409 Conflict` from joining an ended session. A full session answers an invited user with `409 Conflict`, but takes back a member who has not left it, such as one whose connection dropped. Joining a party is separate from opening a media stream.
+Parties are invite-only. A user joins a session as an existing member or with an [invitation](#invitations), and a successful join creates or reconnects the member; a join with a `deviceId` makes that device the one that plays the party for the member. A refused join returns `409 Conflict` with the first reason that holds: the session has ended (`party_ended`), the host declined the user's request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), they hold no invitation (`party_not_invited`), parties are switched off, the session is full (`party_full`), or they take part in another party (`party_in_another_party`), which they leave first. A full session takes back a member who has not left it, such as one whose connection dropped. A session that does not exist returns `404 Not Found`. Joining a party is separate from opening a media stream.
 
-The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session return the `404 Not Found` of a session that does not exist; the one exception is a join by an invited user. A leave, a playback command, a step out or return, or a report from a user who is not a member changes nothing and reaches no member.
+The host and members read `GET /api/party/sessions/{publicId}` to inspect session state and its members. For any other signed-in user, that route and every other route that names a session, except the preview, the join and the requests to join, return the `404 Not Found` of a session that does not exist. A leave, a playback command, a step out or return, or a report from a user who is not a member changes nothing and reaches no member.
 
 ## During a Session
 
@@ -72,7 +84,7 @@ The host and members read `GET /api/party/sessions/{publicId}` to inspect sessio
 - **Step out and return**: `POST /api/party/sessions/{publicId}/step-out` and `POST /api/party/sessions/{publicId}/return` — play on your own, then follow the party's live position again
 - **Playback reports**: `POST /api/party/sessions/{publicId}/reports` — clients report their player's sync health and position, and whether it has loaded or finished the item
 - **Clock sample**: `GET /api/party/time` — the server time that the party timeline runs on
-- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member. When the host leaves, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
+- **Transfer host**: `POST /api/party/sessions/{publicId}/members/transfer-host` — the host can transfer control to another member who may host parties. When the host leaves, is removed, or the host's player has not reported for 60 seconds, the host role passes to the earliest-joined member who is still present and may host parties, if there is one.
 - **Member preferences**: `PATCH /api/party/sessions/{publicId}/members/me` — adjust audio/subtitle settings
 - **End session**: `DELETE /api/party/sessions/{publicId}` — only the host can end a session
 
@@ -88,10 +100,10 @@ Nothing else from a party reaches a member's history. An item that is skipped, o
 
 ## Real-Time Communication
 
-Watch parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP, and may name the device that plays the party with `deviceId`. A `party.join` from a user who is neither a member nor invited gets the error `Invalid public identity`, the answer for a session that does not exist. After `party.joined`, the connection receives the session's state. From then on, each change to the session's timeline, including joins, leaves and members stepping out, sends every connection in the room a `party.state` message with the session's state and revision. A member whose participation ends for a reason other than their own leave, such as a revoke or the end of the party, gets a `party.notice` naming the reason before their connections leave the room. Once a second, HTTP worker 0 settles parties whose deadline has passed and sends the rooms what a console process changed, so a lone member whose player stops reporting turns away when the presence lease runs out, and the party ends 10 minutes later without a request. Playback commands, step out and return, reports and clock samples also travel over the socket as `party.command`, `party.step`, `party.return`, `party.report` and `party.time`. A connected socket alone does not establish that a client is applying the session's state or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
+Watch parties use the application's single WebSocket connection: a client obtains a single-use ticket from `POST /api/ws/tickets` and upgrades at `/api/ws`. The web server refuses an upgrade on any other path. Clients send `party.join` with the session public ID to establish membership and join its broadcast room, even when they already joined over HTTP, and may name the device that plays the party with `deviceId`. A refused `party.join` gets an error whose `reason` carries the code the HTTP join returns, and a `party.join` for a session that does not exist gets the error `Invalid public identity`. After `party.joined`, the connection receives the session's state. From then on, each change to the session's timeline, including joins, leaves and members stepping out, sends every connection in the room a `party.state` message with the session's state and revision. A member whose participation ends for a reason other than their own leave, such as a removal or the end of the party, gets a `party.notice` naming the reason before their connections leave the room. The host's connections get a `party.notice` when a user asks to join or withdraws the request, and the asker's when the host admits or declines it. Once a second, HTTP worker 0 settles parties whose deadline has passed and sends the rooms what a console process changed, so a lone member whose player stops reporting turns away when the presence lease runs out, and the party ends 10 minutes later without a request. Playback commands, step out and return, reports and clock samples also travel over the socket as `party.command`, `party.step`, `party.return`, `party.report` and `party.time`. A connected socket alone does not establish that a client is applying the session's state or playing media. If updates fail, check session membership, client behavior and the WebSocket connection through [Monitoring](../operations/README.md) and [Troubleshooting](../operations/troubleshooting.md). See the [Real-Time Patterns](../../part-2-developer-guide/architecture/real-time-patterns.md) page in the Developer's Guide for implementation details.
 
 ## Notes
 
-- Only authenticated users can create sessions, and only invited users can join them
+- Only authenticated users can create sessions, and only invited users can join them; other users with the link ask to join
 - The host controls playback — other members follow along, and every member controls it while the host shares control
 - Each member's audio/subtitle preferences are independent

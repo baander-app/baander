@@ -13,6 +13,7 @@ use App\Auth\Domain\Event\UserRegistered;
 use App\Catalog\Domain\Event\AlbumCreated;
 use App\Library\Domain\Event\LibraryScanCompleted;
 use App\Notification\Domain\ValueObject\NotificationCategory;
+use App\Party\Domain\Event\PartyInvitationIssued;
 use App\Transcode\Domain\Event\TranscodeJobCompleted;
 use App\Transcode\Domain\Event\TranscodeJobFailed;
 
@@ -39,6 +40,9 @@ final class EventCategoryResolver
 
         // Media Changes events
         AlbumCreated::class => NotificationCategory::MediaChanges,
+
+        // Party events
+        PartyInvitationIssued::class => NotificationCategory::Party,
 
         // Excluded from notifications (not in the map):
         // - MetadataSynced (async context, no user)

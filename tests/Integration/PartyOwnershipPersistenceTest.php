@@ -481,7 +481,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
             $members->join($user, $session);
         }
         (new PartyBarRepository($this->manager))->save(PartyBar::impose($deleted, $session, BarSource::RemovedByHost));
-        (new PartyJoinRequestRepository($this->manager))->save(PartyJoinRequest::ask($deleted, $session));
+        (new PartyJoinRequestRepository($this->manager))->save(PartyJoinRequest::ask($deleted, $session, new \DateTimeImmutable()));
         $this->manager->clear();
 
         $this->deleteUser($deleted);
@@ -537,7 +537,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
         $bars = new PartyBarRepository($this->manager);
         $requests = new PartyJoinRequestRepository($this->manager);
         $bar = PartyBar::impose($guest, $session, BarSource::DeclinedByHost);
-        $request = PartyJoinRequest::ask($guest, $session);
+        $request = PartyJoinRequest::ask($guest, $session, new \DateTimeImmutable());
         $bars->save($bar);
         $requests->save($request);
         $this->manager->clear();
@@ -563,12 +563,12 @@ final class PartyOwnershipPersistenceTest extends TestCase
         $guest = $this->createUser();
         $session = $this->savedSession($this->createUser())->getId();
         $requests = new PartyJoinRequestRepository($this->manager);
-        $requests->save(PartyJoinRequest::ask($guest, $session));
+        $requests->save(PartyJoinRequest::ask($guest, $session, new \DateTimeImmutable()));
 
         $this->expectException(UniqueConstraintViolationException::class);
         $this->expectExceptionMessage('uniq_party_join_requests_user_id_session_id');
 
-        $requests->save(PartyJoinRequest::ask($guest, $session));
+        $requests->save(PartyJoinRequest::ask($guest, $session, new \DateTimeImmutable()));
     }
 
     public function testAnInvitationIsFoundAfterAReloadAndDeleted(): void
@@ -768,7 +768,7 @@ final class PartyOwnershipPersistenceTest extends TestCase
             'party_participants' => (new PartyParticipantRepository($this->manager))->save(PartyParticipant::join($unknown, $session->getId())),
             'party_invitations' => (new PartyInvitationRepository($this->manager))->save(PartyInvitation::issue($unknown, $session->getId())),
             'party_bars' => (new PartyBarRepository($this->manager))->save(PartyBar::impose($unknown, $session->getId(), BarSource::RemovedByHost)),
-            'party_join_requests' => (new PartyJoinRequestRepository($this->manager))->save(PartyJoinRequest::ask($unknown, $session->getId())),
+            'party_join_requests' => (new PartyJoinRequestRepository($this->manager))->save(PartyJoinRequest::ask($unknown, $session->getId(), new \DateTimeImmutable())),
             'party_items' => (new PartyItemRepository($this->manager))->save(PartyItem::queue($session, MediaKind::Video, $unknown, $host, 0)),
         };
     }

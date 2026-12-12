@@ -17,6 +17,7 @@ use App\Party\Application\Port\PartyMediaPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Port\PartyUserLockPortInterface;
 use App\Party\Application\Service\PartyQueueing;
 use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberJoined;
@@ -41,13 +42,16 @@ use DateTimeImmutable;
 use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * A party is created in one transaction, and the events leave after the commit. The ports here
  * record what was stored, in order: the session port creates the session the handler asks for.
  * The server's party settings are the production definitions over in-memory stores, and the
  * session port counts the running parties it was told of. The media port knows the media in
- * $catalog, by public ID, and answers the episodes in $following after any episode.
+ * $catalog, by public ID, and answers the episodes in $following after any episode. A creator
+ * takes live part in another party while `$elsewhere` says so, and the creator's row lock fails
+ * while `$departed` says the account was disabled or deleted.
  */
 final class CreatePartySessionHandlerTest extends TestCase
 {
@@ -71,6 +75,12 @@ final class CreatePartySessionHandlerTest extends TestCase
     private array $dispatched = [];
     /** The parties that have not ended, as the session port counts them. */
     private int $running = 0;
+    /** Whether the creator takes live part in another party. */
+    private bool $elsewhere = false;
+    /** Whether the creator's account was disabled or deleted before their row was locked. */
+    private bool $departed = false;
+    /** @var list<bool> for each look for a party elsewhere, whether it ran inside the transaction */
+    private array $elsewhereAsked = [];
     /** @var array<string, non-empty-list<PartyMedia>> what each public ID names, as the creator sees it */
     private array $catalog = [];
     /** @var list<PartyMedia> the episodes after any episode */
@@ -103,6 +113,17 @@ final class CreatePartySessionHandlerTest extends TestCase
 
             return $this->running;
         });
+        $sessions->method('findActiveSessionsForMember')->willReturnCallback(function (Uuid $userId): array {
+            $this->elsewhereAsked[] = $this->inTransaction;
+
+            return $this->elsewhere ? [SyncedPartySession::create($userId, PartyKind::Jam)] : [];
+        });
+        $userLocks = $this->createStub(PartyUserLockPortInterface::class);
+        $userLocks->method('holdForJoin')->willReturnCallback(function (): bool {
+            $this->write('creator locked');
+
+            return !$this->departed;
+        });
 
         $items = $this->createStub(PartyItemRepositoryInterface::class);
         $items->method('save')->willReturnCallback(function (PartyItem $item): void {
@@ -119,9 +140,11 @@ final class CreatePartySessionHandlerTest extends TestCase
         });
 
         $invitations = $this->createStub(PartyInvitationPortInterface::class);
-        $invitations->method('invite')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): void {
+        $invitations->method('invite')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): bool {
             $this->write('invitation');
             $this->invited[] = [$userId->toString(), $sessionId->toString()];
+
+            return true;
         });
 
         $transaction = $this->createStub(TransactionPortInterface::class);
@@ -167,6 +190,7 @@ final class CreatePartySessionHandlerTest extends TestCase
             $this->settings->hosting(),
             $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
             new PartyQueueing($media, $identities),
+            $userLocks,
         );
     }
 
@@ -221,9 +245,10 @@ final class CreatePartySessionHandlerTest extends TestCase
         // item refers to the stored session, and the session then to the stored item; the session
         // is stored once the host's participation sets when it next falls due.
         self::assertSame(
-            ['creations locked', 'running counted', 'session', 'item', 'participation', 'cued session', 'invitation'],
+            ['creator locked', 'creations locked', 'running counted', 'session', 'item', 'participation', 'cued session', 'invitation'],
             $this->written,
         );
+        self::assertSame([false, true], $this->elsewhereAsked, 'A party elsewhere is looked for before the catalogue reads and again under the creator\'s lock.');
         self::assertSame(1, $this->transactions, 'The session, its first item, the participation and the invitation share one transaction.');
     }
 
@@ -276,8 +301,33 @@ final class CreatePartySessionHandlerTest extends TestCase
 
         self::assertSame(PartyRefusal::ConcurrentLimit, $refused->refusal);
         self::assertSame(['reason' => 'party_concurrent_limit'], $refused->details);
-        self::assertSame(['creations locked', 'running counted'], $this->written, 'The count is taken under the lock, and nothing follows it.');
+        self::assertSame(['creator locked', 'creations locked', 'running counted'], $this->written, 'The count is taken under the lock, and nothing follows it.');
         self::assertSame(1, $this->transactions);
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testACreatorLiveInAnotherPartyIsToldToLeaveItFirstBeforeAnythingIsLockedOrWritten(): void
+    {
+        $this->elsewhere = true;
+
+        $refused = $this->refusalOf($this->create(Uuid::v4()));
+
+        self::assertSame(PartyRefusal::InAnotherParty, $refused->refusal);
+        self::assertSame(['reason' => 'party_in_another_party'], $refused->details);
+        $this->assertNothingHappened();
+    }
+
+    public function testACreatorDisabledOrDeletedBeforeTheirRowIsLockedCreatesNothing(): void
+    {
+        $this->departed = true;
+
+        try {
+            ($this->handler)($this->create(Uuid::v4()));
+            self::fail('The creation was not refused.');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertSame(['creator locked'], $this->written);
         self::assertSame([], $this->dispatched);
     }
 

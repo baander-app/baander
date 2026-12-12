@@ -21,9 +21,12 @@ use DateTimeImmutable;
  * The turn runs inside Auth's transaction and locks the party's row after Auth locked the user's
  * row FOR NO KEY UPDATE. A party turn holding a party's row never waits on that user lock: it
  * reads hosting eligibility (the guest marker and the user's settings) with plain reads, and the
- * only user row lock a party change takes is FOR KEY SHARE, for the foreign key of a row it
- * inserts, which FOR NO KEY UPDATE does not block. A user is live in one party at most
- * (uniq_party_participants_live), so one party row is locked.
+ * only user row lock it takes while it holds the party's row is FOR KEY SHARE, before it stores a
+ * row that refers to a user, which FOR NO KEY UPDATE does not block. A join or a start locks the
+ * joining user's row FOR SHARE before the party's row, the same order as here, so it either
+ * commits before Auth's lock is granted, and the lookup below finds its participation, or waits
+ * for Auth's commit and then refuses the disabled or deleted account. A user is live in one party
+ * at most (uniq_party_participants_live), so one party row is locked.
  */
 final readonly class PartyAccountDeparture implements AccountDepartureParticipantInterface
 {

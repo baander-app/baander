@@ -85,11 +85,34 @@ final class NotificationContentResolver
                 'parameters' => ['title' => [], 'body' => []],
             ],
 
+            // Party: an invitation by name, or the admission of a request to join
+            'party.invited' => self::partyInvitation($payload),
+
             default => [
                 'titleKey' => "{$eventName}.title",
                 'bodyKey' => "{$eventName}.body",
                 'parameters' => ['title' => [], 'body' => []],
             ],
         };
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return array{titleKey: string, bodyKey: string, parameters: array{title: array<string, mixed>, body: array<string, mixed>}}
+     */
+    private static function partyInvitation(array $payload): array
+    {
+        $key = ($payload['admitted'] ?? false) === true ? 'party.admitted' : 'party.invited';
+        $parameters = [
+            'host' => $payload['host_name'] ?? new TranslatableParameter('parameter.unknown_host_name'),
+            'kind' => $payload['kind'] ?? 'watch_party',
+        ];
+
+        return [
+            'titleKey' => $key . '.title',
+            'bodyKey' => $key . '.body',
+            'parameters' => ['title' => $parameters, 'body' => $parameters],
+        ];
     }
 }

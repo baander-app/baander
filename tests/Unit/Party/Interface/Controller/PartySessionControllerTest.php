@@ -14,11 +14,16 @@ use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\DTO\PartySessionView;
 use App\Party\Application\DTO\PartyTurnResult;
 use App\Party\Application\Port\PartyClockPortInterface;
+use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
+use App\Party\Application\Port\PartyMembershipReadPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyLinkPreviews;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\Repository\PartyBarRepositoryInterface;
+use App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartySessionController;
@@ -94,6 +99,14 @@ final class PartySessionControllerTest extends TestCase
             $this->identities,
             $this->memberPort,
             $clock,
+            new PartyLinkPreviews(
+                $this->memberPort,
+                $this->createStub(PartyInvitationPortInterface::class),
+                $this->createStub(PartyBarRepositoryInterface::class),
+                $this->createStub(PartyJoinRequestRepositoryInterface::class),
+                $this->identities,
+            ),
+            $this->createStub(PartyMembershipReadPortInterface::class),
         );
         $this->controller->setTranslator(new Translator('en'));
     }

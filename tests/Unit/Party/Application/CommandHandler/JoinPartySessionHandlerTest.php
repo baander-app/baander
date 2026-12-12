@@ -9,7 +9,6 @@ use App\Party\Application\CommandHandler\JoinPartySessionHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
-use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Settings\PartySettingDefinitions;
 use App\Party\Domain\Event\MemberJoined;
@@ -17,6 +16,7 @@ use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\PartyParticipantState;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\BarSource;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Party\Domain\ValueObject\MemberState;
@@ -26,6 +26,7 @@ use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Application\PartyGuests;
 use App\Tests\Unit\Party\Application\PartySettings;
 use App\Tests\Unit\Party\Application\PartyTurns;
 use DateTimeImmutable;
@@ -33,24 +34,27 @@ use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Translation\IdentityTranslator;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
 /**
- * A join is decided in one transaction that starts by locking the party: a live participation or
- * an invitation admits, and a user who holds neither is answered as for a party that does not
- * exist, whatever state the party is in. The ports here keep in memory which users hold an
- * invitation and the participations, live or ended: a read hands out a copy, so only what the
- * handler saves is stored. The party has room for three, and its host is invited and takes part.
- * The server's party settings are the production definitions over in-memory stores.
+ * A join is decided in one transaction that locks the joining user's row and then the party: a
+ * live participation or an invitation admits, and anyone else is refused with the reason. The
+ * ports here keep in memory which users hold an invitation or a bar, the participations, live or
+ * ended, and the parties elsewhere that each user takes live part in: a read hands out a copy, so
+ * only what the handler saves is stored. The party has room for three, and its host is invited
+ * and takes part. The server's party settings are the production definitions over in-memory
+ * stores.
  */
 final class JoinPartySessionHandlerTest extends TestCase
 {
     private const array USERS = ['host', 'guest', 'other'];
 
     private ?SyncedPartySession $session = null;
-    /** @var array<string, true> the invited users, by user ID */
-    private array $invited = [];
+    private PartyGuests $guests;
+    /** @var array<string, true> the users who take live part in another party, by user ID */
+    private array $elsewhere = [];
     private InMemoryPartyParticipants $participants;
     /** @var array<string, Uuid> */
     private array $userIds = [];
@@ -71,6 +75,10 @@ final class JoinPartySessionHandlerTest extends TestCase
         }
         $this->session = SyncedPartySession::create($this->userIds['host'], PartyKind::WatchParty, maxMembers: 3);
         $this->sessionId = $this->session->getId();
+        $this->guests = new PartyGuests([], $this->sessionId, function (): void {
+            self::assertTrue($this->locked, 'Invitations and bars are read under the party\'s lock.');
+        });
+        $this->guests->userIds = $this->userIds;
         $this->participants = new InMemoryPartyParticipants(function (): void {
             self::assertTrue($this->locked, 'Participation is decided under the party\'s lock.');
         });
@@ -80,18 +88,17 @@ final class JoinPartySessionHandlerTest extends TestCase
         $sessions->method('lockByUuid')->willReturnCallback(function (Uuid $id): ?SyncedPartySession {
             self::assertTrue($this->inTransaction, 'The party is locked inside the transaction.');
             $this->locked = true;
+            $this->guests->locks[] = ['party', ''];
 
             return $this->session?->getId()->equals($id) === true
                 ? SyncedPartySession::reconstitute(clone $this->session->getState())
                 : null;
         });
 
-        $invitations = $this->createStub(PartyInvitationPortInterface::class);
-        $invitations->method('isInvited')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): bool {
-            self::assertTrue($this->locked, 'The invitation is read under the party\'s lock.');
-            self::assertTrue($sessionId->equals($this->sessionId));
+        $sessions->method('findActiveSessionsForMember')->willReturnCallback(function (Uuid $userId): array {
+            self::assertTrue($this->locked, 'A party elsewhere is looked for under the lock of the user\'s row.');
 
-            return isset($this->invited[$userId->toString()]);
+            return isset($this->elsewhere[$userId->toString()]) ? [SyncedPartySession::create(Uuid::v4(), PartyKind::Jam)] : [];
         });
 
         $transaction = $this->createStub(TransactionPortInterface::class);
@@ -118,9 +125,12 @@ final class JoinPartySessionHandlerTest extends TestCase
         $this->handler = new JoinPartySessionHandler(
             $this->turns->timelines($sessions, $members, $transaction, $events, $this->settings->hosting()),
             $members,
-            $invitations,
+            $this->guests->invitations(),
             $events,
             $this->settings->limits(),
+            $sessions,
+            $this->guests->userLocks(),
+            $this->guests->guestList($events),
         );
     }
 
@@ -139,6 +149,7 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertTrue($this->stored('guest')?->getId()->equals($participant->getId()));
 
         self::assertSame([PartyTimelineChanged::class, MemberJoined::class], array_map(get_class(...), $this->dispatched), 'The room hears the members changed and who joined.');
+        self::assertSame([['join', 'guest'], ['party', '']], $this->guests->locks, 'The user\'s row is locked before the party\'s.');
         $joined = $this->dispatched[1];
         self::assertInstanceOf(MemberJoined::class, $joined);
         self::assertTrue($joined->getSessionId()->equals($this->sessionId));
@@ -258,22 +269,39 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertTrue($membership->participant->getUserId()->equals($this->userIds['host']));
     }
 
-    /** @return iterable<string, array{bool, bool, bool, ?LeaveReason}> whether the party exists, whether it has ended, whether it is full, and how the user's earlier participation ended */
-    public static function partiesHiddenFromAnUninvitedUser(): iterable
+    public function testAJoinToAPartyThatDoesNotExistAnswersAsAnyMissingResource(): void
     {
-        yield 'a party that does not exist' => [false, false, false, null];
-        yield 'an active party' => [true, false, false, null];
-        // Ended and full are looked at only for a user the party admits.
-        yield 'an ended party' => [true, true, false, null];
-        yield 'a full party' => [true, false, true, null];
-        yield 'an ended and full party' => [true, true, true, null];
-        // An ended participation admits nobody: only a live one or an invitation does.
-        yield 'an active party the user left' => [true, false, false, LeaveReason::Left];
-        yield 'an active party the user was removed from' => [true, false, false, LeaveReason::Removed];
+        $this->stand('guest', invited: true);
+        $this->session = null;
+        $before = $this->states();
+
+        $refused = $this->refusalOf($this->join('guest'));
+
+        // The shared not-found outcome, translated with the key a route's notFound() uses, so a
+        // refused caller reads exactly as for a missing party in every request language.
+        self::assertInstanceOf(NotFoundException::class, $refused);
+        self::assertInstanceOf(TranslatableInterface::class, $refused);
+        self::assertSame('errors.not_found.resource', $refused->trans(new IdentityTranslator()));
+        self::assertSame(PartyNotFoundException::class, $refused::class);
+        self::assertSame('Resource not found.', $refused->getMessage());
+        self::assertEquals($before, $this->states());
+        self::assertSame([], $this->dispatched);
     }
 
-    #[DataProvider('partiesHiddenFromAnUninvitedUser')]
-    public function testAUserWithNeitherALiveParticipationNorAnInvitationIsAnsweredAsForAPartyThatDoesNotExist(bool $exists, bool $ended, bool $full, ?LeaveReason $left): void
+    /** @return iterable<string, array{bool, bool, ?LeaveReason, PartyRefusal}> whether the party has ended, whether it is full, how the user's earlier participation ended, and the refusal */
+    public static function uninvitedUsers(): iterable
+    {
+        yield 'an active party' => [false, false, null, PartyRefusal::NotInvited];
+        yield 'a full party' => [false, true, null, PartyRefusal::NotInvited];
+        yield 'an ended party' => [true, false, null, PartyRefusal::Ended];
+        yield 'an ended and full party' => [true, true, null, PartyRefusal::Ended];
+        // An ended participation admits nobody: only a live one or an invitation does.
+        yield 'an active party the user left' => [false, false, LeaveReason::Left, PartyRefusal::NotInvited];
+        yield 'an active party the user left by losing access' => [false, false, LeaveReason::AccessEnded, PartyRefusal::NotInvited];
+    }
+
+    #[DataProvider('uninvitedUsers')]
+    public function testAUserWithNeitherALiveParticipationNorAnInvitationIsToldWhy(bool $ended, bool $full, ?LeaveReason $left, PartyRefusal $refusal): void
     {
         $this->stand('other', invited: true, joined: $full);
         if ($full) {
@@ -286,20 +314,87 @@ final class JoinPartySessionHandlerTest extends TestCase
         if ($ended) {
             $this->session?->endSession();
         }
-        if (!$exists) {
-            $this->session = null;
-        }
         $before = $this->states();
 
         $refused = $this->refusalOf($this->join('guest'));
 
-        // The shared not-found outcome, translated with the key a route's notFound() uses, so a
-        // refused caller reads exactly as for a missing party in every request language.
-        self::assertInstanceOf(NotFoundException::class, $refused);
-        self::assertInstanceOf(TranslatableInterface::class, $refused);
-        self::assertSame('errors.not_found.resource', $refused->trans(new IdentityTranslator()));
-        self::assertSame(PartyNotFoundException::class, $refused::class);
-        self::assertSame('Resource not found.', $refused->getMessage());
+        $this->assertRefusedWith($refusal, $refusal->value, $refused);
+        self::assertEquals($before, $this->states());
+        self::assertSame([], $this->dispatched);
+    }
+
+    /** @return iterable<string, array{BarSource, PartyRefusal}> */
+    public static function bars(): iterable
+    {
+        yield 'a declined request' => [BarSource::DeclinedByHost, PartyRefusal::Declined];
+        yield 'a removal by the host' => [BarSource::RemovedByHost, PartyRefusal::RemovedByHost];
+        yield 'a removal by an administrator' => [BarSource::RemovedByAdministrator, PartyRefusal::RemovedByAdministrator];
+    }
+
+    #[DataProvider('bars')]
+    public function testABarKeepsTheUserOutAndSaysWhoBarredThem(BarSource $source, PartyRefusal $refusal): void
+    {
+        $this->stand('guest', invited: false, left: LeaveReason::Removed);
+        $this->guests->bar('guest', $source);
+        $before = $this->states();
+
+        $this->assertRefusedWith($refusal, $refusal->value, $this->refusalOf($this->join('guest')));
+        self::assertEquals($before, $this->states());
+        self::assertSame([], $this->dispatched);
+    }
+
+    public function testAnInvitedUserLiveInAnotherPartyIsToldToLeaveItFirst(): void
+    {
+        $this->stand('guest', invited: true);
+        $this->elsewhere[$this->userIds['guest']->toString()] = true;
+        $before = $this->states();
+
+        $this->assertRefusedWith(PartyRefusal::InAnotherParty, 'party_in_another_party', $this->refusalOf($this->join('guest')));
+        self::assertEquals($before, $this->states());
+
+        unset($this->elsewhere[$this->userIds['guest']->toString()]);
+        ($this->handler)($this->join('guest'));
+        self::assertSame(['host', 'guest'], $this->liveNames(), 'Once they left the other party, they join.');
+    }
+
+    public function testAFullPartyIsReportedBeforeAPartyElsewhere(): void
+    {
+        $this->stand('other', invited: true, joined: true);
+        $this->participants->put(PartyParticipant::join(Uuid::v4(), $this->sessionId));
+        $this->stand('guest', invited: true);
+        $this->elsewhere[$this->userIds['guest']->toString()] = true;
+
+        $this->assertRefusedWith(PartyRefusal::Full, 'party_full', $this->refusalOf($this->join('guest')));
+    }
+
+    public function testAMemberJoiningAgainIsNotAskedAboutOtherParties(): void
+    {
+        $this->stand('guest', invited: true, joined: true);
+        $this->elsewhere[$this->userIds['guest']->toString()] = true;
+
+        $membership = ($this->handler)($this->join('guest'));
+
+        self::assertTrue($membership->participant->isLive());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function departedAccounts(): iterable
+    {
+        yield 'a disabled account' => ['disabled'];
+        yield 'a deleted account' => ['gone'];
+    }
+
+    #[DataProvider('departedAccounts')]
+    public function testAnAccountDisabledOrDeletedBeforeTheLockIsRefusedBeforeThePartyIsLocked(string $state): void
+    {
+        $this->stand('guest', invited: true);
+        $this->guests->{$state}[$this->userIds['guest']->toString()] = true;
+        $before = $this->states();
+
+        $refused = $this->refusalOf($this->join('guest'));
+
+        self::assertSame(AccessDeniedException::class, $refused::class);
+        self::assertSame([['join', 'guest']], $this->guests->locks);
         self::assertEquals($before, $this->states());
         self::assertSame([], $this->dispatched);
     }
@@ -391,11 +486,11 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertSame([], $this->dispatched);
     }
 
-    public function testWhilePartiesAreSwitchedOffAnUninvitedUserIsStillAnsweredAsForAPartyThatDoesNotExist(): void
+    public function testAMissingInvitationIsReportedBeforeSwitchedOffParties(): void
     {
         $this->settings->setSystem(PartySettingDefinitions::ENABLED, false);
 
-        self::assertSame(PartyNotFoundException::class, $this->refusalOf($this->join('guest'))::class);
+        $this->assertRefusedWith(PartyRefusal::NotInvited, 'party_not_invited', $this->refusalOf($this->join('guest')));
     }
 
     public function testAnEndedPartyIsReportedBeforeSwitchedOffParties(): void
@@ -479,7 +574,7 @@ final class JoinPartySessionHandlerTest extends TestCase
     {
         $id = $this->userIds[$name];
         if ($invited) {
-            $this->invited[$id->toString()] = true;
+            $this->guests->invite($name);
         }
         if ($joined || $left !== null) {
             $this->participants->put($this->participation($id, joinedAgo: '-1 hour', left: $left));

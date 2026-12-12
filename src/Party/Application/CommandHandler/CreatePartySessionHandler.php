@@ -13,6 +13,7 @@ use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Port\PartyUserLockPortInterface;
 use App\Party\Application\Service\HostingEligibility;
 use App\Party\Application\Service\PartyLimits;
 use App\Party\Application\Service\PartyQueueing;
@@ -25,8 +26,10 @@ use App\Party\Domain\Service\PartyTimeline;
 use App\Party\Domain\ValueObject\MemberRole;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
  * Creates a party whose creator is its host, takes part in it and holds an invitation, and
@@ -38,11 +41,14 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * as unknown otherwise, and what they cannot see of their current queue stays out. The queue
  * holds at most the queue limit. Catalogue reads run before the transaction.
  *
- * Parties must be switched on and the creator allowed to host. The rows are written in one
- * transaction, so a party never exists without its host's participation, invitation and first
- * item, and that transaction counts the running parties under the creations lock, so two
- * creations for the last place under the concurrent limit cannot both pass. The events leave
- * after the commit.
+ * Parties must be switched on, the creator allowed to host and live in no other party, which
+ * they leave first. The rows are written in one transaction, so a party never exists without its
+ * host's participation, invitation and first item. That transaction first locks the creator's row
+ * FOR SHARE, as a join does, and then counts the running parties under the creations lock, so two
+ * creations for the last place under the concurrent limit cannot both pass. A creation and a join
+ * of the same user that both pass the check for another party meet at the unique index on live
+ * participations, which refuses the second with the same answer. The events leave after the
+ * commit.
  */
 final readonly class CreatePartySessionHandler
 {
@@ -57,13 +63,15 @@ final readonly class CreatePartySessionHandler
         private HostingEligibility $hosting,
         private PartyTimelines $timelines,
         private PartyQueueing $queueing,
+        private PartyUserLockPortInterface $userLocks,
     ) {
     }
 
     /**
-     * @throws PartyRefusedException       when parties are switched off, the creator may not host, or as many parties run as the server allows
+     * @throws PartyRefusedException       when parties are switched off, the creator may not host, takes part in another party, or as many parties run as the server allows
      * @throws PartyMediaNotFoundException when the first item does not exist or the creator cannot see it
      * @throws InvalidInputException       when an item is of a kind the party does not play
+     * @throws AccessDeniedException       when the creator's account was disabled or deleted meanwhile
      */
     #[AsMessageHandler]
     public function __invoke(CreatePartySessionCommand $command): SyncedPartySession
@@ -72,6 +80,7 @@ final readonly class CreatePartySessionHandler
         if (!$this->hosting->mayHost($command->hostUserId)) {
             throw new PartyRefusedException(PartyRefusal::MayNotHost);
         }
+        $this->refuseAPartyElsewhere($command->hostUserId);
 
         $media = $this->media($command);
         $session = $this->transaction->run(fn (): SyncedPartySession => $this->create($command, $media));
@@ -111,6 +120,10 @@ final readonly class CreatePartySessionHandler
     /** @param non-empty-list<PartyMedia> $media */
     private function create(CreatePartySessionCommand $command, array $media): SyncedPartySession
     {
+        if (!$this->userLocks->holdForJoin($command->hostUserId)) {
+            throw new AccessDeniedException('This account cannot start parties.');
+        }
+        $this->refuseAPartyElsewhere($command->hostUserId);
         $this->sessionPort->lockCreations();
         if ($this->sessionPort->countRunning() >= $this->limits->concurrentLimit()) {
             throw new PartyRefusedException(PartyRefusal::ConcurrentLimit);
@@ -140,5 +153,12 @@ final readonly class CreatePartySessionHandler
         $this->invitationPort->invite($host, $session->getId());
 
         return $session;
+    }
+
+    private function refuseAPartyElsewhere(Uuid $userId): void
+    {
+        if ($this->sessionPort->findActiveSessionsForMember($userId) !== []) {
+            throw new PartyRefusedException(PartyRefusal::InAnotherParty);
+        }
     }
 }

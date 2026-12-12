@@ -21,7 +21,7 @@ final class SeedDefaultPreferencesHandler
     #[AsMessageHandler]
     public function __invoke(SeedDefaultPreferencesCommand $command): void
     {
-        // Defaults: every category enabled in-app; security alone also by email.
+        // Defaults: every category enabled in-app; security also by email, and party invitations by push.
         $defaults = [
             [NotificationCategory::Security, NotificationChannel::InApp, true],
             [NotificationCategory::Security, NotificationChannel::Email, true],
@@ -35,6 +35,10 @@ final class SeedDefaultPreferencesHandler
             [NotificationCategory::MediaChanges, NotificationChannel::Email, false],
             [NotificationCategory::MediaChanges, NotificationChannel::Push, false],
             [NotificationCategory::MediaChanges, NotificationChannel::Webhook, false],
+            [NotificationCategory::Party, NotificationChannel::InApp, true],
+            [NotificationCategory::Party, NotificationChannel::Email, false],
+            [NotificationCategory::Party, NotificationChannel::Push, true],
+            [NotificationCategory::Party, NotificationChannel::Webhook, false],
         ];
 
         foreach ($defaults as [$category, $channel, $enabled]) {

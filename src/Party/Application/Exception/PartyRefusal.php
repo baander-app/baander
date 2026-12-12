@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Exception;
 
+use App\Party\Domain\ValueObject\BarSource;
+
 /**
  * Every reason a party refuses to start, admit, keep playing for a user or take another item.
  * The value is the stable code clients read: the HTTP error body carries it as
@@ -21,4 +23,17 @@ enum PartyRefusal: string
     case NoStreamFree = 'party_no_stream_free';
     case MayNotHost = 'party_may_not_host';
     case QueueFull = 'party_queue_full';
+    case InAnotherParty = 'party_in_another_party';
+    case NotInvited = 'party_not_invited';
+    case InviteeRemovedByAdministrator = 'party_invitee_removed_by_administrator';
+
+    /** The refusal a user who holds a bar of this source gets when they join or ask to join. */
+    public static function forBar(BarSource $source): self
+    {
+        return match ($source) {
+            BarSource::DeclinedByHost => self::Declined,
+            BarSource::RemovedByHost => self::RemovedByHost,
+            BarSource::RemovedByAdministrator => self::RemovedByAdministrator,
+        };
+    }
 }

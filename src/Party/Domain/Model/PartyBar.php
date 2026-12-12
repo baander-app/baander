@@ -20,15 +20,21 @@ final class PartyBar
     ) {
     }
 
-    public static function impose(Uuid $userId, Uuid $sessionId, BarSource $source): self
+    public static function impose(Uuid $userId, Uuid $sessionId, BarSource $source, ?DateTimeImmutable $at = null): self
     {
         return new self(new PartyBarState(
             id: new Uuid(),
             userId: $userId,
             sessionId: $sessionId,
             source: $source,
-            createdAt: new DateTimeImmutable(),
+            createdAt: $at ?? new DateTimeImmutable(),
         ));
+    }
+
+    /** Whether a host's invitation by name lifts the bar: a host's decline or removal, not an administrator's removal. */
+    public function isLiftedByHostInvitation(): bool
+    {
+        return $this->state->source !== BarSource::RemovedByAdministrator;
     }
 
     /**

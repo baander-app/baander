@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Party\Infrastructure;
 
+use App\Party\Application\Exception\PartyRefusal;
+use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Repository\PartyParticipantRepositoryInterface;
 use App\Party\Domain\ValueObject\LeaveReason;
+use App\Party\Infrastructure\Doctrine\LiveParticipationViolation;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 final readonly class PartyMemberService implements PartyMemberPortInterface
 {
@@ -27,7 +31,13 @@ final readonly class PartyMemberService implements PartyMemberPortInterface
             $participant->rejoin($at);
         }
 
-        $this->participants->save($participant);
+        try {
+            $this->participants->save($participant);
+        } catch (UniqueConstraintViolationException $violation) {
+            throw LiveParticipationViolation::matches($violation)
+                ? new PartyRefusedException(PartyRefusal::InAnotherParty, $violation)
+                : $violation;
+        }
 
         return $participant;
     }

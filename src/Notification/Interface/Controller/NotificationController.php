@@ -50,7 +50,7 @@ final class NotificationController
                 description: 'Filter by category',
                 schema: new OA\Schema(
                     type: 'string',
-                    enum: ['security', 'background_jobs', 'media_changes', 'admin_operations'],
+                    enum: ['security', 'background_jobs', 'media_changes', 'admin_operations', 'party'],
                 ),
             ),
             new OA\Parameter(

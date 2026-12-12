@@ -208,15 +208,12 @@ final class PreferenceController
 
     private function getDefaultEnabled(NotificationCategory $category, NotificationChannel $channel): bool
     {
-        // Defaults: every category enabled in-app; security alone also by email.
-        if ($channel === NotificationChannel::InApp) {
-            return true;
-        }
-
-        if ($category === NotificationCategory::Security && $channel === NotificationChannel::Email) {
-            return true;
-        }
-
-        return false;
+        // Defaults: every category enabled in-app; security also by email, and party invitations by push.
+        return match (true) {
+            $channel === NotificationChannel::InApp,
+            $category === NotificationCategory::Security && $channel === NotificationChannel::Email,
+            $category === NotificationCategory::Party && $channel === NotificationChannel::Push => true,
+            default => false,
+        };
     }
 }

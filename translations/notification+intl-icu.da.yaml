@@ -32,11 +32,20 @@ album:
     title: "Nyt album i biblioteket"
     body: "Et nyt album blev tilføjet til dit bibliotek."
 
+party:
+  invited:
+    title: "Invitation til et party"
+    body: "{host} har inviteret dig til sin {kind, select, jam {jam} other {watch party}}."
+  admitted:
+    title: "Du kan være med i partyet"
+    body: "{host} har lukket dig ind i sin {kind, select, jam {jam} other {watch party}}. Åbn linket for at være med."
+
 # Used when an event lacks the value.
 parameter:
   unknown_passkey_name: "Ukendt"
   unknown_user_name: "Bruger"
   unknown_token_type: "adgangs"
+  unknown_host_name: "Nogen"
 
 email:
   header:
@@ -47,3 +56,4 @@ email:
     security: "Du modtager denne e-mail, fordi du har slået sikkerhedsnotifikationer til i {appName}."
     background_jobs: "Du modtager denne e-mail, fordi du har slået notifikationer om baggrundsjob til i {appName}."
     media_changes: "Du modtager denne e-mail, fordi du har slået notifikationer om medieændringer til i {appName}."
+    party: "Du modtager denne e-mail, fordi du har slået notifikationer om partyer til i {appName}."

@@ -17,10 +17,11 @@ use Symfony\Component\Routing\RouterInterface;
 
 /**
  * Only a party's host and members see it, and only a user its host has invited joins it: the
- * public ID alone admits no one. A signed-in user who is neither a member nor invited is answered
- * as for a party that does not exist, and so is every user who is not a member on every route
- * but the join. A user takes part in at most one active party at a time; the members of an ended
- * party stay its members.
+ * public ID alone admits no one. A signed-in user with the link reads its preview, which names
+ * the host and the party's kind and tells them where they stand, and a join that is refused says
+ * why. Every other route answers a user who is not a member as for a party that does not exist.
+ * A user takes part in at most one active party at a time and leaves it before joining or
+ * starting another; the members of an ended party stay its members.
  *
  * The party here has its host, one member who was invited and joined, and an outsider who is
  * neither invited nor a member.
@@ -52,6 +53,10 @@ final class PartySessionAccessTest extends TestCase
         'inviting themself',
         'revoking the host',
         'listing the invitations',
+        'listing the requests to join',
+        'admitting themself',
+        'declining themself',
+        'removing the host',
     ];
 
     private LibraryEntity $library;
@@ -79,6 +84,8 @@ final class PartySessionAccessTest extends TestCase
     {
         $this->assertJsonResponse($this->anonymousRequest('GET', self::URI), 401);
         $this->assertJsonResponse($this->anonymousRequest('POST', self::URI . $this->party . '/join'), 401);
+        $this->assertJsonResponse($this->anonymousRequest('GET', self::URI . $this->party . '/preview'), 401);
+        $this->assertJsonResponse($this->anonymousRequest('GET', self::URI . 'invitations'), 401);
         foreach ($this->requestsThatNameAParty($this->outsider) as $request => [$method, $path, $body]) {
             $response = $this->anonymousRequest($method, self::URI . $this->party . $path, $body);
 
@@ -136,25 +143,154 @@ final class PartySessionAccessTest extends TestCase
         self::assertSame([$this->party], $this->listedParties($this->host));
     }
 
-    /** @return iterable<string, array{string}> the state of the party the uninvited user names */
+    /** @return iterable<string, array{string, string}> the state of the party the uninvited user names, and the refusal's code */
     public static function partyStates(): iterable
     {
-        yield 'an active party' => ['active'];
-        // Ended and full show only to a user the party admits.
-        yield 'an ended party' => ['ended'];
-        yield 'a full party' => ['full'];
+        yield 'an active party' => ['active', 'party_not_invited'];
+        yield 'an ended party' => ['ended', 'party_ended'];
+        yield 'a full party' => ['full', 'party_not_invited'];
     }
 
     #[DataProvider('partyStates')]
-    public function testAnUninvitedUsersJoinIsAnsweredAsForAPartyThatDoesNotExist(string $state): void
+    public function testAnUninvitedUsersJoinIsRefusedWithTheReasonAndChangesNothing(string $state, string $code): void
     {
         $party = $this->partyIn($state);
         $members = $this->members($party);
 
-        $this->assertJoinIsAnsweredAsForAMissingParty($this->outsider, $party);
+        $this->assertJoinRefused($this->outsider, $party, $code);
 
         self::assertSame($members, $this->members($party));
         self::assertSame([], $this->listedParties($this->outsider));
+    }
+
+    public function testAJoinToAPartyThatDoesNotExistIsNotFound(): void
+    {
+        foreach ([null, 'da'] as $language) {
+            $missing = $this->requestIn('POST', self::URI . new PublicId()->toString() . '/join', $this->outsider, $language);
+
+            self::assertSame(404, $missing->getStatusCode());
+            self::assertSame(self::MISSING[$language ?? 'en'], $missing->getContent());
+        }
+    }
+
+    public function testAnUninvitedUsersPreviewNamesTheHostAndTheKindAndOffersToAsk(): void
+    {
+        $response = $this->authenticatedRequest('GET', self::URI . $this->party . '/preview', $this->outsider);
+        $preview = $this->assertJsonResponse($response, 200, 'data')['data'];
+
+        self::assertSame([
+            'publicId' => $this->party,
+            'kind' => 'watch_party',
+            'hostDisplayName' => $this->host->getName(),
+            'status' => 'can_ask',
+            'barSource' => null,
+            'recap' => false,
+            'requestExpiresAt' => null,
+        ], $preview);
+        // Nothing else of the party: neither who takes part nor what it plays.
+        foreach ([$this->host->getPublicId(), $this->member->getPublicId(), $this->video->getPublicId()] as $publicId) {
+            self::assertStringNotContainsString($publicId->toString(), (string) $response->getContent());
+        }
+    }
+
+    public function testThePreviewTellsEachViewerWhereTheyStand(): void
+    {
+        self::assertSame('member', $this->preview($this->host)['status']);
+        self::assertSame('member', $this->preview($this->member)['status']);
+
+        $this->invite($this->host, $this->outsider, $this->party);
+        self::assertSame('invited', $this->preview($this->outsider)['status']);
+
+        // A member who left keeps their invitation.
+        $left = $this->viewer($this->library);
+        $this->invite($this->host, $left, $this->party);
+        $this->join($left, $this->party);
+        $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/leave', $left), 200);
+        self::assertSame('invited', $this->preview($left)['status']);
+
+        $this->assertNoContent($this->authenticatedRequest('DELETE', $this->invitationUri($this->member, $this->party), $this->host));
+        $this->assertNoContent($this->authenticatedRequest('DELETE', $this->invitationUri($this->outsider, $this->party), $this->host));
+        // Only a live member's removal bars: a withdrawn invitation leaves the user free to ask.
+        $removed = $this->preview($this->member);
+        self::assertSame(['barred', 'removed_by_host'], [$removed['status'], $removed['barSource']]);
+        self::assertSame('can_ask', $this->preview($this->outsider)['status']);
+    }
+
+    public function testAnEndedPartysPreviewOffersItsRecapToItsMembersAlone(): void
+    {
+        $this->partyIn('ended');
+
+        foreach ([[$this->host, true], [$this->member, true], [$this->outsider, false]] as [$user, $recap]) {
+            $preview = $this->preview($user);
+            self::assertSame(['ended', $recap], [$preview['status'], $preview['recap']]);
+        }
+    }
+
+    public function testThePreviewOfAPartyThatDoesNotExistIsNotFound(): void
+    {
+        $missing = $this->authenticatedRequest('GET', self::URI . new PublicId()->toString() . '/preview', $this->outsider);
+
+        self::assertSame(404, $missing->getStatusCode());
+        self::assertSame(self::MISSING['en'], $missing->getContent());
+    }
+
+    public function testAJoinFromASecondDeviceMovesTheFollowingRoleToIt(): void
+    {
+        foreach (['phone', 'tv'] as $device) {
+            $response = $this->authenticatedRequest('POST', self::URI . $this->party . '/join', $this->member, ['deviceId' => $device]);
+            self::assertSame('member', $this->assertJsonResponse($response, 200, 'data')['data']['role']);
+
+            self::assertSame($device, $this->followDevice($this->party, $this->member));
+        }
+    }
+
+    public function testAJoinOrCreationWhileLiveInAnotherPartyAsksTheUserToLeaveItFirst(): void
+    {
+        $other = $this->viewer($this->library);
+        $otherParty = $this->createParty($other, $this->video);
+        $this->invite($other, $this->member, $otherParty);
+
+        $this->assertJoinRefused($this->member, $otherParty, 'party_in_another_party');
+        $created = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI, $this->member, [
+            'kind' => 'watch_party',
+            'item' => ['type' => 'video', 'id' => $this->video->getPublicId()->toString()],
+        ]), 409, 'error')['error'];
+        self::assertSame(['reason' => 'party_in_another_party'], $created['details']);
+        self::assertSame([$this->party], $this->listedParties($this->member));
+
+        $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/leave', $this->member), 200);
+
+        self::assertSame('member', $this->join($this->member, $otherParty)['role']);
+        self::assertSame([$otherParty], $this->listedParties($this->member));
+    }
+
+    public function testTheCallersPendingInvitationsListLivePartiesTheyHaveNotJoinedNewestFirst(): void
+    {
+        $first = $this->viewer($this->library);
+        $second = $this->viewer($this->library);
+        $ended = $this->viewer($this->library);
+        $withdrawn = $this->viewer($this->library);
+        $parties = [];
+        foreach ([$first, $second, $ended, $withdrawn] as $host) {
+            $parties[] = $party = $this->createParty($host, $this->video);
+            $this->invite($host, $this->outsider, $party);
+        }
+        $this->invite($this->host, $this->outsider, $this->party);
+        $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $parties[2], $ended), 200);
+        $this->assertNoContent($this->authenticatedRequest('DELETE', $this->invitationUri($this->outsider, $parties[3]), $withdrawn));
+        $this->entityManager->getConnection()->executeStatement(
+            "UPDATE party_invitations SET created_at = created_at - interval '1 hour' WHERE session_id = (SELECT id FROM party_sessions WHERE public_id = ?)",
+            [$parties[0]],
+        );
+        $this->join($this->outsider, $this->party);
+
+        $response = $this->authenticatedRequest('GET', self::URI . 'invitations', $this->outsider);
+        $invitations = $this->assertJsonResponse($response, 200, 'data')['data'];
+
+        self::assertSame([$parties[1], $parties[0]], array_column($invitations, 'partyId'));
+        self::assertSame(['partyId', 'kind', 'hostDisplayName', 'invitedAt'], array_keys($invitations[0]));
+        self::assertSame(['watch_party', $second->getName()], [$invitations[0]['kind'], $invitations[0]['hostDisplayName']]);
+        self::assertSame([], $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . 'invitations', $this->member), 200, 'data')['data']);
     }
 
     public function testAnInvitedUserJoinsAndThenReadsThePartyAndItsMembersAndFindsItInTheirSessionList(): void
@@ -262,20 +398,20 @@ final class PartySessionAccessTest extends TestCase
         self::assertSame($this->publicIds($this->host, $this->member), $this->members($ended, $this->member));
     }
 
-    public function testARevokedUsersJoinIsAnsweredAsForAPartyThatDoesNotExist(): void
+    public function testARevokedMembersJoinIsRefusedAsARemovalAndARevokedInviteeMayStillAsk(): void
     {
         // One revoked user had joined, the other was only invited.
         $this->invite($this->host, $this->outsider, $this->party);
         foreach ([$this->member, $this->outsider] as $user) {
-            $revoked = $this->authenticatedRequest('DELETE', $this->invitationUri($user, $this->party), $this->host);
-            self::assertSame(204, $revoked->getStatusCode(), (string) $revoked->getContent());
+            $this->assertNoContent($this->authenticatedRequest('DELETE', $this->invitationUri($user, $this->party), $this->host));
         }
 
-        foreach ([$this->member, $this->outsider] as $user) {
-            $this->assertJoinIsAnsweredAsForAMissingParty($user, $this->party);
-        }
+        $this->assertJoinRefused($this->member, $this->party, 'party_removed_by_host');
+        $this->assertJoinRefused($this->outsider, $this->party, 'party_not_invited');
 
         self::assertSame($this->publicIds($this->host), $this->members($this->party));
+        $asked = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/requests/', $this->outsider), 200, 'data')['data'];
+        self::assertSame('requested', $asked['status']);
     }
 
     public function testAMemberWhoLeftNoLongerSeesTheParty(): void
@@ -412,14 +548,35 @@ final class PartySessionAccessTest extends TestCase
         return $this->party;
     }
 
-    /**
-     * The user's join gets, byte for byte, the answer a join of an unknown party ID gets, in the
-     * default language and in Danish.
-     */
-    private function assertJoinIsAnsweredAsForAMissingParty(User $user, string $party): void
+    /** The user's join is refused with the code, and the user takes no part in the party. */
+    private function assertJoinRefused(User $user, string $party, string $code): void
     {
-        $this->assertARefusalReadsDifferentlyInDanish($user);
-        $this->assertAnsweredAsForAMissingParty($user, $party, 'POST', '/join');
+        $refused = $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $party . '/join', $user), 409, 'error')['error'];
+
+        self::assertSame(['reason' => $code], $refused['details']);
+    }
+
+    /** @return array<string, mixed> the test's party's link preview, as the user reads it */
+    private function preview(User $user): array
+    {
+        return $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party . '/preview', $user), 200, 'data')['data'];
+    }
+
+    private function followDevice(string $party, User $user): ?string
+    {
+        $device = $this->entityManager->getConnection()->fetchOne(
+            'SELECT participant.follow_device FROM party_participants participant'
+            . ' JOIN party_sessions party ON party.id = participant.session_id'
+            . ' WHERE party.public_id = :party AND participant.user_id = :user',
+            ['party' => $party, 'user' => $user->getId()->toString()],
+        );
+
+        return $device === false ? null : $device;
+    }
+
+    private function assertNoContent(Response $response): void
+    {
+        self::assertSame(204, $response->getStatusCode(), (string) $response->getContent());
     }
 
     /**
@@ -475,6 +632,10 @@ final class PartySessionAccessTest extends TestCase
             'inviting themself' => ['PUT', '/invitations/' . $caller->getPublicId()->toString(), []],
             'revoking the host' => ['DELETE', '/invitations/' . $this->host->getPublicId()->toString(), []],
             'listing the invitations' => ['GET', '/invitations/', []],
+            'listing the requests to join' => ['GET', '/requests/', []],
+            'admitting themself' => ['POST', '/requests/' . $caller->getPublicId()->toString() . '/admit', []],
+            'declining themself' => ['POST', '/requests/' . $caller->getPublicId()->toString() . '/decline', []],
+            'removing the host' => ['DELETE', '/members/' . $this->host->getPublicId()->toString(), []],
         ];
     }
 

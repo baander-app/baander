@@ -6,15 +6,20 @@ namespace App\Tests\Unit\Party\Domain\Event;
 
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyInvitationIssued;
 use App\Party\Domain\Event\PartyItemCompleted;
+use App\Party\Domain\Event\PartyJoinRequestSettled;
+use App\Party\Domain\Event\PartyJoinRequested;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
+use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class DomainEventRoundTripTest extends TestCase
@@ -202,5 +207,59 @@ final class DomainEventRoundTripTest extends TestCase
         $this->assertArrayHasKey('user_id', $payload);
         $this->assertArrayHasKey('role', $payload);
         $this->assertArrayHasKey('occurred_at', $payload);
+    }
+
+    /** @return iterable<string, array{?string, bool}> */
+    public static function invitations(): iterable
+    {
+        yield 'an invitation by name' => ['Anna', false];
+        yield 'an admission whose host is gone' => [null, true];
+    }
+
+    #[DataProvider('invitations')]
+    public function testPartyInvitationIssuedRoundTrip(?string $hostName, bool $admitted): void
+    {
+        $occurredAt = new DateTimeImmutable('2026-12-12T20:00:00+00:00');
+        $original = new PartyInvitationIssued(Uuid::v4(), new PublicId(), Uuid::v4(), PartyKind::Jam, $hostName, $admitted, $occurredAt);
+
+        $restored = PartyInvitationIssued::fromPayload($original->toPayload());
+
+        $this->assertSame('party.invited', $restored->eventName());
+        $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
+        $this->assertTrue($original->getSessionPublicId()->equals($restored->getSessionPublicId()));
+        $this->assertTrue($original->getUserId()->equals($restored->getUserId()));
+        $this->assertSame(PartyKind::Jam, $restored->getKind());
+        $this->assertSame($hostName, $restored->getHostName());
+        $this->assertSame($admitted, $restored->isAdmission());
+        $this->assertEquals($occurredAt, $restored->occurredAt());
+    }
+
+    public function testPartyJoinRequestedRoundTrip(): void
+    {
+        $occurredAt = new DateTimeImmutable('2026-12-12T20:00:00+00:00');
+        $original = new PartyJoinRequested(Uuid::v4(), Uuid::v4(), $occurredAt);
+
+        $restored = PartyJoinRequested::fromPayload($original->toPayload());
+
+        $this->assertSame('party.join_requested', $restored->eventName());
+        $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
+        $this->assertTrue($original->getUserId()->equals($restored->getUserId()));
+        $this->assertEquals($occurredAt, $restored->occurredAt());
+    }
+
+    public function testPartyJoinRequestSettledRoundTrip(): void
+    {
+        $occurredAt = new DateTimeImmutable('2026-12-12T20:00:00+00:00');
+        foreach (JoinRequestOutcome::cases() as $outcome) {
+            $original = new PartyJoinRequestSettled(Uuid::v4(), Uuid::v4(), $outcome, $occurredAt);
+
+            $restored = PartyJoinRequestSettled::fromPayload($original->toPayload());
+
+            $this->assertSame('party.join_request_settled', $restored->eventName());
+            $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
+            $this->assertTrue($original->getUserId()->equals($restored->getUserId()));
+            $this->assertSame($outcome, $restored->getOutcome());
+            $this->assertEquals($occurredAt, $restored->occurredAt());
+        }
     }
 }

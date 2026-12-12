@@ -96,7 +96,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', '/api/party/sessions/' . $party, $host), 200);
     }
 
-    public function testARevokeTellsTheUserTheyWereRemovedTakesTheirSocketOutOfTheRoomAndTellsTheSocketsThatRemain(): void
+    public function testARevokeTellsTheUserTheyWereRemovedTakesTheirSocketOutOfTheRoomAndSendsTheSocketsThatRemainTheNewState(): void
     {
         $registry = $this->liveSockets();
 
@@ -118,29 +118,27 @@ final class PartyLiveRoomWiringTest extends TestCase
         // A user who is not a member leaves nothing, so the room hears nothing.
         self::assertSame(204, $this->authenticatedRequest('DELETE', $invitations . $uninvited->getPublicId()->toString(), $host)->getStatusCode());
         self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
-        self::assertSame([], $this->pushed);
+        self::assertSame([], self::kinds($this->pushed));
 
+        $revision = $this->session($party, $host)['revision'];
         self::assertSame(204, $this->authenticatedRequest('DELETE', $invitations . $guest->getPublicId()->toString(), $host)->getStatusCode());
 
         self::assertSame([1], $registry->getRoomMembers($room));
+        self::assertSame([[2, 'party.notice'], [1, 'party.member_event'], [1, 'party.state']], self::kinds($this->pushed));
+        self::assertSame(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'removed'], $this->pushed[0]['payload']);
         self::assertSame([
-            [
-                'fd' => 2,
-                'payload' => ['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'removed'],
-            ],
-            [
-                'fd' => 1,
-                'payload' => [
-                    'type' => 'party.member_event',
-                    'sessionId' => $party,
-                    'action' => 'leave',
-                    'userId' => $guest->getPublicId()->toString(),
-                ],
-            ],
-        ], $this->pushed);
+            'type' => 'party.member_event',
+            'sessionId' => $party,
+            'action' => 'leave',
+            'userId' => $guest->getPublicId()->toString(),
+        ], $this->pushed[1]['payload']);
+        // The removal is a turn on the party: the room reads the next revision, without the guest.
+        $state = $this->pushed[2]['payload']['party'];
+        self::assertSame($revision + 1, $state['revision']);
+        self::assertSame([$host->getPublicId()->toString()], array_column($state['members'], 'userId'));
     }
 
-    public function testPartyJoinOverTheSocketAdmitsOnlyAMemberOrAnInvitedUserAndHidesThePartyFromEveryoneElse(): void
+    public function testPartyJoinOverTheSocketAdmitsOnlyAMemberOrAnInvitedUserAndTellsEveryoneElseWhy(): void
     {
         $registry = $this->liveSockets();
         $controller = self::getContainer()->get(WebSocketController::class);
@@ -156,9 +154,14 @@ final class PartyLiveRoomWiringTest extends TestCase
             $controller->onOpen($fd, $user->getId()->toString(), 'token-' . $fd);
         }
 
-        // A user who is neither a member nor invited gets the frame an unknown party gets.
+        // An unknown party gets the frame for an unknown public identity; a user who is neither a
+        // member nor invited is told they are not invited.
         self::assertSame([['fd' => 3, 'payload' => self::ANSWER_FOR_AN_UNKNOWN_PARTY]], $this->partyJoin($controller, 3, (new PublicId())->toString()));
-        self::assertSame([['fd' => 3, 'payload' => self::ANSWER_FOR_AN_UNKNOWN_PARTY]], $this->partyJoin($controller, 3, $party));
+        self::assertSame([['fd' => 3, 'payload' => [
+            'type' => 'error',
+            'message' => 'You are not invited to this party. Ask to join, and the host can let you in.',
+            'reason' => 'party_not_invited',
+        ]]], $this->partyJoin($controller, 3, $party));
         self::assertSame([], $registry->getRoomMembers($room));
 
         self::assertSame(
@@ -183,10 +186,14 @@ final class PartyLiveRoomWiringTest extends TestCase
             array_column($this->session($party, $host)['members'], 'userId'),
         );
 
-        // A revoked member is out of the room and is answered as the uninvited user was.
+        // A revoked member is out of the room and is told the host removed them.
         self::assertSame(204, $this->authenticatedRequest('DELETE', '/api/party/sessions/' . $party . '/invitations/' . $guest->getPublicId()->toString(), $host)->getStatusCode());
         self::assertSame([1], $registry->getRoomMembers($room));
-        self::assertSame([['fd' => 2, 'payload' => self::ANSWER_FOR_AN_UNKNOWN_PARTY]], $this->partyJoin($controller, 2, $party));
+        self::assertSame([['fd' => 2, 'payload' => [
+            'type' => 'error',
+            'message' => 'The host removed you from the party. Ask the host to invite you again.',
+            'reason' => 'party_removed_by_host',
+        ]]], $this->partyJoin($controller, 2, $party));
         self::assertSame([1], $registry->getRoomMembers($room));
         self::assertSame([$host->getPublicId()->toString()], array_column($this->session($party, $host)['members'], 'userId'));
     }

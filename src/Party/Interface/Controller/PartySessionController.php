@@ -15,11 +15,16 @@ use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\DTO\PartyTurnResult;
 use App\Party\Application\Port\PartyClockPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
+use App\Party\Application\Port\PartyMembershipReadPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
+use App\Party\Application\Service\PartyLinkPreviews;
 use App\Party\Interface\Request\CreatePartySessionRequest;
+use App\Party\Interface\Request\JoinPartySessionRequest;
 use App\Party\Interface\Request\PartyMediaReferenceInput;
+use App\Party\Interface\Resource\PartyLinkPreviewResource;
 use App\Party\Interface\Resource\PartyMemberResource;
+use App\Party\Interface\Resource\PartyPendingInvitationResource;
 use App\Party\Interface\Resource\PartySessionResource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -48,6 +53,8 @@ final class PartySessionController
         private readonly PartyPublicIdentityPortInterface $identities,
         private readonly PartyMemberPortInterface $memberPort,
         private readonly PartyClockPortInterface $clock,
+        private readonly PartyLinkPreviews $previews,
+        private readonly PartyMembershipReadPortInterface $reads,
     ) {
     }
 
@@ -94,7 +101,7 @@ final class PartySessionController
             ),
             new OA\Response(
                 response: '409',
-                description: 'Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), or as many parties run as the server allows (`party_concurrent_limit`)',
+                description: 'Parties are switched off (`error.details.reason` `parties_switched_off`), the caller may not host (`party_may_not_host`), takes live part in another party, which they leave first (`party_in_another_party`), or as many parties run as the server allows (`party_concurrent_limit`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
@@ -131,7 +138,7 @@ final class PartySessionController
     #[OA\Operation\Get(
         path: '/api/party/sessions/',
         summary: 'List the caller\'s active party sessions',
-        description: 'Lists only the active parties the caller hosts or has joined. A party\'s host invites the users who may join it; an invited user finds the party here once they have joined.',
+        description: 'Lists only the active parties the caller hosts or has joined. The parties the caller is invited to but has not joined are listed by `GET /api/party/sessions/invitations`.',
         responses: [
             new OA\Response(
                 response: '200',
@@ -169,6 +176,105 @@ final class PartySessionController
         }
 
         return $views |> PartySessionResource::collection(...) |> $this->successResponse(...);
+    }
+
+    #[OA\Operation\Get(
+        path: '/api/party/sessions/invitations',
+        summary: 'List the caller\'s pending party invitations',
+        description: 'The running parties whose host invited the caller and that the caller takes no live part in, newest invitation first, each with its host\'s display name and kind. Ended parties and withdrawn invitations are left out.',
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'Success',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(
+                                type: 'array',
+                                items: new OA\Schema(ref: PartyPendingInvitationResource::class),
+                            ),
+                        ],
+                    ),
+                ),
+            ),
+            new OA\Response(
+                response: '401',
+                description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/invitations', name: 'invitations', methods: ['GET'])]
+    public function invitations(#[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
+    {
+        return $this->reads->pendingInvitations(Uuid::fromString($user->getId()))
+            |> PartyPendingInvitationResource::collection(...)
+            |> $this->successResponse(...);
+    }
+
+    #[OA\Operation\Get(
+        path: '/api/party/sessions/{publicId}/preview',
+        summary: 'Preview a party from its link',
+        description: 'Answers any signed-in user with the host\'s display name, the party\'s kind and where the caller stands with it: a live member, invited (join with `POST /api/party/sessions/{publicId}/join`), free to ask (`POST /api/party/sessions/{publicId}/requests/`), waiting for the host\'s answer, kept out by a decline or a removal, or the party has ended. Nothing else about the party is shown.',
+        parameters: [
+            new OA\Parameter(
+                name: 'publicId',
+                in: 'path',
+                required: true,
+                schema: new OA\Schema(
+                    type: 'string',
+                    minLength: PublicId::LENGTH,
+                    maxLength: PublicId::LENGTH,
+                    pattern: PublicId::SCHEMA_PATTERN,
+                ),
+            ),
+        ],
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'Success',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(
+                        type: 'object',
+                        properties: [
+                            'data' => new OA\Schema(ref: PartyLinkPreviewResource::class),
+                        ],
+                    ),
+                ),
+            ),
+            new OA\Response(
+                response: '401',
+                description: 'Not authenticated',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'The session does not exist',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+        ],
+    )]
+    #[Route('/{publicId}/preview', name: 'preview', methods: ['GET'])]
+    public function preview(string $publicId, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
+    {
+        $session = $this->sessionPort->findByPublicIdentifier($publicId);
+        if ($session === null) {
+            return $this->notFound();
+        }
+
+        /** @var PartyTurnResult<mixed> $party */
+        $party = $this->unwrapResult($this->commandBus->dispatch(new SettlePartyCommand($session->getId())));
+
+        return $this->previews->preview($party->session, Uuid::fromString($user->getId()), $party->observedAt)
+            |> PartyLinkPreviewResource::from(...)
+            |> $this->successResponse(...);
     }
 
     #[OA\Operation\Get(
@@ -234,7 +340,7 @@ final class PartySessionController
     #[OA\Operation\Post(
         path: '/api/party/sessions/{publicId}/join',
         summary: 'Join a party session',
-        description: 'Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off. Every other caller gets the answer an unknown session gets.',
+        description: 'Only a member of the session and a user its host has invited may join. A member who joins again keeps their place, also when the session is full or parties are switched off, and with a `deviceId` the role of following device moves to that device. Anyone else is refused with the reason, checked in this order: the session has ended, a decline or a removal keeps them out, they hold no invitation, parties are switched off, the session is full, or they take live part in another party, which they leave first.',
         parameters: [
             new OA\Parameter(
                 name: 'publicId',
@@ -248,6 +354,13 @@ final class PartySessionController
                 ),
             ),
         ],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\MediaType(
+                mediaType: 'application/json',
+                schema: new OA\Schema(ref: JoinPartySessionRequest::class),
+            ),
+        ),
         responses: [
             new OA\Response(
                 response: '200',
@@ -280,23 +393,33 @@ final class PartySessionController
             ),
             new OA\Response(
                 response: '404',
-                description: 'The session does not exist, or the caller is neither a member of it nor invited to it',
+                description: 'The session does not exist',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
             new OA\Response(
                 response: '409',
-                description: 'The session has ended (`error.details.reason` `party_ended`), or the caller is not a member of it yet and parties are switched off (`parties_switched_off`) or the session is full (`party_full`)',
+                description: 'The session has ended (`error.details.reason` `party_ended`), or the caller is not a member of it yet and the host declined their request (`party_join_declined`) or removed them (`party_removed_by_host`), an administrator removed them (`party_removed_by_administrator`), they hold no invitation (`party_not_invited`), parties are switched off (`parties_switched_off`), the session is full (`party_full`) or they take live part in another party (`party_in_another_party`)',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
+                ),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'The request body is invalid',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(ref: ValidationError::class),
                 ),
             ),
         ],
     )]
     #[Route('/{publicId}/join', name: 'join', methods: ['POST'])]
-    public function join(string $publicId, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
-    {
+    public function join(
+        string $publicId,
+        #[CurrentUser] AuthenticatedUserIdentityInterface $user,
+        #[MapRequestPayload] ?JoinPartySessionRequest $payload = null,
+    ): JsonResponse {
         $session = $this->sessionPort->findByPublicIdentifier($publicId);
         if ($session === null) {
             return $this->notFound();
@@ -306,6 +429,7 @@ final class PartySessionController
         $membership = $this->unwrapResult($this->commandBus->dispatch(new JoinPartySessionCommand(
             userId: Uuid::fromString($user->getId()),
             sessionId: $session->getId(),
+            deviceId: $payload?->deviceId,
         )));
 
         return $this->successResponse(PartyMemberResource::from($this->identities->member($membership->participant, $session)));

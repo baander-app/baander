@@ -8,10 +8,13 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
+use App\Party\Domain\Event\PartyJoinRequestSettled;
+use App\Party\Domain\Event\PartyJoinRequested;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
 use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\JoinRequestOutcome;
 use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
@@ -22,6 +25,7 @@ use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Unit\Party\Infrastructure\RecordingLivePartyRooms;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
@@ -199,6 +203,64 @@ final class LivePartyRoomListenerTest extends TestCase
         );
     }
 
+    public function testARequestToJoinTellsTheHost(): void
+    {
+        $host = Uuid::generate();
+        $requester = Uuid::generate();
+        $session = SyncedPartySession::create($host, PartyKind::Jam);
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms, $session)->dispatch(new PartyJoinRequested($session->getId(), $requester));
+
+        self::assertSame([['notify', $host->toString(), $session->getPublicId()->toString(), 'join_request']], $rooms->calls);
+    }
+
+    /** @return iterable<string, array{JoinRequestOutcome, bool, string}> the outcome, whether the requester hears of it rather than the host, and the notice */
+    public static function settledRequests(): iterable
+    {
+        yield 'a cancelled request tells the host' => [JoinRequestOutcome::Cancelled, false, 'join_request_cancelled'];
+        yield 'an admitted request tells the requester' => [JoinRequestOutcome::Admitted, true, 'admitted'];
+        yield 'a declined request tells the requester' => [JoinRequestOutcome::Declined, true, 'declined'];
+    }
+
+    #[DataProvider('settledRequests')]
+    public function testASettledRequestTellsWhoeverDidNotSettleIt(JoinRequestOutcome $outcome, bool $toRequester, string $notice): void
+    {
+        $host = Uuid::generate();
+        $requester = Uuid::generate();
+        $session = SyncedPartySession::create($host, PartyKind::Jam);
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms, $session)->dispatch(new PartyJoinRequestSettled($session->getId(), $requester, $outcome));
+
+        $recipient = $toRequester ? $requester : $host;
+        self::assertSame([['notify', $recipient->toString(), $session->getPublicId()->toString(), $notice]], $rooms->calls);
+    }
+
+    public function testANoticeForAPartyThatIsGoneIsDropped(): void
+    {
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms)->dispatch(new PartyJoinRequested(Uuid::generate(), Uuid::generate()));
+
+        self::assertSame([], $rooms->calls);
+    }
+
+    public function testANoticeThatCannotBeSentIsLoggedAndTheRequestStands(): void
+    {
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::Jam);
+        $rooms = $this->createStub(LivePartyRoomsPortInterface::class);
+        $rooms->method('notify')->willThrowException(new \RuntimeException('The socket server is away.'));
+        $logger = new ListenerRecordingLogger();
+
+        $this->dispatcher($rooms, $session, logger: $logger)
+            ->dispatch(new PartyJoinRequestSettled($session->getId(), Uuid::generate(), JoinRequestOutcome::Declined));
+
+        self::assertCount(1, $logger->records);
+        self::assertSame('error', $logger->records[0][0]);
+        self::assertSame('declined', $logger->records[0][2]['notice']);
+    }
+
     /** @param list<PartyParticipant> $members the participations the member port holds */
     private function dispatcher(
         LivePartyRoomsPortInterface $rooms,
@@ -235,6 +297,8 @@ final class LivePartyRoomListenerTest extends TestCase
         $dispatcher->addListener(MemberLeft::class, $listener->onMemberLeft(...));
         $dispatcher->addListener(PartySessionEnded::class, $listener->onSessionEnded(...));
         $dispatcher->addListener(PartyTimelineChanged::class, $listener->onTimelineChanged(...));
+        $dispatcher->addListener(PartyJoinRequested::class, $listener->onJoinRequested(...));
+        $dispatcher->addListener(PartyJoinRequestSettled::class, $listener->onJoinRequestSettled(...));
 
         return $dispatcher;
     }

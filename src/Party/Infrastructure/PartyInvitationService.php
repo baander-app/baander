@@ -16,13 +16,15 @@ final readonly class PartyInvitationService implements PartyInvitationPortInterf
     ) {
     }
 
-    public function invite(Uuid $userId, Uuid $sessionId): void
+    public function invite(Uuid $userId, Uuid $sessionId): bool
     {
         if ($this->invitationRepository->existsForUserAndSession($userId, $sessionId)) {
-            return;
+            return false;
         }
 
         $this->invitationRepository->save(PartyInvitation::issue($userId, $sessionId));
+
+        return true;
     }
 
     public function revoke(Uuid $userId, Uuid $sessionId): bool

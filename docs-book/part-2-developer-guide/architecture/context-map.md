@@ -191,14 +191,14 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | Synchronized watch-party playback. Manages party sessions with hosts and members, coordinates playback actions via WebSocket with wall-clock synchronization and jitter compensation. |
+| **Responsibility** | Watch parties and jams: members play the same item in sync, each on their own device. The server holds each party's timeline; every change to a party takes a turn through `PartyTimelines`, and members receive `party.state` over WebSocket. |
 | **Namespace** | `App\Party` |
-| **Aggregates** | `SyncedPartySession`, `PartyMember`, `PartyInvitation` |
-| **Repositories** | `SyncedPartySessionRepositoryInterface`, `PartyMemberRepositoryInterface`, `PartyInvitationRepositoryInterface` |
-| **Ports** | `PartySessionPortInterface`, `PartyMemberPortInterface`, `PartyInvitationPortInterface` |
-| **Events** | `PartySessionCreated`, `PartySessionEnded`, `MemberJoined`, `MemberLeft`, `PlaybackStateChanged` |
-| **Value Objects** | `MemberRole`, `PlaybackAction`, `PlaybackState` |
-| **Tech** | WebSocket (Swoole), party rooms in the shared-memory tables of `WebSocketConnectionRegistry` broadcast through `WebSocketPusher`, `PlaybackSynchronizer` for wall-clock sync |
+| **Aggregates** | `SyncedPartySession`, `PartyParticipant`, `PartyItem`, `PartyInvitation`, `PartyJoinRequest`, `PartyBar` |
+| **Repositories** | `SyncedPartySessionRepositoryInterface`, `PartyParticipantRepositoryInterface`, `PartyItemRepositoryInterface`, `PartyInvitationRepositoryInterface`, `PartyJoinRequestRepositoryInterface`, `PartyBarRepositoryInterface` |
+| **Ports** | `PartySessionPortInterface`, `PartyMemberPortInterface`, `PartyInvitationPortInterface`, `PartyMembershipReadPortInterface`, `PartyMediaPortInterface`, `PartyMediaDurationPortInterface`, `PartyClockPortInterface`, `PartyCommandReceiptPortInterface`, `PartyPublicIdentityPortInterface`, `PartyUserLockPortInterface`, `WatchMembershipPortInterface` |
+| **Events** | `PartySessionCreated`, `PartySessionEnded`, `MemberJoined`, `MemberLeft`, `PartyTimelineChanged`, `PartyItemCompleted`, `PartyInvitationIssued`, `PartyJoinRequested`, `PartyJoinRequestSettled` |
+| **Value Objects** | `PartyKind`, `PartyAction`, `PlaybackState`, `MemberRole`, `MemberState`, `ItemState`, `MediaKind`, `PartyItemSnapshot`, `LeaveReason`, `PartyNotice`, `BarSource`, `JoinRequestOutcome`, `DeadlineKind`, `SyncHealth` |
+| **Tech** | WebSocket (Swoole), party rooms in the shared-memory tables of `WebSocketConnectionRegistry` broadcast through `WebSocketPusher`; the `PartyTimeline` domain service settles a party's timeline, and `PartyRoomReconciler` on HTTP worker 0 settles due parties and sends `party.state` each second |
 
 ### UserPreference
 
@@ -387,6 +387,7 @@ The `EventCategoryResolver` maps events to categories that determine how and whe
 | **Security** | `UserRegistered`, `PasswordChanged`, `PasskeyRegistered`, `PasskeyDeleted`, `TokenRevoked`, `DeviceCodeApproved` |
 | **BackgroundJobs** | `LibraryScanCompleted`, `TranscodeJobCompleted`, `TranscodeJobFailed` |
 | **MediaChanges** | `AlbumCreated` |
+| **Party** | `PartyInvitationIssued` |
 
 ---
 
@@ -451,6 +452,16 @@ graph TD
 
 - **What:** `Notification\Domain\Service\EventCategoryResolver` maps `Auth\Domain\Event\OAuth\DeviceCodeApproved` to the Security category. Deptrac allows this through the `Auth Device Approval Event Contract` layer, which contains only that event class; the other Auth events the resolver maps are entries in `deptrac.baseline.yaml`.
 - **Why:** Approving a device request gives a device a token pair, so the user is notified. The narrow layer keeps the rest of Auth Domain out of Notification's reach.
+
+### Notification -> Party (Domain layer)
+
+- **What:** `EventCategoryResolver` maps `Party\Domain\Event\PartyInvitationIssued` to the Party category. Deptrac allows this through the `Party Invitation Event Contract` layer, which contains only that event class.
+- **Why:** A user invited to a party is told so in the app and by push. The narrow layer keeps the rest of Party Domain out of Notification's reach.
+
+### Party -> Auth (Application layer)
+
+- **What:** `PartyPeopleSearch` finds people to invite by display name through `Auth\Application\Port\PeopleDirectoryInterface`, which answers `DirectoryPerson` values: a user's public ID and display name. The two classes form the `Auth People Directory Contract` Deptrac layer.
+- **Why:** The host invites a user by public ID and needs to find them by name. Auth owns the accounts and decides which of them can be found; Party never sees an email address.
 
 ### Catalog -> Metadata (Application layer)
 

@@ -10,6 +10,8 @@ enum NotificationCategory: string
     case BackgroundJobs = 'background_jobs';
     case MediaChanges = 'media_changes';
     case AdminOperations = 'admin_operations';
+    /** Invitations to parties and admissions after a request to join. */
+    case Party = 'party';
 
     public function headerColor(): string
     {
@@ -18,6 +20,7 @@ enum NotificationCategory: string
             self::BackgroundJobs => '#16213e',
             self::MediaChanges => '#0f3460',
             self::AdminOperations => '#1a2744',
+            self::Party => '#2a1b3d',
         };
     }
 
@@ -30,7 +33,8 @@ enum NotificationCategory: string
             self::Security => 'email.header.security',
             self::BackgroundJobs,
             self::MediaChanges,
-            self::AdminOperations => 'email.header.default',
+            self::AdminOperations,
+            self::Party => 'email.header.default',
         };
     }
 }

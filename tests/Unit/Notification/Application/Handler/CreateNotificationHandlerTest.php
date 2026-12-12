@@ -15,19 +15,25 @@ use App\Library\Application\Query\LibraryMembershipQueryPort;
 use App\Library\Domain\Event\LibraryScanCompleted;
 use App\Notification\Application\DTO\CreateNotificationCommand;
 use App\Notification\Application\DTO\SendEmailCommand;
+use App\Notification\Application\DTO\SendPushCommand;
 use App\Notification\Application\DTO\TranslatableParameter;
 use App\Notification\Application\Handler\CreateNotificationHandler;
 use App\Notification\Application\Service\NotificationContentResolver;
 use App\Notification\Domain\Model\Notification;
 use App\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Notification\Domain\Service\EventCategoryResolver;
+use App\Notification\Domain\ValueObject\NotificationCategory;
+use App\Party\Domain\Event\PartyInvitationIssued;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Translation\Loader\ArrayLoader;
+use Symfony\Component\Translation\Loader\YamlFileLoader;
 use Symfony\Component\Translation\Translator;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -340,6 +346,57 @@ final class CreateNotificationHandlerTest extends TestCase
             payload: ['user_id' => $userId->toString(), 'name' => null, 'occurred_at' => '2026-10-07T00:00:00+00:00'],
             eventName: 'user.passkey_registered',
         ));
+    }
+
+    /** @return iterable<string, array{PartyKind, bool, ?string, string, string}> the party's kind, whether it admits a request, the host's name, and the English title and body */
+    public static function partyInvitations(): iterable
+    {
+        yield 'an invitation to a watch party' => [PartyKind::WatchParty, false, 'Anna', 'Party invitation', 'Anna invited you to their watch party.'];
+        yield 'an invitation to a jam' => [PartyKind::Jam, false, 'Anna', 'Party invitation', 'Anna invited you to their jam.'];
+        yield 'an admission to a jam' => [PartyKind::Jam, true, 'Anna', 'You can join the party', 'Anna let you into their jam. Open its link to join.'];
+        yield 'an invitation whose host is gone' => [PartyKind::WatchParty, false, null, 'Party invitation', 'Someone invited you to their watch party.'];
+    }
+
+    #[DataProvider('partyInvitations')]
+    public function testAPartyInvitationTellsTheInvitedUserInTheAppAndByPush(PartyKind $kind, bool $admitted, ?string $host, string $title, string $body): void
+    {
+        $this->notificationRepository = $this->createMock(NotificationRepositoryInterface::class);
+        $translator = new Translator('en');
+        $translator->addLoader('yaml', new YamlFileLoader());
+        $translator->addResource('yaml', dirname(__DIR__, 5) . '/translations/notification+intl-icu.en.yaml', 'en', 'notification+intl-icu');
+        $this->translator = $translator;
+        $dispatched = [];
+        $this->bus->method('dispatch')->willReturnCallback(function (object $message) use (&$dispatched): Envelope {
+            $dispatched[] = $message;
+
+            return new Envelope($message);
+        });
+        $userId = Uuid::generate();
+        $party = new PublicId();
+        $event = new PartyInvitationIssued(Uuid::generate(), $party, $userId, $kind, $host, $admitted);
+
+        $this->notificationRepository->expects($this->once())->method('save')
+            ->with($this->callback(function (Notification $notification) use ($userId, $party, $title, $body): bool {
+                $this->assertTrue($notification->getUserId()->equals($userId));
+                $this->assertSame(NotificationCategory::Party, $notification->getCategory());
+                $this->assertSame('party.invited', $notification->getEventType());
+                $this->assertSame($title, $notification->getTitle());
+                $this->assertSame($body, $notification->getBody());
+                $this->assertSame(['party_id' => $party->toString()], $notification->getReferenceData());
+
+                return true;
+            }));
+
+        ($this->createHandler())(new CreateNotificationCommand(
+            eventClass: PartyInvitationIssued::class,
+            payload: $event->toPayload(),
+            eventName: $event->eventName(),
+        ));
+
+        $pushes = array_values(array_filter($dispatched, static fn (object $message): bool => $message instanceof SendPushCommand));
+        $this->assertCount(1, $pushes);
+        $this->assertSame(NotificationCategory::Party, $pushes[0]->category);
+        $this->assertSame($body, $pushes[0]->body);
     }
 
     private function verifiedUser(Uuid $userId): User
