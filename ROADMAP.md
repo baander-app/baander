@@ -2448,12 +2448,39 @@ QualificationApplicationTest OK (18, 285), DevelopmentAcceptanceTest OK (9,
 imports 0 of 5797; the whole package suite before the fixes OK (648 tests, 2
 skipped), and after them, as the implementing worker reported, OK (653, 2
 skipped). The worker's live check against a preview signed in and ran each
-admin request with the expected answers; no leg has run on it yet.
+admin request with the expected answers.
+
+**The 4 and 16 GB legs on images `bb3865d4e`, 23:13-01:18 CET (11-12
+December).** The first legs with the harness provisioning over HTTP; both
+passed. At each size the cold start, `original-overlap` and
+`fresh-copy-overlap`, each with two players, read `passed` with no failures
+and no OOM kill. Every receipt records the scan and metadata requests through
+the admin API: 5 metadata jobs dispatched (3 libraries plus the artist and
+person syncs) and 3 library syncs found finished; no receipt carries a
+console's exit. Kernel `memory.peak` per container over the whole leg, in
+MiB, 4 GB / 16 GB: execution unit 1,239 / 1,217, PostgreSQL 518 / 554, control
+unit 389 / 377, web 349 / 362, observer 18 / 18, Redis 28 / 28, gateway 10 /
+7. Host memory in use peaked in `fresh-copy-overlap` at 2,014 of 3,921 MiB and
+3,034 of 15,999 MiB; the lowest available memory was 1,907 and 12,966 MiB.
+`pg_stat_statements` listed no statement with `jit_functions > 0` in any of
+the six runs.
+
+Against the `cddbfdea4` legs, the largest container moved from web (1,365 /
+1,202 MiB) to the execution unit, but not its process memory. In the 4 GB
+runs the execution unit's processes' summed PSS peaked at 284-330 MiB, as on
+`cddbfdea4` (287-330), while its `memory.current` peaked at 1,203-1,227
+against 303-390; web's peaked at 212-339 against 1,198-1,301. The scan now
+runs as queued work in the worker pair instead of inside web's
+`app:library:scan` console, so the cache from reading the media files is
+charged to the execution unit; the cgroups' file counters were not sampled,
+so that reading is inferred from the PSS. At
+the end of the cold start (median of the last 120 samples) the worker pair's
+summed RSS read 310 MiB in the control unit and 351 MiB in the execution unit
+at both sizes, against 310 and 350. Host memory in use peaked 45-81 MiB higher
+at 4 GB and between 27 MiB lower and 76 MiB higher at 16 GB.
 
 Open:
 
-- U8's 4 and 16 GB legs with the HTTP-provisioning harness, on images from the
-  current head.
 - GitHub's Public website job fails one font-stability test, 390 px on
   `/features/console/` (lines in the fallback faces differ from Geist), in runs on
   `1f46277b1` and `6e31f9995`. Frontend CI on `1f46277b1` failed one timing
