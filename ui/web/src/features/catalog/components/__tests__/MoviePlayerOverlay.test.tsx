@@ -9,7 +9,7 @@ import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
 const { playback, session, request, intros, nextEpisode, information } = vi.hoisted(() => ({
   intros: { data: undefined as Array<{ episodePublicId: string; type: "intro"; start: number; end: number }> | undefined },
   request: vi.fn(),
-  nextEpisode: { data: undefined as undefined | { data: { name: string; videos: [] } } },
+  nextEpisode: { data: undefined as undefined | { data: { name: string; videos: []; stillUrl?: string | null } } },
   information: {
     data: undefined as undefined | {
       chapters: []
@@ -677,6 +677,40 @@ describe('waiting screen', () => {
 
     expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute('src', 'blob:/api/movies/movie/backdrop')
     expect(screen.queryByText('Preparing video playback…')).not.toBeInTheDocument()
+  })
+
+  /** Plays the first episode, then follows the session to the episode it advanced to, which starts from 0. */
+  function advanceToNextEpisode(stillUrl: string | null) {
+    session.snapshot.media.viewing = { titleKind: 'episode', titleId: 'source-episode' }
+    session.snapshot.viewing = { generation: 'one', previousGeneration: null, cancelled: false }
+    const overlay = () => (
+      <MoviePlayerOverlay
+        title="Starting episode"
+        videoId="video"
+        artwork="/api/tv/episodes/source-episode/still"
+        onClose={vi.fn()}
+      />
+    )
+    const view = render(overlay())
+
+    session.snapshot.media.viewing = { titleKind: 'episode', titleId: 'target-episode' }
+    session.snapshot.viewing = { generation: 'two', previousGeneration: 'one', cancelled: false }
+    nextEpisode.data = { data: { name: 'Following episode', videos: [], stillUrl } }
+    playback.waiting = { ...skipTo(0), cause: 'start' }
+    view.rerender(overlay())
+  }
+
+  it('opens an episode the player advanced to on that episode\'s still', () => {
+    advanceToNextEpisode('/api/tv/episodes/target-episode/still')
+
+    expect(screen.getByRole('dialog', { name: 'Following episode' }).querySelector('img'))
+      .toHaveAttribute('src', 'blob:/api/tv/episodes/target-episode/still')
+  })
+
+  it('opens an advanced episode without a still on black, not on the first episode\'s artwork', () => {
+    advanceToNextEpisode(null)
+
+    expect(screen.getByRole('dialog', { name: 'Following episode' }).querySelector('img')).toBeNull()
   })
 
   it('shows no waiting screen in a tab that cannot play', () => {

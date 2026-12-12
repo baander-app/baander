@@ -305,28 +305,6 @@ function useAdvancedEpisode(
   return episode
 }
 
-interface EpisodeDuration {
-  videoId: string
-  seconds: number
-}
-
-function AdvancedEpisodeHeading({ episodeId, videoId, onDuration }: {
-  episodeId: string
-  videoId: string
-  onDuration: (value: EpisodeDuration) => void
-}) {
-  const episode = useTvEpisodeShow(episodeId).data?.data
-  const seconds = episode?.videos.find(video => video.publicId === videoId)?.duration
-  useEffect(() => {
-    if (seconds != null) onDuration({ videoId, seconds })
-  }, [videoId, seconds, onDuration])
-  return (
-    <DialogPrimitive.Title asChild>
-      <MovieTitle textRole="body" text={episode?.name ?? 'Episode'} />
-    </DialogPrimitive.Title>
-  )
-}
-
 export function MoviePlayerOverlay({
   title,
   videoId: initialVideoId,
@@ -355,11 +333,14 @@ export function MoviePlayerOverlay({
   const [fullscreenActive, setFullscreenActive] = useState(false)
   const [focused, setFocused] = useState(false)
   const [activity, setActivity] = useState(0)
-  const [advancedDuration, setAdvancedDuration] = useState<EpisodeDuration>()
   const { snapshot, endpoint, connected } = usePlaybackSession()
   const episodePresentation = useAdvancedEpisode(snapshot, initialVideoId)
   const videoId = episodePresentation?.videoId ?? initialVideoId
   const advancedEpisodeId = episodePresentation?.advanced ? episodePresentation.episodeId : undefined
+  const advancedEpisodeQuery = useTvEpisodeShow(advancedEpisodeId ?? '', { query: { enabled: advancedEpisodeId !== undefined } })
+  const advancedEpisode = advancedEpisodeId ? advancedEpisodeQuery.data?.data : undefined
+  // An episode the player advanced to starts on its own still, never on the first title's artwork.
+  const startArtwork = advancedEpisodeId ? advancedEpisode?.stillUrl ?? null : artwork
   const showingEpisode = episodePresentation !== undefined
   const resumedAt = episodePresentation?.advanced ? 0 : startSeconds
   const resumeScope = `${videoId}:${resumedAt}:${title}`
@@ -400,7 +381,9 @@ export function MoviePlayerOverlay({
   const intros = useVideoIntroSegments(videoId, episodeId)
   const duration = local && localVideoId === videoId
     ? localDuration
-    : videoId === initialVideoId ? initialSourceDuration : (advancedDuration?.videoId === videoId ? advancedDuration.seconds : 0)
+    : videoId === initialVideoId
+      ? initialSourceDuration
+      : advancedEpisode?.videos.find(video => video.publicId === videoId)?.duration ?? 0
   const intro = activeIntroSegment(intros.data, currentTime, duration)
   const displayedTime = shownWait?.target ?? (local ? pendingSeekPosition : null) ?? currentTime
   const sprite = information.data?.preview
@@ -634,13 +617,9 @@ export function MoviePlayerOverlay({
           >
             <X size={20} />
           </CinemaButton>
-          {advancedEpisodeId ? (
-            <AdvancedEpisodeHeading episodeId={advancedEpisodeId} videoId={videoId} onDuration={setAdvancedDuration} />
-          ) : (
-            <DialogPrimitive.Title asChild>
-              <MovieTitle textRole="body" text={title} />
-            </DialogPrimitive.Title>
-          )}
+          <DialogPrimitive.Title asChild>
+            <MovieTitle textRole="body" text={advancedEpisodeId ? advancedEpisode?.name ?? 'Episode' : title} />
+          </DialogPrimitive.Title>
           {showResume ? (
             <ResumeControls aria-label="Playback resume">
               <ContentText textRole="caption" text={`Resumed at ${formatVideoTime(resumedAt)}`} element="span" />
@@ -658,7 +637,7 @@ export function MoviePlayerOverlay({
           {shownWait ? (
             <PlaybackWaitingScreen
               waiting={shownWait}
-              artwork={episodePresentation?.advanced ? null : artwork}
+              artwork={startArtwork}
               preview={preview}
             />
           ) : null}
