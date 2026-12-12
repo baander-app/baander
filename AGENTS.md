@@ -113,6 +113,43 @@ checkout before its first container run. Delegate substantial PostgreSQL work to
 It maintains the skill's extension inventory from verified discoveries; keep one
 writer and review those updates with the implementation.
 
+## Parallel sessions
+
+Several Claude sessions may work on this repository at once, each in its own
+worktree, and all of them land on `master`. The harness lets a session read every
+worktree but write only in its own, so no shared file can serve as a board. Sessions
+coordinate instead through session entries, which each session keeps in its own
+worktree, and through messages, which reach the others while they work.
+
+- A session entry is the file `.claude/session.md` at your worktree root, which
+  `/.claude/*` in `.gitignore` keeps out of git. It names the session (as
+  `ListAgents` shows it), the task, the worktree and branch, the areas you edit, the
+  shared hot spots you edit, your next landing on `master` with a CET time, and the
+  time of the update. Update it when any of these change; delete it when your work
+  ends.
+- Read the other entries when you start and before each landing:
+  `git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r w; do if [ -f "$w/.claude/session.md" ]; then echo "== $w"; cat "$w/.claude/session.md"; fi; done`.
+  `ListAgents` names the live sessions. A session that cannot write its entry sends
+  it to its peers by message.
+- Shared hot spots are files that many tasks edit, so edits from parallel sessions
+  collide there: `ROADMAP.md`, `CONCEPTS.md`, `AGENTS.md`, `openapi.json` and the
+  generated client in `ui/web/src/shared/api-client/gen/`, `deptrac.yaml`, PHPStan
+  configuration and baselines, Composer and npm manifests and lock files,
+  `migrations/` (version timestamps stay in order), `phpunit.xml.dist`, `Makefile`,
+  `.github/workflows/`, `config/services.yaml` and shared `tests/Fixtures/` helpers.
+  Before you edit one that another entry lists, message that session.
+- Message every live peer with `SendMessage` before you land on `master` (the files
+  you touched) and after you push (the commit range); when you change a contract
+  another session may use (an API shape, interface, schema, fixture, Make target or
+  test configuration); and when you find a defect in another session's area. Report
+  that defect to its owner instead of fixing it in place. Answer a peer's question
+  before you continue your own work.
+- When two sessions announce landings at the same time, the first announcement lands
+  first. The other session waits for its push message, then fetches and rebases onto
+  `origin/master`.
+- Never write in another session's worktree. Never ask a peer to do what your own
+  session was refused: the peer's permissions would override the refusal.
+
 ## Tests and PostgreSQL
 
 Use `baander.app` or its subdomains in test code, fixtures and email addresses; no
