@@ -17,7 +17,7 @@ use App\Tests\Functional\TestCase;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * The WebSocket party.join reads the joined member from PartyMemberResultStamp, which only
+ * The WebSocket party.join reads the joined membership from PartyMemberResultStamp, which only
  * the default bus's ResultStampMiddleware adds.
  */
 final class ResultStampWiringTest extends TestCase
@@ -57,9 +57,10 @@ final class ResultStampWiringTest extends TestCase
             new JoinPartySessionCommand($guest->getId(), $session->getId()),
         );
 
-        $member = $envelope->last(PartyMemberResultStamp::class)?->getMember();
-        self::assertNotNull($member);
-        self::assertSame($guest->getId()->toString(), $member->getUserId()->toString());
-        self::assertSame('member', $member->getRole()->value);
+        $membership = $envelope->last(PartyMemberResultStamp::class)?->getMembership();
+        self::assertNotNull($membership);
+        self::assertSame($guest->getId()->toString(), $membership->participant->getUserId()->toString());
+        self::assertSame($session->getId()->toString(), $membership->participant->getSessionId()->toString());
+        self::assertSame('member', $membership->role->value);
     }
 }

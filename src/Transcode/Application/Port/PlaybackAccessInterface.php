@@ -17,10 +17,4 @@ interface PlaybackAccessInterface
      *                               Both cases throw the same exception, so a caller cannot tell them apart.
      */
     public function assertAccess(Uuid $videoId): void;
-
-    /**
-     * The video of a transcode job the given user owns, or null when no such job exists or it is not
-     * the user's: another user's job and a missing one look the same. Does not check playback access.
-     */
-    public function findOwnedTranscodeJobVideoId(Uuid $jobId, Uuid $ownerUserId): ?Uuid;
 }

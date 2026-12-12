@@ -11,6 +11,7 @@ use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -51,7 +52,7 @@ final class InvitePartyMemberHandlerTest extends TestCase
             $this->publicIds[$name] = new PublicId();
         }
         $this->publicIds['unknown'] = new PublicId();
-        $this->session = SyncedPartySession::create($this->userIds['host'], Uuid::v4(), null);
+        $this->session = SyncedPartySession::create($this->userIds['host'], PartyKind::WatchParty);
         $this->sessionId = $this->session->getId();
         $this->invited = [$this->userIds['host']->toString()];
 

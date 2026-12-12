@@ -26,7 +26,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 /**
  * The invitations of a party, which its host manages.
  *
- * Every route first answers a caller without a member row as it answers for a party that does
+ * Every route first answers a caller who is not a live participant as it answers for a party that does
  * not exist. Whether a member is the host is decided after that: by the handlers under the
  * party's row lock for an invite and a revoke, and here for the list.
  */
@@ -117,7 +117,7 @@ final class PartyInvitationController
             return $this->notFound();
         }
 
-        if (!$session->getHostUserId()->equals(Uuid::fromString($user->getId()))) {
+        if (!$session->isHostedBy(Uuid::fromString($user->getId()))) {
             throw new AccessDeniedException('Only the host may manage the party\'s invitations.');
         }
 

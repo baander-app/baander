@@ -1529,21 +1529,21 @@ services:
     App\Transcode\Infrastructure\Swoole\LoopLockRenewalTimerInterface:
         alias: App\Transcode\Infrastructure\Swoole\SwooleLoopLockRenewalTimer
 
-    App\Transcode\Infrastructure\Swoole\PlaybackPositionChangedListener:
-        tags:
-            - { name: 'kernel.event_listener', event: 'App\Transcode\Domain\Event\PlaybackPositionChanged' }
-
     # --- Party Domain Repository Aliases ---
     App\Party\Domain\Repository\SyncedPartySessionRepositoryInterface:
         alias: App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository
-    App\Party\Domain\Repository\PartyMemberRepositoryInterface:
-        alias: App\Party\Infrastructure\Doctrine\Repository\PartyMemberRepository
+    App\Party\Domain\Repository\PartyParticipantRepositoryInterface:
+        alias: App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository
+    App\Party\Domain\Repository\PartyItemRepositoryInterface:
+        alias: App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository
+    App\Party\Domain\Repository\PartyBarRepositoryInterface:
+        alias: App\Party\Infrastructure\Doctrine\Repository\PartyBarRepository
+    App\Party\Domain\Repository\PartyJoinRequestRepositoryInterface:
+        alias: App\Party\Infrastructure\Doctrine\Repository\PartyJoinRequestRepository
     App\Party\Domain\Repository\PartyInvitationRepositoryInterface:
         alias: App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository
 
     # --- Party Application Port Aliases ---
-    App\Party\Application\Port\PlaybackSynchronizationPortInterface:
-        alias: App\Party\Infrastructure\PlaybackSynchronizer
     App\Party\Application\Port\WatchMembershipPortInterface:
         alias: App\Party\Infrastructure\Doctrine\WatchMembershipLookup
     App\Party\Application\Port\PartySessionPortInterface:

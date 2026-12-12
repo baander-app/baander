@@ -8,13 +8,15 @@ use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\CommandHandler\JoinPartySessionHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
-use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberJoined;
-use App\Party\Domain\Model\PartyMember;
-use App\Party\Domain\Model\PartyMemberState;
+use App\Party\Domain\Model\PartyParticipant;
+use App\Party\Domain\Model\PartyParticipantState;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
+use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -29,10 +31,11 @@ use Symfony\Component\Translation\IdentityTranslator;
 use Symfony\Contracts\Translation\TranslatableInterface;
 
 /**
- * A join is decided in one transaction that starts by locking the party: a member row or an
- * invitation admits, and a user who holds neither is answered as for a party that does not exist,
- * whatever state the party is in. The ports here keep in memory which users hold an invitation
- * and which hold a member row. The party has room for three, and its host holds both.
+ * A join is decided in one transaction that starts by locking the party: a live participation or
+ * an invitation admits, and a user who holds neither is answered as for a party that does not
+ * exist, whatever state the party is in. The ports here keep in memory which users hold an
+ * invitation and the participations, live or ended: a read hands out a copy, so only what the
+ * handler saves is stored. The party has room for three, and its host is invited and takes part.
  */
 final class JoinPartySessionHandlerTest extends TestCase
 {
@@ -41,8 +44,7 @@ final class JoinPartySessionHandlerTest extends TestCase
     private ?SyncedPartySession $session = null;
     /** @var array<string, true> the invited users, by user ID */
     private array $invited = [];
-    /** @var array<string, PartyMember> the stored member rows, by user ID */
-    private array $members = [];
+    private InMemoryPartyParticipants $participants;
     /** @var array<string, Uuid> */
     private array $userIds = [];
     private Uuid $sessionId;
@@ -57,8 +59,11 @@ final class JoinPartySessionHandlerTest extends TestCase
         foreach (self::USERS as $name) {
             $this->userIds[$name] = Uuid::v4();
         }
-        $this->session = SyncedPartySession::create($this->userIds['host'], Uuid::v4(), null, maxMembers: 3);
+        $this->session = SyncedPartySession::create($this->userIds['host'], PartyKind::WatchParty, maxMembers: 3);
         $this->sessionId = $this->session->getId();
+        $this->participants = new InMemoryPartyParticipants(function (): void {
+            self::assertTrue($this->locked, 'Participation is decided under the party\'s lock.');
+        });
         $this->stand('host', invited: true, joined: true);
 
         $sessions = $this->createStub(PartySessionPortInterface::class);
@@ -79,31 +84,6 @@ final class JoinPartySessionHandlerTest extends TestCase
             return isset($this->invited[$userId->toString()]);
         });
 
-        $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('findByUserAndSession')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): ?PartyMember {
-            self::assertTrue($this->locked, 'Membership is decided under the party\'s lock.');
-            self::assertTrue($sessionId->equals($this->sessionId));
-            $stored = $this->members[$userId->toString()] ?? null;
-
-            return $stored === null ? null : PartyMember::reconstitute(clone $stored->getState());
-        });
-        $members->method('countBySession')->willReturnCallback(function (Uuid $sessionId): int {
-            self::assertTrue($this->locked, 'The party\'s members are counted under its lock.');
-            self::assertTrue($sessionId->equals($this->sessionId));
-
-            return count($this->members);
-        });
-        $members->method('addMember')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): PartyMember {
-            self::assertTrue($this->locked, 'A member row is written under the party\'s lock.');
-            self::assertArrayNotHasKey($userId->toString(), $this->members, 'A user holds one member row in a party.');
-
-            return $this->members[$userId->toString()] = PartyMember::create($userId, $sessionId);
-        });
-        $members->method('save')->willReturnCallback(function (PartyMember $member): void {
-            self::assertTrue($this->locked, 'A member row is written under the party\'s lock.');
-            $this->members[$member->getUserId()->toString()] = PartyMember::reconstitute(clone $member->getState());
-        });
-
         $transaction = $this->createStub(TransactionPortInterface::class);
         $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
             $this->inTransaction = true;
@@ -111,6 +91,7 @@ final class JoinPartySessionHandlerTest extends TestCase
                 return $operation();
             } finally {
                 $this->inTransaction = false;
+                $this->locked = false;
             }
         });
 
@@ -122,21 +103,22 @@ final class JoinPartySessionHandlerTest extends TestCase
             return $event;
         });
 
-        $this->handler = new JoinPartySessionHandler($sessions, $members, $invitations, $transaction, $events);
+        $this->handler = new JoinPartySessionHandler($sessions, new PartyMemberService($this->participants), $invitations, $transaction, $events);
     }
 
     public function testAnInvitedUserBecomesAMemberAndTheRoomHearsOfItAfterTheCommit(): void
     {
-        $this->stand('guest', invited: true, joined: false);
+        $this->stand('guest', invited: true);
 
-        $member = ($this->handler)($this->join('guest'));
+        $membership = ($this->handler)($this->join('guest'));
 
-        self::assertTrue($member->getUserId()->equals($this->userIds['guest']));
-        self::assertTrue($member->getSessionId()->equals($this->sessionId));
-        self::assertSame(MemberRole::Member, $member->getRole());
-        self::assertTrue($member->isConnected());
-        self::assertSame(['host', 'guest'], $this->names($this->members));
-        self::assertTrue($this->members[$this->userIds['guest']->toString()]->getId()->equals($member->getId()));
+        $participant = $membership->participant;
+        self::assertTrue($participant->getUserId()->equals($this->userIds['guest']));
+        self::assertTrue($participant->getSessionId()->equals($this->sessionId));
+        self::assertTrue($participant->isLive());
+        self::assertSame(MemberRole::Member, $membership->role);
+        self::assertSame(['host', 'guest'], $this->liveNames());
+        self::assertTrue($this->stored('guest')?->getId()->equals($participant->getId()));
 
         self::assertCount(1, $this->dispatched);
         $joined = $this->dispatched[0];
@@ -149,19 +131,51 @@ final class JoinPartySessionHandlerTest extends TestCase
     public function testAnInvitedUserTakesTheLastPlaceInTheParty(): void
     {
         $this->stand('other', invited: true, joined: true);
-        $this->stand('guest', invited: true, joined: false);
+        $this->stand('guest', invited: true);
 
         ($this->handler)($this->join('guest'));
 
-        self::assertSame(self::USERS, $this->names($this->members));
+        self::assertSame(self::USERS, $this->liveNames());
         self::assertCount(1, $this->dispatched);
+    }
+
+    public function testAParticipationThatEndedHoldsNoPlaceInTheParty(): void
+    {
+        $this->stand('other', invited: true, joined: true);
+        // A third user took part and left: only the host and the other member hold a place.
+        $this->participants->put($this->participation(Uuid::v4(), joinedAgo: '-2 hours', left: LeaveReason::Left));
+        $this->stand('guest', invited: true);
+
+        ($this->handler)($this->join('guest'));
+
+        self::assertSame(self::USERS, $this->liveNames());
+    }
+
+    public function testAnInvitedUserWhoLeftResumesTheirOwnParticipationAndIsAnnouncedAgain(): void
+    {
+        $this->stand('guest', invited: true, left: LeaveReason::Left);
+        $earlier = $this->stored('guest');
+
+        $membership = ($this->handler)($this->join('guest'));
+
+        $resumed = $this->stored('guest');
+        self::assertNotNull($earlier);
+        self::assertNotNull($resumed);
+        self::assertTrue($resumed->getId()->equals($earlier->getId()), 'The participation is resumed, not replaced.');
+        self::assertTrue($membership->participant->getId()->equals($earlier->getId()));
+        self::assertTrue($resumed->isLive());
+        self::assertNull($resumed->getLeaveReason());
+        self::assertGreaterThan($earlier->getJoinedAt(), $resumed->getJoinedAt(), 'The resumed participation joined now.');
+        self::assertCount(2, $this->participants->inSession($this->sessionId), 'A user holds one participation in a party.');
+        self::assertCount(1, $this->dispatched);
+        self::assertInstanceOf(MemberJoined::class, $this->dispatched[0]);
     }
 
     /** @return iterable<string, array{bool, bool}> whether the member still holds an invitation and whether the party is full */
     public static function returningMembers(): iterable
     {
         yield 'a member who is invited' => [true, false];
-        // The member row alone admits: it is what the join wrote.
+        // The live participation alone admits: it is what the join wrote.
         yield 'a member who holds no invitation' => [false, false];
         // A returning member already holds a place.
         yield 'a member of a full party' => [true, true];
@@ -169,42 +183,55 @@ final class JoinPartySessionHandlerTest extends TestCase
     }
 
     #[DataProvider('returningMembers')]
-    public function testAMemberReconnectsToTheirOwnMemberRowAndIsNotAnnouncedAgain(bool $invited, bool $full): void
+    public function testAMemberJoiningAgainKeepsTheirParticipationUnchangedAndIsNotAnnouncedAgain(bool $invited, bool $full): void
     {
-        $this->stand('guest', $invited, joined: true, connected: false);
+        $this->stand('guest', $invited, joined: true);
         if ($full) {
             $this->stand('other', invited: true, joined: true);
         }
-        $row = $this->members[$this->userIds['guest']->toString()];
-        $before = $this->names($this->members);
+        $before = $this->stored('guest');
 
-        $member = ($this->handler)($this->join('guest'));
+        $membership = ($this->handler)($this->join('guest'));
 
-        self::assertTrue($member->getId()->equals($row->getId()));
-        self::assertTrue($member->isConnected());
-        self::assertTrue($this->members[$this->userIds['guest']->toString()]->isConnected(), 'The stored member row is connected again.');
-        self::assertSame($before, $this->names($this->members));
+        self::assertNotNull($before);
+        self::assertTrue($membership->participant->getId()->equals($before->getId()));
+        self::assertSame(MemberRole::Member, $membership->role);
+        self::assertEquals($before->getState(), $this->stored('guest')?->getState(), 'The stored participation is unchanged.');
         self::assertSame([], $this->dispatched);
     }
 
-    /** @return iterable<string, array{bool, bool, bool}> whether the party exists, whether it has ended and whether it is full */
+    public function testTheHostsMembershipCarriesTheHostRole(): void
+    {
+        $membership = ($this->handler)($this->join('host'));
+
+        self::assertSame(MemberRole::Host, $membership->role);
+        self::assertTrue($membership->participant->getUserId()->equals($this->userIds['host']));
+    }
+
+    /** @return iterable<string, array{bool, bool, bool, ?LeaveReason}> whether the party exists, whether it has ended, whether it is full, and how the user's earlier participation ended */
     public static function partiesHiddenFromAnUninvitedUser(): iterable
     {
-        yield 'a party that does not exist' => [false, false, false];
-        yield 'an active party' => [true, false, false];
+        yield 'a party that does not exist' => [false, false, false, null];
+        yield 'an active party' => [true, false, false, null];
         // Ended and full are looked at only for a user the party admits.
-        yield 'an ended party' => [true, true, false];
-        yield 'a full party' => [true, false, true];
-        yield 'an ended and full party' => [true, true, true];
+        yield 'an ended party' => [true, true, false, null];
+        yield 'a full party' => [true, false, true, null];
+        yield 'an ended and full party' => [true, true, true, null];
+        // An ended participation admits nobody: only a live one or an invitation does.
+        yield 'an active party the user left' => [true, false, false, LeaveReason::Left];
+        yield 'an active party the user was removed from' => [true, false, false, LeaveReason::Removed];
     }
 
     #[DataProvider('partiesHiddenFromAnUninvitedUser')]
-    public function testAUserWithNeitherAMemberRowNorAnInvitationIsAnsweredAsForAPartyThatDoesNotExist(bool $exists, bool $ended, bool $full): void
+    public function testAUserWithNeitherALiveParticipationNorAnInvitationIsAnsweredAsForAPartyThatDoesNotExist(bool $exists, bool $ended, bool $full, ?LeaveReason $left): void
     {
         $this->stand('other', invited: true, joined: $full);
         if ($full) {
             // The host, the other member and one more user fill the three places.
-            $this->members[Uuid::v4()->toString()] = PartyMember::create(Uuid::v4(), $this->sessionId);
+            $this->participants->put(PartyParticipant::join(Uuid::v4(), $this->sessionId));
+        }
+        if ($left !== null) {
+            $this->stand('guest', invited: false, left: $left);
         }
         if ($ended) {
             $this->session?->endSession();
@@ -212,7 +239,7 @@ final class JoinPartySessionHandlerTest extends TestCase
         if (!$exists) {
             $this->session = null;
         }
-        $before = array_keys($this->members);
+        $before = $this->states();
 
         $refused = $this->refusalOf($this->join('guest'));
 
@@ -223,40 +250,61 @@ final class JoinPartySessionHandlerTest extends TestCase
         self::assertSame('errors.not_found.resource', $refused->trans(new IdentityTranslator()));
         self::assertSame(PartyNotFoundException::class, $refused::class);
         self::assertSame('Resource not found.', $refused->getMessage());
-        self::assertSame($before, array_keys($this->members));
+        self::assertEquals($before, $this->states());
         self::assertSame([], $this->dispatched);
     }
 
-    /** @return iterable<string, array{bool, bool, bool, string}> whether the user holds a member row, whether the party has ended, whether it is full, and the refusal's message */
+    /** @return iterable<string, array{string, bool, bool, string}> the user's standing, whether the party has ended, whether it is full, and the refusal's message */
     public static function partiesThatRefuseAnAdmittedUser(): iterable
     {
-        yield 'a member returning to an ended party' => [true, true, false, 'The party has ended.'];
-        yield 'an invited user joining an ended party' => [false, true, false, 'The party has ended.'];
-        yield 'an invited user joining a full party' => [false, false, true, 'The party is full.'];
-        yield 'an invited user joining an ended and full party' => [false, true, true, 'The party has ended.'];
+        yield 'a member returning to an ended party' => ['member', true, false, 'The party has ended.'];
+        yield 'an invited user joining an ended party' => ['invitee', true, false, 'The party has ended.'];
+        yield 'an invited user joining a full party' => ['invitee', false, true, 'The party is full.'];
+        yield 'an invited user joining an ended and full party' => ['invitee', true, true, 'The party has ended.'];
+        yield 'an invited user who left joining a full party' => ['former', false, true, 'The party is full.'];
     }
 
     #[DataProvider('partiesThatRefuseAnAdmittedUser')]
-    public function testAnEndedPartyRefusesItsMembersAndInviteesAndAFullOneItsInvitees(bool $joined, bool $ended, bool $full, string $message): void
+    public function testAnEndedPartyRefusesItsMembersAndInviteesAndAFullOneItsInvitees(string $standing, bool $ended, bool $full, string $message): void
     {
-        $this->stand('guest', invited: true, joined: $joined, connected: false);
+        $this->stand('guest', invited: true, joined: $standing === 'member', left: $standing === 'former' ? LeaveReason::Left : null);
         $this->stand('other', invited: true, joined: true);
         if ($full) {
-            $this->members[Uuid::v4()->toString()] = PartyMember::create(Uuid::v4(), $this->sessionId);
+            $this->participants->put(PartyParticipant::join(Uuid::v4(), $this->sessionId));
         }
         if ($ended) {
             $this->session?->endSession();
         }
-        $before = array_keys($this->members);
+        $before = $this->states();
 
         $refused = $this->refusalOf($this->join('guest'));
 
         self::assertSame(ConflictException::class, $refused::class);
         self::assertSame($message, $refused->getMessage());
-        self::assertSame($before, array_keys($this->members));
-        if ($joined) {
-            self::assertFalse($this->members[$this->userIds['guest']->toString()]->isConnected(), 'A refused member is not reconnected.');
-        }
+        self::assertEquals($before, $this->states(), 'A refused join changes no participation.');
+        self::assertSame([], $this->dispatched);
+    }
+
+    /** @return iterable<string, array{bool}> whether the member still holds an invitation */
+    public static function membersOfAnEndedParty(): iterable
+    {
+        yield 'a member who is invited' => [true];
+        // Membership alone decides: a member is told the party ended, invited or not.
+        yield 'a member who holds no invitation' => [false];
+    }
+
+    #[DataProvider('membersOfAnEndedParty')]
+    public function testAMemberWhoseParticipationEndedWithThePartyIsToldItHasEndedAndNothingChanges(bool $invited): void
+    {
+        $this->stand('guest', $invited, left: LeaveReason::PartyEnded);
+        $this->session?->endSession();
+        $before = $this->states();
+
+        $refused = $this->refusalOf($this->join('guest'));
+
+        self::assertSame(ConflictException::class, $refused::class);
+        self::assertSame('The party has ended.', $refused->getMessage());
+        self::assertEquals($before, $this->states(), 'The ended participation is not resumed.');
         self::assertSame([], $this->dispatched);
     }
 
@@ -268,46 +316,67 @@ final class JoinPartySessionHandlerTest extends TestCase
     private function refusalOf(JoinPartySessionCommand $command): \Throwable
     {
         try {
-            ($this->handler)($command);
+            $membership = ($this->handler)($command);
         } catch (AssertionFailedError $failure) {
             throw $failure;
         } catch (\Throwable $refused) {
             return $refused;
         }
 
-        self::fail('The join was not refused.');
+        self::fail('The join was not refused; it answered ' . $membership::class . '.');
     }
 
-    /** Stores whether the named user holds an invitation and a member row, and whether that row is connected. */
-    private function stand(string $name, bool $invited, bool $joined, bool $connected = true): void
+    /**
+     * Stores whether the named user holds an invitation, and a live participation or one that
+     * ended for the given reason.
+     */
+    private function stand(string $name, bool $invited, bool $joined = false, ?LeaveReason $left = null): void
     {
         $id = $this->userIds[$name];
         if ($invited) {
             $this->invited[$id->toString()] = true;
         }
-        if ($joined) {
-            $this->members[$id->toString()] = PartyMember::reconstitute(new PartyMemberState(
-                id: Uuid::v4(),
-                publicId: new PublicId(),
-                userId: $id,
-                sessionId: $this->sessionId,
-                joinedAt: new DateTimeImmutable('-1 hour'),
-                role: $name === 'host' ? MemberRole::Host : MemberRole::Member,
-                isConnected: $connected,
-            ));
+        if ($joined || $left !== null) {
+            $this->participants->put($this->participation($id, joinedAgo: '-1 hour', left: $left));
         }
     }
 
-    /**
-     * @param array<string, PartyMember> $rows
-     *
-     * @return list<string> the names of the users who hold a row, in the order of USERS
-     */
-    private function names(array $rows): array
+    private function participation(Uuid $userId, string $joinedAgo, ?LeaveReason $left): PartyParticipant
+    {
+        $joinedAt = new DateTimeImmutable($joinedAgo);
+
+        return PartyParticipant::reconstitute(new PartyParticipantState(
+            id: Uuid::v4(),
+            publicId: new PublicId(),
+            userId: $userId,
+            sessionId: $this->sessionId,
+            joinedAt: $joinedAt,
+            leftAt: $left === null ? null : $joinedAt->modify('+10 minutes'),
+            leaveReason: $left,
+            updatedAt: $joinedAt,
+        ));
+    }
+
+    private function stored(string $name): ?PartyParticipant
+    {
+        return $this->participants->stored($this->userIds[$name], $this->sessionId);
+    }
+
+    /** @return list<string> the names of the users who take part live, in the order of USERS */
+    private function liveNames(): array
     {
         return array_values(array_filter(
             self::USERS,
-            fn (string $name): bool => isset($rows[$this->userIds[$name]->toString()]),
+            fn (string $name): bool => $this->stored($name)?->isLive() === true,
         ));
+    }
+
+    /** @return list<PartyParticipantState> every stored participation's state */
+    private function states(): array
+    {
+        return array_map(
+            static fn (PartyParticipant $participation): PartyParticipantState => $participation->getState(),
+            $this->participants->inSession($this->sessionId),
+        );
     }
 }

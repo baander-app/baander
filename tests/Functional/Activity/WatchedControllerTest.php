@@ -26,7 +26,7 @@ use App\Catalog\Application\Port\WatchableTitlePortInterface;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryFileIndexEntity;
-use App\Party\Infrastructure\Doctrine\Entity\SyncedPartySessionEntity;
+use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\Port\WatchMembershipPortInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -38,6 +38,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Clock\MockClock;
 use App\Activity\Application\Port\SeriesViewingProgressPortInterface;
 use App\Session\Application\Port\PlaybackViewingAuthorityInterface;
@@ -319,9 +320,8 @@ final class WatchedControllerTest extends TestCase
         $member = $this->createTestUser();
         [$library, $video, $placement, $episodes] = $this->catalog();
         $this->grant($member, $library);
-        $party = new SyncedPartySessionEntity(new PublicId(), $member->getId(), $video->getId(), null);
-        $this->entityManager->persist($party);
-        $this->entityManager->flush();
+        // The member hosts a watch party whose current item is the video.
+        self::getContainer()->get(MessageBusInterface::class)->dispatch(new CreatePartySessionCommand($member->getId(), $video->getId()));
         self::assertSame(['recorded' => false], $this->report($member, $video, $episodes[0]->publicId->toString(), 100.0, 0)['data']);
         self::assertNull($this->position($member, $video));
         self::assertSame(0, $this->markCount($member));

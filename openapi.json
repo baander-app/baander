@@ -18856,6 +18856,7 @@
                     "Party"
                 ],
                 "summary": "Create a new watch party session",
+                "description": "Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.",
                 "operationId": "post_party_session_create",
                 "requestBody": {
                     "content": {
@@ -18884,7 +18885,7 @@
                         }
                     },
                     "404": {
-                        "description": "The video or transcode job does not exist, another user owns the job, or the user may not play its video",
+                        "description": "The video does not exist, or the user may not play it",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -18894,7 +18895,7 @@
                         }
                     },
                     "422": {
-                        "description": "Validation error, including a transcode job of another video",
+                        "description": "Validation error",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -32737,15 +32738,6 @@
                         "pattern": "^[0-9a-zA-Z_-]{21}$",
                         "default": ""
                     },
-                    "transcodeJobId": {
-                        "type": "string",
-                        "description": "The host's own transcode job of the video, which the host's playback steers",
-                        "nullable": true,
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$",
-                        "default": null
-                    },
                     "maxMembers": {
                         "type": "integer",
                         "minimum": 2,
@@ -39008,21 +39000,15 @@
                     },
                     "hostUserId": {
                         "type": "string",
-                        "description": "Host user public ID",
+                        "description": "Host user public ID; null once the host's account is gone",
+                        "nullable": true,
                         "minLength": 21,
                         "maxLength": 21,
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
                     "videoId": {
                         "type": "string",
-                        "description": "Video public ID",
-                        "minLength": 21,
-                        "maxLength": 21,
-                        "pattern": "^[0-9a-zA-Z_-]{21}$"
-                    },
-                    "transcodeJobId": {
-                        "type": "string",
-                        "description": "Transcode job that the host's playback steers; null when none was named, the job has been deleted, or its owner left the party",
+                        "description": "Public ID of the current item's video; null without a current item, for a song, or once the video is gone",
                         "nullable": true,
                         "minLength": 21,
                         "maxLength": 21,
@@ -39041,10 +39027,9 @@
                             "stopped"
                         ]
                     },
-                    "wallClockPosition": {
+                    "anchorPosition": {
                         "type": "number",
-                        "description": "Wall clock position",
-                        "nullable": true
+                        "description": "Media position, in seconds, at the last change of the timeline"
                     },
                     "currentPosition": {
                         "type": "number",

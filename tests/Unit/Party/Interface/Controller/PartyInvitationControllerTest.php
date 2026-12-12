@@ -13,8 +13,8 @@ use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
-use App\Party\Domain\Model\PartyMember;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartyInvitationController;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -48,18 +48,16 @@ final class PartyInvitationControllerTest extends TestCase
     {
         $this->host = new Uuid();
         $this->member = new Uuid();
-        $this->session = SyncedPartySession::create($this->host, new Uuid(), null);
+        $this->session = SyncedPartySession::create($this->host, PartyKind::WatchParty);
 
         $this->sessions = $this->createStub(PartySessionPortInterface::class);
         $this->sessions->method('findByPublicIdentifier')->willReturnCallback(
             fn (string $publicId): ?SyncedPartySession => $publicId === $this->party() ? $this->session : null,
         );
         $this->members = $this->createStub(PartyMemberPortInterface::class);
-        $this->members->method('findByUserAndSession')->willReturnCallback(
-            fn (Uuid $caller, Uuid $sessionId): ?PartyMember => $sessionId->equals($this->session->getId())
-                && ($caller->equals($this->host) || $caller->equals($this->member))
-                    ? PartyMember::create($caller, $sessionId)
-                    : null,
+        $this->members->method('isMember')->willReturnCallback(
+            fn (Uuid $caller, Uuid $sessionId): bool => $sessionId->equals($this->session->getId())
+                && ($caller->equals($this->host) || $caller->equals($this->member)),
         );
     }
 
@@ -76,7 +74,7 @@ final class PartyInvitationControllerTest extends TestCase
         }
     }
 
-    public function testACallerWithoutAMemberRowIsAnsweredAsForAPartyThatDoesNotExist(): void
+    public function testACallerWhoIsNotAMemberIsAnsweredAsForAPartyThatDoesNotExist(): void
     {
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch');

@@ -11,10 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'party_sessions')]
 #[ORM\UniqueConstraint(name: 'uniq_party_sessions_public_id', columns: ['public_id'])]
-#[ORM\Index(name: 'idx_party_sessions_is_active', columns: ['is_active'])]
-#[ORM\Index(name: 'idx_party_sessions_video_id', columns: ['video_id'])]
-#[ORM\Index(name: 'idx_party_sessions_transcode_job_id', columns: ['transcode_job_id'])]
 #[ORM\Index(name: 'idx_party_sessions_host_user_id', columns: ['host_user_id'])]
+#[ORM\Index(name: 'idx_party_sessions_current_item_id', columns: ['current_item_id'])]
 class SyncedPartySessionEntity
 {
     #[ORM\Id]
@@ -25,33 +23,49 @@ class SyncedPartySessionEntity
     #[ORM\Column(type: 'public_id')]
     private PublicId $publicId;
 
-    #[ORM\Column(name: 'host_user_id', type: 'uuid')]
-    private Uuid $hostUserId;
+    #[ORM\Column(type: 'text')]
+    private string $kind;
 
-    #[ORM\Column(type: 'uuid')]
-    private Uuid $videoId;
+    /** Set to NULL by fk_party_sessions_host_user_id when the host's account is deleted. */
+    #[ORM\Column(name: 'host_user_id', type: 'uuid', nullable: true)]
+    private ?Uuid $hostUserId;
 
-    /** Cleared when the job's owner leaves the party, and by fk_party_sessions_transcode_job_id when the job is deleted. */
-    #[ORM\Column(type: 'uuid', nullable: true)]
-    private ?Uuid $transcodeJobId;
-
-    #[ORM\Column(type: 'integer', options: ['default' => 10])]
+    #[ORM\Column(type: 'integer')]
     private int $maxMembers;
 
-    #[ORM\Column(type: 'text', options: ['default' => 'stopped'])]
-    private string $playbackState;
+    #[ORM\Column(type: 'boolean')]
+    private bool $controlShared = false;
 
-    #[ORM\Column(type: 'float', options: ['default' => '0'])]
-    private float $wallClockPosition;
+    #[ORM\Column(type: 'boolean')]
+    private bool $waitForEveryone = false;
+
+    /** Set to NULL by fk_party_sessions_current_item_id when the item is deleted. */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $currentItemId = null;
+
+    #[ORM\Column(type: 'text')]
+    private string $playState = 'stopped';
+
+    #[ORM\Column(type: 'float')]
+    private float $anchorPosition = 0.0;
 
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
-    private ?\DateTimeImmutable $playbackStartedAt;
+    private ?\DateTimeImmutable $anchorAt = null;
 
-    #[ORM\Column(type: 'float', nullable: true)]
-    private ?float $pausedAtPosition;
+    #[ORM\Column(type: 'bigint')]
+    private int $revision = 0;
 
-    #[ORM\Column(type: 'boolean', options: ['default' => true])]
-    private bool $isActive;
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $stateDeadlineKind = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $stateDeadlineAt = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $deadlineAt = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $endedAt = null;
 
     #[ORM\Column(type: 'datetime_immutable')]
     private \DateTimeImmutable $createdAt;
@@ -60,47 +74,52 @@ class SyncedPartySessionEntity
     private \DateTimeImmutable $updatedAt;
 
     public function __construct(
+        Uuid $id,
         PublicId $publicId,
-        Uuid $hostUserId,
-        Uuid $videoId,
-        ?Uuid $transcodeJobId,
-        int $maxMembers = 10,
-        ?Uuid $id = null,
+        string $kind,
+        ?Uuid $hostUserId,
+        int $maxMembers,
+        \DateTimeImmutable $createdAt,
     ) {
-        $this->id = $id ?? new Uuid();
+        $this->id = $id;
         $this->publicId = $publicId;
+        $this->kind = $kind;
         $this->hostUserId = $hostUserId;
-        $this->videoId = $videoId;
-        $this->transcodeJobId = $transcodeJobId;
         $this->maxMembers = $maxMembers;
-        $this->playbackState = 'stopped';
-        $this->wallClockPosition = 0.0;
-        $this->playbackStartedAt = null;
-        $this->pausedAtPosition = null;
-        $this->isActive = true;
-        $this->createdAt = new \DateTimeImmutable();
-        $this->updatedAt = new \DateTimeImmutable();
+        $this->createdAt = $createdAt;
+        $this->updatedAt = $createdAt;
     }
 
     public function getId(): Uuid { return $this->id; }
     public function getPublicId(): PublicId { return $this->publicId; }
-    public function getHostUserId(): Uuid { return $this->hostUserId; }
-    public function getVideoId(): Uuid { return $this->videoId; }
-    public function getTranscodeJobId(): ?Uuid { return $this->transcodeJobId; }
+    public function getKind(): string { return $this->kind; }
+    public function getHostUserId(): ?Uuid { return $this->hostUserId; }
     public function getMaxMembers(): int { return $this->maxMembers; }
-    public function getPlaybackState(): string { return $this->playbackState; }
-    public function getWallClockPosition(): float { return $this->wallClockPosition; }
-    public function getPlaybackStartedAt(): ?\DateTimeImmutable { return $this->playbackStartedAt; }
-    public function getPausedAtPosition(): ?float { return $this->pausedAtPosition; }
-    public function isActive(): bool { return $this->isActive; }
+    public function isControlShared(): bool { return $this->controlShared; }
+    public function waitsForEveryone(): bool { return $this->waitForEveryone; }
+    public function getCurrentItemId(): ?Uuid { return $this->currentItemId; }
+    public function getPlayState(): string { return $this->playState; }
+    public function getAnchorPosition(): float { return $this->anchorPosition; }
+    public function getAnchorAt(): ?\DateTimeImmutable { return $this->anchorAt; }
+    public function getRevision(): int { return $this->revision; }
+    public function getStateDeadlineKind(): ?string { return $this->stateDeadlineKind; }
+    public function getStateDeadlineAt(): ?\DateTimeImmutable { return $this->stateDeadlineAt; }
+    public function getDeadlineAt(): ?\DateTimeImmutable { return $this->deadlineAt; }
+    public function getEndedAt(): ?\DateTimeImmutable { return $this->endedAt; }
     public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): \DateTimeImmutable { return $this->updatedAt; }
 
-    public function setHostUserId(Uuid $hostUserId): void { $this->hostUserId = $hostUserId; $this->updatedAt = new \DateTimeImmutable(); }
-    public function releaseTranscodeJob(): void { $this->transcodeJobId = null; $this->updatedAt = new \DateTimeImmutable(); }
-    public function setPlaybackState(string $state): void { $this->playbackState = $state; $this->updatedAt = new \DateTimeImmutable(); }
-    public function setWallClockPosition(float $position): void { $this->wallClockPosition = $position; $this->updatedAt = new \DateTimeImmutable(); }
-    public function setPlaybackStartedAt(?\DateTimeImmutable $at): void { $this->playbackStartedAt = $at; $this->updatedAt = new \DateTimeImmutable(); }
-    public function setPausedAtPosition(?float $position): void { $this->pausedAtPosition = $position; $this->updatedAt = new \DateTimeImmutable(); }
-    public function setIsActive(bool $active): void { $this->isActive = $active; $this->updatedAt = new \DateTimeImmutable(); }
+    public function setHostUserId(?Uuid $hostUserId): void { $this->hostUserId = $hostUserId; }
+    public function setControlShared(bool $shared): void { $this->controlShared = $shared; }
+    public function setWaitForEveryone(bool $wait): void { $this->waitForEveryone = $wait; }
+    public function setCurrentItemId(?Uuid $itemId): void { $this->currentItemId = $itemId; }
+    public function setPlayState(string $state): void { $this->playState = $state; }
+    public function setAnchorPosition(float $position): void { $this->anchorPosition = $position; }
+    public function setAnchorAt(?\DateTimeImmutable $at): void { $this->anchorAt = $at; }
+    public function setRevision(int $revision): void { $this->revision = $revision; }
+    public function setStateDeadlineKind(?string $kind): void { $this->stateDeadlineKind = $kind; }
+    public function setStateDeadlineAt(?\DateTimeImmutable $at): void { $this->stateDeadlineAt = $at; }
+    public function setDeadlineAt(?\DateTimeImmutable $at): void { $this->deadlineAt = $at; }
+    public function setEndedAt(?\DateTimeImmutable $at): void { $this->endedAt = $at; }
+    public function setUpdatedAt(\DateTimeImmutable $at): void { $this->updatedAt = $at; }
 }

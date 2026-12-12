@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * A party's host invites users to it, takes them out again and lists who is invited. A member
- * who is not the host is forbidden all three, and a signed-in user without a member row is
+ * who is not the host is forbidden all three, and a signed-in user who is not a member is
  * answered as for a party that does not exist.
  *
  * The party here has its host, one member who was invited and joined, and an outsider who is
@@ -98,15 +98,15 @@ final class PartyInvitationTest extends TestCase
     }
 
     /** @return iterable<string, array{bool}> whether the host has invited the caller */
-    public static function callersWithoutAMemberRow(): iterable
+    public static function callersWhoAreNotMembers(): iterable
     {
         yield 'a user who is not invited' => [false];
-        // An invitation alone shows nothing of the party: only a member row does.
+        // An invitation alone shows nothing of the party: only joining it does.
         yield 'an invited user who has not joined' => [true];
     }
 
-    #[DataProvider('callersWithoutAMemberRow')]
-    public function testASignedInUserWithoutAMemberRowIsAnsweredAsForAPartyThatDoesNotExist(bool $invited): void
+    #[DataProvider('callersWhoAreNotMembers')]
+    public function testASignedInUserWhoIsNotAMemberIsAnsweredAsForAPartyThatDoesNotExist(bool $invited): void
     {
         if ($invited) {
             $this->assertNoContent($this->invite($this->host, $this->outsider));
@@ -164,9 +164,9 @@ final class PartyInvitationTest extends TestCase
         self::assertSame([], $this->left);
     }
 
-    public function testRevokingAJoinedMemberRemovesTheirInvitationAndMemberRowAndTheRoomHearsThemLeaveOnce(): void
+    public function testRevokingAJoinedMemberRemovesTheirInvitationEndsTheirParticipationAndTheRoomHearsThemLeaveOnce(): void
     {
-        // The revoke finds the invitation and the member row in the database, as a request of its own does.
+        // The revoke finds the invitation and the participation in the database, as a request of its own does.
         $this->entityManager->clear();
 
         $this->assertNoContent($this->revoke($this->host, $this->member));
@@ -174,10 +174,11 @@ final class PartyInvitationTest extends TestCase
         self::assertSame($this->publicIds($this->host), $this->invited($this->host));
         self::assertSame($this->publicIds($this->host), $this->members($this->host));
         self::assertSame([$this->member->getId()->toString()], $this->left);
+        self::assertSame(['removed'], $this->leaveReasons($this->member), 'The participation stays, ended as a removal.');
         $this->assertAnsweredAsForAMissingParty($this->member, $this->host->getPublicId());
 
         $this->assertNoContent($this->revoke($this->host, $this->member));
-        self::assertSame([$this->member->getId()->toString()], $this->left, 'A user who holds no member row does not leave again.');
+        self::assertSame([$this->member->getId()->toString()], $this->left, 'A user who is no longer a member does not leave again.');
     }
 
     public function testTheListHoldsEachInvitedUsersPublicIdAndInvitationTimeOldestFirstAndNoInternalId(): void
@@ -255,6 +256,7 @@ final class PartyInvitationTest extends TestCase
         self::assertSame($this->publicIds($this->host), $this->invited($this->host));
         self::assertSame($this->publicIds($this->host), $this->members($this->host));
         self::assertSame([$this->member->getId()->toString()], $this->left);
+        self::assertSame(['removed'], $this->leaveReasons($this->member), 'The member of the ended party is removed from it.');
     }
 
     /**
@@ -328,6 +330,17 @@ final class PartyInvitationTest extends TestCase
         $response = $this->authenticatedRequest('GET', self::URI . $this->party . '/members/', $reader);
 
         return array_column($this->assertJsonResponse($response, 200, 'data')['data'], 'userId');
+    }
+
+    /** @return list<string|null> the reasons the user's participations in the test's party ended, null for a live one */
+    private function leaveReasons(User $user): array
+    {
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT participant.left_reason FROM party_participants participant'
+            . ' JOIN party_sessions session ON session.id = participant.session_id'
+            . ' WHERE session.public_id = :party AND participant.user_id = :user',
+            ['party' => $this->party, 'user' => $user->getId()->toString()],
+        );
     }
 
     /** @return list<array<string, mixed>> the stored invitations to the party, of one user or of all: each row's IDs and time */

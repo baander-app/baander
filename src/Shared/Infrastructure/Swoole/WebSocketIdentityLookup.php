@@ -26,8 +26,9 @@ final readonly class WebSocketIdentityLookup implements WebSocketIdentityLookupI
     {
         $id = $this->connection->fetchOne(
             'SELECT party.id FROM party_sessions party'
-            . ' JOIN party_members membership ON membership.session_id = party.id'
-            . ' WHERE party.public_id = :id AND membership.user_id = :user',
+            . ' JOIN party_participants participant ON participant.session_id = party.id'
+            . ' WHERE party.public_id = :id AND participant.user_id = :user'
+            . " AND (participant.left_at IS NULL OR participant.left_reason = 'party_ended')",
             ['id' => $publicId->toString(), 'user' => $userId->toString()],
         );
 

@@ -1178,14 +1178,6 @@ export interface CreatePartySessionRequest {
      */
   videoId: string;
   /**
-     * The host's own transcode job of the video, which the host's playback steers
-     * @minLength 21
-     * @maxLength 21
-     * @nullable
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  transcodeJobId?: string | null;
-  /**
      * @minimum 2
      * @maximum 50
      */
@@ -5650,36 +5642,27 @@ export interface PartySessionResource {
      */
   publicId: string;
   /**
-     * Host user public ID
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  hostUserId: string;
-  /**
-     * Video public ID
-     * @minLength 21
-     * @maxLength 21
-     * @pattern ^[0-9a-zA-Z_-]{21}$
-     */
-  videoId: string;
-  /**
-     * Transcode job that the host's playback steers; null when none was named, the job has been deleted, or its owner left the party
+     * Host user public ID; null once the host's account is gone
      * @minLength 21
      * @maxLength 21
      * @nullable
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
-  transcodeJobId?: string | null;
+  hostUserId: string | null;
+  /**
+     * Public ID of the current item's video; null without a current item, for a song, or once the video is gone
+     * @minLength 21
+     * @maxLength 21
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  videoId: string | null;
   /** Maximum members allowed */
   maxMembers: number;
   /** Playback state */
   playbackState: PartySessionResourcePlaybackState;
-  /**
-     * Wall clock position
-     * @nullable
-     */
-  wallClockPosition?: number | null;
+  /** Media position, in seconds, at the last change of the timeline */
+  anchorPosition?: number;
   /**
      * Current playback position
      * @nullable
@@ -35128,6 +35111,7 @@ export const getPostPartySessionCreateUrl = () => {
 }
 
 /**
+ * Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.
  * @summary Create a new watch party session
  */
 export const postPartySessionCreate = async (createPartySessionRequest: CreatePartySessionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PostPartySessionCreate201> => {
@@ -35179,7 +35163,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type PostPartySessionCreateMutationError = ErrorType<ApiError | ValidationError>
     export type PostPartySessionCreateMutationVariables = {data: BodyType<CreatePartySessionRequest>}
 
-    /** @summary Create a new watch party session */
+    /**
+ * Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.
+ * @summary Create a new watch party session
+ */
 export const usePostPartySessionCreate = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof postPartySessionCreate>>, TError,PostPartySessionCreateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient): UseMutationResult<

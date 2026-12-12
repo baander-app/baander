@@ -9,8 +9,13 @@ use App\Catalog\Domain\Model\Video;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyItem;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\Model\SyncedPartySessionState;
+use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\PartyPublicIdentity;
 use App\Party\Interface\Resource\PartyInvitationResource;
 use App\Party\Interface\Resource\PartyMemberResource;
@@ -18,28 +23,33 @@ use App\Party\Interface\Resource\PartySessionResource;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
-use App\Transcode\Domain\Model\TranscodeJob;
-use App\Transcode\Domain\ValueObject\QualityTier;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
 final class PartyPublicIdentityTest extends TestCase
 {
+    private const string CURRENT_VIDEO_SQL = 'SELECT video.public_id FROM party_items item JOIN videos video ON video.id = item.video_id WHERE item.id = :item';
+
     public function testPublicReferencesResolveToInternalCommandsAndNestedOutputContainsNoInternalIds(): void
     {
         $user = User::register(Email::fromString('host@baander.app'), 'hash', 'Host');
         $video = Video::create('/media/party.mp4', 'video-hash');
-        $job = TranscodeJob::create($video->getId(), QualityTier::p720(), '/tmp/baander-party-identity', $user->getId());
-        $session = SyncedPartySession::create($user->getId(), $video->getId(), $job->getId());
-        $member = PartyMember::create($user->getId(), $session->getId());
+        $session = SyncedPartySession::create($user->getId(), PartyKind::WatchParty);
+        $item = PartyItem::queue($session, MediaKind::Video, $video->getId(), $user->getId(), position: 0);
+        $session->cue($item);
+        $session->seekTo(40.0);
+        $member = PartyParticipant::join($user->getId(), $session->getId());
         $connection = $this->createMock(Connection::class);
         $rows = [
             'users' => [$user->getId()->toString(), $user->getPublicId()->toString()],
             'videos' => [$video->getId()->toString(), $video->getPublicId()->toString()],
-            'transcode_jobs' => [$job->getId()->toString(), $job->getPublicId()->toString()],
-            'party_sessions' => [$session->getId()->toString(), $session->getPublicId()->toString()],
         ];
-        $connection->expects($this->exactly(8))->method('fetchOne')->willReturnCallback(static function (string $sql, array $parameters) use ($rows): string {
+        $connection->expects($this->exactly(5))->method('fetchOne')->willReturnCallback(static function (string $sql, array $parameters) use ($rows, $item, $video): string {
+            if ($sql === self::CURRENT_VIDEO_SQL) {
+                self::assertSame(['item' => $item->getId()->toString()], $parameters);
+
+                return $video->getPublicId()->toString();
+            }
             foreach ($rows as $table => [$internalId, $publicId]) {
                 if (str_contains($sql, ' FROM ' . $table . ' WHERE ')) {
                     if (str_starts_with($sql, 'SELECT public_id')) {
@@ -57,36 +67,98 @@ final class PartyPublicIdentityTest extends TestCase
         $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
 
         self::assertEquals($video->getId(), $identities->videoId($video->getPublicId()));
-        self::assertEquals($job->getId(), $identities->transcodeJobId($job->getPublicId()));
         self::assertEquals($user->getId(), $identities->userId($user->getPublicId()));
         $output = PartySessionResource::from($identities->session($session));
-        $output['members'] = [PartyMemberResource::from($identities->member($member))];
+        $output['members'] = [PartyMemberResource::from($identities->member($member, $session))];
 
         self::assertSame($session->getPublicId()->toString(), $output['publicId']);
         self::assertSame($user->getPublicId()->toString(), $output['hostUserId']);
         self::assertSame($video->getPublicId()->toString(), $output['videoId']);
-        self::assertSame($job->getPublicId()->toString(), $output['transcodeJobId']);
+        self::assertSame(40.0, $output['anchorPosition']);
+        self::assertArrayNotHasKey('transcodeJobId', $output);
+        self::assertArrayNotHasKey('wallClockPosition', $output);
         self::assertSame($member->getPublicId()->toString(), $output['members'][0]['publicId']);
         self::assertSame($session->getPublicId()->toString(), $output['members'][0]['sessionId']);
         self::assertSame($user->getPublicId()->toString(), $output['members'][0]['userId']);
+        self::assertSame('host', $output['members'][0]['role']);
         $json = json_encode($output, JSON_THROW_ON_ERROR);
-        foreach ([$user->getId(), $video->getId(), $job->getId(), $session->getId(), $member->getId()] as $id) {
+        foreach ([$user->getId(), $video->getId(), $session->getId(), $item->getId(), $member->getId()] as $id) {
             self::assertStringNotContainsString($id->toString(), $json);
         }
     }
 
-    public function testDeletedOptionalTranscodeJobProjectsNull(): void
+    public function testAMembersRoleIsTheRoleTheyHoldInTheParty(): void
+    {
+        $host = Uuid::generate();
+        $guest = Uuid::generate();
+        $session = SyncedPartySession::create($host, PartyKind::WatchParty);
+        $connection = $this->createStub(Connection::class);
+        $connection->method('fetchOne')->willReturn((new PublicId())->toString());
+        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+        $hostMember = PartyParticipant::join($host, $session->getId());
+        $guestMember = PartyParticipant::join($guest, $session->getId());
+
+        self::assertSame(MemberRole::Host, $identities->member($hostMember, $session)->role);
+        self::assertSame(MemberRole::Member, $identities->member($guestMember, $session)->role);
+
+        $session->transferHost($guest);
+
+        self::assertSame(MemberRole::Member, $identities->member($hostMember, $session)->role);
+        self::assertSame(MemberRole::Host, $identities->member($guestMember, $session)->role);
+    }
+
+    public function testAPartyWithoutACurrentItemHasNoVideoAndReadsNoQueue(): void
     {
         $user = User::register(Email::fromString('host@baander.app'), 'hash', 'Host');
-        $video = Video::create('/media/party.mp4', 'video-hash');
-        $session = SyncedPartySession::create($user->getId(), $video->getId(), new Uuid());
+        $session = SyncedPartySession::create($user->getId(), PartyKind::WatchParty);
         $connection = $this->createMock(Connection::class);
-        $connection->expects($this->exactly(3))->method('fetchOne')->willReturnOnConsecutiveCalls($user->getPublicId()->toString(), $video->getPublicId()->toString(), false);
+        $connection->expects($this->once())->method('fetchOne')
+            ->with('SELECT public_id FROM users WHERE id = :id', ['id' => $user->getId()->toString()])
+            ->willReturn($user->getPublicId()->toString());
         $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
 
-        self::assertNull(PartySessionResource::from($identities->session($session))['transcodeJobId']);
+        $output = PartySessionResource::from($identities->session($session));
+
+        self::assertSame($user->getPublicId()->toString(), $output['hostUserId']);
+        self::assertNull($output['videoId']);
     }
-    public function testPublicVideoResolutionChecksPlaybackScopeBeforeAnyJobLookup(): void
+
+    public function testACurrentItemWhoseVideoIsGoneHasNoVideo(): void
+    {
+        $user = User::register(Email::fromString('host@baander.app'), 'hash', 'Host');
+        $session = SyncedPartySession::create($user->getId(), PartyKind::WatchParty);
+        $item = PartyItem::queue($session, MediaKind::Video, Uuid::generate(), $user->getId(), position: 0);
+        $session->cue($item);
+        $connection = $this->createStub(Connection::class);
+        // The join finds no video row once the item's reference was cleared by its foreign key.
+        $connection->method('fetchOne')->willReturnCallback(
+            static fn (string $sql): string|false => $sql === self::CURRENT_VIDEO_SQL ? false : $user->getPublicId()->toString(),
+        );
+        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+
+        self::assertNull(PartySessionResource::from($identities->session($session))['videoId']);
+    }
+
+    public function testAPartyWhoseHostIsGoneHasNoHostAndLooksUpNoUser(): void
+    {
+        $session = SyncedPartySession::reconstitute(new SyncedPartySessionState(
+            id: Uuid::generate(),
+            publicId: new PublicId(),
+            kind: PartyKind::WatchParty,
+            hostUserId: null,
+            maxMembers: 10,
+        ));
+        $connection = $this->createMock(Connection::class);
+        $connection->expects($this->never())->method('fetchOne');
+        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+
+        $output = PartySessionResource::from($identities->session($session));
+
+        self::assertNull($output['hostUserId']);
+        self::assertNull($output['videoId']);
+    }
+
+    public function testPublicVideoResolutionChecksPlaybackScope(): void
     {
         $video = Video::create('/media/party.mp4', 'video-hash');
         $connection = $this->createMock(Connection::class);
@@ -142,6 +214,42 @@ final class PartyPublicIdentityTest extends TestCase
             self::assertStringNotContainsString($invitation->getId()->toString(), $json);
         }
         self::assertStringNotContainsString($sessionId->toString(), $json);
+    }
+
+    public function testMembersResolveTheirUsersInOneLookupWithTheirRolesInTheParty(): void
+    {
+        $host = new Uuid();
+        $session = SyncedPartySession::create($host, PartyKind::WatchParty);
+        $participants = [
+            PartyParticipant::join(new Uuid(), $session->getId()),
+            PartyParticipant::join($host, $session->getId()),
+        ];
+        $userIds = array_map(static fn (PartyParticipant $participant): string => $participant->getUserId()->toString(), $participants);
+        $publicIds = array_combine($userIds, [(new PublicId())->toString(), (new PublicId())->toString()]);
+        $connection = $this->createMock(Connection::class);
+        $connection->expects($this->never())->method('fetchOne');
+        $connection->expects($this->once())->method('fetchAllKeyValue')->willReturnCallback(
+            static function (string $sql, array $parameters) use ($userIds, $publicIds): array {
+                self::assertStringContainsString(' FROM users WHERE ', $sql);
+                self::assertSame(['ids' => $userIds], $parameters);
+
+                // The database returns the rows in no particular order.
+                return array_reverse($publicIds, true);
+            },
+        );
+        $identities = new PartyPublicIdentity($connection, $this->createStub(PartyMediaAccessPortInterface::class));
+
+        $views = $identities->members($participants, $session);
+
+        self::assertSame([MemberRole::Member, MemberRole::Host], array_column($views, 'role'));
+        self::assertSame(
+            [$publicIds[$userIds[0]], $publicIds[$userIds[1]]],
+            array_map(static fn ($view): string => $view->userId->toString(), $views),
+        );
+        self::assertSame(
+            [$session->getPublicId()->toString(), $session->getPublicId()->toString()],
+            array_map(static fn ($view): string => $view->sessionId->toString(), $views),
+        );
     }
 
     public function testNoInvitationsNeedNoLookup(): void

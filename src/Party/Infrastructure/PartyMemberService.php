@@ -5,60 +5,77 @@ declare(strict_types=1);
 namespace App\Party\Infrastructure;
 
 use App\Party\Application\Port\PartyMemberPortInterface;
-use App\Party\Domain\Model\PartyMember;
-use App\Party\Domain\Repository\PartyMemberRepositoryInterface;
+use App\Party\Domain\Model\PartyParticipant;
+use App\Party\Domain\Repository\PartyParticipantRepositoryInterface;
+use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Domain\Model\Uuid;
 
 final readonly class PartyMemberService implements PartyMemberPortInterface
 {
     public function __construct(
-        private PartyMemberRepositoryInterface $memberRepository,
+        private PartyParticipantRepositoryInterface $participants,
     ) {
     }
 
-    public function addMember(Uuid $userId, Uuid $sessionId): PartyMember
+    public function join(Uuid $userId, Uuid $sessionId): PartyParticipant
     {
-        $member = PartyMember::create($userId, $sessionId);
-        $this->memberRepository->save($member);
+        $participant = $this->participants->findByUserAndSession($userId, $sessionId);
+        if ($participant === null) {
+            $participant = PartyParticipant::join($userId, $sessionId);
+        } elseif (!$participant->isLive()) {
+            $participant->rejoin();
+        }
 
-        return $member;
+        $this->participants->save($participant);
+
+        return $participant;
     }
 
-    public function findByUuid(Uuid $uuid): ?PartyMember
+    public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyParticipant
     {
-        return $this->memberRepository->findByUuid($uuid);
+        return $this->participants->findByUserAndSession($userId, $sessionId);
     }
 
-    public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyMember
+    public function isMember(Uuid $userId, Uuid $sessionId): bool
     {
-        return $this->memberRepository->findByUserAndSession($userId, $sessionId);
+        return $this->participants->findByUserAndSession($userId, $sessionId)?->isMember() ?? false;
     }
 
-    public function findBySession(Uuid $sessionId): array
+    public function findMembersBySession(Uuid $sessionId): array
     {
-        return $this->memberRepository->findBySession($sessionId);
+        return $this->participants->findMembersBySession($sessionId);
     }
 
-    public function countBySession(Uuid $sessionId): int
+    public function countLiveBySession(Uuid $sessionId): int
     {
-        return $this->memberRepository->countBySession($sessionId);
+        return $this->participants->countLiveBySession($sessionId);
     }
 
-    public function removeMember(Uuid $userId, Uuid $sessionId): bool
+    public function leave(Uuid $userId, Uuid $sessionId, LeaveReason $reason): bool
     {
-        $member = $this->memberRepository->findByUserAndSession($userId, $sessionId);
-        if ($member === null) {
+        $participant = $this->participants->findByUserAndSession($userId, $sessionId);
+        if ($participant === null || !$participant->isMember()) {
             return false;
         }
 
-        $member->disconnect();
-        $this->memberRepository->delete($member);
+        $participant->leave($reason);
+        $this->participants->save($participant);
 
         return true;
     }
 
-    public function save(PartyMember $member): void
+    public function leaveAll(Uuid $sessionId, LeaveReason $reason): void
     {
-        $this->memberRepository->save($member);
+        foreach ($this->participants->findMembersBySession($sessionId) as $participant) {
+            if ($participant->isLive()) {
+                $participant->leave($reason);
+                $this->participants->save($participant);
+            }
+        }
+    }
+
+    public function save(PartyParticipant $participant): void
+    {
+        $this->participants->save($participant);
     }
 }

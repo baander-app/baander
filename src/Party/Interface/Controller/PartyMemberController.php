@@ -110,9 +110,9 @@ final class PartyMemberController
             return $this->notFound();
         }
 
-        $members = $this->memberPort->findBySession($session->getId());
-
-        return array_map($this->identities->member(...), $members) |> PartyMemberResource::collection(...) |> $this->successResponse(...);
+        return $this->identities->members($this->memberPort->findMembersBySession($session->getId()), $session)
+            |> PartyMemberResource::collection(...)
+            |> $this->successResponse(...);
     }
 
     #[OA\Operation\Patch(
@@ -203,7 +203,7 @@ final class PartyMemberController
             Uuid::fromString($user->getId()),
             $session->getId(),
         );
-        if ($member === null) {
+        if ($member === null || !$member->isMember()) {
             return $this->notFound();
         }
 
@@ -211,7 +211,7 @@ final class PartyMemberController
         $member->setSubtitleTrack($payload->subtitleTrackId);
         $this->memberPort->save($member);
 
-        return $this->successResponse(PartyMemberResource::from($this->identities->member($member)));
+        return $this->successResponse(PartyMemberResource::from($this->identities->member($member, $session)));
     }
 
     #[OA\Operation\Post(

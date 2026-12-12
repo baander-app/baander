@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Party\Domain\Event;
 
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Shared\Domain\Event\AbstractDomainEvent;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -13,7 +14,7 @@ final readonly class PartySessionCreated extends AbstractDomainEvent
     public function __construct(
         private readonly Uuid $sessionId,
         private readonly Uuid $hostUserId,
-        private readonly Uuid $videoId,
+        private readonly PartyKind $kind,
         private readonly int $maxMembers,
         ?DateTimeImmutable $occurredAt = null,
     ) {
@@ -28,21 +29,21 @@ final readonly class PartySessionCreated extends AbstractDomainEvent
         return new self(
             Uuid::fromString($payload['session_id']),
             Uuid::fromString($payload['host_user_id']),
-            Uuid::fromString($payload['video_id']),
+            PartyKind::from($payload['kind']),
             (int) $payload['max_members'],
             new DateTimeImmutable($payload['occurred_at']),
         );
     }
 
     /**
-     * @return array{session_id: string, host_user_id: string, video_id: string, max_members: int, occurred_at: string}
+     * @return array{session_id: string, host_user_id: string, kind: string, max_members: int, occurred_at: string}
      */
     public function toPayload(): array
     {
         return [
             'session_id' => $this->sessionId->toString(),
             'host_user_id' => $this->hostUserId->toString(),
-            'video_id' => $this->videoId->toString(),
+            'kind' => $this->kind->value,
             'max_members' => $this->maxMembers,
             'occurred_at' => $this->occurredAt->format(DateTimeImmutable::ATOM),
         ];
@@ -63,9 +64,9 @@ final readonly class PartySessionCreated extends AbstractDomainEvent
         return $this->hostUserId;
     }
 
-    public function getVideoId(): Uuid
+    public function getKind(): PartyKind
     {
-        return $this->videoId;
+        return $this->kind;
     }
 
     public function getMaxMembers(): int

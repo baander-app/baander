@@ -114,7 +114,7 @@ final class InitialSchemaMigrationTest extends TestCase
         );
         $factory = $this->factory();
         $factory->getMetadataStorage()->ensureInitialized();
-        self::assertCount(85, $factory->getMigrationRepository()->getMigrations());
+        self::assertCount(86, $factory->getMigrationRepository()->getMigrations());
         self::assertSame(0, $this->migrate($factory));
         self::assertSame([
             'DoctrineMigrations\\Version20261017000000',
@@ -202,8 +202,9 @@ final class InitialSchemaMigrationTest extends TestCase
             'DoctrineMigrations\\Version20261202160000',
             'DoctrineMigrations\\Version20261202174500',
             'DoctrineMigrations\\Version20261202203000',
+            'DoctrineMigrations\\Version20261212140000',
         ], $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'));
-        self::assertSame(126, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(129, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',

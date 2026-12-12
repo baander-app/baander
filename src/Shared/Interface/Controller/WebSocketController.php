@@ -353,9 +353,9 @@ final class WebSocketController extends AbstractWebSocketController
     }
 
     /**
-     * The party with the public ID when the user holds a member row in it. A party the user is
-     * not a member of is refused exactly as an unknown one, so the message that names it gets
-     * the answer an unknown party gets.
+     * The party with the public ID when the user is a member of it. A party the user is not a
+     * member of is refused exactly as an unknown one, so the message that names it gets the
+     * answer an unknown party gets.
      */
     private function partyIdForMember(string $publicId, Uuid $userId): Uuid
     {
@@ -416,8 +416,8 @@ final class WebSocketController extends AbstractWebSocketController
             $envelope = $this->bus->dispatch(
                 new JoinPartySessionCommand($userUuid, $sessionUuid),
             );
-            // ResultStampMiddleware on the default bus stamps the handler's PartyMember.
-            $member = $envelope->last(PartyMemberResultStamp::class)?->getMember()
+            // ResultStampMiddleware on the default bus stamps the handler's membership.
+            $role = $envelope->last(PartyMemberResultStamp::class)?->getMembership()->role->value
                 ?? throw new \UnexpectedValueException('The join handler result carries no PartyMemberResultStamp.');
         } catch (HandlerFailedException $e) {
             // The handler answers not found to hide the party from a user who is neither a member
@@ -450,12 +450,12 @@ final class WebSocketController extends AbstractWebSocketController
         if (!$this->staysInPartyRoom($fd, $room, $sessionId, $userUuid)) {
             return;
         }
-        $this->logger?->info('Party joined', ['fd' => $fd, 'userId' => $userId, 'sessionId' => $sessionId, 'role' => $member->getRole()->value]);
+        $this->logger?->info('Party joined', ['fd' => $fd, 'userId' => $userId, 'sessionId' => $sessionId, 'role' => $role]);
 
         $this->pusher->pushToConnection($fd, [
             'type' => 'party.joined',
             'sessionId' => $sessionId,
-            'role' => $member->getRole()->value,
+            'role' => $role,
         ]);
 
         // Broadcast member event to room
@@ -464,19 +464,18 @@ final class WebSocketController extends AbstractWebSocketController
             'sessionId' => $sessionId,
             'action' => 'join',
             'userId' => $userPublicId->toString(),
-            'role' => $member->getRole()->value,
+            'role' => $role,
         ]);
     }
 
     /**
-     * Whether the user's member row is still stored now that the socket is in the party's room.
-     * When the row is gone, the socket leaves the room again and is answered as for an unknown
-     * party.
+     * Whether the user is still a member now that the socket is in the party's room. When they
+     * are not, the socket leaves the room again and is answered as for an unknown party.
      *
      * The host can revoke the member once the join has committed. The revoke takes the member's
      * sockets out of the room, but a socket that enters only after that would stay and keep
-     * receiving the party's broadcasts. When the row cannot be read, the socket leaves the room
-     * as well, so none stays in a room without a member row known to be behind it.
+     * receiving the party's broadcasts. When the membership cannot be read, the socket leaves the
+     * room as well, so none stays in a room without a membership known to be behind it.
      */
     private function staysInPartyRoom(int $fd, string $room, string $partyPublicId, Uuid $userId): bool
     {

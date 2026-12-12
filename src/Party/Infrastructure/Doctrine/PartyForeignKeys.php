@@ -7,18 +7,31 @@ namespace App\Party\Infrastructure\Doctrine;
 use App\Shared\Infrastructure\Doctrine\EventListener\ForeignKeyDeclaration;
 use App\Shared\Infrastructure\Doctrine\EventListener\ForeignKeyDeclarationProviderInterface;
 
-/** Constraints on party columns mapped as scalar IDs: owners, invited users, event sessions and actors, videos and transcode jobs. */
+/**
+ * Constraints on party columns mapped as scalar IDs.
+ *
+ * Deleting a user, a video or a song never deletes a party: the party loses its host, and a
+ * queued item its media or its adder, while the user's own participation, invitation, bar and
+ * join request go with the user.
+ */
 final class PartyForeignKeys implements ForeignKeyDeclarationProviderInterface
 {
     public function foreignKeys(): iterable
     {
-        yield new ForeignKeyDeclaration('fk_party_sessions_host_user_id', 'party_sessions', 'host_user_id', 'users', 'id', 'CASCADE');
-        // Deleting a video ends its parties; members and events follow through their own cascades.
-        yield new ForeignKeyDeclaration('fk_party_sessions_video_id', 'party_sessions', 'video_id', 'videos', 'id', 'CASCADE');
-        // Deleting a job, for example in orphaned-job cleanup, leaves the party running without one.
-        yield new ForeignKeyDeclaration('fk_party_sessions_transcode_job_id', 'party_sessions', 'transcode_job_id', 'transcode_jobs', 'id', 'SET NULL');
-        yield new ForeignKeyDeclaration('fk_party_members_user_id', 'party_members', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_sessions_host_user_id', 'party_sessions', 'host_user_id', 'users', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_party_sessions_current_item_id', 'party_sessions', 'current_item_id', 'party_items', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_party_items_session_id', 'party_items', 'session_id', 'party_sessions', 'id', 'CASCADE');
+        // An item without its media is unavailable; chk_party_items_media allows only that reference to go.
+        yield new ForeignKeyDeclaration('fk_party_items_video_id', 'party_items', 'video_id', 'videos', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_party_items_song_id', 'party_items', 'song_id', 'songs', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_party_items_added_by', 'party_items', 'added_by', 'users', 'id', 'SET NULL');
+        yield new ForeignKeyDeclaration('fk_party_participants_session_id', 'party_participants', 'session_id', 'party_sessions', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_participants_user_id', 'party_participants', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_invitations_user_id', 'party_invitations', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_bars_session_id', 'party_bars', 'session_id', 'party_sessions', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_bars_user_id', 'party_bars', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_join_requests_session_id', 'party_join_requests', 'session_id', 'party_sessions', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_party_join_requests_user_id', 'party_join_requests', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_events_session_id', 'party_events', 'session_id', 'party_sessions', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_party_events_user_id', 'party_events', 'user_id', 'users', 'id', 'CASCADE');
     }

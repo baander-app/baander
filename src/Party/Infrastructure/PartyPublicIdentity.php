@@ -11,7 +11,7 @@ use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Domain\Model\PartyInvitation;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -27,19 +27,38 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
 
     public function session(SyncedPartySession $session): PartySessionView
     {
-        $host = $this->userPublicId($session->getHostUserId());
-        $video = $this->publicId('videos', $session->getVideoId()) ?? throw PartyMediaNotFoundException::video();
-        $job = $session->getTranscodeJobId() === null ? null : $this->publicId('transcode_jobs', $session->getTranscodeJobId());
+        $hostUserId = $session->getHostUserId();
+        $host = $hostUserId === null ? null : $this->publicId('users', $hostUserId);
 
-        return new PartySessionView($session, $host, $video, $job);
+        return new PartySessionView($session, $host, $this->currentVideoPublicId($session));
     }
 
-    public function member(PartyMember $member): PartyMemberView
+    public function member(PartyParticipant $participant, SyncedPartySession $session): PartyMemberView
     {
-        $user = $this->userPublicId($member->getUserId());
-        $session = $this->publicId('party_sessions', $member->getSessionId()) ?? throw new NotFoundException('Party session not found.');
+        return new PartyMemberView(
+            $participant,
+            $session->roleOf($participant->getUserId()),
+            $this->userPublicId($participant->getUserId()),
+            $session->getPublicId(),
+        );
+    }
 
-        return new PartyMemberView($member, $user, $session);
+    public function members(array $participants, SyncedPartySession $session): array
+    {
+        $users = $this->userPublicIds(array_map(
+            static fn (PartyParticipant $participant): Uuid => $participant->getUserId(),
+            $participants,
+        ));
+
+        return array_map(
+            static fn (PartyParticipant $participant): PartyMemberView => new PartyMemberView(
+                $participant,
+                $session->roleOf($participant->getUserId()),
+                $users[$participant->getUserId()->toString()] ?? throw new NotFoundException('Party user not found.'),
+                $session->getPublicId(),
+            ),
+            $participants,
+        );
     }
 
     public function invitations(array $invitations): array
@@ -66,11 +85,6 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         return $id;
     }
 
-    public function transcodeJobId(PublicId $publicId): Uuid
-    {
-        return $this->internalId('transcode_jobs', $publicId) ?? throw PartyMediaNotFoundException::transcodeJob();
-    }
-
     public function userId(PublicId $publicId): Uuid
     {
         return $this->internalId('users', $publicId) ?? throw new NotFoundException('User not found.');
@@ -81,7 +95,23 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         return $this->publicId('users', $id) ?? throw new NotFoundException('Party user not found.');
     }
 
-    /** @param 'users'|'videos'|'transcode_jobs'|'party_sessions' $table */
+    /** The video of the party's current item, while the item is a video that still exists. */
+    private function currentVideoPublicId(SyncedPartySession $session): ?PublicId
+    {
+        $itemId = $session->getCurrentItemId();
+        if ($itemId === null) {
+            return null;
+        }
+
+        $value = $this->connection->fetchOne(
+            'SELECT video.public_id FROM party_items item JOIN videos video ON video.id = item.video_id WHERE item.id = :item',
+            ['item' => $itemId->toString()],
+        );
+
+        return is_string($value) ? PublicId::fromString($value) : null;
+    }
+
+    /** @param 'users'|'videos' $table */
     private function publicId(string $table, Uuid $id): ?PublicId
     {
         $value = $this->connection->fetchOne('SELECT public_id FROM ' . $table . ' WHERE id = :id', ['id' => $id->toString()]);
@@ -112,7 +142,7 @@ final readonly class PartyPublicIdentity implements PartyPublicIdentityPortInter
         return array_map(PublicId::fromString(...), $rows);
     }
 
-    /** @param 'users'|'videos'|'transcode_jobs' $table */
+    /** @param 'users'|'videos' $table */
     private function internalId(string $table, PublicId $publicId): ?Uuid
     {
         $value = $this->connection->fetchOne('SELECT id FROM ' . $table . ' WHERE public_id = :publicId', ['publicId' => $publicId->toString()]);

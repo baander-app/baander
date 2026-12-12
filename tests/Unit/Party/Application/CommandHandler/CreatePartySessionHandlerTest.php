@@ -5,48 +5,89 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\CreatePartySessionCommand;
-use App\Party\Application\Exception\PartyMediaNotFoundException;
-use App\Party\Application\Exception\TranscodeJobVideoMismatchException;
 use App\Party\Application\CommandHandler\CreatePartySessionHandler;
 use App\Party\Application\Port\PartyInvitationPortInterface;
-use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberJoined;
 use App\Party\Domain\Event\PartySessionCreated;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyItem;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\Repository\PartyItemRepositoryInterface;
+use App\Party\Domain\ValueObject\ItemState;
+use App\Party\Domain\ValueObject\MediaKind;
 use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
+use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
-use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
-use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
+/**
+ * A party is created in one transaction, and the events leave after the commit. The ports here
+ * record what was stored, in order: the session port creates the session the handler asks for.
+ */
 final class CreatePartySessionHandlerTest extends TestCase
 {
-    private PartySessionPortInterface&Stub $sessionPort;
-    private PartyMemberPortInterface&Stub $memberPort;
-    private EventDispatcherInterface&MockObject $eventDispatcher;
-    private PartyMediaAccessPortInterface&Stub $mediaAccess;
-    private PartyInvitationPortInterface&Stub $invitationPort;
-    private TransactionPortInterface&Stub $transaction;
     private bool $inTransaction = false;
     private int $transactions = 0;
+    /** @var list<string> what was stored, in order */
+    private array $written = [];
+    /** @var list<PartyKind> the kind of each session the port was asked to create */
+    private array $createdKinds = [];
+    /** @var list<int> the member limit of each session the port was asked to create */
+    private array $createdLimits = [];
+    private ?SyncedPartySession $createdSession = null;
+    private ?SyncedPartySession $savedSession = null;
+    /** @var list<PartyItem> */
+    private array $savedItems = [];
+    /** @var list<array{string, string}> the user and session of each participation */
+    private array $joined = [];
+    /** @var list<array{string, string}> the user and session of each invitation */
+    private array $invited = [];
+    /** @var list<object> */
+    private array $dispatched = [];
     private CreatePartySessionHandler $handler;
 
     protected function setUp(): void
     {
-        $this->sessionPort = $this->createStub(PartySessionPortInterface::class);
-        $this->memberPort = $this->createStub(PartyMemberPortInterface::class);
-        $this->eventDispatcher = $this->createMock(EventDispatcherInterface::class);
-        $this->eventDispatcher->method('dispatch')->willReturnCallback(fn (object $e) => $e);
-        $this->mediaAccess = $this->createStub(PartyMediaAccessPortInterface::class);
-        $this->invitationPort = $this->createStub(PartyInvitationPortInterface::class);
-        $this->transaction = $this->createStub(TransactionPortInterface::class);
-        $this->transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
+        $sessions = $this->createStub(PartySessionPortInterface::class);
+        $sessions->method('createSession')->willReturnCallback(function (Uuid $host, PartyKind $kind, int $maxMembers = 10): SyncedPartySession {
+            $this->write('session');
+            $this->createdKinds[] = $kind;
+            $this->createdLimits[] = $maxMembers;
+
+            return $this->createdSession = SyncedPartySession::create($host, $kind, $maxMembers);
+        });
+        $sessions->method('save')->willReturnCallback(function (SyncedPartySession $session): void {
+            $this->write('cued session');
+            $this->savedSession = SyncedPartySession::reconstitute(clone $session->getState());
+        });
+
+        $items = $this->createStub(PartyItemRepositoryInterface::class);
+        $items->method('save')->willReturnCallback(function (PartyItem $item): void {
+            $this->write('item');
+            $this->savedItems[] = PartyItem::reconstitute(clone $item->getState());
+        });
+
+        $members = $this->createStub(PartyMemberPortInterface::class);
+        $members->method('join')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): PartyParticipant {
+            $this->write('participation');
+            $this->joined[] = [$userId->toString(), $sessionId->toString()];
+
+            return PartyParticipant::join($userId, $sessionId);
+        });
+
+        $invitations = $this->createStub(PartyInvitationPortInterface::class);
+        $invitations->method('invite')->willReturnCallback(function (Uuid $userId, Uuid $sessionId): void {
+            $this->write('invitation');
+            $this->invited[] = [$userId->toString(), $sessionId->toString()];
+        });
+
+        $transaction = $this->createStub(TransactionPortInterface::class);
+        $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
             ++$this->transactions;
             $this->inTransaction = true;
             try {
@@ -55,194 +96,91 @@ final class CreatePartySessionHandlerTest extends TestCase
                 $this->inTransaction = false;
             }
         });
-        $this->handler = $this->createCreatePartySessionHandlerFixture();
-    }
 
-    private function createCreatePartySessionHandlerFixture(): CreatePartySessionHandler
-    {
-        $fixture = new CreatePartySessionHandler(
-            $this->sessionPort,
-            $this->memberPort,
-            $this->eventDispatcher,
-            $this->mediaAccess,
-            $this->invitationPort,
-            $this->transaction,
-        );
-        return $fixture;
-    }
-
-    public function testCreatesSessionPromotesHostAndDispatchesEvents(): void
-    {
-        $this->memberPort = $this->createMock(PartyMemberPortInterface::class);
-        $this->sessionPort = $this->createMock(PartySessionPortInterface::class);
-        $this->handler = $this->createCreatePartySessionHandlerFixture();
-
-        $hostUserId = Uuid::v4();
-        $videoId = Uuid::v4();
-        $transcodeJobId = Uuid::v4();
-
-        $session = SyncedPartySession::create($hostUserId, $videoId, $transcodeJobId);
-        $member = PartyMember::create($hostUserId, $session->getId());
-
-        $this->sessionPort->expects($this->once())
-            ->method('createSession')
-            ->with($hostUserId, $videoId, $transcodeJobId, 10)
-            ->willReturn($session);
-
-        $this->memberPort->expects($this->once())
-            ->method('addMember')
-            ->with($hostUserId, $session->getId())
-            ->willReturn($member);
-
-        // Save is called after promoteToHost — verify the member is Host before save.
-        $this->memberPort->expects($this->once())
-            ->method('save')
-            ->with($this->callback(function (PartyMember $saved): bool {
-                $this->assertSame(MemberRole::Host, $saved->getRole(), 'Member should be promoted to Host before save.');
-
-                return true;
-            }));
-
-        // Both PartySessionCreated (with maxMembers) and MemberJoined (with Host role) are dispatched.
-        $dispatched = [];
-        $this->eventDispatcher->expects($this->exactly(2))
-            ->method('dispatch')
-            ->willReturnCallback(function (object $e) use (&$dispatched): object {
-                $dispatched[] = $e;
-
-                return $e;
-            });
-
-        $result = ($this->handler)(new CreatePartySessionCommand($hostUserId, $videoId, $transcodeJobId));
-
-        $this->assertSame($session, $result);
-
-        $created = array_filter($dispatched, fn (object $e) => $e instanceof PartySessionCreated);
-        $this->assertCount(1, $created, 'PartySessionCreated should be dispatched.');
-        $this->assertSame(10, (array_values($created)[0])->getMaxMembers());
-
-        $joined = array_filter($dispatched, fn (object $e) => $e instanceof MemberJoined);
-        $this->assertCount(1, $joined, 'MemberJoined should be dispatched.');
-        $this->assertSame(MemberRole::Host->value, (array_values($joined)[0])->getRole());
-    }
-
-    public function testPassesCustomMaxMembersToSessionAndEvent(): void
-    {
-        $this->sessionPort = $this->createMock(PartySessionPortInterface::class);
-        $this->handler = $this->createCreatePartySessionHandlerFixture();
-
-        $hostUserId = Uuid::v4();
-        $videoId = Uuid::v4();
-        $transcodeJobId = Uuid::v4();
-
-        $session = SyncedPartySession::create($hostUserId, $videoId, $transcodeJobId, 20);
-        $member = PartyMember::create($hostUserId, $session->getId());
-
-        $this->sessionPort->expects($this->once())
-            ->method('createSession')
-            ->with($hostUserId, $videoId, $transcodeJobId, 20)
-            ->willReturn($session);
-
-        $this->memberPort->method('addMember')->willReturn($member);
-        $this->memberPort->method('save');
-
-        $dispatched = [];
-        $this->eventDispatcher->expects($this->exactly(2))->method('dispatch')
-            ->willReturnCallback(function (object $e) use (&$dispatched): object {
-                $dispatched[] = $e;
-
-                return $e;
-            });
-
-        ($this->handler)(new CreatePartySessionCommand($hostUserId, $videoId, $transcodeJobId, 20));
-
-        $created = array_filter($dispatched, fn (object $e) => $e instanceof PartySessionCreated);
-        $this->assertSame(20, (array_values($created)[0])->getMaxMembers());
-    }
-
-    public function testCreatesASessionWithoutATranscodeJob(): void
-    {
-        $this->sessionPort = $this->createMock(PartySessionPortInterface::class);
-        $this->mediaAccess = $this->createMock(PartyMediaAccessPortInterface::class);
-        $this->handler = $this->createCreatePartySessionHandlerFixture();
-        $hostUserId = Uuid::v4();
-        $videoId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, $videoId, null);
-
-        $this->mediaAccess->expects($this->once())->method('assertHostCanPlay')->with($hostUserId, $videoId, null);
-        $this->sessionPort->expects($this->once())->method('createSession')->with($hostUserId, $videoId, null, 10)->willReturn($session);
-        $this->memberPort->method('addMember')->willReturn(PartyMember::create($hostUserId, $session->getId()));
-        $this->eventDispatcher->expects($this->exactly(2))->method('dispatch')->willReturnArgument(0);
-
-        self::assertNull(($this->handler)(new CreatePartySessionCommand($hostUserId, $videoId, null))->getTranscodeJobId());
-    }
-
-    public function testTheCreatorHoldsAnInvitationWrittenWithTheSessionAndTheMemberRowBeforeAnyEventLeaves(): void
-    {
-        $hostUserId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, Uuid::v4(), null);
-        /** @var list<string> $written what was stored */
-        $written = [];
-        /** @var list<array{string, string}> $invited the invited user and the session they are invited to */
-        $invited = [];
-        $inOneTransaction = function (string $what) use (&$written): void {
-            self::assertTrue($this->inTransaction, 'The ' . $what . ' is written inside the transaction.');
-            $written[] = $what;
-        };
-
-        $this->sessionPort->method('createSession')->willReturnCallback(static function () use ($session, $inOneTransaction): SyncedPartySession {
-            $inOneTransaction('session');
-
-            return $session;
-        });
-        $this->memberPort->method('addMember')->willReturn(PartyMember::create($hostUserId, $session->getId()));
-        $this->memberPort->method('save')->willReturnCallback(static function (PartyMember $member) use ($inOneTransaction): void {
-            $inOneTransaction('host member row');
-        });
-        $this->invitationPort->method('invite')->willReturnCallback(static function (Uuid $userId, Uuid $sessionId) use (&$invited, $inOneTransaction): void {
-            $inOneTransaction('invitation');
-            $invited[] = [$userId->toString(), $sessionId->toString()];
-        });
-        $dispatched = [];
-        $this->eventDispatcher->expects($this->exactly(2))->method('dispatch')->willReturnCallback(function (object $event) use (&$dispatched, &$invited): object {
+        $events = $this->createStub(EventDispatcherInterface::class);
+        $events->method('dispatch')->willReturnCallback(function (object $event): object {
             self::assertFalse($this->inTransaction, 'The events leave after the commit.');
-            self::assertCount(1, $invited, 'The creator is invited before any event leaves.');
-            $dispatched[] = $event::class;
+            $this->dispatched[] = $event;
 
             return $event;
         });
 
-        ($this->handler)(new CreatePartySessionCommand($hostUserId, $session->getVideoId(), null));
-
-        self::assertSame([[$hostUserId->toString(), $session->getId()->toString()]], $invited);
-        self::assertEqualsCanonicalizing(['session', 'host member row', 'invitation'], $written);
-        self::assertSame(1, $this->transactions, 'The session, the member row and the invitation share one transaction.');
-        self::assertSame([PartySessionCreated::class, MemberJoined::class], $dispatched);
+        $this->handler = new CreatePartySessionHandler($sessions, $members, $items, $events, $invitations, $transaction);
     }
 
-    /** @return iterable<string, array{\RuntimeException}> */
-    public static function rejectedMedia(): iterable
+    public function testCreatesAWatchPartyWhoseQueueStartsWithTheVideoCuedAsItsCurrentItem(): void
     {
-        yield 'missing or inaccessible video' => [PartyMediaNotFoundException::video()];
-        yield 'missing job' => [PartyMediaNotFoundException::transcodeJob()];
-        yield 'job of another video' => [new TranscodeJobVideoMismatchException()];
+        $host = Uuid::v4();
+        $video = Uuid::v4();
+
+        $session = ($this->handler)(new CreatePartySessionCommand($host, $video));
+
+        self::assertSame([PartyKind::WatchParty], $this->createdKinds);
+        self::assertSame($this->createdSession, $session);
+        self::assertSame(PartyKind::WatchParty, $session->getKind());
+        self::assertTrue($session->isHostedBy($host));
+
+        self::assertCount(1, $this->savedItems);
+        [$item] = $this->savedItems;
+        self::assertTrue($item->getSessionId()->equals($session->getId()));
+        self::assertSame(MediaKind::Video, $item->getMediaKind());
+        self::assertTrue($item->getMediaId()?->equals($video));
+        self::assertSame(0, $item->getPosition());
+        self::assertSame(ItemState::Queued, $item->getItemState());
+        self::assertTrue($item->getAddedBy()?->equals($host));
+
+        self::assertNotNull($this->savedSession);
+        self::assertTrue($this->savedSession->getCurrentItemId()?->equals($item->getId()), 'The stored session plays the first item.');
+        self::assertSame(PlaybackState::Stopped, $this->savedSession->getPlaybackState());
+        self::assertSame(0.0, $this->savedSession->getAnchorPosition());
     }
 
-    #[DataProvider('rejectedMedia')]
-    public function testRejectedMediaCreatesNothing(\RuntimeException $rejection): void
+    public function testTheHostTakesPartAndHoldsAnInvitationWrittenWithTheSessionInOneTransaction(): void
     {
-        $this->sessionPort = $this->createMock(PartySessionPortInterface::class);
-        $this->memberPort = $this->createMock(PartyMemberPortInterface::class);
-        $this->invitationPort = $this->createMock(PartyInvitationPortInterface::class);
-        $this->handler = $this->createCreatePartySessionHandlerFixture();
-        $this->mediaAccess->method('assertHostCanPlay')->willThrowException($rejection);
+        $host = Uuid::v4();
 
-        $this->sessionPort->expects($this->never())->method('createSession');
-        $this->memberPort->expects($this->never())->method('addMember');
-        $this->invitationPort->expects($this->never())->method('invite');
-        $this->eventDispatcher->expects($this->never())->method('dispatch');
+        $session = ($this->handler)(new CreatePartySessionCommand($host, Uuid::v4()));
 
-        $this->expectExceptionObject($rejection);
-        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4(), Uuid::v4()));
+        $participation = [[$host->toString(), $session->getId()->toString()]];
+        self::assertSame($participation, $this->joined);
+        self::assertSame($participation, $this->invited);
+        // The item refers to the stored session, and the session then to the stored item.
+        self::assertSame(['session', 'item', 'cued session', 'participation', 'invitation'], $this->written);
+        self::assertSame(1, $this->transactions, 'The session, its first item, the participation and the invitation share one transaction.');
+    }
+
+    public function testTheEventsNameTheWatchPartyAndItsHostAfterTheCommit(): void
+    {
+        $host = Uuid::v4();
+
+        $session = ($this->handler)(new CreatePartySessionCommand($host, Uuid::v4()));
+
+        self::assertSame([PartySessionCreated::class, MemberJoined::class], array_map(get_class(...), $this->dispatched));
+        [$created, $joined] = $this->dispatched;
+        self::assertInstanceOf(PartySessionCreated::class, $created);
+        self::assertTrue($created->getSessionId()->equals($session->getId()));
+        self::assertTrue($created->getHostUserId()->equals($host));
+        self::assertSame(PartyKind::WatchParty, $created->getKind());
+        self::assertSame(10, $created->getMaxMembers());
+        self::assertInstanceOf(MemberJoined::class, $joined);
+        self::assertTrue($joined->getSessionId()->equals($session->getId()));
+        self::assertTrue($joined->getUserId()->equals($host));
+        self::assertSame(MemberRole::Host->value, $joined->getRole());
+    }
+
+    public function testPassesCustomMaxMembersToSessionAndEvent(): void
+    {
+        ($this->handler)(new CreatePartySessionCommand(Uuid::v4(), Uuid::v4(), 20));
+
+        self::assertSame([20], $this->createdLimits);
+        $created = $this->dispatched[0];
+        self::assertInstanceOf(PartySessionCreated::class, $created);
+        self::assertSame(20, $created->getMaxMembers());
+    }
+
+    private function write(string $what): void
+    {
+        self::assertTrue($this->inTransaction, 'The ' . $what . ' is written inside the transaction.');
+        $this->written[] = $what;
     }
 }

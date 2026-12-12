@@ -7,8 +7,10 @@ namespace App\Party\Infrastructure\Doctrine\Repository;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Model\SyncedPartySessionState;
 use App\Party\Domain\Repository\SyncedPartySessionRepositoryInterface;
+use App\Party\Domain\ValueObject\DeadlineKind;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
-use App\Party\Infrastructure\Doctrine\Entity\PartyMemberEntity;
+use App\Party\Infrastructure\Doctrine\Entity\PartyParticipantEntity;
 use App\Party\Infrastructure\Doctrine\Entity\SyncedPartySessionEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -80,7 +82,7 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
     }
 
     /**
-     * The host holds a member row from the session's creation, so the member rows alone
+     * The host joins as a participant at the session's creation, so the live participants alone
      * name everyone who belongs to the session.
      *
      * @return SyncedPartySession[]
@@ -90,25 +92,15 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         /** @var list<SyncedPartySessionEntity> $entities */
         $entities = $this->entityManager->createQuery(
             'SELECT session FROM ' . SyncedPartySessionEntity::class . ' session'
-            . ' WHERE session.isActive = true'
-            . ' AND EXISTS (SELECT membership.id FROM ' . PartyMemberEntity::class . ' membership'
-            . ' WHERE membership.session = session AND membership.userId = :user)'
+            . ' WHERE session.endedAt IS NULL'
+            . ' AND EXISTS (SELECT participant.id FROM ' . PartyParticipantEntity::class . ' participant'
+            . ' WHERE participant.sessionId = session.id AND participant.userId = :user AND participant.leftAt IS NULL)'
             . ' ORDER BY session.createdAt ASC, session.id ASC',
         )
             ->setParameter('user', $userId, 'uuid')
             ->getResult();
 
         return array_map($this->toDomain(...), $entities);
-    }
-
-    /** @return SyncedPartySession[] */
-    public function findByVideo(Uuid $videoId): array
-    {
-        $entities = $this->entityManager
-            ->getRepository(SyncedPartySessionEntity::class)
-            ->findBy(['videoId' => $videoId, 'isActive' => true]);
-
-        return array_map(fn(SyncedPartySessionEntity $e) => $this->toDomain($e), $entities);
     }
 
     public function delete(SyncedPartySession $session): void
@@ -134,12 +126,12 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         }
 
         return new SyncedPartySessionEntity(
+            $session->getId(),
             $session->getPublicId(),
+            $session->getKind()->value,
             $session->getHostUserId(),
-            $session->getVideoId(),
-            $session->getTranscodeJobId(),
             $session->getMaxMembers(),
-            id: $session->getId(),
+            $session->getCreatedAt(),
         );
     }
 
@@ -148,33 +140,46 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         return SyncedPartySession::reconstitute(new SyncedPartySessionState(
             id: $entity->getId(),
             publicId: $entity->getPublicId(),
+            kind: PartyKind::from($entity->getKind()),
             hostUserId: $entity->getHostUserId(),
-            videoId: $entity->getVideoId(),
-            transcodeJobId: $entity->getTranscodeJobId(),
             maxMembers: $entity->getMaxMembers(),
-            playbackState: PlaybackState::from($entity->getPlaybackState()),
-            wallClockPosition: $entity->getWallClockPosition(),
-            playbackStartedAt: $entity->getPlaybackStartedAt(),
-            pausedAtPosition: $entity->getPausedAtPosition(),
-            isActive: $entity->isActive(),
+            controlShared: $entity->isControlShared(),
+            waitForEveryone: $entity->waitsForEveryone(),
+            currentItemId: $entity->getCurrentItemId(),
+            playState: PlaybackState::from($entity->getPlayState()),
+            anchorPosition: $entity->getAnchorPosition(),
+            anchorAt: $entity->getAnchorAt(),
+            revision: $entity->getRevision(),
+            stateDeadlineKind: self::deadlineKind($entity->getStateDeadlineKind()),
+            stateDeadlineAt: $entity->getStateDeadlineAt(),
+            deadlineAt: $entity->getDeadlineAt(),
+            endedAt: $entity->getEndedAt(),
             createdAt: $entity->getCreatedAt(),
             updatedAt: $entity->getUpdatedAt(),
         ));
+    }
+
+    private static function deadlineKind(?string $kind): ?DeadlineKind
+    {
+        return $kind === null ? null : DeadlineKind::from($kind);
     }
 
     private function syncToEntity(SyncedPartySession $session, SyncedPartySessionEntity $entity): void
     {
         $state = $session->getState();
         $entity->setHostUserId($state->hostUserId);
-        // A party only ever lets go of its job. Writing the job back would restore one that its
-        // foreign key cleared since the party was read.
-        if ($state->transcodeJobId === null) {
-            $entity->releaseTranscodeJob();
-        }
-        $entity->setPlaybackState($state->playbackState->value);
-        $entity->setWallClockPosition($state->wallClockPosition);
-        $entity->setPlaybackStartedAt($state->playbackStartedAt);
-        $entity->setPausedAtPosition($state->pausedAtPosition);
-        $entity->setIsActive($state->isActive);
+        $entity->setControlShared($state->controlShared);
+        $entity->setWaitForEveryone($state->waitForEveryone);
+        $entity->setCurrentItemId($state->currentItemId);
+        $entity->setPlayState($state->playState->value);
+        $entity->setAnchorPosition($state->anchorPosition);
+        $entity->setAnchorAt($state->anchorAt);
+        $entity->setRevision($state->revision);
+        $entity->setStateDeadlineKind($state->stateDeadlineKind?->value);
+        $entity->setStateDeadlineAt($state->stateDeadlineAt);
+        $entity->setDeadlineAt($state->deadlineAt);
+        $entity->setEndedAt($state->endedAt);
+        // Every save records itself, also of an aggregate that did not change.
+        $entity->setUpdatedAt(new \DateTimeImmutable());
     }
 }

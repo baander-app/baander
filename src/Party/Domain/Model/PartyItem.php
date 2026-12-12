@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Party\Domain\Model;
+
+use App\Party\Domain\Exception\MediaKindMismatchException;
+use App\Party\Domain\ValueObject\ItemState;
+use App\Party\Domain\ValueObject\MediaKind;
+use App\Shared\Domain\Model\Uuid;
+use DateTimeImmutable;
+
+/**
+ * A video or song in a party's queue, with the member who added it.
+ *
+ * Deleting its media leaves the item in the queue without a media reference: it is then
+ * unavailable, and the party's recap still lists it.
+ */
+final class PartyItem
+{
+    private function __construct(
+        private PartyItemState $state,
+    ) {
+    }
+
+    /**
+     * Queues the media in the party at the position.
+     *
+     * @throws MediaKindMismatchException when the party's kind does not play this kind of media
+     */
+    public static function queue(SyncedPartySession $party, MediaKind $mediaKind, Uuid $mediaId, Uuid $addedBy, int $position): self
+    {
+        if (!$party->getKind()->plays($mediaKind)) {
+            throw new MediaKindMismatchException($party->getKind());
+        }
+
+        return new self(new PartyItemState(
+            id: new Uuid(),
+            sessionId: $party->getId(),
+            position: $position,
+            mediaKind: $mediaKind,
+            mediaId: $mediaId,
+            state: ItemState::Queued,
+            addedBy: $addedBy,
+            addedAt: new DateTimeImmutable(),
+        ));
+    }
+
+    /**
+     * Reconstitute a PartyItem from persistence.
+     *
+     * This is intended for use by the repository layer only.
+     */
+    public static function reconstitute(PartyItemState $state): self
+    {
+        return new self($state);
+    }
+
+    public function isUnavailable(): bool
+    {
+        return $this->state->mediaId === null;
+    }
+
+    public function getId(): Uuid
+    {
+        return $this->state->id;
+    }
+
+    public function getSessionId(): Uuid
+    {
+        return $this->state->sessionId;
+    }
+
+    public function getPosition(): int
+    {
+        return $this->state->position;
+    }
+
+    public function getMediaKind(): MediaKind
+    {
+        return $this->state->mediaKind;
+    }
+
+    /** The video or song, by the media kind; null once that media is deleted. */
+    public function getMediaId(): ?Uuid
+    {
+        return $this->state->mediaId;
+    }
+
+    public function getItemState(): ItemState
+    {
+        return $this->state->state;
+    }
+
+    /** Null once the adder's account is deleted. */
+    public function getAddedBy(): ?Uuid
+    {
+        return $this->state->addedBy;
+    }
+
+    public function getAddedAt(): DateTimeImmutable
+    {
+        return $this->state->addedAt;
+    }
+
+    public function getState(): PartyItemState
+    {
+        return $this->state;
+    }
+}

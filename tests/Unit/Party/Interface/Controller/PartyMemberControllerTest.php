@@ -10,8 +10,10 @@ use App\Party\Application\DTO\PartyMemberView;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\LeaveReason;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartyMemberController;
 use App\Party\Interface\Request\TransferHostRequest;
 use App\Party\Interface\Request\UpdatePartyMemberRequest;
@@ -31,19 +33,22 @@ use Symfony\Component\Translation\Translator;
 
 final class PartyMemberControllerTest extends TestCase
 {
-    public function testMemberListServesAMember(): void
+    public function testMemberListServesAMemberTheLiveParticipants(): void
     {
         $userId = new Uuid();
-        $session = SyncedPartySession::create(new Uuid(), new Uuid(), null);
-        $host = PartyMember::create($session->getHostUserId(), $session->getId());
-        $member = PartyMember::create($userId, $session->getId());
+        $hostId = new Uuid();
+        $session = SyncedPartySession::create($hostId, PartyKind::WatchParty);
+        $host = PartyParticipant::join($hostId, $session->getId());
+        $member = PartyParticipant::join($userId, $session->getId());
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByPublicIdentifier')->willReturn($session);
         $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('findByUserAndSession')->willReturnCallback(
-            static fn (Uuid $caller, Uuid $sessionId): ?PartyMember => $caller->equals($userId) && $sessionId->equals($session->getId()) ? $member : null,
+        $members->method('isMember')->willReturnCallback(
+            static fn (Uuid $caller, Uuid $sessionId): bool => $caller->equals($userId) && $sessionId->equals($session->getId()),
         );
-        $members->method('findBySession')->willReturn([$host, $member]);
+        $members->method('findMembersBySession')->willReturnCallback(
+            static fn (Uuid $sessionId): array => $sessionId->equals($session->getId()) ? [$host, $member] : [],
+        );
         $controller = new PartyMemberController(
             $this->security(new SecurityUser($userId->toString(), 'member@baander.app', '')),
             $this->createStub(MessageBusInterface::class),
@@ -62,16 +67,16 @@ final class PartyMemberControllerTest extends TestCase
         );
     }
 
-    public function testMemberListIsHiddenFromACallerWithoutAMemberRow(): void
+    public function testMemberListIsHiddenFromACallerWhoIsNotAMember(): void
     {
-        $session = SyncedPartySession::create(new Uuid(), new Uuid(), null);
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByPublicIdentifier')->willReturnCallback(
             static fn (string $publicId): ?SyncedPartySession => $publicId === $session->getPublicId()->toString() ? $session : null,
         );
         $members = $this->createMock(PartyMemberPortInterface::class);
-        $members->method('findByUserAndSession')->willReturn(null);
-        $members->expects($this->never())->method('findBySession');
+        $members->method('isMember')->willReturn(false);
+        $members->expects($this->never())->method('findMembersBySession');
         $controller = new PartyMemberController(
             $this->security(new SecurityUser((new Uuid())->toString(), 'outsider@baander.app', '')),
             $this->createStub(MessageBusInterface::class),
@@ -92,12 +97,12 @@ final class PartyMemberControllerTest extends TestCase
     public function testUpdateUsesTheResolvedPrincipalForMemberOwnership(): void
     {
         $userId = new Uuid();
-        $session = SyncedPartySession::create($userId, new Uuid(), null);
+        $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
         $sessionId = $session->getId();
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByPublicIdentifier')->willReturn($session);
         $user = new SecurityUser($userId->toString(), 'member@baander.app', '');
-        $member = PartyMember::create($userId, $sessionId);
+        $member = PartyParticipant::join($userId, $sessionId);
         $members = $this->createMock(PartyMemberPortInterface::class);
         $members->expects($this->once())->method('findByUserAndSession')
             ->with(
@@ -121,10 +126,41 @@ final class PartyMemberControllerTest extends TestCase
         self::assertSame('eng', $member->getSubtitleTrackId());
     }
 
+    public function testUpdateAnswersAParticipantWhoHasLeftAsForAPartyThatDoesNotExist(): void
+    {
+        $userId = new Uuid();
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
+        $sessions = $this->createStub(PartySessionPortInterface::class);
+        $sessions->method('findByPublicIdentifier')->willReturnCallback(
+            static fn (string $publicId): ?SyncedPartySession => $publicId === $session->getPublicId()->toString() ? $session : null,
+        );
+        $left = PartyParticipant::join($userId, $session->getId());
+        $left->leave(LeaveReason::Left);
+        $members = $this->createMock(PartyMemberPortInterface::class);
+        $members->method('findByUserAndSession')->willReturn($left);
+        $members->expects($this->never())->method('save');
+        $controller = new PartyMemberController(
+            $this->security(new SecurityUser($userId->toString(), 'member@baander.app', '')),
+            $this->createStub(MessageBusInterface::class),
+            $sessions,
+            $this->identities(),
+            $members,
+        );
+        $controller->setTranslator(new Translator('en'));
+
+        $refused = $controller->updateMe($session->getPublicId()->toString(), new UpdatePartyMemberRequest('stereo', 'eng'));
+        $missing = $controller->updateMe((new PublicId())->toString(), new UpdatePartyMemberRequest('stereo', 'eng'));
+
+        self::assertSame(404, $refused->getStatusCode());
+        self::assertSame($missing->getContent(), $refused->getContent());
+        self::assertNull($left->getAudioProfileId());
+        self::assertNull($left->getSubtitleTrackId());
+    }
+
     public function testTransferDispatchesTheCallerAndTheNamedTargetWithoutLookingTheTargetUp(): void
     {
         $userId = new Uuid();
-        $session = SyncedPartySession::create($userId, new Uuid(), null);
+        $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
         $sessionId = $session->getId();
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByPublicIdentifier')->willReturn($session);
@@ -143,7 +179,9 @@ final class PartyMemberControllerTest extends TestCase
         $identities = $this->identities();
         $identities->method('userId')->willThrowException(new NotFoundException('User not found.'));
         $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('findByUserAndSession')->willReturn(PartyMember::create($userId, $sessionId));
+        $members->method('isMember')->willReturnCallback(
+            static fn (Uuid $caller, Uuid $party): bool => $caller->equals($userId) && $party->equals($sessionId),
+        );
         $controller = new PartyMemberController(
             $this->security($user),
             $bus,
@@ -157,15 +195,15 @@ final class PartyMemberControllerTest extends TestCase
         self::assertSame(200, $response->getStatusCode());
     }
 
-    public function testTransferAnswersACallerWithoutAMemberRowAsForAPartyThatDoesNotExistWhoeverTheyName(): void
+    public function testTransferAnswersACallerWhoIsNotAMemberAsForAPartyThatDoesNotExistWhoeverTheyName(): void
     {
-        $session = SyncedPartySession::create(new Uuid(), new Uuid(), null);
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByPublicIdentifier')->willReturnCallback(
             static fn (string $publicId): ?SyncedPartySession => $publicId === $session->getPublicId()->toString() ? $session : null,
         );
         $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('findByUserAndSession')->willReturn(null);
+        $members->method('isMember')->willReturn(false);
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch');
         // Nobody has the named public ID, which the caller must not learn.
@@ -194,6 +232,7 @@ final class PartyMemberControllerTest extends TestCase
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch');
         $members = $this->createMock(PartyMemberPortInterface::class);
+        $members->expects($this->never())->method('isMember');
         $members->expects($this->never())->method('findByUserAndSession');
         $members->expects($this->never())->method('save');
         $controller = new PartyMemberController($this->security(null), $bus, $this->createStub(PartySessionPortInterface::class), $this->identities(), $members);
@@ -216,6 +255,7 @@ final class PartyMemberControllerTest extends TestCase
         $bus = $this->createMock(MessageBusInterface::class);
         $bus->expects($this->never())->method('dispatch');
         $members = $this->createMock(PartyMemberPortInterface::class);
+        $members->expects($this->never())->method('isMember');
         $members->expects($this->never())->method('findByUserAndSession');
         $members->expects($this->never())->method('save');
         $controller = new PartyMemberController(
@@ -251,7 +291,19 @@ final class PartyMemberControllerTest extends TestCase
     private function identities(): PartyPublicIdentityPortInterface&Stub
     {
         $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $identities->method('member')->willReturnCallback(static fn (PartyMember $member) => new PartyMemberView($member, new PublicId(), new PublicId()));
+        $view = static fn (PartyParticipant $participant, SyncedPartySession $session): PartyMemberView => new PartyMemberView(
+            $participant,
+            $session->roleOf($participant->getUserId()),
+            new PublicId(),
+            $session->getPublicId(),
+        );
+        $identities->method('member')->willReturnCallback($view);
+        $identities->method('members')->willReturnCallback(
+            static fn (array $participants, SyncedPartySession $session): array => array_map(
+                static fn (PartyParticipant $participant): PartyMemberView => $view($participant, $session),
+                $participants,
+            ),
+        );
 
         return $identities;
     }

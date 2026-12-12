@@ -20,21 +20,15 @@ use OpenApi\Spec as OA;
             pattern: PublicId::SCHEMA_PATTERN,
         ),
         'hostUserId' => new OA\Schema(
-            description: 'Host user public ID',
+            description: 'Host user public ID; null once the host\'s account is gone',
             type: 'string',
+            nullable: true,
             minLength: PublicId::LENGTH,
             maxLength: PublicId::LENGTH,
             pattern: PublicId::SCHEMA_PATTERN,
         ),
         'videoId' => new OA\Schema(
-            description: 'Video public ID',
-            type: 'string',
-            minLength: PublicId::LENGTH,
-            maxLength: PublicId::LENGTH,
-            pattern: PublicId::SCHEMA_PATTERN,
-        ),
-        'transcodeJobId' => new OA\Schema(
-            description: 'Transcode job that the host\'s playback steers; null when none was named, the job has been deleted, or its owner left the party',
+            description: 'Public ID of the current item\'s video; null without a current item, for a song, or once the video is gone',
             type: 'string',
             nullable: true,
             minLength: PublicId::LENGTH,
@@ -47,10 +41,9 @@ use OpenApi\Spec as OA;
             type: 'string',
             enum: ['playing', 'paused', 'stopped'],
         ),
-        'wallClockPosition' => new OA\Schema(
-            description: 'Wall clock position',
+        'anchorPosition' => new OA\Schema(
+            description: 'Media position, in seconds, at the last change of the timeline',
             type: 'number',
-            nullable: true,
         ),
         'currentPosition' => new OA\Schema(
             description: 'Current playback position',
@@ -91,12 +84,11 @@ final class PartySessionResource extends AbstractResource
 
         return [
             'publicId' => $source->getPublicId()->toString(),
-            'hostUserId' => $view->hostUserId->toString(),
-            'videoId' => $view->videoId->toString(),
-            'transcodeJobId' => $view->transcodeJobId?->toString(),
+            'hostUserId' => $view->hostUserId?->toString(),
+            'videoId' => $view->videoId?->toString(),
             'maxMembers' => $source->getMaxMembers(),
             'playbackState' => $source->getPlaybackState()->value,
-            'wallClockPosition' => $source->getWallClockPosition(),
+            'anchorPosition' => $source->getAnchorPosition(),
             'currentPosition' => $source->getCurrentPosition(),
             'isActive' => $source->isActive(),
             'createdAt' => $source->getCreatedAt()->format(\DateTimeInterface::ATOM),

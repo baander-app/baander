@@ -6,35 +6,33 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\LeavePartySessionCommand;
 use App\Party\Application\CommandHandler\LeavePartySessionHandler;
-use App\Party\Application\Port\PartyMediaAccessPortInterface;
-use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
-use App\Party\Domain\Model\PartyMember;
-use App\Party\Domain\Model\PartyMemberState;
+use App\Party\Domain\Model\PartyParticipant;
+use App\Party\Domain\Model\PartyParticipantState;
 use App\Party\Domain\Model\SyncedPartySession;
-use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\LeaveReason;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
+use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
  * A leave runs in one transaction that starts by locking the party, and the room hears of it
- * after the commit. The ports here keep a party in memory: a read hands out a copy, so only
- * what the handler saves is stored. The playback authority knows who owns the party's job.
+ * after the commit. The ports here keep the party and its participations in memory: a read hands
+ * out a copy, so only what the handler saves is stored.
  */
 final class LeavePartySessionHandlerTest extends TestCase
 {
     private ?SyncedPartySession $session = null;
-    /** @var array<string, PartyMember> the stored member rows by user ID */
-    private array $members = [];
-    /** @var array<string, Uuid> the owner of each transcode job, by job ID */
-    private array $jobOwners = [];
+    private InMemoryPartyParticipants $participants;
     private bool $inTransaction = false;
     private bool $locked = false;
     /** @var list<object> */
@@ -43,6 +41,10 @@ final class LeavePartySessionHandlerTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->participants = new InMemoryPartyParticipants(function (): void {
+            self::assertTrue($this->locked, 'Participation is decided under the party\'s lock.');
+        });
+
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('lockByUuid')->willReturnCallback(function (Uuid $id): ?SyncedPartySession {
             self::assertTrue($this->inTransaction, 'The party is locked inside the transaction.');
@@ -57,27 +59,6 @@ final class LeavePartySessionHandlerTest extends TestCase
             $this->session = $session;
         });
 
-        $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('removeMember')->willReturnCallback(function (Uuid $userId): bool {
-            self::assertTrue($this->locked, 'Membership is decided under the party\'s lock.');
-            $held = isset($this->members[$userId->toString()]);
-            unset($this->members[$userId->toString()]);
-
-            return $held;
-        });
-        $members->method('findBySession')->willReturnCallback(function (): array {
-            self::assertTrue($this->locked, 'Membership is decided under the party\'s lock.');
-
-            return array_map(
-                static fn (PartyMember $member): PartyMember => PartyMember::reconstitute(clone $member->getState()),
-                array_values($this->members),
-            );
-        });
-        $members->method('save')->willReturnCallback(function (PartyMember $member): void {
-            self::assertTrue($this->locked, 'A member changes under the party\'s lock.');
-            $this->members[$member->getUserId()->toString()] = $member;
-        });
-
         $transaction = $this->createStub(TransactionPortInterface::class);
         $transaction->method('run')->willReturnCallback(function (callable $operation): mixed {
             $this->inTransaction = true;
@@ -85,6 +66,7 @@ final class LeavePartySessionHandlerTest extends TestCase
                 return $operation();
             } finally {
                 $this->inTransaction = false;
+                $this->locked = false;
             }
         });
 
@@ -92,35 +74,47 @@ final class LeavePartySessionHandlerTest extends TestCase
         $events->method('dispatch')->willReturnCallback(function (object $event): object {
             self::assertFalse($this->inTransaction, 'The room hears of the leave after the commit.');
             if ($event instanceof MemberLeft) {
-                self::assertArrayNotHasKey($event->getUserId()->toString(), $this->members, 'The member row is gone when the room hears of the leave.');
+                self::assertFalse(
+                    $this->participants->stored($event->getUserId(), $event->getSessionId())?->isLive(),
+                    'The participation has ended when the room hears of the leave.',
+                );
             }
             $this->dispatched[] = $event;
 
             return $event;
         });
 
-        $media = $this->createStub(PartyMediaAccessPortInterface::class);
-        $media->method('ownsTranscodeJob')->willReturnCallback(
-            fn (Uuid $userId, Uuid $jobId): bool => ($this->jobOwners[$jobId->toString()] ?? null)?->equals($userId) === true,
-        );
-
-        $this->handler = new LeavePartySessionHandler($sessions, $members, $media, $transaction, $events);
+        $this->handler = new LeavePartySessionHandler($sessions, new PartyMemberService($this->participants), $transaction, $events);
     }
 
-    public function testALeaveByAUserWithNoMemberRowChangesNothingAndTellsNobody(): void
+    /** @return iterable<string, array{?LeaveReason}> how the user's earlier participation ended, or null when they never took part */
+    public static function nonMembers(): iterable
+    {
+        yield 'a user who never took part' => [null];
+        yield 'a user who left already' => [LeaveReason::Left];
+        yield 'a user who was removed' => [LeaveReason::Removed];
+    }
+
+    #[DataProvider('nonMembers')]
+    public function testALeaveByAUserWhoIsNotAMemberChangesNothingAndTellsNobody(?LeaveReason $leftBefore): void
     {
         $host = Uuid::v4();
+        $user = Uuid::v4();
         $this->party($host, guests: [Uuid::v4()]);
+        if ($leftBefore !== null) {
+            $this->participate($user, joinedAfterMinutes: 5, left: $leftBefore);
+        }
+        $before = $this->states();
 
-        ($this->handler)(new LeavePartySessionCommand(Uuid::v4(), $this->sessionId()));
+        ($this->handler)(new LeavePartySessionCommand($user, $this->sessionId()));
 
-        self::assertCount(2, $this->members);
-        self::assertTrue($this->session?->getHostUserId()->equals($host));
+        self::assertEquals($before, $this->states(), 'An earlier leave keeps its time and reason.');
+        self::assertTrue($this->session?->isHostedBy($host));
         self::assertTrue($this->session->isActive());
         self::assertSame([], $this->dispatched);
     }
 
-    public function testAMembersLeaveRemovesTheirRowAndTellsTheRoomOnce(): void
+    public function testAMembersLeaveEndsTheirParticipationAndTellsTheRoomOnce(): void
     {
         $host = Uuid::v4();
         $guest = Uuid::v4();
@@ -128,8 +122,30 @@ final class LeavePartySessionHandlerTest extends TestCase
 
         ($this->handler)(new LeavePartySessionCommand($guest, $this->sessionId()));
 
-        self::assertSame([$host->toString() => MemberRole::Host], $this->roles());
-        self::assertTrue($this->session?->getHostUserId()->equals($host));
+        $left = $this->participants->stored($guest, $this->sessionId());
+        self::assertNotNull($left, 'The participation stays as the record that the member took part.');
+        self::assertNotNull($left->getLeftAt());
+        self::assertSame(LeaveReason::Left, $left->getLeaveReason());
+        self::assertSame([$host->toString()], $this->liveUsers());
+        self::assertTrue($this->session?->isHostedBy($host));
+        $this->assertOnlyMemberLeft($guest);
+    }
+
+    public function testAMemberOfAnEndedPartyWhoLeavesItIsRecordedAsLeftAndTheRoomHearsOfIt(): void
+    {
+        $host = Uuid::v4();
+        $guest = Uuid::v4();
+        $this->party($host, guests: [$guest]);
+        $this->endParty();
+
+        ($this->handler)(new LeavePartySessionCommand($guest, $this->sessionId()));
+
+        $left = $this->participants->stored($guest, $this->sessionId());
+        self::assertNotNull($left);
+        self::assertSame(LeaveReason::Left, $left->getLeaveReason(), 'Leaving an ended party replaces the party-ended reason.');
+        self::assertFalse($left->isMember());
+        self::assertSame(LeaveReason::PartyEnded, $this->participants->stored($host, $this->sessionId())?->getLeaveReason());
+        self::assertTrue($this->session?->isHostedBy($host));
         $this->assertOnlyMemberLeft($guest);
     }
 
@@ -139,19 +155,18 @@ final class LeavePartySessionHandlerTest extends TestCase
         [$latest, $earliest, $middle] = [Uuid::v4(), Uuid::v4(), Uuid::v4()];
         // Stored out of joining order, so the handler has to compare the joining times.
         $this->party($host, guests: [$latest, $earliest, $middle], joinedAfterMinutes: [3, 1, 2]);
+        // Joined before every guest but has left: only a live participant can take over.
+        $this->participate(Uuid::v4(), joinedAfterMinutes: 0, left: LeaveReason::Left);
 
         ($this->handler)(new LeavePartySessionCommand($host, $this->sessionId()));
 
-        self::assertTrue($this->session?->getHostUserId()->equals($earliest), 'The session names the earliest-joined member as its host.');
+        self::assertTrue($this->session?->isHostedBy($earliest), 'The session names the earliest-joined member as its host.');
         self::assertTrue($this->session->isActive());
         self::assertSame(
-            [
-                $latest->toString() => MemberRole::Member,
-                $earliest->toString() => MemberRole::Host,
-                $middle->toString() => MemberRole::Member,
-            ],
-            $this->roles(),
+            [$latest->toString(), $earliest->toString(), $middle->toString()],
+            $this->liveUsers(),
         );
+        self::assertSame(LeaveReason::Left, $this->participants->stored($host, $this->sessionId())?->getLeaveReason());
         $this->assertOnlyMemberLeft($host);
     }
 
@@ -162,7 +177,8 @@ final class LeavePartySessionHandlerTest extends TestCase
 
         ($this->handler)(new LeavePartySessionCommand($host, $this->sessionId()));
 
-        self::assertSame([], $this->members);
+        self::assertSame([], $this->liveUsers());
+        self::assertSame(LeaveReason::Left, $this->participants->stored($host, $this->sessionId())?->getLeaveReason());
         self::assertFalse($this->session?->isActive(), 'A party without members ends.');
         self::assertSame(PlaybackState::Stopped, $this->session->getPlaybackState());
         self::assertSame([MemberLeft::class, PartySessionEnded::class], array_map(get_class(...), $this->dispatched));
@@ -172,46 +188,6 @@ final class LeavePartySessionHandlerTest extends TestCase
         self::assertInstanceOf(PartySessionEnded::class, $ended);
         self::assertTrue($ended->getSessionId()->equals($this->sessionId()));
         self::assertTrue($ended->getHostUserId()->equals($host));
-    }
-
-    public function testAHostWhoOwnsThePartysJobTakesItAlongWhenLeaving(): void
-    {
-        $host = Uuid::v4();
-        $guest = Uuid::v4();
-        $this->party($host, guests: [$guest], job: $this->jobOf($host));
-
-        ($this->handler)(new LeavePartySessionCommand($host, $this->sessionId()));
-
-        self::assertTrue($this->session?->getHostUserId()->equals($guest));
-        self::assertNull($this->session->getTranscodeJobId(), 'Nobody left in the party steers the leaver\'s encoder.');
-        $this->assertOnlyMemberLeft($host);
-    }
-
-    public function testAJobOwnerWhoHandedOnTheHostRoleTakesTheJobAlongWhenLeaving(): void
-    {
-        $owner = Uuid::v4();
-        $newHost = Uuid::v4();
-        $this->party($owner, guests: [$newHost], job: $this->jobOf($owner));
-        $this->session?->transferHost($newHost);
-
-        ($this->handler)(new LeavePartySessionCommand($owner, $this->sessionId()));
-
-        self::assertTrue($this->session?->getHostUserId()->equals($newHost));
-        self::assertNull($this->session->getTranscodeJobId());
-        $this->assertOnlyMemberLeft($owner);
-    }
-
-    public function testAMemberWhoDoesNotOwnTheJobLeavesItWithTheParty(): void
-    {
-        $host = Uuid::v4();
-        $guest = Uuid::v4();
-        $job = $this->jobOf($host);
-        $this->party($host, guests: [$guest], job: $job);
-
-        ($this->handler)(new LeavePartySessionCommand($guest, $this->sessionId()));
-
-        self::assertTrue($this->session?->getTranscodeJobId()?->equals($job));
-        $this->assertOnlyMemberLeft($guest);
     }
 
     public function testALeaveOfAPartyThatDoesNotExistDoesNothing(): void
@@ -227,34 +203,40 @@ final class LeavePartySessionHandlerTest extends TestCase
      * @param list<Uuid> $guests
      * @param list<int>  $joinedAfterMinutes each guest's joining time after the host's; one minute apart in the given order when empty
      */
-    private function party(Uuid $host, array $guests, array $joinedAfterMinutes = [], ?Uuid $job = null): void
+    private function party(Uuid $host, array $guests, array $joinedAfterMinutes = []): void
     {
-        $this->session = SyncedPartySession::create($host, Uuid::v4(), $job);
-        $this->member($host, MemberRole::Host, 0);
+        $this->session = SyncedPartySession::create($host, PartyKind::WatchParty);
+        $this->participate($host, 0);
         foreach ($guests as $index => $guest) {
-            $this->member($guest, MemberRole::Member, $joinedAfterMinutes[$index] ?? $index + 1);
+            $this->participate($guest, $joinedAfterMinutes[$index] ?? $index + 1);
         }
     }
 
-    private function member(Uuid $userId, MemberRole $role, int $joinedAfterMinutes): void
+    private function participate(Uuid $userId, int $joinedAfterMinutes, ?LeaveReason $left = null): void
     {
-        $this->members[$userId->toString()] = PartyMember::reconstitute(new PartyMemberState(
+        $joinedAt = new DateTimeImmutable('2026-01-01T10:00:00+00:00')->modify('+' . $joinedAfterMinutes . ' minutes');
+        $this->participants->put(PartyParticipant::reconstitute(new PartyParticipantState(
             id: Uuid::v4(),
             publicId: new PublicId(),
             userId: $userId,
             sessionId: $this->sessionId(),
-            joinedAt: new DateTimeImmutable('2026-01-01T10:00:00+00:00')->modify('+' . $joinedAfterMinutes . ' minutes'),
-            role: $role,
-        ));
+            joinedAt: $joinedAt,
+            leftAt: $left === null ? null : $joinedAt->modify('+30 seconds'),
+            leaveReason: $left,
+            updatedAt: $joinedAt,
+        )));
     }
 
-    /** @return Uuid a transcode job the user owns */
-    private function jobOf(Uuid $owner): Uuid
+    /** Ends the stored party the way ending it does: every live participation ends with it. */
+    private function endParty(): void
     {
-        $job = Uuid::v4();
-        $this->jobOwners[$job->toString()] = $owner;
-
-        return $job;
+        $this->session?->endSession();
+        foreach ($this->participants->inSession($this->sessionId()) as $participation) {
+            if ($participation->isLive()) {
+                $participation->leave(LeaveReason::PartyEnded);
+                $this->participants->put($participation);
+            }
+        }
     }
 
     private function sessionId(): Uuid
@@ -262,10 +244,25 @@ final class LeavePartySessionHandlerTest extends TestCase
         return $this->session?->getId() ?? self::fail('No party is stored.');
     }
 
-    /** @return array<string, MemberRole> the stored members' roles by user ID */
-    private function roles(): array
+    /** @return list<string> the IDs of the users who take part live, in storing order */
+    private function liveUsers(): array
     {
-        return array_map(static fn (PartyMember $member): MemberRole => $member->getRole(), $this->members);
+        return array_values(array_map(
+            static fn (PartyParticipant $participation): string => $participation->getUserId()->toString(),
+            array_filter(
+                $this->participants->inSession($this->sessionId()),
+                static fn (PartyParticipant $participation): bool => $participation->isLive(),
+            ),
+        ));
+    }
+
+    /** @return list<PartyParticipantState> every stored participation's state */
+    private function states(): array
+    {
+        return array_map(
+            static fn (PartyParticipant $participation): PartyParticipantState => $participation->getState(),
+            $this->participants->inSession($this->sessionId()),
+        );
     }
 
     private function assertOnlyMemberLeft(Uuid $userId): void

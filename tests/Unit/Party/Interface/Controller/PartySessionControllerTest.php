@@ -8,12 +8,16 @@ use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Party\Application\Command\CreatePartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\DTO\PartyMemberView;
+use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\DTO\PartySessionView;
+use App\Party\Application\Exception\PartyMediaNotFoundException;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Interface\Controller\PartySessionController;
 use App\Party\Interface\Request\CreatePartySessionRequest;
 use App\Party\Interface\Request\SyncPlaybackRequest;
@@ -42,10 +46,9 @@ final class PartySessionControllerTest extends TestCase
     private PartySessionPortInterface&Stub $sessionPort;
     private PartyMemberPortInterface&Stub $memberPort;
     private PartySessionController $controller;
-    private \App\Party\Application\Port\PartyPublicIdentityPortInterface&Stub $identities;
+    private PartyPublicIdentityPortInterface&Stub $identities;
     private PublicId $hostPublicId;
     private PublicId $videoPublicId;
-    private PublicId $jobPublicId;
 
     protected function setUp(): void
     {
@@ -55,10 +58,21 @@ final class PartySessionControllerTest extends TestCase
 
         $this->hostPublicId = new PublicId();
         $this->videoPublicId = new PublicId();
-        $this->jobPublicId = new PublicId();
         $this->identities = $this->createStub(PartyPublicIdentityPortInterface::class);
-        $this->identities->method('session')->willReturnCallback(fn (SyncedPartySession $session) => new PartySessionView($session, $this->hostPublicId, $this->videoPublicId, $this->jobPublicId));
-        $this->identities->method('member')->willReturnCallback(fn (PartyMember $member) => new PartyMemberView($member, $this->hostPublicId, new PublicId()));
+        $this->identities->method('session')->willReturnCallback(fn (SyncedPartySession $session): PartySessionView => new PartySessionView($session, $this->hostPublicId, $this->videoPublicId));
+        $view = fn (PartyParticipant $participant, SyncedPartySession $session): PartyMemberView => new PartyMemberView(
+            $participant,
+            $session->roleOf($participant->getUserId()),
+            $this->hostPublicId,
+            $session->getPublicId(),
+        );
+        $this->identities->method('member')->willReturnCallback($view);
+        $this->identities->method('members')->willReturnCallback(
+            static fn (array $participants, SyncedPartySession $session): array => array_map(
+                static fn (PartyParticipant $participant): PartyMemberView => $view($participant, $session),
+                $participants,
+            ),
+        );
 
         $this->controller = new PartySessionController(
             $this->commandBus,
@@ -72,24 +86,23 @@ final class PartySessionControllerTest extends TestCase
     public function testCreateUnwrapsEnvelopeBeforeMappingResource(): void
     {
         $user = $this->principal();
-        $session = SyncedPartySession::create(
-            hostUserId: Uuid::fromString($user->getId()),
-            videoId: Uuid::v7(),
-            transcodeJobId: Uuid::v7(),
-            maxMembers: 5,
-        );
+        $hostId = Uuid::fromString($user->getId());
+        $videoId = Uuid::v7();
+        $session = SyncedPartySession::create(hostUserId: $hostId, kind: PartyKind::WatchParty, maxMembers: 5);
 
-        $this->identities->method('videoId')->willReturn($session->getVideoId());
-        $this->identities->method('transcodeJobId')->willReturn($session->getTranscodeJobId());
+        $this->identities->method('videoId')->willReturnCallback(
+            fn (PublicId $publicId): Uuid => $publicId->equals($this->videoPublicId) ? $videoId : throw PartyMediaNotFoundException::video(),
+        );
         $this->commandBus
             ->expects($this->once())
             ->method('dispatch')
-            ->with($this->callback(static fn (CreatePartySessionCommand $command): bool => $command->getVideoId()->equals($session->getVideoId()) && $command->getTranscodeJobId()?->equals($session->getTranscodeJobId()) === true))
+            ->with($this->callback(static fn (CreatePartySessionCommand $command): bool => $command->getVideoId()->equals($videoId)
+                && $command->getHostUserId()->equals($hostId)
+                && $command->getMaxMembers() === 5))
             ->willReturn(new Envelope(new \stdClass(), [new HandledStamp($session, 'handler')]));
 
         $payload = new CreatePartySessionRequest(
             videoId: $this->videoPublicId->toString(),
-            transcodeJobId: $this->jobPublicId->toString(),
             maxMembers: 5,
         );
 
@@ -100,30 +113,38 @@ final class PartySessionControllerTest extends TestCase
         $this->assertSame($session->getPublicId()->toString(), $data['data']['publicId']);
         $this->assertArrayNotHasKey('uuid', $data['data']);
         $this->assertSame($this->hostPublicId->toString(), $data['data']['hostUserId']);
+        $this->assertSame($this->videoPublicId->toString(), $data['data']['videoId']);
+    }
+
+    public function testCreateAnswersAVideoTheCallerMayNotPlayAsNotFoundWithoutDispatching(): void
+    {
+        $this->commandBus->expects($this->never())->method('dispatch');
+        $this->identities->method('videoId')->willThrowException(PartyMediaNotFoundException::video());
+
+        $response = $this->controller->create(new CreatePartySessionRequest(videoId: $this->videoPublicId->toString()), $this->principal());
+
+        $this->assertSame(404, $response->getStatusCode());
     }
 
     public function testJoinUnwrapsEnvelopeBeforeMappingResource(): void
     {
         $user = $this->principal();
-        $session = SyncedPartySession::create(Uuid::fromString($user->getId()), new Uuid(), null);
-        $sessionId = $session->getId();
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
         $this->sessionPort->method('findByPublicIdentifier')->willReturn($session);
-        $member = PartyMember::create(
-            userId: Uuid::fromString($user->getId()),
-            sessionId: $sessionId,
-        );
+        $participant = PartyParticipant::join(Uuid::fromString($user->getId()), $session->getId());
 
         $this->commandBus
             ->expects($this->once())
             ->method('dispatch')
             ->with($this->isInstanceOf(JoinPartySessionCommand::class))
-            ->willReturn(new Envelope(new \stdClass(), [new HandledStamp($member, 'handler')]));
+            ->willReturn(new Envelope(new \stdClass(), [new HandledStamp(new PartyMembership($participant, MemberRole::Member), 'handler')]));
 
         $response = $this->controller->join($session->getPublicId()->toString(), $user);
         $data = json_decode((string) $response->getContent(), true);
 
         $this->assertSame(200, $response->getStatusCode());
-        $this->assertSame($member->getPublicId()->toString(), $data['data']['publicId']);
+        $this->assertSame($participant->getPublicId()->toString(), $data['data']['publicId']);
+        $this->assertSame($session->getPublicId()->toString(), $data['data']['sessionId']);
         $this->assertArrayNotHasKey('uuid', $data['data']);
         $this->assertSame($this->hostPublicId->toString(), $data['data']['userId']);
     }
@@ -167,19 +188,22 @@ final class PartySessionControllerTest extends TestCase
         self::assertSame(404, $this->controller->end($id, $user)->getStatusCode());
     }
 
-    public function testShowServesTheSessionAndItsMembersToAMember(): void
+    public function testShowServesTheSessionAndItsLiveParticipantsToAMember(): void
     {
         $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
         $userId = Uuid::fromString($user->getId());
-        $session = SyncedPartySession::create(new Uuid(), new Uuid(), null);
-        $host = PartyMember::create($session->getHostUserId(), $session->getId());
-        $member = PartyMember::create($userId, $session->getId());
+        $hostId = new Uuid();
+        $session = SyncedPartySession::create($hostId, PartyKind::WatchParty);
+        $host = PartyParticipant::join($hostId, $session->getId());
+        $member = PartyParticipant::join($userId, $session->getId());
         $this->sessionPort->method('findByPublicIdentifier')->willReturn($session);
-        $this->memberPort->method('findByUserAndSession')->willReturnCallback(
-            static fn (Uuid $caller, Uuid $sessionId): ?PartyMember => $caller->equals($userId) && $sessionId->equals($session->getId()) ? $member : null,
+        $this->memberPort->method('isMember')->willReturnCallback(
+            static fn (Uuid $caller, Uuid $sessionId): bool => $caller->equals($userId) && $sessionId->equals($session->getId()),
         );
-        $this->memberPort->method('findBySession')->willReturn([$host, $member]);
+        $this->memberPort->method('findMembersBySession')->willReturnCallback(
+            static fn (Uuid $sessionId): array => $sessionId->equals($session->getId()) ? [$host, $member] : [],
+        );
 
         $response = $this->controller->show($session->getPublicId()->toString(), $user);
         $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR)['data'];
@@ -192,15 +216,15 @@ final class PartySessionControllerTest extends TestCase
         );
     }
 
-    public function testShowHidesTheSessionFromACallerWithoutAMemberRow(): void
+    public function testShowHidesTheSessionFromACallerWhoIsNotAMember(): void
     {
         $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
-        $session = SyncedPartySession::create(new Uuid(), new Uuid(), null);
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
         $this->sessionPort->method('findByPublicIdentifier')->willReturnCallback(
             static fn (string $publicId): ?SyncedPartySession => $publicId === $session->getPublicId()->toString() ? $session : null,
         );
-        $this->memberPort->method('findByUserAndSession')->willReturn(null);
+        $this->memberPort->method('isMember')->willReturn(false);
 
         $hidden = $this->controller->show($session->getPublicId()->toString(), $user);
         $missing = $this->controller->show((new PublicId())->toString(), $user);
@@ -210,13 +234,13 @@ final class PartySessionControllerTest extends TestCase
         self::assertSame($missing->getContent(), $hidden->getContent());
     }
 
-    public function testShowHidesTheSessionFromAHostWhoNoLongerHoldsAMemberRow(): void
+    public function testShowHidesTheSessionFromAHostWhoIsNoLongerALiveParticipant(): void
     {
         $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
-        $session = SyncedPartySession::create(Uuid::fromString($user->getId()), new Uuid(), null);
+        $session = SyncedPartySession::create(Uuid::fromString($user->getId()), PartyKind::WatchParty);
         $this->sessionPort->method('findByPublicIdentifier')->willReturn($session);
-        $this->memberPort->method('findByUserAndSession')->willReturn(null);
+        $this->memberPort->method('isMember')->willReturn(false);
 
         self::assertSame(404, $this->controller->show($session->getPublicId()->toString(), $user)->getStatusCode());
     }
@@ -230,15 +254,15 @@ final class PartySessionControllerTest extends TestCase
     }
 
     #[DataProvider('actionsOnOneParty')]
-    public function testLeaveSyncAndEndAnswerACallerWithoutAMemberRowAsForAPartyThatDoesNotExist(string $action): void
+    public function testLeaveSyncAndEndAnswerACallerWhoIsNotAMemberAsForAPartyThatDoesNotExist(string $action): void
     {
         $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
-        $session = SyncedPartySession::create(new Uuid(), new Uuid(), null);
+        $session = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
         $this->sessionPort->method('findByPublicIdentifier')->willReturnCallback(
             static fn (string $publicId): ?SyncedPartySession => $publicId === $session->getPublicId()->toString() ? $session : null,
         );
-        $this->memberPort->method('findByUserAndSession')->willReturn(null);
+        $this->memberPort->method('isMember')->willReturn(false);
         $act = [
             'leave' => fn (string $party): JsonResponse => $this->controller->leave($party, $user),
             'sync' => fn (string $party): JsonResponse => $this->controller->sync($party, new SyncPlaybackRequest(12.5, 0.25), $user),
@@ -258,8 +282,8 @@ final class PartySessionControllerTest extends TestCase
         $this->commandBus->expects($this->never())->method('dispatch');
         $user = $this->principal();
         $userId = Uuid::fromString($user->getId());
-        $own = SyncedPartySession::create($userId, new Uuid(), null);
-        $joined = SyncedPartySession::create(new Uuid(), new Uuid(), null);
+        $own = SyncedPartySession::create($userId, PartyKind::WatchParty);
+        $joined = SyncedPartySession::create(new Uuid(), PartyKind::WatchParty);
         $this->sessionPort->method('findActiveSessionsForMember')->willReturnCallback(
             static fn (Uuid $member): array => $member->equals($userId) ? [$own, $joined] : [],
         );

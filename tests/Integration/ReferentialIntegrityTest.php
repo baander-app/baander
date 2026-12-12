@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Party\Domain\Model\PartyInvitation;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyItem;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
-use App\Party\Infrastructure\Doctrine\Repository\PartyMemberRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyItemRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -61,8 +65,8 @@ final class ReferentialIntegrityTest extends TestCase
         'oauth_refresh_tokens.token_id' => 'the SHA-256 hash of the token\'s own OAuth identifier',
         'oauth_token_metadata.session_id' => 'client-reported session identifier',
         'pairing_sessions.server_public_id' => 'copy of server_instances.public_id; server_id carries the foreign key',
-        'party_members.audio_profile_id' => 'identifier within the video\'s probe data',
-        'party_members.subtitle_track_id' => 'identifier within the video\'s probe data',
+        'party_participants.audio_profile_id' => 'identifier within the video\'s probe data',
+        'party_participants.subtitle_track_id' => 'identifier within the video\'s probe data',
         'passkeys.credential_id' => 'the credential\'s own WebAuthn identifier',
         'person_external_ids.external_id' => 'external provider identifier within its namespace',
         'person_identifier_blocks.external_id' => 'external provider identifier an operator detached; no Person owns it',
@@ -134,10 +138,10 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_oauth_device_codes_user_id' => 'CASCADE',
     ];
 
-    /** ON DELETE rules for a party's video and transcode job. */
+    /** Deleting media leaves the party's queued item in place without it. */
     private const PARTY_MEDIA_RULES = [
-        'fk_party_sessions_transcode_job_id' => 'SET NULL',
-        'fk_party_sessions_video_id' => 'CASCADE',
+        'fk_party_items_song_id' => 'SET NULL',
+        'fk_party_items_video_id' => 'SET NULL',
     ];
 
     /** A reset token ends with its user. */
@@ -341,54 +345,32 @@ final class ReferentialIntegrityTest extends TestCase
         self::assertSame(1, $this->countOwnedRows('transcode_sessions', 'job_id', $jobs[1]));
     }
 
-    public function testDeletingAVideoRemovesItsPartiesWithTheirMembersAndInvitations(): void
+    public function testDeletingAVideoKeepsItsPartiesWithTheirMembersAndInvitations(): void
     {
-        $host = $this->createUser();
         $guest = $this->createUser();
         $deleted = $this->createVideo();
         $kept = $this->createVideo();
         $sessions = new SyncedPartySessionRepository($this->manager);
-        $members = new PartyMemberRepository($this->manager);
+        $items = new PartyItemRepository($this->manager);
+        $participants = new PartyParticipantRepository($this->manager);
         $invitations = new PartyInvitationRepository($this->manager);
-        $parties = [];
-        foreach ([$deleted, $kept] as $video) {
-            $parties[] = $party = SyncedPartySession::create($host, $video, $this->createTranscodeJob($video));
-            $sessions->save($party);
-            $members->save(PartyMember::create($guest, $party->getId()));
-            $invitations->save(PartyInvitation::issue($guest, $party->getId()));
+        $party = SyncedPartySession::create($this->createUser(), PartyKind::WatchParty);
+        $sessions->save($party);
+        foreach ([$deleted, $kept] as $position => $video) {
+            $items->save(PartyItem::queue($party, MediaKind::Video, $video, $guest, $position));
         }
+        $participants->save(PartyParticipant::join($guest, $party->getId()));
+        $invitations->save(PartyInvitation::issue($guest, $party->getId()));
         $this->manager->clear();
 
         $this->manager->getConnection()->executeStatement('DELETE FROM videos WHERE id = :id', ['id' => $deleted->toString()]);
 
-        self::assertSame(0, $this->countOwnedRows('party_sessions', 'video_id', $deleted));
-        self::assertSame(0, $this->countOwnedRows('party_members', 'session_id', $parties[0]->getId()));
-        self::assertSame(0, $this->countOwnedRows('party_invitations', 'session_id', $parties[0]->getId()));
-        self::assertSame(1, $this->countOwnedRows('party_sessions', 'video_id', $kept));
-        self::assertSame(1, $this->countOwnedRows('party_members', 'session_id', $parties[1]->getId()));
-        self::assertSame(1, $this->countOwnedRows('party_invitations', 'session_id', $parties[1]->getId()));
-    }
-
-    public function testDeletingATranscodeJobLeavesItsPartiesWithoutAJob(): void
-    {
-        $host = $this->createUser();
-        $video = $this->createVideo();
-        $deleted = $this->createTranscodeJob($video, '720p');
-        $kept = $this->createTranscodeJob($video, '1080p');
-        $sessions = new SyncedPartySessionRepository($this->manager);
-        $withDeletedJob = SyncedPartySession::create($host, $video, $deleted);
-        $withKeptJob = SyncedPartySession::create($host, $video, $kept);
-        $sessions->save($withDeletedJob);
-        $sessions->save($withKeptJob);
-        $this->manager->clear();
-
-        $this->manager->getConnection()->executeStatement('DELETE FROM transcode_jobs WHERE id = :id', ['id' => $deleted->toString()]);
-
-        $reloaded = $sessions->findByUuid($withDeletedJob->getId());
-        self::assertNotNull($reloaded);
-        self::assertTrue($reloaded->isActive());
-        self::assertNull($reloaded->getTranscodeJobId());
-        self::assertTrue($sessions->findByUuid($withKeptJob->getId())?->getTranscodeJobId()?->equals($kept));
+        self::assertSame(1, $this->countOwnedRows('party_sessions', 'id', $party->getId()));
+        self::assertSame(2, $this->countOwnedRows('party_items', 'session_id', $party->getId()));
+        self::assertSame(0, $this->countOwnedRows('party_items', 'video_id', $deleted));
+        self::assertSame(1, $this->countOwnedRows('party_items', 'video_id', $kept));
+        self::assertSame(1, $this->countOwnedRows('party_participants', 'session_id', $party->getId()));
+        self::assertSame(1, $this->countOwnedRows('party_invitations', 'session_id', $party->getId()));
     }
 
     public function testDeletingAStarredStationRemovesItsStarsAndStopsPointingRadioSessionsAtIt(): void
@@ -495,18 +477,6 @@ final class ReferentialIntegrityTest extends TestCase
             'user_id' => $user?->toString(),
             'approved' => $user !== null ? 'true' : 'false',
             'denied' => $denied ? 'true' : 'false',
-            'created_at' => '2026-10-07 12:00:00+00',
-            'updated_at' => '2026-10-07 12:00:00+00',
-        ]);
-    }
-
-    private function createTranscodeJob(Uuid $video, string $tier = '1080p'): Uuid
-    {
-        return $this->insert('transcode_jobs', [
-            'request_id' => Uuid::generate()->toString(),
-            'video_id' => $video->toString(),
-            'public_id' => (new PublicId())->toString(),
-            'quality_tier_name' => $tier,
             'created_at' => '2026-10-07 12:00:00+00',
             'updated_at' => '2026-10-07 12:00:00+00',
         ]);

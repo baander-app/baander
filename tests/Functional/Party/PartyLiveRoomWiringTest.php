@@ -92,7 +92,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $registry->joinRoom($room, 2);
         self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
 
-        // A user who holds no member row leaves nothing, so the room hears nothing.
+        // A user who is not a member leaves nothing, so the room hears nothing.
         self::assertSame(204, $this->authenticatedRequest('DELETE', $invitations . $uninvited->getPublicId()->toString(), $host)->getStatusCode());
         self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
         self::assertSame([], $this->pushed);
@@ -209,9 +209,9 @@ final class PartyLiveRoomWiringTest extends TestCase
 
     /** @param array<string, mixed> $message */
     #[DataProvider('messagesThatNameAParty')]
-    public function testAPartyMessageFromAUserWithoutAMemberRowGetsTheFrameOfAnUnknownPartyAndTheRoomHearsNothing(array $message, string $answer): void
+    public function testAPartyMessageFromAUserWhoIsNotAMemberGetsTheFrameOfAnUnknownPartyAndTheRoomHearsNothing(array $message, string $answer): void
     {
-        [$controller, $registry, $party, $host, , $outsiders] = $this->partyWithItsRoomAndTwoUsersWithoutAMemberRow();
+        [$controller, $registry, $party, $host, , $outsiders] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
         $room = $this->room($party);
         $stored = $this->session($party, $host);
 
@@ -238,9 +238,9 @@ final class PartyLiveRoomWiringTest extends TestCase
     }
 
     #[DataProvider('requestsThatWouldChangeAParty')]
-    public function testARequestFromAUserWithoutAMemberRowReachesNoSocketInThePartysRoom(string $request): void
+    public function testARequestFromAUserWhoIsNotAMemberReachesNoSocketInThePartysRoom(string $request): void
     {
-        [, $registry, $party, $host, $guest, $outsiders] = $this->partyWithItsRoomAndTwoUsersWithoutAMemberRow();
+        [, $registry, $party, $host, $guest, $outsiders] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
         $room = $this->room($party);
         $stored = $this->session($party, $host);
         [$method, $path, $body] = [
@@ -276,7 +276,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     #[DataProvider('malformedPlaybackMessages')]
     public function testAMalformedPartyPlaybackGetsTheSameAnswerForTheHostsPartyAndAnUnknownOneAndChangesNothing(array $message): void
     {
-        [$controller, $registry, $party, $host] = $this->partyWithItsRoomAndTwoUsersWithoutAMemberRow();
+        [$controller, $registry, $party, $host] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
         $room = $this->room($party);
         $stored = $this->session($party, $host);
 
@@ -291,18 +291,20 @@ final class PartyLiveRoomWiringTest extends TestCase
 
     public function testPartyPlaybackOverTheSocketIsAppliedAndBroadcastForTheHostAndIgnoredForAMember(): void
     {
-        [$controller, , $party, $host] = $this->partyWithItsRoomAndTwoUsersWithoutAMemberRow();
+        [$controller, , $party, $host] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
 
         // A member who is not the host steers nothing and is told nothing.
         self::assertSame([], $this->send($controller, 2, ['type' => 'party.playback', 'sessionId' => $party, 'action' => 'play', 'position' => 30.5]));
         self::assertSame('stopped', $this->session($party, $host)['playbackState']);
 
+        // Play and seek anchor the timeline at the given position. A pause anchors it where the
+        // playhead has run to since the seek, which the test reaches within a second.
         $steps = [
-            'play' => [['action' => 'play', 'position' => 30.5], 'playing', 30.5],
-            'seek' => [['action' => 'seek', 'position' => 12], 'playing', 12.0],
-            'pause' => [['action' => 'pause'], 'paused', 12.0],
+            'play' => [['action' => 'play', 'position' => 30.5], 'playing', 30.5, 30.5],
+            'seek' => [['action' => 'seek', 'position' => 12], 'playing', 12.0, 12.0],
+            'pause' => [['action' => 'pause'], 'paused', 12.0, 13.0],
         ];
-        foreach ($steps as $step => [$action, $state, $position]) {
+        foreach ($steps as $step => [$action, $state, $from, $to]) {
             $frames = $this->send($controller, 1, ['type' => 'party.playback', 'sessionId' => $party, ...$action]);
 
             // The host's own socket is in the room, so it hears the new state as the member does.
@@ -311,17 +313,18 @@ final class PartyLiveRoomWiringTest extends TestCase
                 self::assertSame('party.playback_state', $frame['payload']['type'], $step);
                 self::assertSame($party, $frame['payload']['sessionId'], $step);
                 self::assertSame($state, $frame['payload']['playbackState'], $step);
-                self::assertEquals($position, $frame['payload']['wallClockPosition'], $step);
+                $this->assertPositionBetween($from, $to, $frame['payload']['wallClockPosition'], $step);
             }
             $session = $this->session($party, $host);
             self::assertSame($state, $session['playbackState'], $step);
-            self::assertEquals($position, $session['wallClockPosition'], $step);
+            $this->assertPositionBetween($from, $to, $session['anchorPosition'], $step);
+            self::assertEquals($frames[0]['payload']['wallClockPosition'], $session['anchorPosition'], $step . ': the room hears the stored anchor.');
         }
     }
 
     public function testPartySyncOverTheSocketAnswersTheHostAndAMemberWithTheServerPosition(): void
     {
-        [$controller, , $party] = $this->partyWithItsRoomAndTwoUsersWithoutAMemberRow();
+        [$controller, , $party] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
 
         foreach ([1, 2] as $fd) {
             $frames = $this->send($controller, $fd, ['type' => 'party.sync', 'sessionId' => $party, 'position' => 12.5, 'latency' => 0.25]);
@@ -337,7 +340,7 @@ final class PartyLiveRoomWiringTest extends TestCase
 
     public function testPartyLeaveOverTheSocketTakesAMemberAndThenTheHostOutOfThePartyAndItsRoom(): void
     {
-        [$controller, $registry, $party, $host, $guest] = $this->partyWithItsRoomAndTwoUsersWithoutAMemberRow();
+        [$controller, $registry, $party, $host, $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
         $room = $this->room($party);
         $second = $this->createTestUser();
         $this->invite($host, $second, $party);
@@ -382,7 +385,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $bus->dispatch(new StartPlaybackCommand($sessionId, $guest->getId(), 30.5));
         $session = $this->session($party, $guest);
         self::assertSame('playing', $session['playbackState']);
-        self::assertSame(30.5, $session['wallClockPosition']);
+        self::assertSame(30.5, $session['anchorPosition']);
     }
 
     public function testPublicPartyOutputProjectsNestedIdentitiesAndRejectsTheInternalAddress(): void
@@ -403,6 +406,19 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertStringNotContainsString($internalId, (string) $response->getContent());
         $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/party/sessions/' . $internalId, $host), 404);
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $internalId . '/join', $host), 404);
+    }
+
+    /** The position equals $from when $from and $to are equal, and otherwise lies in [$from, $to). */
+    private function assertPositionBetween(float $from, float $to, mixed $position, string $message): void
+    {
+        self::assertIsNumeric($position, $message);
+        if ($from === $to) {
+            self::assertEquals($from, $position, $message);
+
+            return;
+        }
+        self::assertGreaterThanOrEqual($from, $position, $message);
+        self::assertLessThan($to, $position, $message);
     }
 
     /**
@@ -432,12 +448,12 @@ final class PartyLiveRoomWiringTest extends TestCase
 
     /**
      * A party with a socket of its host (1) and of a member (2) in its room and, outside the
-     * room, a socket of each of two users without a member row: one who was never invited (3)
+     * room, a socket of each of two users who are not members: one who was never invited (3)
      * and one the host revoked after they had joined (4).
      *
      * @return array{WebSocketController, WebSocketConnectionRegistry, string, User, User, array<int, User>} the controller, the registry, the party, its host, the member, and the two other users by socket
      */
-    private function partyWithItsRoomAndTwoUsersWithoutAMemberRow(): array
+    private function partyWithItsRoomAndTwoUsersWhoAreNotMembers(): array
     {
         $registry = $this->liveSockets();
         $controller = self::getContainer()->get(WebSocketController::class);

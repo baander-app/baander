@@ -10,8 +10,8 @@ use App\Party\Application\Command\EndPartySessionCommand;
 use App\Party\Application\Command\JoinPartySessionCommand;
 use App\Party\Application\Command\LeavePartySessionCommand;
 use App\Party\Application\Command\SyncPlaybackCommand;
+use App\Party\Application\DTO\PartyMembership;
 use App\Party\Application\Exception\PartyMediaNotFoundException;
-use App\Party\Application\Exception\TranscodeJobVideoMismatchException;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
@@ -26,10 +26,8 @@ use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\DTO\ValidationError;
 use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
@@ -63,6 +61,7 @@ final class PartySessionController
     #[OA\Operation\Post(
         path: '/api/party/sessions/',
         summary: 'Create a new watch party session',
+        description: 'Starts a watch party whose queue begins with the video, cued as its current item. The caller becomes its host.',
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\MediaType(
@@ -85,14 +84,14 @@ final class PartySessionController
             ),
             new OA\Response(
                 response: '404',
-                description: 'The video or transcode job does not exist, another user owns the job, or the user may not play its video',
+                description: 'The video does not exist, or the user may not play it',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ApiError::class),
                 ),
             ),
             new OA\Response(
                 response: '422',
-                description: 'Validation error, including a transcode job of another video',
+                description: 'Validation error',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(ref: ValidationError::class),
                 ),
@@ -103,28 +102,16 @@ final class PartySessionController
     public function create(#[MapRequestPayload] CreatePartySessionRequest $payload, #[CurrentUser] AuthenticatedUserIdentityInterface $user): JsonResponse
     {
         try {
-            $envelope = $this->commandBus->dispatch(new CreatePartySessionCommand(
-                hostUserId: Uuid::fromString($user->getId()),
-                videoId: $this->identities->videoId(PublicId::fromString($payload->videoId)),
-                transcodeJobId: $payload->transcodeJobId === null ? null : $this->identities->transcodeJobId(PublicId::fromString($payload->transcodeJobId)),
-                maxMembers: $payload->maxMembers,
-            ));
+            $videoId = $this->identities->videoId(PublicId::fromString($payload->videoId));
         } catch (PartyMediaNotFoundException $exception) {
             return $this->notFound($exception->getMessage());
-        } catch (HandlerFailedException $exception) {
-            $failures = $exception->getWrappedExceptions();
-            $failure = count($failures) === 1 ? reset($failures) : null;
-            if ($failure instanceof PartyMediaNotFoundException) {
-                return $this->notFound($failure->getMessage());
-            }
-            if ($failure instanceof TranscodeJobVideoMismatchException) {
-                return $this->errorResponse('Validation failed.', Response::HTTP_UNPROCESSABLE_ENTITY, [
-                    'transcodeJobId' => [$failure->getMessage()],
-                ]);
-            }
-
-            throw $exception;
         }
+
+        $envelope = $this->commandBus->dispatch(new CreatePartySessionCommand(
+            hostUserId: Uuid::fromString($user->getId()),
+            videoId: $videoId,
+            maxMembers: $payload->maxMembers,
+        ));
 
         return $this->created(['data' => PartySessionResource::from($this->identities->session($this->unwrapResult($envelope)))]);
     }
@@ -244,11 +231,11 @@ final class PartySessionController
             return $this->notFound();
         }
 
-        $members = $this->memberPort->findBySession($session->getId());
+        $members = $this->identities->members($this->memberPort->findMembersBySession($session->getId()), $session);
 
         return $this->successResponse(array_merge(
             PartySessionResource::from($this->identities->session($session)),
-            ['members' => PartyMemberResource::collection(array_map($this->identities->member(...), $members))],
+            ['members' => PartyMemberResource::collection($members)],
         ));
     }
 
@@ -323,12 +310,13 @@ final class PartySessionController
             return $this->notFound();
         }
 
-        $member = $this->unwrapResult($this->commandBus->dispatch(new JoinPartySessionCommand(
+        /** @var PartyMembership $membership */
+        $membership = $this->unwrapResult($this->commandBus->dispatch(new JoinPartySessionCommand(
             userId: Uuid::fromString($user->getId()),
             sessionId: $session->getId(),
         )));
 
-        return $this->successResponse(PartyMemberResource::from($this->identities->member($member)));
+        return $this->successResponse(PartyMemberResource::from($this->identities->member($membership->participant, $session)));
     }
 
     #[OA\Operation\Post(

@@ -13,19 +13,17 @@ use Symfony\Component\Validator\Validation;
 
 final class PublicPartyInputTest extends TestCase
 {
-    public function testPublicMediaAndUserIdentitiesAreAcceptedWhileInternalUuidsAreRejected(): void
+    public function testPublicVideoAndUserIdentitiesAreAcceptedWhileInternalUuidsAreRejected(): void
     {
         $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
         $video = (new PublicId())->toString();
-        $job = (new PublicId())->toString();
         $user = (new PublicId())->toString();
-        self::assertCount(0, $validator->validate(new CreatePartySessionRequest($video, $job)));
+        self::assertCount(0, $validator->validate(new CreatePartySessionRequest($video, 5)));
         self::assertCount(0, $validator->validate(new CreatePartySessionRequest($video)));
         self::assertCount(0, $validator->validate(new TransferHostRequest($user)));
 
         foreach ([
-            new CreatePartySessionRequest((new Uuid())->toString(), $job),
-            new CreatePartySessionRequest($video, (new Uuid())->toString()),
+            new CreatePartySessionRequest((new Uuid())->toString()),
             new TransferHostRequest((new Uuid())->toString()),
         ] as $request) {
             self::assertGreaterThan(0, count($validator->validate($request)));

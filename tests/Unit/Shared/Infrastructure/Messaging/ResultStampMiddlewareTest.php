@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Messaging;
 
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Application\DTO\PartyMembership;
+use App\Party\Domain\Model\PartyParticipant;
+use App\Party\Domain\ValueObject\MemberRole;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Messenger\ResultStampMiddleware;
 use App\Shared\Infrastructure\Messenger\Stamp\PartyMemberResultStamp;
@@ -22,7 +24,8 @@ final class ResultStampMiddlewareTest extends TestCase
     /** @return iterable<string, array{mixed}> */
     public static function results(): iterable
     {
-        yield 'party member' => [PartyMember::create(new Uuid(), new Uuid())];
+        yield 'party membership' => [new PartyMembership(PartyParticipant::join(new Uuid(), new Uuid()), MemberRole::Member)];
+        yield 'bare participant' => [PartyParticipant::join(new Uuid(), new Uuid())];
         yield 'null' => [null];
         yield 'unmatched' => ['completed'];
     }
@@ -47,7 +50,7 @@ final class ResultStampMiddlewareTest extends TestCase
 
         self::assertSame(1, $handled);
         self::assertSame($message, $envelope->getMessage());
-        self::assertSame($result instanceof PartyMember ? $result : null, $envelope->last(PartyMemberResultStamp::class)?->getMember());
+        self::assertSame($result instanceof PartyMembership ? $result : null, $envelope->last(PartyMemberResultStamp::class)?->getMembership());
     }
 
     public function testNoHandlerResultLeavesTheEnvelopeUnchanged(): void

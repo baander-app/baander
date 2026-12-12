@@ -101,16 +101,6 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         }
     }
 
-    public function findOwnedTranscodeJobVideoId(Uuid $jobId, Uuid $ownerUserId): ?Uuid
-    {
-        $videoId = $this->connection->fetchOne(
-            'SELECT video_id FROM transcode_jobs WHERE id = :jobId AND owner_user_id = :owner',
-            ['jobId' => $jobId->toString(), 'owner' => $ownerUserId->toString()],
-        );
-
-        return is_string($videoId) ? Uuid::fromString($videoId) : null;
-    }
-
     public function findSessions(Uuid $videoId, string $requestId, array $jobIds): array
     {
         return $this->sessionsForJobs(

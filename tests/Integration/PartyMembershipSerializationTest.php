@@ -15,17 +15,18 @@ use App\Party\Application\CommandHandler\JoinPartySessionHandler;
 use App\Party\Application\CommandHandler\LeavePartySessionHandler;
 use App\Party\Application\CommandHandler\RevokePartyInvitationHandler;
 use App\Party\Application\CommandHandler\TransferHostHandler;
+use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Port\PartyInvitationPortInterface;
 use App\Party\Application\Port\PartyMediaAccessPortInterface;
 use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
-use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\Doctrine\Repository\PartyInvitationRepository;
-use App\Party\Infrastructure\Doctrine\Repository\PartyMemberRepository;
+use App\Party\Infrastructure\Doctrine\Repository\PartyParticipantRepository;
 use App\Party\Infrastructure\Doctrine\Repository\SyncedPartySessionRepository;
 use App\Party\Infrastructure\PartyInvitationService;
 use App\Party\Infrastructure\PartyMemberService;
@@ -57,7 +58,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
  *
  * The production handlers, services and repositories run over two PostgreSQL sessions, each with
  * its own entity manager, in a disposable schema. The tables copy the migrated ones with their
- * indexes; the member table gets its foreign key to the party again, which a copy leaves out.
+ * indexes; the participant table gets its foreign key to the party again, which a copy leaves out.
  */
 final class PartyMembershipSerializationTest extends TestCase
 {
@@ -88,10 +89,10 @@ final class PartyMembershipSerializationTest extends TestCase
         foreach ([$this->first, $this->second] as $connection) {
             $connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         }
-        foreach (['users', 'party_sessions', 'party_members', 'party_invitations'] as $table) {
+        foreach (['users', 'party_sessions', 'party_participants', 'party_invitations'] as $table) {
             $this->first->executeStatement('CREATE TABLE ' . $table . ' (LIKE public.' . $table . ' INCLUDING ALL)');
         }
-        $this->first->executeStatement('ALTER TABLE party_members ADD FOREIGN KEY (session_id) REFERENCES party_sessions (id) ON DELETE CASCADE');
+        $this->first->executeStatement('ALTER TABLE party_participants ADD FOREIGN KEY (session_id) REFERENCES party_sessions (id) ON DELETE CASCADE');
 
         $this->manager = $this->entityManager($this->first);
         $this->competitor = $this->entityManager($this->second);
@@ -144,8 +145,8 @@ final class PartyMembershipSerializationTest extends TestCase
     public function testAnInviteAndARevokeFailOnTheHeldPartyLockAndChangeNothing(): void
     {
         [$party, [$host, $guest, $uninvited]] = $this->party(guests: 2);
-        // The guest holds an invitation and a member row for the revoke to delete; the third
-        // user holds no invitation for the invite to write.
+        // The guest holds an invitation for the revoke to delete and a participation for it to
+        // end; the third user holds no invitation for the invite to write.
         $this->invitations($this->manager)->invite($guest->getId(), $party);
         $this->manager->clear();
         $before = [$this->stored($party), $this->invited($party)];
@@ -177,8 +178,8 @@ final class PartyMembershipSerializationTest extends TestCase
     public function testAJoinFailsOnTheHeldPartyLockAndAddsNoMember(): void
     {
         [$party, [, $member]] = $this->party(guests: 1);
-        // One joiner returns to the member row they hold, which writes nothing that refers to
-        // the party; the other holds an invitation and no member row yet.
+        // One joiner is a member already, which writes nothing that refers to the party; the
+        // other holds an invitation and has not joined yet.
         $invited = $this->user();
         $this->manager->flush();
         $this->invitations($this->manager)->invite($invited->getId(), $party);
@@ -211,12 +212,12 @@ final class PartyMembershipSerializationTest extends TestCase
 
         // A route loads the session before it dispatches; the entity stays in this manager.
         $loaded = $this->sessions($this->manager)->findByUuid($party);
-        self::assertTrue($loaded?->getHostUserId()->equals($host->getId()));
+        self::assertTrue($loaded?->isHostedBy($host->getId()));
 
         $this->transferHost($this->competitor, $party, $host, $guest);
         self::assertSame($guest->getId()->toString(), $this->stored($party)['host']);
         self::assertTrue(
-            $this->sessions($this->manager)->findByUuid($party)?->getHostUserId()->equals($host->getId()),
+            $this->sessions($this->manager)->findByUuid($party)?->isHostedBy($host->getId()),
             'The first manager still holds the session as it was before the transfer.',
         );
 
@@ -226,29 +227,26 @@ final class PartyMembershipSerializationTest extends TestCase
             [
                 'host' => $host->getId()->toString(),
                 'active' => true,
-                'members' => [
-                    $host->getId()->toString() => MemberRole::Host->value,
-                    $latest->getId()->toString() => MemberRole::Member->value,
-                ],
+                'members' => [$host->getId()->toString(), $latest->getId()->toString()],
             ],
             $this->stored($party),
-            'The new host left, so the earliest-joined remaining member hosts the party and holds the host role.',
+            'The new host left, so the earliest-joined remaining member hosts the party.',
         );
         self::assertCount(1, $this->dispatched);
         self::assertInstanceOf(MemberLeft::class, $this->dispatched[0]);
         self::assertTrue($this->dispatched[0]->getUserId()->equals($guest->getId()));
     }
 
-    public function testAnOnwardTransferDemotesACallerWhoseMemberRowWasLoadedBeforeTheyBecameHost(): void
+    public function testAnOnwardTransferByACallerWhoBecameHostAfterTheSessionWasLoadedDecidesOnTheStoredHost(): void
     {
         [$party, [$host, $caller, $third]] = $this->party(guests: 2);
 
-        // A route's membership check loads the caller's member row before it dispatches.
-        $loaded = $this->members($this->manager)->findByUserAndSession($caller->getId(), $party);
-        self::assertSame(MemberRole::Member, $loaded?->getRole());
+        // A route loads the session and the caller's participation before it dispatches.
+        self::assertTrue($this->sessions($this->manager)->findByUuid($party)?->isHostedBy($host->getId()));
+        self::assertTrue($this->members($this->manager)->isMember($caller->getId(), $party));
 
         $this->transferHost($this->competitor, $party, $host, $caller);
-        self::assertSame(MemberRole::Host->value, $this->stored($party)['members'][$caller->getId()->toString()]);
+        self::assertSame($caller->getId()->toString(), $this->stored($party)['host']);
 
         $this->transferHost($this->manager, $party, $caller, $third);
 
@@ -256,38 +254,40 @@ final class PartyMembershipSerializationTest extends TestCase
             [
                 'host' => $third->getId()->toString(),
                 'active' => true,
-                'members' => [
-                    $host->getId()->toString() => MemberRole::Member->value,
-                    $caller->getId()->toString() => MemberRole::Member->value,
-                    $third->getId()->toString() => MemberRole::Host->value,
-                ],
+                'members' => [$host->getId()->toString(), $caller->getId()->toString(), $third->getId()->toString()],
             ],
             $this->stored($party),
-            'The session names the third member as host, and only that member holds the host role.',
+            'The caller hosted the party once the transfer\'s turn came, so the party passes to the third member.',
         );
     }
 
-    public function testALeavePromotesAMemberWhoseRowWasLoadedBeforeACompetingTransferDemotedThem(): void
+    public function testAJoinDecidesOnAParticipationACompetingRevokeEndedAfterItWasLoaded(): void
     {
         [$party, [$host, $guest]] = $this->party(guests: 1);
+        $this->invitations($this->manager)->invite($guest->getId(), $party);
+        $this->manager->clear();
 
-        // Loaded while the first member still hosted the party.
-        self::assertCount(2, $this->members($this->manager)->findBySession($party));
+        // A route's membership check loads the guest's participation, live, before it dispatches.
+        self::assertTrue($this->members($this->manager)->isMember($guest->getId(), $party));
 
-        $this->transferHost($this->competitor, $party, $host, $guest);
-        self::assertSame(MemberRole::Member->value, $this->stored($party)['members'][$host->getId()->toString()]);
+        $this->revoke($this->competitor, $party, $host, $guest);
+        self::assertSame([$host->getId()->toString()], $this->stored($party)['members']);
 
-        $this->leave($this->manager, $party, $guest);
+        try {
+            $this->join($this->manager, $party, $guest);
+            self::fail('The join let back in a member the host had removed.');
+        } catch (PartyNotFoundException) {
+            // A removed member holds neither an invitation nor a live participation.
+        }
 
         self::assertSame(
-            [
-                'host' => $host->getId()->toString(),
-                'active' => true,
-                'members' => [$host->getId()->toString() => MemberRole::Host->value],
-            ],
+            ['host' => $host->getId()->toString(), 'active' => true, 'members' => [$host->getId()->toString()]],
             $this->stored($party),
-            'The remaining member hosts the party again and holds the host role again.',
         );
+        self::assertSame([], $this->invited($party));
+        self::assertCount(1, $this->dispatched, 'Only the revoke told the room anything.');
+        self::assertInstanceOf(MemberLeft::class, $this->dispatched[0]);
+        self::assertTrue($this->dispatched[0]->getUserId()->equals($guest->getId()));
     }
 
     public function testThePartyLockIsRefusedOutsideATransaction(): void
@@ -318,7 +318,6 @@ final class PartyMembershipSerializationTest extends TestCase
         $handler = new LeavePartySessionHandler(
             $this->sessions($manager),
             $this->members($manager),
-            $this->createStub(PartyMediaAccessPortInterface::class),
             $this->transaction($manager),
             $this->events(),
         );
@@ -356,7 +355,6 @@ final class PartyMembershipSerializationTest extends TestCase
             $this->sessions($manager),
             $this->invitations($manager),
             $this->members($manager),
-            $this->createStub(PartyMediaAccessPortInterface::class),
             $this->identities($manager),
             $this->transaction($manager),
             $this->events(),
@@ -372,7 +370,7 @@ final class PartyMembershipSerializationTest extends TestCase
 
     private function members(EntityManager $manager): PartyMemberPortInterface
     {
-        return new PartyMemberService(new PartyMemberRepository($manager));
+        return new PartyMemberService(new PartyParticipantRepository($manager));
     }
 
     private function invitations(EntityManager $manager): PartyInvitationPortInterface
@@ -407,7 +405,7 @@ final class PartyMembershipSerializationTest extends TestCase
     }
 
     /**
-     * A committed party whose host and guests hold member rows, joined a minute apart in that
+     * A committed party in which its host and guests take part, joined a minute apart in that
      * order. Neither manager holds any of it afterwards.
      *
      * @return array{Uuid, list<UserEntity>} the party's ID and its members in joining order, the host first
@@ -420,14 +418,14 @@ final class PartyMembershipSerializationTest extends TestCase
         }
         $this->manager->flush();
 
-        $session = SyncedPartySession::create($users[0]->getId(), Uuid::generate(), null);
+        $session = SyncedPartySession::create($users[0]->getId(), PartyKind::WatchParty);
         (new SyncedPartySessionRepository($this->manager))->save($session);
         foreach ($users as $index => $user) {
-            $member = PartyMember::create($user->getId(), $session->getId(), $index === 0 ? MemberRole::Host : MemberRole::Member);
-            (new PartyMemberRepository($this->manager))->save($member);
+            $participant = PartyParticipant::join($user->getId(), $session->getId());
+            (new PartyParticipantRepository($this->manager))->save($participant);
             $this->first->executeStatement(
-                "UPDATE party_members SET joined_at = TIMESTAMPTZ '2026-01-01 10:00:00+00' + make_interval(mins => :minutes) WHERE id = :id",
-                ['minutes' => $index, 'id' => $member->getId()->toString()],
+                "UPDATE party_participants SET joined_at = TIMESTAMPTZ '2026-01-01 10:00:00+00' + make_interval(mins => :minutes) WHERE id = :id",
+                ['minutes' => $index, 'id' => $participant->getId()->toString()],
             );
         }
         $this->manager->clear();
@@ -447,21 +445,21 @@ final class PartyMembershipSerializationTest extends TestCase
     /**
      * The party as the second session reads it: what is committed.
      *
-     * @return array{host: string, active: bool, members: array<string, string>} the members' roles by user ID, in joining order
+     * @return array{host: string, active: bool, members: list<string>} the live participants' user IDs, in joining order
      */
     private function stored(Uuid $party): array
     {
         $session = $this->second->fetchAssociative(
-            'SELECT host_user_id, is_active FROM party_sessions WHERE id = :id',
+            'SELECT host_user_id, ended_at IS NULL AS active FROM party_sessions WHERE id = :id',
             ['id' => $party->toString()],
         );
         self::assertIsArray($session);
 
         return [
             'host' => (string) $session['host_user_id'],
-            'active' => (bool) $session['is_active'],
-            'members' => $this->second->fetchAllKeyValue(
-                'SELECT user_id, role FROM party_members WHERE session_id = :id ORDER BY joined_at',
+            'active' => (bool) $session['active'],
+            'members' => $this->second->fetchFirstColumn(
+                'SELECT user_id FROM party_participants WHERE session_id = :id AND left_at IS NULL ORDER BY joined_at',
                 ['id' => $party->toString()],
             ),
         ];

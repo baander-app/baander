@@ -12,8 +12,8 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 /**
- * The host played, paused or sought in a party session. Carries the session's playback
- * state as it stood right after the change, so the party's members can follow it.
+ * The host played, paused or sought in a party session. Carries the session's timeline as it
+ * stood right after the change, so the party's members can follow it.
  */
 final readonly class PlaybackStateChanged extends AbstractDomainEvent
 {
@@ -22,7 +22,7 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
         private readonly PublicId $sessionPublicId,
         private readonly PlaybackState $playbackState,
         private readonly float $currentPosition,
-        private readonly float $wallClockPosition,
+        private readonly float $anchorPosition,
         private readonly DateTimeImmutable $updatedAt,
         ?DateTimeImmutable $occurredAt = null,
     ) {
@@ -36,7 +36,7 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
             sessionPublicId: $session->getPublicId(),
             playbackState: $session->getPlaybackState(),
             currentPosition: $session->getCurrentPosition(),
-            wallClockPosition: $session->getWallClockPosition(),
+            anchorPosition: $session->getAnchorPosition(),
             updatedAt: $session->getUpdatedAt(),
         );
     }
@@ -51,14 +51,14 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
             PublicId::fromString($payload['session_public_id']),
             PlaybackState::from($payload['playback_state']),
             (float) $payload['current_position'],
-            (float) $payload['wall_clock_position'],
+            (float) $payload['anchor_position'],
             new DateTimeImmutable($payload['updated_at']),
             new DateTimeImmutable($payload['occurred_at']),
         );
     }
 
     /**
-     * @return array{session_id: string, session_public_id: string, playback_state: string, current_position: float, wall_clock_position: float, updated_at: string, occurred_at: string}
+     * @return array{session_id: string, session_public_id: string, playback_state: string, current_position: float, anchor_position: float, updated_at: string, occurred_at: string}
      */
     public function toPayload(): array
     {
@@ -67,7 +67,7 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
             'session_public_id' => $this->sessionPublicId->toString(),
             'playback_state' => $this->playbackState->value,
             'current_position' => $this->currentPosition,
-            'wall_clock_position' => $this->wallClockPosition,
+            'anchor_position' => $this->anchorPosition,
             'updated_at' => $this->updatedAt->format(DateTimeImmutable::ATOM),
             'occurred_at' => $this->occurredAt->format(DateTimeImmutable::ATOM),
         ];
@@ -98,9 +98,9 @@ final readonly class PlaybackStateChanged extends AbstractDomainEvent
         return $this->currentPosition;
     }
 
-    public function getWallClockPosition(): float
+    public function getAnchorPosition(): float
     {
-        return $this->wallClockPosition;
+        return $this->anchorPosition;
     }
 
     public function getUpdatedAt(): DateTimeImmutable

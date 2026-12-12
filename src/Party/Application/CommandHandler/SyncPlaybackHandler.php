@@ -5,26 +5,31 @@ declare(strict_types=1);
 namespace App\Party\Application\CommandHandler;
 
 use App\Party\Application\Command\SyncPlaybackCommand;
-use App\Party\Application\Port\PlaybackSynchronizationPortInterface;
+use App\Party\Application\Port\PartyMemberPortInterface;
+use App\Party\Application\Port\PartySessionPortInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
-final class SyncPlaybackHandler
+/** Answers a member's sync request with the party's position on its server-held timeline. */
+final readonly class SyncPlaybackHandler
 {
     public function __construct(
-        private readonly PlaybackSynchronizationPortInterface $synchronizer,
+        private PartySessionPortInterface $sessionPort,
+        private PartyMemberPortInterface $memberPort,
     ) {
     }
 
+    /**
+     * @throws AccessDeniedException when the caller is not a member of the party
+     */
     #[AsMessageHandler]
     public function __invoke(SyncPlaybackCommand $command): float
     {
-        // Delegate to PlaybackSynchronizer so per-member drift tracking and the
-        // jitter EMA actually run (the session sync alone left them inert).
-        return $this->synchronizer->synchronize(
-            $command->getSessionId(),
-            $command->getUserId(),
-            $command->getClientPosition(),
-            $command->getClientLatency(),
-        );
+        $session = $this->sessionPort->findByUuid($command->getSessionId());
+        if ($session === null || !$this->memberPort->isMember($command->getUserId(), $session->getId())) {
+            throw new AccessDeniedException('Party membership required.');
+        }
+
+        return $session->getCurrentPosition();
     }
 }

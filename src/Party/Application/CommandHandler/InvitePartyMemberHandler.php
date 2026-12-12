@@ -47,7 +47,7 @@ final readonly class InvitePartyMemberHandler
             $hostUserId = $command->getHostUserId();
 
             $session = $this->sessionPort->lockByUuid($sessionId) ?? throw new PartyNotFoundException();
-            if (!$session->getHostUserId()->equals($hostUserId)) {
+            if (!$session->isHostedBy($hostUserId)) {
                 throw new AccessDeniedException('Only the host may manage the party\'s invitations.');
             }
 

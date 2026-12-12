@@ -9,6 +9,7 @@ use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionCreated;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PlaybackStateChanged;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -22,12 +23,11 @@ final class DomainEventRoundTripTest extends TestCase
         $occurredAt = new DateTimeImmutable('2026-04-25T12:00:00+00:00');
         $sessionId = Uuid::v4();
         $hostUserId = Uuid::v4();
-        $videoId = Uuid::v4();
 
         $original = new PartySessionCreated(
             sessionId: $sessionId,
             hostUserId: $hostUserId,
-            videoId: $videoId,
+            kind: PartyKind::Jam,
             maxMembers: 15,
             occurredAt: $occurredAt,
         );
@@ -39,7 +39,7 @@ final class DomainEventRoundTripTest extends TestCase
         $this->assertSame($original->eventName(), $restored->eventName());
         $this->assertTrue($original->getSessionId()->equals($restored->getSessionId()));
         $this->assertTrue($original->getHostUserId()->equals($restored->getHostUserId()));
-        $this->assertTrue($original->getVideoId()->equals($restored->getVideoId()));
+        $this->assertSame(PartyKind::Jam, $restored->getKind());
         $this->assertSame(15, $restored->getMaxMembers());
         $this->assertSame($occurredAt->format(DateTimeImmutable::ATOM), $restored->occurredAt()->format(DateTimeImmutable::ATOM));
     }
@@ -112,7 +112,7 @@ final class DomainEventRoundTripTest extends TestCase
             sessionPublicId: new PublicId(),
             playbackState: PlaybackState::Paused,
             currentPosition: 42.5,
-            wallClockPosition: 40.0,
+            anchorPosition: 40.0,
             updatedAt: $updatedAt,
             occurredAt: $occurredAt,
         );
@@ -124,7 +124,7 @@ final class DomainEventRoundTripTest extends TestCase
         $this->assertSame($original->getSessionPublicId()->toString(), $restored->getSessionPublicId()->toString());
         $this->assertSame(PlaybackState::Paused, $restored->getPlaybackState());
         $this->assertSame(42.5, $restored->getCurrentPosition());
-        $this->assertSame(40.0, $restored->getWallClockPosition());
+        $this->assertSame(40.0, $restored->getAnchorPosition());
         $this->assertSame($updatedAt->format(DateTimeImmutable::ATOM), $restored->getUpdatedAt()->format(DateTimeImmutable::ATOM));
         $this->assertSame($occurredAt->format(DateTimeImmutable::ATOM), $restored->occurredAt()->format(DateTimeImmutable::ATOM));
     }
@@ -134,7 +134,7 @@ final class DomainEventRoundTripTest extends TestCase
         $event = new PartySessionCreated(
             sessionId: Uuid::v4(),
             hostUserId: Uuid::v4(),
-            videoId: Uuid::v4(),
+            kind: PartyKind::WatchParty,
             maxMembers: 10,
         );
 
@@ -142,7 +142,7 @@ final class DomainEventRoundTripTest extends TestCase
 
         $this->assertArrayHasKey('session_id', $payload);
         $this->assertArrayHasKey('host_user_id', $payload);
-        $this->assertArrayHasKey('video_id', $payload);
+        $this->assertSame('watch_party', $payload['kind']);
         $this->assertArrayHasKey('max_members', $payload);
         $this->assertArrayHasKey('occurred_at', $payload);
     }

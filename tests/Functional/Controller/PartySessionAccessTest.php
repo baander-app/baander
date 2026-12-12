@@ -18,8 +18,9 @@ use Symfony\Component\Routing\RouterInterface;
 /**
  * Only a party's host and members see it, and only a user its host has invited joins it: the
  * public ID alone admits no one. A signed-in user who is neither a member nor invited is answered
- * as for a party that does not exist, and so is every user without a member row on every route
- * but the join.
+ * as for a party that does not exist, and so is every user who is not a member on every route
+ * but the join. A user takes part in at most one active party at a time; the members of an ended
+ * party stay its members.
  *
  * The party here has its host, one member who was invited and joined, and an outsider who is
  * neither invited nor a member.
@@ -115,12 +116,21 @@ final class PartySessionAccessTest extends TestCase
     {
         $other = $this->viewer($this->library);
         $otherParty = $this->createParty($other, $this->video);
-        $memberParty = $this->createParty($this->member, $this->video);
 
-        self::assertSame($this->sorted([$this->party, $memberParty]), $this->listedParties($this->member));
+        self::assertSame([$this->party], $this->listedParties($this->member));
         self::assertSame([$this->party], $this->listedParties($this->host));
         self::assertSame([$otherParty], $this->listedParties($other));
         self::assertSame([], $this->listedParties($this->outsider));
+    }
+
+    public function testAMemberWhoLeftAndHostsAnotherPartyListsOnlyThatParty(): void
+    {
+        $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/leave', $this->member), 200);
+
+        $memberParty = $this->createParty($this->member, $this->video);
+
+        self::assertSame([$memberParty], $this->listedParties($this->member));
+        self::assertSame([$this->party], $this->listedParties($this->host));
     }
 
     /** @return iterable<string, array{string}> the state of the party the uninvited user names */
@@ -147,7 +157,7 @@ final class PartySessionAccessTest extends TestCase
     public function testAnInvitedUserJoinsAndThenReadsThePartyAndItsMembersAndFindsItInTheirSessionList(): void
     {
         $this->invite($this->host, $this->outsider, $this->party);
-        // The invitation alone shows nothing of the party: only the member row does.
+        // The invitation alone shows nothing of the party: only joining it does.
         $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party, $this->outsider), 404);
         self::assertSame([], $this->listedParties($this->outsider));
 
@@ -163,14 +173,16 @@ final class PartySessionAccessTest extends TestCase
         self::assertSame([$this->party], $this->listedParties($this->outsider));
     }
 
-    public function testAMemberWhoLeftJoinsAgainOnTheSameInvitation(): void
+    public function testAMemberWhoLeftJoinsAgainOnTheSameInvitationAndResumesTheirParticipation(): void
     {
+        $participation = $this->memberRows($this->party)[$this->member->getPublicId()->toString()];
         $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $this->party . '/leave', $this->member), 200);
         $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $this->party, $this->member), 404);
 
         $joined = $this->join($this->member, $this->party);
 
         self::assertSame('member', $joined['role']);
+        self::assertSame($participation, $joined['publicId'], 'The join resumes the participation the member left.');
         self::assertSame($this->publicIds($this->host, $this->member), $this->members($this->party, $this->member));
         self::assertSame([$this->party], $this->listedParties($this->member));
     }
@@ -203,7 +215,7 @@ final class PartySessionAccessTest extends TestCase
         $this->invite($this->host, $this->outsider, $party);
         $rows = $this->memberRows($party);
 
-        // A returning member already holds a place: the host and the member come back to their own rows.
+        // A returning member already holds a place: the host and the member come back to their own participations.
         foreach ([[$this->host, 'host'], [$this->member, 'member']] as [$user, $role]) {
             $joined = $this->join($user, $party);
             self::assertSame($rows[$user->getPublicId()->toString()], $joined['publicId']);
@@ -227,6 +239,22 @@ final class PartySessionAccessTest extends TestCase
         }
 
         self::assertSame($this->publicIds($this->host, $this->member), $this->members($party));
+    }
+
+    public function testTheMembersOfAnEndedPartyHostAndJoinAnotherParty(): void
+    {
+        $ended = $this->partyIn('ended');
+
+        // Ending the party closes its members' participations, so neither is held by it.
+        $next = $this->createParty($this->member, $this->video);
+        $this->invite($this->member, $this->host, $next);
+        $joined = $this->join($this->host, $next);
+
+        self::assertSame('member', $joined['role']);
+        self::assertSame([$next], $this->listedParties($this->member));
+        self::assertSame([$next], $this->listedParties($this->host));
+        // They are still members of the ended party and still read it.
+        self::assertSame($this->publicIds($this->host, $this->member), $this->members($ended, $this->member));
     }
 
     public function testARevokedUsersJoinIsAnsweredAsForAPartyThatDoesNotExist(): void
@@ -258,17 +286,17 @@ final class PartySessionAccessTest extends TestCase
     {
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $this->party, $this->host), 200);
 
-        // Ending a party keeps its member rows, so only the active filter drops it from the lists.
+        // Ending a party keeps its members, so only the active filter drops it from the lists.
         self::assertSame([], $this->listedParties($this->host));
         self::assertSame([], $this->listedParties($this->member));
     }
 
-    /** @return iterable<string, array{string, string}> how the caller comes to hold no member row in the party, and what they ask of it */
-    public static function requestsOfAUserWithoutAMemberRow(): iterable
+    /** @return iterable<string, array{string, string}> how the caller comes not to be a member of the party, and what they ask of it */
+    public static function requestsOfAUserWhoIsNotAMember(): iterable
     {
         $callers = [
             'never invited' => 'a user who was never invited',
-            // An invitation alone shows nothing of the party: only a member row does.
+            // An invitation alone shows nothing of the party: only joining it does.
             'invited' => 'an invited user who has not joined',
             'revoked' => 'a member the host revoked',
         ];
@@ -280,10 +308,10 @@ final class PartySessionAccessTest extends TestCase
         }
     }
 
-    #[DataProvider('requestsOfAUserWithoutAMemberRow')]
-    public function testEveryRouteButTheJoinAnswersAUserWithoutAMemberRowAsForAPartyThatDoesNotExistAndChangesNothing(string $caller, string $request): void
+    #[DataProvider('requestsOfAUserWhoIsNotAMember')]
+    public function testEveryRouteButTheJoinAnswersAUserWhoIsNotAMemberAsForAPartyThatDoesNotExistAndChangesNothing(string $caller, string $request): void
     {
-        $user = $this->userWithoutAMemberRow($caller);
+        $user = $this->userWhoIsNotAMember($caller);
         [$method, $path, $body] = $this->requestsThatNameAParty($user)[$request];
         $this->assertARefusalReadsDifferentlyInDanish($user);
         $stored = $this->storedParty();
@@ -335,12 +363,21 @@ final class PartySessionAccessTest extends TestCase
             self::assertSame($this->publicIds($this->host, $this->member), $this->sorted(array_column($session['members'], 'userId')));
             self::assertSame($this->publicIds($this->host, $this->member), $this->members($party, $user));
         }
+        // Ending the party ended the participations with that reason and kept them.
+        self::assertSame(
+            [$this->host->getId()->toString() => 'party_ended', $this->member->getId()->toString() => 'party_ended'],
+            $this->leaveReasons($party, $this->host, $this->member),
+        );
 
         $this->assertJsonResponse($this->authenticatedRequest('POST', self::URI . $party . '/leave', $this->member), 200);
 
         $this->assertJsonResponse($this->authenticatedRequest('GET', self::URI . $party, $this->member), 404);
         self::assertSame($this->publicIds($this->host), $this->members($party));
         self::assertFalse($this->session($this->host)['isActive']);
+        self::assertSame(
+            [$this->host->getId()->toString() => 'party_ended', $this->member->getId()->toString() => 'left'],
+            $this->leaveReasons($party, $this->host, $this->member),
+        );
     }
 
     public function testNoRouteOutsideTheApiServesThePartySession(): void
@@ -366,6 +403,8 @@ final class PartySessionAccessTest extends TestCase
     private function partyIn(string $state): string
     {
         if ($state === 'full') {
+            // A user takes part in one active party at a time, so the test's party ends first.
+            $this->assertJsonResponse($this->authenticatedRequest('DELETE', self::URI . $this->party, $this->host), 200);
             $party = $this->createParty($this->host, $this->video, maxMembers: 2);
             $this->invite($this->host, $this->member, $party);
             $this->join($this->member, $party);
@@ -442,8 +481,8 @@ final class PartySessionAccessTest extends TestCase
         ];
     }
 
-    /** The user who holds no member row in the party, for the named reason. */
-    private function userWithoutAMemberRow(string $reason): User
+    /** The user who is not a member of the party, for the named reason. */
+    private function userWhoIsNotAMember(string $reason): User
     {
         if ($reason === 'invited') {
             $this->invite($this->host, $this->outsider, $this->party);
@@ -507,7 +546,7 @@ final class PartySessionAccessTest extends TestCase
         return $this->sorted(array_keys($this->memberRows($party, $reader)));
     }
 
-    /** @return array<string, string> each member row's public ID by its user's public ID, as a member reads them */
+    /** @return array<string, string> each member's participation public ID by their user's public ID, as a member reads them */
     private function memberRows(string $party, ?User $reader = null): array
     {
         $response = $this->authenticatedRequest('GET', $this->membersUri($party), $reader ?? $this->host);
@@ -519,6 +558,22 @@ final class PartySessionAccessTest extends TestCase
     private function publicIds(User ...$users): array
     {
         return array_map(static fn (User $user): string => $user->getPublicId()->toString(), array_values($users)) |> $this->sorted(...);
+    }
+
+    /** @return array<string, string|null> the reason each user's participation in the party ended, by user ID in the given order; null for a live one */
+    private function leaveReasons(string $party, User ...$users): array
+    {
+        $reasons = [];
+        foreach ($users as $user) {
+            $reasons[$user->getId()->toString()] = $this->entityManager->getConnection()->fetchOne(
+                'SELECT participant.left_reason FROM party_participants participant'
+                . ' JOIN party_sessions party ON party.id = participant.session_id'
+                . ' WHERE party.public_id = :party AND participant.user_id = :user',
+                ['party' => $party, 'user' => $user->getId()->toString()],
+            );
+        }
+
+        return $reasons;
     }
 
     /** @return list<string> */

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Party\Domain\Model;
 
+use App\Party\Domain\ValueObject\DeadlineKind;
+use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -11,6 +14,12 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 use RuntimeException;
 
+/**
+ * A watch party or a jam: its kind, its host and the timeline every following member plays.
+ *
+ * The queue's items, the participants, invitations, bars and join requests are aggregates of
+ * their own that refer to the party.
+ */
 final class SyncedPartySession
 {
     private function __construct(
@@ -18,13 +27,9 @@ final class SyncedPartySession
     ) {
     }
 
-    /**
-     * Create a new SyncedPartySession aggregate root.
-     */
     public static function create(
         Uuid $hostUserId,
-        Uuid $videoId,
-        ?Uuid $transcodeJobId,
+        PartyKind $kind,
         int $maxMembers = 10,
     ): self {
         if ($maxMembers < 2) {
@@ -34,17 +39,9 @@ final class SyncedPartySession
         return new self(new SyncedPartySessionState(
             id: new Uuid(),
             publicId: new PublicId(),
+            kind: $kind,
             hostUserId: $hostUserId,
-            videoId: $videoId,
-            transcodeJobId: $transcodeJobId,
             maxMembers: $maxMembers,
-            playbackState: PlaybackState::Stopped,
-            wallClockPosition: 0.0,
-            playbackStartedAt: null,
-            pausedAtPosition: null,
-            isActive: true,
-            createdAt: new DateTimeImmutable(),
-            updatedAt: new DateTimeImmutable(),
         ));
     }
 
@@ -59,42 +56,51 @@ final class SyncedPartySession
     }
 
     /**
+     * Makes the item the timeline's current item, stopped at its start.
+     */
+    public function cue(PartyItem $item): void
+    {
+        if (!$item->getSessionId()->equals($this->state->id)) {
+            throw new InvalidArgumentException('The item is queued in another party.');
+        }
+
+        $this->state->currentItemId = $item->getId();
+        $this->state->playState = PlaybackState::Stopped;
+        $this->state->anchorPosition = 0.0;
+        $this->state->anchorAt = null;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /**
      * Start or resume playback at the given position.
      */
     public function startPlayback(?float $position = null): void
     {
         // Without a position, playback continues from where it is: the paused position, or the
-        // running playhead when the session is already playing.
-        $startPosition = $position ?? $this->getCurrentPosition();
-
-        $this->state->wallClockPosition = $startPosition;
-        $this->state->playbackState = PlaybackState::Playing;
-        $this->state->playbackStartedAt = new DateTimeImmutable();
-        $this->state->pausedAtPosition = null;
-        $this->state->updatedAt = new DateTimeImmutable();
+        // running playhead when the party is already playing.
+        $this->anchor($position ?? $this->getCurrentPosition());
+        $this->state->playState = PlaybackState::Playing;
     }
 
     /**
-     * Pause playback and capture the current position.
+     * Pause playback at the current position.
      */
     public function pausePlayback(): void
     {
-        if ($this->state->playbackState === PlaybackState::Paused) {
+        if ($this->state->playState === PlaybackState::Paused) {
             return;
         }
 
-        if ($this->state->playbackState !== PlaybackState::Playing) {
+        if ($this->state->playState !== PlaybackState::Playing) {
             throw new RuntimeException('Cannot pause playback: session is not currently playing.');
         }
 
-        $this->state->pausedAtPosition = $this->getCurrentPosition();
-        $this->state->playbackState = PlaybackState::Paused;
-        $this->state->playbackStartedAt = null;
-        $this->state->updatedAt = new DateTimeImmutable();
+        $this->anchor($this->getCurrentPosition());
+        $this->state->playState = PlaybackState::Paused;
     }
 
     /**
-     * Seek to a specific position in the video.
+     * Seek to a position in the current item, keeping the play state.
      */
     public function seekTo(float $position): void
     {
@@ -102,61 +108,22 @@ final class SyncedPartySession
             throw new InvalidArgumentException('Seek position cannot be negative.');
         }
 
-        $this->state->wallClockPosition = $position;
-
-        if ($this->state->playbackState === PlaybackState::Playing) {
-            $this->state->playbackStartedAt = new DateTimeImmutable();
-        } else {
-            $this->state->pausedAtPosition = $position;
-        }
-
-        $this->state->updatedAt = new DateTimeImmutable();
+        $this->anchor($position);
     }
 
     /**
-     * Synchronize playback based on client position and latency.
-     *
-     * Returns the server-adjusted position the client should seek to.
-     */
-    public function syncPlayback(float $clientPosition, float $clientLatency): float
-    {
-        if ($this->state->playbackState !== PlaybackState::Playing) {
-            return $this->getCurrentPosition();
-        }
-
-        $serverPosition = $this->getCurrentPosition();
-        $drift = abs($serverPosition - $clientPosition);
-
-        // If drift is within acceptable tolerance (latency + 1s buffer), return server position
-        $tolerance = $clientLatency + 1.0;
-        if ($drift <= $tolerance) {
-            return $serverPosition;
-        }
-
-        // Client is too far out of sync; return the server position for correction
-        return $serverPosition;
-    }
-
-    /**
-     * End the party session.
+     * End the party: the timeline stops and nothing about the party falls due any more. The
+     * party keeps the instant it first ended.
      */
     public function endSession(): void
     {
-        $this->state->playbackState = PlaybackState::Stopped;
-        $this->state->isActive = false;
-        $this->state->playbackStartedAt = null;
-        $this->state->pausedAtPosition = null;
-        $this->state->updatedAt = new DateTimeImmutable();
-    }
-
-    /**
-     * Stop steering the transcode job: its owner is no longer a member. Playback stays in sync
-     * without an encoder, as after the job's deletion.
-     */
-    public function releaseTranscodeJob(): void
-    {
-        $this->state->transcodeJobId = null;
-        $this->state->updatedAt = new DateTimeImmutable();
+        $now = new DateTimeImmutable();
+        $this->state->playState = PlaybackState::Stopped;
+        $this->state->stateDeadlineKind = null;
+        $this->state->stateDeadlineAt = null;
+        $this->state->deadlineAt = null;
+        $this->state->endedAt ??= $now;
+        $this->state->updatedAt = $now;
     }
 
     /**
@@ -168,22 +135,30 @@ final class SyncedPartySession
         $this->state->updatedAt = new DateTimeImmutable();
     }
 
+    public function isHostedBy(Uuid $userId): bool
+    {
+        return $this->state->hostUserId?->equals($userId) ?? false;
+    }
+
+    public function roleOf(Uuid $userId): MemberRole
+    {
+        return $this->isHostedBy($userId) ? MemberRole::Host : MemberRole::Member;
+    }
+
     /**
-     * Compute the current playback position based on elapsed time since playback started.
+     * The current item's position now: the anchor position, plus the time since the anchor
+     * instant while the party plays.
      */
     public function getCurrentPosition(): float
     {
-        if ($this->state->playbackState !== PlaybackState::Playing || $this->state->playbackStartedAt === null) {
-            return $this->state->pausedAtPosition ?? $this->state->wallClockPosition;
+        if ($this->state->playState !== PlaybackState::Playing || $this->state->anchorAt === null) {
+            return $this->state->anchorPosition;
         }
 
-        // Use microtime precision: getTimestamp() returns whole seconds and
-        // discards sub-second elapsed time, truncating the reported position and
-        // causing sync jitter/stutter.
-        $now = new DateTimeImmutable();
-        $elapsed = (float) $now->format('U.u') - (float) $this->state->playbackStartedAt->format('U.u');
+        // Microsecond precision: whole seconds would truncate the position members follow.
+        $elapsed = (float) new DateTimeImmutable()->format('U.u') - (float) $this->state->anchorAt->format('U.u');
 
-        return $this->state->wallClockPosition + $elapsed;
+        return $this->state->anchorPosition + $elapsed;
     }
 
     public function getId(): Uuid
@@ -196,23 +171,15 @@ final class SyncedPartySession
         return $this->state->publicId;
     }
 
-    public function getHostUserId(): Uuid
+    public function getKind(): PartyKind
+    {
+        return $this->state->kind;
+    }
+
+    /** Null once the host's account is deleted and before a new host takes over. */
+    public function getHostUserId(): ?Uuid
     {
         return $this->state->hostUserId;
-    }
-
-    public function getVideoId(): Uuid
-    {
-        return $this->state->videoId;
-    }
-
-    /**
-     * The job the host's playback steers, or null when none was named, it has since been deleted,
-     * or its owner left the party.
-     */
-    public function getTranscodeJobId(): ?Uuid
-    {
-        return $this->state->transcodeJobId;
     }
 
     public function getMaxMembers(): int
@@ -220,29 +187,64 @@ final class SyncedPartySession
         return $this->state->maxMembers;
     }
 
+    public function isControlShared(): bool
+    {
+        return $this->state->controlShared;
+    }
+
+    public function waitsForEveryone(): bool
+    {
+        return $this->state->waitForEveryone;
+    }
+
+    public function getCurrentItemId(): ?Uuid
+    {
+        return $this->state->currentItemId;
+    }
+
     public function getPlaybackState(): PlaybackState
     {
-        return $this->state->playbackState;
+        return $this->state->playState;
     }
 
-    public function getWallClockPosition(): float
+    public function getAnchorPosition(): float
     {
-        return $this->state->wallClockPosition;
+        return $this->state->anchorPosition;
     }
 
-    public function getPlaybackStartedAt(): ?DateTimeImmutable
+    public function getAnchorAt(): ?DateTimeImmutable
     {
-        return $this->state->playbackStartedAt;
+        return $this->state->anchorAt;
     }
 
-    public function getPausedAtPosition(): ?float
+    public function getRevision(): int
     {
-        return $this->state->pausedAtPosition;
+        return $this->state->revision;
+    }
+
+    public function getStateDeadlineKind(): ?DeadlineKind
+    {
+        return $this->state->stateDeadlineKind;
+    }
+
+    public function getStateDeadlineAt(): ?DateTimeImmutable
+    {
+        return $this->state->stateDeadlineAt;
+    }
+
+    public function getDeadlineAt(): ?DateTimeImmutable
+    {
+        return $this->state->deadlineAt;
+    }
+
+    public function getEndedAt(): ?DateTimeImmutable
+    {
+        return $this->state->endedAt;
     }
 
     public function isActive(): bool
     {
-        return $this->state->isActive;
+        return $this->state->endedAt === null;
     }
 
     public function getCreatedAt(): DateTimeImmutable
@@ -258,5 +260,13 @@ final class SyncedPartySession
     public function getState(): SyncedPartySessionState
     {
         return $this->state;
+    }
+
+    private function anchor(float $position): void
+    {
+        $now = new DateTimeImmutable();
+        $this->state->anchorPosition = $position;
+        $this->state->anchorAt = $now;
+        $this->state->updatedAt = $now;
     }
 }

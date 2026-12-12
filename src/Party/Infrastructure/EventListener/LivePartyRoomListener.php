@@ -60,7 +60,7 @@ final readonly class LivePartyRoomListener
             sessionPublicId: $event->getSessionPublicId(),
             playbackState: $event->getPlaybackState()->value,
             currentPosition: $event->getCurrentPosition(),
-            wallClockPosition: $event->getWallClockPosition(),
+            wallClockPosition: $event->getAnchorPosition(),
             updatedAt: $event->getUpdatedAt(),
         );
     }

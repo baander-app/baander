@@ -23,7 +23,7 @@ final class CoveredIndexPersistenceTest extends TestCase
         'idx_genre_album_genre_id' => ['genre_album', 'genre_id = :id', 'uniq_genre_album_genre_id_album_id'],
         'idx_genre_movie_genre_id' => ['genre_movie', 'genre_id = :id', 'uniq_genre_movie_genre_id_movie_id'],
         'idx_job_monitors_status' => ['job_monitors', 'status = :text', 'idx_job_monitors_status_created_at'],
-        'idx_party_members_user_id' => ['party_members', 'user_id = :id', 'uniq_party_members_user_id_session_id'],
+        'idx_party_participants_user_id' => ['party_participants', 'user_id = :id', 'uniq_party_participants_user_id_session_id'],
         'idx_playlist_song_playlist_id' => ['playlist_song', 'playlist_id = :id', 'uniq_playlist_song_playlist_id_song_id'],
         'idx_recommendations_source_type_source_id' => ['recommendations', 'source_type = :text AND source_id = :text', 'uniq_recommendations_source_target_name_user_id'],
         'idx_songs_title' => ['songs', 'title = :text', 'idx_songs_title_id'],

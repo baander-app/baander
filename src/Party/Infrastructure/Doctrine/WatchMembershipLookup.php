@@ -15,12 +15,11 @@ final readonly class WatchMembershipLookup implements WatchMembershipPortInterfa
     public function isWatching(Uuid $memberId, Uuid $videoId): bool
     {
         return $this->connection->fetchOne(<<<'SQL'
-            SELECT 1 FROM party_sessions session
-            WHERE session.is_active = TRUE AND session.video_id = :video
-              AND (session.host_user_id = :member OR EXISTS (
-                SELECT 1 FROM party_members membership
-                WHERE membership.session_id = session.id AND membership.user_id = :member
-              ))
+            SELECT 1 FROM party_participants participant
+            JOIN party_sessions session ON session.id = participant.session_id
+            JOIN party_items item ON item.id = session.current_item_id
+            WHERE participant.user_id = :member AND participant.left_at IS NULL
+              AND session.ended_at IS NULL AND item.video_id = :video
             LIMIT 1
             SQL, ['member' => $memberId->toString(), 'video' => $videoId->toString()]) !== false;
     }

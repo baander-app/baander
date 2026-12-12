@@ -7,12 +7,14 @@ namespace App\Tests\Unit\Party\Application\CommandHandler;
 use App\Party\Application\Command\TransferHostCommand;
 use App\Party\Application\CommandHandler\TransferHostHandler;
 use App\Party\Application\Exception\PartyNotFoundException;
-use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
+use App\Party\Infrastructure\PartyMemberService;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\TransactionPortInterface;
@@ -28,15 +30,15 @@ use Symfony\Contracts\Translation\TranslatableInterface;
 /**
  * A host transfer runs in one transaction that starts by locking the party. The ports here keep
  * a party of a host and a guest in memory: a read hands out a copy, so only what the handler
- * saves is stored. An outsider is a user who is not a member; nobody has the unknown public ID.
+ * saves is stored. An outsider is a user who never took part, a former member one who took part
+ * and left; nobody has the unknown public ID.
  */
 final class TransferHostHandlerTest extends TestCase
 {
-    private const array USERS = ['host', 'guest', 'outsider'];
+    private const array USERS = ['host', 'guest', 'outsider', 'former'];
 
     private ?SyncedPartySession $session = null;
-    /** @var array<string, PartyMember> the stored member rows by user ID */
-    private array $members = [];
+    private InMemoryPartyParticipants $participants;
     /** @var array<string, Uuid> */
     private array $userIds = [];
     /** @var array<string, PublicId> */
@@ -53,11 +55,17 @@ final class TransferHostHandlerTest extends TestCase
             $this->publicIds[$name] = new PublicId();
         }
         $this->publicIds['unknown'] = new PublicId();
-        $this->session = SyncedPartySession::create($this->userIds['host'], Uuid::v4(), null);
+        $this->session = SyncedPartySession::create($this->userIds['host'], PartyKind::WatchParty);
         $this->sessionId = $this->session->getId();
-        foreach (['host' => MemberRole::Host, 'guest' => MemberRole::Member] as $name => $role) {
-            $this->members[$this->userIds[$name]->toString()] = PartyMember::create($this->userIds[$name], $this->sessionId, $role);
+        $this->participants = new InMemoryPartyParticipants(function (): void {
+            self::assertTrue($this->locked, 'Membership is decided under the party\'s lock.');
+        });
+        foreach (['host', 'guest', 'former'] as $name) {
+            $this->participants->put(PartyParticipant::join($this->userIds[$name], $this->sessionId));
         }
+        $former = $this->participants->stored($this->userIds['former'], $this->sessionId) ?? self::fail('The former member is not stored.');
+        $former->leave(LeaveReason::Left);
+        $this->participants->put($former);
 
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('lockByUuid')->willReturnCallback(function (Uuid $id): ?SyncedPartySession {
@@ -71,18 +79,6 @@ final class TransferHostHandlerTest extends TestCase
         $sessions->method('save')->willReturnCallback(function (SyncedPartySession $session): void {
             self::assertTrue($this->locked, 'The party changes under its lock.');
             $this->session = $session;
-        });
-
-        $members = $this->createStub(PartyMemberPortInterface::class);
-        $members->method('findByUserAndSession')->willReturnCallback(function (Uuid $userId): ?PartyMember {
-            self::assertTrue($this->locked, 'Membership is decided under the party\'s lock.');
-            $member = $this->members[$userId->toString()] ?? null;
-
-            return $member === null ? null : PartyMember::reconstitute(clone $member->getState());
-        });
-        $members->method('save')->willReturnCallback(function (PartyMember $member): void {
-            self::assertTrue($this->locked, 'A member changes under the party\'s lock.');
-            $this->members[$member->getUserId()->toString()] = $member;
         });
 
         $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
@@ -103,18 +99,20 @@ final class TransferHostHandlerTest extends TestCase
                 return $operation();
             } finally {
                 $this->inTransaction = false;
+                $this->locked = false;
             }
         });
 
-        $this->handler = new TransferHostHandler($sessions, $members, $identities, $transaction);
+        $this->handler = new TransferHostHandler($sessions, new PartyMemberService($this->participants), $identities, $transaction);
     }
 
     public function testTheHostHandsThePartyToAMember(): void
     {
         ($this->handler)($this->transfer(by: 'host', to: 'guest'));
 
-        self::assertTrue($this->session?->getHostUserId()->equals($this->userIds['guest']), 'The session names the new host.');
+        self::assertTrue($this->session?->isHostedBy($this->userIds['guest']), 'The session names the new host.');
         self::assertSame(['host' => MemberRole::Member, 'guest' => MemberRole::Host], $this->roles());
+        self::assertSame(['host', 'guest'], $this->liveNames(), 'Both stay in the party.');
     }
 
     /** @return iterable<string, array{string, string, class-string<\Throwable>, string}> the caller, the named target, the refusal and its message */
@@ -122,6 +120,7 @@ final class TransferHostHandlerTest extends TestCase
     {
         yield 'the host names themself' => ['host', 'host', InvalidInputException::class, 'The new host already hosts the party.'];
         yield 'the host names a user who is not a member' => ['host', 'outsider', InvalidInputException::class, 'The new host is not a party member.'];
+        yield 'the host names a user who left the party' => ['host', 'former', InvalidInputException::class, 'The new host is not a party member.'];
         yield 'the host names an unknown user' => ['host', 'unknown', NotFoundException::class, 'User not found.'];
         yield 'a member who is not the host names a member' => ['guest', 'host', AccessDeniedException::class, 'Only the host may transfer the party.'];
         // Refused before the target is looked up, so the answer does not say whether the user exists.
@@ -136,7 +135,7 @@ final class TransferHostHandlerTest extends TestCase
 
         self::assertSame($refusal, $refused::class);
         self::assertSame($message, $refused->getMessage());
-        self::assertTrue($this->session?->getHostUserId()->equals($this->userIds['host']), 'The session still names its host.');
+        self::assertTrue($this->session?->isHostedBy($this->userIds['host']), 'The session still names its host.');
         self::assertSame(['host' => MemberRole::Host, 'guest' => MemberRole::Member], $this->roles());
     }
 
@@ -173,17 +172,24 @@ final class TransferHostHandlerTest extends TestCase
         self::fail('The transfer was not refused.');
     }
 
-    /** @return array<string, MemberRole> the stored member rows' roles by user name */
+    /** @return array<string, MemberRole> the stored session's role for each live participant, by user name */
     private function roles(): array
     {
+        $session = $this->session ?? self::fail('No party is stored.');
         $roles = [];
-        foreach (self::USERS as $name) {
-            $member = $this->members[$this->userIds[$name]->toString()] ?? null;
-            if ($member !== null) {
-                $roles[$name] = $member->getRole();
-            }
+        foreach ($this->liveNames() as $name) {
+            $roles[$name] = $session->roleOf($this->userIds[$name]);
         }
 
         return $roles;
+    }
+
+    /** @return list<string> the names of the users who take part live, in the order of USERS */
+    private function liveNames(): array
+    {
+        return array_values(array_filter(
+            self::USERS,
+            fn (string $name): bool => $this->participants->stored($this->userIds[$name], $this->sessionId)?->isLive() === true,
+        ));
     }
 }

@@ -12,10 +12,12 @@ use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Application\DTO\PartyMembership;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
 use App\Party\Domain\Model\SyncedPartySessionState;
 use App\Party\Domain\ValueObject\MemberRole;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\LiveUpdates\LiveSubscriptions;
@@ -114,7 +116,7 @@ final class WebSocketControllerTest extends TestCase
         $this->parties->method('findByUuid')->willReturnCallback(static fn(Uuid $id): SyncedPartySession => self::party($id->toString()));
         $this->identities = $this->createStub(WebSocketIdentityLookupInterface::class);
         $this->identities->method('partyId')->willReturnCallback(static fn(PublicId $id): Uuid => Uuid::fromString('01900000-0000-7000-8000-00000000000' . substr($id->toString(), -1)));
-        // Every user holds a member row in every party, unless a test says otherwise.
+        // Every user is a live participant in every party, unless a test says otherwise.
         $this->identities->method('partyIdForMember')->willReturnCallback(static fn(PublicId $id): Uuid => Uuid::fromString('01900000-0000-7000-8000-00000000000' . substr($id->toString(), -1)));
         $this->identities->method('userPublicId')->willReturnCallback(static fn(Uuid $id): PublicId => new PublicId(self::publicId($id->toString())));
 
@@ -321,14 +323,13 @@ final class WebSocketControllerTest extends TestCase
         return SyncedPartySession::reconstitute(new SyncedPartySessionState(
             id: Uuid::fromString($uuid),
             publicId: new PublicId(self::publicId($uuid)),
+            kind: PartyKind::WatchParty,
             hostUserId: new Uuid(),
-            videoId: new Uuid(),
-            transcodeJobId: null,
             maxMembers: 10,
         ));
     }
 
-    /** @param callable(JoinPartySessionCommand): PartyMember $handler */
+    /** @param callable(JoinPartySessionCommand): PartyMembership $handler */
     private function controllerWithJoinHandler(callable $handler, MiddlewareInterface ...$middleware): WebSocketController
     {
         $bus = new MessageBus([...$middleware, new HandleMessageMiddleware(new HandlersLocator([
@@ -664,30 +665,37 @@ final class WebSocketControllerTest extends TestCase
         $this->assertLastPushMatches(1, 'error', ['message' => 'Invalid public identity']);
     }
 
-    public function testPartyJoinReportsTheRoleOfTheJoinedMember(): void
+    /** @return iterable<string, array{MemberRole, string}> */
+    public static function joinedRoles(): iterable
+    {
+        yield 'host' => [MemberRole::Host, 'host'];
+        yield 'member' => [MemberRole::Member, 'member'];
+    }
+
+    #[DataProvider('joinedRoles')]
+    public function testPartyJoinReportsTheRoleOfTheJoinedMember(MemberRole $role, string $reported): void
     {
         $userId = '01900000-0000-7000-8000-000000000001';
         $sessionId = '01900000-0000-7000-8000-000000000002';
-        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMember => PartyMember::create(
-            $command->getUserId(),
-            $command->getSessionId(),
-            MemberRole::Host,
+        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMembership => new PartyMembership(
+            PartyParticipant::join($command->getUserId(), $command->getSessionId()),
+            $role,
         ), new ResultStampMiddleware([PartyMemberResultStamp::class]));
         $controller->onOpen(1, $userId, 'token-1');
 
         $controller->onMessage(1, json_encode(['type' => 'party.join', 'sessionId' => self::publicId($sessionId)], JSON_THROW_ON_ERROR));
 
         self::assertSame([1], $this->registry->getRoomMembers('party:' . $sessionId));
-        self::assertContains(['fd' => 1, 'payload' => ['type' => 'party.joined', 'sessionId' => self::publicId($sessionId), 'role' => 'host']], $this->allPushedPayloads());
+        self::assertContains(['fd' => 1, 'payload' => ['type' => 'party.joined', 'sessionId' => self::publicId($sessionId), 'role' => $reported]], $this->allPushedPayloads());
     }
 
     public function testPartyJoinWithoutAStampedResultSendsErrorAndKeepsConnectionUsable(): void
     {
         $sessionId = '01900000-0000-7000-8000-000000000002';
         // Without ResultStampMiddleware the joined member never reaches the controller.
-        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMember => PartyMember::create(
-            $command->getUserId(),
-            $command->getSessionId(),
+        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMembership => new PartyMembership(
+            PartyParticipant::join($command->getUserId(), $command->getSessionId()),
+            MemberRole::Member,
         ));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
 
@@ -740,16 +748,16 @@ final class WebSocketControllerTest extends TestCase
         self::assertSame([], $this->registry->getRoomMembers('party:' . $sessionId));
     }
 
-    /** @return iterable<string, array{bool, string}> whether the member row can be read, and what the joiner is told */
-    public static function joinersWhoseMemberRowIsNotFoundAfterTheJoin(): iterable
+    /** @return iterable<string, array{bool, string}> whether the participation can be read, and what the joiner is told */
+    public static function joinersWhoseParticipationIsNotLiveAfterTheJoin(): iterable
     {
         // A revoke that committed between the join and the room entry: answered as for an unknown party.
-        yield 'the member row is gone' => [true, 'Invalid public identity'];
-        yield 'the member row cannot be read' => [false, 'Identity lookup unavailable'];
+        yield 'the participation has ended' => [true, 'Invalid public identity'];
+        yield 'the participation cannot be read' => [false, 'Identity lookup unavailable'];
     }
 
-    #[DataProvider('joinersWhoseMemberRowIsNotFoundAfterTheJoin')]
-    public function testPartyJoinLeavesTheRoomAgainUnlessTheMemberRowIsStillStoredAfterEnteringIt(bool $readable, string $message): void
+    #[DataProvider('joinersWhoseParticipationIsNotLiveAfterTheJoin')]
+    public function testPartyJoinLeavesTheRoomAgainUnlessTheParticipationIsStillLiveAfterEnteringIt(bool $readable, string $message): void
     {
         $joiner = '01900000-0000-7000-8000-000000000001';
         $member = '01900000-0000-7000-8000-000000000003';
@@ -758,7 +766,7 @@ final class WebSocketControllerTest extends TestCase
         $identities = $this->createStub(WebSocketIdentityLookupInterface::class);
         $identities->method('partyId')->willReturn(Uuid::fromString($sessionId));
         $identities->method('userPublicId')->willReturnCallback(static fn(Uuid $id): PublicId => new PublicId(self::publicId($id->toString())));
-        // Only the joiner's member row in this party is missing: every other user holds one.
+        // Only the joiner's participation in this party is not live: every other user's is.
         $identities->method('partyIdForMember')->willReturnCallback(static function (PublicId $party, Uuid $user) use ($sessionId, $joiner, $readable): ?Uuid {
             if ($party->toString() !== self::publicId($sessionId) || $user->toString() !== $joiner) {
                 return Uuid::fromString($sessionId);
@@ -767,10 +775,10 @@ final class WebSocketControllerTest extends TestCase
             return $readable ? null : throw new \RuntimeException('Database unavailable');
         });
         $this->identities = $identities;
-        // The handler admits the joiner and commits the member row.
-        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMember => PartyMember::create(
-            $command->getUserId(),
-            $command->getSessionId(),
+        // The handler admits the joiner and commits the participation.
+        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMembership => new PartyMembership(
+            PartyParticipant::join($command->getUserId(), $command->getSessionId()),
+            MemberRole::Member,
         ), new ResultStampMiddleware([PartyMemberResultStamp::class]));
         $controller->onOpen(1, $joiner, 'token-1');
         $controller->onOpen(2, $member, 'token-2');
@@ -940,16 +948,16 @@ final class WebSocketControllerTest extends TestCase
 
     /** @param array<string, mixed> $message */
     #[DataProvider('messagesToAPartyTheSenderIsNotAMemberOf')]
-    public function testAPartyMessageFromAUserWithoutAMemberRowGetsTheFrameOfAnUnknownPartyAndChangesNothing(array $message, string $answer): void
+    public function testAPartyMessageFromAUserWhoIsNotAMemberGetsTheFrameOfAnUnknownPartyAndChangesNothing(array $message, string $answer): void
     {
         $sessionId = '01900000-0000-7000-8000-000000000002';
         $room = WebSocketRooms::party($sessionId);
         $identities = $this->createStub(WebSocketIdentityLookupInterface::class);
-        // The party exists, but the sender holds no member row in it; no party has the other public ID.
+        // The party exists, but the sender is no live participant in it; no party has the other public ID.
         $identities->method('partyId')->willReturnCallback(static fn(PublicId $id): ?Uuid => $id->toString() === self::publicId($sessionId) ? Uuid::fromString($sessionId) : null);
         $identities->method('partyIdForMember')->willReturn(null);
         $this->bus->method('dispatch')->willReturnCallback(static function (): never {
-            self::fail('A message from a user without a member row must not reach the message bus.');
+            self::fail('A message from a user who is not a member must not reach the message bus.');
         });
         $controller = new WebSocketController($this->registry, $this->pusher, $this->bus, new JsonEncoder(), $this->listeningSessions, $identities, $this->createStub(LiveSubscriptions::class), $this->createStub(DiscMenuPushInterface::class));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
@@ -1228,9 +1236,9 @@ final class WebSocketControllerTest extends TestCase
     public function testPartyJoinTheRegistryRefusesSendsAnErrorInsteadOfJoined(): void
     {
         $sessionId = '01900000-0000-7000-8000-000000000002';
-        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMember => PartyMember::create(
-            $command->getUserId(),
-            $command->getSessionId(),
+        $controller = $this->controllerWithJoinHandler(static fn(JoinPartySessionCommand $command): PartyMembership => new PartyMembership(
+            PartyParticipant::join($command->getUserId(), $command->getSessionId()),
+            MemberRole::Member,
         ), new ResultStampMiddleware([PartyMemberResultStamp::class]));
         $controller->onOpen(1, '01900000-0000-7000-8000-000000000001', 'token-1');
         self::fillTable($this->registryTable('roomMembers'), ['joined_at' => 0]);

@@ -9,9 +9,9 @@ use App\Party\Application\CommandHandler\StartPlaybackHandler;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\PlaybackStateChanged;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\Uuid;
-use App\Transcode\Domain\Event\PlaybackPositionChanged;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -37,39 +37,36 @@ final class StartPlaybackHandlerTest extends TestCase
         $this->handler = new StartPlaybackHandler($this->sessionPort, $eventDispatcher);
     }
 
-    public function testHostStartSteersTheEncoderAtThatPositionThenBroadcastsThePlayingState(): void
+    public function testHostStartBroadcastsThePlayingStateAtThatPosition(): void
     {
         $hostUserId = Uuid::v4();
-        $transcodeJobId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, Uuid::v4(), $transcodeJobId);
+        $session = SyncedPartySession::create($hostUserId, PartyKind::WatchParty);
         $this->portStartsPlaybackOn($session, 100.0);
 
         ($this->handler)(new StartPlaybackCommand($session->getId(), $hostUserId, 100.0));
 
-        self::assertCount(2, $this->dispatched);
-        $encoder = $this->dispatched[0];
-        self::assertInstanceOf(PlaybackPositionChanged::class, $encoder);
-        self::assertTrue($encoder->getJobId()->equals($transcodeJobId));
-        self::assertSame(100.0, $encoder->getPosition());
-        self::assertSame('resume', $encoder->getAction());
-        $this->assertBroadcast($this->dispatched[1], $session, PlaybackState::Playing, 100.0);
+        // The broadcast is the only event: a party steers no transcode job.
+        self::assertCount(1, $this->dispatched);
+        $this->assertBroadcast($this->dispatched[0], $session, PlaybackState::Playing, 100.0);
     }
 
-    public function testHostStartWithoutPositionSteersTheEncoderAtTheCurrentPosition(): void
+    public function testHostStartWithoutPositionResumesWhereThePartyPaused(): void
     {
         $hostUserId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, Uuid::v4(), Uuid::v4());
+        $session = SyncedPartySession::create($hostUserId, PartyKind::WatchParty);
+        $session->startPlayback(40.0);
+        $session->pausePlayback();
         $this->portStartsPlaybackOn($session, null);
 
         ($this->handler)(new StartPlaybackCommand($session->getId(), $hostUserId));
 
-        self::assertCount(2, $this->dispatched);
-        $encoder = $this->dispatched[0];
-        self::assertInstanceOf(PlaybackPositionChanged::class, $encoder);
-        // A stopped session starts from its wall clock position, 0.0, and has barely advanced since.
-        self::assertEqualsWithDelta(0.0, $encoder->getPosition(), 1.0);
-        self::assertSame('resume', $encoder->getAction());
-        $this->assertBroadcast($this->dispatched[1], $session, PlaybackState::Playing, 0.0);
+        self::assertCount(1, $this->dispatched);
+        $broadcast = $this->dispatched[0];
+        self::assertInstanceOf(PlaybackStateChanged::class, $broadcast);
+        self::assertSame(PlaybackState::Playing, $broadcast->getPlaybackState());
+        // Paused a moment after starting at 40 seconds, so it resumes there, a moment later.
+        self::assertEqualsWithDelta(40.0, $broadcast->getAnchorPosition(), 1.0);
+        self::assertGreaterThanOrEqual(40.0, $broadcast->getAnchorPosition());
     }
 
     public function testNoOpWhenSessionNotFound(): void
@@ -84,7 +81,7 @@ final class StartPlaybackHandlerTest extends TestCase
 
     public function testAnotherUsersStartChangesAndBroadcastsNothing(): void
     {
-        $session = SyncedPartySession::create(Uuid::v4(), Uuid::v4(), Uuid::v4());
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
 
         $this->sessionPort->method('findByUuid')->willReturn($session);
         $this->sessionPort->expects($this->never())->method('startPlayback');
@@ -94,37 +91,36 @@ final class StartPlaybackHandlerTest extends TestCase
         self::assertSame([], $this->dispatched);
     }
 
-    public function testStartWithoutTranscodeJobBroadcastsTheStateButSteersNoEncoder(): void
+    public function testAPartyWhoseHostIsGoneTakesNobodysStart(): void
     {
-        $hostUserId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, Uuid::v4(), null);
-        $this->portStartsPlaybackOn($session, 30.0);
+        $formerHostUserId = Uuid::v4();
+        $state = SyncedPartySession::create($formerHostUserId, PartyKind::WatchParty)->getState();
+        // The host's account was deleted: its foreign key set the host to null.
+        $state->hostUserId = null;
+        $session = SyncedPartySession::reconstitute($state);
 
-        ($this->handler)(new StartPlaybackCommand($session->getId(), $hostUserId, 30.0));
+        $this->sessionPort->method('findByUuid')->willReturn($session);
+        $this->sessionPort->expects($this->never())->method('startPlayback');
 
-        self::assertCount(1, $this->dispatched);
-        $this->assertBroadcast($this->dispatched[0], $session, PlaybackState::Playing, 30.0);
+        ($this->handler)(new StartPlaybackCommand($session->getId(), $formerHostUserId, 50.0));
+
+        self::assertSame([], $this->dispatched);
     }
 
-    public function testOnceTheHostRoleMovesOnlyTheNewHostsStartAppliesAndSteersTheFormerHostsJob(): void
+    public function testOnceTheHostRoleMovesOnlyTheNewHostsStartApplies(): void
     {
         $formerHostUserId = Uuid::v4();
         $newHostUserId = Uuid::v4();
-        $transcodeJobId = Uuid::v4();
-        $session = SyncedPartySession::create($formerHostUserId, Uuid::v4(), $transcodeJobId);
+        $session = SyncedPartySession::create($formerHostUserId, PartyKind::WatchParty);
         $session->transferHost($newHostUserId);
         $this->portStartsPlaybackOn($session, 15.0);
 
         ($this->handler)(new StartPlaybackCommand($session->getId(), $formerHostUserId, 99.0));
         ($this->handler)(new StartPlaybackCommand($session->getId(), $newHostUserId, 15.0));
 
-        // The port saw one start, at the new host's position, and only that start steered and broadcast.
-        self::assertCount(2, $this->dispatched);
-        $encoder = $this->dispatched[0];
-        self::assertInstanceOf(PlaybackPositionChanged::class, $encoder);
-        self::assertTrue($encoder->getJobId()->equals($transcodeJobId));
-        self::assertSame(15.0, $encoder->getPosition());
-        $this->assertBroadcast($this->dispatched[1], $session, PlaybackState::Playing, 15.0);
+        // The port saw one start, at the new host's position, and only that start was broadcast.
+        self::assertCount(1, $this->dispatched);
+        $this->assertBroadcast($this->dispatched[0], $session, PlaybackState::Playing, 15.0);
     }
 
     /** The port changes the same session the handler reads back afterwards. */
@@ -137,14 +133,14 @@ final class StartPlaybackHandlerTest extends TestCase
             ->willReturnCallback(static fn (Uuid $id, ?float $at = null) => $session->startPlayback($at));
     }
 
-    private function assertBroadcast(object $event, SyncedPartySession $session, PlaybackState $state, float $wallClockPosition): void
+    private function assertBroadcast(object $event, SyncedPartySession $session, PlaybackState $state, float $anchorPosition): void
     {
         self::assertInstanceOf(PlaybackStateChanged::class, $event);
         self::assertTrue($event->getSessionId()->equals($session->getId()));
         self::assertSame($session->getPublicId()->toString(), $event->getSessionPublicId()->toString());
         self::assertSame($state, $event->getPlaybackState());
-        self::assertSame($wallClockPosition, $event->getWallClockPosition());
-        self::assertEqualsWithDelta($wallClockPosition, $event->getCurrentPosition(), 1.0);
+        self::assertSame($anchorPosition, $event->getAnchorPosition());
+        self::assertEqualsWithDelta($anchorPosition, $event->getCurrentPosition(), 1.0);
         self::assertSame($session->getUpdatedAt(), $event->getUpdatedAt());
     }
 }

@@ -16,7 +16,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 /**
- * Hands the host role to another member of the party, on the session and on both member rows.
+ * Hands the host role to another member of the party.
  *
  * The transfer runs under the party's row lock and decides on the host and the members as they
  * are stored once its turn comes. The target is resolved only after the caller is known to be
@@ -46,7 +46,7 @@ final readonly class TransferHostHandler
             $hostUserId = $command->getCurrentHostUserId();
 
             $session = $this->sessionPort->lockByUuid($sessionId) ?? throw new PartyNotFoundException();
-            if (!$session->getHostUserId()->equals($hostUserId)) {
+            if (!$session->isHostedBy($hostUserId)) {
                 throw new AccessDeniedException('Only the host may transfer the party.');
             }
 
@@ -54,19 +54,12 @@ final readonly class TransferHostHandler
             if ($newHostUserId->equals($hostUserId)) {
                 throw new InvalidInputException('The new host already hosts the party.');
             }
-            $newHost = $this->memberPort->findByUserAndSession($newHostUserId, $sessionId)
-                ?? throw new InvalidInputException('The new host is not a party member.');
+            if (!$this->memberPort->isMember($newHostUserId, $sessionId)) {
+                throw new InvalidInputException('The new host is not a party member.');
+            }
 
             $session->transferHost($newHostUserId);
             $this->sessionPort->save($session);
-            $newHost->promoteToHost();
-            $this->memberPort->save($newHost);
-
-            $oldHost = $this->memberPort->findByUserAndSession($hostUserId, $sessionId);
-            if ($oldHost !== null) {
-                $oldHost->demoteToMember();
-                $this->memberPort->save($oldHost);
-            }
         });
     }
 }

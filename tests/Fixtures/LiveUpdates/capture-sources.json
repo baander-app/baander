@@ -833,6 +833,90 @@
       "parent": "users",
       "child": "party_sessions",
       "foreign_key": "host_user_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_items",
+      "child": "party_sessions",
+      "foreign_key": "current_item_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_sessions",
+      "child": "party_items",
+      "foreign_key": "session_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "videos",
+      "child": "party_items",
+      "foreign_key": "video_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "songs",
+      "child": "party_items",
+      "foreign_key": "song_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_items",
+      "foreign_key": "added_by",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_sessions",
+      "child": "party_participants",
+      "foreign_key": "session_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_participants",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_sessions",
+      "child": "party_bars",
+      "foreign_key": "session_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_bars",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "party_sessions",
+      "child": "party_join_requests",
+      "foreign_key": "session_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_join_requests",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "party_sessions",
+      "foreign_key": "host_user_id",
       "action": "CASCADE",
       "capture": "child-row-or-exempt"
     },
@@ -1909,6 +1993,12 @@
       "reason": "Demand-driven pairing exchange; no mounted web query consumer in the current inventory."
     },
     {
+      "table": "party_bars",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyBarEntity.php",
+      "classification": "excluded",
+      "reason": "Party join refusals read only by the party handlers; the current web application has no party query consumer."
+    },
+    {
       "table": "party_events",
       "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyEventEntity.php",
       "classification": "excluded",
@@ -1921,10 +2011,28 @@
       "reason": "Party join permissions read only by the party handlers; the current web application has no party query consumer."
     },
     {
-      "table": "party_members",
-      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyMemberEntity.php",
+      "table": "party_items",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyItemEntity.php",
       "classification": "excluded",
-      "reason": "Existing transient party protocol; the current web application has no party query consumer."
+      "reason": "Party queue rows read only by the party handlers; the current web application has no party query consumer."
+    },
+    {
+      "table": "party_join_requests",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyJoinRequestEntity.php",
+      "classification": "excluded",
+      "reason": "Pending party join requests read only by the party handlers; the current web application has no party query consumer."
+    },
+    {
+      "table": "party_members",
+      "mapping": "migrations/Version20261017000000.php",
+      "classification": "excluded",
+      "reason": "Party membership rows that Version20261212140000 drops with their parties; party_participants replaces the table and no current schema holds it."
+    },
+    {
+      "table": "party_participants",
+      "mapping": "src/Party/Infrastructure/Doctrine/Entity/PartyParticipantEntity.php",
+      "classification": "excluded",
+      "reason": "Party participation rows read only by the party handlers; the current web application has no party query consumer."
     },
     {
       "table": "party_sessions",

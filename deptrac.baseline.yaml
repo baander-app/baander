@@ -165,12 +165,6 @@ deptrac:
       - App\Notification\Domain\Repository\NotificationPreferenceRepositoryInterface
       - App\Notification\Domain\ValueObject\NotificationCategory
       - App\Notification\Domain\ValueObject\NotificationChannel
-    App\Party\Application\CommandHandler\PausePlaybackHandler:
-      - App\Transcode\Domain\Event\PlaybackPositionChanged
-    App\Party\Application\CommandHandler\SeekPlaybackHandler:
-      - App\Transcode\Domain\Event\PlaybackPositionChanged
-    App\Party\Application\CommandHandler\StartPlaybackHandler:
-      - App\Transcode\Domain\Event\PlaybackPositionChanged
     App\Playlist\Infrastructure\Doctrine\Entity\PlaylistCollaboratorEntity:
       - App\Auth\Infrastructure\Doctrine\Entity\UserEntity
     App\Playlist\Infrastructure\Doctrine\Entity\PlaylistEntity:
@@ -209,7 +203,7 @@ deptrac:
       - App\Notification\Domain\Repository\NotificationRepositoryInterface
       - App\Notification\Domain\ValueObject\NotificationCategory
     App\Shared\Infrastructure\Messenger\Stamp\PartyMemberResultStamp:
-      - App\Party\Domain\Model\PartyMember
+      - App\Party\Application\DTO\PartyMembership
     App\Shared\Interface\Controller\WebSocketController:
       - App\Party\Application\Command\JoinPartySessionCommand
       - App\Party\Application\Command\LeavePartySessionCommand

@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Party\Infrastructure\Doctrine\Repository;
+
+use App\Party\Domain\Model\PartyItem;
+use App\Party\Domain\Model\PartyItemState;
+use App\Party\Domain\Repository\PartyItemRepositoryInterface;
+use App\Party\Domain\ValueObject\ItemState;
+use App\Party\Domain\ValueObject\MediaKind;
+use App\Party\Infrastructure\Doctrine\Entity\PartyItemEntity;
+use App\Shared\Domain\Model\Uuid;
+use Doctrine\ORM\EntityManagerInterface;
+
+final class PartyItemRepository implements PartyItemRepositoryInterface
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+    ) {
+    }
+
+    public function save(PartyItem $item): void
+    {
+        $entity = $this->entityManager->find(PartyItemEntity::class, $item->getId()) ?? $this->newEntity($item);
+        $entity->setPosition($item->getPosition());
+        $entity->setState($item->getItemState()->value);
+        $this->entityManager->persist($entity);
+        $this->entityManager->flush();
+    }
+
+    public function findBySession(Uuid $sessionId): array
+    {
+        /** @var list<PartyItemEntity> $entities */
+        $entities = $this->entityManager
+            ->createQuery(
+                'SELECT item FROM ' . PartyItemEntity::class . ' item'
+                . ' WHERE item.sessionId = :session'
+                . ' ORDER BY item.position ASC, item.id ASC',
+            )
+            ->setParameter('session', $sessionId, 'uuid')
+            ->getResult();
+
+        return array_map($this->toDomain(...), $entities);
+    }
+
+    /** The media reference is written once, here; only its foreign key clears it afterwards. */
+    private function newEntity(PartyItem $item): PartyItemEntity
+    {
+        $media = $item->getMediaId();
+
+        return new PartyItemEntity(
+            $item->getId(),
+            $item->getSessionId(),
+            $item->getPosition(),
+            $item->getMediaKind()->value,
+            $item->getMediaKind() === MediaKind::Video ? $media : null,
+            $item->getMediaKind() === MediaKind::Song ? $media : null,
+            $item->getItemState()->value,
+            $item->getAddedBy(),
+            $item->getAddedAt(),
+        );
+    }
+
+    private function toDomain(PartyItemEntity $entity): PartyItem
+    {
+        $mediaKind = MediaKind::from($entity->getMediaKind());
+
+        return PartyItem::reconstitute(new PartyItemState(
+            id: $entity->getId(),
+            sessionId: $entity->getSessionId(),
+            position: $entity->getPosition(),
+            mediaKind: $mediaKind,
+            mediaId: match ($mediaKind) {
+                MediaKind::Video => $entity->getVideoId(),
+                MediaKind::Song => $entity->getSongId(),
+            },
+            state: ItemState::from($entity->getState()),
+            addedBy: $entity->getAddedBy(),
+            addedAt: $entity->getAddedAt(),
+        ));
+    }
+}

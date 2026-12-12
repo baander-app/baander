@@ -47,17 +47,6 @@ use OpenApi\Spec as OA;
             type: 'string',
             nullable: true,
         ),
-        'lastSyncPosition' => new OA\Schema(
-            description: 'Last sync position',
-            type: 'number',
-            nullable: true,
-        ),
-        'jitterCompensation' => new OA\Schema(
-            description: 'Jitter compensation',
-            type: 'number',
-            nullable: true,
-        ),
-        'isConnected' => new OA\Schema(description: 'Whether the member is connected', type: 'boolean'),
         'joinedAt' => new OA\Schema(
             description: 'Join timestamp',
             type: 'string',
@@ -78,12 +67,9 @@ final class PartyMemberResource extends AbstractResource
             'publicId' => $source->getPublicId()->toString(),
             'userId' => $view->userId->toString(),
             'sessionId' => $view->sessionId->toString(),
-            'role' => $source->getRole()->value,
+            'role' => $view->role->value,
             'audioProfileId' => $source->getAudioProfileId(),
             'subtitleTrackId' => $source->getSubtitleTrackId(),
-            'lastSyncPosition' => $source->getLastSyncPosition(),
-            'jitterCompensation' => $source->getJitterCompensation(),
-            'isConnected' => $source->isConnected(),
             'joinedAt' => $source->getJoinedAt()->format(\DateTimeInterface::ATOM),
         ];
     }

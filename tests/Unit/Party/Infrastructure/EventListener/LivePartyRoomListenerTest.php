@@ -10,6 +10,7 @@ use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PlaybackStateChanged;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
 use App\Shared\Application\Exception\NotFoundException;
@@ -24,7 +25,7 @@ final class LivePartyRoomListenerTest extends TestCase
     public function testAMemberWhoLeftIsTakenOutOfTheRoom(): void
     {
         $userId = Uuid::generate();
-        $session = SyncedPartySession::create($userId, new Uuid(), null);
+        $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
         $sessionId = $session->getId();
         $userPublicId = new PublicId();
         $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
@@ -66,7 +67,7 @@ final class LivePartyRoomListenerTest extends TestCase
             sessionPublicId: $sessionPublicId,
             playbackState: PlaybackState::Paused,
             currentPosition: 42.5,
-            wallClockPosition: 40.0,
+            anchorPosition: 40.0,
             updatedAt: $updatedAt,
         ));
     }
@@ -92,7 +93,7 @@ final class LivePartyRoomListenerTest extends TestCase
     public function testUserProjectionOutageClosesRoomBeforePropagatingOriginalFailure(): void
     {
         $userId = Uuid::generate();
-        $session = SyncedPartySession::create($userId, new Uuid(), null);
+        $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
         $closed = false;
         $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
         $rooms->expects(self::once())->method('close')->with($session->getId())

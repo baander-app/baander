@@ -4,28 +4,40 @@ declare(strict_types=1);
 
 namespace App\Party\Application\Port;
 
-use App\Party\Domain\Model\PartyMember;
+use App\Party\Domain\Model\PartyParticipant;
+use App\Party\Domain\ValueObject\LeaveReason;
 use App\Shared\Domain\Model\Uuid;
 
+/**
+ * A party's members: its live participants, and, once the party has ended, those whose
+ * participation ended with it. A user's participation stays after they leave, as the record that
+ * they took part, and joining again resumes it.
+ */
 interface PartyMemberPortInterface
 {
-    public function addMember(Uuid $userId, Uuid $sessionId): PartyMember;
+    /** Makes the user a live participant: a new participation, or their earlier one resumed. */
+    public function join(Uuid $userId, Uuid $sessionId): PartyParticipant;
 
-    public function findByUuid(Uuid $uuid): ?PartyMember;
+    /** The user's participation in the session, live or ended, as it is stored now. */
+    public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyParticipant;
 
-    public function findByUserAndSession(Uuid $userId, Uuid $sessionId): ?PartyMember;
+    /** Whether the user is a member of the session, as stored now. */
+    public function isMember(Uuid $userId, Uuid $sessionId): bool;
 
-    /** @return PartyMember[] */
-    public function findBySession(Uuid $sessionId): array;
+    /** @return list<PartyParticipant> the session's members, as stored now */
+    public function findMembersBySession(Uuid $sessionId): array;
 
-    public function countBySession(Uuid $sessionId): int;
+    public function countLiveBySession(Uuid $sessionId): int;
 
     /**
-     * Deletes the user's member row in the session.
+     * Takes the user out of the session's members for the reason.
      *
-     * @return bool whether a row was deleted; false when the user held none
+     * @return bool whether the user was a member; false when they were not
      */
-    public function removeMember(Uuid $userId, Uuid $sessionId): bool;
+    public function leave(Uuid $userId, Uuid $sessionId, LeaveReason $reason): bool;
 
-    public function save(PartyMember $member): void;
+    /** Ends every live participation in the session for the reason. */
+    public function leaveAll(Uuid $sessionId, LeaveReason $reason): void;
+
+    public function save(PartyParticipant $participant): void;
 }

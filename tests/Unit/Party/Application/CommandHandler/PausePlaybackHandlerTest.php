@@ -9,9 +9,9 @@ use App\Party\Application\CommandHandler\PausePlaybackHandler;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\PlaybackStateChanged;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Shared\Domain\Model\Uuid;
-use App\Transcode\Domain\Event\PlaybackPositionChanged;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -37,29 +37,26 @@ final class PausePlaybackHandlerTest extends TestCase
         $this->handler = new PausePlaybackHandler($this->sessionPort, $eventDispatcher);
     }
 
-    public function testHostPauseSteersTheEncoderThenBroadcastsThePausedState(): void
+    public function testHostPauseBroadcastsThePausedStateHeldWhereItStopped(): void
     {
         $hostUserId = Uuid::v4();
-        $transcodeJobId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, Uuid::v4(), $transcodeJobId);
+        $session = SyncedPartySession::create($hostUserId, PartyKind::WatchParty);
         $session->startPlayback(30.0);
         $this->portPausesPlaybackOn($session);
 
         ($this->handler)(new PausePlaybackCommand($session->getId(), $hostUserId));
 
-        self::assertCount(2, $this->dispatched);
-        $encoder = $this->dispatched[0];
-        self::assertInstanceOf(PlaybackPositionChanged::class, $encoder);
-        self::assertTrue($encoder->getJobId()->equals($transcodeJobId));
-        self::assertSame('pause', $encoder->getAction());
-        self::assertEqualsWithDelta(30.0, $encoder->getPosition(), 1.0);
-        $broadcast = $this->dispatched[1];
+        // The broadcast is the only event: a party steers no transcode job.
+        self::assertCount(1, $this->dispatched);
+        $broadcast = $this->dispatched[0];
         self::assertInstanceOf(PlaybackStateChanged::class, $broadcast);
         self::assertTrue($broadcast->getSessionId()->equals($session->getId()));
         self::assertSame($session->getPublicId()->toString(), $broadcast->getSessionPublicId()->toString());
         self::assertSame(PlaybackState::Paused, $broadcast->getPlaybackState());
-        self::assertSame($session->getPausedAtPosition(), $broadcast->getCurrentPosition());
-        self::assertSame(30.0, $broadcast->getWallClockPosition());
+        // Paused a moment after starting at 30 seconds.
+        self::assertEqualsWithDelta(30.0, $broadcast->getAnchorPosition(), 1.0);
+        self::assertGreaterThanOrEqual(30.0, $broadcast->getAnchorPosition());
+        self::assertSame($broadcast->getAnchorPosition(), $broadcast->getCurrentPosition(), 'A paused position does not move.');
         self::assertSame($session->getUpdatedAt(), $broadcast->getUpdatedAt());
     }
 
@@ -75,7 +72,7 @@ final class PausePlaybackHandlerTest extends TestCase
 
     public function testAnotherUsersPauseChangesAndBroadcastsNothing(): void
     {
-        $session = SyncedPartySession::create(Uuid::v4(), Uuid::v4(), Uuid::v4());
+        $session = SyncedPartySession::create(Uuid::v4(), PartyKind::WatchParty);
         $session->startPlayback(30.0);
 
         $this->sessionPort->method('findByUuid')->willReturn($session);
@@ -84,22 +81,7 @@ final class PausePlaybackHandlerTest extends TestCase
         ($this->handler)(new PausePlaybackCommand($session->getId(), Uuid::v4()));
 
         self::assertSame([], $this->dispatched);
-    }
-
-    public function testPauseWithoutTranscodeJobBroadcastsTheStateButSteersNoEncoder(): void
-    {
-        $hostUserId = Uuid::v4();
-        $session = SyncedPartySession::create($hostUserId, Uuid::v4(), null);
-        $session->startPlayback(12.0);
-        $this->portPausesPlaybackOn($session);
-
-        ($this->handler)(new PausePlaybackCommand($session->getId(), $hostUserId));
-
-        self::assertCount(1, $this->dispatched);
-        $broadcast = $this->dispatched[0];
-        self::assertInstanceOf(PlaybackStateChanged::class, $broadcast);
-        self::assertSame(PlaybackState::Paused, $broadcast->getPlaybackState());
-        self::assertSame($session->getPausedAtPosition(), $broadcast->getCurrentPosition());
+        self::assertSame(PlaybackState::Playing, $session->getPlaybackState());
     }
 
     /** The port changes the same session the handler reads back afterwards. */

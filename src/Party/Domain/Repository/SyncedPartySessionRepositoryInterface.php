@@ -29,16 +29,11 @@ interface SyncedPartySessionRepositoryInterface
     public function findByPublicId(PublicId $publicId): ?SyncedPartySession;
 
     /**
-     * Active sessions the user belongs to, as host or member, oldest first.
+     * Active sessions in which the user is a live participant, as host or member, oldest first.
      *
      * @return SyncedPartySession[]
      */
     public function findActiveSessionsForMember(Uuid $userId): array;
-
-    /**
-     * @return SyncedPartySession[]
-     */
-    public function findByVideo(Uuid $videoId): array;
 
     public function delete(SyncedPartySession $session): void;
 }
