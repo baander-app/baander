@@ -2254,8 +2254,9 @@ and the Movies and Music libraries created and mounted read-only from the owner'
 Videos and Music folders, not yet scanned. Its updater has since followed `master`
 to `28949f9b0`. With the owner's approval, the old scope's 5 containers, 14 volumes,
 private network, 76 release image tags, 2 systemd unit files and the 5.7 GB
-moved-aside state were then deleted, and none remain. The two archives of the 1 and
-3 December resets under `development-reset-archive/` (15 GB) were left in place.
+moved-aside state were then deleted, and none remain. The owner also approved
+deleting `development-reset-archive/` (15 GB), which held the database checkpoints,
+builds and `env.json` secrets of the instances reset on 1 and 3 December.
 
 Open:
 
