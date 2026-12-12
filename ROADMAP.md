@@ -2323,6 +2323,26 @@ Open:
   that updates that item and inserts a row naming the deleted user; PostgreSQL aborts one
   of them. This predates account departure.
 
+### Party history checkpoint (U8, `243ef080a`)
+
+A movie, episode or song that a party plays to its end enters the history of each member
+who followed it, counts party playback in history, and has it in their own libraries: a
+watched mark for a video, which clears its resume positions, and a play for a song. The
+timeline records `PartyItemCompleted` in the turn's transaction; Activity writes the history
+on outbox replay, so a replayed event writes once. Party playback never records a resume
+position: a member's own progress report for the party's current item is dropped, and
+`POST /api/activity/play` answers `204` without recording for the current song of the
+caller's party. That answer is new; the worker proposed it, and under the standing
+instruction to take the recommended option it was accepted over a changed `201` body or a
+web-only skip, because it adds an answer without changing the existing ones.
+
+- The unit and static-rule suites passed 11763 and 1055 tests. 15 party, activity and
+  history functional and integration files passed 50 and 154 tests. PHPStan, the import
+  check, Deptrac, the OpenAPI check and the web typecheck passed, and the client
+  regenerated identically.
+- Not verified: the web UI, the query plan of `WatchableTitleLookup::forVideo()`, and a
+  party replay racing a hand-set mark of the same title.
+
 ## Non-security digests on xxh3, 2026-12-12
 
 Baander's PHP now hashes with xxh3 wherever a digest needs no cryptographic
