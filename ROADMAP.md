@@ -2107,6 +2107,67 @@ state (exit 0, figures above); the prose audit of the requirements page
 against its pre-edit copy reports two deltas, the observer's measured
 128 MiB limit and a paragraph split; `git diff --check` is clean.
 
+## PECL build scratch on tmpfs, 2026-12-12
+
+At 19:24 CET two image builds on the host's default builder failed together: the
+persistent instance's production build and a preview's dev-runtime build ran the
+PECL step of `builder-php` at the same time. That step and the Xdebug step in `dev`
+mounted `/tmp/pecl` as a BuildKit cache mount with the default id and the default
+`shared` sharing mode, so every build on one builder used the same directory. Each
+build deleted and re-extracted its source trees there and compiled inside them,
+and each failed in `configure` or `make` on files the other had removed. The step
+had been cached until a `docker builder prune --all` at 18:35 that afternoon. Any
+change that invalidates its cache, such as a change to an earlier layer of
+`builder-php`, exposes the race again whenever two sessions build at once. The
+[plan](docs/plans/2026-12-12-2006-fix-pecl-build-scratch-tmpfs-plan.md) records the
+decision; the owner chose tmpfs over `sharing=locked`, which would make concurrent
+builds wait for each other.
+
+### Per-build tmpfs (`50de4f5bd`)
+
+Both steps now mount `/tmp/pecl` as tmpfs, private to the RUN, and no longer clear
+what earlier builds left there. Nothing in the directory was reused between
+builds. The comment lines above the APT, PHP core extension and liburing steps,
+which described cache mounts those steps never had, are gone, and the header says
+BuildKit is required for RUN mounts. The changed mounts change those steps' cache
+keys, so the first build on each builder after this commit runs `builder-php` from
+the PECL step on and `dev` from the Xdebug step on.
+
+Checks run on the change, all on the daemon's default builder:
+
+- A scratch Dockerfile whose step writes a holder file into `/tmp/pecl`, waits
+  20 s and counts holders, built twice at once: with a cache mount one build
+  counted 2 holders and failed; with tmpfs both counted 1 and exited 0, their
+  steps overlapping for the same 20 s.
+- Two concurrent `builder-php` builds of a copy of the Dockerfile with a per-build
+  argument before the PECL step: both exited 0, their PECL steps ran side by side
+  from 20:12:36 to 20:14:25 CET, and `/tmp/pecl` held 33 MB at the end of each.
+- `php scripts/build-application.php --target dev`: the PECL step ran (94.0 s) and
+  the Xdebug step ran (14.8 s); `php -m` in the image lists imagick, igbinary,
+  redis, mailparse, inotify, excimer, yaml, uv and xdebug, and `/tmp/pecl` is
+  absent. The `builder-php` image holds build evidence for all eight PECL
+  extensions and no `/tmp/pecl`.
+- The dependency tooling suite with `ApplicationBuildContractTest`: 131 tests, one
+  failure. `BuildInputsTest` reports the unpinned `presetGateway` and `presetRedis`
+  images, an open item since `90dbac6fb`, and lists the same two violations on the
+  previous Dockerfile.
+  `scripts/check-php-dependencies.php --local-only` exits 2 with the same findings
+  and gaps as on the previous Dockerfile.
+- A lite `ce-code-review` returned no findings; `git diff --check` is clean.
+
+Not verified: CI, and builds of the `production`, `worker` and `dev-operator`
+targets. Builds from trees without this commit still share the old cache mount
+with each other until they move onto `master`.
+
+Open:
+
+- `scripts/check-php-dependencies.php --local-only` reports the gap
+  "Dockerfile runtime-php: Runtime declaration must have exactly one supported
+  match." `LocalEvidence` requires exactly one `FROM php:` line, and since
+  `2ea76dc13` (2026-12-05) the Dockerfile has two, in `builder-libbluray` and
+  `base`, both on the same pinned image. Whether identical repeated declarations
+  should pass is a decision for the dependency tooling.
+
 ## Watch parties and jams, 2026-12-12
 
 The [watch parties and jams plan](docs/plans/2026-12-12-1322-feat-party-experience-plan.md)
