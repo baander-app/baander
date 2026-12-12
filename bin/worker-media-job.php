@@ -10,6 +10,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Worker\NativeExecutionClient;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
+use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\MediaEncodingProhibitedException;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
@@ -66,7 +67,7 @@ try {
     $key = $arguments[2];
     if ($kind === 'video' || $kind === 'disc-menu') {
         $jobId = Uuid::fromString($key);
-    } elseif (preg_match('/\A[a-f0-9]{32}\z/D', $key) !== 1) {
+    } elseif (preg_match(AudioRenditionInput::KEY_PATTERN, $key) !== 1) {
         throw new RuntimeException('Media job requires a canonical runtime key.');
     }
     ini_set('memory_limit', $profile->phpHeapMiB() . 'M');

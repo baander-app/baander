@@ -140,7 +140,7 @@ digest is unsalted: a salt would add nothing, because the input is not guessable
 | Refresh limiter key | SHA-256 of the presented refresh token as the rate-limit subject | Keeps a usable token out of the limiter's store | Safe as it is | [`RateLimitListener`](../../../src/Auth/Infrastructure/Security/RateLimitListener.php) |
 | Rotation bundle digests | SHA-256 of each staged file in a manifest, compared with `hash_equals`; a check against partial writes, not a MAC | Completeness of a staged key rotation, until cutover | Safe as it is | [`StagedOAuthSecretBundle`](../../../src/Auth/Infrastructure/Security/OAuth/StagedOAuthSecretBundle.php) |
 | League adapter identifiers | 40 random bytes | Token identifiers on the path a League grant would use | Safe as it is | [`AccessTokenRepository`](../../../src/Auth/Infrastructure/Adapter/OAuth/AccessTokenRepository.php), [`RefreshTokenRepository`](../../../src/Auth/Infrastructure/Adapter/OAuth/RefreshTokenRepository.php) |
-| Fetched client key sets | HTTPS on port 443 to the host of a client's `jwks_uri`; the cache key is a SHA-256 of the client's identifier and update time | The freshness of a client's public keys; trust rests on that host's certificate | Follows [Outbound HTTPS](#outbound-https) | [`ClientJwksFetcher`](../../../src/Auth/Infrastructure/Security/OAuth/ClientJwksFetcher.php), [`ClientKeySetProvider`](../../../src/Auth/Infrastructure/Security/OAuth/ClientKeySetProvider.php) |
+| Fetched client key sets | HTTPS on port 443 to the host of a client's `jwks_uri`; the cache key is an xxh128 of the client's identifier and update time, both of which the server assigns | The freshness of a client's public keys; trust rests on that host's certificate | Follows [Outbound HTTPS](#outbound-https) | [`ClientJwksFetcher`](../../../src/Auth/Infrastructure/Security/OAuth/ClientJwksFetcher.php), [`ClientKeySetProvider`](../../../src/Auth/Infrastructure/Security/OAuth/ClientKeySetProvider.php) |
 
 ### Access tokens
 
@@ -440,9 +440,16 @@ asked in this order. The first question answered yes decides.
    ([`RedisRateLimiterFactory`](../../../packages/baander-redis-rate-limiter/src/Limiter/RedisRateLimiterFactory.php)),
    whose key a client supplies: a colliding key would spend another client's limit.
    The question
-   applies only when that party can also know or choose every other input the digest
-   binds: a digest that also binds a value no outside party can know or choose, such
-   as a file's inode and change time or a server-assigned id, falls outside it.
+   does not apply when the digest also binds a value that differs between the two
+   items and that no outside party can know or choose, such as the source file's inode
+   and change time or the item's server-assigned id. A value both items share does not
+   count, even one the outside party cannot see, such as a library id: XXH3 sums the
+   contributions of the 8-byte lanes within a 1,024-byte block, so two lane changes
+   that cancel give a pair that collides whatever bytes of known length come before
+   it. On 2026-12-12, two 1,024-byte inputs that differ in 2 bytes, built from the
+   default secret in PHP's bundled `xxhash.h`, had equal `xxh3` and `xxh128` digests
+   in PHP 8.5.13, also behind a shared random 37-byte prefix; their SHA-256 digests
+   differed.
 4. **Otherwise the digest uses xxh3**: change checks, fingerprints, cache keys,
    revisions, identities and generated names. A digest that names or keys an item
    among others uses xxh128, 32 hex characters. A digest compared only with the same
@@ -455,7 +462,7 @@ xxh3, and a 512 MiB file in 0.50 s against 0.14 s, one run each.
 [`SourceFileDigest`](../../../src/Transcode/Infrastructure/Swoole/SourceFileDigest.php)
 shows an xxh3 call.
 
-Four cases sit on a boundary:
+Five cases sit on a boundary:
 
 - **A record that mixes secret-bearing and plain inputs keeps SHA-256 for every
   entry.** A writer and a checker that split one record by a per-path rule would
@@ -483,6 +490,18 @@ Four cases sit on a boundary:
   ([`SubtitleAssetPreparation`](../../../src/Transcode/Infrastructure/Subtitle/SubtitleAssetPreparation.php))
   also serve every library but use xxh3: their keys also bind the source file's inode
   and change time, and the subtitle key binds the server-assigned video id.
+- **Managed artwork names keep SHA-256 under the third question.**
+  [`ManagedVideoArtworkImporter`](../../../src/Media/Infrastructure/ManagedVideoArtworkImporter.php)
+  names a stored image by the digest of its bytes within its library and reuses a
+  stored image of that name for any video there without comparing bytes. Posters
+  arrive with releases and from media managers, so outside parties write those bytes,
+  and the library id, the only other input, is shared by every image in the library:
+  an image crafted to collide with a known poster would replace that poster on another
+  video. Subtitle track keys
+  ([`VideoSubtitleInventory`](../../../src/Catalog/Infrastructure/VideoSubtitleInventory.php))
+  also bind only the library id and a path, but they keep xxh128: a sidecar belongs to
+  a video only when it sits in the video's directory under a name that begins with the
+  video's, so whoever names a colliding sidecar also supplies the video it plays with.
 - **Benchmark evidence keeps SHA-256.** The intro and outro benchmarks
   ([`scripts/intro/benchmark.php`](../../../scripts/intro/benchmark.php),
   [`scripts/outro/benchmark.php`](../../../scripts/outro/benchmark.php)) compare
@@ -498,8 +517,8 @@ Four cases sit on a boundary:
 
 Everything else uses xxh3. In the server, values that name or key an item among others
 use xxh128: intro and outro analysis windows, disc title bindings, video match review
-cursors, person credit and identity keys, managed artwork names, the TVDB cache key
-without its API key, transcode storage names, presentation and encode identities,
+cursors, person credit and identity keys, the TVDB cache key without its API key,
+transcode storage names, presentation and encode identities,
 timeline preview names, audio rendition keys, playback request identities and relay
 keys, the CPU process pool's result names, subtitle track keys (`x` and 32 hex
 characters), subtitle asset and segment names, the webhook `Idempotency-Key`, the OAuth

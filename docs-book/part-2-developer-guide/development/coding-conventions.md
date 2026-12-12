@@ -239,7 +239,7 @@ Every action on the admin pages has a console command counterpart, and CLI execu
 
 The [integrity digests](../architecture/cryptographic-inventory.md#integrity-digests) section of the cryptographic inventory owns the rule for choosing a digest algorithm, with its borderline cases. For new code:
 
-- **SHA-256** where a protocol, an outside format, code in another language or a committed record fixes the algorithm; where the input is or contains a secret or a token; and where an outside party who can shape the input, and know or choose every other input of the digest, could make one item stand in for another.
+- **SHA-256** where a protocol, an outside format, code in another language or a committed record fixes the algorithm; where the input is or contains a secret or a token; and where an outside party who can shape the input could make one item stand in for another, unless the digest also binds a value that differs between the two items and that no outside party can know or choose.
 - **xxh3** everywhere else: `hash('xxh128', ...)` for a value that names or keys an item among others, and `hash('xxh3', ...)` for a value compared only with the same item's earlier digest.
 - **Exact lengths**: a validator, database check, OpenAPI pattern or route requirement for the value pins 32 hex characters for xxh128 and 16 for xxh3.
 

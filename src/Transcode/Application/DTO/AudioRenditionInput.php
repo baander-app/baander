@@ -10,6 +10,9 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class AudioRenditionInput
 {
+    /** The shape of key(); the media job script admits an audio job only under a key that matches it. */
+    public const string KEY_PATTERN = '/\A[a-f0-9]{32}\z/D';
+
     public function __construct(
         public string $trackKey,
         public string $sourceSignature,

@@ -17,6 +17,7 @@ final class AudioRenditionInputTest extends TestCase
         $other = $this->input('movie-b.flac');
 
         self::assertMatchesRegularExpression('/\A[a-f0-9]{32}\z/D', $first->key());
+        self::assertMatchesRegularExpression(AudioRenditionInput::KEY_PATTERN, $first->key());
         self::assertSame($first->key(), $same->key());
         self::assertNotSame($first->key(), $other->key());
     }

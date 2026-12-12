@@ -41,7 +41,7 @@ final readonly class ManagedVideoArtworkImporter implements VideoArtworkImportIn
         if ($extension === null || $dimensions === false || $dimensions[0] < 1 || $dimensions[1] < 1) {
             throw new ServiceUnavailableException('Local video artwork is not a supported image.');
         }
-        $prefix = 'images/video/' . $libraryId->toString() . '/' . hash('xxh128', $contents) . '/';
+        $prefix = 'images/video/' . $libraryId->toString() . '/' . hash('sha256', $contents) . '/';
         foreach ($this->images->findManagedVideoArtwork($libraryId, $prefix) as $existing) {
             if ($this->storage->exists($existing->getPath())) {
                 return new PreparedVideoArtwork($existing, '/api/images/' . $existing->getPublicId()->toString() . '/file', newlyStored: false);

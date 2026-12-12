@@ -29,7 +29,7 @@ final class ManagedVideoArtworkImporterTest extends TestCase
         $storage = $this->createMock(StoragePortInterface::class);
         $storage->expects(self::once())->method('storeFromBytes')->willReturnCallback(static function (string $contents, string $path) use ($bytes, $library): StoredFile {
             self::assertSame($bytes, $contents);
-            self::assertMatchesRegularExpression('~^images/video/' . $library->toString() . '/[0-9a-f]{32}/[0-9a-f-]{36}\.png$~D', $path);
+            self::assertMatchesRegularExpression('~^images/video/' . $library->toString() . '/[0-9a-f]{64}/[0-9a-f-]{36}\.png$~D', $path);
 
             return new StoredFile($path, 'application/octet-stream', strlen($contents));
         });
@@ -89,7 +89,7 @@ final class ManagedVideoArtworkImporterTest extends TestCase
     {
         $bytes = base64_decode(self::PIXEL, true);
         $library = Uuid::v7();
-        $path = 'images/video/' . $library->toString() . '/' . hash('xxh128', $bytes) . '/stored.png';
+        $path = 'images/video/' . $library->toString() . '/' . hash('sha256', $bytes) . '/stored.png';
         $existing = Image::create($path, 'png', 'image/png', strlen($bytes), 1, 1, 'video', libraryId: $library);
         $missing = Image::create(dirname($path) . '/missing.png', 'png', 'image/png', strlen($bytes), 1, 1, 'video', libraryId: $library);
         $files = $this->createStub(LibraryMediaFilesInterface::class);
@@ -99,7 +99,7 @@ final class ManagedVideoArtworkImporterTest extends TestCase
         $storage->expects(self::never())->method('storeFromBytes');
         $storage->expects(self::never())->method('delete');
         $images = $this->createMock(ImagePortInterface::class);
-        $prefix = 'images/video/' . $library->toString() . '/' . hash('xxh128', $bytes) . '/';
+        $prefix = 'images/video/' . $library->toString() . '/' . hash('sha256', $bytes) . '/';
         $images->expects(self::once())->method('findManagedVideoArtwork')->with($library, $prefix)->willReturn([$missing, $existing]);
         $images->expects(self::never())->method('save');
         $importer = $this->importer($files, $storage, $images);
