@@ -132,7 +132,7 @@ php scripts/build-application.php --target production --revision "$revision" --t
 php scripts/build-application.php --target worker --revision "$revision" --tag baander-worker:local
 php scripts/build-application.php --target dev-operator --revision "$revision" --tag baander-operator:local
 docker build --file docker/postgres/Dockerfile --tag baander-database:local docker/
-docker pull nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+docker pull nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849
 docker pull redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 ```
 
@@ -168,7 +168,7 @@ Edit `/srv/baander/preset.json`:
         "worker": "baander-worker:local",
         "operator": "baander-operator:local",
         "postgres": "baander-database:local",
-        "gateway": "nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3",
+        "gateway": "nginx:stable-alpine@sha256:f0727776f9401cbf050049551a438f4a5343b007220b14c9432af54a0bb9a849",
         "redis": "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
     }
 }
