@@ -250,6 +250,24 @@ final class WebSocketConnectionRegistry
         return $fds;
     }
 
+    /**
+     * The members of every room whose name starts with the prefix, by room, found in one scan.
+     *
+     * @return array<string, list<int>>
+     */
+    public function getRoomMembersByPrefix(string $prefix): array
+    {
+        $rooms = [];
+        foreach ($this->roomMembers as $key => $row) {
+            if (str_starts_with($key, $prefix)) {
+                [$room, $fd] = explode("\0", $key);
+                $rooms[$room][] = (int) $fd;
+            }
+        }
+
+        return $rooms;
+    }
+
     /** @return array{user_id: string, access_token_id: string, worker_id: int, connected_at: int}|null */
     public function getConnection(int $fd): ?array
     {

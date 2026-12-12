@@ -27,4 +27,13 @@ interface PartyParticipantRepositoryInterface
     public function findMembersBySession(Uuid $sessionId): array;
 
     public function countLiveBySession(Uuid $sessionId): int;
+
+    /**
+     * Every participation in the sessions, live or ended, as it is stored now.
+     *
+     * @param list<Uuid> $sessionIds
+     *
+     * @return list<PartyParticipant>
+     */
+    public function findBySessions(array $sessionIds): array;
 }

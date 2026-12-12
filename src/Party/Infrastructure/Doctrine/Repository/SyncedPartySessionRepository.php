@@ -15,6 +15,7 @@ use App\Party\Infrastructure\Doctrine\Entity\SyncedPartySessionEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 
@@ -108,6 +109,25 @@ final class SyncedPartySessionRepository implements SyncedPartySessionRepository
         return (int) $this->entityManager
             ->createQuery('SELECT COUNT(session.id) FROM ' . SyncedPartySessionEntity::class . ' session WHERE session.endedAt IS NULL')
             ->getSingleScalarResult();
+    }
+
+    public function findRunning(): array
+    {
+        // SQL because DQL has no clock_timestamp(), which every turn on a party reads its now from.
+        // A party without a deadline compares to NULL, which has nothing due.
+        $connection = $this->entityManager->getConnection();
+        $rows = $connection->fetchAllAssociative(
+            'SELECT id, revision, COALESCE(deadline_at <= clock_timestamp(), FALSE) AS due FROM party_sessions WHERE ended_at IS NULL',
+        );
+
+        return array_map(
+            static fn (array $row): array => [
+                'id' => Uuid::fromString((string) $row['id']),
+                'revision' => (int) $row['revision'],
+                'due' => $connection->convertToPHPValue($row['due'], Types::BOOLEAN) === true,
+            ],
+            $rows,
+        );
     }
 
     /**

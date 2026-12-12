@@ -34,6 +34,15 @@ interface PartyMemberPortInterface
     public function countLiveBySession(Uuid $sessionId): int;
 
     /**
+     * Every participation in the sessions, live or ended, as it is stored now.
+     *
+     * @param list<Uuid> $sessionIds
+     *
+     * @return list<PartyParticipant>
+     */
+    public function findBySessions(array $sessionIds): array;
+
+    /**
      * Takes the user out of the session's members for the reason.
      *
      * @return bool whether the user was a member; false when they were not

@@ -14,11 +14,11 @@ use App\Shared\Infrastructure\Swoole\WebSocketRooms;
  *
  * | Room | Joined by | Left by | Broadcasts |
  * |------|-----------|---------|------------|
- * | `party:{sessionUuid}` | `party.join`, which names the party by public ID; the controller resolves it to the session UUID and joins the room after JoinPartySessionCommand accepts the user as a member | every socket of a member who leaves the party (`party.leave` or `POST /api/party/sessions/{publicId}/leave`) or whose invitation the host revokes; every socket when the party ends; one socket with `room.leave` or when it closes | `party.member_event` join from WebSocketController, leave from SwooleLivePartyRooms; `party.playback_state` from SwooleLivePartyRooms after each change of the party timeline |
+ * | `party:{sessionUuid}` | `party.join`, which names the party by public ID; the controller resolves it to the session UUID and joins the room after JoinPartySessionCommand accepts the user as a member | every socket of a member who leaves the party (`party.leave` or `POST /api/party/sessions/{publicId}/leave`), whose invitation the host revokes, or whose participation the party room reconciler finds ended; every socket when the party ends; one socket with `room.leave` or when it closes | `party.member_event` join from WebSocketController, leave from SwooleLivePartyRooms; `party.state` from SwooleLivePartyRooms after each change of the party timeline |
  *
  * Everything else goes to individual connections and needs no room:
- * WebSocketPusher::pushToConnection() for replies and pushes, LiveFrameSender for `live.*`
- * frames.
+ * WebSocketPusher::pushToConnection() for replies and pushes, WebSocketPusher::push() for a
+ * user's `party.notice`, LiveFrameSender for `live.*` frames.
  * A room's members receive its broadcasts, so a client never joins one by name with
  * `room.join`: a party room only through `party.join`, and no other room exists.
  * A new room kind gets its join rule here.

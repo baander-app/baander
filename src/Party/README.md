@@ -26,7 +26,7 @@ Changes to a session's members, invitations and host are serialized on its row. 
 
 The host steers the party timeline, and so does every member while the host shares control. A play, pause or seek from a member without control steps that member out and the party plays on; a skip, a start or a cancelled countdown from them is refused, and only the host changes the settings. A turn that changes what members see, or carries a command, dispatches `PartyTimelineChanged`. When the host leaves, or is away while a present member may host, the earliest-joined present member who may host takes the role. When the host has left and nobody present may host, a playing party plays out its item and then ends, and any other party ends at once.
 
-Members connect over the application WebSocket: a single-use ticket from `POST /api/ws/tickets`, an upgrade at `/api/ws`, then `party.join` with the session's public ID to enter the party's room. The shared `WebSocketController` handles the `party.*` messages, and the rooms live in `Shared\Infrastructure\Swoole\WebSocketConnectionRegistry`.
+Members connect over the application WebSocket: a single-use ticket from `POST /api/ws/tickets`, an upgrade at `/api/ws`, then `party.join` with the session's public ID to enter the party's room, which receives the party's `party.state` after each change. The shared `WebSocketController` handles the `party.*` messages, and the rooms live in `Shared\Infrastructure\Swoole\WebSocketConnectionRegistry`.
 
 ## Ports
 
@@ -42,12 +42,14 @@ Members connect over the application WebSocket: a single-use ticket from `POST /
 | Event | Category | Consumers |
 |-------|----------|-----------|
 | `PartySessionCreated` | — | none |
-| `PartySessionEnded` | — | `LivePartyRoomListener` (Party Infrastructure) |
-| `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which takes the member's sockets out of the party's room |
+| `PartySessionEnded` | — | `LivePartyRoomListener` (Party Infrastructure), which tells the members the end took out with `party.notice` and closes the party's room |
+| `MemberLeft` | — | `LivePartyRoomListener` (Party Infrastructure), which tells a removed member why with `party.notice` and takes the member's sockets out of the party's room |
 | `MemberJoined` | — | none |
-| `PartyTimelineChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.playback_state` to the party's room |
+| `PartyTimelineChanged` | — | `LivePartyRoomListener` (Party Infrastructure), which sends `party.state` to the party's room |
 
 Invitations raise no events of their own. A revoke that ends a member's participation raises `MemberLeft`, as a leave does.
+
+The listener reaches sockets only from an HTTP worker of the web server. `PartyRoomReconciler` runs once a second in HTTP worker 0: it takes users who are no longer live members out of the party rooms with the notice for their leave reason, settles parties whose deadline has passed, and sends `party.state` for each revision newer than the last it sent, so what a console process changes and deadlines that fall due with no request reach the rooms too.
 
 ## Interactions
 

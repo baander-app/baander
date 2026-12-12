@@ -4,73 +4,134 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Party\Infrastructure\EventListener;
 
+use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
+use App\Party\Domain\Model\PartyParticipant;
 use App\Party\Domain\Model\SyncedPartySession;
+use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyKind;
 use App\Party\Domain\ValueObject\PlaybackState;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\LivePartyRoomsPortInterface;
+use App\Shared\Application\Port\PartySocketInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Unit\Party\Infrastructure\RecordingLivePartyRooms;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 final class LivePartyRoomListenerTest extends TestCase
 {
-    public function testAMemberWhoLeftIsTakenOutOfTheRoom(): void
+    public function testAMemberWhoLeftIsTakenOutOfTheRoomAndToldNothing(): void
     {
         $userId = Uuid::generate();
         $session = SyncedPartySession::create($userId, PartyKind::WatchParty);
-        $sessionId = $session->getId();
         $userPublicId = new PublicId();
-        $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
-        $rooms->expects(self::once())->method('removeMember')->with($sessionId, $userId, $session->getPublicId(), $userPublicId);
-        $rooms->expects(self::never())->method('close');
+        $rooms = new RecordingLivePartyRooms();
 
-        $this->dispatcher($rooms, $session, $userPublicId)->dispatch(new MemberLeft($sessionId, $userId));
+        $this->dispatcher($rooms, $session, $userPublicId, [self::left($userId, $session, LeaveReason::Left)])
+            ->dispatch(new MemberLeft($session->getId(), $userId));
+
+        self::assertSame([
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
+        ], $rooms->calls);
     }
 
-    public function testAnEndedPartyEmptiesItsRoom(): void
+    public function testARemovedMemberIsToldSoBeforeTheirSocketsLeaveTheRoom(): void
     {
-        $sessionId = Uuid::generate();
-        $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
-        $rooms->expects(self::once())->method('close')->with($sessionId);
-        $rooms->expects(self::never())->method('removeMember');
+        $userId = Uuid::generate();
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
+        $userPublicId = new PublicId();
+        $rooms = new RecordingLivePartyRooms();
 
-        $this->dispatcher($rooms)->dispatch(new PartySessionEnded($sessionId, Uuid::generate()));
+        $this->dispatcher($rooms, $session, $userPublicId, [self::left($userId, $session, LeaveReason::Removed)])
+            ->dispatch(new MemberLeft($session->getId(), $userId));
+
+        self::assertSame([
+            ['notify', $userId->toString(), $session->getPublicId()->toString(), 'removed'],
+            ['removeMember', $session->getId()->toString(), $userId->toString(), $session->getPublicId()->toString(), $userPublicId->toString()],
+        ], $rooms->calls);
     }
 
-    public function testEachChangeOfThePartyTimelineReachesTheRoom(): void
+    public function testAnEndedPartyTellsEachMemberItEndedBeforeItEmptiesItsRoom(): void
+    {
+        $host = Uuid::generate();
+        $guest = Uuid::generate();
+        $session = SyncedPartySession::create($host, PartyKind::Jam);
+        $rooms = new RecordingLivePartyRooms();
+        $members = [self::left($host, $session, LeaveReason::PartyEnded), self::left($guest, $session, LeaveReason::PartyEnded)];
+
+        $this->dispatcher($rooms, $session, members: $members)->dispatch(new PartySessionEnded($session->getId(), $host));
+
+        self::assertSame([
+            ['notify', $host->toString(), $session->getPublicId()->toString(), 'party_ended'],
+            ['notify', $guest->toString(), $session->getPublicId()->toString(), 'party_ended'],
+            ['close', $session->getId()->toString()],
+        ], $rooms->calls);
+    }
+
+    public function testAnEndedPartyWhoseMembersCannotBeReadStillEmptiesItsRoom(): void
+    {
+        $session = SyncedPartySession::create(Uuid::generate(), PartyKind::WatchParty);
+        $rooms = new RecordingLivePartyRooms();
+        $sessions = $this->createStub(PartySessionPortInterface::class);
+        $sessions->method('findByUuid')->willReturn($session);
+        $failure = new \RuntimeException('the database went away');
+        $members = $this->createStub(PartyMemberPortInterface::class);
+        $members->method('findMembersBySession')->willThrowException($failure);
+        $listener = new LivePartyRoomListener($rooms, $sessions, $this->createStub(PartyPublicIdentityPortInterface::class), $members, $this->createStub(PartySocketInterface::class), new NullLogger());
+
+        try {
+            $listener->onSessionEnded(new PartySessionEnded($session->getId(), Uuid::generate()));
+            self::fail('The failed read must propagate.');
+        } catch (\RuntimeException $error) {
+            self::assertSame($failure, $error);
+        }
+
+        self::assertSame([['close', $session->getId()->toString()]], $rooms->calls);
+    }
+
+    public function testEachChangeOfThePartyTimelineSendsTheRoomThePartysStateAsItsMembersReadIt(): void
     {
         $sessionId = Uuid::generate();
-        $sessionPublicId = new PublicId();
-        $observedAt = new \DateTimeImmutable('2026-11-17T09:00:00.125000+00:00');
-        $rooms = $this->createMock(LivePartyRoomsPortInterface::class);
-        $rooms->expects(self::once())->method('broadcastPlayback')->with(
-            $sessionId,
-            $sessionPublicId,
-            'paused',
-            42.5,
-            40.0,
-            $observedAt,
+        $state = ['type' => 'party.state', 'sessionId' => 'party-public-id', 'party' => ['revision' => 4]];
+        $parties = $this->createMock(PartySocketInterface::class);
+        $parties->expects(self::once())->method('state')->with($sessionId)->willReturn($state);
+        $rooms = new RecordingLivePartyRooms();
+
+        $this->dispatcher($rooms, parties: $parties)->dispatch(self::changed($sessionId));
+
+        self::assertSame([['broadcastState', $sessionId->toString(), $state]], $rooms->calls);
+    }
+
+    public function testAStateThatCannotBeReadIsLoggedAndTheChangeStands(): void
+    {
+        $sessionId = Uuid::generate();
+        $parties = $this->createStub(PartySocketInterface::class);
+        $parties->method('state')->willThrowException(new \RuntimeException('the database went away'));
+        $logger = new ListenerRecordingLogger();
+        $listener = new LivePartyRoomListener(
+            new RecordingLivePartyRooms(),
+            $this->createStub(PartySessionPortInterface::class),
+            $this->createStub(PartyPublicIdentityPortInterface::class),
+            $this->createStub(PartyMemberPortInterface::class),
+            $parties,
+            $logger,
         );
-        $rooms->expects(self::never())->method('removeMember');
-        $rooms->expects(self::never())->method('close');
 
-        $this->dispatcher($rooms)->dispatch(new PartyTimelineChanged(
-            sessionId: $sessionId,
-            sessionPublicId: $sessionPublicId,
-            revision: 3,
-            playbackState: PlaybackState::Paused,
-            position: 42.5,
-            anchorPosition: 40.0,
-            observedAt: $observedAt,
-        ));
+        $listener->onTimelineChanged(self::changed($sessionId));
+
+        self::assertSame(['error'], array_column($logger->records, 0));
+        self::assertSame($sessionId->toString(), $logger->records[0][2]['session_id']);
+        self::assertInstanceOf(\RuntimeException::class, $logger->records[0][2]['exception']);
     }
 
     public function testMissingSessionClosesRoomBeforePropagatingFailure(): void
@@ -105,7 +166,7 @@ final class LivePartyRoomListenerTest extends TestCase
         $failure = new \RuntimeException('Identity read unavailable');
         $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
         $identities->method('userPublicId')->willThrowException($failure);
-        $listener = new LivePartyRoomListener($rooms, $sessions, $identities);
+        $listener = new LivePartyRoomListener($rooms, $sessions, $identities, $this->createStub(PartyMemberPortInterface::class), $this->createStub(PartySocketInterface::class), new NullLogger());
 
         try {
             $listener->onMemberLeft(new MemberLeft($session->getId(), $userId));
@@ -116,18 +177,77 @@ final class LivePartyRoomListenerTest extends TestCase
         }
     }
 
-    private function dispatcher(LivePartyRoomsPortInterface $rooms, ?SyncedPartySession $session = null, ?PublicId $userPublicId = null): EventDispatcher
+    /** The user's participation in the party, ended for the reason. */
+    private static function left(Uuid $userId, SyncedPartySession $session, LeaveReason $reason): PartyParticipant
     {
+        $participant = PartyParticipant::join($userId, $session->getId());
+        $participant->leave($reason);
+
+        return $participant;
+    }
+
+    private static function changed(Uuid $sessionId): PartyTimelineChanged
+    {
+        return new PartyTimelineChanged(
+            sessionId: $sessionId,
+            sessionPublicId: new PublicId(),
+            revision: 4,
+            playbackState: PlaybackState::Paused,
+            position: 42.5,
+            anchorPosition: 40.0,
+            observedAt: new \DateTimeImmutable('2026-11-17T09:00:00.125000+00:00'),
+        );
+    }
+
+    /** @param list<PartyParticipant> $members the participations the member port holds */
+    private function dispatcher(
+        LivePartyRoomsPortInterface $rooms,
+        ?SyncedPartySession $session = null,
+        ?PublicId $userPublicId = null,
+        array $members = [],
+        ?PartySocketInterface $parties = null,
+        ?LoggerInterface $logger = null,
+    ): EventDispatcher {
         $sessions = $this->createStub(PartySessionPortInterface::class);
         $sessions->method('findByUuid')->willReturn($session);
         $identities = $this->createStub(PartyPublicIdentityPortInterface::class);
         $identities->method('userPublicId')->willReturn($userPublicId ?? new PublicId());
-        $listener = new LivePartyRoomListener($rooms, $sessions, $identities);
+        $memberPort = $this->createStub(PartyMemberPortInterface::class);
+        $memberPort->method('findByUserAndSession')->willReturnCallback(static function (Uuid $userId) use ($members): ?PartyParticipant {
+            foreach ($members as $member) {
+                if ($member->getUserId()->equals($userId)) {
+                    return $member;
+                }
+            }
+
+            return null;
+        });
+        $memberPort->method('findMembersBySession')->willReturn($members);
+        $listener = new LivePartyRoomListener(
+            $rooms,
+            $sessions,
+            $identities,
+            $memberPort,
+            $parties ?? $this->createStub(PartySocketInterface::class),
+            $logger ?? new NullLogger(),
+        );
         $dispatcher = new EventDispatcher();
         $dispatcher->addListener(MemberLeft::class, $listener->onMemberLeft(...));
         $dispatcher->addListener(PartySessionEnded::class, $listener->onSessionEnded(...));
         $dispatcher->addListener(PartyTimelineChanged::class, $listener->onTimelineChanged(...));
 
         return $dispatcher;
+    }
+}
+
+final class ListenerRecordingLogger extends AbstractLogger
+{
+    /** @var list<array{string, string, array<mixed>}> */
+    public array $records = [];
+
+    /** @param mixed[] $context */
+    public function log(mixed $level, \Stringable|string $message, array $context = []): void
+    {
+        $this->records[] = [(string) $level, (string) $message, $context];
     }
 }

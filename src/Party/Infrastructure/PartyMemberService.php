@@ -52,6 +52,11 @@ final readonly class PartyMemberService implements PartyMemberPortInterface
         return $this->participants->countLiveBySession($sessionId);
     }
 
+    public function findBySessions(array $sessionIds): array
+    {
+        return $this->participants->findBySessions($sessionIds);
+    }
+
     public function leave(Uuid $userId, Uuid $sessionId, LeaveReason $reason): bool
     {
         $participant = $this->participants->findByUserAndSession($userId, $sessionId);

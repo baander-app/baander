@@ -39,6 +39,14 @@ interface SyncedPartySessionRepositoryInterface
     public function countRunning(): int;
 
     /**
+     * Every party that has not ended, with its revision and whether its deadline_at has passed
+     * on the database clock, the clock its timeline runs on.
+     *
+     * @return list<array{id: Uuid, revision: int, due: bool}>
+     */
+    public function findRunning(): array;
+
+    /**
      * Active sessions in which the user is a live participant, as host or member, oldest first.
      *
      * @return SyncedPartySession[]

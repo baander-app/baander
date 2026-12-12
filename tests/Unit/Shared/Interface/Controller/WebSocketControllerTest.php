@@ -15,6 +15,7 @@ use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Application\Port\PartyClockPortInterface;
+use App\Party\Application\Port\PartyMemberPortInterface;
 use App\Party\Application\Port\PartyPublicIdentityPortInterface;
 use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Domain\Event\MemberLeft;
@@ -50,6 +51,7 @@ use PHPUnit\Framework\MockObject\Stub;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\AbstractLogger;
 use Psr\Log\LogLevel;
+use Psr\Log\NullLogger;
 use Swoole\Table;
 use Swoole\WebSocket\Server;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -1359,7 +1361,14 @@ final class WebSocketControllerTest extends TestCase
         $workers->method('currentHttpWorkerId')->willReturn(0);
         $partyIdentities = $this->createStub(PartyPublicIdentityPortInterface::class);
         $partyIdentities->method('userPublicId')->willReturnCallback(static fn(Uuid $id): PublicId => new PublicId(self::publicId($id->toString())));
-        $listener = new LivePartyRoomListener(new SwooleLivePartyRooms($workers, $this->registry, $this->pusher), $this->parties, $partyIdentities);
+        $listener = new LivePartyRoomListener(
+            new SwooleLivePartyRooms($workers, $this->registry, $this->pusher),
+            $this->parties,
+            $partyIdentities,
+            $this->createStub(PartyMemberPortInterface::class),
+            $this->createStub(PartySocketInterface::class),
+            new NullLogger(),
+        );
         $events = new EventDispatcher();
         $events->addListener(MemberLeft::class, $listener->onMemberLeft(...));
         $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([

@@ -12,6 +12,7 @@ use App\Party\Domain\ValueObject\MemberState;
 use App\Party\Domain\ValueObject\SyncHealth;
 use App\Party\Infrastructure\Doctrine\Entity\PartyParticipantEntity;
 use App\Shared\Domain\Model\Uuid;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 
@@ -75,6 +76,26 @@ final class PartyParticipantRepository implements PartyParticipantRepositoryInte
             )
             ->setParameter('session', $sessionId, 'uuid')
             ->getSingleScalarResult();
+    }
+
+    public function findBySessions(array $sessionIds): array
+    {
+        if ($sessionIds === []) {
+            return [];
+        }
+
+        // Refreshed for the same reason as in findByUserAndSession().
+        /** @var list<PartyParticipantEntity> $entities */
+        $entities = $this->entityManager
+            ->createQuery(
+                'SELECT participant FROM ' . PartyParticipantEntity::class . ' participant'
+                . ' WHERE participant.sessionId IN (:sessions)',
+            )
+            ->setParameter('sessions', array_map(static fn (Uuid $id): string => $id->toString(), $sessionIds), ArrayParameterType::STRING)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getResult();
+
+        return array_map($this->toDomain(...), $entities);
     }
 
     private function findEntityOrCreate(PartyParticipant $participant): PartyParticipantEntity

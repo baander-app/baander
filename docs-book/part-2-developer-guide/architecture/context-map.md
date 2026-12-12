@@ -329,7 +329,7 @@ graph LR
         P2["party.session_ended"]
         P3["party.member_joined"]
         P4["party.member_left"]
-        P5["party.playback_state_changed"]
+        P5["party.timeline_changed"]
     end
 
     subgraph Playlist

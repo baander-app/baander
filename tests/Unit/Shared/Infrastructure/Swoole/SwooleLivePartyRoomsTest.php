@@ -19,6 +19,7 @@ final class SwooleLivePartyRoomsTest extends TestCase
 {
     private const string SESSION = '01900000-0000-7000-8000-00000000000a';
     private const string OTHER_SESSION = '01900000-0000-7000-8000-00000000000b';
+    private const string EMPTY_SESSION = '01900000-0000-7000-8000-00000000000c';
     private const string LEAVER = '01900000-0000-7000-8000-000000000001';
     private const string MEMBER = '01900000-0000-7000-8000-000000000002';
 
@@ -87,26 +88,58 @@ final class SwooleLivePartyRoomsTest extends TestCase
         self::assertSame([], $this->pushed);
     }
 
-    public function testSendsThePlaybackStateToEverySocketInTheRoomAndChangesNoMembership(): void
+    public function testSendsTheStateToEverySocketInTheRoomAndChangesNoMembership(): void
     {
-        $this->broadcastPlayback($this->rooms(inHttpWorker: true));
+        $state = ['type' => 'party.state', 'sessionId' => str_repeat('s', 21), 'party' => ['revision' => 7]];
+
+        $this->rooms(inHttpWorker: true)->broadcastState(Uuid::fromString(self::SESSION), static fn (): array => $state);
 
         $fds = array_column($this->pushed, 'fd');
         sort($fds);
         self::assertSame([1, 2, 3], $fds);
         foreach ($this->pushed as $push) {
-            self::assertSame([
-                'type' => 'party.playback_state',
-                'sessionId' => str_repeat('s', 21),
-                'playbackState' => 'playing',
-                'currentPosition' => 12.75,
-                'wallClockPosition' => 12.5,
-                'updatedAt' => '2026-11-17T09:00:00+00:00',
-            ], $push['payload']);
+            self::assertSame($state, $push['payload']);
         }
         $members = $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION));
         sort($members);
         self::assertSame([1, 2, 3], $members);
+    }
+
+    public function testBuildsNoStateForARoomWithoutSockets(): void
+    {
+        $this->rooms(inHttpWorker: true)->broadcastState(Uuid::fromString(self::EMPTY_SESSION), static function (): never {
+            self::fail('The state of a party nobody follows live was built.');
+        });
+
+        self::assertSame([], $this->pushed);
+    }
+
+    public function testANoticeReachesEverySocketOfTheUserInTheRoomOrNotAndChangesNoMembership(): void
+    {
+        $this->rooms(inHttpWorker: true)->notify(Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), 'removed');
+
+        $fds = array_column($this->pushed, 'fd');
+        sort($fds);
+        self::assertSame([1, 2, 4], $fds);
+        foreach ($this->pushed as $push) {
+            self::assertSame(['type' => 'party.notice', 'sessionId' => str_repeat('s', 21), 'notice' => 'removed'], $push['payload']);
+        }
+        $members = $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION));
+        sort($members);
+        self::assertSame([1, 2, 3], $members);
+    }
+
+    public function testListsEachUserWithASocketInAPartysRoomOnceByParty(): void
+    {
+        $this->registry->addConnection(6, self::MEMBER, 0, 'token-6');
+        $this->registry->joinRoom('room:elsewhere', 6);
+
+        $occupants = $this->rooms(inHttpWorker: true)->occupants();
+
+        ksort($occupants);
+        self::assertSame([self::SESSION, self::OTHER_SESSION], array_keys($occupants));
+        self::assertEqualsCanonicalizing([self::LEAVER, self::MEMBER], self::userIds($occupants[self::SESSION]));
+        self::assertSame([self::MEMBER], self::userIds($occupants[self::OTHER_SESSION]));
     }
 
     public function testDoesNothingOutsideAnHttpWorkerOfTheRunningServer(): void
@@ -115,24 +148,26 @@ final class SwooleLivePartyRoomsTest extends TestCase
 
         $rooms->removeMember(Uuid::fromString(self::SESSION), Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), new PublicId(str_repeat('u', 21)));
         $rooms->close(Uuid::fromString(self::SESSION));
-        $this->broadcastPlayback($rooms);
+        $rooms->broadcastState(Uuid::fromString(self::SESSION), static function (): never {
+            self::fail('A state was built outside the server.');
+        });
+        $rooms->notify(Uuid::fromString(self::LEAVER), new PublicId(str_repeat('s', 21)), 'removed');
 
         $members = $this->registry->getRoomMembers(WebSocketRooms::party(self::SESSION));
         sort($members);
         self::assertSame([1, 2, 3], $members);
         self::assertSame([], $this->pushed);
+        self::assertSame([], $rooms->occupants());
     }
 
-    private function broadcastPlayback(SwooleLivePartyRooms $rooms): void
+    /**
+     * @param list<Uuid> $users
+     *
+     * @return list<string>
+     */
+    private static function userIds(array $users): array
     {
-        $rooms->broadcastPlayback(
-            sessionId: Uuid::fromString(self::SESSION),
-            sessionPublicId: new PublicId(str_repeat('s', 21)),
-            playbackState: 'playing',
-            currentPosition: 12.75,
-            wallClockPosition: 12.5,
-            updatedAt: new \DateTimeImmutable('2026-11-17T09:00:00+00:00'),
-        );
+        return array_map(static fn (Uuid $user): string => $user->toString(), $users);
     }
 
     private function rooms(bool $inHttpWorker): SwooleLivePartyRooms

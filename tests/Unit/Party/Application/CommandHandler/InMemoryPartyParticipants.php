@@ -56,6 +56,13 @@ final class InMemoryPartyParticipants implements PartyParticipantRepositoryInter
         ));
     }
 
+    public function findBySessions(array $sessionIds): array
+    {
+        $this->guard?->__invoke();
+
+        return array_merge(...array_map($this->inSession(...), $sessionIds));
+    }
+
     /** Stores the participation as it is now, outside the code under test. */
     public function put(PartyParticipant $participant): void
     {

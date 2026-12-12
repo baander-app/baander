@@ -7,25 +7,38 @@ namespace App\Tests\Functional\Party;
 use App\Auth\Domain\Model\User;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Party\Application\Command\SteerPartyCommand;
+use App\Party\Application\Port\PartyMemberPortInterface;
+use App\Party\Application\Port\PartyPublicIdentityPortInterface;
+use App\Party\Application\Port\PartySessionPortInterface;
 use App\Party\Application\Exception\PartyNotFoundException;
 use App\Party\Application\Exception\PartyRefusal;
 use App\Party\Application\Exception\PartyRefusedException;
 use App\Party\Domain\Event\MemberLeft;
 use App\Party\Domain\Event\PartySessionEnded;
 use App\Party\Domain\Event\PartyTimelineChanged;
+use App\Party\Domain\ValueObject\LeaveReason;
 use App\Party\Domain\ValueObject\PartyAction;
 use App\Party\Infrastructure\EventListener\LivePartyRoomListener;
+use App\Party\Infrastructure\Swoole\PartyRoomReconciler;
 use App\Shared\Application\Exception\HandlerFailure;
+use App\Shared\Application\Port\LivePartyRoomsPortInterface;
+use App\Shared\Application\Port\PartySocketInterface;
+use App\Shared\Application\Port\ServerDrainStateInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Swoole\Control\ServerWorkers;
+use App\Shared\Infrastructure\Swoole\Drain\DrainWorkerExitSubscriber;
 use App\Shared\Infrastructure\Swoole\WebSocketConnectionRegistry;
 use App\Shared\Infrastructure\Swoole\WebSocketPusher;
 use App\Shared\Infrastructure\Swoole\WebSocketRooms;
 use App\Shared\Interface\Controller\WebSocketController;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\AbstractLogger;
 use Swoole\WebSocket\Server;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Event\WorkerStartedEvent;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\Event\WorkerStoppedEvent;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -35,7 +48,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * does nothing outside the web server's HTTP workers, so the routes and commands still
  * complete here. The revoke test and the socket tests put this process in the place of an
  * HTTP worker with open sockets, so the listener changes the room they fill and the party
- * messages run through the application's own controller, bus and handlers.
+ * messages run through the application's own controller, bus and handlers. The reconciler
+ * tests run ticks of HTTP worker 0's party room reconciler on the same sockets.
  */
 final class PartyLiveRoomWiringTest extends TestCase
 {
@@ -45,6 +59,9 @@ final class PartyLiveRoomWiringTest extends TestCase
 
     /** @var list<array{fd: int, payload: mixed}> what the server pushed to its sockets */
     private array $pushed = [];
+
+    /** What the reconciler built by reconciler() logged. */
+    private PartyRoomReconcilerLog $reconcilerLog;
 
     public function testTheListenerHearsALeaveAnEndAndATimelineChange(): void
     {
@@ -79,7 +96,7 @@ final class PartyLiveRoomWiringTest extends TestCase
         $this->assertJsonResponse($this->authenticatedRequest('DELETE', '/api/party/sessions/' . $party, $host), 200);
     }
 
-    public function testARevokeTakesTheUsersSocketOutOfTheRoomAndTellsTheSocketsThatRemain(): void
+    public function testARevokeTellsTheUserTheyWereRemovedTakesTheirSocketOutOfTheRoomAndTellsTheSocketsThatRemain(): void
     {
         $registry = $this->liveSockets();
 
@@ -106,15 +123,21 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertSame(204, $this->authenticatedRequest('DELETE', $invitations . $guest->getPublicId()->toString(), $host)->getStatusCode());
 
         self::assertSame([1], $registry->getRoomMembers($room));
-        self::assertSame([[
-            'fd' => 1,
-            'payload' => [
-                'type' => 'party.member_event',
-                'sessionId' => $party,
-                'action' => 'leave',
-                'userId' => $guest->getPublicId()->toString(),
+        self::assertSame([
+            [
+                'fd' => 2,
+                'payload' => ['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'removed'],
             ],
-        ]], $this->pushed);
+            [
+                'fd' => 1,
+                'payload' => [
+                    'type' => 'party.member_event',
+                    'sessionId' => $party,
+                    'action' => 'leave',
+                    'userId' => $guest->getPublicId()->toString(),
+                ],
+            ],
+        ], $this->pushed);
     }
 
     public function testPartyJoinOverTheSocketAdmitsOnlyAMemberOrAnInvitedUserAndHidesThePartyFromEveryoneElse(): void
@@ -146,9 +169,10 @@ final class PartyLiveRoomWiringTest extends TestCase
 
         $told = ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'join', 'userId' => $guest->getPublicId()->toString(), 'role' => 'member'];
         $frames = $this->partyJoin($controller, 2, $party);
-        // The host's socket in the room hears the party change; the joiner is told it joined, and
-        // gets the party's state, before both hear who joined.
-        self::assertSame([[1, 'party.playback_state'], [2, 'party.joined'], [2, 'party.state'], [1, 'party.member_event'], [2, 'party.member_event']], self::kinds($frames));
+        // The host's socket in the room hears the party's new state; the joiner is told it joined,
+        // and gets the party's state, before both hear who joined.
+        self::assertSame([[1, 'party.state'], [2, 'party.joined'], [2, 'party.state'], [1, 'party.member_event'], [2, 'party.member_event']], self::kinds($frames));
+        self::assertSame($frames[2]['payload']['party']['revision'], $frames[0]['payload']['party']['revision']);
         self::assertSame(['type' => 'party.joined', 'sessionId' => $party, 'role' => 'member'], $frames[1]['payload']);
         self::assertSame($party, $frames[2]['payload']['party']['publicId']);
         self::assertSame($told, $frames[3]['payload']);
@@ -231,12 +255,12 @@ final class PartyLiveRoomWiringTest extends TestCase
             ['type' => 'party.joined', 'sessionId' => $party, 'role' => 'host'],
             self::answer($this->partyJoin($controller, 1, $party), 1, 'party.joined'),
         );
-        $started = self::answer($this->command($controller, 1, $party, 'start'), 1, 'party.state');
+        $started = self::reply($this->command($controller, 1, $party, 'start'), 1);
         self::assertSame('item_start', $started['party']['stateDeadlineKind']);
         $item = $started['party']['currentItem']['publicId'];
         $loaded = $this->send($controller, 1, ['type' => 'party.report', 'sessionId' => $party, 'deviceId' => 'host-tv', 'itemId' => $item, 'health' => 'in_sync', 'loaded' => true]);
-        self::assertSame('playing', self::answer($loaded, 1, 'party.state')['party']['playbackState']);
-        self::assertSame('paused', self::answer($this->command($controller, 1, $party, 'pause'), 1, 'party.state')['party']['playbackState']);
+        self::assertSame('playing', self::reply($loaded, 1)['party']['playbackState']);
+        self::assertSame('paused', self::reply($this->command($controller, 1, $party, 'pause'), 1)['party']['playbackState']);
         self::assertSame('paused', $this->session($party, $host)['playbackState']);
         self::assertSame([$host->getPublicId()->toString()], array_column($this->session($party, $host)['members'], 'userId'));
     }
@@ -268,6 +292,189 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::assertEqualsCanonicalizing($members, array_column($this->session($party, $host)['members'], 'userId'), 'Nobody left the party.');
         // A member already holds a place, so they still get back in.
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/join', $second), 200);
+    }
+
+    public function testTheReconcilerRunsInTheWebServersWorkersAndTheDrainStopsIt(): void
+    {
+        $dispatcher = self::getContainer()->get('event_dispatcher');
+        self::assertInstanceOf(EventDispatcherInterface::class, $dispatcher);
+        foreach ([WorkerStartedEvent::NAME => 'onWorkerStarted', WorkerStoppedEvent::NAME => 'onWorkerStopped'] as $event => $method) {
+            $heard = array_filter(
+                $dispatcher->getListeners($event),
+                static fn (mixed $listener): bool => is_array($listener)
+                    && $listener[0] instanceof PartyRoomReconciler
+                    && $listener[1] === $method,
+            );
+            self::assertCount(1, $heard, $event . ' does not reach PartyRoomReconciler::' . $method);
+        }
+
+        // The tick hands its pooled services back and stands still during a drain only with these.
+        $reconciler = array_values(array_filter(
+            $dispatcher->getListeners(WorkerStartedEvent::NAME),
+            static fn (mixed $listener): bool => is_array($listener) && $listener[0] instanceof PartyRoomReconciler,
+        ))[0][0];
+        $coWrapper = (new \ReflectionProperty($reconciler, 'coWrapper'))->getValue($reconciler);
+        $drainState = (new \ReflectionProperty($reconciler, 'drain'))->getValue($reconciler);
+        self::assertInstanceOf(CoWrapper::class, $coWrapper);
+        self::assertInstanceOf(ServerDrainStateInterface::class, $drainState);
+
+        $drain = self::getContainer()->get(DrainWorkerExitSubscriber::class);
+        self::assertInstanceOf(DrainWorkerExitSubscriber::class, $drain);
+        $timers = (new \ReflectionProperty($drain, 'workerTimers'))->getValue($drain);
+        self::assertIsIterable($timers);
+        $reconcilers = array_filter(iterator_to_array($timers, false), static fn (object $timer): bool => $timer instanceof PartyRoomReconciler);
+        self::assertCount(1, $reconcilers, 'The drain does not clear the party room reconciler\'s timer.');
+    }
+
+    public function testACommandOverHttpSendsEverySocketInTheRoomThePartysNewStateAtOnce(): void
+    {
+        [, $registry, $party, $host] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+
+        $answer = $this->assertJsonResponse(
+            $this->authenticatedRequest('POST', '/api/party/sessions/' . $party . '/commands', $host, ['requestId' => Uuid::v4()->toString(), 'action' => 'start']),
+            200,
+            'data',
+        )['data'];
+
+        // No reconciler runs in this test: the request itself sent the state.
+        self::assertSame([[1, 'party.state'], [2, 'party.state']], self::kinds($this->pushed));
+        foreach ($this->pushed as $frame) {
+            self::assertSame($party, $frame['payload']['sessionId']);
+            self::assertSame($answer['revision'], $frame['payload']['party']['revision']);
+            self::assertSame('item_start', $frame['payload']['party']['stateDeadlineKind']);
+        }
+        self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($this->room($party)));
+    }
+
+    public function testAMemberRemovedOutsideTheWebServerIsToldByTheNextReconcilerTickAndLeavesTheRoom(): void
+    {
+        [, $registry, $party, , $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        $room = $this->room($party);
+        $reconciler = $this->reconciler();
+        $reconciler->tick();
+        $this->pushed = [];
+
+        // No console command removes a member yet. This ends the participation as a process outside
+        // the web server would: the change is stored, and nothing is pushed.
+        $members = self::getContainer()->get(PartyMemberPortInterface::class);
+        self::assertInstanceOf(PartyMemberPortInterface::class, $members);
+        self::assertTrue($members->leave($guest->getId(), $this->partyId($party), LeaveReason::RemovedByAdministrator));
+        self::assertSame([], $this->pushed);
+        self::assertEqualsCanonicalizing([1, 2], $registry->getRoomMembers($room));
+
+        $reconciler->tick();
+
+        self::assertSame(
+            [['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'removed_by_administrator']],
+            self::payloadsTo($this->pushed, 2),
+            'The removed member hears why, and nothing of the party after that.',
+        );
+        self::assertSame([1], $registry->getRoomMembers($room));
+        self::assertSame(
+            ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $guest->getPublicId()->toString()],
+            self::answer($this->pushed, 1, 'party.member_event'),
+        );
+        self::assertSame([], $this->reconcilerLog->records);
+    }
+
+    public function testADeadlineThatFallsDueWithNoRequestIsSettledAndSentByTheReconciler(): void
+    {
+        [$controller, , $party] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        $started = self::reply($this->command($controller, 1, $party, 'start'), 1)['party'];
+        self::assertSame('item_start', $started['stateDeadlineKind']);
+        $reconciler = $this->reconciler();
+        $reconciler->tick();
+        $this->pushed = [];
+
+        // The wait for the players to load the item runs out, and no request comes.
+        $connection = $this->entityManager->getConnection();
+        $connection->executeStatement(
+            "UPDATE party_sessions SET state_deadline_at = clock_timestamp() - interval '1 second', deadline_at = clock_timestamp() - interval '1 second' WHERE public_id = :party",
+            ['party' => $party],
+        );
+        $reconciler->tick();
+
+        // Read as stored: the party read over HTTP would itself settle the party and push.
+        $stored = $connection->fetchAssociative('SELECT play_state, state_deadline_kind, revision FROM party_sessions WHERE public_id = :party', ['party' => $party]);
+        self::assertIsArray($stored);
+        self::assertSame('playing', $stored['play_state']);
+        self::assertNull($stored['state_deadline_kind']);
+        self::assertGreaterThan($started['revision'], (int) $stored['revision']);
+        foreach ([1, 2] as $fd) {
+            $states = self::payloadsTo($this->pushed, $fd);
+            self::assertNotSame([], $states, sprintf('Socket %d heard nothing of the settled deadline.', $fd));
+            foreach ($states as $state) {
+                self::assertSame('party.state', $state['type']);
+                self::assertSame('playing', $state['party']['playbackState']);
+                self::assertSame((int) $stored['revision'], $state['party']['revision']);
+            }
+        }
+        self::assertSame([], $this->reconcilerLog->records);
+    }
+
+    public function testALoneMemberWhoseReportsStopTurnsAwayAndThePartyEndsTenMinutesLaterWithNoRequest(): void
+    {
+        $registry = $this->liveSockets();
+        $controller = self::getContainer()->get(WebSocketController::class);
+        self::assertInstanceOf(WebSocketController::class, $controller);
+        $host = $this->createTestUser();
+        $party = $this->party($host);
+        $room = $this->room($party);
+        $controller->onOpen(1, $host->getId()->toString(), 'token-1');
+        self::answer($this->partyJoin($controller, 1, $party), 1, 'party.joined');
+        $item = self::reply($this->command($controller, 1, $party, 'start'), 1)['party']['currentItem']['publicId'];
+        $loaded = $this->send($controller, 1, ['type' => 'party.report', 'sessionId' => $party, 'deviceId' => 'host-tv', 'itemId' => $item, 'health' => 'in_sync', 'loaded' => true]);
+        self::assertSame('playing', self::reply($loaded, 1)['party']['playbackState']);
+        $reconciler = $this->reconciler();
+        $reconciler->tick();
+        $this->pushed = [];
+
+        // The member's reports stop, and their lease runs out.
+        $this->leaseRanOut($party, $host, secondsAgo: 1);
+        $reconciler->tick();
+
+        $away = self::reply($this->pushed, 1)['party'];
+        self::assertSame('away', array_column($away['members'], 'state', 'userId')[$host->getPublicId()->toString()]);
+        self::assertTrue($away['isActive']);
+        self::assertSame('playing', $away['playbackState']);
+        self::assertSame([1], $registry->getRoomMembers($room));
+
+        // A second short of ten minutes after the lease ran out, the party still runs.
+        $this->leaseRanOut($party, $host, secondsAgo: 599);
+        $reconciler->tick();
+        self::assertTrue($this->session($party, $host)['isActive']);
+        self::assertSame([1], $registry->getRoomMembers($room));
+
+        $this->pushed = [];
+        $this->leaseRanOut($party, $host, secondsAgo: 601);
+        $reconciler->tick();
+
+        self::assertSame(['type' => 'party.notice', 'sessionId' => $party, 'notice' => 'party_ended'], self::answer($this->pushed, 1, 'party.notice'));
+        self::assertSame([], $registry->getRoomMembers($room));
+        self::assertFalse($this->session($party, $host)['isActive']);
+        self::assertSame([], $this->reconcilerLog->records);
+    }
+
+    public function testAClientThatReconnectsReadsTheCurrentStateOverHttpWhicheverPushesItMissed(): void
+    {
+        [$controller, , $party, , $guest] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
+        $controller->onClose(2);
+
+        // The member's socket is gone while the party changes twice.
+        $started = self::reply($this->command($controller, 1, $party, 'start'), 1);
+        $paused = self::reply($this->command($controller, 1, $party, 'pause'), 1);
+        self::assertGreaterThan($started['revision'], $paused['revision']);
+        self::assertSame([], self::payloadsTo($this->pushed, 2));
+
+        // Back on a new socket, the client reads the party over HTTP before anything is pushed to it.
+        $controller->onOpen(6, $guest->getId()->toString(), 'token-6');
+        $read = $this->session($party, $guest);
+        self::assertSame($paused['revision'], $read['revision']);
+        self::assertSame('paused', $read['playbackState']);
+        self::assertSame($paused['party']['currentItem'], $read['currentItem']);
+
+        $rejoined = self::reply($this->partyJoin($controller, 6, $party), 6);
+        self::assertGreaterThanOrEqual($read['revision'], $rejoined['party']['revision']);
     }
 
     /** @return array{type: string, message: string, reason: string} the socket's answer to a refused party command */
@@ -392,29 +599,32 @@ final class PartyLiveRoomWiringTest extends TestCase
 
         // A member without control who pauses plays on their own; the party is not paused.
         $frames = $this->command($controller, 2, $party, 'pause');
-        $state = self::answer($frames, 2, 'party.state');
+        $state = self::reply($frames, 2);
         self::assertSame('stopped', $state['party']['playbackState']);
         self::assertSame('stepped_out', array_column($state['party']['members'], 'state', 'userId')[$guest->getPublicId()->toString()]);
-        self::assertSame([[1, 'party.playback_state'], [2, 'party.playback_state'], [2, 'party.state']], self::kinds($frames), 'The room hears the change; only the sender gets the state.');
+        self::assertSame([[1, 'party.state'], [2, 'party.state'], [2, 'party.state']], self::kinds($frames), 'The room hears the change, and the sender then gets its answer.');
 
         // The host starts the item; with the member stepped out, the host's player alone is waited for.
-        $started = self::answer($this->command($controller, 1, $party, 'start'), 1, 'party.state');
+        $started = self::reply($this->command($controller, 1, $party, 'start'), 1);
         self::assertSame('item_start', $started['party']['stateDeadlineKind']);
         $item = $started['party']['currentItem']['publicId'];
         $loaded = $this->send($controller, 1, ['type' => 'party.report', 'sessionId' => $party, 'deviceId' => 'host-tv', 'itemId' => $item, 'health' => 'in_sync', 'loaded' => true]);
-        self::assertSame('playing', self::answer($loaded, 1, 'party.state')['party']['playbackState']);
+        self::assertSame('playing', self::reply($loaded, 1)['party']['playbackState']);
 
         $frames = $this->send($controller, 1, ['type' => 'party.command', 'sessionId' => $party, 'requestId' => Uuid::v4()->toString(), 'action' => 'seek', 'position' => 12]);
-        foreach ([1, 2] as $fd) {
-            $broadcast = self::answer($frames, $fd, 'party.playback_state');
-            self::assertSame('playing', $broadcast['playbackState']);
-            self::assertEquals(12.0, $broadcast['wallClockPosition'], 'The room hears the stored anchor.');
-        }
-        $seek = self::answer($frames, 1, 'party.state');
+        $seek = self::reply($frames, 1);
         self::assertEquals(12.0, $seek['party']['anchorPosition']);
         self::assertSame($seek['revision'], $seek['party']['revision']);
+        foreach ([1, 2] as $fd) {
+            // At once, from the request itself: no reconciler runs in this test.
+            $broadcast = self::roomState($frames, $fd);
+            self::assertSame($party, $broadcast['sessionId']);
+            self::assertSame('playing', $broadcast['party']['playbackState']);
+            self::assertEquals(12.0, $broadcast['party']['anchorPosition'], 'The room hears the stored anchor.');
+            self::assertSame($seek['revision'], $broadcast['party']['revision'], 'The room hears the revision the seek produced.');
+        }
 
-        $paused = self::answer($this->command($controller, 1, $party, 'pause'), 1, 'party.state')['party'];
+        $paused = self::reply($this->command($controller, 1, $party, 'pause'), 1)['party'];
         self::assertSame('paused', $paused['playbackState']);
         // The pause anchors the timeline where it had run to since the seek, which the test reaches within a second.
         self::assertGreaterThanOrEqual(12.0, $paused['anchorPosition']);
@@ -425,7 +635,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     public function testAClockSampleOverTheSocketIsOnTheClockOfThePartysAnchor(): void
     {
         [$controller, , $party] = $this->partyWithItsRoomAndTwoUsersWhoAreNotMembers();
-        $anchored = self::answer($this->command($controller, 1, $party, 'start'), 1, 'party.state')['party']['anchorAt'];
+        $anchored = self::reply($this->command($controller, 1, $party, 'start'), 1)['party']['anchorAt'];
 
         $frames = $this->send($controller, 2, ['type' => 'party.time', 'clientTime' => 1765540800000]);
 
@@ -446,11 +656,11 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::answer($this->send($controller, 5, ['type' => 'party.join', 'sessionId' => $party]), 5, 'party.joined');
         $left = static fn (User $user): array => ['type' => 'party.member_event', 'sessionId' => $party, 'action' => 'leave', 'userId' => $user->getPublicId()->toString()];
 
-        // The leaver is told nothing; the sockets left in the room hear that they left, and that the party changed.
+        // The leaver is told nothing; the sockets left in the room hear that they left, and the party's new state.
         $frames = $this->send($controller, 2, ['type' => 'party.leave', 'sessionId' => $party]);
         self::assertSame($left($guest), self::answer($frames, 1, 'party.member_event'));
         self::assertSame($left($guest), self::answer($frames, 5, 'party.member_event'));
-        self::assertEqualsCanonicalizing([[1, 'party.member_event'], [1, 'party.playback_state'], [5, 'party.member_event'], [5, 'party.playback_state']], self::kinds($frames));
+        self::assertEqualsCanonicalizing([[1, 'party.member_event'], [1, 'party.state'], [5, 'party.member_event'], [5, 'party.state']], self::kinds($frames));
         self::assertEqualsCanonicalizing([1, 5], $registry->getRoomMembers($room));
         self::assertEqualsCanonicalizing(
             [$host->getPublicId()->toString(), $second->getPublicId()->toString()],
@@ -459,7 +669,7 @@ final class PartyLiveRoomWiringTest extends TestCase
 
         $frames = $this->send($controller, 1, ['type' => 'party.leave', 'sessionId' => $party]);
         self::assertSame(['fd' => 5, 'payload' => $left($host)], $frames[0]);
-        self::assertSame([[5, 'party.member_event'], [5, 'party.playback_state']], self::kinds($frames));
+        self::assertSame([[5, 'party.member_event'], [5, 'party.state']], self::kinds($frames));
         self::assertSame([5], $registry->getRoomMembers($room));
         $session = $this->session($party, $second);
         self::assertSame($second->getPublicId()->toString(), $session['hostUserId']);
@@ -560,6 +770,109 @@ final class PartyLiveRoomWiringTest extends TestCase
     }
 
     /**
+     * The socket's answer: the last `party.state` pushed to it. A socket in the party's room hears
+     * the change with the room before it gets its answer.
+     *
+     * @param list<array{fd: int, payload: mixed}> $frames
+     *
+     * @return array<string, mixed>
+     */
+    private static function reply(array $frames, int $fd): array
+    {
+        $states = array_values(array_filter(self::payloadsTo($frames, $fd), static fn (array $payload): bool => $payload['type'] === 'party.state'));
+        self::assertNotSame([], $states, sprintf('Socket %d got no party.state among %s.', $fd, json_encode(self::kinds($frames))));
+
+        return $states[count($states) - 1];
+    }
+
+    /**
+     * The one `party.state` the room sent the socket: the room's carries no request ID.
+     *
+     * @param list<array{fd: int, payload: mixed}> $frames
+     *
+     * @return array<string, mixed>
+     */
+    private static function roomState(array $frames, int $fd): array
+    {
+        $states = array_values(array_filter(
+            self::payloadsTo($frames, $fd),
+            static fn (array $payload): bool => $payload['type'] === 'party.state' && !array_key_exists('requestId', $payload),
+        ));
+        self::assertCount(1, $states, sprintf('Socket %d got %d party.state frames from the room among %s.', $fd, count($states), json_encode(self::kinds($frames))));
+
+        return $states[0];
+    }
+
+    /**
+     * @param list<array{fd: int, payload: mixed}> $frames
+     *
+     * @return list<array<string, mixed>> what was pushed to the socket, in pushing order
+     */
+    private static function payloadsTo(array $frames, int $fd): array
+    {
+        return array_map(
+            static fn (array $frame): array => $frame['payload'],
+            array_filter($frames, static fn (array $frame): bool => $frame['fd'] === $fd),
+        ) |> array_values(...);
+    }
+
+    /**
+     * The party room reconciler of HTTP worker 0, on this process's services and sockets. Built
+     * without the coroutine wrapper, which works only inside the web server's coroutines.
+     */
+    private function reconciler(): PartyRoomReconciler
+    {
+        $container = self::getContainer();
+        $this->reconcilerLog = new PartyRoomReconcilerLog();
+
+        return new PartyRoomReconciler(
+            self::service($container->get(PartySessionPortInterface::class), PartySessionPortInterface::class),
+            self::service($container->get(PartyMemberPortInterface::class), PartyMemberPortInterface::class),
+            self::service($container->get(PartyPublicIdentityPortInterface::class), PartyPublicIdentityPortInterface::class),
+            self::service($container->get(LivePartyRoomsPortInterface::class), LivePartyRoomsPortInterface::class),
+            self::service($container->get(PartySocketInterface::class), PartySocketInterface::class),
+            self::service($container->get(MessageBusInterface::class), MessageBusInterface::class),
+            $this->reconcilerLog,
+        );
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     *
+     * @return T
+     */
+    private static function service(mixed $service, string $class): object
+    {
+        self::assertInstanceOf($class, $service);
+
+        return $service;
+    }
+
+    /**
+     * Moves the member's lease in the party to the seconds before now, as if their reports had
+     * stopped, and makes the party due, so the next tick settles it.
+     */
+    private function leaseRanOut(string $party, User $member, int $secondsAgo): void
+    {
+        $connection = $this->entityManager->getConnection();
+        $connection->executeStatement(
+            'UPDATE party_participants SET lease_expires_at = clock_timestamp() - make_interval(secs => :seconds) WHERE session_id = :party AND user_id = :user',
+            ['seconds' => $secondsAgo, 'party' => $this->partyId($party)->toString(), 'user' => $member->getId()->toString()],
+        );
+        $connection->executeStatement(
+            "UPDATE party_sessions SET deadline_at = clock_timestamp() - interval '1 second' WHERE id = :party",
+            ['party' => $this->partyId($party)->toString()],
+        );
+    }
+
+    private function partyId(string $party): Uuid
+    {
+        return Uuid::fromString((string) $this->entityManager->getConnection()->fetchOne('SELECT id FROM party_sessions WHERE public_id = :publicId', ['publicId' => $party]));
+    }
+
+    /**
      * Puts this process in the place of an HTTP worker with open sockets. Called before the
      * first request, so the live rooms are built on these.
      */
@@ -645,7 +958,7 @@ final class PartyLiveRoomWiringTest extends TestCase
     /** The live room of the party. */
     private function room(string $party): string
     {
-        return WebSocketRooms::party((string) $this->entityManager->getConnection()->fetchOne('SELECT id FROM party_sessions WHERE public_id = :publicId', ['publicId' => $party]));
+        return WebSocketRooms::party($this->partyId($party)->toString());
     }
 
     /** @return array<string, mixed> */
@@ -662,5 +975,17 @@ final class PartyLiveRoomWiringTest extends TestCase
         self::getContainer()->get(LibraryAccessPortInterface::class)->grant($host->getId(), $library->getId());
 
         return $this->createParty($host, $video, $maxMembers);
+    }
+}
+
+final class PartyRoomReconcilerLog extends AbstractLogger
+{
+    /** @var list<array{string, string, array<mixed>}> */
+    public array $records = [];
+
+    /** @param mixed[] $context */
+    public function log(mixed $level, \Stringable|string $message, array $context = []): void
+    {
+        $this->records[] = [(string) $level, (string) $message, $context];
     }
 }

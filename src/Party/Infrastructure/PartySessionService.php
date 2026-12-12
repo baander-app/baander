@@ -62,6 +62,11 @@ final readonly class PartySessionService implements PartySessionPortInterface
         return $this->sessionRepository->countRunning();
     }
 
+    public function findRunning(): array
+    {
+        return $this->sessionRepository->findRunning();
+    }
+
     public function findActiveSessionsForMember(Uuid $userId): array
     {
         return $this->sessionRepository->findActiveSessionsForMember($userId);
